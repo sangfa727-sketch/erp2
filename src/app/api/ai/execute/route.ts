@@ -15,11 +15,25 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!,
-  { auth: { persistSession: false } }
-)
+// Create the privileged client lazily at request time. Preview deployments do not
+// receive the production-only service-role key, and importing this route during
+// Next.js build must not require runtime secrets.
+let supabaseClient: ReturnType<typeof createClient> | null = null
+
+function getSupabase() {
+  if (supabaseClient) return supabaseClient
+
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
+  if (!url || !serviceRoleKey) {
+    throw new Error('AI execution service is not configured')
+  }
+
+  supabaseClient = createClient(url, serviceRoleKey, {
+    auth: { persistSession: false },
+  })
+  return supabaseClient
+}
 
 const COMPANY_ID = '38e7b287-fd4e-4354-a1d1-9efae0b09eb9'
 
@@ -131,7 +145,7 @@ async function validateContactGuard(
     console.error('[ai/execute] D6a guard: bad UUID format', rpc, id)
     return GUARD_MSG[guard.ctype]
   }
-  const { data, error } = await supabase
+  const { data, error } = await getSupabase()
     .from('contacts')
     .select('id')
     .eq('id', id)
@@ -285,7 +299,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Execute RPC
-    const { data, error } = await supabase.rpc(tool, safeArgs)
+    const { data, error } = await getSupabase().rpc(tool, safeArgs)
 
     if (error) {
       console.error(`[ai/execute] RPC ${tool} failed:`, error)
@@ -308,7 +322,7 @@ export async function POST(req: NextRequest) {
     if (data && typeof data === 'object') {
       try {
         if (tool === 'rpc_record_sale' && (data as any).transaction_id) {
-          const { data: row } = await supabase
+          const { data: row } = await getSupabase()
             .from('transactions').select('trans_no')
             .eq('id', (data as any).transaction_id).maybeSingle()
           if (row?.trans_no) { (data as any).trans_no = row.trans_no }
@@ -328,12 +342,12 @@ export async function POST(req: NextRequest) {
         const isWalkin = customerId === WALKIN_UUID
 
         const [companyRes, productsRes, customerRes] = await Promise.all([
-          supabase.from('companies').select('name,address,phone').eq('id', COMPANY_ID).maybeSingle(),
+          getSupabase().from('companies').select('name,address,phone').eq('id', COMPANY_ID).maybeSingle(),
           productIds.length > 0
-            ? supabase.from('products').select('id,name').in('id', productIds)
+            ? getSupabase().from('products').select('id,name').in('id', productIds)
             : Promise.resolve({ data: [] as any[] }),
           (customerId && !isWalkin)
-            ? supabase.from('contacts').select('contact_name').eq('id', customerId).maybeSingle()
+            ? getSupabase().from('contacts').select('contact_name').eq('id', customerId).maybeSingle()
             : Promise.resolve({ data: null as any }),
         ])
 
