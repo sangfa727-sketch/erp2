@@ -325,7 +325,8 @@ export async function POST(req: NextRequest) {
           const { data: row } = await getSupabase()
             .from('transactions').select('trans_no')
             .eq('id', (data as any).transaction_id).maybeSingle()
-          if (row?.trans_no) { (data as any).trans_no = row.trans_no }
+          const transNo = (row as { trans_no?: string } | null)?.trans_no
+          if (transNo) { (data as any).trans_no = transNo }
         }
       } catch (e) {
         console.error('[ai/execute D6f reconcile] failed:', e)
