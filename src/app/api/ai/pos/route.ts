@@ -5,7 +5,7 @@ import { createClient } from '@supabase/supabase-js'
 // request arrives, not while Next.js is collecting route data during build.
 let supabaseClient: ReturnType<typeof createClient> | null = null
 
-function getSupabase() {
+function getSupabase(): any {
   if (supabaseClient) return supabaseClient
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
