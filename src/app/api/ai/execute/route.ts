@@ -299,7 +299,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Execute RPC
-    const { data, error } = await getSupabase().rpc(tool, safeArgs)
+    const { data, error } = await getSupabase().rpc(tool, safeArgs as never)
 
     if (error) {
       console.error(`[ai/execute] RPC ${tool} failed:`, error)
