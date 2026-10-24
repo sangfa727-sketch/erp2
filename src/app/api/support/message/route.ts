@@ -6,7 +6,7 @@ import { NextResponse } from 'next/server'
 // secret is intentionally not available to preview builds.
 let supabaseAdmin: ReturnType<typeof createClient> | null = null
 
-function getSupabaseAdmin() {
+function getSupabaseAdmin(): any {
   if (supabaseAdmin) return supabaseAdmin
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY
