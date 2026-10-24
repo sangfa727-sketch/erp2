@@ -1,10 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-)
+// The service-role key is production-only. Initialize this client when a
+// request arrives, not while Next.js is collecting route data during build.
+let supabaseClient: ReturnType<typeof createClient> | null = null
+
+function getSupabase(): any {
+  if (supabaseClient) return supabaseClient
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
+  if (!url || !serviceRoleKey) {
+    throw new Error('POS service is not configured')
+  }
+  supabaseClient = createClient(url, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  })
+  return supabaseClient
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -19,7 +31,7 @@ export async function POST(req: NextRequest) {
     // resolve product names to IDs
     const resolvedItems = await Promise.all(items.map(async (item: any) => {
       if (item.product_id) return item
-      const { data: products } = await supabase
+      const { data: products } = await getSupabase()
         .from('products')
         .select('id, selling_price, name')
         .eq('company_id', company_id)
@@ -49,9 +61,9 @@ export async function POST(req: NextRequest) {
       })),
     }
 
-    await supabase.rpc('set_staff_company', { p_company_id: company_id })
+    await getSupabase().rpc('set_staff_company', { p_company_id: company_id })
 
-    const { data: rpcResult, error } = await supabase.rpc('rpc_post_pos_sale_from_draft', {
+    const { data: rpcResult, error } = await getSupabase().rpc('rpc_post_pos_sale_from_draft', {
       p_request_id: requestId,
       p_idempotency_key: requestId + '-ai',
       p_draft: draft,

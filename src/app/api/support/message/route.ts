@@ -2,11 +2,18 @@ import { createClient as createAnonClient } from '@/lib/supabase'
 import { createClient } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
 
-// Service role client — RLS bypass
-const supabaseAdmin = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-)
+// Initialize the privileged client only when a request runs; the service-role
+// secret is intentionally not available to preview builds.
+let supabaseAdmin: ReturnType<typeof createClient> | null = null
+
+function getSupabaseAdmin(): any {
+  if (supabaseAdmin) return supabaseAdmin
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY
+  if (!url || !key) throw new Error('Support service is not configured')
+  supabaseAdmin = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } })
+  return supabaseAdmin
+}
 
 export async function POST(req: Request) {
   const { chat_id, text, from_name, from_username, channel, company_id } = await req.json()
@@ -17,7 +24,7 @@ export async function POST(req: Request) {
 
   const COMPANY_ID = company_id || '38e7b287-fd4e-4354-a1d1-9efae0b09eb9'
 
-  let { data: conv } = await supabaseAdmin
+  let { data: conv } = await getSupabaseAdmin()
     .from('support_conversations')
     .select('id')
     .eq('external_ref_id', String(chat_id))
@@ -27,7 +34,7 @@ export async function POST(req: Request) {
   if (!conv) {
     let contactId: string | null = null
     if (from_name) {
-      const { data: existing } = await supabaseAdmin
+      const { data: existing } = await getSupabaseAdmin()
         .from('contacts')
         .select('id')
         .eq('company_id', COMPANY_ID)
@@ -37,7 +44,7 @@ export async function POST(req: Request) {
       if (existing) {
         contactId = existing.id
       } else {
-        const { data: newContact } = await supabaseAdmin
+        const { data: newContact } = await getSupabaseAdmin()
           .from('contacts')
           .insert({
             company_id: COMPANY_ID,
@@ -51,7 +58,7 @@ export async function POST(req: Request) {
       }
     }
 
-    const { data: newConv, error: convErr } = await supabaseAdmin
+    const { data: newConv, error: convErr } = await getSupabaseAdmin()
       .from('support_conversations')
       .insert({
         company_id: COMPANY_ID,
@@ -71,7 +78,7 @@ export async function POST(req: Request) {
     conv = newConv
   }
 
-  await supabaseAdmin.from('support_messages').insert({
+  await getSupabaseAdmin().from('support_messages').insert({
     conversation_id: conv.id,
     sender_type: 'customer',
     content: text,

@@ -1,22 +1,30 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-)
+// Initialize the privileged client only when a request runs; the service-role
+// secret is intentionally not available to preview builds.
+let supabaseClient: ReturnType<typeof createClient> | null = null
+
+function getSupabase(): any {
+  if (supabaseClient) return supabaseClient
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY
+  if (!url || !key) throw new Error('AI configuration service is not configured')
+  supabaseClient = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } })
+  return supabaseClient
+}
 
 const COMPANY_ID = '38e7b287-fd4e-4354-a1d1-9efae0b09eb9'
 
 export async function GET() {
   try {
-    const { data: company } = await supabase
+    const { data: company } = await getSupabase()
       .from('companies')
       .select('name')
       .eq('id', COMPANY_ID)
       .single()
 
-    const { data: config, error } = await supabase
+    const { data: config, error } = await getSupabase()
       .from('ai_config')
       .select('*')
       .eq('company_id', COMPANY_ID)
@@ -92,7 +100,7 @@ export async function POST(req: Request) {
       pricing_note,
     } = body
 
-    const { error } = await supabase
+    const { error } = await getSupabase()
       .from('ai_config')
       .update({
         persona,

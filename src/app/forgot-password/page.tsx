@@ -7,28 +7,65 @@ export default function ForgotPasswordPage() {
   const { t } = useI18n()
   const [email, setEmail] = useState('')
   const [message, setMessage] = useState('')
+  const [isError, setIsError] = useState(false)
   const [loading, setLoading] = useState(false)
 
   const handleReset = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (loading) return
+
     setLoading(true)
-    const supabase = createClient()
-    const { error } = await supabase.auth.resetPasswordForEmail(email)
-    setMessage(error ? 'Error: ' + error.message : t.reset_sent)
-    setLoading(false)
+    setMessage('')
+    setIsError(false)
+
+    try {
+      const supabase = createClient()
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: `${window.location.origin}/reset-password`,
+      })
+
+      if (error) {
+        setIsError(true)
+        setMessage(`Error: ${error.message}`)
+      } else {
+        setMessage(t.reset_sent || 'If an account exists for this email, a password reset link will be sent.')
+      }
+    } catch (error) {
+      setIsError(true)
+      const message = error instanceof Error ? error.message : ''
+      setMessage(
+        /fetch|network|failed/i.test(message)
+          ? 'Could not connect to the password service. Please check your connection and try again. If this continues, the app configuration needs to be checked.'
+          : 'Unable to request a password reset right now. Please try again.',
+      )
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-100">
-      <div className="bg-white p-8 rounded shadow w-96">
+    <div className="min-h-screen flex items-center justify-center bg-gray-100 px-4">
+      <div className="bg-white p-8 rounded shadow w-full max-w-sm">
         <h1 className="text-xl font-bold text-center mb-6">{t.forgot_pwd_title}</h1>
-        {message && <p className="text-green-600 text-sm mb-4">{message}</p>}
+        {message && (
+          <p role="status" aria-live="polite" className={`text-sm mb-4 ${isError ? 'text-red-600' : 'text-green-600'}`}>
+            {message}
+          </p>
+        )}
         <form onSubmit={handleReset}>
           <div className="mb-4">
-            <label className="block text-sm mb-1">{t.email}</label>
-            <input type="email" value={email} onChange={e => setEmail(e.target.value)} className="w-full border rounded p-2" required />
+            <label htmlFor="reset-email" className="block text-sm mb-1">{t.email}</label>
+            <input
+              id="reset-email"
+              type="email"
+              autoComplete="email"
+              value={email}
+              onChange={e => setEmail(e.target.value)}
+              className="w-full border rounded p-2"
+              required
+            />
           </div>
-          <button type="submit" disabled={loading} className="w-full bg-blue-600 text-white py-2 rounded">
+          <button type="submit" disabled={loading} className="w-full bg-blue-600 disabled:opacity-60 text-white py-2 rounded">
             {loading ? t.loading : t.reset_btn}
           </button>
         </form>
