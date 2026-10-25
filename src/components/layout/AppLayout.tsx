@@ -285,62 +285,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     }
   }, [lockNow])
 
-  // ── Theme restore ───────────────────────────────────────────────────────────
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem('app_theme')
-      if (saved) {
-        const th = JSON.parse(saved)
-        document.documentElement.setAttribute('data-theme', th.mode || 'light')
-        const colors: Record<string,string> = {
-          blue:'#2563eb', green:'#16a34a', purple:'#9333ea',
-          orange:'#f97316', red:'#dc2626', teal:'#0d9488',
-        }
-        if (colors[th.primaryColor]) {
-          document.documentElement.style.setProperty('--color-primary', colors[th.primaryColor])
-        }
-        const fonts: Record<string,string> = { small:'13px', medium:'15px', large:'17px' }
-        if (fonts[th.fontSize]) document.body.style.fontSize = fonts[th.fontSize]
-        const sv: Record<string,Record<string,string>> = {
-          light: {
-            '--sidebar-text':'#CBD5E1','--sidebar-hover-bg':'#1F2937',
-            '--sidebar-hover-text':'#FFFFFF','--sidebar-active-bg':'#0D9488',
-            '--sidebar-active-text':'#FFFFFF','--sidebar-border':'#273449',
-            '--sidebar-group-text':'#94A3B8','--sidebar-title':'#FFFFFF','--sidebar-icon':'#94A3B8',
-          },
-          dark: {
-            '--sidebar-text':'#CBD5E1','--sidebar-hover-bg':'#1e293b',
-            '--sidebar-hover-text':'#FFFFFF','--sidebar-active-bg':'#0D9488',
-            '--sidebar-active-text':'#FFFFFF','--sidebar-border':'#334155',
-            '--sidebar-group-text':'#6B7280','--sidebar-title':'#FFFFFF','--sidebar-icon':'#9CA3AF',
-          },
-          classic: {
-            '--sidebar-text':'#e8d5c4','--sidebar-hover-bg':'#5c4033',
-            '--sidebar-hover-text':'#fefcf8','--sidebar-active-bg':'#8b4513',
-            '--sidebar-active-text':'#FFFFFF','--sidebar-border':'#5c4033',
-            '--sidebar-group-text':'#a0836e','--sidebar-title':'#fefcf8','--sidebar-icon':'#a0836e',
-          },
-        }
-        const mode = th.mode || 'light'
-        Object.entries(sv[mode] || sv.light).forEach(([k,v]) =>
-          document.documentElement.style.setProperty(k, v))
-      } else {
-        document.documentElement.setAttribute('data-theme', 'light')
-        const defaults: Record<string,string> = {
-          '--color-primary':'#2563eb','--color-bg':'#f9fafb','--color-card':'#ffffff',
-          '--color-text':'#111827','--color-border':'#e5e7eb','--color-sidebar':'#111827',
-          '--sidebar-text':'#CBD5E1','--sidebar-hover-bg':'#1F2937',
-          '--sidebar-hover-text':'#FFFFFF','--sidebar-active-bg':'#0D9488',
-          '--sidebar-active-text':'#FFFFFF','--sidebar-border':'#273449',
-          '--sidebar-group-text':'#94A3B8','--sidebar-title':'#FFFFFF','--sidebar-icon':'#94A3B8',
-        }
-        Object.entries(defaults).forEach(([k,v]) => document.documentElement.style.setProperty(k,v))
-        document.body.style.backgroundColor = '#f9fafb'
-        document.body.style.color = '#111827'
-        localStorage.setItem('app_theme', JSON.stringify({ mode:'light', primaryColor:'blue', fontSize:'medium' }))
-      }
-    } catch {}
-  }, [])
+  // Theme palette is owned by ThemeApplier. Do not duplicate it here:
+  // a second restore path previously overwrote light-sidebar text with low-contrast colors.
 
   // ── Keepalive ───────────────────────────────────────────────────────────────
   useEffect(() => { startSupabasePing() }, [])
