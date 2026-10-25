@@ -7,7 +7,7 @@ import { useI18n } from '@/lib/i18n'
 interface ReceiptItem { name: string; quantity: number; unit_price: number; subtotal: number }
 interface ReceiptData {
   transactionId: string; companyName: string; companyAddress?: string; companyPhone?: string
-  items: ReceiptItem[]; totalAmount: number; amountPaid: number; customerName?: string; createdAt: string; createdAtMs?: number
+  items: ReceiptItem[]; totalAmount: number; amountPaid: number; paymentType?: string; customerName?: string; createdAt: string; createdAtMs?: number
 }
 
 export default function ReceiptPage() {
@@ -34,7 +34,9 @@ export default function ReceiptPage() {
     )
   }
 
-  const change = receipt.amountPaid - receipt.totalAmount
+  const isCreditOrSplit = receipt.paymentType === 'credit' || receipt.paymentType === 'split' || receipt.paymentType === 'split-bank'
+  const balanceDue = Math.max(0, receipt.totalAmount - receipt.amountPaid)
+  const change = isCreditOrSplit ? 0 : Math.max(0, receipt.amountPaid - receipt.totalAmount)
   const isInvoice = printSize === 'a4' || printSize === 'letter' || printSize === 'legal'
   const pageSize = printSize === 'a4' ? 'A4' : printSize === 'letter' ? 'letter' : printSize === 'legal' ? 'legal' : 'auto'
 
@@ -89,8 +91,8 @@ export default function ReceiptPage() {
               <span>K {receipt.amountPaid.toLocaleString()}</span>
             </div>
             <div className="flex justify-between text-xs mt-1">
-              <span>{t.receipt_change}</span>
-              <span>K {change.toLocaleString()}</span>
+              <span>{isCreditOrSplit ? 'Balance due' : t.receipt_change}</span>
+              <span>K {(isCreditOrSplit ? balanceDue : change).toLocaleString()}</span>
             </div>
             <div className="border-t border-dashed border-gray-400 my-3" />
             <p className="text-center text-xs">{t.receipt_thank_you}</p>
@@ -150,8 +152,8 @@ export default function ReceiptPage() {
                   <span className="text-sm">K {receipt.amountPaid.toLocaleString()}</span>
                 </div>
                 <div className="flex justify-between py-2">
-                  <span className="font-bold text-gray-800">{t.receipt_change}</span>
-                  <span className="font-bold text-green-600">K {change.toLocaleString()}</span>
+                  <span className="font-bold text-gray-800">{isCreditOrSplit ? 'Balance due' : t.receipt_change}</span>
+                  <span className={`font-bold ${isCreditOrSplit ? 'text-orange-600' : 'text-green-600'}`}>K {(isCreditOrSplit ? balanceDue : change).toLocaleString()}</span>
                 </div>
                 <div className="flex justify-between py-3 bg-blue-600 text-white px-3 rounded-lg mt-2">
                   <span className="font-bold">{t.receipt_total}</span>
