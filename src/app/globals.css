@@ -7,56 +7,83 @@
 /* ── CSS Variables ── */
 :root {
   --color-primary: #2563eb;
-  --color-bg: #f9fafb;
-  --color-card: #ffffff;
-  --color-text: #111827;
-  --color-text-muted: #6b7280;
-  --color-border: #e5e7eb;
-  --color-input-bg: #ffffff;
-  --color-input-text: #111827;
-  --color-input-border: #d1d5db;
-  --color-sidebar: #111827;
-  --surface-1: #ffffff;
-  --surface-2: #f8fafc;
-  --surface-3: #f1f5f9;
-  --text-strong: #0f172a;
-  --text-muted: #64748b;
-  --focus-ring: rgba(37,99,235,.22);
+  --color-bg: #F6F8FB;
+  --color-card: #FFFFFF;
+  --color-text: #172033;
+  --color-text-muted: #526176;
+  --color-border: #D9E1EC;
+  --color-input-bg: #FFFFFF;
+  --color-input-text: #172033;
+  --color-input-border: #AAB7C8;
+  --color-sidebar: #F8FAFC;
+  --sidebar-text: #334155;
+  --sidebar-hover-bg: #E2E8F0;
+  --sidebar-hover-text: #0F172A;
+  --sidebar-active-bg: #0D9488;
+  --sidebar-active-text: #FFFFFF;
+  --sidebar-border: #CBD5E1;
+  --sidebar-group-text: #475569;
+  --sidebar-title: #0F172A;
+  --sidebar-icon: #475569;
+  --surface-1: #FFFFFF;
+  --surface-2: #EEF2F7;
+  --surface-3: #E2E8F0;
+  --text-strong: #0F172A;
+  --text-muted: #526176;
+  --focus-ring: rgba(13,148,136,.22);
 }
 
 [data-theme="dark"] {
-  --color-bg: #0b1120;
-  --color-card: #111827;
-  --color-text: #f8fafc;
-  --color-text-muted: #94a3b8;
-  --color-border: #263449;
-  --color-input-bg: #0f172a;
-  --color-input-text: #f8fafc;
-  --color-input-border: #334155;
-  --color-sidebar: #070d19;
-  --surface-1: #111827;
-  --surface-2: #0f172a;
+  --color-bg: #0B1120;
+  --color-card: #111B2E;
+  --color-text: #F1F5F9;
+  --color-text-muted: #B6C2D2;
+  --color-border: #334155;
+  --color-input-bg: #0F172A;
+  --color-input-text: #F8FAFC;
+  --color-input-border: #64748B;
+  --color-sidebar: #070D19;
+  --sidebar-text: #DCE6F2;
+  --sidebar-hover-bg: #172033;
+  --sidebar-hover-text: #FFFFFF;
+  --sidebar-active-bg: #0D9488;
+  --sidebar-active-text: #FFFFFF;
+  --sidebar-border: #263449;
+  --sidebar-group-text: #B6C2D2;
+  --sidebar-title: #FFFFFF;
+  --sidebar-icon: #B6C2D2;
+  --surface-1: #111B2E;
+  --surface-2: #0F172A;
   --surface-3: #172033;
-  --text-strong: #f8fafc;
-  --text-muted: #94a3b8;
+  --text-strong: #F1F5F9;
+  --text-muted: #B6C2D2;
   --focus-ring: rgba(96,165,250,.28);
 }
 
 [data-theme="classic"] {
-  --color-bg: #f5f0e8;
-  --color-card: #fefcf8;
-  --color-text: #2c1a0e;
-  --color-text-muted: #7c6452;
-  --color-border: #d4b896;
-  --color-input-bg: #fefcf8;
-  --color-input-text: #2c1a0e;
-  --color-input-border: #c4a882;
-  --color-sidebar: #33241b;
-  --surface-1: #fefcf8;
-  --surface-2: #f5f0e8;
-  --surface-3: #ede8de;
-  --text-strong: #2c1a0e;
-  --text-muted: #7c6452;
+  --color-bg: #F5F0E8;
+  --color-card: #FEFCF8;
+  --color-text: #2C1A0E;
+  --color-text-muted: #6B5140;
+  --color-border: #D4B896;
+  --color-input-bg: #FEFCF8;
+  --color-input-text: #2C1A0E;
+  --color-input-border: #A88C70;
+  --color-sidebar: #33241B;
+  --sidebar-text: #F1E2D3;
+  --sidebar-hover-bg: #5C4033;
+  --sidebar-hover-text: #FEFCF8;
+  --sidebar-active-bg: #8B4513;
+  --sidebar-active-text: #FFFFFF;
+  --sidebar-border: #5C4033;
+  --sidebar-group-text: #D0B59D;
+  --sidebar-title: #FEFCF8;
+  --sidebar-icon: #D0B59D;
+  --surface-1: #FEFCF8;
+  --surface-2: #EDE8DE;
+  --surface-3: #E4D8C8;
+  --text-strong: #2C1A0E;
+  --text-muted: #6B5140;
   --focus-ring: rgba(139,69,19,.22);
 }
 
@@ -95,9 +122,10 @@ body {
   color: #94a3b8 !important;
 }
 
+/* Secondary text must remain readable on dark surfaces (WCAG-friendly contrast). */
 [data-theme="dark"] .text-gray-400,
 [data-theme="dark"] .text-gray-300 {
-  color: #64748b !important;
+  color: #B6C2D2 !important;
 }
 
 /* ── Dark mode — Inputs ── */
@@ -489,3 +517,60 @@ select:focus-visible {
 /* ERP2 payment task surface */
 .payment-task{background:var(--surface-1);color:var(--text-strong)}
 @media(max-width:639px){.payment-task input{font-size:1.5rem}}
+
+/* Mobile navigation is a task-first drawer, not a compressed desktop rail. */
+@media (max-width: 767px) {
+  .erp-sidebar {
+    width: min(84vw, 320px) !important;
+    max-width: 320px;
+    min-width: 272px;
+    padding-bottom: env(safe-area-inset-bottom);
+    box-shadow: 16px 0 40px rgba(15, 23, 42, .22);
+  }
+  .erp-sidebar .sidebar-header {
+    padding: max(16px, env(safe-area-inset-top)) 16px 14px;
+  }
+  .erp-sidebar nav {
+    padding: 12px 12px 20px;
+    overscroll-behavior: contain;
+  }
+  .erp-sidebar nav > div {
+    margin-top: 8px;
+  }
+  .erp-sidebar nav a.sidebar-item {
+    min-height: 48px;
+    margin-bottom: 4px;
+    padding: 12px 14px !important;
+    gap: 12px !important;
+    border-radius: 14px;
+    font-size: 14px;
+    line-height: 1.25;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .erp-sidebar nav a.sidebar-item > span:first-child {
+    width: 24px;
+    min-width: 24px;
+    text-align: center;
+    font-size: 18px !important;
+  }
+  .erp-sidebar nav a.sidebar-item:focus-visible {
+    outline-offset: -2px;
+  }
+  .erp-sidebar nav p {
+    padding: 12px 12px 7px;
+    font-size: 10px;
+    letter-spacing: .12em;
+  }
+  .erp-sidebar > div:last-child {
+    padding: 12px 12px max(12px, env(safe-area-inset-bottom));
+  }
+  .erp-sidebar .sidebar-header button {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+  }
+  .erp-sidebar nav a.sidebar-item[style*="--sidebar-active-bg"] {
+    box-shadow: inset 3px 0 0 rgba(255,255,255,.72);
+  }
+}
+
