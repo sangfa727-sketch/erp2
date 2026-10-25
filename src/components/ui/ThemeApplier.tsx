@@ -6,75 +6,46 @@ export default function ThemeApplier() {
     const applyStoredTheme = () => {
       try {
         const saved = localStorage.getItem('app_theme')
-        if (!saved) return
-        const theme = JSON.parse(saved)
+        const theme = saved
+          ? JSON.parse(saved)
+          : { mode: 'light', primaryColor: 'blue', fontSize: 'medium' }
 
-        const colors: Record<string,string> = {
-          blue:'#2563eb', green:'#16a34a', purple:'#9333ea',
-          orange:'#f97316', red:'#dc2626', teal:'#0d9488'
+        const colors: Record<string, string> = {
+          blue: '#2563eb', green: '#16a34a', purple: '#9333ea',
+          orange: '#f97316', red: '#dc2626', teal: '#0d9488',
         }
-        const fonts: Record<string,string> = {small:'13px', medium:'15px', large:'17px'}
-
-        interface ThemeVars {
-          bg: string; card: string; text: string; border: string
-          sidebar: string; sidebarText: string; sidebarHoverBg: string
-          sidebarHoverText: string; sidebarActiveBg: string; sidebarActiveText: string
-          sidebarBorder: string; sidebarGroupText: string; sidebarTitle: string; sidebarIcon: string
+        const fonts: Record<string, string> = {
+          small: '13px', medium: '15px', large: '17px',
         }
 
-        const themes: Record<string, ThemeVars> = {
+        // Keep this palette in sync with the pre-hydration theme bootstrap in app/layout.tsx.
+        const themes = {
           light: {
-            bg: '#f9fafb',
-            card: '#ffffff',
-            text: '#111827',
-            border: '#e5e7eb',
-            sidebar: '#F8FAFC',
-            sidebarText: '#334155',
-            sidebarHoverBg: '#E2E8F0',
-            sidebarHoverText: '#0F172A',
-            sidebarActiveBg: '#0D9488',
-            sidebarActiveText: '#FFFFFF',
-            sidebarBorder: '#CBD5E1',
-            sidebarGroupText: '#475569',
-            sidebarTitle: '#0F172A',
+            bg: '#f9fafb', card: '#ffffff', text: '#111827', border: '#e5e7eb',
+            sidebar: '#F8FAFC', sidebarText: '#334155', sidebarHoverBg: '#E2E8F0',
+            sidebarHoverText: '#0F172A', sidebarActiveBg: '#0D9488', sidebarActiveText: '#FFFFFF',
+            sidebarBorder: '#CBD5E1', sidebarGroupText: '#475569', sidebarTitle: '#0F172A',
             sidebarIcon: '#475569',
           },
           dark: {
-            bg: '#1f2937',
-            card: '#374151',
-            text: '#f9fafb',
-            border: '#4b5563',
-            sidebar: '#030712',
-            sidebarText: '#CBD5E1',
-            sidebarHoverBg: '#1f2937',
-            sidebarHoverText: '#FFFFFF',
-            sidebarActiveBg: '#0D9488',
-            sidebarActiveText: '#FFFFFF',
-            sidebarBorder: '#374151',
-            sidebarGroupText: '#94A3B8',
-            sidebarTitle: '#FFFFFF',
-            sidebarIcon: '#9CA3AF',
+            bg: '#0b1120', card: '#111827', text: '#f8fafc', border: '#263449',
+            sidebar: '#070d19', sidebarText: '#CBD5E1', sidebarHoverBg: '#172033',
+            sidebarHoverText: '#FFFFFF', sidebarActiveBg: '#0D9488', sidebarActiveText: '#FFFFFF',
+            sidebarBorder: '#263449', sidebarGroupText: '#94A3B8', sidebarTitle: '#FFFFFF',
+            sidebarIcon: '#94A3B8',
           },
           classic: {
-            bg: '#f5f0e8',
-            card: '#fefcf8',
-            text: '#2c1a0e',
-            border: '#d4b896',
-            sidebar: '#3d2b1f',
-            sidebarText: '#e8d5c4',
-            sidebarHoverBg: '#5c4033',
-            sidebarHoverText: '#fefcf8',
-            sidebarActiveBg: '#8b4513',
-            sidebarActiveText: '#FFFFFF',
-            sidebarBorder: '#5c4033',
-            sidebarGroupText: '#a0836e',
-            sidebarTitle: '#fefcf8',
+            bg: '#f5f0e8', card: '#fefcf8', text: '#2c1a0e', border: '#d4b896',
+            sidebar: '#33241b', sidebarText: '#e8d5c4', sidebarHoverBg: '#5c4033',
+            sidebarHoverText: '#fefcf8', sidebarActiveBg: '#8b4513', sidebarActiveText: '#FFFFFF',
+            sidebarBorder: '#5c4033', sidebarGroupText: '#a0836e', sidebarTitle: '#fefcf8',
             sidebarIcon: '#a0836e',
           },
         }
-
-        const t = themes[theme.mode] || themes.light
+        const mode = Object.prototype.hasOwnProperty.call(themes, theme.mode) ? theme.mode : 'light'
+        const t = themes[mode as keyof typeof themes]
         const root = document.documentElement
+        root.setAttribute('data-theme', mode)
 
         root.style.setProperty('--color-primary', colors[theme.primaryColor] || '#2563eb')
         root.style.setProperty('--color-bg', t.bg)
@@ -95,7 +66,9 @@ export default function ThemeApplier() {
         document.body.style.fontSize = fonts[theme.fontSize] || '15px'
         document.body.style.backgroundColor = t.bg
         document.body.style.color = t.text
-      } catch {}
+      } catch (error) {
+        // Leave the safe pre-hydration light palette in place if saved settings are malformed.
+      }
     }
 
     applyStoredTheme()
