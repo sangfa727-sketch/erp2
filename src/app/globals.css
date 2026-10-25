@@ -122,9 +122,10 @@ body {
   color: #94a3b8 !important;
 }
 
+/* Secondary text must remain readable on dark surfaces (WCAG-friendly contrast). */
 [data-theme="dark"] .text-gray-400,
 [data-theme="dark"] .text-gray-300 {
-  color: #64748b !important;
+  color: #B6C2D2 !important;
 }
 
 /* ── Dark mode — Inputs ── */
