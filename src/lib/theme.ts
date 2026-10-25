@@ -32,36 +32,33 @@ export const FONT_SIZES: Record<FontSize, string> = {
 export const THEMES: Record<ThemeMode, {
   bg: string; sidebar: string; card: string; border: string
   text: string; textSub: string; inputBg: string; navActive: string
+  inputText: string; inputBorder: string; sidebarText: string; sidebarHoverBg: string
+  sidebarHoverText: string; sidebarBorder: string; sidebarGroupText: string
+  sidebarTitle: string; sidebarIcon: string; surface2: string; surface3: string
 }> = {
   light: {
-    bg: '#f9fafb',
-    sidebar: '#111827',
-    card: '#ffffff',
-    border: '#e5e7eb',
-    text: '#111827',
-    textSub: '#6b7280',
-    inputBg: '#ffffff',
-    navActive: '#2563eb',
+    bg: '#F6F8FB', sidebar: '#F8FAFC', card: '#FFFFFF', border: '#D9E1EC',
+    text: '#172033', textSub: '#526176', inputBg: '#FFFFFF', inputText: '#172033',
+    inputBorder: '#AAB7C8', navActive: '#0D9488', sidebarText: '#334155',
+    sidebarHoverBg: '#E2E8F0', sidebarHoverText: '#0F172A', sidebarBorder: '#CBD5E1',
+    sidebarGroupText: '#475569', sidebarTitle: '#0F172A', sidebarIcon: '#475569',
+    surface2: '#EEF2F7', surface3: '#E2E8F0',
   },
   dark: {
-    bg: '#1f2937',
-    sidebar: '#030712',
-    card: '#374151',
-    border: '#4b5563',
-    text: '#f9fafb',
-    textSub: '#9ca3af',
-    inputBg: '#4b5563',
-    navActive: '#3b82f6',
+    bg: '#0B1120', sidebar: '#070D19', card: '#111B2E', border: '#334155',
+    text: '#F1F5F9', textSub: '#B6C2D2', inputBg: '#0F172A', inputText: '#F8FAFC',
+    inputBorder: '#64748B', navActive: '#0D9488', sidebarText: '#DCE6F2',
+    sidebarHoverBg: '#172033', sidebarHoverText: '#FFFFFF', sidebarBorder: '#263449',
+    sidebarGroupText: '#B6C2D2', sidebarTitle: '#FFFFFF', sidebarIcon: '#B6C2D2',
+    surface2: '#0F172A', surface3: '#172033',
   },
   classic: {
-    bg: '#f5f0e8',
-    sidebar: '#3d2b1f',
-    card: '#fefcf8',
-    border: '#d4b896',
-    text: '#2c1a0e',
-    textSub: '#7c5c3e',
-    inputBg: '#fefcf8',
-    navActive: '#8b4513',
+    bg: '#F5F0E8', sidebar: '#33241B', card: '#FEFCF8', border: '#D4B896',
+    text: '#2C1A0E', textSub: '#6B5140', inputBg: '#FEFCF8', inputText: '#2C1A0E',
+    inputBorder: '#A88C70', navActive: '#8B4513', sidebarText: '#F1E2D3',
+    sidebarHoverBg: '#5C4033', sidebarHoverText: '#FEFCF8', sidebarBorder: '#5C4033',
+    sidebarGroupText: '#D0B59D', sidebarTitle: '#FEFCF8', sidebarIcon: '#D0B59D',
+    surface2: '#EDE8DE', surface3: '#E4D8C8',
   },
 }
 
@@ -70,14 +67,31 @@ export function applyTheme(theme: AppTheme) {
   const p = PRIMARY_COLORS[theme.primaryColor]
   const root = document.documentElement
 
+  root.setAttribute('data-theme', theme.mode)
+  root.style.colorScheme = theme.mode === 'dark' ? 'dark' : 'light'
   root.style.setProperty('--color-bg', t.bg)
   root.style.setProperty('--color-sidebar', t.sidebar)
   root.style.setProperty('--color-card', t.card)
   root.style.setProperty('--color-border', t.border)
   root.style.setProperty('--color-text', t.text)
+  root.style.setProperty('--color-text-muted', t.textSub)
   root.style.setProperty('--color-text-sub', t.textSub)
   root.style.setProperty('--color-input-bg', t.inputBg)
+  root.style.setProperty('--color-input-text', t.inputText)
+  root.style.setProperty('--color-input-border', t.inputBorder)
   root.style.setProperty('--color-nav-active', t.navActive)
+  root.style.setProperty('--sidebar-text', t.sidebarText)
+  root.style.setProperty('--sidebar-hover-bg', t.sidebarHoverBg)
+  root.style.setProperty('--sidebar-hover-text', t.sidebarHoverText)
+  root.style.setProperty('--sidebar-active-bg', t.navActive)
+  root.style.setProperty('--sidebar-active-text', '#FFFFFF')
+  root.style.setProperty('--sidebar-border', t.sidebarBorder)
+  root.style.setProperty('--sidebar-group-text', t.sidebarGroupText)
+  root.style.setProperty('--sidebar-title', t.sidebarTitle)
+  root.style.setProperty('--sidebar-icon', t.sidebarIcon)
+  root.style.setProperty('--surface-1', t.card)
+  root.style.setProperty('--surface-2', t.surface2)
+  root.style.setProperty('--surface-3', t.surface3)
   root.style.setProperty('--color-primary', p.hex)
   root.style.setProperty('--font-size-base', FONT_SIZES[theme.fontSize])
 
