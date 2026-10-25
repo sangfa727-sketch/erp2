@@ -33,12 +33,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             var colors = {blue:'#2563eb',green:'#16a34a',purple:'#9333ea',orange:'#f97316',red:'#dc2626',teal:'#0d9488'};
             var fonts = {small:'13px',medium:'15px',large:'17px'};
             var themes = {
-              light:{bg:'#f8fafc',card:'#ffffff',text:'#0f172a',border:'#e2e8f0',sidebar:'#111827'},
+              light:{bg:'#f9fafb',card:'#ffffff',text:'#111827',border:'#e5e7eb',sidebar:'#F8FAFC'},
               dark:{bg:'#0b1120',card:'#111827',text:'#f8fafc',border:'#263449',sidebar:'#070d19'},
               classic:{bg:'#f5f0e8',card:'#fefcf8',text:'#2c1a0e',border:'#d4b896',sidebar:'#33241b'}
             };
             var sv = {
-              light:{'--sidebar-text':'#CBD5E1','--sidebar-hover-bg':'#1F2937','--sidebar-hover-text':'#FFFFFF','--sidebar-active-bg':'#0D9488','--sidebar-active-text':'#FFFFFF','--sidebar-border':'#273449','--sidebar-group-text':'#94A3B8','--sidebar-title':'#FFFFFF','--sidebar-icon':'#94A3B8'},
+              light:{'--sidebar-text':'#334155','--sidebar-hover-bg':'#E2E8F0','--sidebar-hover-text':'#0F172A','--sidebar-active-bg':'#0D9488','--sidebar-active-text':'#FFFFFF','--sidebar-border':'#CBD5E1','--sidebar-group-text':'#475569','--sidebar-title':'#0F172A','--sidebar-icon':'#475569'},
               dark:{'--sidebar-text':'#CBD5E1','--sidebar-hover-bg':'#172033','--sidebar-hover-text':'#FFFFFF','--sidebar-active-bg':'#0D9488','--sidebar-active-text':'#FFFFFF','--sidebar-border':'#263449','--sidebar-group-text':'#94A3B8','--sidebar-title':'#FFFFFF','--sidebar-icon':'#94A3B8'},
               classic:{'--sidebar-text':'#e8d5c4','--sidebar-hover-bg':'#5c4033','--sidebar-hover-text':'#fefcf8','--sidebar-active-bg':'#8b4513','--sidebar-active-text':'#FFFFFF','--sidebar-border':'#5c4033','--sidebar-group-text':'#a0836e','--sidebar-title':'#fefcf8','--sidebar-icon':'#a0836e'}
             };
