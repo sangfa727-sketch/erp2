@@ -115,7 +115,7 @@ function isWhitelistedRpc(name: string): name is RpcName {
 // Agent can fabricate UUIDs despite prompt hard rules (FK violation
 // observed 2026-07-21). Verify contact exists + correct type + not
 // soft-deleted BEFORE calling RPC.
-// Fail-open on guard query infra error (DB FK constraint is backstop).
+// Fail closed when guard verification is unavailable; never rely on the RPC alone.
 const CONTACT_GUARDS: Partial<
   Record<RpcName, { param: string; ctype: 'customer' | 'supplier' }>
 > = {
