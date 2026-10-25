@@ -115,7 +115,7 @@ function isWhitelistedRpc(name: string): name is RpcName {
 // Agent can fabricate UUIDs despite prompt hard rules (FK violation
 // observed 2026-07-21). Verify contact exists + correct type + not
 // soft-deleted BEFORE calling RPC.
-// Fail-open on guard query infra error (DB FK constraint is backstop).
+// Fail closed when guard verification is unavailable; never rely on the RPC alone.
 const CONTACT_GUARDS: Partial<
   Record<RpcName, { param: string; ctype: 'customer' | 'supplier' }>
 > = {
@@ -154,8 +154,10 @@ async function validateContactGuard(
     .eq('is_deleted', false)
     .maybeSingle()
   if (error) {
-    console.error('[ai/execute] D6a guard query failed (fail-open):', error)
-    return null
+    // Fail closed: a privileged execution must never proceed when the
+    // ownership/type guard cannot be verified.
+    console.error('[ai/execute] D6a guard query failed:', error)
+    return '__GUARD_UNAVAILABLE__'
   }
   if (!data) {
     console.error('[ai/execute] D6a guard: contact not found', rpc, id)
@@ -291,6 +293,12 @@ export async function POST(req: NextRequest) {
 
     // --- Sprint D6a: fabricated-UUID defense (see CONTACT_GUARDS) ---
     const guardError = await validateContactGuard(tool, safeArgs)
+    if (guardError === '__GUARD_UNAVAILABLE__') {
+      return NextResponse.json(
+        { ok: false, error: 'အချက်အလက်စစ်ဆေးမှု ယာယီမရနိုင်ပါ။ ထပ်မံကြိုးစားပါ။', code: 'GUARD_UNAVAILABLE' },
+        { status: 503 }
+      )
+    }
     if (guardError) {
       return NextResponse.json(
         { ok: false, error: guardError, tool, guard: 'contact_not_found' },
@@ -307,7 +315,6 @@ export async function POST(req: NextRequest) {
         {
           ok: false,
           error: translateError(error.message, lang),
-          rawError: error.message,
           tool,
         },
         { status: 400 }
