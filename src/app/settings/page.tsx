@@ -168,27 +168,13 @@ export default function SettingsPage() {
   }
   useEffect(() => { fetchAll() }, [])
   useEffect(() => {
-    try { const s = localStorage.getItem('app_theme'); if(s) setAppTheme(JSON.parse(s)) } catch {}
-    try { const s = localStorage.getItem('hidden_menus'); if(s) setHiddenMenus(JSON.parse(s)) } catch {}
-  }, [])
-  useEffect(() => {
     try {
-      const saved = localStorage.getItem('app_theme')
-      if (saved) setAppTheme(JSON.parse(saved))
+      const savedTheme = localStorage.getItem('app_theme')
+      if (savedTheme) setAppTheme(JSON.parse(savedTheme))
     } catch {}
     try {
-      const saved = localStorage.getItem('hidden_menus')
-      if (saved) setHiddenMenus(JSON.parse(saved))
-    } catch {}
-  }, [])
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem('app_theme')
-      if (saved) setAppTheme(JSON.parse(saved))
-    } catch {}
-    try {
-      const saved = localStorage.getItem('hidden_menus')
-      if (saved) setHiddenMenus(JSON.parse(saved))
+      const savedMenus = localStorage.getItem('hidden_menus')
+      if (savedMenus) setHiddenMenus(JSON.parse(savedMenus))
     } catch {}
   }, [])
 
