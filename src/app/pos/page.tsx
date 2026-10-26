@@ -72,7 +72,7 @@ export default function POSPage() {
     }))
     const grandTotal = itemsToSend.reduce((s, i) => s + i.qty * i.unit_price, 0)
     const bankPayment = (paymentData.payments || []).find((p: any) => p.method === 'bank')
-    const normalizedPaymentType = bankPayment ? 'bank' : (paymentData.paymentType === 'credit' ? 'credit' : 'cash')
+    const normalizedPaymentType = paymentData.paymentType === 'split' ? 'split' : (bankPayment ? 'bank' : (paymentData.paymentType === 'credit' ? 'credit' : 'cash'))
     const amountPaid = paymentData.paymentType === 'credit' ? 0 : paymentData.amountReceived
     const draft = {
       occurred_at: new Date().toISOString(),
@@ -116,7 +116,7 @@ export default function POSPage() {
       totalAmount: cartItems.reduce((s,i) => s + i.selling_price * i.quantity, 0),
       amountPaid: amountPaid,
       customerName: paymentData.customerName || selectedCustomerName || '',
-      paymentType: normalizedPaymentType === 'bank' && paymentData.paymentType === 'split' ? 'split-bank' : paymentData.paymentType,
+      paymentType: normalizedPaymentType === 'split' && bankPayment ? 'split-bank' : paymentData.paymentType,
       companyName: companyInfo?.name || 'Shop',
       companyAddress: companyInfo?.address || '',
       companyPhone: companyInfo?.phone || '',
