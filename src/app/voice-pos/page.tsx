@@ -292,9 +292,19 @@ export default function VoicePosPage() {
     setMode('committing')
 
     try {
+      const { data: { session }, error: sessionError } = await supabase.auth.getSession()
+      if (sessionError || !session?.access_token) {
+        setError('Session သက်တမ်းကုန်သွားပါပြီ — ပြန်ဝင်ပါ')
+        setMode('error')
+        return
+      }
+
       const res = await fetch('/api/voice/commit-sale', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session.access_token}`,
+        },
         body: JSON.stringify({
           company_id: companyId,
           staff_id: staffId,
