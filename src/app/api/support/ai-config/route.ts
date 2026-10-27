@@ -73,7 +73,6 @@ knowledge_base: typeof config.knowledge_base === 'string' ? JSON.parse(config.kn
         discount_pct_max: config.discount_pct_max || 0,
         surge_pct_max: config.surge_pct_max || 0,   
         pricing_note: config.pricing_note || '',
-        telegram_bot_token: config.telegram_bot_token || '',
         telegram_bot_username: config.telegram_bot_username || '',
       }
     })

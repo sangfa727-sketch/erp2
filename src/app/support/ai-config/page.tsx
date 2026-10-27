@@ -100,7 +100,7 @@ export default function AIConfigPage() {
   const [tgConnecting, setTgConnecting] = useState(false)
   const [tgStatus, setTgStatus] = useState<'idle'|'ok'|'fail'>('idle')
   const [tgBotName, setTgBotName] = useState('')
-  const [tgToken, setTgToken] = useState('8322534796:AAGrsJyahPhPjwWnYdZcpw2ZOPMtmxpPoBU')
+  const [tgToken, setTgToken] = useState('')
   const [faqs, setFaqs] = useState<FAQ[]>([{q:'',a:''},{q:'',a:''}])
   const [policy, setPolicy] = useState({ret:'',mdy:'',reg:'',pay:''})
 
