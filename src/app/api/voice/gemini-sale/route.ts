@@ -155,7 +155,7 @@ export async function POST(req: NextRequest) {
 
     // Never trust a caller-supplied company ID for service-role catalog access.
     const authorization = req.headers.get('authorization') || ''
-    const tokenMatch = authorization.match(/^Bearer\\s+(.+)$/i)
+    const tokenMatch = authorization.match(/^Bearer\s+(.+)$/i)
     if (!tokenMatch) {
       return NextResponse.json({ error: 'Authentication required' }, { status: 401 })
     }
