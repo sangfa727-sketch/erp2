@@ -216,7 +216,6 @@ export async function POST(req: NextRequest) {
     }
 
     // Fetch product catalog for this company
-    const sb = getServiceClient()
     const { data: products, error: prodErr } = await sb
       .from('products')
       .select('id, name, sale_price, current_stock, unit')
