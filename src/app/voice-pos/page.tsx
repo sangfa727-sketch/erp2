@@ -218,12 +218,20 @@ export default function VoicePosPage() {
   const processSale = async (audioBlob: Blob) => {
     setMode('processing')
     try {
+      const { data: { session }, error: sessionError } = await supabase.auth.getSession()
+      if (sessionError || !session?.access_token) {
+        setError('Session သက်တမ်းကုန်သွားပါပြီ — ပြန်ဝင်ပါ')
+        setMode('error')
+        return
+      }
+
       const form = new FormData()
       form.append('audio', audioBlob, 'voice.webm')
       form.append('company_id', companyId)
 
       const res = await fetch('/api/voice/gemini-sale', {
         method: 'POST',
+        headers: { Authorization: `Bearer ${session.access_token}` },
         body: form,
       })
       const data = await res.json()

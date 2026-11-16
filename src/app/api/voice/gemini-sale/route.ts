@@ -16,6 +16,7 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
+import { createClient as createServerClient } from '@supabase/supabase-js'
 import { matchProduct, isAmbiguousMatch } from '@/lib/voice/product-matcher-v2'
 import { matchCustomer } from '@/lib/voice/customer-matcher'
 
@@ -152,6 +153,42 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Missing company_id' }, { status: 400 })
     }
 
+    // Never trust a caller-supplied company ID for service-role catalog access.
+    const authorization = req.headers.get('authorization') || ''
+    const tokenMatch = authorization.match(/^Bearer\s+(.+)$/i)
+    if (!tokenMatch) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 })
+    }
+
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
+    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+    if (!supabaseUrl || !anonKey) {
+      return NextResponse.json({ error: 'Authentication service is not configured' }, { status: 503 })
+    }
+
+    const authClient = createServerClient(supabaseUrl, anonKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    })
+    const { data: authData, error: authError } = await authClient.auth.getUser(tokenMatch[1])
+    if (authError || !authData.user) {
+      return NextResponse.json({ error: 'Invalid or expired session' }, { status: 401 })
+    }
+
+    const sb = getServiceClient()
+    const { data: profile, error: profileError } = await sb
+      .from('profiles')
+      .select('id, company_id')
+      .eq('auth_user_id', authData.user.id)
+      .eq('is_deleted', false)
+      .maybeSingle()
+
+    if (profileError || !profile) {
+      return NextResponse.json({ error: 'Authorized staff profile not found' }, { status: 403 })
+    }
+    if (profile.company_id !== companyId) {
+      return NextResponse.json({ error: 'Company access denied' }, { status: 403 })
+    }
+
     // Convert audio to base64
     const buffer = Buffer.from(await audioFile.arrayBuffer())
     const audioBase64 = buffer.toString('base64')
@@ -179,7 +216,6 @@ export async function POST(req: NextRequest) {
     }
 
     // Fetch product catalog for this company
-    const sb = getServiceClient()
     const { data: products, error: prodErr } = await sb
       .from('products')
       .select('id, name, sale_price, current_stock, unit')
