@@ -138,7 +138,7 @@ export async function POST(request: NextRequest) {
     if (update.language !== undefined && typeof update.language !== 'string') {
       return NextResponse.json({ error: 'Invalid language' }, { status: 400 })
     }
-    if (update.pricing_mode !== undefined && !['fixed', 'discount', 'flexible'].includes(String(update.pricing_mode))) {
+    if (update.pricing_mode !== undefined && !['fixed', 'discount', 'flex'].includes(String(update.pricing_mode))) {
       return NextResponse.json({ error: 'Invalid pricing mode' }, { status: 400 })
     }
     for (const key of ['discount_pct_max', 'surge_pct_max'] as const) {
