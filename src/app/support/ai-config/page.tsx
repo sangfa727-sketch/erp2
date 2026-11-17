@@ -1,6 +1,13 @@
 'use client'
 import React, { useEffect, useState } from 'react'
 import AppLayout from '@/components/layout/AppLayout'
+import { createClient } from '@/lib/supabase'
+
+async function getAuthHeaders(): Promise<Record<string, string>> {
+  const { data, error } = await createClient().auth.getSession()
+  if (error || !data.session?.access_token) throw new Error('Admin sign-in required. Staff PIN sessions cannot manage AI configuration.')
+  return { Authorization: `Bearer ${data.session.access_token}` }
+}
 
 const DAYS = ['mon','tue','wed','thu','fri','sat','sun']
 
@@ -124,21 +131,34 @@ export default function AIConfigPage() {
   }, [])
 
   useEffect(() => {
-    fetch('/api/support/ai-config').then(r=>r.json()).then(d => {
-      if (d.config) {
-        const c = d.config
-        const kb = typeof c.knowledge_base==='string' ? JSON.parse(c.knowledge_base) : c.knowledge_base||{}
-        setForm(f=>({...f,...c,knowledge_base:{shop:kb.shop||'',policy:kb.policy||'',faq:kb.faq||''}}))
-        if (kb.policy && kb.policy.includes('|')) {
-          const parts = kb.policy.split('|')
-          setPolicy({ret:parts[0]||'',mdy:parts[1]||'',reg:parts[2]||'',pay:parts[3]||''})
+    let active = true
+    const load = async () => {
+      try {
+        const headers = await getAuthHeaders()
+        const response = await fetch('/api/support/ai-config', { headers, cache: 'no-store' })
+        const d = await response.json()
+        if (!response.ok) throw new Error(d.error || 'Failed to load AI configuration')
+        if (!active) return
+        if (d.config) {
+          const c = d.config
+          const kb = typeof c.knowledge_base==='string' ? JSON.parse(c.knowledge_base) : c.knowledge_base||{}
+          setForm(f=>({...f,...c,knowledge_base:{shop:kb.shop||'',policy:kb.policy||'',faq:kb.faq||''}}))
+          if (kb.policy && kb.policy.includes('|')) {
+            const parts = kb.policy.split('|')
+            setPolicy({ret:parts[0]||'',mdy:parts[1]||'',reg:parts[2]||'',pay:parts[3]||''})
+          }
+          if (kb.faq) {
+            try { const p=JSON.parse(kb.faq); if(Array.isArray(p)) setFaqs(p) } catch {}
+          }
         }
-        if (kb.faq) {
-          try { const p=JSON.parse(kb.faq); if(Array.isArray(p)) setFaqs(p) } catch {}
-        }
+      } catch (error) {
+        if (active) console.error('[AI config] load failed:', error)
+      } finally {
+        if (active) setLoading(false)
       }
-      setLoading(false)
-    })
+    }
+    void load()
+    return () => { active = false }
   }, [])
 
   const syncPolicy = (next:{ret:string,mdy:string,reg:string,pay:string}) => {
@@ -157,8 +177,23 @@ export default function AIConfigPage() {
 
   const save = async () => {
     setSaving(true)
-    await fetch('/api/support/ai-config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(form)})
-    setSaving(false); setSaved(true); setTimeout(()=>setSaved(false),2500)
+    try {
+      const authHeaders = await getAuthHeaders()
+      const response = await fetch('/api/support/ai-config', {
+        method: 'POST',
+        headers: { ...authHeaders, 'Content-Type': 'application/json' },
+        body: JSON.stringify(form),
+      })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error || 'Failed to save AI configuration')
+      setSaved(true)
+      setTimeout(() => setSaved(false), 2500)
+    } catch (error) {
+      console.error('[AI config] save failed:', error)
+      window.alert(error instanceof Error ? error.message : 'Failed to save AI configuration')
+    } finally {
+      setSaving(false)
+    }
   }
 
   const connectTelegram = async () => {
