@@ -32,7 +32,7 @@ async function requireCompanyAdmin(request: NextRequest) {
     .eq('is_deleted', false)
     .maybeSingle()
 
-  if (profileError || !profile || profile.is_active === false || !profile.company_id) {
+  if (profileError || !profile || profile.is_active !== true || !profile.company_id) {
     return { error: NextResponse.json({ error: 'Active company membership required' }, { status: 403 }) }
   }
 
