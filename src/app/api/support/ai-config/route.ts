@@ -44,11 +44,8 @@ async function requireCompanyAdmin(request: NextRequest) {
   return { profile }
 }
 
-const CONFIG_COLUMNS = [
-  'persona', 'language', 'knowledge_base', 'trigger_mode', 'business_hours',
-  'is_active', 'pricing_mode', 'discount_pct_max', 'surge_pct_max',
-  'pricing_note', 'telegram_bot_username',
-].join(',')
+const CONFIG_COLUMNS =
+  'persona,language,knowledge_base,trigger_mode,business_hours,is_active,pricing_mode,discount_pct_max,surge_pct_max,pricing_note,telegram_bot_username'
 
 export async function GET(request: NextRequest) {
   try {
