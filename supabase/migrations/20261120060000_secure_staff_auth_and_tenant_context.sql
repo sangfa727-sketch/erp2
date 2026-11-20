@@ -337,7 +337,13 @@ create policy companies_update
 on public.companies
 for update
 to authenticated
-using (id = public.get_my_company_id())
-with check (id = public.get_my_company_id());
+using (
+  id = public.get_my_company_id()
+  and lower(coalesce(public.current_user_role(), '')) in ('admin', 'owner')
+)
+with check (
+  id = public.get_my_company_id()
+  and lower(coalesce(public.current_user_role(), '')) in ('admin', 'owner')
+);
 
 drop policy if exists "anon insert contacts" on public.contacts;
