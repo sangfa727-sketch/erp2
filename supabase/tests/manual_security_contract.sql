@@ -1,6 +1,6 @@
 -- ERP2 Manual System security contract tests.
--- Run against an isolated Supabase development branch after applying migrations.
--- This file is read-only and fails fast when critical grants/policies regress.
+-- Run after the production security migrations are applied.
+-- The integration section uses synthetic rows inside a transaction and rolls everything back.
 
 do $manual_test$
 declare
