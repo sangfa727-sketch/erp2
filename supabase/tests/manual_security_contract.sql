@@ -548,6 +548,26 @@ begin
     raise exception 'RBAC: staff modified company role permissions';
   end if;
 
+  begin
+    insert into public.expenses(company_id, category, amount)
+    values (current_setting('erp2_test.company_a')::uuid, 'Unauthorized', 1);
+    raise exception 'RBAC: POS-only staff inserted an expense directly';
+  exception when insufficient_privilege then
+    null;
+  end;
+
+  begin
+    insert into public.transactions(company_id, customer_id, total_amount, amount_received, is_posted, payment_type)
+    values (
+      current_setting('erp2_test.company_a')::uuid,
+      current_setting('erp2_test.customer_a')::uuid,
+      1, 0, false, 'credit'
+    );
+    raise exception 'SECURITY: staff inserted an unposted transaction directly';
+  exception when insufficient_privilege then
+    null;
+  end;
+
   if lower(public.current_user_role()) <> 'staff' then
     raise exception 'RBAC: authenticated staff role was not resolved';
   end if;
