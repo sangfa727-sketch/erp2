@@ -255,3 +255,89 @@ grant execute on function public.verify_staff_pin(uuid, text) to authenticated;
 -- Legacy direct sale RPC is no longer a browser API. The server-side voice route uses service_role.
 revoke all on function public.rpc_record_sale(uuid, uuid, uuid, jsonb, text, numeric) from public, anon, authenticated;
 grant execute on function public.rpc_record_sale(uuid, uuid, uuid, jsonb, text, numeric) to service_role;
+
+-- Profile management is a privileged operation. The previous same-company
+-- UPDATE/DELETE policies let any staff member promote themselves or rebind identities.
+create or replace function public.current_user_role()
+returns text
+language sql
+stable
+security definer
+set search_path = pg_catalog, public, pg_temp
+as $function$
+  select p.role
+  from public.profiles p
+  where p.auth_user_id = auth.uid()::text
+    and coalesce(p.is_deleted, false) = false
+    and coalesce(p.is_active, true) = true
+  order by p.created_at nulls last, p.id
+  limit 1;
+$function$;
+
+drop policy if exists profiles_insert on public.profiles;
+create policy profiles_insert
+on public.profiles
+for insert
+to authenticated
+with check (
+  company_id = public.get_my_company_id()
+  and lower(coalesce(public.current_user_role(), '')) in ('admin', 'owner')
+);
+
+drop policy if exists profiles_update on public.profiles;
+create policy profiles_update
+on public.profiles
+for update
+to authenticated
+using (
+  company_id = public.get_my_company_id()
+  and lower(coalesce(public.current_user_role(), '')) in ('admin', 'owner')
+)
+with check (
+  company_id = public.get_my_company_id()
+  and lower(coalesce(public.current_user_role(), '')) in ('admin', 'owner')
+);
+
+drop policy if exists profiles_delete on public.profiles;
+create policy profiles_delete
+on public.profiles
+for delete
+to authenticated
+using (
+  company_id = public.get_my_company_id()
+  and lower(coalesce(public.current_user_role(), '')) in ('admin', 'owner')
+);
+
+-- PIN hashes are never readable through PostgREST. Only trusted SECURITY DEFINER
+-- functions may verify or replace them.
+revoke all on table public.profiles from anon, authenticated;
+grant select (
+  id, auth_user_id, company_id, full_name, role, is_deleted, created_at,
+  role_id, is_active, permissions, username
+) on public.profiles to authenticated;
+grant insert (
+  auth_user_id, company_id, full_name, role, role_id, permissions
+) on public.profiles to authenticated;
+grant update (
+  full_name, role, role_id, permissions, is_active, is_deleted, username
+) on public.profiles to authenticated;
+grant delete on public.profiles to authenticated;
+
+-- No anonymous company enumeration or direct anonymous contact creation.
+drop policy if exists companies_insert on public.companies;
+drop policy if exists companies_select on public.companies;
+create policy companies_select
+on public.companies
+for select
+to authenticated
+using (id = public.get_my_company_id());
+
+drop policy if exists companies_update on public.companies;
+create policy companies_update
+on public.companies
+for update
+to authenticated
+using (id = public.get_my_company_id())
+with check (id = public.get_my_company_id());
+
+drop policy if exists "anon insert contacts" on public.contacts;
