@@ -273,6 +273,67 @@ as $function$
   limit 1;
 $function$;
 
+-- RLS WITH CHECK expressions can observe the updated row. Use a BEFORE trigger
+-- to evaluate the actor's role against the pre-update profile and block Owner escalation.
+create or replace function public.fn_guard_profile_role_changes()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog, public, pg_temp
+as $function$
+declare
+  v_actor_company uuid;
+  v_actor_role text;
+begin
+  if auth.jwt() ->> 'role' = 'service_role' then
+    return new;
+  end if;
+
+  if auth.uid() is null then
+    raise exception 'Authentication required' using errcode = '42501';
+  end if;
+
+  select p.company_id, lower(coalesce(p.role, ''))
+    into v_actor_company, v_actor_role
+  from public.profiles p
+  where p.auth_user_id = auth.uid()::text
+    and coalesce(p.is_deleted, false) = false
+    and coalesce(p.is_active, true) = true
+  order by p.created_at nulls last, p.id
+  limit 1;
+
+  if v_actor_company is null or v_actor_role not in ('admin', 'owner') then
+    raise exception 'Only an active company admin can manage staff profiles' using errcode = '42501';
+  end if;
+
+  if v_actor_role = 'owner' then
+    return new;
+  end if;
+
+  if tg_op = 'INSERT' then
+    if new.company_id <> v_actor_company or lower(coalesce(new.role, '')) = 'owner' then
+      raise exception 'Company admins cannot create Owner profiles or cross-tenant profiles' using errcode = '42501';
+    end if;
+  elsif tg_op = 'UPDATE' then
+    if old.company_id <> v_actor_company
+       or new.company_id <> v_actor_company
+       or lower(coalesce(old.role, '')) = 'owner'
+       or lower(coalesce(new.role, '')) = 'owner' then
+      raise exception 'Company admins cannot modify Owner or cross-tenant profiles' using errcode = '42501';
+    end if;
+  end if;
+
+  return new;
+end;
+$function$;
+
+drop trigger if exists trg_profiles_guard_owner_role on public.profiles;
+create trigger trg_profiles_guard_owner_role
+before insert or update on public.profiles
+for each row execute function public.fn_guard_profile_role_changes();
+
+revoke all on function public.fn_guard_profile_role_changes() from public, anon, authenticated, service_role;
+
 drop policy if exists profiles_insert on public.profiles;
 create policy profiles_insert
 on public.profiles
