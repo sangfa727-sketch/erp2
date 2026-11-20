@@ -347,3 +347,11 @@ with check (
 );
 
 drop policy if exists "anon insert contacts" on public.contacts;
+
+-- These helper functions expose only the caller's own identity context.
+revoke all on function public.current_company_id() from public, anon;
+grant execute on function public.current_company_id() to authenticated, service_role;
+revoke all on function public.auth_company_id() from public, anon;
+grant execute on function public.auth_company_id() to authenticated, service_role;
+revoke all on function public.current_user_role() from public, anon;
+grant execute on function public.current_user_role() to authenticated, service_role;
