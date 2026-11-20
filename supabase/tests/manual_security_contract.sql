@@ -183,6 +183,46 @@ begin
     raise exception 'SECURITY: legacy contact creation RPC must be server-only';
   end if;
 
+  if has_function_privilege('anon', 'public.rpc_record_purchase(uuid,uuid,jsonb,text,numeric,numeric,boolean,text)', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.rpc_record_purchase(uuid,uuid,jsonb,text,numeric,numeric,boolean,text)', 'EXECUTE')
+     or not has_function_privilege('service_role', 'public.rpc_record_purchase(uuid,uuid,jsonb,text,numeric,numeric,boolean,text)', 'EXECUTE') then
+    raise exception 'SECURITY: legacy purchase RPC must be server-only';
+  end if;
+
+  if has_function_privilege('anon', 'public.rpc_record_expense(uuid,text,numeric,text,date,text)', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.rpc_record_expense(uuid,text,numeric,text,date,text)', 'EXECUTE')
+     or not has_function_privilege('service_role', 'public.rpc_record_expense(uuid,text,numeric,text,date,text)', 'EXECUTE') then
+    raise exception 'SECURITY: legacy expense RPC must be server-only';
+  end if;
+
+  if has_function_privilege('anon', 'public.rpc_record_ar_payment(uuid,uuid,numeric,text,uuid,date,text)', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.rpc_record_ar_payment(uuid,uuid,numeric,text,uuid,date,text)', 'EXECUTE')
+     or not has_function_privilege('service_role', 'public.rpc_record_ar_payment(uuid,uuid,numeric,text,uuid,date,text)', 'EXECUTE') then
+    raise exception 'SECURITY: legacy AR payment RPC must be server-only';
+  end if;
+
+  if has_function_privilege('anon', 'public.rpc_record_ap_payment(uuid,uuid,numeric,text,uuid,date,text)', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.rpc_record_ap_payment(uuid,uuid,numeric,text,uuid,date,text)', 'EXECUTE')
+     or not has_function_privilege('service_role', 'public.rpc_record_ap_payment(uuid,uuid,numeric,text,uuid,date,text)', 'EXECUTE') then
+    raise exception 'SECURITY: legacy AP payment RPC must be server-only';
+  end if;
+
+  if has_function_privilege('anon', 'public.rpc_update_contact(uuid,uuid,text,text,text,numeric,integer)', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.rpc_update_contact(uuid,uuid,text,text,text,numeric,integer)', 'EXECUTE')
+     or not has_function_privilege('service_role', 'public.rpc_update_contact(uuid,uuid,text,text,text,numeric,integer)', 'EXECUTE') then
+    raise exception 'SECURITY: legacy contact update RPC must be server-only';
+  end if;
+
+  if has_function_privilege('anon', 'public.rpc_deactivate_contact(uuid,uuid)', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.rpc_deactivate_contact(uuid,uuid)', 'EXECUTE')
+     or not has_function_privilege('service_role', 'public.rpc_deactivate_contact(uuid,uuid)', 'EXECUTE') then
+    raise exception 'SECURITY: legacy contact deactivation RPC must be server-only';
+  end if;
+
+  if position('current_user_role' in pg_get_functiondef('public.rpc_reconcile_company_money_flow()'::regprocedure)) = 0 then
+    raise exception 'SECURITY: financial reconciliation must be restricted to admins';
+  end if;
+
   if position('current_company_id' in pg_get_functiondef('public.get_staff_company()'::regprocedure)) = 0
      or position('current_setting' in pg_get_functiondef('public.get_staff_company()'::regprocedure)) > 0 then
     raise exception 'SECURITY: reporting tenant resolver must derive from Auth, not session GUC';
