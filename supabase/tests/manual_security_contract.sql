@@ -6,6 +6,23 @@ do $manual_test$
 declare
   v_policy text;
 begin
+  if not exists (
+    select 1
+    from pg_trigger t
+    join pg_class c on c.oid = t.tgrelid
+    join pg_proc p on p.oid = t.tgfoid
+    where c.oid = 'public.profiles'::regclass
+      and t.tgname = 'trg_profiles_guard_owner_role'
+      and not t.tgisinternal
+      and p.proname = 'fn_guard_profile_role_changes'
+  ) then
+    raise exception 'SECURITY: profile role hierarchy trigger is missing';
+  end if;
+  if has_function_privilege('authenticated', 'public.fn_guard_profile_role_changes()', 'EXECUTE')
+     or has_function_privilege('anon', 'public.fn_guard_profile_role_changes()', 'EXECUTE') then
+    raise exception 'SECURITY: profile guard trigger function must not be a public RPC';
+  end if;
+
   if has_function_privilege('anon', 'public.set_staff_company(uuid)', 'EXECUTE') then
     raise exception 'SECURITY: anon can execute set_staff_company';
   end if;
@@ -283,6 +300,9 @@ $manual_test$;
 -- Transactional RLS/tenant-isolation integration test.
 -- Creates synthetic rows, exercises authenticated role policies, then rolls back all data.
 begin;
+
+select set_config('request.jwt.claim.role', 'service_role', true);
+select set_config('request.jwt.claims', '{"role":"service_role"}', true);
 
 do $seed$
 declare
