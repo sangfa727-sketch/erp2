@@ -5,6 +5,9 @@
 do $manual_test$
 declare
   v_policy text;
+  v_company_id uuid;
+  v_company_name text;
+  v_company_lookup jsonb;
 begin
   if not exists (
     select 1 from pg_policy
@@ -67,10 +70,6 @@ begin
     raise exception 'DATA INTEGRITY: one or more existing companies are missing required ledger account codes';
   end if;
 
-  declare
-    v_company_id uuid;
-    v_company_name text;
-    v_company_lookup jsonb;
   begin
     select c.id, c.name into v_company_id, v_company_name
     from public.companies c
