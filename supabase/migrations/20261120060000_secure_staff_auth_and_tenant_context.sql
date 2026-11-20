@@ -173,7 +173,7 @@ begin
   end if;
 
   update public.profiles
-     set login_pin = crypt(p_pin, gen_salt('bf'))
+     set login_pin = extensions.crypt(p_pin, extensions.gen_salt('bf'))
    where id = p_profile_id
      and company_id = v_company_id
      and coalesce(is_deleted, false) = false
@@ -220,7 +220,7 @@ begin
   end if;
 
   if v_profile.login_pin like '$2%' then
-    if v_profile.login_pin <> crypt(p_pin, v_profile.login_pin) then
+    if v_profile.login_pin <> extensions.crypt(p_pin, v_profile.login_pin) then
       return jsonb_build_object('success', false, 'error', 'Invalid credentials');
     end if;
   elsif v_profile.login_pin <> p_pin then
