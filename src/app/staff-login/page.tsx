@@ -151,7 +151,7 @@ export default function StaffLoginPage() {
     } finally {
       setLoading(false)
     }
-  }, [username, pin, adminEmail])
+  }, [username, pin, adminEmail, router, supabase])
 
   useEffect(() => { if (pin.length === 4) handleLogin() }, [pin, handleLogin])
 
