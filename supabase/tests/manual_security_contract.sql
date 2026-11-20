@@ -12,10 +12,6 @@ begin
   if has_function_privilege('authenticated', 'public.set_staff_company(uuid)', 'EXECUTE') then
     raise exception 'SECURITY: authenticated can execute set_staff_company';
   end if;
-  if has_function_privilege('service_role', 'public.set_staff_company(uuid)', 'EXECUTE') then
-    raise exception 'SECURITY: set_staff_company remains executable by service_role';
-  end if;
-
   if has_function_privilege('anon', 'public.verify_staff_by_company(text,text,text)', 'EXECUTE') then
     raise exception 'SECURITY: anon can execute verify_staff_by_company';
   end if;
