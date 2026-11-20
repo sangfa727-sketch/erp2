@@ -282,6 +282,12 @@ begin
     raise exception 'SECURITY: reporting tenant resolver must derive from Auth, not session GUC';
   end if;
 
+  if position('auth.jwt()' in pg_get_functiondef('public.current_company_id()'::regprocedure)) = 0
+     or position('service_role' in pg_get_functiondef('public.current_company_id()'::regprocedure)) = 0
+     or position('current_setting' in pg_get_functiondef('public.current_company_id()'::regprocedure)) = 0 then
+    raise exception 'SECURITY: only trusted service_role may use the server-side tenant context';
+  end if;
+
   if exists (
     select 1 from pg_class c
     join pg_namespace n on n.oid = c.relnamespace
