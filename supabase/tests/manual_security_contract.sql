@@ -31,6 +31,19 @@ begin
     raise exception 'SECURITY: role permission updates must be Admin/Owner-only';
   end if;
 
+  if has_function_privilege('anon', 'public.rpc_create_manual_ar(uuid,numeric,date,text)', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.rpc_create_manual_ar(uuid,numeric,date,text)', 'EXECUTE')
+     or position('fn_assert_manual_permission' in pg_get_functiondef('public.rpc_create_manual_ar(uuid,numeric,date,text)'::regprocedure)) = 0 then
+    raise exception 'SECURITY: manual AR must be an authenticated, permission-guarded RPC';
+  end if;
+  if exists (
+    select 1 from pg_policy
+    where polrelid = 'public.transactions'::regclass
+      and polcmd in ('a', 'w', '*')
+  ) then
+    raise exception 'SECURITY: transactions must not be directly writable by authenticated clients';
+  end if;
+
   if not has_function_privilege('authenticated', 'public.fn_assert_manual_permission(text[])', 'EXECUTE')
      or has_function_privilege('anon', 'public.fn_assert_manual_permission(text[])', 'EXECUTE') then
     raise exception 'SECURITY: manual permission guard grants are incorrect';
@@ -364,6 +377,7 @@ declare
   v_staff_a uuid := gen_random_uuid();
   v_admin_b uuid := gen_random_uuid();
   v_role_a uuid := gen_random_uuid();
+  v_customer_a uuid := gen_random_uuid();
 begin
   insert into public.companies(id, name, is_active)
   values
@@ -384,6 +398,9 @@ begin
   insert into public.roles(id, company_id, name, permissions)
   values (v_role_a, v_company_a, 'ERP2_TEST_ROLE_A', '["pos"]'::jsonb);
 
+  insert into public.contacts(id, company_id, contact_name, contact_type, current_balance, is_deleted)
+  values (v_customer_a, v_company_a, 'ERP2_TEST_CUSTOMER_A', 'Customer', 0, false);
+
   insert into public.uom(company_id, name, is_default)
   values
     (v_company_a, 'ERP2_TEST_UOM_A_' || v_company_a::text, false),
@@ -393,6 +410,7 @@ begin
   perform set_config('erp2_test.company_b', v_company_b::text, true);
   perform set_config('erp2_test.admin_a', v_admin_a::text, true);
   perform set_config('erp2_test.role_a', v_role_a::text, true);
+  perform set_config('erp2_test.customer_a', v_customer_a::text, true);
   perform set_config('erp2_test.staff_a', v_staff_a::text, true);
 end;
 $seed$;
@@ -438,6 +456,33 @@ begin
 
   perform public.fn_assert_manual_permission(array['expenses', 'ar', 'ap', 'pos']);
 
+  -- Manual AR must create a posted transaction, update the customer balance and balance the ledger atomically.
+  perform public.rpc_create_manual_ar(
+    current_setting('erp2_test.customer_a')::uuid,
+    1234.50,
+    current_date,
+    'ERP2 rollback test'
+  );
+  if (select count(*) from public.transactions
+      where customer_id = current_setting('erp2_test.customer_a')::uuid
+        and is_posted = true and payment_type = 'credit' and total_amount = 1234.50) <> 1 then
+    raise exception 'FUNCTIONAL: manual AR transaction was not posted correctly';
+  end if;
+  if (select current_balance from public.contacts
+      where id = current_setting('erp2_test.customer_a')::uuid) <> 1234.50 then
+    raise exception 'FUNCTIONAL: manual AR did not update customer balance';
+  end if;
+  if (select coalesce(sum(debit),0) from public.ledger
+      where ref_id = (select id from public.transactions
+        where customer_id = current_setting('erp2_test.customer_a')::uuid
+          and total_amount = 1234.50 order by created_at desc limit 1))
+     <> (select coalesce(sum(credit),0) from public.ledger
+      where ref_id = (select id from public.transactions
+        where customer_id = current_setting('erp2_test.customer_a')::uuid
+          and total_amount = 1234.50 order by created_at desc limit 1)) then
+    raise exception 'FUNCTIONAL: manual AR ledger is not balanced';
+  end if;
+
   -- Company admins may manage staff, but must not grant or assume Owner.
   begin
     update public.profiles set role = 'Owner' where auth_user_id = current_setting('erp2_test.admin_a');
@@ -476,6 +521,18 @@ declare
   v_admin uuid := current_setting('erp2_test.admin_a')::uuid;
   v_rows integer;
 begin
+  begin
+    perform public.rpc_create_manual_ar(
+      current_setting('erp2_test.customer_a')::uuid,
+      1,
+      current_date,
+      'Unauthorized test'
+    );
+    raise exception 'RBAC: POS-only staff created a manual AR entry';
+  exception when insufficient_privilege then
+    null;
+  end;
+
   perform public.fn_assert_manual_permission(array['pos']);
   begin
     perform public.fn_assert_manual_permission(array['expenses']);
