@@ -1288,19 +1288,38 @@ set search_path = pg_catalog, public, pg_temp
 as $function$
 declare
   v_company_id uuid;
-  v_lookup jsonb;
+  v_company_lookup jsonb;
   v_profile record;
   v_permissions text[] := array[]::text[];
+  v_identity_rate_key text;
+  v_profile_rate_key text;
+  v_rate_result jsonb;
 begin
   if p_admin_email is null or p_username is null or p_pin is null or p_pin !~ '^[0-9]{4}$' then
     return jsonb_build_object('success', false, 'error', 'Invalid credentials');
   end if;
 
-  v_lookup := public.get_company_by_admin_email(p_admin_email);
-  if coalesce((v_lookup ->> 'found')::boolean, false) then
-    v_company_id := (v_lookup ->> 'company_id')::uuid;
+  v_identity_rate_key := encode(
+    extensions.digest(
+      'erp2-direct-staff-login|' || lower(trim(p_admin_email)) || '|' || lower(trim(p_username)),
+      'sha256'
+    ),
+    'hex'
+  );
+  v_rate_result := public.rpc_staff_login_rate_limit(array[v_identity_rate_key], 10, 900);
+  if coalesce((v_rate_result->>'allowed')::boolean, false) = false then
+    return jsonb_build_object(
+      'success', false,
+      'error', 'Too many login attempts',
+      'retry_after', coalesce((v_rate_result->>'retry_after')::integer, 900)
+    );
   end if;
 
+  v_company_lookup := public.get_company_by_admin_email(p_admin_email);
+  if coalesce(v_company_lookup->>'found', 'false') <> 'true' then
+    return jsonb_build_object('success', false, 'error', 'Invalid credentials');
+  end if;
+  v_company_id := nullif(v_company_lookup->>'company_id', '')::uuid;
   if v_company_id is null then
     return jsonb_build_object('success', false, 'error', 'Invalid credentials');
   end if;
@@ -1322,7 +1341,27 @@ begin
            p.created_at nulls last, p.id
   limit 1;
 
-  if not found or v_profile.login_pin is null then
+  if not found then
+    return jsonb_build_object('success', false, 'error', 'Invalid credentials');
+  end if;
+
+  v_profile_rate_key := encode(
+    extensions.digest(
+      'erp2-profile-staff-login|' || v_company_id::text || '|' || v_profile.id::text,
+      'sha256'
+    ),
+    'hex'
+  );
+  v_rate_result := public.rpc_staff_login_rate_limit(array[v_profile_rate_key], 10, 900);
+  if coalesce((v_rate_result->>'allowed')::boolean, false) = false then
+    return jsonb_build_object(
+      'success', false,
+      'error', 'Too many login attempts',
+      'retry_after', coalesce((v_rate_result->>'retry_after')::integer, 900)
+    );
+  end if;
+
+  if v_profile.login_pin is null then
     return jsonb_build_object('success', false, 'error', 'Invalid credentials');
   end if;
 
@@ -1343,6 +1382,8 @@ begin
   else
     v_permissions := coalesce(v_profile.profile_permissions, array[]::text[]);
   end if;
+
+  perform public.rpc_reset_staff_login_rate_limit(array[v_identity_rate_key, v_profile_rate_key]);
 
   return jsonb_build_object(
     'success', true,
