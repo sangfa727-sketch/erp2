@@ -44,6 +44,29 @@ begin
     raise exception 'SECURITY: transactions must not be directly writable by authenticated clients';
   end if;
 
+  if not exists (
+    select 1 from pg_trigger t
+    join pg_class c on c.oid = t.tgrelid
+    join pg_proc p on p.oid = t.tgfoid
+    where c.oid = 'public.companies'::regclass
+      and t.tgname = 'trg_seed_company_chart_accounts'
+      and p.proname = 'fn_seed_company_chart_accounts'
+      and not t.tgisinternal
+  ) then
+    raise exception 'FUNCTIONAL: new companies must receive a default chart of accounts';
+  end if;
+  if exists (
+    select 1
+    from public.companies c
+    cross join (values ('1001'),('1100'),('1200'),('2100'),('4000'),('5000'),('5100'),('5200'),('6000')) required(code)
+    where not exists (
+      select 1 from public.company_chart_of_accounts coa
+      where coa.company_id = c.id and coa.code = required.code
+    )
+  ) then
+    raise exception 'DATA INTEGRITY: one or more existing companies are missing required ledger account codes';
+  end if;
+
   if not has_function_privilege('authenticated', 'public.fn_assert_manual_permission(text[])', 'EXECUTE')
      or has_function_privilege('anon', 'public.fn_assert_manual_permission(text[])', 'EXECUTE') then
     raise exception 'SECURITY: manual permission guard grants are incorrect';
@@ -387,6 +410,16 @@ begin
   perform set_config('app.current_company_id', v_company_a::text, true);
   if public.current_company_id() <> v_company_a then
     raise exception 'SECURITY: trusted service-role tenant context was not resolved';
+  end if;
+
+  if not exists (
+    select 1 from public.company_chart_of_accounts
+    where company_id = v_company_a and code = '1100'
+  ) or not exists (
+    select 1 from public.company_chart_of_accounts
+    where company_id = v_company_a and code = '4000'
+  ) then
+    raise exception 'FUNCTIONAL: company insert trigger did not seed financial accounts';
   end if;
 
   insert into public.profiles(auth_user_id, company_id, full_name, role, login_pin, is_active, is_deleted, permissions)
