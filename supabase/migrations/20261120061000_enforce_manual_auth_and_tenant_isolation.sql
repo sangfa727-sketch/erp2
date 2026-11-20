@@ -138,7 +138,8 @@ as $function$
 $function$;
 
 -- The old setter trusted an arbitrary client-supplied company ID.
-revoke all on function public.set_staff_company(uuid) from public, anon, authenticated, service_role;
+revoke all on function public.set_staff_company(uuid) from public, anon, authenticated;
+grant execute on function public.set_staff_company(uuid) to service_role;
 
 -- Staff credential verification and company lookup must only run inside the trusted server route.
 revoke all on function public.verify_staff_by_company(text, text, text) from public, anon, authenticated;
@@ -373,6 +374,8 @@ revoke all on function public.current_company_id() from public, anon;
 grant execute on function public.current_company_id() to authenticated, service_role;
 revoke all on function public.auth_company_id() from public, anon;
 grant execute on function public.auth_company_id() to authenticated, service_role;
+revoke all on function public.get_my_company_id() from public, anon;
+grant execute on function public.get_my_company_id() to authenticated, service_role;
 revoke all on function public.current_user_role() from public, anon;
 grant execute on function public.current_user_role() to authenticated, service_role;
 
@@ -839,8 +842,9 @@ revoke all on function public.rpc_link_telegram_to_profile(text) from public, an
 grant execute on function public.rpc_link_telegram_to_profile(text) to authenticated;
 
 -- The v2 manual POS entrypoint is the only browser-callable draft-posting function.
-revoke all on function public.rpc_post_pos_sale_from_draft(uuid, text, jsonb) from public, anon, authenticated, service_role;
--- It is invoked internally by the SECURITY DEFINER v2 wrapper, whose owner retains EXECUTE.
+revoke all on function public.rpc_post_pos_sale_from_draft(uuid, text, jsonb) from public, anon, authenticated;
+grant execute on function public.rpc_post_pos_sale_from_draft(uuid, text, jsonb) to service_role;
+-- Browser callers use the authenticated v2 wrapper; trusted server-side AI routes retain service_role access.
 
 -- Legacy RPCs are only callable by trusted server-side service-role routes.
 revoke all on function public.rpc_create_contact(uuid, text, text, text, text, numeric, integer) from public, anon, authenticated;
