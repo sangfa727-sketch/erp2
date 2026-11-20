@@ -338,6 +338,62 @@ grant update (
 ) on public.profiles to authenticated;
 grant delete on public.profiles to authenticated;
 
+-- Restrict shared catalogs to authenticated users and keep tenant-specific UOM rows isolated.
+drop policy if exists bank_account_types_select on public.bank_account_types;
+create policy bank_account_types_select
+on public.bank_account_types
+for select
+to authenticated
+using (company_id is null or company_id = public.get_my_company_id());
+
+drop policy if exists uom_select on public.uom;
+create policy uom_select
+on public.uom
+for select
+to authenticated
+using (company_id is null or company_id = public.get_my_company_id());
+
+drop policy if exists chart_of_accounts_select on public.chart_of_accounts;
+create policy chart_of_accounts_select
+on public.chart_of_accounts
+for select
+to authenticated
+using (true);
+
+-- Legacy users table must not expose every user's record to any signed-in account.
+-- The remaining users_all policy is owner-row scoped by auth.uid().
+drop policy if exists users_select on public.users;
+
+-- Category policies previously queried profiles without checking active/deleted state.
+drop policy if exists categories_select on public.categories;
+create policy categories_select
+on public.categories
+for select
+to authenticated
+using (company_id = public.get_my_company_id());
+
+drop policy if exists categories_insert on public.categories;
+create policy categories_insert
+on public.categories
+for insert
+to authenticated
+with check (company_id = public.get_my_company_id());
+
+drop policy if exists categories_update on public.categories;
+create policy categories_update
+on public.categories
+for update
+to authenticated
+using (company_id = public.get_my_company_id())
+with check (company_id = public.get_my_company_id());
+
+drop policy if exists categories_delete on public.categories;
+create policy categories_delete
+on public.categories
+for delete
+to authenticated
+using (company_id = public.get_my_company_id());
+
 -- No anonymous company enumeration or direct anonymous contact creation.
 drop policy if exists companies_insert on public.companies;
 drop policy if exists companies_select on public.companies;
