@@ -130,9 +130,14 @@ begin
     raise exception 'SECURITY: current_company_id must derive context from auth.uid(), never a client GUC';
   end if;
 
-  if position('u.id::text = p.auth_user_id' in pg_get_functiondef('public.verify_staff_by_company(text,text,text)'::regprocedure)) = 0
-     or position('::uuid' in pg_get_functiondef('public.verify_staff_by_company(text,text,text)'::regprocedure)) > 0 then
-    raise exception 'FUNCTIONAL: staff login must safely support legacy text auth_user_id values';
+  if position('get_company_by_admin_email' in pg_get_functiondef('public.verify_staff_by_company(text,text,text)'::regprocedure)) = 0
+     or position('p.auth_user_id::uuid' in pg_get_functiondef('public.verify_staff_by_company(text,text,text)'::regprocedure)) > 0 then
+    raise exception 'FUNCTIONAL: staff login must use safe company lookup for legacy text auth_user_id values';
+  end if;
+
+
+  if position('lower(trim(c.name))' in pg_get_functiondef('public.get_company_by_admin_email(text)'::regprocedure)) = 0 then
+    raise exception 'FUNCTIONAL: company name lookup must support legacy tenants without linked Auth users';
   end if;
 
   if position('u.id::text = p.auth_user_id' in pg_get_functiondef('public.get_company_by_admin_email(text)'::regprocedure)) = 0
