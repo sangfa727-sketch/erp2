@@ -774,6 +774,149 @@ for delete
 to authenticated
 using (company_id = public.get_my_company_id());
 
+-- Accounting and posting tables are writable only through guarded SECURITY DEFINER RPCs.
+-- Authenticated users retain tenant-scoped reads, but cannot forge ledger/payment rows directly.
+drop policy if exists ledger_policy on public.ledger;
+create policy ledger_select on public.ledger
+for select to authenticated using (company_id = public.get_my_company_id());
+
+drop policy if exists ar_payments_policy on public.ar_payments;
+create policy ar_payments_select on public.ar_payments
+for select to authenticated using (company_id = public.get_my_company_id());
+
+drop policy if exists ap_payments_policy on public.ap_payments;
+create policy ap_payments_select on public.ap_payments
+for select to authenticated using (company_id = public.get_my_company_id());
+
+drop policy if exists audit_events_policy on public.audit_events;
+create policy audit_events_select on public.audit_events
+for select to authenticated using (company_id = public.get_my_company_id());
+
+drop policy if exists idempotency_keys_policy on public.idempotency_keys;
+drop policy if exists sequence_tracker_policy on public.sequence_tracker;
+drop policy if exists request_log_policy on public.request_log;
+drop policy if exists request_payloads_all on public.request_payloads;
+
+drop policy if exists transactions_policy on public.transactions;
+create policy transactions_select on public.transactions
+for select to authenticated using (company_id = public.get_my_company_id());
+create policy transactions_insert on public.transactions
+for insert to authenticated with check (company_id = public.get_my_company_id()
+  and public.fn_has_manual_permission(array['pos', 'ar']));
+create policy transactions_update on public.transactions
+for update to authenticated
+using (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['pos', 'ar']))
+with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['pos', 'ar']));
+create policy transactions_delete on public.transactions
+for delete to authenticated using (company_id = public.get_my_company_id()
+  and public.fn_has_manual_permission(array['pos', 'ar']));
+
+drop policy if exists transaction_items_policy on public.transaction_items;
+create policy transaction_items_select on public.transaction_items
+for select to authenticated using (exists (
+  select 1 from public.transactions t
+  where t.id = transaction_items.transaction_id and t.company_id = public.get_my_company_id()
+));
+
+-- Company-owned catalog and operational modules.
+drop policy if exists product_categories_policy on public.product_categories;
+create policy product_categories_select on public.product_categories
+for select to authenticated using (company_id = public.get_my_company_id());
+create policy product_categories_insert on public.product_categories
+for insert to authenticated with check (company_id = public.get_my_company_id()
+  and public.fn_has_manual_permission(array['products']));
+create policy product_categories_update on public.product_categories
+for update to authenticated
+using (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['products']))
+with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['products']));
+create policy product_categories_delete on public.product_categories
+for delete to authenticated using (company_id = public.get_my_company_id()
+  and public.fn_has_manual_permission(array['products']));
+
+drop policy if exists employees_policy on public.employees;
+create policy employees_select on public.employees
+for select to authenticated using (company_id = public.get_my_company_id());
+create policy employees_insert on public.employees
+for insert to authenticated with check (company_id = public.get_my_company_id()
+  and public.fn_has_manual_permission(array['employees']));
+create policy employees_update on public.employees
+for update to authenticated
+using (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['employees']))
+with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['employees']));
+create policy employees_delete on public.employees
+for delete to authenticated using (company_id = public.get_my_company_id()
+  and public.fn_has_manual_permission(array['employees']));
+
+drop policy if exists shipments_policy on public.shipments;
+create policy shipments_select on public.shipments
+for select to authenticated using (company_id = public.get_my_company_id());
+create policy shipments_insert on public.shipments
+for insert to authenticated with check (company_id = public.get_my_company_id()
+  and public.fn_has_manual_permission(array['shipments']));
+create policy shipments_update on public.shipments
+for update to authenticated
+using (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['shipments']))
+with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['shipments']));
+create policy shipments_delete on public.shipments
+for delete to authenticated using (company_id = public.get_my_company_id()
+  and public.fn_has_manual_permission(array['shipments']));
+
+drop policy if exists damaged_stock_policy on public.damaged_stock;
+create policy damaged_stock_select on public.damaged_stock
+for select to authenticated using (company_id = public.get_my_company_id());
+create policy damaged_stock_insert on public.damaged_stock
+for insert to authenticated with check (company_id = public.get_my_company_id()
+  and public.fn_has_manual_permission(array['damaged_stock']));
+create policy damaged_stock_update on public.damaged_stock
+for update to authenticated
+using (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['damaged_stock']))
+with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['damaged_stock']));
+create policy damaged_stock_delete on public.damaged_stock
+for delete to authenticated using (company_id = public.get_my_company_id()
+  and public.fn_has_manual_permission(array['damaged_stock']));
+
+drop policy if exists damage_inventory_policy on public.damage_inventory;
+create policy damage_inventory_select on public.damage_inventory
+for select to authenticated using (company_id = public.get_my_company_id());
+create policy damage_inventory_insert on public.damage_inventory
+for insert to authenticated with check (company_id = public.get_my_company_id()
+  and public.fn_has_manual_permission(array['damaged_stock']));
+create policy damage_inventory_update on public.damage_inventory
+for update to authenticated
+using (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['damaged_stock']))
+with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['damaged_stock']));
+create policy damage_inventory_delete on public.damage_inventory
+for delete to authenticated using (company_id = public.get_my_company_id()
+  and public.fn_has_manual_permission(array['damaged_stock']));
+
+drop policy if exists transport_services_policy on public.transport_services;
+create policy transport_services_select on public.transport_services
+for select to authenticated using (company_id = public.get_my_company_id());
+create policy transport_services_insert on public.transport_services
+for insert to authenticated with check (company_id = public.get_my_company_id()
+  and public.fn_has_manual_permission(array['settings']));
+create policy transport_services_update on public.transport_services
+for update to authenticated
+using (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['settings']))
+with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['settings']));
+create policy transport_services_delete on public.transport_services
+for delete to authenticated using (company_id = public.get_my_company_id()
+  and public.fn_has_manual_permission(array['settings']));
+
+drop policy if exists company_chart_of_accounts_policy on public.company_chart_of_accounts;
+create policy company_chart_of_accounts_select on public.company_chart_of_accounts
+for select to authenticated using (company_id = public.get_my_company_id());
+create policy company_chart_of_accounts_insert on public.company_chart_of_accounts
+for insert to authenticated with check (company_id = public.get_my_company_id()
+  and lower(coalesce(public.current_user_role(), '')) in ('admin', 'owner'));
+create policy company_chart_of_accounts_update on public.company_chart_of_accounts
+for update to authenticated
+using (company_id = public.get_my_company_id() and lower(coalesce(public.current_user_role(), '')) in ('admin', 'owner'))
+with check (company_id = public.get_my_company_id() and lower(coalesce(public.current_user_role(), '')) in ('admin', 'owner'));
+create policy company_chart_of_accounts_delete on public.company_chart_of_accounts
+for delete to authenticated using (company_id = public.get_my_company_id()
+  and lower(coalesce(public.current_user_role(), '')) in ('admin', 'owner'));
+
 -- No anonymous company enumeration or direct anonymous contact creation.
 drop policy if exists companies_insert on public.companies;
 drop policy if exists companies_select on public.companies;
