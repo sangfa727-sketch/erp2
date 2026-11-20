@@ -344,6 +344,11 @@ begin
     (v_company_a, 'ERP2_TEST_TENANT_A_' || v_company_a::text, true),
     (v_company_b, 'ERP2_TEST_TENANT_B_' || v_company_b::text, true);
 
+  perform set_config('app.current_company_id', v_company_a::text, true);
+  if public.current_company_id() <> v_company_a then
+    raise exception 'SECURITY: trusted service-role tenant context was not resolved';
+  end if;
+
   insert into public.profiles(auth_user_id, company_id, full_name, role, login_pin, is_active, is_deleted, permissions)
   values
     (v_admin_a::text, v_company_a, 'ERP2 Test Admin A', 'Admin', null, true, false, null),
