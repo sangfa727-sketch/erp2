@@ -145,5 +145,78 @@ begin
     raise exception 'FUNCTIONAL: company lookup must safely support legacy text auth_user_id values';
   end if;
 
+
+  if has_function_privilege('anon', 'public.fn_delete_own_account()', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.fn_delete_own_account()', 'EXECUTE')
+     or has_function_privilege('service_role', 'public.fn_delete_own_account()', 'EXECUTE') then
+    raise exception 'SECURITY: company deletion must be authenticated and role-guarded';
+  end if;
+  if position('current_user_role' in pg_get_functiondef('public.fn_delete_own_account()'::regprocedure)) = 0 then
+    raise exception 'SECURITY: company deletion must verify the caller role';
+  end if;
+
+  if has_function_privilege('anon', 'public.fn_signup_create_company(text,text,text)', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.fn_signup_create_company(text,text,text)', 'EXECUTE')
+     or not has_function_privilege('service_role', 'public.fn_signup_create_company(text,text,text)', 'EXECUTE') then
+    raise exception 'SECURITY: legacy signup helper must be server-only';
+  end if;
+
+  if has_function_privilege('anon', 'public.rpc_link_telegram_to_profile(text)', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.rpc_link_telegram_to_profile(text)', 'EXECUTE') then
+    raise exception 'SECURITY: Telegram profile linking grants are incorrect';
+  end if;
+
+  if has_function_privilege('anon', 'public.rpc_post_pos_sale_from_draft(uuid,text,jsonb)', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.rpc_post_pos_sale_from_draft(uuid,text,jsonb)', 'EXECUTE') then
+    raise exception 'SECURITY: base POS draft RPC must not be a direct PostgREST endpoint';
+  end if;
+
+  if has_function_privilege('anon', 'public.rpc_create_product(uuid,text,text,text,numeric,numeric,numeric,numeric)', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.rpc_create_product(uuid,text,text,text,numeric,numeric,numeric,numeric)', 'EXECUTE')
+     or not has_function_privilege('service_role', 'public.rpc_create_product(uuid,text,text,text,numeric,numeric,numeric,numeric)', 'EXECUTE') then
+    raise exception 'SECURITY: legacy product creation RPC must be server-only';
+  end if;
+
+  if has_function_privilege('anon', 'public.rpc_create_contact(uuid,text,text,text,text,numeric,integer)', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.rpc_create_contact(uuid,text,text,text,text,numeric,integer)', 'EXECUTE')
+     or not has_function_privilege('service_role', 'public.rpc_create_contact(uuid,text,text,text,text,numeric,integer)', 'EXECUTE') then
+    raise exception 'SECURITY: legacy contact creation RPC must be server-only';
+  end if;
+
+  if position('current_company_id' in pg_get_functiondef('public.get_staff_company()'::regprocedure)) = 0
+     or position('current_setting' in pg_get_functiondef('public.get_staff_company()'::regprocedure)) > 0 then
+    raise exception 'SECURITY: reporting tenant resolver must derive from Auth, not session GUC';
+  end if;
+
+  if exists (
+    select 1 from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public'
+      and c.relname in ('view_account_balances','v_best_sellers','v_ap_outstanding','v_monthly_revenue','v_ar_outstanding')
+      and not ('security_invoker=true' = any(coalesce(c.reloptions, array[]::text[])))
+  ) then
+    raise exception 'SECURITY: financial reporting views must use security_invoker=true';
+  end if;
+
+  if has_table_privilege('authenticated', 'public.view_account_balances', 'UPDATE')
+     or has_table_privilege('authenticated', 'public.view_account_balances', 'INSERT')
+     or not has_table_privilege('authenticated', 'public.view_account_balances', 'SELECT') then
+    raise exception 'SECURITY: financial view privileges must be read-only';
+  end if;
+
+  if exists (
+    select 1
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public'
+      and p.prokind = 'f'
+      and not exists (
+        select 1 from unnest(coalesce(p.proconfig, array[]::text[])) x
+        where x like 'search_path=%'
+      )
+  ) then
+    raise exception 'SECURITY: public functions must have a fixed search_path';
+  end if;
+
 end;
 $;
