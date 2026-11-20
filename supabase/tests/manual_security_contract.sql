@@ -424,6 +424,9 @@ declare
   v_admin_b uuid := gen_random_uuid();
   v_role_a uuid := gen_random_uuid();
   v_customer_a uuid := gen_random_uuid();
+  v_product_a uuid := gen_random_uuid();
+  v_bank_a uuid := gen_random_uuid();
+  v_admin_profile_a uuid;
 begin
   insert into public.companies(id, name, is_active)
   values
@@ -457,6 +460,15 @@ begin
   insert into public.contacts(id, company_id, contact_name, contact_type, current_balance, is_deleted)
   values (v_customer_a, v_company_a, 'ERP2_TEST_CUSTOMER_A', 'Customer', 0, false);
 
+  insert into public.products(id, company_id, sku, name, base_cost, landing_cost, selling_price, stock_qty, is_deleted)
+  values (v_product_a, v_company_a, 'ERP2_TEST_SKU_' || v_product_a::text, 'ERP2_TEST_PRODUCT', 40, 40, 100, 10, false);
+
+  insert into public.bank_accounts(id, company_id, account_name, opening_balance, current_balance, is_active, is_deleted)
+  values (v_bank_a, v_company_a, 'ERP2_TEST_BANK', 0, 0, true, false);
+
+  select id into v_admin_profile_a from public.profiles where auth_user_id = v_admin_a::text and company_id = v_company_a;
+  perform set_config('erp2_test.admin_profile_a', v_admin_profile_a::text, true);
+
   insert into public.uom(company_id, name, is_default)
   values
     (v_company_a, 'ERP2_TEST_UOM_A_' || v_company_a::text, false),
@@ -467,6 +479,8 @@ begin
   perform set_config('erp2_test.admin_a', v_admin_a::text, true);
   perform set_config('erp2_test.role_a', v_role_a::text, true);
   perform set_config('erp2_test.customer_a', v_customer_a::text, true);
+  perform set_config('erp2_test.product_a', v_product_a::text, true);
+  perform set_config('erp2_test.bank_a', v_bank_a::text, true);
   perform set_config('erp2_test.staff_a', v_staff_a::text, true);
 end;
 $seed$;
@@ -538,6 +552,80 @@ begin
           and total_amount = 1234.50 order by created_at desc limit 1)) then
     raise exception 'FUNCTIONAL: manual AR ledger is not balanced';
   end if;
+
+  -- POS cash, credit and bank+credit split postings must balance stock, AR and bank ledgers.
+  perform public.rpc_post_pos_sale_from_draft_v2(
+    gen_random_uuid(), 'erp2-test-cash-' || gen_random_uuid()::text,
+    jsonb_build_object(
+      'parties', jsonb_build_object('customer_id', current_setting('erp2_test.customer_a'), 'staff_profile_id', ''),
+      'totals', jsonb_build_object('grand_total', 100, 'amount_paid', 100),
+      'payment', jsonb_build_object('payment_type', 'cash', 'bank_account_id', ''),
+      'lines', jsonb_build_array(jsonb_build_object('product_id', current_setting('erp2_test.product_a'), 'qty', 1, 'unit_price', 100))
+    )
+  );
+
+  perform public.rpc_post_pos_sale_from_draft_v2(
+    gen_random_uuid(), 'erp2-test-credit-' || gen_random_uuid()::text,
+    jsonb_build_object(
+      'parties', jsonb_build_object('customer_id', current_setting('erp2_test.customer_a'), 'staff_profile_id', ''),
+      'totals', jsonb_build_object('grand_total', 100, 'amount_paid', 0),
+      'payment', jsonb_build_object('payment_type', 'credit', 'bank_account_id', ''),
+      'lines', jsonb_build_array(jsonb_build_object('product_id', current_setting('erp2_test.product_a'), 'qty', 1, 'unit_price', 100))
+    )
+  );
+
+  perform public.rpc_post_pos_sale_from_draft_v2(
+    gen_random_uuid(), 'erp2-test-split-' || gen_random_uuid()::text,
+    jsonb_build_object(
+      'parties', jsonb_build_object('customer_id', current_setting('erp2_test.customer_a'), 'staff_profile_id', ''),
+      'totals', jsonb_build_object('grand_total', 100, 'amount_paid', 50),
+      'payment', jsonb_build_object('payment_type', 'split', 'bank_account_id', current_setting('erp2_test.bank_a')),
+      'lines', jsonb_build_array(jsonb_build_object('product_id', current_setting('erp2_test.product_a'), 'qty', 1, 'unit_price', 100))
+    )
+  );
+
+  if (select stock_qty from public.products where id = current_setting('erp2_test.product_a')::uuid) <> 7 then
+    raise exception 'FUNCTIONAL: POS cash/credit/split did not decrement stock exactly once per sale';
+  end if;
+  if (select current_balance from public.bank_accounts where id = current_setting('erp2_test.bank_a')::uuid) <> 50 then
+    raise exception 'FUNCTIONAL: split bank payment did not update bank balance exactly once';
+  end if;
+  if (select current_balance from public.contacts where id = current_setting('erp2_test.customer_a')::uuid) <> 1384.50 then
+    raise exception 'FUNCTIONAL: POS credit/split did not update customer AR balance correctly';
+  end if;
+  if (select count(*) from public.transactions
+      where company_id = current_setting('erp2_test.company_a')::uuid
+        and staff_id = current_setting('erp2_test.admin_profile_a')::uuid
+        and payment_type in ('cash','credit','split')) < 3 then
+    raise exception 'FUNCTIONAL: POS did not bind transactions to the authenticated staff profile';
+  end if;
+  if exists (
+    select 1 from public.transactions t
+    where t.company_id = current_setting('erp2_test.company_a')::uuid
+      and t.payment_type in ('cash','credit','split')
+      and abs(
+        (select coalesce(sum(l.debit),0) from public.ledger l where l.ref_id=t.id and l.company_id=t.company_id)
+        -
+        (select coalesce(sum(l.credit),0) from public.ledger l where l.ref_id=t.id and l.company_id=t.company_id)
+      ) > 0.01
+  ) then
+    raise exception 'FUNCTIONAL: POS cash/credit/split ledger is unbalanced';
+  end if;
+
+  begin
+    perform public.rpc_post_pos_sale_from_draft_v2(
+      gen_random_uuid(), 'erp2-test-price-' || gen_random_uuid()::text,
+      jsonb_build_object(
+        'parties', jsonb_build_object('customer_id', current_setting('erp2_test.customer_a'), 'staff_profile_id', ''),
+        'totals', jsonb_build_object('grand_total', 99, 'amount_paid', 99),
+        'payment', jsonb_build_object('payment_type', 'cash', 'bank_account_id', ''),
+        'lines', jsonb_build_array(jsonb_build_object('product_id', current_setting('erp2_test.product_a'), 'qty', 1, 'unit_price', 99))
+      )
+    );
+    raise exception 'SECURITY: POS accepted an unauthorized product price override';
+  exception when raise_exception then
+    null;
+  end;
 
   -- Company admins may manage staff, but must not grant or assume Owner.
   begin
