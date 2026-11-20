@@ -307,6 +307,11 @@ begin
     (v_staff_a::text, v_company_a, 'ERP2 Test Staff A', 'Staff', null, true, false),
     (v_admin_b::text, v_company_b, 'ERP2 Test Admin B', 'Admin', null, true, false);
 
+  insert into public.uom(company_id, name, is_default)
+  values
+    (v_company_a, 'ERP2_TEST_UOM_A_' || v_company_a::text, false),
+    (v_company_b, 'ERP2_TEST_UOM_B_' || v_company_b::text, false);
+
   perform set_config('erp2_test.company_a', v_company_a::text, true);
   perform set_config('erp2_test.company_b', v_company_b::text, true);
   perform set_config('erp2_test.admin_a', v_admin_a::text, true);
@@ -341,6 +346,15 @@ begin
   end if;
   if (select count(*) from public.profiles where company_id = v_company_b) <> 0 then
     raise exception 'TENANT ISOLATION: Company A can read Company B profiles';
+  end if;
+  if (select count(*) from public.uom where company_id = v_company_b) <> 0 then
+    raise exception 'TENANT ISOLATION: Company A can read Company B UOM rows';
+  end if;
+
+  update public.uom set name = 'ERP2_TEST_UOM_TAMPERED' where company_id = v_company_b;
+  get diagnostics v_rows = row_count;
+  if v_rows <> 0 then
+    raise exception 'TENANT ISOLATION: Company A updated Company B UOM rows';
   end if;
 
   update public.companies set name = 'ERP2_TEST_COMPANY_B_TAMPERED' where id = v_company_b;
