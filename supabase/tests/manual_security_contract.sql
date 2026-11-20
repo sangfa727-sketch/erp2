@@ -502,6 +502,11 @@ declare
   v_company_b uuid := current_setting('erp2_test.company_b')::uuid;
   v_rows integer;
   v_price_rejected boolean := false;
+  v_bank_request_id uuid := gen_random_uuid();
+  v_bank_key text := 'erp2-test-bank-' || gen_random_uuid()::text;
+  v_split_request_id uuid := gen_random_uuid();
+  v_split_key text := 'erp2-test-split-' || gen_random_uuid()::text;
+  v_duplicate_result jsonb;
 begin
   if public.current_company_id() <> v_company_a then
     raise exception 'TENANT ISOLATION: current_company_id trusted the client GUC or resolved the wrong company';
@@ -566,6 +571,16 @@ begin
   );
 
   perform public.rpc_post_pos_sale_from_draft_v2(
+    v_bank_request_id, v_bank_key,
+    jsonb_build_object(
+      'parties', jsonb_build_object('customer_id', current_setting('erp2_test.customer_a'), 'staff_profile_id', ''),
+      'totals', jsonb_build_object('grand_total', 100, 'amount_paid', 100),
+      'payment', jsonb_build_object('payment_type', 'bank', 'bank_account_id', current_setting('erp2_test.bank_a')),
+      'lines', jsonb_build_array(jsonb_build_object('product_id', current_setting('erp2_test.product_a'), 'qty', 1, 'unit_price', 100))
+    )
+  );
+
+  perform public.rpc_post_pos_sale_from_draft_v2(
     gen_random_uuid(), 'erp2-test-credit-' || gen_random_uuid()::text,
     jsonb_build_object(
       'parties', jsonb_build_object('customer_id', current_setting('erp2_test.customer_a'), 'staff_profile_id', ''),
@@ -576,7 +591,7 @@ begin
   );
 
   perform public.rpc_post_pos_sale_from_draft_v2(
-    gen_random_uuid(), 'erp2-test-split-' || gen_random_uuid()::text,
+    v_split_request_id, v_split_key,
     jsonb_build_object(
       'parties', jsonb_build_object('customer_id', current_setting('erp2_test.customer_a'), 'staff_profile_id', ''),
       'totals', jsonb_build_object('grand_total', 100, 'amount_paid', 50),
@@ -585,10 +600,23 @@ begin
     )
   );
 
-  if (select stock_qty from public.products where id = current_setting('erp2_test.product_a')::uuid) <> 7 then
+  v_duplicate_result := public.rpc_post_pos_sale_from_draft_v2(
+    v_split_request_id, v_split_key,
+    jsonb_build_object(
+      'parties', jsonb_build_object('customer_id', current_setting('erp2_test.customer_a'), 'staff_profile_id', ''),
+      'totals', jsonb_build_object('grand_total', 100, 'amount_paid', 50),
+      'payment', jsonb_build_object('payment_type', 'split', 'bank_account_id', current_setting('erp2_test.bank_a')),
+      'lines', jsonb_build_array(jsonb_build_object('product_id', current_setting('erp2_test.product_a'), 'qty', 1, 'unit_price', 100))
+    )
+  );
+  if coalesce(v_duplicate_result->>'status', '') <> 'DUPLICATE' then
+    raise exception 'FUNCTIONAL: POS idempotency retry was not rejected as duplicate';
+  end if;
+
+  if (select stock_qty from public.products where id = current_setting('erp2_test.product_a')::uuid) <> 6 then
     raise exception 'FUNCTIONAL: POS cash/credit/split did not decrement stock exactly once per sale';
   end if;
-  if (select current_balance from public.bank_accounts where id = current_setting('erp2_test.bank_a')::uuid) <> 50 then
+  if (select current_balance from public.bank_accounts where id = current_setting('erp2_test.bank_a')::uuid) <> 150 then
     raise exception 'FUNCTIONAL: split bank payment did not update bank balance exactly once';
   end if;
   if (select current_balance from public.contacts where id = current_setting('erp2_test.customer_a')::uuid) <> 1384.50 then
@@ -598,7 +626,7 @@ begin
       where company_id = current_setting('erp2_test.company_a')::uuid
         and staff_id = current_setting('erp2_test.admin_profile_a')::uuid
         and total_amount = 100
-        and payment_type in ('cash','credit','split')) <> 3 then
+        and payment_type in ('cash','bank','credit','split')) <> 4 then
     raise exception 'FUNCTIONAL: POS did not bind transactions to the authenticated staff profile';
   end if;
   if exists (
