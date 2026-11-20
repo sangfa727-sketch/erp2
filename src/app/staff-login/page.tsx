@@ -9,6 +9,10 @@ const COMPANY_EMAIL_KEY = 'staff_company_email'
 const COMPANY_NAME_KEY = 'staff_company_name'
 
 export default function StaffLoginPage() {
+  const router = useRouter()
+  const supabase = createClient()
+  const { t } = useI18n()
+
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', 'light')
     document.documentElement.style.colorScheme = 'light'
@@ -31,10 +35,6 @@ export default function StaffLoginPage() {
     }
     void checkAuth()
   }, [])
-  const router = useRouter()
-  const supabase = createClient()
-  const { t } = useI18n()
-
   const [step, setStep] = useState<'email' | 'login'>('email')
   const [adminEmail, setAdminEmail] = useState('')
   const [companyName, setCompanyName] = useState('')
@@ -73,26 +73,31 @@ export default function StaffLoginPage() {
   // Verify admin email → get company
   const handleEmailSubmit = async () => {
     if (!adminEmail.trim()) { setEmailError('Email ထည့်ပါ'); return }
-    setEmailLoading(true); setEmailError('')
-    const response = await fetch('/api/staff-login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'lookup', adminEmail: adminEmail.trim().toLowerCase() }),
-    })
-    const compData = await response.json()
-    if (!response.ok || !compData?.found) {
-      setEmailError('ဒီ Email နဲ့ ဆက်စပ်တဲ့ Company မတွေ့ပါ')
-      setEmailLoading(false); return
+    setEmailLoading(true)
+    setEmailError('')
+    try {
+      const response = await fetch('/api/staff-login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'lookup', adminEmail: adminEmail.trim().toLowerCase() }),
+      })
+      const compData = await response.json()
+      if (!response.ok || !compData?.found) {
+        setEmailError('ဒီ Email နဲ့ ဆက်စပ်တဲ့ Company မတွေ့ပါ')
+        return
+      }
+
+      setCompanyName(compData.companyName || '')
+      setCompanyLogo(compData.logoUrl || '')
+      localStorage.setItem(COMPANY_EMAIL_KEY, adminEmail.trim().toLowerCase())
+      localStorage.setItem(COMPANY_NAME_KEY, compData.companyName || '')
+      setStep('login')
+    } catch {
+      setEmailError('စစ်ဆေးမှု မအောင်မြင်ပါ။ ပြန်ကြိုးစားပါ')
+    } finally {
+      setEmailLoading(false)
     }
-
-    setCompanyName(compData.companyName || '')
-    setCompanyLogo(compData.logoUrl || '')
-    localStorage.setItem(COMPANY_EMAIL_KEY, adminEmail.trim().toLowerCase())
-    localStorage.setItem(COMPANY_NAME_KEY, compData.company_name || '')
-    setStep('login')
-    setEmailLoading(false)
   }
-
   const handleLogin = useCallback(async () => {
     if (!username.trim() || pin.length !== 4) return
     setLoading(true); setError('')
