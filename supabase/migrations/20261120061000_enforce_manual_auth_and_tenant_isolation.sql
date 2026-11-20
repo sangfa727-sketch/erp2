@@ -284,6 +284,15 @@ declare
   v_actor_company uuid;
   v_actor_role text;
 begin
+  if new.role_id is not null and not exists (
+    select 1
+    from public.roles r
+    where r.id = new.role_id
+      and (r.company_id is null or r.company_id = new.company_id)
+  ) then
+    raise exception 'Role must belong to this company or be a global role' using errcode = '42501';
+  end if;
+
   if current_user = 'service_role' then
     return new;
   end if;
@@ -1072,3 +1081,479 @@ $function$;
 
 revoke all on function public.rpc_reconcile_company_money_flow() from public, anon;
 grant execute on function public.rpc_reconcile_company_money_flow() to authenticated, service_role;
+
+-- Database-enforced module permissions for SECURITY DEFINER manual write RPCs.
+create or replace function public.fn_assert_manual_permission(p_required_permissions text[])
+returns void
+language plpgsql
+security definer
+set search_path = pg_catalog, public, pg_temp
+as $function$
+declare
+  v_role text;
+  v_company_id uuid;
+  v_profile_permissions text[];
+  v_role_permissions jsonb;
+begin
+  if auth.uid() is null then
+    raise exception 'Authentication required' using errcode = '42501';
+  end if;
+  if p_required_permissions is null or cardinality(p_required_permissions) = 0 then
+    raise exception 'Required permission list is empty' using errcode = '22023';
+  end if;
+
+  select p.company_id, lower(coalesce(p.role, '')), p.permissions, r.permissions
+    into v_company_id, v_role, v_profile_permissions, v_role_permissions
+  from public.profiles p
+  left join public.roles r on r.id = p.role_id
+  where p.auth_user_id = auth.uid()::text
+    and coalesce(p.is_deleted, false) = false
+    and coalesce(p.is_active, true) = true
+  order by p.created_at nulls last, p.id
+  limit 1;
+
+  if v_company_id is null then
+    raise exception 'Active company profile not found' using errcode = '42501';
+  end if;
+
+  if v_role in ('admin', 'owner') then
+    return;
+  end if;
+
+  if exists (
+    select 1
+    from unnest(coalesce(v_profile_permissions, array[]::text[])) granted(permission)
+    join unnest(p_required_permissions) required(permission)
+      on lower(granted.permission) = lower(required.permission)
+  ) then
+    return;
+  end if;
+
+  if jsonb_typeof(v_role_permissions) = 'array' and exists (
+    select 1
+    from jsonb_array_elements_text(v_role_permissions) granted(permission)
+    join unnest(p_required_permissions) required(permission)
+      on lower(granted.permission) = lower(required.permission)
+  ) then
+    return;
+  end if;
+
+  raise exception 'Permission denied: required module permission missing' using errcode = '42501';
+end;
+$function$;
+
+revoke all on function public.fn_assert_manual_permission(text[]) from public, anon;
+grant execute on function public.fn_assert_manual_permission(text[]) to authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION public.rpc_post_pos_sale_from_draft_v2(p_request_id uuid, p_idempotency_key text, p_draft jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+ v_company uuid:=public.current_company_id(); v_result jsonb; v_tx uuid;
+ v_bank uuid; v_type text:=lower(coalesce(p_draft #>> '{payment,payment_type}','cash'));
+ v_paid numeric:=coalesce(nullif(p_draft #>> '{totals,amount_paid}','')::numeric,0);
+ v_total numeric:=coalesce(nullif(p_draft #>> '{totals,grand_total}','')::numeric,0);
+begin
+ perform public.fn_assert_manual_permission(array['pos']);
+ if v_company is null then raise exception 'No company context'; end if;
+ if v_type not in ('cash','bank') then raise exception 'payment_type must be cash or bank'; end if;
+ if v_paid<0 or v_paid>v_total then raise exception 'Invalid payment amount'; end if;
+
+ if v_type='bank' then
+   v_bank:=nullif(p_draft #>> '{payment,bank_account_id}','')::uuid;
+   if v_bank is null then raise exception 'Bank account is required'; end if;
+   perform 1 from bank_accounts where id=v_bank and company_id=v_company and is_active=true and is_deleted=false for update;
+   if not found then raise exception 'Bank account not found or inactive'; end if;
+ end if;
+
+ v_result:=public.rpc_post_pos_sale_from_draft(p_request_id,p_idempotency_key,p_draft);
+ if coalesce(v_result->>'status','') <> 'POSTED' then return v_result; end if;
+ v_tx:=(v_result->>'transaction_id')::uuid;
+
+ if v_type='bank' then
+   update transactions set bank_account_id=v_bank,payment_type='bank'
+   where id=v_tx and company_id=v_company;
+   update ledger set bank_account_id=v_bank
+   where company_id=v_company and ref_id=v_tx and account_code='1001' and debit>0;
+   update bank_accounts set current_balance=coalesce(current_balance,0)+v_paid
+   where id=v_bank and company_id=v_company;
+ else
+   update transactions set payment_type='cash',bank_account_id=null
+   where id=v_tx and company_id=v_company;
+ end if;
+ return v_result;
+end $function$
+
+
+CREATE OR REPLACE FUNCTION public.rpc_receive_purchase(p_company_id uuid, p_purchase_id uuid, p_received_by text DEFAULT NULL::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  v_purchase record;
+  v_now timestamptz := now();
+  v_my_company_id uuid;
+begin
+  if auth.uid() is null then
+    raise exception 'Authentication required' using errcode = '42501';
+  end if;
+
+  perform public.fn_assert_manual_permission(array['grn', 'purchases']);
+
+  select p.company_id into v_my_company_id
+  from public.profiles p
+  where p.auth_user_id = auth.uid()::text
+    and p.is_deleted = false
+    and coalesce(p.is_active, true) = true
+  limit 1;
+
+  if v_my_company_id is null or p_company_id is null or v_my_company_id <> p_company_id then
+    raise exception 'Forbidden: company context does not match authenticated user' using errcode = '42501';
+  end if;
+
+  if p_purchase_id is null then
+    raise exception 'purchase_id is required';
+  end if;
+
+  select * into v_purchase
+  from public.purchases
+  where id = p_purchase_id
+    and company_id = p_company_id
+  for update;
+
+  if not found then
+    raise exception 'Purchase not found: id=% company=%', p_purchase_id, p_company_id;
+  end if;
+
+  if coalesce(v_purchase.is_received, false) = true then
+    raise exception 'Purchase % already received (po_no=%, received_at=%)', p_purchase_id, v_purchase.po_no, v_purchase.received_at;
+  end if;
+
+  update public.purchases
+     set is_received = true,
+         received_at = v_now,
+         received_by = p_received_by
+   where id = p_purchase_id;
+
+  return jsonb_build_object(
+    'success', true,
+    'purchase_id', p_purchase_id,
+    'po_no', v_purchase.po_no,
+    'received_at', v_now,
+    'received_by', p_received_by,
+    'items_total', v_purchase.items_total,
+    'transport_fee', coalesce(v_purchase.transport_fee, 0),
+    'grand_total', v_purchase.grand_total,
+    'amount_paid', v_purchase.amount_paid,
+    'ledger_entry_group_id', (
+      select entry_group_id from public.ledger
+      where ref_id = p_purchase_id and company_id = p_company_id
+      order by created_at desc limit 1
+    ),
+    'note', 'Stock + ledger + supplier balance က trg_purchase_master trigger က handle'
+  );
+end;
+$function$
+
+
+CREATE OR REPLACE FUNCTION public.rpc_record_ap_payment_v2(p_contact_id uuid, p_amount numeric, p_payment_method text DEFAULT 'cash'::text, p_purchase_id uuid DEFAULT NULL::uuid, p_bank_account_id uuid DEFAULT NULL::uuid, p_payment_date date DEFAULT NULL::date, p_notes text DEFAULT NULL::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_company_id uuid := public.current_company_id();
+  v_payment_id uuid := uuid_generate_v4();
+  v_entry_group uuid := uuid_generate_v4();
+  v_date date := coalesce(p_payment_date,current_date);
+  v_balance numeric;
+  v_name text;
+  v_total numeric;
+  v_paid numeric;
+begin
+ perform public.fn_assert_manual_permission(array['ap']);
+  if v_company_id is null then raise exception 'No company context'; end if;
+  if p_amount is null or p_amount <= 0 then raise exception 'amount must be positive'; end if;
+  if lower(coalesce(p_payment_method,'cash')) not in ('cash','bank') then raise exception 'payment_method must be cash or bank'; end if;
+
+  select current_balance,contact_name into v_balance,v_name
+  from contacts
+  where id=p_contact_id and company_id=v_company_id and lower(contact_type) in ('supplier','both') and is_deleted=false
+  for update;
+  if not found then raise exception 'Supplier not found'; end if;
+  if coalesce(v_balance,0) <= 0 then raise exception 'Supplier has no outstanding balance'; end if;
+  if p_amount > v_balance then raise exception 'Payment exceeds supplier balance'; end if;
+
+  if p_purchase_id is not null then
+    select coalesce(grand_total,items_total,0),coalesce(amount_paid,0) into v_total,v_paid
+    from purchases where id=p_purchase_id and company_id=v_company_id and supplier_id=p_contact_id
+    for update;
+    if not found then raise exception 'Purchase not found for supplier'; end if;
+    if p_amount > greatest(0,v_total-v_paid) then raise exception 'Payment exceeds purchase outstanding balance'; end if;
+  end if;
+
+  if lower(coalesce(p_payment_method,'cash'))='bank' then
+    if p_bank_account_id is null then raise exception 'Bank account is required'; end if;
+    perform 1 from bank_accounts where id=p_bank_account_id and company_id=v_company_id and is_active=true and is_deleted=false for update;
+    if not found then raise exception 'Bank account not found or inactive'; end if;
+  elsif p_bank_account_id is not null then
+    raise exception 'Cash payment cannot include bank account';
+  end if;
+
+  insert into ap_payments(id,company_id,contact_id,purchase_id,payment_date,amount,bank_account_id,payment_method,notes,created_at)
+  values(v_payment_id,v_company_id,p_contact_id,p_purchase_id,v_date,p_amount,p_bank_account_id,lower(coalesce(p_payment_method,'cash')),p_notes,now());
+
+  if p_purchase_id is not null then
+    update purchases set amount_paid=coalesce(amount_paid,0)+p_amount where id=p_purchase_id and company_id=v_company_id;
+  end if;
+
+  update contacts set current_balance=coalesce(current_balance,0)-p_amount
+  where id=p_contact_id and company_id=v_company_id;
+
+  if p_bank_account_id is not null then
+    update bank_accounts set current_balance=coalesce(current_balance,0)-p_amount
+    where id=p_bank_account_id and company_id=v_company_id;
+  end if;
+
+  insert into ledger(company_id,account_code,debit,credit,entry_group_id,ref_id,description,created_at,bank_account_id)
+  values
+    (v_company_id,'2100',p_amount,0,v_entry_group,v_payment_id,'AP Payment - '||v_name,now(),null),
+    (v_company_id,'1001',0,p_amount,v_entry_group,v_payment_id,'AP Payment - '||v_name,now(),p_bank_account_id);
+
+  return jsonb_build_object('success',true,'payment_id',v_payment_id,'ledger_entry_group_id',v_entry_group);
+end;
+$function$
+
+
+CREATE OR REPLACE FUNCTION public.rpc_record_ar_payment_v2(p_contact_id uuid, p_amount numeric, p_payment_method text DEFAULT 'cash'::text, p_transaction_id uuid DEFAULT NULL::uuid, p_bank_account_id uuid DEFAULT NULL::uuid, p_payment_date date DEFAULT NULL::date, p_notes text DEFAULT NULL::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_company_id uuid := public.current_company_id();
+  v_payment_id uuid := uuid_generate_v4();
+  v_entry_group uuid := uuid_generate_v4();
+  v_date date := coalesce(p_payment_date,current_date);
+  v_balance numeric;
+  v_name text;
+  v_tx_total numeric;
+  v_tx_received numeric;
+begin
+ perform public.fn_assert_manual_permission(array['ar']);
+  if v_company_id is null then raise exception 'No company context'; end if;
+  if p_amount is null or p_amount <= 0 then raise exception 'amount must be positive'; end if;
+  if lower(coalesce(p_payment_method,'cash')) not in ('cash','bank') then raise exception 'payment_method must be cash or bank'; end if;
+
+  select current_balance, contact_name into v_balance,v_name
+  from contacts
+  where id=p_contact_id and company_id=v_company_id and lower(contact_type) in ('customer','both') and is_deleted=false
+  for update;
+  if not found then raise exception 'Customer not found'; end if;
+  if coalesce(v_balance,0) <= 0 then raise exception 'Customer has no outstanding balance'; end if;
+  if p_amount > v_balance then raise exception 'Payment exceeds customer balance'; end if;
+
+  if p_transaction_id is not null then
+    select total_amount,amount_received into v_tx_total,v_tx_received
+    from transactions where id=p_transaction_id and company_id=v_company_id and customer_id=p_contact_id
+    for update;
+    if not found then raise exception 'Transaction not found for customer'; end if;
+    if p_amount > greatest(0,coalesce(v_tx_total,0)-coalesce(v_tx_received,0)) then
+      raise exception 'Payment exceeds transaction outstanding balance';
+    end if;
+  end if;
+
+  if lower(coalesce(p_payment_method,'cash'))='bank' then
+    if p_bank_account_id is null then raise exception 'Bank account is required'; end if;
+    perform 1 from bank_accounts where id=p_bank_account_id and company_id=v_company_id and is_active=true and is_deleted=false for update;
+    if not found then raise exception 'Bank account not found or inactive'; end if;
+  elsif p_bank_account_id is not null then
+    raise exception 'Cash payment cannot include bank account';
+  end if;
+
+  insert into ar_payments(id,company_id,contact_id,transaction_id,payment_date,amount,bank_account_id,payment_method,notes,created_at)
+  values(v_payment_id,v_company_id,p_contact_id,p_transaction_id,v_date,p_amount,p_bank_account_id,lower(coalesce(p_payment_method,'cash')),p_notes,now());
+
+  if p_transaction_id is not null then
+    update transactions set amount_received=coalesce(amount_received,0)+p_amount where id=p_transaction_id and company_id=v_company_id;
+  end if;
+
+  update contacts set current_balance=coalesce(current_balance,0)-p_amount
+  where id=p_contact_id and company_id=v_company_id;
+
+  if p_bank_account_id is not null then
+    update bank_accounts set current_balance=coalesce(current_balance,0)+p_amount
+    where id=p_bank_account_id and company_id=v_company_id;
+  end if;
+
+  insert into ledger(company_id,account_code,debit,credit,entry_group_id,ref_id,description,created_at,bank_account_id)
+  values
+    (v_company_id,'1001',p_amount,0,v_entry_group,v_payment_id,'AR Payment - '||v_name,now(),p_bank_account_id),
+    (v_company_id,'1100',0,p_amount,v_entry_group,v_payment_id,'AR Payment - '||v_name,now(),null);
+
+  return jsonb_build_object('success',true,'payment_id',v_payment_id,'ledger_entry_group_id',v_entry_group);
+end;
+$function$
+
+
+CREATE OR REPLACE FUNCTION public.rpc_record_expense_v2(p_expense_date date, p_category text, p_description text, p_amount numeric, p_paid_by text DEFAULT 'cash'::text, p_bank_account_id uuid DEFAULT NULL::uuid, p_ref_type text DEFAULT 'general'::text, p_ref_id uuid DEFAULT NULL::uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_company_id uuid := public.current_company_id();
+  v_expense_id uuid := uuid_generate_v4();
+  v_group uuid := uuid_generate_v4();
+begin
+ perform public.fn_assert_manual_permission(array['expenses']);
+  if v_company_id is null then raise exception 'No company context'; end if;
+  if p_amount is null or p_amount <= 0 then raise exception 'amount must be positive'; end if;
+  if lower(coalesce(p_paid_by,'cash')) not in ('cash','bank') then raise exception 'paid_by must be cash or bank'; end if;
+
+  if lower(coalesce(p_paid_by,'cash'))='bank' then
+    if p_bank_account_id is null then raise exception 'Bank account is required'; end if;
+    perform 1 from bank_accounts where id=p_bank_account_id and company_id=v_company_id and is_active=true and is_deleted=false for update;
+    if not found then raise exception 'Bank account not found or inactive'; end if;
+  elsif p_bank_account_id is not null then
+    raise exception 'Cash expense cannot include bank account';
+  end if;
+
+  insert into expenses(
+    id,company_id,expense_date,category,description,amount,paid_by,bank_account_id,ref_type,ref_id,ledger_entry_group_id,is_voided,created_at
+  ) values (
+    v_expense_id,v_company_id,coalesce(p_expense_date,current_date),coalesce(p_category,'Other'),p_description,p_amount,
+    lower(coalesce(p_paid_by,'cash')),p_bank_account_id,p_ref_type,p_ref_id,v_group,false,now()
+  );
+
+  if p_bank_account_id is not null then
+    update bank_accounts set current_balance=coalesce(current_balance,0)-p_amount
+    where id=p_bank_account_id and company_id=v_company_id;
+  end if;
+
+  insert into ledger(company_id,account_code,debit,credit,entry_group_id,ref_id,description,created_at,bank_account_id)
+  values
+    (v_company_id,'5200',p_amount,0,v_group,v_expense_id,'Expense - '||coalesce(p_category,'Other'),now(),null),
+    (v_company_id,'1001',0,p_amount,v_group,v_expense_id,'Expense payment - '||coalesce(p_category,'Other'),now(),p_bank_account_id);
+
+  return jsonb_build_object('success',true,'expense_id',v_expense_id,'ledger_entry_group_id',v_group);
+end;
+$function$
+
+
+CREATE OR REPLACE FUNCTION public.rpc_record_sales_return_v2(p_original_transaction_id uuid, p_customer_id uuid, p_items jsonb, p_total_amount numeric, p_refund_method text DEFAULT 'credit'::text, p_bank_account_id uuid DEFAULT NULL::uuid, p_note text DEFAULT NULL::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+ v_company uuid:=public.current_company_id();
+ v_return uuid:=uuid_generate_v4();
+ v_group uuid:=uuid_generate_v4();
+ v_name text;
+ v_tx record;
+ v_line jsonb;
+ v_product uuid;
+ v_qty numeric;
+ v_price numeric;
+ v_original_qty numeric;
+ v_already_returned numeric;
+ v_cost numeric;
+ v_cogs numeric:=0;
+ v_calc_total numeric:=0;
+ v_method text:=lower(coalesce(p_refund_method,'credit'));
+begin
+ perform public.fn_assert_manual_permission(array['sales_return']);
+ if v_company is null then raise exception 'No company context'; end if;
+ if p_original_transaction_id is null then raise exception 'Original transaction is required'; end if;
+ if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items)=0 then raise exception 'Return items are required'; end if;
+ if p_total_amount is null or p_total_amount<=0 then raise exception 'return amount must be positive'; end if;
+ if v_method not in ('credit','cash') then raise exception 'refund_method must be credit or cash'; end if;
+
+ select t.* into v_tx
+ from transactions t
+ where t.id=p_original_transaction_id and t.company_id=v_company and t.is_posted=true
+ for update;
+ if not found then raise exception 'Original posted transaction not found'; end if;
+ if v_tx.customer_id is distinct from p_customer_id then raise exception 'Return customer does not match original sale'; end if;
+
+ select contact_name into v_name from contacts
+ where id=p_customer_id and company_id=v_company and is_deleted=false for update;
+ if not found then raise exception 'Customer not found'; end if;
+
+ if v_method='cash' then
+   if p_bank_account_id is null then raise exception 'Bank/cash account is required for cash refund'; end if;
+   perform 1 from bank_accounts where id=p_bank_account_id and company_id=v_company and is_active=true and is_deleted=false for update;
+   if not found then raise exception 'Bank account not found or inactive'; end if;
+ elsif p_bank_account_id is not null then
+   raise exception 'Credit refund cannot include bank account';
+ end if;
+
+ for v_line in select * from jsonb_array_elements(p_items) loop
+   v_product:=nullif(v_line->>'product_id','')::uuid;
+   v_qty:=coalesce(nullif(v_line->>'return_qty','')::numeric,0);
+   v_price:=coalesce(nullif(v_line->>'unit_price','')::numeric,0);
+   if v_product is null or v_qty<=0 then raise exception 'Invalid return item'; end if;
+
+   select ti.quantity,ti.unit_price,ti.cost_at_sale into v_original_qty,v_price,v_cost
+   from transaction_items ti
+   where ti.transaction_id=p_original_transaction_id and ti.product_id=v_product
+   for update;
+   if not found then raise exception 'Product was not sold on original transaction'; end if;
+
+   select coalesce(sum((sr_item->>'return_qty')::numeric),0) into v_already_returned
+   from sales_returns sr
+   cross join lateral jsonb_array_elements(sr.items) sr_item
+   where sr.original_transaction_id=p_original_transaction_id
+     and sr.is_voided=false
+     and nullif(sr_item->>'product_id','')::uuid=v_product;
+
+   if v_qty > (v_original_qty-coalesce(v_already_returned,0)) then
+     raise exception 'Return quantity exceeds sold quantity for product %',v_product;
+   end if;
+
+   perform 1 from products where id=v_product and company_id=v_company and is_deleted=false for update;
+   if not found then raise exception 'Product not found'; end if;
+
+   update products set stock_qty=stock_qty+v_qty where id=v_product and company_id=v_company;
+   v_calc_total:=v_calc_total+(v_qty*v_price);
+   v_cogs:=v_cogs+(v_qty*coalesce(v_cost,0));
+ end loop;
+
+ if abs(v_calc_total-p_total_amount)>0.01 then raise exception 'Return total does not match item totals'; end if;
+
+ insert into sales_returns(id,company_id,original_transaction_id,customer_id,items,total_amount,refund_method,bank_account_id,note,ledger_entry_group_id,is_voided,created_at)
+ values(v_return,v_company,p_original_transaction_id,p_customer_id,p_items,p_total_amount,v_method,
+ case when v_method='cash' then p_bank_account_id end,p_note,v_group,false,now());
+
+ insert into ledger(company_id,account_code,debit,credit,entry_group_id,ref_id,description,created_at,bank_account_id)
+ values
+ (v_company,'4000',p_total_amount,0,v_group,v_return,'Sales Return - Revenue reversal',now(),null),
+ (v_company,'1200',v_cogs,0,v_group,v_return,'Sales Return - Inventory restored',now(),null),
+ (v_company,'5000',0,v_cogs,v_group,v_return,'Sales Return - COGS reversal',now(),null);
+
+ if v_method='credit' then
+   update contacts set current_balance=coalesce(current_balance,0)-p_total_amount
+   where id=p_customer_id and company_id=v_company;
+   insert into ledger(company_id,account_code,debit,credit,entry_group_id,ref_id,description,created_at)
+   values(v_company,'1100',0,p_total_amount,v_group,v_return,'Sales Return - Customer credit',now());
+ else
+   update bank_accounts set current_balance=coalesce(current_balance,0)-p_total_amount
+   where id=p_bank_account_id and company_id=v_company;
+   insert into ledger(company_id,account_code,debit,credit,entry_group_id,ref_id,description,created_at,bank_account_id)
+   values(v_company,'1001',0,p_total_amount,v_group,v_return,'Sales Return - Refund',now(),p_bank_account_id);
+ end if;
+
+ return jsonb_build_object('success',true,'sales_return_id',v_return,'ledger_entry_group_id',v_group,'cogs_reversed',v_cogs);
+end;
+$function$
+
