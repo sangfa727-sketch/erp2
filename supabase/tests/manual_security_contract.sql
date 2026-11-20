@@ -375,6 +375,22 @@ begin
     raise exception 'TENANT ISOLATION: Company A updated Company B UOM rows';
   end if;
 
+  -- Company admins may manage staff, but must not grant or assume Owner.
+  begin
+    update public.profiles set role = 'Owner' where auth_user_id = current_setting('erp2_test.admin_a');
+    raise exception 'RBAC: company admin promoted self to Owner';
+  exception when insufficient_privilege then
+    null;
+  end;
+
+  begin
+    insert into public.profiles(auth_user_id, company_id, full_name, role)
+    values (gen_random_uuid()::text, current_setting('erp2_test.company_a')::uuid, 'ERP2 Test Owner Escalation', 'Owner');
+    raise exception 'RBAC: company admin created an Owner profile';
+  exception when insufficient_privilege then
+    null;
+  end;
+
   update public.companies set name = 'ERP2_TEST_COMPANY_B_TAMPERED' where id = v_company_b;
   get diagnostics v_rows = row_count;
   if v_rows <> 0 then
@@ -397,22 +413,6 @@ declare
   v_admin uuid := current_setting('erp2_test.admin_a')::uuid;
   v_rows integer;
 begin
-  -- Company admins may manage staff, but must not grant or assume Owner.
-  begin
-    update public.profiles set role = 'Owner' where auth_user_id = current_setting('erp2_test.admin_a');
-    raise exception 'RBAC: company admin promoted self to Owner';
-  exception when insufficient_privilege then
-    null;
-  end;
-
-  begin
-    insert into public.profiles(auth_user_id, company_id, full_name, role)
-    values (gen_random_uuid()::text, current_setting('erp2_test.company_a')::uuid, 'ERP2 Test Owner Escalation', 'Owner');
-    raise exception 'RBAC: company admin created an Owner profile';
-  exception when insufficient_privilege then
-    null;
-  end;
-
   if lower(public.current_user_role()) <> 'staff' then
     raise exception 'RBAC: authenticated staff role was not resolved';
   end if;
