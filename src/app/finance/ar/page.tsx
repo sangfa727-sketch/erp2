@@ -128,6 +128,7 @@ export default function ARPage() {
     const [{ data: txns }, { data: banks }, { data: pays }, { data: custs }] = await Promise.all([
       supabase.from('transactions')
         .select('id,total_amount,amount_received,created_at,customer_id,customer:customer_id(contact_name),items:transaction_items(quantity,unit_price,product:product_id(name,unit))')
+        .eq('is_posted', true)
         .order('created_at', { ascending: false }),
       supabase.from('bank_accounts').select('id,account_name,account_type:account_type_id(icon)').eq('is_active', true).eq('is_deleted', false),
       supabase.from('ar_payments').select('*,contact:contact_id(contact_name),bank_account:bank_account_id(account_name)')
@@ -202,28 +203,16 @@ export default function ARPage() {
   const handleAddManualAR = async () => {
     if (!manualAR.customerId) { setMsg('Customer ရွေးပါ'); return }
     if (!manualAR.amount || Number(manualAR.amount) <= 0) { setMsg(t.ar_err_amount); return }
-    const cid = await getCompanyId()
     setSaving(true); setMsg('')
-    const { data: profileData } = await supabase.from('profiles').select('company_id')
-    const companyId = profileData?.[0]?.company_id
     const amt = Number(manualAR.amount)
 
-    // Create a manual transaction record
-    const { data: newTxn, error } = await supabase.from('transactions').insert({
-      company_id: cid,
-      customer_id: manualAR.customerId,
-      total_amount: amt,
-      amount_received: 0,
-      payment_type: 'credit',
-      created_at: manualAR.date + 'T00:00:00',
-    }).select().single()
+    const { error } = await supabase.rpc('rpc_create_manual_ar', {
+      p_customer_id: manualAR.customerId,
+      p_amount: amt,
+      p_transaction_date: manualAR.date,
+      p_notes: manualAR.description || null,
+    })
     if (error) { setMsg('Error: ' + error.message); setSaving(false); return }
-
-    // Update customer balance
-    const { data: contact } = await supabase.from('contacts').select('current_balance').eq('id', manualAR.customerId).single()
-    if (contact) {
-      await supabase.from('contacts').update({ current_balance: Number(contact.current_balance) + amt }).eq('id', manualAR.customerId)
-    }
 
     setMsg('✅'); await fetchAll()
     setAddModal(false)
