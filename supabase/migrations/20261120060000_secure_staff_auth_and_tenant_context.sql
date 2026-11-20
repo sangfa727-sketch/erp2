@@ -1,0 +1,255 @@
+-- Manual System P0: bind company context to Supabase Auth identity, not browser-controlled state.
+-- Staff PIN login will establish a real Supabase Auth session before any client-side DB access.
+
+create table if not exists public.staff_login_rate_limits (
+  key_hash text primary key,
+  attempts integer not null default 0 check (attempts >= 0),
+  window_started_at timestamptz not null default now(),
+  blocked_until timestamptz
+);
+
+alter table public.staff_login_rate_limits enable row level security;
+revoke all on table public.staff_login_rate_limits from public, anon, authenticated;
+grant all on table public.staff_login_rate_limits to service_role;
+
+create or replace function public.rpc_staff_login_rate_limit(
+  p_keys text[],
+  p_max_attempts integer default 10,
+  p_window_seconds integer default 900
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, public, pg_temp
+as $function$
+declare
+  v_key text;
+  v_attempts integer;
+  v_started timestamptz;
+  v_blocked timestamptz;
+  v_now timestamptz := clock_timestamp();
+begin
+  if coalesce(array_length(p_keys, 1), 0) = 0
+     or p_max_attempts < 1
+     or p_window_seconds < 1
+     or exists (select 1 from unnest(p_keys) k where k is null or length(k) <> 64) then
+    raise exception 'Invalid rate-limit parameters' using errcode = '22023';
+  end if;
+
+  foreach v_key in array p_keys loop
+    insert into public.staff_login_rate_limits(key_hash, attempts, window_started_at, blocked_until)
+    values (v_key, 1, v_now, null)
+    on conflict (key_hash) do update
+      set attempts = case
+            when public.staff_login_rate_limits.window_started_at <= v_now - make_interval(secs => p_window_seconds)
+              then 1
+            else public.staff_login_rate_limits.attempts + 1
+          end,
+          window_started_at = case
+            when public.staff_login_rate_limits.window_started_at <= v_now - make_interval(secs => p_window_seconds)
+              then v_now
+            else public.staff_login_rate_limits.window_started_at
+          end,
+          blocked_until = case
+            when public.staff_login_rate_limits.blocked_until > v_now
+              then public.staff_login_rate_limits.blocked_until
+            when (case
+                    when public.staff_login_rate_limits.window_started_at <= v_now - make_interval(secs => p_window_seconds)
+                      then 1
+                    else public.staff_login_rate_limits.attempts + 1
+                  end) >= p_max_attempts
+              then v_now + make_interval(secs => p_window_seconds)
+            else null
+          end
+    returning attempts, window_started_at, blocked_until
+      into v_attempts, v_started, v_blocked;
+
+    if v_blocked is not null and v_blocked > v_now then
+      return jsonb_build_object(
+        'allowed', false,
+        'retry_after', greatest(1, ceil(extract(epoch from (v_blocked - v_now)))::integer)
+      );
+    end if;
+  end loop;
+
+  return jsonb_build_object('allowed', true, 'retry_after', 0);
+end;
+$function$;
+
+create or replace function public.rpc_reset_staff_login_rate_limit(p_keys text[])
+returns void
+language sql
+security definer
+set search_path = pg_catalog, public, pg_temp
+as $function$
+  delete from public.staff_login_rate_limits where key_hash = any(coalesce(p_keys, array[]::text[]));
+$function$;
+
+revoke all on function public.rpc_staff_login_rate_limit(text[], integer, integer) from public, anon, authenticated;
+revoke all on function public.rpc_reset_staff_login_rate_limit(text[]) from public, anon, authenticated;
+grant execute on function public.rpc_staff_login_rate_limit(text[], integer, integer) to service_role;
+grant execute on function public.rpc_reset_staff_login_rate_limit(text[]) to service_role;
+
+-- Do not accept a company ID supplied by localStorage/sessionStorage or a browser RPC argument.
+create or replace function public.current_company_id()
+returns uuid
+language sql
+stable
+security definer
+set search_path = pg_catalog, public, pg_temp
+as $function$
+  select p.company_id
+  from public.profiles p
+  where p.auth_user_id = auth.uid()::text
+    and coalesce(p.is_deleted, false) = false
+    and coalesce(p.is_active, true) = true
+  order by p.created_at nulls last, p.id
+  limit 1;
+$function$;
+
+create or replace function public.auth_company_id()
+returns uuid
+language sql
+stable
+security definer
+set search_path = pg_catalog, public, pg_temp
+as $function$
+  select public.current_company_id();
+$function$;
+
+create or replace function public.get_my_company_id()
+returns uuid
+language sql
+stable
+security definer
+set search_path = pg_catalog, public, pg_temp
+as $function$
+  select p.company_id
+  from public.profiles p
+  where p.auth_user_id = auth.uid()::text
+    and coalesce(p.is_deleted, false) = false
+    and coalesce(p.is_active, true) = true
+  order by p.created_at nulls last, p.id
+  limit 1;
+$function$;
+
+-- The old setter trusted an arbitrary client-supplied company ID.
+revoke all on function public.set_staff_company(uuid) from public, anon, authenticated, service_role;
+
+-- Staff credential verification and company lookup must only run inside the trusted server route.
+revoke all on function public.verify_staff_by_company(text, text, text) from public, anon, authenticated;
+grant execute on function public.verify_staff_by_company(text, text, text) to service_role;
+revoke all on function public.get_company_by_admin_email(text) from public, anon, authenticated;
+grant execute on function public.get_company_by_admin_email(text) to service_role;
+
+-- PIN changes require an authenticated owner/admin and a target profile in the same company.
+create or replace function public.set_staff_pin(p_profile_id uuid, p_pin text)
+returns void
+language plpgsql
+security definer
+set search_path = pg_catalog, public, pg_temp
+as $function$
+declare
+  v_company_id uuid;
+  v_role text;
+begin
+  if auth.uid() is null then
+    raise exception 'Authentication required' using errcode = '42501';
+  end if;
+  if p_pin is null or p_pin !~ '^[0-9]{4}$' then
+    raise exception 'PIN must contain exactly four digits' using errcode = '22023';
+  end if;
+
+  select p.company_id, lower(coalesce(p.role, ''))
+    into v_company_id, v_role
+  from public.profiles p
+  where p.auth_user_id = auth.uid()::text
+    and coalesce(p.is_deleted, false) = false
+    and coalesce(p.is_active, true) = true
+  limit 1;
+
+  if v_company_id is null or v_role not in ('admin', 'owner') then
+    raise exception 'Only an active company admin can change staff PINs' using errcode = '42501';
+  end if;
+
+  update public.profiles
+     set login_pin = crypt(p_pin, gen_salt('bf'))
+   where id = p_profile_id
+     and company_id = v_company_id
+     and coalesce(is_deleted, false) = false
+     and coalesce(is_active, true) = true;
+
+  if not found then
+    raise exception 'Staff profile not found in your company' using errcode = '42501';
+  end if;
+end;
+$function$;
+
+revoke all on function public.set_staff_pin(uuid, text) from public, anon;
+grant execute on function public.set_staff_pin(uuid, text) to authenticated;
+
+-- A locked-screen PIN can only unlock the profile belonging to the current Auth identity.
+create or replace function public.verify_staff_pin(p_profile_id uuid, p_pin text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, public, pg_temp
+as $function$
+declare
+  v_profile record;
+  v_permissions text[] := array[]::text[];
+  v_role_lower text;
+begin
+  if auth.uid() is null or p_pin is null or p_pin !~ '^[0-9]{4}$' then
+    return jsonb_build_object('success', false, 'error', 'Invalid credentials');
+  end if;
+
+  select p.id, p.full_name, p.role, p.role_id, p.login_pin, p.auth_user_id,
+         coalesce(r.permissions, p.permissions) as role_permissions
+    into v_profile
+  from public.profiles p
+  left join public.roles r on r.id = p.role_id
+  where p.id = p_profile_id
+    and p.auth_user_id = auth.uid()::text
+    and coalesce(p.is_active, true) = true
+    and coalesce(p.is_deleted, false) = false
+  limit 1;
+
+  if not found or v_profile.login_pin is null then
+    return jsonb_build_object('success', false, 'error', 'Invalid credentials');
+  end if;
+
+  if v_profile.login_pin like '$2%' then
+    if v_profile.login_pin <> crypt(p_pin, v_profile.login_pin) then
+      return jsonb_build_object('success', false, 'error', 'Invalid credentials');
+    end if;
+  elsif v_profile.login_pin <> p_pin then
+    return jsonb_build_object('success', false, 'error', 'Invalid credentials');
+  end if;
+
+  v_role_lower := lower(coalesce(v_profile.role, ''));
+  if v_role_lower in ('admin', 'owner') then
+    v_permissions := array['all'];
+  elsif v_profile.role_permissions is not null then
+    select coalesce(array_agg(value), array[]::text[])
+      into v_permissions
+    from jsonb_array_elements_text(v_profile.role_permissions) as x(value);
+  end if;
+
+  return jsonb_build_object(
+    'success', true,
+    'id', v_profile.id,
+    'name', v_profile.full_name,
+    'role', v_profile.role,
+    'role_id', v_profile.role_id,
+    'permissions', v_permissions
+  );
+end;
+$function$;
+
+revoke all on function public.verify_staff_pin(uuid, text) from public, anon;
+grant execute on function public.verify_staff_pin(uuid, text) to authenticated;
+
+-- Legacy direct sale RPC is no longer a browser API. The server-side voice route uses service_role.
+revoke all on function public.rpc_record_sale(uuid, uuid, uuid, jsonb, text, numeric) from public, anon, authenticated;
+grant execute on function public.rpc_record_sale(uuid, uuid, uuid, jsonb, text, numeric) to service_role;
