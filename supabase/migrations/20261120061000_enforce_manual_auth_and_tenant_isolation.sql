@@ -1806,17 +1806,30 @@ begin
     update public.transactions set bank_account_id = v_bank, payment_type = 'bank'
       where id = v_tx and company_id = v_company;
     if v_existing_type is distinct from 'bank' or v_existing_bank is distinct from v_bank then
-    update public.ledger set bank_account_id = v_bank
-      where company_id = v_company and ref_id = v_tx and account_code = '1001' and debit > 0;
-    update public.bank_accounts set current_balance = coalesce(current_balance, 0) + v_paid
-      where id = v_bank and company_id = v_company;
+      -- Ledger is append-only. Reclassify the cash debit using a balanced
+      -- credit/debit pair rather than mutating the posted ledger row.
+      insert into public.ledger(
+        company_id, account_code, debit, credit, entry_group_id, ref_id, bank_account_id, description
+      ) values
+        (v_company, '1001', 0, v_paid, (v_result->>'entry_group_id')::uuid, v_tx, null,
+          'POS Bank Reclassification - reverse cash'),
+        (v_company, '1001', v_paid, 0, (v_result->>'entry_group_id')::uuid, v_tx, v_bank,
+          'POS Bank Reclassification - bank receipt');
+      update public.bank_accounts set current_balance = coalesce(current_balance, 0) + v_paid
+        where id = v_bank and company_id = v_company;
     end if;
   elsif v_type = 'split' then
     update public.transactions set bank_account_id = v_bank, payment_type = 'split'
       where id = v_tx and company_id = v_company;
     if v_bank is not null and (v_existing_type is distinct from 'split' or v_existing_bank is distinct from v_bank) then
-      update public.ledger set bank_account_id = v_bank
-        where company_id = v_company and ref_id = v_tx and account_code = '1001' and debit > 0;
+      -- Keep the ledger append-only while attributing the paid portion to a bank account.
+      insert into public.ledger(
+        company_id, account_code, debit, credit, entry_group_id, ref_id, bank_account_id, description
+      ) values
+        (v_company, '1001', 0, v_paid, (v_result->>'entry_group_id')::uuid, v_tx, null,
+          'POS Split Reclassification - reverse cash'),
+        (v_company, '1001', v_paid, 0, (v_result->>'entry_group_id')::uuid, v_tx, v_bank,
+          'POS Split Reclassification - bank receipt');
       update public.bank_accounts set current_balance = coalesce(current_balance, 0) + v_paid
         where id = v_bank and company_id = v_company;
     end if;
