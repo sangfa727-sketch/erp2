@@ -17,33 +17,18 @@ export default function LoginPage() {
   }, [])
 
   useEffect(() => {
-    // If already logged in, redirect to dashboard
     const checkSession = async () => {
-      const staffSession = localStorage.getItem('staff_session')
-      if (staffSession) {
-        try {
-          const sess = JSON.parse(staffSession)
-          if (sess.expiresAt && Date.now() < sess.expiresAt) {
-            localStorage.setItem('last_login_time', Date.now().toString()); window.location.replace('/dashboard')
-            return
-          }
-        } catch {}
-        localStorage.removeItem('staff_session')
-        document.cookie = 'staff_session=; path=/; max-age=0'
+      const supabase = createClient()
+      const { data: { session } } = await supabase.auth.getSession()
+      if (session?.user) {
+        window.location.replace('/dashboard')
+        return
       }
-      // Check Supabase session - only auto-redirect if recently logged in
-      const lastLoginTime = localStorage.getItem('last_login_time')
-      const recentLogin = lastLoginTime && (Date.now() - parseInt(lastLoginTime)) < 10000
-      if (recentLogin) {
-        const { createClient } = await import('@/lib/supabase')
-        const supabase = createClient()
-        const { data: { session } } = await supabase.auth.getSession()
-        if (session) {
-          window.location.replace('/dashboard')
-        }
-      }
+      // Legacy browser-only staff sessions are not authentication.
+      localStorage.removeItem('staff_session')
+      document.cookie = 'staff_session=; path=/; max-age=0'
     }
-    checkSession()
+    void checkSession()
   }, [])
   const { t } = useI18n()
   const [email, setEmail] = useState('')
