@@ -9,7 +9,7 @@ import ConfirmModal from '@/components/ui/ConfirmModal'
 import { toEnglishNumber } from '@/lib/utils'
 import { MoneyFlowOverview } from '@/components/finance/MoneyFlowUX'
 
-interface BankAccountType { id: string; name: string; icon: string }
+interface BankAccountType { id: string; name: string; icon: string; company_id?: string | null }
 interface BankAccount {
   id: string; account_name: string; account_number: string
   opening_balance: number; current_balance: number; is_active: boolean
@@ -99,25 +99,37 @@ export default function BankAccountsPage() {
     if (!d.name.trim()) { setTypeMsg('❌ Name ဖြည့်ပါ'); return }
     setTypeSaving(true); setTypeMsg('')
     const companyId2 = await getCompanyId()
-    if (!d.id && !companyId2) {
+    if (!companyId2) {
       setTypeMsg('❌ Company ID မရပါ')
       setTypeSaving(false)
       return
     }
-    if (d.id) {
-      await supabase.from('bank_account_types').update({ name: d.name, icon: d.icon }).eq('id', d.id)
-    } else {
-      await supabase.from('bank_account_types').insert({ company_id: companyId2, name: d.name, icon: d.icon, is_active: true })
+
+    // Global defaults are immutable. Editing one creates a company-owned copy.
+    const result = d.id && d.company_id === companyId2
+      ? await supabase.from('bank_account_types').update({ name: d.name, icon: d.icon }).eq('id', d.id)
+      : await supabase.from('bank_account_types').insert({ company_id: companyId2, name: d.name, icon: d.icon, is_active: true })
+
+    if (result.error) {
+      setTypeMsg('❌ ' + result.error.message)
+      setTypeSaving(false)
+      return
     }
     await fetchAll()
-    setTypeModal({ open: true, data: EMPTY_TYPE })
+    setTypeModal({ open: false, data: EMPTY_TYPE })
     setTypeSaving(false)
     setTypeMsg('')
   }
 
   const deleteType = (id: string) => {
+    const target = types.find(type => type.id === id)
+    if (!target?.company_id) {
+      setTypeMsg('မူလ Default Type ကို တိုက်ရိုက်မပြင်/မဖျက်နိုင်ပါ။ ကိုယ့် Company အတွက် Copy ပြုလုပ်ပါ။')
+      return
+    }
     showConfirm('ဒီ Account Type ကို ဖျက်မှာ သေချာပါသလား?', async () => {
-      await supabase.from('bank_account_types').update({ is_active: false }).eq('id', id)
+      const { error } = await supabase.from('bank_account_types').update({ is_active: false }).eq('id', id)
+      if (error) setTypeMsg('❌ ' + error.message)
       await fetchAll()
     })
   }
