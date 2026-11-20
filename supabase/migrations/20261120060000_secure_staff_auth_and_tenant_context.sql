@@ -928,7 +928,7 @@ begin
   'unbalanced_ledger_groups',coalesce((select count(*) from (select entry_group_id from ledger where company_id=v_company and coalesce(description,'') not like 'REVERSAL:%' group by entry_group_id having abs(sum(debit)-sum(credit))>.01)x),0)
  ) into r;
  return r;
-end $function$;
+end;\n$function$;
 
 
 revoke all on function public.rpc_reconcile_company_money_flow() from public, anon;
