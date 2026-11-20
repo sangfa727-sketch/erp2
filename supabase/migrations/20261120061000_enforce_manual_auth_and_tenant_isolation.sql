@@ -804,16 +804,7 @@ drop policy if exists request_payloads_all on public.request_payloads;
 drop policy if exists transactions_policy on public.transactions;
 create policy transactions_select on public.transactions
 for select to authenticated using (company_id = public.get_my_company_id());
-create policy transactions_insert on public.transactions
-for insert to authenticated with check (company_id = public.get_my_company_id()
-  and public.fn_has_manual_permission(array['pos', 'ar']));
-create policy transactions_update on public.transactions
-for update to authenticated
-using (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['pos', 'ar']))
-with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['pos', 'ar']));
-create policy transactions_delete on public.transactions
-for delete to authenticated using (company_id = public.get_my_company_id()
-  and public.fn_has_manual_permission(array['pos', 'ar']));
+-- All transaction posting goes through validated, idempotent SECURITY DEFINER RPCs.
 
 drop policy if exists transaction_items_policy on public.transaction_items;
 create policy transaction_items_select on public.transaction_items
@@ -2058,4 +2049,99 @@ begin
  return jsonb_build_object('success',true,'sales_return_id',v_return,'ledger_entry_group_id',v_group,'cogs_reversed',v_cogs);
 end;
 $function$;
+
+create or replace function public.rpc_create_manual_ar(
+  p_customer_id uuid,
+  p_amount numeric,
+  p_transaction_date date default current_date,
+  p_notes text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, extensions, public, pg_temp
+as $function$
+declare
+  v_company_id uuid := public.current_company_id();
+  v_profile_id uuid;
+  v_customer_name text;
+  v_transaction_id uuid := uuid_generate_v4();
+  v_entry_group_id uuid := uuid_generate_v4();
+  v_created_at timestamptz;
+  v_trans_no text;
+begin
+  perform public.fn_assert_manual_permission(array['ar']);
+
+  if v_company_id is null then
+    raise exception 'No company context' using errcode = '42501';
+  end if;
+  if p_customer_id is null then
+    raise exception 'Customer is required' using errcode = '22023';
+  end if;
+  if p_amount is null or p_amount <= 0 then
+    raise exception 'Amount must be positive' using errcode = '22023';
+  end if;
+
+  v_created_at := coalesce(p_transaction_date, current_date)::timestamp at time zone 'Asia/Yangon';
+
+  select p.id into v_profile_id
+  from public.profiles p
+  where p.auth_user_id = auth.uid()::text
+    and p.company_id = v_company_id
+    and coalesce(p.is_deleted, false) = false
+    and coalesce(p.is_active, true) = true
+  order by p.created_at nulls last, p.id
+  limit 1;
+  if v_profile_id is null then
+    raise exception 'Active staff profile not found' using errcode = '42501';
+  end if;
+
+  select c.contact_name into v_customer_name
+  from public.contacts c
+  where c.id = p_customer_id
+    and c.company_id = v_company_id
+    and lower(coalesce(c.contact_type, '')) in ('customer', 'both')
+    and coalesce(c.is_deleted, false) = false
+  for update;
+  if not found then
+    raise exception 'Customer not found in current company' using errcode = '42501';
+  end if;
+
+  insert into public.transactions(
+    id, company_id, customer_id, staff_id, total_amount, amount_received,
+    is_posted, created_at, ledger_entry_group_id, payment_type
+  ) values (
+    v_transaction_id, v_company_id, p_customer_id, v_profile_id, p_amount, 0,
+    true, v_created_at, v_entry_group_id, 'credit'
+  );
+
+  update public.contacts
+  set current_balance = coalesce(current_balance, 0) + p_amount
+  where id = p_customer_id and company_id = v_company_id;
+
+  insert into public.ledger(
+    company_id, account_code, debit, credit, entry_group_id, ref_id, description, created_at
+  ) values
+    (v_company_id, '1100', p_amount, 0, v_entry_group_id, v_transaction_id,
+      'Manual AR - ' || v_customer_name || coalesce(' - ' || nullif(trim(p_notes), ''), ''), v_created_at),
+    (v_company_id, '4000', 0, p_amount, v_entry_group_id, v_transaction_id,
+      'Manual AR Revenue - ' || v_customer_name, v_created_at);
+
+  select trans_no into v_trans_no
+  from public.transactions
+  where id = v_transaction_id and company_id = v_company_id;
+
+  return jsonb_build_object(
+    'success', true,
+    'transaction_id', v_transaction_id,
+    'transaction_no', v_trans_no,
+    'ledger_entry_group_id', v_entry_group_id,
+    'amount', p_amount,
+    'customer_id', p_customer_id
+  );
+end;
+$function$;
+
+revoke all on function public.rpc_create_manual_ar(uuid, numeric, date, text) from public, anon;
+grant execute on function public.rpc_create_manual_ar(uuid, numeric, date, text) to authenticated, service_role;
 
