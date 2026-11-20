@@ -183,6 +183,11 @@ begin
     raise exception 'SECURITY: base POS draft RPC must be server-only while retaining trusted server access';
   end if;
 
+  if position('current_company_id' in pg_get_functiondef('public.get_my_company_id()'::regprocedure)) = 0
+     or position('current_setting' in pg_get_functiondef('public.get_my_company_id()'::regprocedure)) > 0 then
+    raise exception 'SECURITY: RLS tenant resolver must use the Auth-bound company context';
+  end if;
+
   if has_function_privilege('anon', 'public.get_my_company_id()', 'EXECUTE')
      or not has_function_privilege('authenticated', 'public.get_my_company_id()', 'EXECUTE') then
     raise exception 'SECURITY: tenant helper must not be anonymously callable';
