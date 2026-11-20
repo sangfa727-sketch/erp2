@@ -25,16 +25,23 @@ export default function StaffLoginPage() {
   }, [])
 
   useEffect(() => {
+    let cancelled = false
     const checkAuth = async () => {
-      const { data: { session } } = await supabase.auth.getSession()
-      if (session?.user) {
-        window.location.replace('/dashboard')
-        return
+      try {
+        const { data: { session } } = await supabase.auth.getSession()
+        if (cancelled) return
+        if (session?.user) {
+          window.location.replace('/dashboard')
+          return
+        }
+        localStorage.removeItem('staff_session')
+      } catch {
+        if (!cancelled) localStorage.removeItem('staff_session')
       }
-      localStorage.removeItem('staff_session')
     }
     void checkAuth()
-  }, [])
+    return () => { cancelled = true }
+  }, [supabase])
   const [step, setStep] = useState<'email' | 'login'>('email')
   const [adminEmail, setAdminEmail] = useState('')
   const [companyName, setCompanyName] = useState('')
