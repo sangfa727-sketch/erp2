@@ -4,7 +4,6 @@ import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase'
 import { useI18n } from '@/lib/i18n'
 
-const SESSION_HOURS = 8
 const COMPANY_EMAIL_KEY = 'staff_company_email'
 const COMPANY_NAME_KEY = 'staff_company_name'
 
@@ -136,14 +135,6 @@ export default function StaffLoginPage() {
         setPin(''); setLoading(false); return
       }
 
-      const profile = data.profile
-      const sessionData = JSON.stringify({
-        id: profile.id, name: profile.name, role: profile.role, role_id: profile.role_id,
-        permissions: profile.permissions, company_id: profile.company_id,
-        loginAt: Date.now(),
-        expiresAt: Date.now() + SESSION_HOURS * 60 * 60 * 1000,
-      })
-      localStorage.setItem('staff_session', sessionData)
       router.push('/dashboard')
     } catch {
       setError('Login မအောင်မြင်ပါ။ ပြန်ကြိုးစားပါ')
@@ -303,7 +294,7 @@ export default function StaffLoginPage() {
         )}
       </div>
 
-      <p className="mt-6 text-slate-400 text-xs">Session valid for {SESSION_HOURS} hours</p>
+      <p className="mt-6 text-slate-400 text-xs">Secure staff session</p>
       <a href="/login" onClick={(e:any)=>{e.preventDefault();window.location.replace("/login")}} className="mt-2 text-xs text-slate-400 hover:text-blue-600 transition-colors">
         Admin Login →
       </a>
