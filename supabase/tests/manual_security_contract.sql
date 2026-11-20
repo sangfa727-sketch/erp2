@@ -6,6 +6,25 @@ do $manual_test$
 declare
   v_policy text;
 begin
+  if not has_function_privilege('authenticated', 'public.fn_assert_manual_permission(text[])', 'EXECUTE')
+     or has_function_privilege('anon', 'public.fn_assert_manual_permission(text[])', 'EXECUTE') then
+    raise exception 'SECURITY: manual permission guard grants are incorrect';
+  end if;
+
+  if position('fn_assert_manual_permission' in pg_get_functiondef('public.rpc_post_pos_sale_from_draft_v2(uuid,text,jsonb)'::regprocedure)) = 0
+     or position('credit' in pg_get_functiondef('public.rpc_post_pos_sale_from_draft_v2(uuid,text,jsonb)'::regprocedure)) = 0
+     or position('split' in pg_get_functiondef('public.rpc_post_pos_sale_from_draft_v2(uuid,text,jsonb)'::regprocedure)) = 0 then
+    raise exception 'FUNCTIONAL/SECURITY: POS must enforce module permission and support credit/split sales';
+  end if;
+
+  if position('fn_assert_manual_permission' in pg_get_functiondef('public.rpc_record_expense_v2(date,text,text,numeric,text,uuid,text,uuid)'::regprocedure)) = 0
+     or position('fn_assert_manual_permission' in pg_get_functiondef('public.rpc_record_ar_payment_v2(uuid,numeric,text,uuid,uuid,date,text)'::regprocedure)) = 0
+     or position('fn_assert_manual_permission' in pg_get_functiondef('public.rpc_record_ap_payment_v2(uuid,numeric,text,uuid,uuid,date,text)'::regprocedure)) = 0
+     or position('fn_assert_manual_permission' in pg_get_functiondef('public.rpc_receive_purchase(uuid,uuid,text)'::regprocedure)) = 0
+     or position('fn_assert_manual_permission' in pg_get_functiondef('public.rpc_record_sales_return_v2(uuid,uuid,jsonb,numeric,text,uuid,text)'::regprocedure)) = 0 then
+    raise exception 'SECURITY: manual finance, GRN and return RPCs must enforce module permissions';
+  end if;
+
   if not exists (
     select 1
     from pg_trigger t
@@ -318,11 +337,11 @@ begin
     (v_company_a, 'ERP2_TEST_TENANT_A_' || v_company_a::text, true),
     (v_company_b, 'ERP2_TEST_TENANT_B_' || v_company_b::text, true);
 
-  insert into public.profiles(auth_user_id, company_id, full_name, role, login_pin, is_active, is_deleted)
+  insert into public.profiles(auth_user_id, company_id, full_name, role, login_pin, is_active, is_deleted, permissions)
   values
-    (v_admin_a::text, v_company_a, 'ERP2 Test Admin A', 'Admin', null, true, false),
-    (v_staff_a::text, v_company_a, 'ERP2 Test Staff A', 'Staff', null, true, false),
-    (v_admin_b::text, v_company_b, 'ERP2 Test Admin B', 'Admin', null, true, false);
+    (v_admin_a::text, v_company_a, 'ERP2 Test Admin A', 'Admin', null, true, false, null),
+    (v_staff_a::text, v_company_a, 'ERP2 Test Staff A', 'Staff', null, true, false, array['pos']::text[]),
+    (v_admin_b::text, v_company_b, 'ERP2 Test Admin B', 'Admin', null, true, false, null);
 
   insert into public.uom(company_id, name, is_default)
   values
@@ -375,6 +394,8 @@ begin
     raise exception 'TENANT ISOLATION: Company A updated Company B UOM rows';
   end if;
 
+  perform public.fn_assert_manual_permission(array['expenses', 'ar', 'ap', 'pos']);
+
   -- Company admins may manage staff, but must not grant or assume Owner.
   begin
     update public.profiles set role = 'Owner' where auth_user_id = current_setting('erp2_test.admin_a');
@@ -413,6 +434,14 @@ declare
   v_admin uuid := current_setting('erp2_test.admin_a')::uuid;
   v_rows integer;
 begin
+  perform public.fn_assert_manual_permission(array['pos']);
+  begin
+    perform public.fn_assert_manual_permission(array['expenses']);
+    raise exception 'RBAC: staff without expenses permission recorded an expense';
+  exception when insufficient_privilege then
+    null;
+  end;
+
   if lower(public.current_user_role()) <> 'staff' then
     raise exception 'RBAC: authenticated staff role was not resolved';
   end if;
