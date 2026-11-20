@@ -21,18 +21,15 @@ export default function StaffLoginPage() {
   }, [])
 
   useEffect(() => {
-    const staffSession = localStorage.getItem('staff_session')
-    if (staffSession) {
-      try {
-        const sess = JSON.parse(staffSession)
-        if (sess.expiresAt && Date.now() < sess.expiresAt) {
-          window.location.replace('/dashboard')
-          return
-        }
-      } catch {}
+    const checkAuth = async () => {
+      const { data: { session } } = await supabase.auth.getSession()
+      if (session?.user) {
+        window.location.replace('/dashboard')
+        return
+      }
       localStorage.removeItem('staff_session')
-      document.cookie = 'staff_session=; path=/; max-age=0'
     }
+    void checkAuth()
   }, [])
   const router = useRouter()
   const supabase = createClient()
@@ -51,17 +48,13 @@ export default function StaffLoginPage() {
   const [loading, setLoading] = useState(false)
   const [pageLoading, setPageLoading] = useState(true)
 
-  // Check existing session + saved email
+  // Check the real Supabase Auth session + saved company email
   useEffect(() => {
-    const existing = localStorage.getItem('staff_session')
-    if (existing) {
-      try {
-        const sess = JSON.parse(existing)
-        const hoursElapsed = (Date.now() - sess.loginAt) / (1000 * 60 * 60)
-        if (hoursElapsed < SESSION_HOURS) { router.push('/dashboard'); return }
-        else { localStorage.removeItem('staff_session') }
-      } catch { localStorage.removeItem('staff_session') }
-    }
+    let cancelled = false
+    const checkExistingAuth = async () => {
+      const { data: { session } } = await supabase.auth.getSession()
+      if (cancelled) return
+      if (session?.user) { router.push('/dashboard'); return }
 
     // Check saved company email
     const savedEmail = localStorage.getItem(COMPANY_EMAIL_KEY)
@@ -72,24 +65,28 @@ export default function StaffLoginPage() {
       setStep('login')
     }
     setPageLoading(false)
-  }, [])
+    }
+    void checkExistingAuth()
+    return () => { cancelled = true }
+  }, [router, supabase])
 
   // Verify admin email → get company
   const handleEmailSubmit = async () => {
     if (!adminEmail.trim()) { setEmailError('Email ထည့်ပါ'); return }
     setEmailLoading(true); setEmailError('')
-    // Use RPC to find company by email
-    const { data: compData } = await supabase.rpc('get_company_by_admin_email', {
-      p_email: adminEmail.trim().toLowerCase()
+    const response = await fetch('/api/staff-login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'lookup', adminEmail: adminEmail.trim().toLowerCase() }),
     })
-
-    if (!compData?.found) {
+    const compData = await response.json()
+    if (!response.ok || !compData?.found) {
       setEmailError('ဒီ Email နဲ့ ဆက်စပ်တဲ့ Company မတွေ့ပါ')
       setEmailLoading(false); return
     }
 
-    setCompanyName(compData.company_name || '')
-    setCompanyLogo(compData.logo_url || '')
+    setCompanyName(compData.companyName || '')
+    setCompanyLogo(compData.logoUrl || '')
     localStorage.setItem(COMPANY_EMAIL_KEY, adminEmail.trim().toLowerCase())
     localStorage.setItem(COMPANY_NAME_KEY, compData.company_name || '')
     setStep('login')
@@ -100,39 +97,48 @@ export default function StaffLoginPage() {
     if (!username.trim() || pin.length !== 4) return
     setLoading(true); setError('')
 
-    // Rate limit check
+    const savedEmail = localStorage.getItem(COMPANY_EMAIL_KEY) || adminEmail
     try {
-      const rl = await fetch('/api/rate-limit', { method: 'POST' })
-      const rlData = await rl.json()
-      if (rlData.blocked) {
-        setError(`ကြိုးစားမှု အများဆုံး ကျော်လွန်သည်။ ${rlData.retryAfter} စက္ကန့် စောင့်ပါ`)
+      const response = await fetch('/api/staff-login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'login',
+          adminEmail: savedEmail,
+          username: username.trim(),
+          pin,
+        }),
+      })
+      const data = await response.json()
+      if (!response.ok || !data?.success || !data?.tokenHash) {
+        setError(data?.error || 'Username သို့မဟုတ် PIN မှားနေသည်')
         setPin(''); setLoading(false); return
       }
-    } catch {}
 
-    const savedEmail = localStorage.getItem(COMPANY_EMAIL_KEY) || adminEmail
-    const { data, error: rpcError } = await supabase.rpc('verify_staff_by_company', {
-      p_admin_email: savedEmail,
-      p_username: username.trim(),
-      p_pin: pin,
-    })
+      const { error: authError } = await supabase.auth.verifyOtp({
+        token_hash: data.tokenHash,
+        type: 'magiclink',
+      })
+      if (authError) {
+        setError('Secure session ဖန်တီး၍မရပါ။ ပြန်ကြိုးစားပါ')
+        setPin(''); setLoading(false); return
+      }
 
-    if (rpcError || !data?.success) {
-      setError(data?.error || 'Username သို့မဟုတ် PIN မှားနေသည်')
-      setPin(''); setLoading(false); return
+      const profile = data.profile
+      const sessionData = JSON.stringify({
+        id: profile.id, name: profile.name, role: profile.role, role_id: profile.role_id,
+        permissions: profile.permissions, company_id: profile.company_id,
+        loginAt: Date.now(),
+        expiresAt: Date.now() + SESSION_HOURS * 60 * 60 * 1000,
+      })
+      localStorage.setItem('staff_session', sessionData)
+      router.push('/dashboard')
+    } catch {
+      setError('Login မအောင်မြင်ပါ။ ပြန်ကြိုးစားပါ')
+      setPin('')
+    } finally {
+      setLoading(false)
     }
-
-    const secureToken = data.id + '-' + Date.now() + '-' + Math.random().toString(36).slice(2)
-    const sessionData = JSON.stringify({
-      id: data.id, name: data.name, role: data.role, role_id: data.role_id,
-      permissions: data.permissions, company_id: data.company_id, pin_verified: true,
-      loginAt: Date.now(),
-      expiresAt: Date.now() + SESSION_HOURS * 60 * 60 * 1000,
-    })
-    localStorage.setItem('staff_session', sessionData)
-    document.cookie = `staff_session=${secureToken}; path=/; max-age=${SESSION_HOURS * 3600}; SameSite=Lax`
-    router.push('/dashboard')
-    setLoading(false)
   }, [username, pin, adminEmail])
 
   useEffect(() => { if (pin.length === 4) handleLogin() }, [pin, handleLogin])
