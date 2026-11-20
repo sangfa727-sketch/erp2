@@ -171,9 +171,21 @@ begin
     raise exception 'SECURITY: Telegram profile linking grants are incorrect';
   end if;
 
+  if has_function_privilege('anon', 'public.set_staff_company(uuid)', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.set_staff_company(uuid)', 'EXECUTE')
+     or not has_function_privilege('service_role', 'public.set_staff_company(uuid)', 'EXECUTE') then
+    raise exception 'SECURITY: client tenant setter must be denied while trusted server routes retain access';
+  end if;
+
   if has_function_privilege('anon', 'public.rpc_post_pos_sale_from_draft(uuid,text,jsonb)', 'EXECUTE')
-     or has_function_privilege('authenticated', 'public.rpc_post_pos_sale_from_draft(uuid,text,jsonb)', 'EXECUTE') then
-    raise exception 'SECURITY: base POS draft RPC must not be a direct PostgREST endpoint';
+     or has_function_privilege('authenticated', 'public.rpc_post_pos_sale_from_draft(uuid,text,jsonb)', 'EXECUTE')
+     or not has_function_privilege('service_role', 'public.rpc_post_pos_sale_from_draft(uuid,text,jsonb)', 'EXECUTE') then
+    raise exception 'SECURITY: base POS draft RPC must be server-only while retaining trusted server access';
+  end if;
+
+  if has_function_privilege('anon', 'public.get_my_company_id()', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.get_my_company_id()', 'EXECUTE') then
+    raise exception 'SECURITY: tenant helper must not be anonymously callable';
   end if;
 
   if has_function_privilege('anon', 'public.rpc_create_product(uuid,text,text,text,numeric,numeric,numeric,numeric)', 'EXECUTE')
