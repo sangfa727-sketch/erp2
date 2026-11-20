@@ -252,6 +252,11 @@ begin
     raise exception 'SECURITY: current_company_id must bind user calls to auth.uid() and reserve GUC fallback for service_role';
   end if;
 
+  if position('rpc_staff_login_rate_limit' in pg_get_functiondef('public.verify_staff_by_company(text,text,text)'::regprocedure)) = 0
+     or position('rpc_reset_staff_login_rate_limit' in pg_get_functiondef('public.verify_staff_by_company(text,text,text)'::regprocedure)) = 0 then
+    raise exception 'SECURITY: direct legacy PIN verification must be database-rate-limited';
+  end if;
+
   if position('get_company_by_admin_email' in pg_get_functiondef('public.verify_staff_by_company(text,text,text)'::regprocedure)) = 0
      or position('p.auth_user_id::uuid' in pg_get_functiondef('public.verify_staff_by_company(text,text,text)'::regprocedure)) > 0 then
     raise exception 'FUNCTIONAL: staff login must use safe company lookup for legacy text auth_user_id values';
