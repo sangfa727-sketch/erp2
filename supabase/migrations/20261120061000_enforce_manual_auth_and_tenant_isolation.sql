@@ -1250,7 +1250,7 @@ CREATE OR REPLACE FUNCTION public.rpc_receive_purchase(p_company_id uuid, p_purc
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
- SET search_path TO 'public', 'pg_temp'
+ SET search_path = pg_catalog, extensions, public, pg_temp
 AS $function$
 declare
   v_purchase record;
@@ -1323,7 +1323,7 @@ CREATE OR REPLACE FUNCTION public.rpc_record_ap_payment_v2(p_contact_id uuid, p_
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
- SET search_path TO 'public'
+ SET search_path = pg_catalog, extensions, public, pg_temp
 AS $function$
 declare
   v_company_id uuid := public.current_company_id();
@@ -1393,7 +1393,7 @@ CREATE OR REPLACE FUNCTION public.rpc_record_ar_payment_v2(p_contact_id uuid, p_
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
- SET search_path TO 'public'
+ SET search_path = pg_catalog, extensions, public, pg_temp
 AS $function$
 declare
   v_company_id uuid := public.current_company_id();
@@ -1465,7 +1465,7 @@ CREATE OR REPLACE FUNCTION public.rpc_record_expense_v2(p_expense_date date, p_c
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
- SET search_path TO 'public'
+ SET search_path = pg_catalog, extensions, public, pg_temp
 AS $function$
 declare
   v_company_id uuid := public.current_company_id();
@@ -1511,7 +1511,7 @@ CREATE OR REPLACE FUNCTION public.rpc_record_sales_return_v2(p_original_transact
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
- SET search_path TO 'public'
+ SET search_path = pg_catalog, extensions, public, pg_temp
 AS $function$
 declare
  v_company uuid:=public.current_company_id();
