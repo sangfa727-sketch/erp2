@@ -12,12 +12,6 @@ function clearCache() {
   cacheTs = 0
 }
 
-function clearInvalidStaffSession() {
-  localStorage.removeItem('staff_session')
-  document.cookie = 'staff_session=; path=/; max-age=0; SameSite=Lax'
-  clearCache()
-}
-
 export async function getCompanyId(): Promise<string> {
   if (typeof window === 'undefined') return ''
 
