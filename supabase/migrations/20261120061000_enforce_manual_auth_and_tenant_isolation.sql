@@ -278,14 +278,13 @@ $function$;
 create or replace function public.fn_guard_profile_role_changes()
 returns trigger
 language plpgsql
-security definer
 set search_path = pg_catalog, public, pg_temp
 as $function$
 declare
   v_actor_company uuid;
   v_actor_role text;
 begin
-  if auth.jwt() ->> 'role' = 'service_role' then
+  if current_user = 'service_role' then
     return new;
   end if;
 
@@ -339,7 +338,8 @@ create trigger trg_profiles_guard_owner_role
 before insert or update on public.profiles
 for each row execute function public.fn_guard_profile_role_changes();
 
-revoke all on function public.fn_guard_profile_role_changes() from public, anon, authenticated, service_role;
+revoke all on function public.fn_guard_profile_role_changes() from public, anon;
+grant execute on function public.fn_guard_profile_role_changes() to authenticated, service_role;
 
 drop policy if exists profiles_insert on public.profiles;
 create policy profiles_insert
