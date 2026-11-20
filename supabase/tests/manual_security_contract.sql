@@ -427,6 +427,12 @@ declare
   v_product_a uuid := gen_random_uuid();
   v_bank_a uuid := gen_random_uuid();
   v_admin_profile_a uuid;
+  v_company_name text;
+  v_staff_profile_a uuid;
+  v_identity_rate_key text;
+  v_profile_rate_key text;
+  v_login_result jsonb;
+  v_attempt integer;
 begin
   insert into public.companies(id, name, is_active)
   values
@@ -448,11 +454,48 @@ begin
     raise exception 'FUNCTIONAL: company insert trigger did not seed financial accounts';
   end if;
 
-  insert into public.profiles(auth_user_id, company_id, full_name, role, login_pin, is_active, is_deleted, permissions)
+  insert into public.profiles(auth_user_id, company_id, full_name, username, role, login_pin, is_active, is_deleted, permissions)
   values
-    (v_admin_a::text, v_company_a, 'ERP2 Test Admin A', 'Admin', null, true, false, null),
-    (v_staff_a::text, v_company_a, 'ERP2 Test Staff A', 'Staff', null, true, false, array['pos']::text[]),
-    (v_admin_b::text, v_company_b, 'ERP2 Test Admin B', 'Admin', null, true, false, null);
+    (v_admin_a::text, v_company_a, 'ERP2 Test Admin A', null, 'Admin', null, true, false, null),
+    (v_staff_a::text, v_company_a, 'ERP2 Test Staff A', 'ERP2_TEST_STAFF_A', 'Staff', '1234', true, false, array['pos']::text[]),
+    (v_admin_b::text, v_company_b, 'ERP2 Test Admin B', null, 'Admin', null, true, false, null);
+
+  select c.name into v_company_name from public.companies c where c.id = v_company_a;
+  select p.id into v_staff_profile_a from public.profiles p where p.auth_user_id = v_staff_a::text and p.company_id = v_company_a;
+
+  v_login_result := public.verify_staff_by_company(v_company_name, 'ERP2_TEST_STAFF_A', '1234');
+  if coalesce(v_login_result->>'success', 'false') <> 'true' then
+    raise exception 'FUNCTIONAL: valid legacy staff PIN/company-name login failed: %', v_login_result;
+  end if;
+
+  v_identity_rate_key := encode(
+    extensions.digest('erp2-direct-staff-login|' || lower(trim(v_company_name)) || '|erp2_test_staff_a', 'sha256'),
+    'hex'
+  );
+  v_profile_rate_key := encode(
+    extensions.digest('erp2-profile-staff-login|' || v_company_a::text || '|' || v_staff_profile_a::text, 'sha256'),
+    'hex'
+  );
+
+  for v_attempt in 1..9 loop
+    v_login_result := public.verify_staff_by_company(v_company_name, 'ERP2_TEST_STAFF_A', '0000');
+  end loop;
+
+  v_login_result := public.verify_staff_by_company(v_company_name, 'ERP2 Test Staff A', '0000');
+  if coalesce(v_login_result->>'error', '') <> 'Too many login attempts' then
+    raise exception 'SECURITY: PIN attempts could bypass rate limit by switching username to full name';
+  end if;
+  if not exists (
+    select 1 from public.staff_login_rate_limits
+    where key_hash = v_profile_rate_key and blocked_until > now()
+  ) then
+    raise exception 'SECURITY: profile-level PIN rate limit was not persisted';
+  end if;
+
+  v_login_result := public.verify_staff_by_company(v_company_name, 'ERP2_TEST_STAFF_A', '1234');
+  if coalesce(v_login_result->>'error', '') <> 'Too many login attempts' then
+    raise exception 'SECURITY: valid PIN bypassed an active account lockout';
+  end if;
 
   insert into public.roles(id, company_id, name, permissions)
   values (v_role_a, v_company_a, 'ERP2_TEST_ROLE_A', '["pos"]'::jsonb);
