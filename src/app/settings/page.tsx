@@ -41,6 +41,8 @@ export default function SettingsPage() {
   const [deleteConfirmText, setDeleteConfirmText] = useState('')
   const [deleting, setDeleting] = useState(false)
 
+  const supabase = createClient()
+
   const handleLogout = async () => {
     localStorage.removeItem('staff_session')
     localStorage.removeItem('pin_lock_active')
@@ -69,7 +71,6 @@ export default function SettingsPage() {
     }
   }
   const [msg, setMsg] = useState('')
-  const supabase = createClient()
   const [confirmState, setConfirmState] = useState<{open:boolean;msg:string;cb:()=>void}>({open:false,msg:'',cb:()=>{}})
   const showConfirm = (msg: string, cb: ()=>void) => setConfirmState({open:true,msg,cb})
   const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
