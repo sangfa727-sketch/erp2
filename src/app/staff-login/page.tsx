@@ -89,7 +89,7 @@ export default function StaffLoginPage() {
       })
       const compData = await response.json()
       if (!response.ok || !compData?.found) {
-        setEmailError('ဒီ Email နဲ့ ဆက်စပ်တဲ့ Company မတွေ့ပါ')
+        setEmailError('ဒီ Email သို့မဟုတ် Company Name နဲ့ Company မတွေ့ပါ')
         return
       }
 
@@ -188,18 +188,18 @@ export default function StaffLoginPage() {
         {step === 'email' && (
           <div className="p-8">
             <div className="mb-6">
-              <label className="block text-sm font-semibold text-slate-700 mb-2">Admin Email</label>
+              <label className="block text-sm font-semibold text-slate-700 mb-2">Company Email or Name</label>
               <input
                 type="email"
                 value={adminEmail}
                 onChange={e => setAdminEmail(e.target.value)}
                 onKeyDown={e => e.key === 'Enter' && handleEmailSubmit()}
-                placeholder="owner@company.com"
+                placeholder="company name or owner@company.com"
                 className="w-full px-4 py-3 border-2 border-slate-200 rounded-xl text-sm focus:border-blue-500 focus:outline-none transition-colors"
                 autoFocus
               />
               {emailError && <p className="text-red-500 text-xs mt-2">{emailError}</p>}
-              <p className="text-slate-400 text-xs mt-2">Admin ရဲ့ email ကို Company ID အဖြစ် သုံးပါ</p>
+              <p className="text-slate-400 text-xs mt-2">Company Email သို့မဟုတ် Company Name ကို ထည့်ပါ</p>
             </div>
             <button onClick={handleEmailSubmit} disabled={emailLoading || !adminEmail.trim()}
               className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl transition-all disabled:opacity-50">
