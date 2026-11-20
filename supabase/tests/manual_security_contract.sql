@@ -6,6 +6,31 @@ do $manual_test$
 declare
   v_policy text;
 begin
+  if not exists (
+    select 1 from pg_policy
+    where polrelid = 'public.expenses'::regclass
+      and polname = 'expenses_insert'
+      and position('fn_has_manual_permission' in pg_get_expr(polwithcheck, polrelid)) > 0
+  ) then
+    raise exception 'SECURITY: direct expense inserts must enforce module permissions';
+  end if;
+  if exists (
+    select 1 from pg_policy
+    where polrelid in ('public.ledger'::regclass, 'public.sales_returns'::regclass,
+                       'public.ar_payments'::regclass, 'public.ap_payments'::regclass)
+      and polcmd in ('a', 'w', '*')
+  ) then
+    raise exception 'SECURITY: accounting rows must not be directly writable by authenticated users';
+  end if;
+  if not exists (
+    select 1 from pg_policy
+    where polrelid = 'public.roles'::regclass
+      and polname = 'roles_update'
+      and position('current_user_role' in pg_get_expr(polqual, polrelid)) > 0
+  ) then
+    raise exception 'SECURITY: role permission updates must be Admin/Owner-only';
+  end if;
+
   if not has_function_privilege('authenticated', 'public.fn_assert_manual_permission(text[])', 'EXECUTE')
      or has_function_privilege('anon', 'public.fn_assert_manual_permission(text[])', 'EXECUTE') then
     raise exception 'SECURITY: manual permission guard grants are incorrect';
@@ -338,6 +363,7 @@ declare
   v_admin_a uuid := gen_random_uuid();
   v_staff_a uuid := gen_random_uuid();
   v_admin_b uuid := gen_random_uuid();
+  v_role_a uuid := gen_random_uuid();
 begin
   insert into public.companies(id, name, is_active)
   values
@@ -355,6 +381,9 @@ begin
     (v_staff_a::text, v_company_a, 'ERP2 Test Staff A', 'Staff', null, true, false, array['pos']::text[]),
     (v_admin_b::text, v_company_b, 'ERP2 Test Admin B', 'Admin', null, true, false, null);
 
+  insert into public.roles(id, company_id, name, permissions)
+  values (v_role_a, v_company_a, 'ERP2_TEST_ROLE_A', '["pos"]'::jsonb);
+
   insert into public.uom(company_id, name, is_default)
   values
     (v_company_a, 'ERP2_TEST_UOM_A_' || v_company_a::text, false),
@@ -363,6 +392,7 @@ begin
   perform set_config('erp2_test.company_a', v_company_a::text, true);
   perform set_config('erp2_test.company_b', v_company_b::text, true);
   perform set_config('erp2_test.admin_a', v_admin_a::text, true);
+  perform set_config('erp2_test.role_a', v_role_a::text, true);
   perform set_config('erp2_test.staff_a', v_staff_a::text, true);
 end;
 $seed$;
@@ -453,6 +483,13 @@ begin
   exception when insufficient_privilege then
     null;
   end;
+
+  update public.roles set permissions = '["expenses"]'::jsonb
+  where id = current_setting('erp2_test.role_a')::uuid;
+  get diagnostics v_rows = row_count;
+  if v_rows <> 0 then
+    raise exception 'RBAC: staff modified company role permissions';
+  end if;
 
   if lower(public.current_user_role()) <> 'staff' then
     raise exception 'RBAC: authenticated staff role was not resolved';
