@@ -18,9 +18,9 @@ begin
   ) then
     raise exception 'SECURITY: profile role hierarchy trigger is missing';
   end if;
-  if has_function_privilege('authenticated', 'public.fn_guard_profile_role_changes()', 'EXECUTE')
+  if not has_function_privilege('authenticated', 'public.fn_guard_profile_role_changes()', 'EXECUTE')
      or has_function_privilege('anon', 'public.fn_guard_profile_role_changes()', 'EXECUTE') then
-    raise exception 'SECURITY: profile guard trigger function must not be a public RPC';
+    raise exception 'SECURITY: profile guard trigger function must be executable by authenticated triggers only';
   end if;
 
   if has_function_privilege('anon', 'public.set_staff_company(uuid)', 'EXECUTE') then
