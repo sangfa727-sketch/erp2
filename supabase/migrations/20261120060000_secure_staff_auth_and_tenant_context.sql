@@ -657,3 +657,189 @@ revoke all on function public.get_company_by_admin_email(text) from public, anon
 grant execute on function public.get_company_by_admin_email(text) to service_role;
 revoke all on function public.verify_staff_by_company(text, text, text) from public, anon, authenticated;
 grant execute on function public.verify_staff_by_company(text, text, text) to service_role;
+
+CREATE OR REPLACE FUNCTION public.fn_delete_own_account()
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path = pg_catalog, public, pg_temp
+AS $function$
+DECLARE
+  v_user_id text;
+  v_company_id uuid;
+  v_auth_uid uuid;
+BEGIN
+  v_auth_uid := auth.uid();
+  IF v_auth_uid IS NULL THEN
+    RAISE EXCEPTION 'Authentication required' USING ERRCODE = '42501';
+  END IF;
+  IF lower(coalesce(public.current_user_role(), '')) NOT IN ('admin', 'owner') THEN
+    RAISE EXCEPTION 'Only a company admin can delete the company account' USING ERRCODE = '42501';
+  END IF;
+  v_user_id := v_auth_uid::text;
+  
+  -- Get company_id
+  SELECT company_id INTO v_company_id
+  FROM profiles WHERE auth_user_id = v_user_id AND coalesce(is_active, true) = true AND coalesce(is_deleted, false) = false LIMIT 1;
+  
+  IF v_company_id IS NULL THEN
+    RAISE EXCEPTION 'Company not found for this account';
+  END IF;
+
+  -- 1. transaction_items
+  DELETE FROM transaction_items 
+  WHERE transaction_id IN (SELECT id FROM transactions WHERE company_id = v_company_id);
+
+  -- 2. transactions
+  DELETE FROM transactions WHERE company_id = v_company_id;
+
+  -- 3. sales_returns
+  DELETE FROM sales_returns WHERE company_id = v_company_id;
+
+  -- 4. ar_payments
+  DELETE FROM ar_payments 
+  WHERE contact_id IN (SELECT id FROM contacts WHERE company_id = v_company_id);
+
+  -- 5. ap_payments
+  DELETE FROM ap_payments 
+  WHERE contact_id IN (SELECT id FROM contacts WHERE company_id = v_company_id);
+
+  -- 6. contacts
+  DELETE FROM contacts WHERE company_id = v_company_id;
+
+  -- 7. grn_items
+  DELETE FROM grn_items 
+  WHERE grn_id IN (SELECT id FROM grn WHERE company_id = v_company_id);
+
+  -- 8. grn
+  DELETE FROM grn WHERE company_id = v_company_id;
+
+  -- 9. purchase_items
+  DELETE FROM purchase_items 
+  WHERE purchase_id IN (SELECT id FROM purchases WHERE company_id = v_company_id);
+
+  -- 10. purchases
+  DELETE FROM purchases WHERE company_id = v_company_id;
+
+  -- 11. shipments
+  DELETE FROM shipments WHERE company_id = v_company_id;
+
+  -- 12. damaged_stock + damage_inventory
+  DELETE FROM damage_inventory WHERE company_id = v_company_id;
+  DELETE FROM damaged_stock WHERE company_id = v_company_id;
+
+  -- 13. expenses
+  DELETE FROM expenses WHERE company_id = v_company_id;
+
+  -- 14. employees
+  DELETE FROM employees WHERE company_id = v_company_id;
+
+  -- 15. ledger
+  DELETE FROM ledger WHERE company_id = v_company_id;
+
+  -- 16. audit_events
+  DELETE FROM audit_events WHERE company_id = v_company_id;
+
+  -- 17. n8n_chat_histories (session based)
+  DELETE FROM n8n_chat_histories 
+  WHERE session_id LIKE 'erp-%' AND metadata::text LIKE '%' || v_company_id::text || '%';
+
+  -- 18. product_categories
+  DELETE FROM product_categories 
+  WHERE product_id IN (SELECT id FROM products WHERE company_id = v_company_id);
+
+  -- 19. products
+  DELETE FROM products WHERE company_id = v_company_id;
+
+  -- 20. categories
+  DELETE FROM categories WHERE company_id = v_company_id;
+
+  -- 21. bank_accounts
+  DELETE FROM bank_accounts WHERE company_id = v_company_id;
+
+  -- 22. bank_account_types
+  DELETE FROM bank_account_types WHERE company_id = v_company_id;
+
+  -- 23. receipt_settings
+  DELETE FROM receipt_settings WHERE company_id = v_company_id;
+
+  -- 24. printer_settings
+  DELETE FROM printer_settings WHERE company_id = v_company_id;
+
+  -- 25. roles
+  DELETE FROM roles WHERE company_id = v_company_id;
+
+  -- 26. uom
+  DELETE FROM uom WHERE company_id = v_company_id;
+
+  -- 27. company_chart_of_accounts
+  DELETE FROM company_chart_of_accounts WHERE company_id = v_company_id;
+
+  -- 28. sequence_tracker
+  DELETE FROM sequence_tracker WHERE company_id = v_company_id;
+
+  -- 29. idempotency_keys
+  DELETE FROM idempotency_keys WHERE company_id = v_company_id;
+
+  -- 30. profile_telegram_map
+  DELETE FROM profile_telegram_map 
+  WHERE profile_id IN (SELECT id FROM profiles WHERE company_id = v_company_id);
+
+  -- 31. request_log / request_payloads
+  DELETE FROM request_log WHERE company_id = v_company_id;
+  DELETE FROM request_payloads WHERE company_id = v_company_id;
+
+  -- 32. transport_services
+  DELETE FROM transport_services WHERE company_id = v_company_id;
+
+  -- Delete every Auth identity linked to this tenant before removing profile mappings.
+  DELETE FROM auth.users u
+  USING profiles p
+  WHERE p.company_id = v_company_id
+    AND u.id::text = p.auth_user_id;
+
+  -- 33. profiles (all staff + admin)
+  DELETE FROM profiles WHERE company_id = v_company_id;
+
+  -- 34. companies
+  DELETE FROM companies WHERE id = v_company_id;
+
+  -- 35. auth.users - permanently delete
+  DELETE FROM auth.users WHERE id = v_auth_uid;
+
+END;
+$function$
+
+
+revoke all on function public.fn_delete_own_account() from public, anon, service_role;
+grant execute on function public.fn_delete_own_account() to authenticated;
+
+-- Legacy privileged RPCs are server APIs, not PostgREST browser APIs.
+revoke all on function public.fn_signup_create_company(text, text, text) from public, anon, authenticated;
+grant execute on function public.fn_signup_create_company(text, text, text) to service_role;
+revoke all on function public.handle_new_user() from public, anon, authenticated, service_role;
+
+revoke all on function public.rpc_link_telegram_to_profile(text) from public, anon;
+grant execute on function public.rpc_link_telegram_to_profile(text) to authenticated;
+
+-- The v2 manual POS entrypoint is the only browser-callable draft-posting function.
+revoke all on function public.rpc_post_pos_sale_from_draft(uuid, text, jsonb) from public, anon, authenticated, service_role;
+-- It is invoked internally by the SECURITY DEFINER v2 wrapper, whose owner retains EXECUTE.
+
+-- Legacy RPCs are only callable by trusted server-side service-role routes.
+revoke all on function public.rpc_create_contact(uuid, text, text, text, text, numeric, integer) from public, anon, authenticated;
+grant execute on function public.rpc_create_contact(uuid, text, text, text, text, numeric, integer) to service_role;
+revoke all on function public.rpc_create_product(uuid, text, text, text, numeric, numeric, numeric, numeric) from public, anon, authenticated;
+grant execute on function public.rpc_create_product(uuid, text, text, text, numeric, numeric, numeric, numeric) to service_role;
+revoke all on function public.rpc_deactivate_contact(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.rpc_deactivate_contact(uuid, uuid) to service_role;
+revoke all on function public.rpc_record_ap_payment(uuid, uuid, numeric, text, uuid, date, text) from public, anon, authenticated;
+grant execute on function public.rpc_record_ap_payment(uuid, uuid, numeric, text, uuid, date, text) to service_role;
+revoke all on function public.rpc_record_ar_payment(uuid, uuid, numeric, text, uuid, date, text) from public, anon, authenticated;
+grant execute on function public.rpc_record_ar_payment(uuid, uuid, numeric, text, uuid, date, text) to service_role;
+revoke all on function public.rpc_record_expense(uuid, text, numeric, text, date, text) from public, anon, authenticated;
+grant execute on function public.rpc_record_expense(uuid, text, numeric, text, date, text) to service_role;
+revoke all on function public.rpc_record_purchase(uuid, uuid, jsonb, text, numeric, numeric, boolean, text) from public, anon, authenticated;
+grant execute on function public.rpc_record_purchase(uuid, uuid, jsonb, text, numeric, numeric, boolean, text) to service_role;
+revoke all on function public.rpc_update_contact(uuid, uuid, text, text, text, numeric, integer) from public, anon, authenticated;
+grant execute on function public.rpc_update_contact(uuid, uuid, text, text, text, numeric, integer) to service_role;
