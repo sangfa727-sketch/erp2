@@ -774,6 +774,48 @@ for delete
 to authenticated
 using (company_id = public.get_my_company_id());
 
+-- Repair incomplete tenant chart-of-accounts mappings before any financial posting.
+-- Global defaults are copied to every existing company; existing customized account names are preserved.
+insert into public.company_chart_of_accounts(company_id, code, name, account_type)
+select c.id, defaults.code, defaults.name, defaults.account_type
+from public.companies c
+cross join (
+  select code, name, account_type from public.chart_of_accounts
+  union all
+  values
+    ('5200'::text, 'Operating Expenses'::text, 'Expense'::text),
+    ('6000'::text, 'Operating Expenses'::text, 'Expense'::text)
+) as defaults(code, name, account_type)
+on conflict (company_id, code) do nothing;
+
+-- Every newly registered tenant receives the same canonical account-code set.
+create or replace function public.fn_seed_company_chart_accounts()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog, public, pg_temp
+as $function$
+begin
+  insert into public.company_chart_of_accounts(company_id, code, name, account_type)
+  select new.id, defaults.code, defaults.name, defaults.account_type
+  from (
+    select code, name, account_type from public.chart_of_accounts
+    union all
+    values
+      ('5200'::text, 'Operating Expenses'::text, 'Expense'::text),
+      ('6000'::text, 'Operating Expenses'::text, 'Expense'::text)
+  ) as defaults(code, name, account_type)
+  on conflict (company_id, code) do nothing;
+  return new;
+end;
+$function$;
+
+revoke all on function public.fn_seed_company_chart_accounts() from public, anon, authenticated, service_role;
+drop trigger if exists trg_seed_company_chart_accounts on public.companies;
+create trigger trg_seed_company_chart_accounts
+after insert on public.companies
+for each row execute function public.fn_seed_company_chart_accounts();
+
 -- Accounting and posting tables are writable only through guarded SECURITY DEFINER RPCs.
 -- Authenticated users retain tenant-scoped reads, but cannot forge ledger/payment rows directly.
 drop policy if exists sales_returns_policy on public.sales_returns;
