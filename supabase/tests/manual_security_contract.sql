@@ -86,5 +86,59 @@ begin
      or position('admin' in lower(v_policy)) = 0 then
     raise exception 'SECURITY: companies_update must be restricted to company admins/owners';
   end if;
+
+  if has_column_privilege('authenticated', 'public.profiles', 'login_pin', 'UPDATE')
+     or has_column_privilege('anon', 'public.profiles', 'login_pin', 'UPDATE') then
+    raise exception 'SECURITY: client roles can write profiles.login_pin directly';
+  end if;
+
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public'
+      and table_name = 'profiles'
+      and column_name = 'login_pin'
+      and (is_nullable <> 'YES' or column_default is not null)
+  ) then
+    raise exception 'SECURITY: new staff profiles must not receive a default PIN';
+  end if;
+
+  if exists (
+    select 1 from pg_policies
+    where schemaname = 'public'
+      and tablename = 'companies'
+      and policyname = 'companies_insert'
+  ) then
+    raise exception 'SECURITY: anonymous direct company insert policy remains';
+  end if;
+
+  if exists (
+    select 1 from pg_policies
+    where schemaname = 'public'
+      and tablename = 'contacts'
+      and policyname = 'anon insert contacts'
+  ) then
+    raise exception 'SECURITY: anonymous direct contacts insert policy remains';
+  end if;
+
+  if has_function_privilege('anon', 'public.current_company_id()', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.current_company_id()', 'EXECUTE') then
+    raise exception 'SECURITY: current_company_id grants are incorrect';
+  end if;
+
+  if position('current_setting' in pg_get_functiondef('public.current_company_id()'::regprocedure)) > 0
+     or position('auth.uid()' in pg_get_functiondef('public.current_company_id()'::regprocedure)) = 0 then
+    raise exception 'SECURITY: current_company_id must derive context from auth.uid(), never a client GUC';
+  end if;
+
+  if position('u.id::text = p.auth_user_id' in pg_get_functiondef('public.verify_staff_by_company(text,text,text)'::regprocedure)) = 0
+     or position('::uuid' in pg_get_functiondef('public.verify_staff_by_company(text,text,text)'::regprocedure)) > 0 then
+    raise exception 'FUNCTIONAL: staff login must safely support legacy text auth_user_id values';
+  end if;
+
+  if position('u.id::text = p.auth_user_id' in pg_get_functiondef('public.get_company_by_admin_email(text)'::regprocedure)) = 0
+     or position('::uuid' in pg_get_functiondef('public.get_company_by_admin_email(text)'::regprocedure)) > 0 then
+    raise exception 'FUNCTIONAL: company lookup must safely support legacy text auth_user_id values';
+  end if;
+
 end;
-$$;
+$;
