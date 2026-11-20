@@ -230,16 +230,11 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
   }
 
   const logout = async () => {
-    const staffSession = localStorage.getItem('staff_session')
-    if (staffSession) {
-      localStorage.removeItem('staff_session')
-      document.cookie = 'staff_session=; path=/; max-age=0'
-      window.location.replace('/staff-login')
-    } else {
-      const { createClient: cc } = await import('@/lib/supabase')
-      await cc().auth.signOut()
-      window.location.replace('/login')
-    }
+    localStorage.removeItem('staff_session')
+    localStorage.removeItem('pin_lock_active')
+    const { createClient: cc } = await import('@/lib/supabase')
+    await cc().auth.signOut()
+    window.location.replace('/login')
   }
 
   if (!isMounted) return null
