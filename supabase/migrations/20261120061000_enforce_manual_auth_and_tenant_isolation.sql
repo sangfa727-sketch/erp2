@@ -128,13 +128,7 @@ stable
 security definer
 set search_path = pg_catalog, public, pg_temp
 as $function$
-  select p.company_id
-  from public.profiles p
-  where p.auth_user_id = auth.uid()::text
-    and coalesce(p.is_deleted, false) = false
-    and coalesce(p.is_active, true) = true
-  order by p.created_at nulls last, p.id
-  limit 1;
+  select public.current_company_id();
 $function$;
 
 -- The old setter trusted an arbitrary client-supplied company ID.
