@@ -66,13 +66,6 @@ export default function BankAccountsPage() {
     setSaving(true); setMsg('')
     // Resolve tenant from the authenticated Supabase identity.
     const companyId = await getCompanyId()
-    if (!companyId) {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (user) {
-        const { data: prof } = await supabase.from('profiles').select('company_id').eq('auth_user_id', user.id).maybeSingle()
-        companyId = prof?.company_id
-      }
-    }
     if (!companyId) { setMsg('❌ Company ID မရပါ'); setSaving(false); return }
 
     if (modal.mode === 'add') {
@@ -106,12 +99,10 @@ export default function BankAccountsPage() {
     if (!d.name.trim()) { setTypeMsg('❌ Name ဖြည့်ပါ'); return }
     setTypeSaving(true); setTypeMsg('')
     const companyId2 = await getCompanyId()
-    if (!companyId2) {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (user) {
-        const { data: p } = await supabase.from('profiles').select('company_id').eq('auth_user_id', user.id).maybeSingle()
-        companyId2 = p?.company_id
-      }
+    if (!d.id && !companyId2) {
+      setTypeMsg('❌ Company ID မရပါ')
+      setTypeSaving(false)
+      return
     }
     if (d.id) {
       await supabase.from('bank_account_types').update({ name: d.name, icon: d.icon }).eq('id', d.id)
