@@ -190,7 +190,7 @@ export default function StaffLoginPage() {
             <div className="mb-6">
               <label className="block text-sm font-semibold text-slate-700 mb-2">Company Email or Name</label>
               <input
-                type="email"
+                type="text"
                 value={adminEmail}
                 onChange={e => setAdminEmail(e.target.value)}
                 onKeyDown={e => e.key === 'Enter' && handleEmailSubmit()}
