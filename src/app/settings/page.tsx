@@ -186,25 +186,46 @@ export default function SettingsPage() {
   const saveUser = async () => {
     setUserSaving(true)
     const u = userModal
-    if (u.id) {
-      await supabase.from('profiles').update({
-        full_name: u.full_name, role: u.role, role_id: u.role_id || null,
-        permissions: u.role === 'Admin' ? null : (u.permissions || []),
-      }).eq('id', u.id)
-    } else {
-      const { data: { user } } = await supabase.auth.getUser()
-      const companyId = await getCompanyId()
-      if (!companyId) { setUserSaving(false); return }
-      await supabase.from('profiles').insert({
-        company_id: companyId, full_name: u.full_name, role: u.role,
-        role_id: u.role_id || null,
-        permissions: u.role === 'Admin' ? null : (u.permissions || []),
-        auth_user_id: 'staff-' + Date.now() + '-' + Math.random().toString(36).slice(2),
-      })
+    try {
+      if (u.id) {
+        const { error } = await supabase.from('profiles').update({
+          full_name: u.full_name,
+          role: u.role,
+          role_id: u.role_id || null,
+          permissions: u.role === 'Admin' ? null : (u.permissions || []),
+        }).eq('id', u.id)
+        if (error) {
+          setMsg('❌ ' + error.message)
+          return
+        }
+      } else {
+        const companyId = await getCompanyId()
+        if (!companyId) {
+          setMsg('Company မရှိပါ')
+          return
+        }
+        const { error } = await supabase.from('profiles').insert({
+          company_id: companyId,
+          full_name: u.full_name,
+          role: u.role,
+          role_id: u.role_id || null,
+          permissions: u.role === 'Admin' ? null : (u.permissions || []),
+          auth_user_id: 'staff-' + Date.now() + '-' + Math.random().toString(36).slice(2),
+        })
+        if (error) {
+          setMsg('❌ ' + error.message)
+          return
+        }
+        setMsg('ဝန်ထမ်းအကောင့် ဖန်တီးပြီးပါပြီ။ Login မလုပ်မီ PIN သတ်မှတ်ပေးပါ။')
+      }
+      setUserModal(null)
+      await fetchAll()
+    } catch (error) {
+      setMsg('❌ ' + (error instanceof Error ? error.message : 'လုပ်ဆောင်မှု မအောင်မြင်ပါ'))
+    } finally {
+      setUserSaving(false)
     }
-    setUserModal(null); await fetchAll(); setUserSaving(false)
   }
-
   const deleteUser = (id: string) => {
     showConfirm(t.delete_staff_confirm, async () => {
       await supabase.from('profiles').delete().eq('id', id); await fetchAll()
