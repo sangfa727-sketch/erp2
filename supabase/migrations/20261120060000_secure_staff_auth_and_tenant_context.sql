@@ -205,7 +205,7 @@ begin
   end if;
 
   select p.id, p.full_name, p.role, p.role_id, p.login_pin, p.auth_user_id,
-         coalesce(r.permissions, p.permissions) as role_permissions
+         r.permissions as role_permissions, p.permissions as profile_permissions
     into v_profile
   from public.profiles p
   left join public.roles r on r.id = p.role_id
@@ -234,6 +234,8 @@ begin
     select coalesce(array_agg(value), array[]::text[])
       into v_permissions
     from jsonb_array_elements_text(v_profile.role_permissions) as x(value);
+  else
+    v_permissions := coalesce(v_profile.profile_permissions, array[]::text[]);
   end if;
 
   return jsonb_build_object(
