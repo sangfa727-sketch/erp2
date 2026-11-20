@@ -67,6 +67,30 @@ begin
     raise exception 'DATA INTEGRITY: one or more existing companies are missing required ledger account codes';
   end if;
 
+  declare
+    v_company_id uuid;
+    v_company_name text;
+    v_company_lookup jsonb;
+  begin
+    select c.id, c.name into v_company_id, v_company_name
+    from public.companies c
+    join public.profiles p on p.company_id = c.id
+    where lower(coalesce(p.role, '')) in ('admin', 'owner')
+      and coalesce(p.is_active, true) = true
+      and coalesce(p.is_deleted, false) = false
+      and coalesce(c.is_active, true) = true
+    order by c.created_at nulls last, c.id
+    limit 1;
+
+    if v_company_id is not null then
+      v_company_lookup := public.get_company_by_admin_email(v_company_name);
+      if coalesce(v_company_lookup->>'found', 'false') <> 'true'
+         or (v_company_lookup->>'company_id')::uuid <> v_company_id then
+        raise exception 'FUNCTIONAL: exact company-name staff login lookup failed';
+      end if;
+    end if;
+  end;
+
   if not has_function_privilege('authenticated', 'public.fn_assert_manual_permission(text[])', 'EXECUTE')
      or has_function_privilege('anon', 'public.fn_assert_manual_permission(text[])', 'EXECUTE') then
     raise exception 'SECURITY: manual permission guard grants are incorrect';
