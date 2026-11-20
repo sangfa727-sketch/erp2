@@ -28,8 +28,7 @@ export function middleware(request: NextRequest) {
     const hasAdminAuth = cookies.some(c =>
       c.name.includes('auth-token') || c.name.includes('access-token') || c.name.startsWith('sb-')
     )
-    const hasStaffAuth = request.cookies.get('staff_session') !== undefined
-    if ((pathname === '/login' || pathname === '/staff-login') && (hasAdminAuth || hasStaffAuth)) {
+    if ((pathname === '/login' || pathname === '/staff-login') && hasAdminAuth) {
       return NextResponse.redirect(new URL('/dashboard', request.url))
     }
     return NextResponse.next()
@@ -41,7 +40,7 @@ export function middleware(request: NextRequest) {
     return NextResponse.next()
   }
 
-  // Check Supabase auth cookie (Admin)
+  // All users, including staff PIN users, must have a Supabase Auth cookie.
   const cookies = request.cookies.getAll()
   const hasAdminAuth = cookies.some(c =>
     c.name.includes('auth-token') ||
@@ -49,10 +48,7 @@ export function middleware(request: NextRequest) {
     c.name.startsWith('sb-')
   )
 
-  // Check staff session cookie
-  const hasStaffAuth = request.cookies.get('staff_session') !== undefined
-
-  if (!hasAdminAuth && !hasStaffAuth) {
+  if (!hasAdminAuth) {
     return NextResponse.redirect(new URL('/staff-login', request.url))
   }
 
