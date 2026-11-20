@@ -260,3 +260,106 @@ begin
 
 end;
 $manual_test$;
+
+
+-- Transactional RLS/tenant-isolation integration test.
+-- Creates synthetic rows, exercises authenticated role policies, then rolls back all data.
+begin;
+
+do $seed$
+declare
+  v_company_a uuid := gen_random_uuid();
+  v_company_b uuid := gen_random_uuid();
+  v_admin_a uuid := gen_random_uuid();
+  v_staff_a uuid := gen_random_uuid();
+  v_admin_b uuid := gen_random_uuid();
+begin
+  insert into public.companies(id, name, is_active)
+  values
+    (v_company_a, 'ERP2_TEST_TENANT_A_' || v_company_a::text, true),
+    (v_company_b, 'ERP2_TEST_TENANT_B_' || v_company_b::text, true);
+
+  insert into public.profiles(auth_user_id, company_id, full_name, role, login_pin, is_active, is_deleted)
+  values
+    (v_admin_a::text, v_company_a, 'ERP2 Test Admin A', 'Admin', null, true, false),
+    (v_staff_a::text, v_company_a, 'ERP2 Test Staff A', 'Staff', null, true, false),
+    (v_admin_b::text, v_company_b, 'ERP2 Test Admin B', 'Admin', null, true, false);
+
+  perform set_config('erp2_test.company_a', v_company_a::text, true);
+  perform set_config('erp2_test.company_b', v_company_b::text, true);
+  perform set_config('erp2_test.admin_a', v_admin_a::text, true);
+  perform set_config('erp2_test.staff_a', v_staff_a::text, true);
+end;
+$seed$;
+
+set local role authenticated;
+select set_config('request.jwt.claim.role', 'authenticated', true);
+select set_config(
+  'request.jwt.claims',
+  jsonb_build_object('role', 'authenticated', 'sub', current_setting('erp2_test.admin_a'))::text,
+  true
+);
+select set_config('request.jwt.claim.sub', current_setting('erp2_test.admin_a'), true);
+select set_config('app.current_company_id', current_setting('erp2_test.company_b'), true);
+
+do $tenant$
+declare
+  v_company_a uuid := current_setting('erp2_test.company_a')::uuid;
+  v_company_b uuid := current_setting('erp2_test.company_b')::uuid;
+  v_rows integer;
+begin
+  if public.current_company_id() <> v_company_a then
+    raise exception 'TENANT ISOLATION: current_company_id trusted the client GUC or resolved the wrong company';
+  end if;
+  if (select count(*) from public.companies where id = v_company_a) <> 1 then
+    raise exception 'TENANT ISOLATION: authenticated admin cannot read own company';
+  end if;
+  if (select count(*) from public.companies where id = v_company_b) <> 0 then
+    raise exception 'TENANT ISOLATION: Company A can read Company B';
+  end if;
+  if (select count(*) from public.profiles where company_id = v_company_b) <> 0 then
+    raise exception 'TENANT ISOLATION: Company A can read Company B profiles';
+  end if;
+
+  update public.companies set name = 'ERP2_TEST_COMPANY_B_TAMPERED' where id = v_company_b;
+  get diagnostics v_rows = row_count;
+  if v_rows <> 0 then
+    raise exception 'TENANT ISOLATION: Company A updated Company B';
+  end if;
+end;
+$tenant$;
+
+select set_config(
+  'request.jwt.claims',
+  jsonb_build_object('role', 'authenticated', 'sub', current_setting('erp2_test.staff_a'))::text,
+  true
+);
+select set_config('request.jwt.claim.sub', current_setting('erp2_test.staff_a'), true);
+select set_config('app.current_company_id', current_setting('erp2_test.company_b'), true);
+
+do $staff$
+declare
+  v_staff uuid := current_setting('erp2_test.staff_a')::uuid;
+  v_admin uuid := current_setting('erp2_test.admin_a')::uuid;
+  v_rows integer;
+begin
+  if lower(public.current_user_role()) <> 'staff' then
+    raise exception 'RBAC: authenticated staff role was not resolved';
+  end if;
+
+  update public.profiles set role = 'Admin' where auth_user_id = v_staff::text;
+  get diagnostics v_rows = row_count;
+  if v_rows <> 0 then
+    raise exception 'RBAC: staff promoted their own profile';
+  end if;
+
+  update public.profiles set role = 'Staff' where auth_user_id = v_admin::text;
+  get diagnostics v_rows = row_count;
+  if v_rows <> 0 then
+    raise exception 'RBAC: staff modified another profile';
+  end if;
+end;
+$staff$;
+
+reset role;
+rollback;
