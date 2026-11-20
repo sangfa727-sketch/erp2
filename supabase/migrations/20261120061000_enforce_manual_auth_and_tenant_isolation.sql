@@ -293,14 +293,21 @@ begin
     raise exception 'Authentication required' using errcode = '42501';
   end if;
 
-  select p.company_id, lower(coalesce(p.role, ''))
-    into v_actor_company, v_actor_role
-  from public.profiles p
-  where p.auth_user_id = auth.uid()::text
-    and coalesce(p.is_deleted, false) = false
-    and coalesce(p.is_active, true) = true
-  order by p.created_at nulls last, p.id
-  limit 1;
+  -- When the actor edits their own row, OLD is the authoritative pre-change role.
+  -- This avoids a same-statement self-promotion becoming visible to a SECURITY DEFINER lookup.
+  if tg_op = 'UPDATE' and old.auth_user_id = auth.uid()::text then
+    v_actor_company := old.company_id;
+    v_actor_role := lower(coalesce(old.role, ''));
+  else
+    select p.company_id, lower(coalesce(p.role, ''))
+      into v_actor_company, v_actor_role
+    from public.profiles p
+    where p.auth_user_id = auth.uid()::text
+      and coalesce(p.is_deleted, false) = false
+      and coalesce(p.is_active, true) = true
+    order by p.created_at nulls last, p.id
+    limit 1;
+  end if;
 
   if v_actor_company is null or v_actor_role not in ('admin', 'owner') then
     raise exception 'Only an active company admin can manage staff profiles' using errcode = '42501';
