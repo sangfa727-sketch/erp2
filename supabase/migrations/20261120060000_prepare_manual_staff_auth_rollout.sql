@@ -105,63 +105,62 @@ set search_path = pg_catalog, public, pg_temp
 as $function$
 declare
   v_rec record;
-  v_matches integer := 0;
-  v_identifier text := lower(trim(coalesce(p_email, '')));
+  v_matches integer;
 begin
-  if v_identifier = '' then
+  if p_email is null or length(trim(p_email)) = 0 then
     return jsonb_build_object('found', false);
   end if;
 
-  select count(distinct p.company_id)
-    into v_matches
+  -- Prefer the exact Auth email of an active company Admin/Owner.
+  select c.id, c.name, c.logo_url
+    into v_rec
   from public.profiles p
   join auth.users u on u.id::text = p.auth_user_id
   join public.companies c on c.id = p.company_id
-  where lower(u.email) = v_identifier
+  where lower(u.email) = lower(trim(p_email))
+    and lower(coalesce(p.role, '')) in ('admin', 'owner')
+    and coalesce(p.is_active, true) = true
+    and coalesce(p.is_deleted, false) = false
+    and coalesce(c.is_active, true) = true
+  order by p.created_at nulls last, p.id
+  limit 1;
+
+  if found then
+    return jsonb_build_object(
+      'found', true,
+      'company_id', v_rec.id,
+      'company_name', v_rec.name,
+      'logo_url', v_rec.logo_url
+    );
+  end if;
+
+  -- Legacy companies may not yet have an Auth-linked Admin email. Accept only
+  -- an exact company name that resolves to one active tenant.
+  select count(distinct c.id)
+    into v_matches
+  from public.companies c
+  join public.profiles p on p.company_id = c.id
+  where lower(trim(c.name)) = lower(trim(p_email))
     and lower(coalesce(p.role, '')) in ('admin', 'owner')
     and coalesce(p.is_active, true) = true
     and coalesce(p.is_deleted, false) = false
     and coalesce(c.is_active, true) = true;
 
-  if v_matches = 1 then
-    select c.id, c.name, c.logo_url
-      into v_rec
-    from public.profiles p
-    join auth.users u on u.id::text = p.auth_user_id
-    join public.companies c on c.id = p.company_id
-    where lower(u.email) = v_identifier
-      and lower(coalesce(p.role, '')) in ('admin', 'owner')
-      and coalesce(p.is_active, true) = true
-      and coalesce(p.is_deleted, false) = false
-      and coalesce(c.is_active, true) = true
-    order by p.created_at nulls last, p.id
-    limit 1;
-  elsif v_matches > 1 then
+  if v_matches <> 1 then
     return jsonb_build_object('found', false);
-  else
-    select count(*)
-      into v_matches
-    from public.companies c
-    where coalesce(c.is_active, true) = true
-      and (
-        lower(trim(c.name)) = v_identifier
-        or (c.email is not null and lower(trim(c.email)) = v_identifier)
-      );
-
-    if v_matches <> 1 then
-      return jsonb_build_object('found', false);
-    end if;
-
-    select c.id, c.name, c.logo_url
-      into v_rec
-    from public.companies c
-    where coalesce(c.is_active, true) = true
-      and (
-        lower(trim(c.name)) = v_identifier
-        or (c.email is not null and lower(trim(c.email)) = v_identifier)
-      )
-    limit 1;
   end if;
+
+  select c.id, c.name, c.logo_url
+    into v_rec
+  from public.companies c
+  join public.profiles p on p.company_id = c.id
+  where lower(trim(c.name)) = lower(trim(p_email))
+    and lower(coalesce(p.role, '')) in ('admin', 'owner')
+    and coalesce(p.is_active, true) = true
+    and coalesce(p.is_deleted, false) = false
+    and coalesce(c.is_active, true) = true
+  order by p.created_at nulls last, p.id
+  limit 1;
 
   return jsonb_build_object(
     'found', true,
@@ -171,6 +170,8 @@ begin
   );
 end;
 $function$;
+
+
 create or replace function public.verify_staff_by_company(
   p_admin_email text,
   p_username text,
@@ -183,7 +184,7 @@ set search_path = pg_catalog, public, pg_temp
 as $function$
 declare
   v_company_id uuid;
-  v_lookup jsonb;
+  v_company_lookup jsonb;
   v_profile record;
   v_permissions text[] := array[]::text[];
 begin
@@ -191,11 +192,11 @@ begin
     return jsonb_build_object('success', false, 'error', 'Invalid credentials');
   end if;
 
-  v_lookup := public.get_company_by_admin_email(p_admin_email);
-  if coalesce((v_lookup ->> 'found')::boolean, false) then
-    v_company_id := (v_lookup ->> 'company_id')::uuid;
+  v_company_lookup := public.get_company_by_admin_email(p_admin_email);
+  if coalesce(v_company_lookup->>'found', 'false') <> 'true' then
+    return jsonb_build_object('success', false, 'error', 'Invalid credentials');
   end if;
-
+  v_company_id := nullif(v_company_lookup->>'company_id', '')::uuid;
   if v_company_id is null then
     return jsonb_build_object('success', false, 'error', 'Invalid credentials');
   end if;
