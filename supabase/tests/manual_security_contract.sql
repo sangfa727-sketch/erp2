@@ -501,6 +501,7 @@ declare
   v_company_a uuid := current_setting('erp2_test.company_a')::uuid;
   v_company_b uuid := current_setting('erp2_test.company_b')::uuid;
   v_rows integer;
+  v_price_rejected boolean := false;
 begin
   if public.current_company_id() <> v_company_a then
     raise exception 'TENANT ISOLATION: current_company_id trusted the client GUC or resolved the wrong company';
@@ -596,7 +597,8 @@ begin
   if (select count(*) from public.transactions
       where company_id = current_setting('erp2_test.company_a')::uuid
         and staff_id = current_setting('erp2_test.admin_profile_a')::uuid
-        and payment_type in ('cash','credit','split')) < 3 then
+        and total_amount = 100
+        and payment_type in ('cash','credit','split')) <> 3 then
     raise exception 'FUNCTIONAL: POS did not bind transactions to the authenticated staff profile';
   end if;
   if exists (
@@ -622,10 +624,12 @@ begin
         'lines', jsonb_build_array(jsonb_build_object('product_id', current_setting('erp2_test.product_a'), 'qty', 1, 'unit_price', 99))
       )
     );
-    raise exception 'SECURITY: POS accepted an unauthorized product price override';
   exception when raise_exception then
-    null;
+    v_price_rejected := true;
   end;
+  if not v_price_rejected then
+    raise exception 'SECURITY: POS accepted an unauthorized product price override';
+  end if;
 
   -- Company admins may manage staff, but must not grant or assume Owner.
   begin
