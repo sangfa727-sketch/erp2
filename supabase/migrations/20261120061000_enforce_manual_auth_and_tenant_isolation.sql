@@ -776,6 +776,10 @@ using (company_id = public.get_my_company_id());
 
 -- Accounting and posting tables are writable only through guarded SECURITY DEFINER RPCs.
 -- Authenticated users retain tenant-scoped reads, but cannot forge ledger/payment rows directly.
+drop policy if exists sales_returns_policy on public.sales_returns;
+create policy sales_returns_select on public.sales_returns
+for select to authenticated using (company_id = public.get_my_company_id());
+
 drop policy if exists ledger_policy on public.ledger;
 create policy ledger_select on public.ledger
 for select to authenticated using (company_id = public.get_my_company_id());
