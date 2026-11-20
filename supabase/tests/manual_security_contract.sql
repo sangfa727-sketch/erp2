@@ -303,6 +303,7 @@ begin;
 
 select set_config('request.jwt.claim.role', 'service_role', true);
 select set_config('request.jwt.claims', '{"role":"service_role"}', true);
+set local role service_role;
 
 do $seed$
 declare
@@ -335,6 +336,7 @@ begin
 end;
 $seed$;
 
+reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.role', 'authenticated', true);
 select set_config(
