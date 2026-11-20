@@ -64,16 +64,8 @@ export default function BankAccountsPage() {
     if (!d.account_name.trim()) { setMsg((t as any).bank_err_name); return }
     if (!d.account_type_id) { setMsg((t as any).bank_err_type); return }
     setSaving(true); setMsg('')
-    // Get company_id
-    let companyId = null
-    const staffSession = localStorage.getItem('staff_session')
-    if (staffSession) {
-      try {
-        const sess = JSON.parse(staffSession)
-        const { data: prof } = await supabase.from('profiles').select('company_id').eq('id', sess.id).maybeSingle()
-        companyId = prof?.company_id
-      } catch {}
-    }
+    // Resolve tenant from the authenticated Supabase identity.
+    const companyId = await getCompanyId()
     if (!companyId) {
       const { data: { user } } = await supabase.auth.getUser()
       if (user) {
@@ -113,15 +105,7 @@ export default function BankAccountsPage() {
     const d = typeModal.data
     if (!d.name.trim()) { setTypeMsg('❌ Name ဖြည့်ပါ'); return }
     setTypeSaving(true); setTypeMsg('')
-    let companyId2 = null
-    const ss2 = localStorage.getItem('staff_session')
-    if (ss2) {
-      try {
-        const sess = JSON.parse(ss2)
-        const { data: p } = await supabase.from('profiles').select('company_id').eq('id', sess.id).maybeSingle()
-        companyId2 = p?.company_id
-      } catch {}
-    }
+    const companyId2 = await getCompanyId()
     if (!companyId2) {
       const { data: { user } } = await supabase.auth.getUser()
       if (user) {
