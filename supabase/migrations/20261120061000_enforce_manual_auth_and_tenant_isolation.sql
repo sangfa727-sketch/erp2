@@ -1673,6 +1673,15 @@ set search_path = pg_catalog, extensions, public, pg_temp
 as $function$
 declare
   v_company uuid := public.current_company_id();
+  v_profile_id uuid;
+  v_draft jsonb := p_draft;
+  v_allow_price_edit boolean := false;
+  v_line jsonb;
+  v_line_product uuid;
+  v_line_qty numeric(18,2);
+  v_line_price numeric(18,2);
+  v_product_price numeric(18,2);
+  v_line_total numeric(18,2) := 0;
   v_result jsonb;
   v_tx uuid;
   v_bank uuid;
@@ -1685,6 +1694,73 @@ declare
 begin
   perform public.fn_assert_manual_permission(array['pos']);
   if v_company is null then raise exception 'No company context'; end if;
+
+  select p.id into v_profile_id
+  from public.profiles p
+  where p.auth_user_id = auth.uid()::text
+    and p.company_id = v_company
+    and coalesce(p.is_active, true) = true
+    and coalesce(p.is_deleted, false) = false
+  order by p.created_at nulls last, p.id
+  limit 1;
+  if v_profile_id is null then
+    raise exception 'Active staff profile not found' using errcode = '42501';
+  end if;
+
+  v_draft := jsonb_set(
+    jsonb_set(coalesce(v_draft, '{}'::jsonb), '{parties}', coalesce(v_draft->'parties', '{}'::jsonb), true),
+    '{parties,staff_profile_id}',
+    to_jsonb(v_profile_id::text),
+    true
+  );
+
+  select coalesce(c.allow_price_edit, false) into v_allow_price_edit
+  from public.companies c where c.id = v_company;
+  if jsonb_typeof(v_draft->'lines') is distinct from 'array'
+     or jsonb_array_length(v_draft->'lines') = 0 then
+    raise exception 'Draft must contain at least one sale line';
+  end if;
+
+  for v_line in select * from jsonb_array_elements(v_draft->'lines')
+  loop
+    v_line_product := nullif(v_line->>'product_id', '')::uuid;
+    v_line_qty := coalesce(nullif(v_line->>'qty', '')::numeric(18,2), 0);
+    v_line_price := coalesce(nullif(v_line->>'unit_price', '')::numeric(18,2), 0);
+    if v_line_product is null or v_line_qty <= 0 or v_line_price < 0 then
+      raise exception 'Invalid sale line';
+    end if;
+
+    select p.selling_price into v_product_price
+    from public.products p
+    where p.id = v_line_product
+      and p.company_id = v_company
+      and coalesce(p.is_deleted, false) = false;
+    if not found then
+      raise exception 'Product not found in current company';
+    end if;
+    if not v_allow_price_edit and abs(v_line_price - v_product_price) > 0.01 then
+      raise exception 'Price override is not allowed for this company';
+    end if;
+
+    v_line_total := v_line_total + (v_line_qty * v_line_price);
+  end loop;
+
+  if abs(v_line_total - v_total) > 0.05 then
+    raise exception 'Draft line total does not match grand_total';
+  end if;
+
+  if v_customer is not null then
+    perform 1
+    from public.contacts c
+    where c.id = v_customer
+      and c.company_id = v_company
+      and lower(coalesce(c.contact_type, '')) in ('customer', 'both')
+      and coalesce(c.is_deleted, false) = false
+    for update;
+    if not found then
+      raise exception 'Customer not found in current company';
+    end if;
+  end if;
   if v_type not in ('cash', 'bank', 'credit', 'split') then
     raise exception 'payment_type must be cash, bank, credit or split';
   end if;
@@ -1716,7 +1792,7 @@ begin
     if not found then raise exception 'Bank account not found or inactive'; end if;
   end if;
 
-  v_result := public.rpc_post_pos_sale_from_draft(p_request_id, p_idempotency_key, p_draft);
+  v_result := public.rpc_post_pos_sale_from_draft(p_request_id, p_idempotency_key, v_draft);
   if coalesce(v_result->>'status', '') <> 'POSTED' then return v_result; end if;
   v_tx := (v_result->>'transaction_id')::uuid;
 
@@ -1754,7 +1830,7 @@ begin
 
   return v_result;
 end
-$function$;;
+$function$;;;
 
 CREATE OR REPLACE FUNCTION public.rpc_receive_purchase(p_company_id uuid, p_purchase_id uuid, p_received_by text DEFAULT NULL::text)
  RETURNS jsonb
