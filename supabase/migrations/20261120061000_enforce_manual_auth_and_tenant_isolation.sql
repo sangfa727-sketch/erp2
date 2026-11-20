@@ -356,6 +356,303 @@ for each row execute function public.fn_guard_profile_role_changes();
 revoke all on function public.fn_guard_profile_role_changes() from public, anon;
 grant execute on function public.fn_guard_profile_role_changes() to authenticated, service_role;
 
+-- Boolean permission predicate for RLS policies. Permission values come from
+-- the authenticated profile and its company/global role, never client metadata.
+create or replace function public.fn_has_manual_permission(p_required_permissions text[])
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = pg_catalog, public, pg_temp
+as $function$
+declare
+  v_role text;
+  v_company_id uuid;
+  v_profile_permissions text[];
+  v_role_permissions jsonb;
+begin
+  if auth.uid() is null or p_required_permissions is null or cardinality(p_required_permissions) = 0 then
+    return false;
+  end if;
+
+  select p.company_id, lower(coalesce(p.role, '')), p.permissions, r.permissions
+    into v_company_id, v_role, v_profile_permissions, v_role_permissions
+  from public.profiles p
+  left join public.roles r on r.id = p.role_id
+  where p.auth_user_id = auth.uid()::text
+    and coalesce(p.is_deleted, false) = false
+    and coalesce(p.is_active, true) = true
+  order by p.created_at nulls last, p.id
+  limit 1;
+
+  if v_company_id is null then
+    return false;
+  end if;
+  if v_role in ('admin', 'owner') then
+    return true;
+  end if;
+
+  if exists (
+    select 1
+    from unnest(coalesce(v_profile_permissions, array[]::text[])) granted(permission)
+    join unnest(p_required_permissions) required(permission)
+      on lower(granted.permission) = lower(required.permission)
+  ) then
+    return true;
+  end if;
+
+  if jsonb_typeof(v_role_permissions) = 'array' and exists (
+    select 1
+    from jsonb_array_elements_text(v_role_permissions) granted(permission)
+    join unnest(p_required_permissions) required(permission)
+      on lower(granted.permission) = lower(required.permission)
+  ) then
+    return true;
+  end if;
+
+  return false;
+end;
+$function$;
+
+revoke all on function public.fn_has_manual_permission(text[]) from public, anon;
+grant execute on function public.fn_has_manual_permission(text[]) to authenticated, service_role;
+
+-- Roles are authorization data: only Admin/Owner may create or change them.
+drop policy if exists roles_policy on public.roles;
+drop policy if exists roles_select on public.roles;
+create policy roles_select on public.roles
+for select to authenticated
+using (company_id = public.get_my_company_id() or company_id is null);
+create policy roles_insert on public.roles
+for insert to authenticated
+with check (company_id = public.get_my_company_id()
+  and lower(coalesce(public.current_user_role(), '')) in ('admin', 'owner'));
+create policy roles_update on public.roles
+for update to authenticated
+using (company_id = public.get_my_company_id()
+  and lower(coalesce(public.current_user_role(), '')) in ('admin', 'owner'))
+with check (company_id = public.get_my_company_id()
+  and lower(coalesce(public.current_user_role(), '')) in ('admin', 'owner'));
+create policy roles_delete on public.roles
+for delete to authenticated
+using (company_id = public.get_my_company_id()
+  and lower(coalesce(public.current_user_role(), '')) in ('admin', 'owner'));
+
+-- Contacts remain readable within the tenant, while writes require the relevant module.
+drop policy if exists contacts_policy on public.contacts;
+create policy contacts_select on public.contacts
+for select to authenticated
+using (company_id = public.get_my_company_id());
+create policy contacts_insert on public.contacts
+for insert to authenticated
+with check (
+  company_id = public.get_my_company_id()
+  and (
+    (lower(coalesce(contact_type, '')) = 'customer' and public.fn_has_manual_permission(array['customers', 'ar']))
+    or (lower(coalesce(contact_type, '')) = 'supplier' and public.fn_has_manual_permission(array['suppliers', 'ap', 'damaged_stock']))
+    or (lower(coalesce(contact_type, '')) = 'both' and public.fn_has_manual_permission(array['customers', 'suppliers']))
+  )
+);
+create policy contacts_update on public.contacts
+for update to authenticated
+using (
+  company_id = public.get_my_company_id()
+  and (
+    (lower(coalesce(contact_type, '')) = 'customer' and public.fn_has_manual_permission(array['customers', 'ar']))
+    or (lower(coalesce(contact_type, '')) = 'supplier' and public.fn_has_manual_permission(array['suppliers', 'ap', 'damaged_stock']))
+    or (lower(coalesce(contact_type, '')) = 'both' and public.fn_has_manual_permission(array['customers', 'suppliers', 'ar', 'ap']))
+  )
+)
+with check (
+  company_id = public.get_my_company_id()
+  and (
+    (lower(coalesce(contact_type, '')) = 'customer' and public.fn_has_manual_permission(array['customers', 'ar']))
+    or (lower(coalesce(contact_type, '')) = 'supplier' and public.fn_has_manual_permission(array['suppliers', 'ap', 'damaged_stock']))
+    or (lower(coalesce(contact_type, '')) = 'both' and public.fn_has_manual_permission(array['customers', 'suppliers', 'ar', 'ap']))
+  )
+);
+create policy contacts_delete on public.contacts
+for delete to authenticated
+using (
+  company_id = public.get_my_company_id()
+  and (
+    (lower(coalesce(contact_type, '')) = 'customer' and public.fn_has_manual_permission(array['customers']))
+    or (lower(coalesce(contact_type, '')) = 'supplier' and public.fn_has_manual_permission(array['suppliers']))
+    or (lower(coalesce(contact_type, '')) = 'both' and public.fn_has_manual_permission(array['customers', 'suppliers']))
+  )
+);
+
+-- Core inventory and purchasing writes require their corresponding module permission.
+drop policy if exists products_policy on public.products;
+create policy products_select on public.products
+for select to authenticated using (company_id = public.get_my_company_id());
+create policy products_insert on public.products
+for insert to authenticated
+with check (company_id = public.get_my_company_id()
+  and public.fn_has_manual_permission(array['products', 'purchases', 'grn']));
+create policy products_update on public.products
+for update to authenticated
+using (company_id = public.get_my_company_id()
+  and public.fn_has_manual_permission(array['products', 'inventory', 'purchases', 'grn', 'damaged_stock']))
+with check (company_id = public.get_my_company_id()
+  and public.fn_has_manual_permission(array['products', 'inventory', 'purchases', 'grn', 'damaged_stock']));
+create policy products_delete on public.products
+for delete to authenticated
+using (company_id = public.get_my_company_id()
+  and public.fn_has_manual_permission(array['products']));
+
+drop policy if exists categories_select on public.categories;
+create policy categories_select on public.categories
+for select to authenticated using (company_id = public.get_my_company_id());
+drop policy if exists categories_insert on public.categories;
+create policy categories_insert on public.categories
+for insert to authenticated with check (company_id = public.get_my_company_id()
+  and public.fn_has_manual_permission(array['products']));
+drop policy if exists categories_update on public.categories;
+create policy categories_update on public.categories
+for update to authenticated
+using (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['products']))
+with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['products']));
+drop policy if exists categories_delete on public.categories;
+create policy categories_delete on public.categories
+for delete to authenticated using (company_id = public.get_my_company_id()
+  and public.fn_has_manual_permission(array['products']));
+
+drop policy if exists purchases_policy on public.purchases;
+create policy purchases_select on public.purchases
+for select to authenticated using (company_id = public.get_my_company_id());
+create policy purchases_insert on public.purchases
+for insert to authenticated with check (company_id = public.get_my_company_id()
+  and public.fn_has_manual_permission(array['purchases']));
+create policy purchases_update on public.purchases
+for update to authenticated
+using (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['purchases']))
+with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['purchases']));
+create policy purchases_delete on public.purchases
+for delete to authenticated using (company_id = public.get_my_company_id()
+  and public.fn_has_manual_permission(array['purchases']));
+
+drop policy if exists purchase_items_policy on public.purchase_items;
+create policy purchase_items_select on public.purchase_items
+for select to authenticated using (exists (
+  select 1 from public.purchases p
+  where p.id = purchase_items.purchase_id and p.company_id = public.get_my_company_id()
+));
+create policy purchase_items_insert on public.purchase_items
+for insert to authenticated with check (public.fn_has_manual_permission(array['purchases']) and exists (
+  select 1 from public.purchases p
+  where p.id = purchase_items.purchase_id and p.company_id = public.get_my_company_id()
+));
+create policy purchase_items_update on public.purchase_items
+for update to authenticated
+using (public.fn_has_manual_permission(array['purchases']) and exists (
+  select 1 from public.purchases p
+  where p.id = purchase_items.purchase_id and p.company_id = public.get_my_company_id()
+))
+with check (public.fn_has_manual_permission(array['purchases']) and exists (
+  select 1 from public.purchases p
+  where p.id = purchase_items.purchase_id and p.company_id = public.get_my_company_id()
+));
+create policy purchase_items_delete on public.purchase_items
+for delete to authenticated using (public.fn_has_manual_permission(array['purchases']) and exists (
+  select 1 from public.purchases p
+  where p.id = purchase_items.purchase_id and p.company_id = public.get_my_company_id()
+));
+
+drop policy if exists grn_policy on public.grn;
+create policy grn_select on public.grn
+for select to authenticated using (company_id = public.get_my_company_id());
+create policy grn_insert on public.grn
+for insert to authenticated with check (company_id = public.get_my_company_id()
+  and public.fn_has_manual_permission(array['grn']));
+create policy grn_update on public.grn
+for update to authenticated
+using (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['grn']))
+with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['grn']));
+create policy grn_delete on public.grn
+for delete to authenticated using (company_id = public.get_my_company_id()
+  and public.fn_has_manual_permission(array['grn']));
+
+drop policy if exists grn_items_policy on public.grn_items;
+create policy grn_items_select on public.grn_items
+for select to authenticated using (exists (
+  select 1 from public.grn g
+  where g.id = grn_items.grn_id and g.company_id = public.get_my_company_id()
+));
+create policy grn_items_insert on public.grn_items
+for insert to authenticated with check (public.fn_has_manual_permission(array['grn']) and exists (
+  select 1 from public.grn g
+  where g.id = grn_items.grn_id and g.company_id = public.get_my_company_id()
+));
+create policy grn_items_update on public.grn_items
+for update to authenticated
+using (public.fn_has_manual_permission(array['grn']) and exists (
+  select 1 from public.grn g
+  where g.id = grn_items.grn_id and g.company_id = public.get_my_company_id()
+))
+with check (public.fn_has_manual_permission(array['grn']) and exists (
+  select 1 from public.grn g
+  where g.id = grn_items.grn_id and g.company_id = public.get_my_company_id()
+));
+create policy grn_items_delete on public.grn_items
+for delete to authenticated using (public.fn_has_manual_permission(array['grn']) and exists (
+  select 1 from public.grn g
+  where g.id = grn_items.grn_id and g.company_id = public.get_my_company_id()
+));
+
+-- Expense, bank, settings and staff-facing modules are permission-bound at the database layer.
+drop policy if exists expenses_policy on public.expenses;
+create policy expenses_select on public.expenses
+for select to authenticated using (company_id = public.get_my_company_id());
+create policy expenses_insert on public.expenses
+for insert to authenticated with check (company_id = public.get_my_company_id()
+  and public.fn_has_manual_permission(array['expenses']));
+create policy expenses_update on public.expenses
+for update to authenticated
+using (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['expenses']))
+with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['expenses']));
+create policy expenses_delete on public.expenses
+for delete to authenticated using (company_id = public.get_my_company_id()
+  and public.fn_has_manual_permission(array['expenses']));
+
+drop policy if exists bank_accounts_policy on public.bank_accounts;
+create policy bank_accounts_select on public.bank_accounts
+for select to authenticated using (company_id = public.get_my_company_id());
+create policy bank_accounts_insert on public.bank_accounts
+for insert to authenticated with check (company_id = public.get_my_company_id()
+  and public.fn_has_manual_permission(array['bank_accounts']));
+create policy bank_accounts_update on public.bank_accounts
+for update to authenticated
+using (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['bank_accounts']))
+with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['bank_accounts']));
+create policy bank_accounts_delete on public.bank_accounts
+for delete to authenticated using (company_id = public.get_my_company_id()
+  and public.fn_has_manual_permission(array['bank_accounts']));
+
+drop policy if exists bank_account_types_write on public.bank_account_types;
+create policy bank_account_types_write on public.bank_account_types
+for all to authenticated
+using (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['bank_accounts']))
+with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['bank_accounts']));
+
+drop policy if exists uom_write on public.uom;
+create policy uom_write on public.uom
+for all to authenticated
+using (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['settings']))
+with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['settings']));
+
+drop policy if exists printer_settings_policy on public.printer_settings;
+create policy printer_settings_policy on public.printer_settings
+for all to authenticated
+using (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['settings']))
+with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['settings']));
+
+drop policy if exists receipt_settings_policy on public.receipt_settings;
+create policy receipt_settings_policy on public.receipt_settings
+for all to authenticated
+using (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['settings']))
+with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['settings']));
+
 drop policy if exists profiles_insert on public.profiles;
 create policy profiles_insert
 on public.profiles
