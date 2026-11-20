@@ -115,6 +115,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (!authUser?.email) {
+      const oldAuthUserId = authUserId
       const internalEmail = 'staff-' + profile.id + '@staff.erp2.invalid'
       const temporaryPassword = randomBytes(48).toString('base64url')
       const { data: created, error: createError } = await admin.auth.admin.createUser({
@@ -124,25 +125,56 @@ export async function POST(req: NextRequest) {
         user_metadata: { erp2_staff_profile_id: profile.id },
         app_metadata: { erp2_staff_login: true },
       })
+
       if (createError || !created?.user) {
-        return json({ error: 'Staff Auth identity ဖန်တီး၍မရပါ' }, 503)
-      }
+        // A concurrent first login may already have provisioned this identity.
+        const { data: latestProfile } = await admin
+          .from('profiles')
+          .select('auth_user_id')
+          .eq('id', profile.id)
+          .maybeSingle()
+        if (latestProfile?.auth_user_id && latestProfile.auth_user_id !== oldAuthUserId) {
+          const { data: latestAuth } = await admin.auth.admin.getUserById(latestProfile.auth_user_id)
+          authUser = latestAuth?.user || null
+          authUserId = latestProfile.auth_user_id
+        }
+        if (!authUser?.email) {
+          return json({ error: 'Staff Auth identity ဖန်တီး၍မရပါ။ ပြန်ကြိုးစားပါ' }, 503)
+        }
+      } else {
+        const { data: linkedProfile, error: linkError } = await admin
+          .from('profiles')
+          .update({ auth_user_id: created.user.id })
+          .eq('id', profile.id)
+          .eq('auth_user_id', oldAuthUserId)
+          .select('auth_user_id')
+          .maybeSingle()
 
-      const oldAuthUserId = authUserId
-      const { error: linkError } = await admin
-        .from('profiles')
-        .update({ auth_user_id: created.user.id })
-        .eq('id', profile.id)
-        .eq('auth_user_id', oldAuthUserId)
-
-      if (linkError) {
-        await admin.auth.admin.deleteUser(created.user.id)
-        return json({ error: 'Staff Auth identity ချိတ်ဆက်၍မရပါ' }, 503)
+        if (linkError || !linkedProfile) {
+          await admin.auth.admin.deleteUser(created.user.id)
+          const { data: latestProfile } = await admin
+            .from('profiles')
+            .select('auth_user_id')
+            .eq('id', profile.id)
+            .maybeSingle()
+          if (latestProfile?.auth_user_id) {
+            const { data: latestAuth } = await admin.auth.admin.getUserById(latestProfile.auth_user_id)
+            authUser = latestAuth?.user || null
+            authUserId = latestProfile.auth_user_id
+          }
+          if (!authUser?.email) {
+            return json({ error: 'Staff Auth identity ချိတ်ဆက်၍မရပါ။ ပြန်ကြိုးစားပါ' }, 503)
+          }
+        } else {
+          authUserId = created.user.id
+          authUser = created.user
+        }
       }
-      authUserId = created.user.id
-      authUser = created.user
     }
 
+    if (!authUser?.email || (authUser.banned_until && new Date(authUser.banned_until).getTime() > Date.now())) {
+      return json({ error: 'အကောင့်ကို အသုံးပြု၍မရပါ' }, 403)
+    }
     const { data: link, error: linkError } = await admin.auth.admin.generateLink({
       type: 'magiclink',
       email: authUser.email,
