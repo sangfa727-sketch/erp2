@@ -36,27 +36,31 @@ begin
     raise exception 'Invalid rate-limit parameters' using errcode = '22023';
   end if;
 
+  delete from public.staff_login_rate_limits
+  where window_started_at < v_now - interval '2 days'
+    and (blocked_until is null or blocked_until < v_now);
+
   foreach v_key in array p_keys loop
-    insert into public.staff_login_rate_limits(key_hash, attempts, window_started_at, blocked_until)
+    insert into public.staff_login_rate_limits as existing_limit(key_hash, attempts, window_started_at, blocked_until)
     values (v_key, 1, v_now, null)
     on conflict (key_hash) do update
       set attempts = case
-            when public.staff_login_rate_limits.window_started_at <= v_now - make_interval(secs => p_window_seconds)
+            when existing_limit.window_started_at <= v_now - make_interval(secs => p_window_seconds)
               then 1
-            else public.staff_login_rate_limits.attempts + 1
+            else existing_limit.attempts + 1
           end,
           window_started_at = case
-            when public.staff_login_rate_limits.window_started_at <= v_now - make_interval(secs => p_window_seconds)
+            when existing_limit.window_started_at <= v_now - make_interval(secs => p_window_seconds)
               then v_now
-            else public.staff_login_rate_limits.window_started_at
+            else existing_limit.window_started_at
           end,
           blocked_until = case
-            when public.staff_login_rate_limits.blocked_until > v_now
-              then public.staff_login_rate_limits.blocked_until
+            when existing_limit.blocked_until > v_now
+              then existing_limit.blocked_until
             when (case
-                    when public.staff_login_rate_limits.window_started_at <= v_now - make_interval(secs => p_window_seconds)
+                    when existing_limit.window_started_at <= v_now - make_interval(secs => p_window_seconds)
                       then 1
-                    else public.staff_login_rate_limits.attempts + 1
+                    else existing_limit.attempts + 1
                   end) >= p_max_attempts
               then v_now + make_interval(secs => p_window_seconds)
             else null
