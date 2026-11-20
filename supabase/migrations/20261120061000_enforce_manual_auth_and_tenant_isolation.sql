@@ -102,13 +102,19 @@ stable
 security definer
 set search_path = pg_catalog, public, pg_temp
 as $function$
-  select p.company_id
-  from public.profiles p
-  where p.auth_user_id = auth.uid()::text
-    and coalesce(p.is_deleted, false) = false
-    and coalesce(p.is_active, true) = true
-  order by p.created_at nulls last, p.id
-  limit 1;
+  select case
+    when auth.jwt() ->> 'role' = 'service_role'
+      then nullif(current_setting('app.current_company_id', true), '')::uuid
+    else (
+      select p.company_id
+      from public.profiles p
+      where p.auth_user_id = auth.uid()::text
+        and coalesce(p.is_deleted, false) = false
+        and coalesce(p.is_active, true) = true
+      order by p.created_at nulls last, p.id
+      limit 1
+    )
+  end;
 $function$;
 
 create or replace function public.auth_company_id()
@@ -1145,48 +1151,100 @@ $function$;
 revoke all on function public.fn_assert_manual_permission(text[]) from public, anon;
 grant execute on function public.fn_assert_manual_permission(text[]) to authenticated, service_role;
 
-CREATE OR REPLACE FUNCTION public.rpc_post_pos_sale_from_draft_v2(p_request_id uuid, p_idempotency_key text, p_draft jsonb)
- RETURNS jsonb
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
+create or replace function public.rpc_post_pos_sale_from_draft_v2(
+  p_request_id uuid,
+  p_idempotency_key text,
+  p_draft jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, extensions, public, pg_temp
+as $function$
 declare
- v_company uuid:=public.current_company_id(); v_result jsonb; v_tx uuid;
- v_bank uuid; v_type text:=lower(coalesce(p_draft #>> '{payment,payment_type}','cash'));
- v_paid numeric:=coalesce(nullif(p_draft #>> '{totals,amount_paid}','')::numeric,0);
- v_total numeric:=coalesce(nullif(p_draft #>> '{totals,grand_total}','')::numeric,0);
+  v_company uuid := public.current_company_id();
+  v_result jsonb;
+  v_tx uuid;
+  v_bank uuid;
+  v_type text := lower(coalesce(p_draft #>> '{payment,payment_type}', 'cash'));
+  v_paid numeric := coalesce(nullif(p_draft #>> '{totals,amount_paid}', '')::numeric, 0);
+  v_total numeric := coalesce(nullif(p_draft #>> '{totals,grand_total}', '')::numeric, 0);
+  v_customer uuid := nullif(p_draft #>> '{parties,customer_id}', '')::uuid;
+  v_existing_type text;
+  v_existing_bank uuid;
 begin
- perform public.fn_assert_manual_permission(array['pos']);
- if v_company is null then raise exception 'No company context'; end if;
- if v_type not in ('cash','bank') then raise exception 'payment_type must be cash or bank'; end if;
- if v_paid<0 or v_paid>v_total then raise exception 'Invalid payment amount'; end if;
+  perform public.fn_assert_manual_permission(array['pos']);
+  if v_company is null then raise exception 'No company context'; end if;
+  if v_type not in ('cash', 'bank', 'credit', 'split') then
+    raise exception 'payment_type must be cash, bank, credit or split';
+  end if;
+  if v_total <= 0 or v_paid < 0 or v_paid > v_total then
+    raise exception 'Invalid payment amount';
+  end if;
+  if v_type in ('cash', 'bank') and v_paid <> v_total then
+    raise exception 'Cash and bank sales must be paid in full; use split or credit for outstanding balances';
+  end if;
 
- if v_type='bank' then
-   v_bank:=nullif(p_draft #>> '{payment,bank_account_id}','')::uuid;
-   if v_bank is null then raise exception 'Bank account is required'; end if;
-   perform 1 from bank_accounts where id=v_bank and company_id=v_company and is_active=true and is_deleted=false for update;
-   if not found then raise exception 'Bank account not found or inactive'; end if;
- end if;
+  if v_type in ('credit', 'split') and v_customer is null then
+    raise exception 'Customer is required for credit or split sale';
+  end if;
+  if v_type = 'credit' and v_paid <> 0 then
+    raise exception 'Credit sale must have amount_paid = 0';
+  end if;
+  if v_type = 'split' and (v_paid <= 0 or v_paid >= v_total) then
+    raise exception 'Split sale requires partial payment between zero and grand_total';
+  end if;
 
- v_result:=public.rpc_post_pos_sale_from_draft(p_request_id,p_idempotency_key,p_draft);
- if coalesce(v_result->>'status','') <> 'POSTED' then return v_result; end if;
- v_tx:=(v_result->>'transaction_id')::uuid;
+  -- A bank account is required for full bank sales. For split sales it is optional:
+  -- when supplied, the paid portion is posted to that bank account; otherwise it is cash.
+  if v_type = 'bank' or (v_type = 'split' and nullif(p_draft #>> '{payment,bank_account_id}', '') is not null) then
+    v_bank := nullif(p_draft #>> '{payment,bank_account_id}', '')::uuid;
+    if v_bank is null then raise exception 'Bank account is required'; end if;
+    perform 1 from public.bank_accounts
+      where id = v_bank and company_id = v_company and is_active = true and is_deleted = false
+      for update;
+    if not found then raise exception 'Bank account not found or inactive'; end if;
+  end if;
 
- if v_type='bank' then
-   update transactions set bank_account_id=v_bank,payment_type='bank'
-   where id=v_tx and company_id=v_company;
-   update ledger set bank_account_id=v_bank
-   where company_id=v_company and ref_id=v_tx and account_code='1001' and debit>0;
-   update bank_accounts set current_balance=coalesce(current_balance,0)+v_paid
-   where id=v_bank and company_id=v_company;
- else
-   update transactions set payment_type='cash',bank_account_id=null
-   where id=v_tx and company_id=v_company;
- end if;
- return v_result;
-end $function$
+  v_result := public.rpc_post_pos_sale_from_draft(p_request_id, p_idempotency_key, p_draft);
+  if coalesce(v_result->>'status', '') <> 'POSTED' then return v_result; end if;
+  v_tx := (v_result->>'transaction_id')::uuid;
 
+  -- Lock the posted transaction and only adjust bank balance on the first transition.
+  -- The canonical RPC may return the same POSTED transaction for an idempotent retry.
+  select payment_type, bank_account_id into v_existing_type, v_existing_bank
+    from public.transactions where id = v_tx and company_id = v_company for update;
+  if not found then raise exception 'Posted transaction not found in current company'; end if;
+
+  if v_type = 'bank' then
+    update public.transactions set bank_account_id = v_bank, payment_type = 'bank'
+      where id = v_tx and company_id = v_company;
+    if v_existing_type is distinct from 'bank' or v_existing_bank is distinct from v_bank then
+    update public.ledger set bank_account_id = v_bank
+      where company_id = v_company and ref_id = v_tx and account_code = '1001' and debit > 0;
+    update public.bank_accounts set current_balance = coalesce(current_balance, 0) + v_paid
+      where id = v_bank and company_id = v_company;
+    end if;
+  elsif v_type = 'split' then
+    update public.transactions set bank_account_id = v_bank, payment_type = 'split'
+      where id = v_tx and company_id = v_company;
+    if v_bank is not null and (v_existing_type is distinct from 'split' or v_existing_bank is distinct from v_bank) then
+      update public.ledger set bank_account_id = v_bank
+        where company_id = v_company and ref_id = v_tx and account_code = '1001' and debit > 0;
+      update public.bank_accounts set current_balance = coalesce(current_balance, 0) + v_paid
+        where id = v_bank and company_id = v_company;
+    end if;
+  elsif v_type = 'credit' then
+    update public.transactions set payment_type = 'credit', bank_account_id = null
+      where id = v_tx and company_id = v_company;
+  else
+    update public.transactions set payment_type = 'cash', bank_account_id = null
+      where id = v_tx and company_id = v_company;
+  end if;
+
+  return v_result;
+end
+$function$;;
 
 CREATE OR REPLACE FUNCTION public.rpc_receive_purchase(p_company_id uuid, p_purchase_id uuid, p_received_by text DEFAULT NULL::text)
  RETURNS jsonb
@@ -1258,7 +1316,7 @@ begin
     'note', 'Stock + ledger + supplier balance က trg_purchase_master trigger က handle'
   );
 end;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.rpc_record_ap_payment_v2(p_contact_id uuid, p_amount numeric, p_payment_method text DEFAULT 'cash'::text, p_purchase_id uuid DEFAULT NULL::uuid, p_bank_account_id uuid DEFAULT NULL::uuid, p_payment_date date DEFAULT NULL::date, p_notes text DEFAULT NULL::text)
@@ -1328,7 +1386,7 @@ begin
 
   return jsonb_build_object('success',true,'payment_id',v_payment_id,'ledger_entry_group_id',v_entry_group);
 end;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.rpc_record_ar_payment_v2(p_contact_id uuid, p_amount numeric, p_payment_method text DEFAULT 'cash'::text, p_transaction_id uuid DEFAULT NULL::uuid, p_bank_account_id uuid DEFAULT NULL::uuid, p_payment_date date DEFAULT NULL::date, p_notes text DEFAULT NULL::text)
@@ -1400,7 +1458,7 @@ begin
 
   return jsonb_build_object('success',true,'payment_id',v_payment_id,'ledger_entry_group_id',v_entry_group);
 end;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.rpc_record_expense_v2(p_expense_date date, p_category text, p_description text, p_amount numeric, p_paid_by text DEFAULT 'cash'::text, p_bank_account_id uuid DEFAULT NULL::uuid, p_ref_type text DEFAULT 'general'::text, p_ref_id uuid DEFAULT NULL::uuid)
@@ -1446,7 +1504,7 @@ begin
 
   return jsonb_build_object('success',true,'expense_id',v_expense_id,'ledger_entry_group_id',v_group);
 end;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.rpc_record_sales_return_v2(p_original_transaction_id uuid, p_customer_id uuid, p_items jsonb, p_total_amount numeric, p_refund_method text DEFAULT 'credit'::text, p_bank_account_id uuid DEFAULT NULL::uuid, p_note text DEFAULT NULL::text)
@@ -1555,5 +1613,5 @@ begin
 
  return jsonb_build_object('success',true,'sales_return_id',v_return,'ledger_entry_group_id',v_group,'cogs_reversed',v_cogs);
 end;
-$function$
+$function$;
 
