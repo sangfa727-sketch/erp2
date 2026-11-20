@@ -75,7 +75,6 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
       setCustomers(customerRows || [])
     }
     void loadCompanyData()
-    fetchCustomers()
   }, [])
 
   const cashNum = Number(cashAmount || 0)
