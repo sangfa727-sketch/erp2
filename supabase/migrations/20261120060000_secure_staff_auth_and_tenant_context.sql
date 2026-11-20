@@ -843,3 +843,58 @@ revoke all on function public.rpc_record_purchase(uuid, uuid, jsonb, text, numer
 grant execute on function public.rpc_record_purchase(uuid, uuid, jsonb, text, numeric, numeric, boolean, text) to service_role;
 revoke all on function public.rpc_update_contact(uuid, uuid, text, text, text, numeric, integer) from public, anon, authenticated;
 grant execute on function public.rpc_update_contact(uuid, uuid, text, text, text, numeric, integer) to service_role;
+
+-- Eliminate the legacy session-GUC tenant resolver used by reporting views.
+create or replace function public.get_staff_company()
+returns uuid
+language sql
+stable
+set search_path = pg_catalog, extensions, public, pg_temp
+as $function$
+  select public.current_company_id();
+$function$;
+
+revoke all on function public.get_staff_company() from public, anon;
+grant execute on function public.get_staff_company() to authenticated, service_role;
+
+-- Views must execute with the querying role's privileges and underlying-table RLS.
+alter view public.view_account_balances set (security_invoker = true);
+alter view public.v_best_sellers set (security_invoker = true);
+alter view public.v_ap_outstanding set (security_invoker = true);
+alter view public.v_monthly_revenue set (security_invoker = true);
+alter view public.v_ar_outstanding set (security_invoker = true);
+alter view public.view_ar_aging set (security_invoker = true);
+alter view public.view_export_sales_detailed set (security_invoker = true);
+alter view public.view_inventory_status set (security_invoker = true);
+alter view public.view_inventory_velocity set (security_invoker = true);
+alter view public.view_low_stock_alerts set (security_invoker = true);
+alter view public.view_monthly_pnl set (security_invoker = true);
+alter view public.view_profit_by_product set (security_invoker = true);
+
+revoke all on public.view_account_balances, public.v_best_sellers, public.v_ap_outstanding,
+  public.v_monthly_revenue, public.v_ar_outstanding
+from anon, authenticated, service_role;
+grant select on public.view_account_balances, public.v_best_sellers, public.v_ap_outstanding,
+  public.v_monthly_revenue, public.v_ar_outstanding
+to authenticated, service_role;
+
+-- Pin every public function to a trusted, deterministic search path. This also
+-- prevents temporary-schema objects from shadowing objects used by SECURITY DEFINER code.
+do $block$
+declare
+  v_function regprocedure;
+begin
+  for v_function in
+    select p.oid::regprocedure
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public'
+      and p.prokind = 'f'
+  loop
+    execute format(
+      'alter function %s set search_path = pg_catalog, extensions, public, pg_temp',
+      v_function
+    );
+  end loop;
+end;
+$block$;
