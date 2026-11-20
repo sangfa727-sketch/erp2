@@ -1,0 +1,174 @@
+import { createHash, randomBytes } from 'crypto'
+import { NextRequest, NextResponse } from 'next/server'
+import { createClient } from '@supabase/supabase-js'
+
+export const runtime = 'nodejs'
+
+function getAdminClient() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY
+  if (!url || !key) throw new Error('Staff authentication is not configured')
+  return createClient(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  })
+}
+
+function hashKey(value: string) {
+  return createHash('sha256').update(value).digest('hex')
+}
+
+function getClientIp(req: NextRequest) {
+  // Vercel overwrites these forwarding headers at the trusted edge.
+  return req.headers.get('x-real-ip')
+    || req.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
+    || 'unknown'
+}
+
+function json(data: unknown, status = 200) {
+  return NextResponse.json(data, {
+    status,
+    headers: { 'Cache-Control': 'no-store, max-age=0', Pragma: 'no-cache' },
+  })
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const body = await req.json()
+    const action = typeof body?.action === 'string' ? body.action : ''
+    const adminEmail = typeof body?.adminEmail === 'string' ? body.adminEmail.trim().toLowerCase() : ''
+
+    if (!adminEmail || adminEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail)) {
+      return json({ error: 'အချက်အလက် မမှန်ကန်ပါ' }, 400)
+    }
+
+    const admin = getAdminClient()
+    const ip = getClientIp(req)
+
+    if (action === 'lookup') {
+      const ipKey = hashKey('staff-company-lookup:' + ip)
+      const { data: limit, error: limitError } = await admin.rpc('rpc_staff_login_rate_limit', {
+        p_keys: [ipKey], p_max_attempts: 30, p_window_seconds: 900,
+      })
+      if (limitError) return json({ error: 'Login service မရရှိနိုင်ပါ' }, 503)
+      if (limit?.allowed === false) {
+        return json({ error: 'ကြိုးစားမှုများလွန်းသည်။ ခဏစောင့်ပြီး ပြန်ကြိုးစားပါ', retryAfter: limit.retry_after }, 429)
+      }
+
+      const { data, error } = await admin.rpc('get_company_by_admin_email', { p_email: adminEmail })
+      if (error) return json({ error: 'Company ကို စစ်ဆေး၍မရပါ' }, 503)
+      if (!data?.found) return json({ found: false }, 404)
+      return json({
+        found: true,
+        companyName: data.company_name || '',
+        logoUrl: data.logo_url || '',
+      })
+    }
+
+    if (action !== 'login') return json({ error: 'Invalid request' }, 400)
+
+    const username = typeof body?.username === 'string' ? body.username.trim() : ''
+    const pin = typeof body?.pin === 'string' ? body.pin : ''
+    if (!username || username.length > 100 || !/^\d{4}$/.test(pin)) {
+      return json({ error: 'Username သို့မဟုတ် PIN မှားနေသည်' }, 400)
+    }
+
+    const ipKey = hashKey('staff-login-ip:' + ip)
+    const identityKey = hashKey('staff-login-identity:' + adminEmail + ':' + username.toLowerCase())
+    const rateKeys = [ipKey, identityKey]
+    const { data: limit, error: limitError } = await admin.rpc('rpc_staff_login_rate_limit', {
+      p_keys: rateKeys, p_max_attempts: 10, p_window_seconds: 900,
+    })
+    if (limitError) return json({ error: 'Login service မရရှိနိုင်ပါ' }, 503)
+    if (limit?.allowed === false) {
+      return json({ error: 'ကြိုးစားမှုများလွန်းသည်။ ခဏစောင့်ပြီး ပြန်ကြိုးစားပါ', retryAfter: limit.retry_after }, 429)
+    }
+
+    // This SECURITY DEFINER credential verifier is no longer exposed to browser/anon callers.
+    const { data: verified, error: verifyError } = await admin.rpc('verify_staff_by_company', {
+      p_admin_email: adminEmail,
+      p_username: username,
+      p_pin: pin,
+    })
+    if (verifyError || !verified?.success || !verified?.id) {
+      return json({ error: 'Username သို့မဟုတ် PIN မှားနေသည်' }, 401)
+    }
+
+    const { data: profile, error: profileError } = await admin
+      .from('profiles')
+      .select('id, auth_user_id, company_id, full_name, role, role_id, is_active, is_deleted')
+      .eq('id', verified.id)
+      .eq('is_active', true)
+      .eq('is_deleted', false)
+      .maybeSingle()
+
+    if (profileError || !profile || profile.company_id !== verified.company_id) {
+      return json({ error: 'အကောင့်ကို အသုံးပြု၍မရပါ' }, 403)
+    }
+
+    // Ensure each active staff profile has its own Supabase Auth identity.
+    // Legacy profiles without an auth.users row receive a non-deliverable internal identity.
+    let authUserId = profile.auth_user_id
+    let authUser: any = null
+    if (authUserId) {
+      const { data: existing } = await admin.auth.admin.getUserById(authUserId)
+      authUser = existing?.user || null
+    }
+
+    if (!authUser?.email) {
+      const internalEmail = 'staff-' + profile.id + '@staff.erp2.invalid'
+      const temporaryPassword = randomBytes(48).toString('base64url')
+      const { data: created, error: createError } = await admin.auth.admin.createUser({
+        email: internalEmail,
+        password: temporaryPassword,
+        email_confirm: true,
+        user_metadata: { erp2_staff_profile_id: profile.id },
+        app_metadata: { erp2_staff_login: true },
+      })
+      if (createError || !created?.user) {
+        return json({ error: 'Staff Auth identity ဖန်တီး၍မရပါ' }, 503)
+      }
+
+      const oldAuthUserId = authUserId
+      const { error: linkError } = await admin
+        .from('profiles')
+        .update({ auth_user_id: created.user.id })
+        .eq('id', profile.id)
+        .eq('auth_user_id', oldAuthUserId)
+
+      if (linkError) {
+        await admin.auth.admin.deleteUser(created.user.id)
+        return json({ error: 'Staff Auth identity ချိတ်ဆက်၍မရပါ' }, 503)
+      }
+      authUserId = created.user.id
+      authUser = created.user
+    }
+
+    const { data: link, error: linkError } = await admin.auth.admin.generateLink({
+      type: 'magiclink',
+      email: authUser.email,
+    })
+    const tokenHash = link?.properties?.hashed_token
+    if (linkError || !tokenHash) {
+      return json({ error: 'Secure session ဖန်တီး၍မရပါ' }, 503)
+    }
+
+    await admin.rpc('rpc_reset_staff_login_rate_limit', { p_keys: rateKeys })
+
+    return json({
+      success: true,
+      tokenHash,
+      tokenType: 'magiclink',
+      profile: {
+        id: profile.id,
+        name: profile.full_name,
+        role: profile.role,
+        role_id: profile.role_id,
+        permissions: verified.permissions || [],
+        company_id: profile.company_id,
+      },
+    })
+  } catch (error) {
+    console.error('[staff-login] request failed:', error instanceof Error ? error.message : 'unknown')
+    return json({ error: 'Login မအောင်မြင်ပါ။ ပြန်ကြိုးစားပါ' }, 500)
+  }
+}
