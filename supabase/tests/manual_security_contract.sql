@@ -87,6 +87,11 @@ begin
     raise exception 'SECURITY: companies_update must be restricted to company admins/owners';
   end if;
 
+  if has_column_privilege('authenticated', 'public.profiles', 'auth_user_id', 'UPDATE')
+     or has_column_privilege('authenticated', 'public.profiles', 'company_id', 'UPDATE') then
+    raise exception 'SECURITY: client roles can rebind a profile identity or tenant';
+  end if;
+
   if has_column_privilege('authenticated', 'public.profiles', 'login_pin', 'UPDATE')
      or has_column_privilege('anon', 'public.profiles', 'login_pin', 'UPDATE') then
     raise exception 'SECURITY: client roles can write profiles.login_pin directly';
