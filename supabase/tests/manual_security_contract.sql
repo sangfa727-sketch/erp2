@@ -2,7 +2,7 @@
 -- Run against an isolated Supabase development branch after applying migrations.
 -- This file is read-only and fails fast when critical grants/policies regress.
 
-do $$
+do $manual_test$
 declare
   v_policy text;
 begin
@@ -219,4 +219,4 @@ begin
   end if;
 
 end;
-$;
+$manual_test$;
