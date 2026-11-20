@@ -355,3 +355,138 @@ revoke all on function public.auth_company_id() from public, anon;
 grant execute on function public.auth_company_id() to authenticated, service_role;
 revoke all on function public.current_user_role() from public, anon;
 grant execute on function public.current_user_role() to authenticated, service_role;
+
+-- Legacy profile IDs are text placeholders for newly-created staff. Never cast them
+-- to UUID before joining auth.users; compare the canonical Auth UUID as text.
+create or replace function public.get_company_by_admin_email(p_email text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, public, pg_temp
+as $function$
+declare
+  v_rec record;
+begin
+  if p_email is null or length(trim(p_email)) = 0 then
+    return jsonb_build_object('found', false);
+  end if;
+
+  select c.id, c.name, c.logo_url
+    into v_rec
+  from public.profiles p
+  join auth.users u on u.id::text = p.auth_user_id
+  join public.companies c on c.id = p.company_id
+  where lower(u.email) = lower(trim(p_email))
+    and lower(coalesce(p.role, '')) in ('admin', 'owner')
+    and coalesce(p.is_active, true) = true
+    and coalesce(p.is_deleted, false) = false
+  order by p.created_at nulls last, p.id
+  limit 1;
+
+  if not found then
+    return jsonb_build_object('found', false);
+  end if;
+
+  return jsonb_build_object(
+    'found', true,
+    'company_id', v_rec.id,
+    'company_name', v_rec.name,
+    'logo_url', v_rec.logo_url
+  );
+end;
+$function$;
+
+create or replace function public.verify_staff_by_company(
+  p_admin_email text,
+  p_username text,
+  p_pin text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, public, pg_temp
+as $function$
+declare
+  v_company_id uuid;
+  v_profile record;
+  v_permissions text[] := array[]::text[];
+begin
+  if p_admin_email is null or p_username is null or p_pin is null or p_pin !~ '^[0-9]{4}$' then
+    return jsonb_build_object('success', false, 'error', 'Invalid credentials');
+  end if;
+
+  select p.company_id
+    into v_company_id
+  from public.profiles p
+  join auth.users u on u.id::text = p.auth_user_id
+  where lower(u.email) = lower(trim(p_admin_email))
+    and lower(coalesce(p.role, '')) in ('admin', 'owner')
+    and coalesce(p.is_active, true) = true
+    and coalesce(p.is_deleted, false) = false
+  order by p.created_at nulls last, p.id
+  limit 1;
+
+  if v_company_id is null then
+    return jsonb_build_object('success', false, 'error', 'Invalid credentials');
+  end if;
+
+  select p.id, p.company_id, p.full_name, p.role, p.role_id, p.login_pin,
+         p.permissions as profile_permissions,
+         r.permissions as role_permissions
+    into v_profile
+  from public.profiles p
+  left join public.roles r on r.id = p.role_id
+  where p.company_id = v_company_id
+    and (
+      (p.username is not null and lower(p.username) = lower(trim(p_username)))
+      or lower(p.full_name) = lower(trim(p_username))
+    )
+    and coalesce(p.is_active, true) = true
+    and coalesce(p.is_deleted, false) = false
+  order by case when p.username is not null and lower(p.username) = lower(trim(p_username)) then 0 else 1 end,
+           p.created_at nulls last, p.id
+  limit 1;
+
+  if not found or v_profile.login_pin is null then
+    return jsonb_build_object('success', false, 'error', 'Invalid credentials');
+  end if;
+
+  if v_profile.login_pin like '$2%' then
+    if extensions.crypt(p_pin, v_profile.login_pin) <> v_profile.login_pin then
+      return jsonb_build_object('success', false, 'error', 'Invalid credentials');
+    end if;
+  elsif v_profile.login_pin <> p_pin then
+    return jsonb_build_object('success', false, 'error', 'Invalid credentials');
+  end if;
+
+  if lower(coalesce(v_profile.role, '')) in ('admin', 'owner') then
+    v_permissions := array['all'];
+  elsif jsonb_typeof(v_profile.role_permissions) = 'array' then
+    select coalesce(array_agg(value), array[]::text[])
+      into v_permissions
+    from jsonb_array_elements_text(v_profile.role_permissions) as x(value);
+  else
+    v_permissions := coalesce(v_profile.profile_permissions, array[]::text[]);
+  end if;
+
+  return jsonb_build_object(
+    'success', true,
+    'id', v_profile.id,
+    'name', v_profile.full_name,
+    'role', v_profile.role,
+    'role_id', v_profile.role_id,
+    'permissions', v_permissions,
+    'company_id', v_company_id
+  );
+end;
+$function$;
+
+-- Newly-created staff must receive an explicit PIN from an authorized admin.
+-- Existing PIN hashes remain unchanged; the current 13 active profiles already have bcrypt hashes.
+alter table public.profiles alter column login_pin drop default;
+alter table public.profiles alter column login_pin drop not null;
+
+revoke all on function public.get_company_by_admin_email(text) from public, anon, authenticated;
+grant execute on function public.get_company_by_admin_email(text) to service_role;
+revoke all on function public.verify_staff_by_company(text, text, text) from public, anon, authenticated;
+grant execute on function public.verify_staff_by_company(text, text, text) to service_role;
