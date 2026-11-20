@@ -286,6 +286,10 @@ to authenticated
 with check (
   company_id = public.get_my_company_id()
   and lower(coalesce(public.current_user_role(), '')) in ('admin', 'owner')
+  and (
+    lower(coalesce(public.current_user_role(), '')) = 'owner'
+    or lower(coalesce(role, '')) <> 'owner'
+  )
 );
 
 drop policy if exists profiles_update on public.profiles;
@@ -296,10 +300,18 @@ to authenticated
 using (
   company_id = public.get_my_company_id()
   and lower(coalesce(public.current_user_role(), '')) in ('admin', 'owner')
+  and (
+    lower(coalesce(public.current_user_role(), '')) = 'owner'
+    or lower(coalesce(role, '')) <> 'owner'
+  )
 )
 with check (
   company_id = public.get_my_company_id()
   and lower(coalesce(public.current_user_role(), '')) in ('admin', 'owner')
+  and (
+    lower(coalesce(public.current_user_role(), '')) = 'owner'
+    or lower(coalesce(role, '')) <> 'owner'
+  )
 );
 
 drop policy if exists profiles_delete on public.profiles;
@@ -310,6 +322,10 @@ to authenticated
 using (
   company_id = public.get_my_company_id()
   and lower(coalesce(public.current_user_role(), '')) in ('admin', 'owner')
+  and (
+    lower(coalesce(public.current_user_role(), '')) = 'owner'
+    or lower(coalesce(role, '')) <> 'owner'
+  )
 );
 
 -- PIN hashes are never readable through PostgREST. Only trusted SECURITY DEFINER
