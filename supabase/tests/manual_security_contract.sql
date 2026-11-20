@@ -162,9 +162,10 @@ begin
     raise exception 'SECURITY: current_company_id grants are incorrect';
   end if;
 
-  if position('current_setting' in pg_get_functiondef('public.current_company_id()'::regprocedure)) > 0
-     or position('auth.uid()' in pg_get_functiondef('public.current_company_id()'::regprocedure)) = 0 then
-    raise exception 'SECURITY: current_company_id must derive context from auth.uid(), never a client GUC';
+  if position('auth.uid()' in pg_get_functiondef('public.current_company_id()'::regprocedure)) = 0
+     or position('auth.jwt()' in pg_get_functiondef('public.current_company_id()'::regprocedure)) = 0
+     or position('service_role' in pg_get_functiondef('public.current_company_id()'::regprocedure)) = 0 then
+    raise exception 'SECURITY: current_company_id must bind user calls to auth.uid() and reserve GUC fallback for service_role';
   end if;
 
   if position('get_company_by_admin_email' in pg_get_functiondef('public.verify_staff_by_company(text,text,text)'::regprocedure)) = 0
