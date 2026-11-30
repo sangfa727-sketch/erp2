@@ -110,7 +110,11 @@ export async function POST(req: NextRequest) {
     let authUserId = profile.auth_user_id
     let authUser: any = null
     if (authUserId) {
-      const { data: existing } = await admin.auth.admin.getUserById(authUserId)
+      const { data: existing, error: existingError } = await admin.auth.admin.getUserById(authUserId)
+      // Do not replace an existing identity during a transient Auth API failure.
+      if (existingError && existingError.status !== 404) {
+        return json({ error: 'Auth identity ကို စစ်ဆေး၍မရပါ။ ပြန်ကြိုးစားပါ' }, 503)
+      }
       authUser = existing?.user || null
     }
 
@@ -142,11 +146,15 @@ export async function POST(req: NextRequest) {
           return json({ error: 'Staff Auth identity ဖန်တီး၍မရပါ။ ပြန်ကြိုးစားပါ' }, 503)
         }
       } else {
-        const { data: linkedProfile, error: linkError } = await admin
+        const linkQuery = admin
           .from('profiles')
           .update({ auth_user_id: created.user.id })
           .eq('id', profile.id)
-          .eq('auth_user_id', oldAuthUserId)
+        // PostgREST requires IS NULL, not EQ NULL, for legacy unlinked profiles.
+        const guardedLinkQuery = oldAuthUserId === null
+          ? linkQuery.is('auth_user_id', null)
+          : linkQuery.eq('auth_user_id', oldAuthUserId)
+        const { data: linkedProfile, error: linkError } = await guardedLinkQuery
           .select('auth_user_id')
           .maybeSingle()
 
