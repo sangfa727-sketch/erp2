@@ -204,9 +204,27 @@ declare
   v_profile record;
   v_permissions text[] := array[]::text[];
   v_role_lower text;
+  v_unlock_rate_key text;
+  v_rate_result jsonb;
 begin
   if auth.uid() is null or p_pin is null or p_pin !~ '^[0-9]{4}$' then
     return jsonb_build_object('success', false, 'error', 'Invalid credentials');
+  end if;
+
+  -- The in-app lock screen is a separate brute-force surface from initial PIN login.
+  -- Rate-limit by authenticated identity (not caller-supplied profile ID) so changing
+  -- p_profile_id cannot reset or bypass the lockout.
+  v_unlock_rate_key := encode(
+    extensions.digest('erp2-unlock|' || auth.uid()::text, 'sha256'),
+    'hex'
+  );
+  v_rate_result := public.rpc_staff_login_rate_limit(array[v_unlock_rate_key], 6, 900);
+  if coalesce((v_rate_result->>'allowed')::boolean, false) = false then
+    return jsonb_build_object(
+      'success', false,
+      'error', 'Too many unlock attempts',
+      'retry_after', coalesce((v_rate_result->>'retry_after')::integer, 900)
+    );
   end if;
 
   select p.id, p.full_name, p.role, p.role_id, p.login_pin, p.auth_user_id,
@@ -242,6 +260,8 @@ begin
   else
     v_permissions := coalesce(v_profile.profile_permissions, array[]::text[]);
   end if;
+
+  perform public.rpc_reset_staff_login_rate_limit(array[v_unlock_rate_key]);
 
   return jsonb_build_object(
     'success', true,

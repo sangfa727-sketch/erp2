@@ -156,6 +156,11 @@ begin
     raise exception 'SECURITY: verify_staff_pin grants are incorrect';
   end if;
 
+  if position('rpc_staff_login_rate_limit' in pg_get_functiondef('public.verify_staff_pin(uuid,text)'::regprocedure)) = 0
+     or position('rpc_reset_staff_login_rate_limit' in pg_get_functiondef('public.verify_staff_pin(uuid,text)'::regprocedure)) = 0 then
+    raise exception 'SECURITY: in-app PIN unlock must enforce persistent rate limiting';
+  end if;
+
   if not has_function_privilege('authenticated', 'public.set_staff_pin(uuid,text)', 'EXECUTE')
      or has_function_privilege('anon', 'public.set_staff_pin(uuid,text)', 'EXECUTE') then
     raise exception 'SECURITY: set_staff_pin grants are incorrect';
@@ -743,8 +748,28 @@ do $staff$
 declare
   v_staff uuid := current_setting('erp2_test.staff_a')::uuid;
   v_admin uuid := current_setting('erp2_test.admin_a')::uuid;
+  v_staff_profile uuid;
+  v_unlock_result jsonb;
+  v_attempt integer;
   v_rows integer;
 begin
+  select id into v_staff_profile from public.profiles where auth_user_id = v_staff::text;
+  if v_staff_profile is null then
+    raise exception 'FUNCTIONAL: authenticated staff profile was not found for PIN unlock test';
+  end if;
+
+  -- Six failed attempts lock the authenticated user's in-app PIN unlock,
+  -- and a correct PIN cannot bypass the active lockout.
+  for v_attempt in 1..6 loop
+    v_unlock_result := public.verify_staff_pin(v_staff_profile, '0000');
+  end loop;
+  if coalesce(v_unlock_result->>'error', '') <> 'Too many unlock attempts' then
+    raise exception 'SECURITY: in-app PIN unlock did not enforce persistent rate limiting';
+  end if;
+  v_unlock_result := public.verify_staff_pin(v_staff_profile, '1234');
+  if coalesce(v_unlock_result->>'error', '') <> 'Too many unlock attempts' then
+    raise exception 'SECURITY: correct PIN bypassed an active in-app unlock lockout';
+  end if;
   begin
     perform public.rpc_create_manual_ar(
       current_setting('erp2_test.customer_a')::uuid,
@@ -788,6 +813,42 @@ begin
       1, 0, false, 'credit'
     );
     raise exception 'SECURITY: staff inserted an unposted transaction directly';
+  exception when insufficient_privilege then
+    null;
+  end;
+
+  -- A POS-only staff member must not invoke finance, GRN or sales-return posting RPCs.
+  begin
+    perform public.rpc_receive_purchase(current_setting('erp2_test.company_a')::uuid, gen_random_uuid(), null);
+    raise exception 'RBAC: POS-only staff received a purchase without GRN/Purchases permission';
+  exception when insufficient_privilege then
+    null;
+  end;
+
+  begin
+    perform public.rpc_record_ap_payment_v2(null, 1, 'cash', null, null, current_date, null);
+    raise exception 'RBAC: POS-only staff posted an AP payment';
+  exception when insufficient_privilege then
+    null;
+  end;
+
+  begin
+    perform public.rpc_record_ar_payment_v2(null, 1, 'cash', null, null, current_date, null);
+    raise exception 'RBAC: POS-only staff posted an AR payment';
+  exception when insufficient_privilege then
+    null;
+  end;
+
+  begin
+    perform public.rpc_record_expense_v2(current_date, 'Unauthorized', 'Unauthorized', 1, 'cash', null, 'general', null);
+    raise exception 'RBAC: POS-only staff posted an expense';
+  exception when insufficient_privilege then
+    null;
+  end;
+
+  begin
+    perform public.rpc_record_sales_return_v2(null, null, '[]'::jsonb, 1, 'credit', null, null);
+    raise exception 'RBAC: POS-only staff posted a sales return';
   exception when insufficient_privilege then
     null;
   end;
