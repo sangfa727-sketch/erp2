@@ -37,7 +37,7 @@ export async function POST(req: NextRequest) {
     const action = typeof body?.action === 'string' ? body.action : ''
     const adminEmail = typeof body?.adminEmail === 'string' ? body.adminEmail.trim().toLowerCase() : ''
 
-    if (!adminEmail || adminEmail.length > 254 || /[\\u0000-\\u001F\\u007F]/.test(adminEmail)) {
+    if (!adminEmail || adminEmail.length > 254 || /[\u0000-\u001F\u007F]/.test(adminEmail)) {
       return json({ error: 'အချက်အလက် မမှန်ကန်ပါ' }, 400)
     }
 
