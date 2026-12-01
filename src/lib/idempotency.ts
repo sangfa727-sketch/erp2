@@ -79,7 +79,8 @@ export async function getPendingRequestKey(
   const requests = [...store.requests, request]
   while (requests.length > MAX_PENDING_REQUESTS) {
     const removable = requests.findIndex(item => !item.attempted)
-    requests.splice(removable >= 0 ? removable : 0, 1)
+    if (removable < 0) break
+    requests.splice(removable, 1)
   }
   writeStore(storageKey, { version: 1, requests })
   return request.key
