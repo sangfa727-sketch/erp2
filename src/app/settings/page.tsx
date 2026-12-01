@@ -425,7 +425,7 @@ export default function SettingsPage() {
                         <div className="flex items-center gap-2 mt-0.5">
                           <span className={`px-2 py-0.5 rounded-full text-xs ${u.role === 'Admin' ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'}`}>{u.role}</span>
                           <span className="text-xs text-gray-400">
-                            {u.auth_user_id?.startsWith('staff-') ? '🔑 Staff PIN' : '📧 Admin'}
+                            {['admin', 'owner'].includes(String(u.role || '').toLowerCase()) ? '📧 Admin' : '🔑 Staff PIN'}
                           </span>
                         </div>
                       </div>
@@ -724,12 +724,11 @@ export default function SettingsPage() {
                 <label className="block text-xs font-medium text-gray-700 mb-1">{t.settings_user_name}</label>
                 <input type="text" value={userModal.full_name} onChange={e => setUserModal({...userModal, full_name: e.target.value})} className="w-full p-2 border rounded-lg text-sm" />
               </div>
-              <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">{t.settings_user_pin}</label>
-                <input type="text" maxLength={4} value={userModal.login_pin || ''}
-                  onChange={e => { const v = toEnglishNumber(e.target.value); if(/^\d{0,4}$/.test(v)) setUserModal({...userModal, login_pin: v}) }}
-                  className="w-full p-2 border rounded-lg text-sm text-center tracking-widest text-xl" placeholder="••••" />
-              </div>
+              {!userModal.id && (
+                <p className="text-xs text-gray-500">
+                  ဝန်ထမ်းအကောင့်ကို သိမ်းပြီးနောက် Settings → PIN tab မှာ PIN သတ်မှတ်ပေးပါ။
+                </p>
+              )}
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-2">{t.settings_user_role}</label>
                 <div className="flex gap-2 flex-wrap mb-3">
