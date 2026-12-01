@@ -1729,11 +1729,6 @@ language plpgsql
 security definer
 set search_path = pg_catalog, public, pg_temp
 as $function$
-declare
-  v_role text;
-  v_company_id uuid;
-  v_profile_permissions text[];
-  v_role_permissions jsonb;
 begin
   if auth.uid() is null then
     raise exception 'Authentication required' using errcode = '42501';
@@ -1741,44 +1736,9 @@ begin
   if p_required_permissions is null or cardinality(p_required_permissions) = 0 then
     raise exception 'Required permission list is empty' using errcode = '22023';
   end if;
-
-  select p.company_id, lower(coalesce(p.role, '')), p.permissions, r.permissions
-    into v_company_id, v_role, v_profile_permissions, v_role_permissions
-  from public.profiles p
-  left join public.roles r on r.id = p.role_id
-  where p.auth_user_id = auth.uid()::text
-    and coalesce(p.is_deleted, false) = false
-    and coalesce(p.is_active, true) = true
-  order by p.created_at nulls last, p.id
-  limit 1;
-
-  if v_company_id is null then
-    raise exception 'Active company profile not found' using errcode = '42501';
+  if not public.fn_has_manual_permission(p_required_permissions) then
+    raise exception 'Permission denied: required module permission missing' using errcode = '42501';
   end if;
-
-  if v_role in ('admin', 'owner') then
-    return;
-  end if;
-
-  if exists (
-    select 1
-    from unnest(coalesce(v_profile_permissions, array[]::text[])) granted(permission)
-    join unnest(p_required_permissions) required(permission)
-      on lower(granted.permission) = lower(required.permission)
-  ) then
-    return;
-  end if;
-
-  if jsonb_typeof(v_role_permissions) = 'array' and exists (
-    select 1
-    from jsonb_array_elements_text(v_role_permissions) granted(permission)
-    join unnest(p_required_permissions) required(permission)
-      on lower(granted.permission) = lower(required.permission)
-  ) then
-    return;
-  end if;
-
-  raise exception 'Permission denied: required module permission missing' using errcode = '42501';
 end;
 $function$;
 
