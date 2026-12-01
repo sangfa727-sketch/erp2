@@ -86,7 +86,11 @@ export default function APPage() {
     const maxAmt = Number(purchase.items_total) - Number(purchase.amount_paid)
     setAmount(String(maxAmt))
     setModal({ open: true, purchase })
-    setRequestKey(crypto.randomUUID())
+    let pendingKey: string | null = null
+    try { pendingKey = sessionStorage.getItem('erp2:ap:pending:' + purchase.id) } catch {}
+    if (!pendingKey) pendingKey = crypto.randomUUID()
+    setRequestKey(pendingKey)
+    try { sessionStorage.setItem('erp2:ap:pending:' + purchase.id, pendingKey) } catch {}
     setMsg('')
   }
 
@@ -101,6 +105,7 @@ export default function APPage() {
 
     const idempotencyKey = requestKey || crypto.randomUUID()
     setRequestKey(idempotencyKey)
+    try { sessionStorage.setItem('erp2:ap:pending:' + modal.purchase.id, idempotencyKey) } catch {}
     const { error } = await supabase.rpc('rpc_record_ap_payment_v2', {
       p_idempotency_key: idempotencyKey,
       p_contact_id: modal.purchase.supplier_id,
@@ -113,7 +118,8 @@ export default function APPage() {
     })
     if (error) { setMsg('Error: ' + error.message); setSaving(false); return }
 
-    setMsg('✅'); await fetchAll()
+    setMsg('✅'); try { sessionStorage.removeItem('erp2:ap:pending:' + modal.purchase.id) } catch {}
+    await fetchAll()
     setModal({ open: false, purchase: null }); setAmount(''); setNotes(''); setBankAccountId(''); setRequestKey(null)
     setSaving(false)
   }
