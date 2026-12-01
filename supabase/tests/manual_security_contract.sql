@@ -951,6 +951,9 @@ begin
   if coalesce(v_ar_result->>'success', 'false') <> 'true' then
     raise exception 'FUNCTIONAL: authorized staff could not create manual AR: %', v_ar_result;
   end if;
+  -- Switch to the company admin for verification because AR-only staff may not have
+  -- the separate Contacts module's read permission.
+  perform set_config('request.jwt.claim.sub', v_admin::text, true);
   v_ar_transaction := (v_ar_result->>'transaction_id')::uuid;
   v_ar_group := (v_ar_result->>'ledger_entry_group_id')::uuid;
 
