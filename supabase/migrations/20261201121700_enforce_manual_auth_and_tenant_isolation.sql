@@ -1113,22 +1113,34 @@ create policy categories_insert
 on public.categories
 for insert
 to authenticated
-with check (company_id = public.get_my_company_id());
+with check (
+  company_id = public.get_my_company_id()
+  and public.fn_has_manual_permission(array['products'])
+);
 
 drop policy if exists categories_update on public.categories;
 create policy categories_update
 on public.categories
 for update
 to authenticated
-using (company_id = public.get_my_company_id())
-with check (company_id = public.get_my_company_id());
+using (
+  company_id = public.get_my_company_id()
+  and public.fn_has_manual_permission(array['products'])
+)
+with check (
+  company_id = public.get_my_company_id()
+  and public.fn_has_manual_permission(array['products'])
+);
 
 drop policy if exists categories_delete on public.categories;
 create policy categories_delete
 on public.categories
 for delete
 to authenticated
-using (company_id = public.get_my_company_id());
+using (
+  company_id = public.get_my_company_id()
+  and public.fn_has_manual_permission(array['products'])
+);
 
 -- Repair incomplete tenant chart-of-accounts mappings before any financial posting.
 -- Global defaults are copied to every existing company; existing customized account names are preserved.
