@@ -199,7 +199,7 @@ begin
   order by p.created_at nulls last, p.id
   limit 1;
 
-  if v_role not in ('admin', 'owner') then
+  if coalesce(v_role, '') not in ('admin', 'owner') then
     raise exception 'Only an active company admin can change staff PINs' using errcode = '42501';
   end if;
 
@@ -214,7 +214,7 @@ begin
   if not found then
     raise exception 'Staff profile not found in your company' using errcode = '42501';
   end if;
-  if v_target_role in ('admin', 'owner') and v_role <> 'owner' then
+  if coalesce(v_target_role, '') in ('admin', 'owner') and v_role <> 'owner' then
     raise exception 'Only the company Owner can change an Admin/Owner PIN' using errcode = '42501';
   end if;
 
