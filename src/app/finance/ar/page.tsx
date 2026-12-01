@@ -62,6 +62,7 @@ export default function ARPage() {
   const [batchBankId, setBatchBankId] = useState('')
   const [batchSaving, setBatchSaving] = useState(false)
   const [batchRequestKey, setBatchRequestKey] = useState<string | null>(null)
+  const [batchRequestDate, setBatchRequestDate] = useState<string | null>(null)
 
   const toggleSale = (id: string) => setSelectedSales(prev =>
     prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
@@ -97,11 +98,13 @@ export default function ARPage() {
 
     setBatchSaving(true)
     const batchKey = batchRequestKey || crypto.randomUUID()
+    const batchDate = batchRequestDate || new Date().toISOString().split('T')[0]
     setBatchRequestKey(batchKey)
-    try { sessionStorage.setItem('erp2:ar:batch-idempotency', batchKey) } catch {}
+    setBatchRequestDate(batchDate)
+    try { sessionStorage.setItem('erp2:ar:batch-idempotency', JSON.stringify({ key: batchKey, date: batchDate })) } catch {}
     let cashRemaining = cashAmt
     let bankRemaining = bankAmt
-    const today = new Date().toISOString().split('T')[0]
+    const today = batchDate
 
     // Allocate each payment pool against actual outstanding balances. Equal division
     // can leave money unapplied when selected invoices have different balances.
@@ -145,6 +148,7 @@ export default function ARPage() {
     setBatchCash('')
     setBatchSaving(false)
     setBatchRequestKey(null)
+    setBatchRequestDate(null)
     try { sessionStorage.removeItem('erp2:ar:batch-idempotency') } catch {}
     await fetchAll()
   }
@@ -181,8 +185,14 @@ export default function ARPage() {
   useEffect(() => {
     fetchAll()
     try {
-      const pendingBatchKey = sessionStorage.getItem('erp2:ar:batch-idempotency')
-      if (pendingBatchKey) setBatchRequestKey(pendingBatchKey)
+      const pendingBatch = sessionStorage.getItem('erp2:ar:batch-idempotency')
+      if (pendingBatch) {
+        try {
+          const parsed = JSON.parse(pendingBatch)
+          if (parsed?.key && parsed?.date) { setBatchRequestKey(parsed.key); setBatchRequestDate(parsed.date) }
+          else setBatchRequestKey(pendingBatch)
+        } catch { setBatchRequestKey(pendingBatch) }
+      }
     } catch {}
   }, [])
 
