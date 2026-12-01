@@ -7,6 +7,7 @@ import { getDb } from '@/lib/db'
 import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/lib/i18n'
 import { toEnglishNumber } from '@/lib/utils'
+import { clearPendingRequest, discardUnsubmittedRequest, getPendingRequestKey, markPendingRequestAttempted } from '@/lib/idempotency'
 import { MoneyFlowMethodPicker, MoneyFlowImpact } from '@/components/finance/MoneyFlowUX'
 
 interface CreditSale {
@@ -220,11 +221,7 @@ export default function ARPage() {
     const maxAmt = Number(txn.total_amount) - Number(txn.amount_received)
     setAmount(String(maxAmt))
     setReceiveModal({ open: true, txn })
-    let pendingKey: string | null = null
-    try { pendingKey = sessionStorage.getItem('erp2:ar:pending:' + txn.id) } catch {}
-    if (!pendingKey) pendingKey = crypto.randomUUID()
-    setRequestKey(pendingKey)
-    try { sessionStorage.setItem('erp2:ar:pending:' + txn.id, pendingKey) } catch {}
+    setRequestKey(null)
     setMsg('')
   }
 
@@ -238,11 +235,8 @@ export default function ARPage() {
     const maxAmt = Number(receiveModal.txn.total_amount) - Number(receiveModal.txn.amount_received)
     const actualAmt = Math.min(payAmt, maxAmt)
 
-    const idempotencyKey = requestKey || crypto.randomUUID()
-    setRequestKey(idempotencyKey)
-    try { sessionStorage.setItem('erp2:ar:pending:' + receiveModal.txn.id, idempotencyKey) } catch {}
-    const { error } = await supabase.rpc('rpc_record_ar_payment_v2', {
-      p_idempotency_key: idempotencyKey,
+    const storageKey = 'erp2:ar:pending:' + receiveModal.txn.id
+    const requestPayload = {
       p_contact_id: receiveModal.txn.customer_id,
       p_amount: actualAmt,
       p_payment_method: payMethod,
@@ -250,10 +244,23 @@ export default function ARPage() {
       p_bank_account_id: payMethod === 'bank' ? (bankAccountId || null) : null,
       p_payment_date: payDate,
       p_notes: notes || null,
+    }
+    let idempotencyKey: string
+    try {
+      idempotencyKey = await getPendingRequestKey(storageKey, requestPayload)
+    } catch (error) {
+      setMsg(error instanceof Error ? error.message : 'Secure request key unavailable')
+      setSaving(false); return
+    }
+    setRequestKey(idempotencyKey)
+    markPendingRequestAttempted(storageKey, idempotencyKey)
+    const { error } = await supabase.rpc('rpc_record_ar_payment_v2', {
+      p_idempotency_key: idempotencyKey,
+      ...requestPayload,
     })
     if (error) { setMsg('Error: ' + error.message); setSaving(false); return }
 
-    setMsg('✅'); try { sessionStorage.removeItem('erp2:ar:pending:' + receiveModal.txn.id) } catch {}
+    setMsg('✅'); clearPendingRequest(storageKey, idempotencyKey)
     await fetchAll()
     setReceiveModal({ open: false, txn: null }); setAmount(''); setNotes(''); setBankAccountId(''); setRequestKey(null)
     setSaving(false)
@@ -266,21 +273,31 @@ export default function ARPage() {
     setSaving(true); setMsg('')
     const amt = Number(manualAR.amount)
 
-    const idempotencyKey = manualARRequestKey || crypto.randomUUID()
-    setManualARRequestKey(idempotencyKey)
-    try { sessionStorage.setItem('erp2:ar:manual:pending', idempotencyKey) } catch {}
-    const { error } = await supabase.rpc('rpc_create_manual_ar', {
-      p_idempotency_key: idempotencyKey,
+    const storageKey = 'erp2:ar:manual:pending'
+    const requestPayload = {
       p_customer_id: manualAR.customerId,
       p_amount: amt,
       p_transaction_date: manualAR.date,
       p_notes: manualAR.description || null,
+    }
+    let idempotencyKey: string
+    try {
+      idempotencyKey = await getPendingRequestKey(storageKey, requestPayload)
+    } catch (error) {
+      setMsg(error instanceof Error ? error.message : 'Secure request key unavailable')
+      setSaving(false); return
+    }
+    setManualARRequestKey(idempotencyKey)
+    markPendingRequestAttempted(storageKey, idempotencyKey)
+    const { error } = await supabase.rpc('rpc_create_manual_ar', {
+      p_idempotency_key: idempotencyKey,
+      ...requestPayload,
     })
     if (error) { setMsg('Error: ' + error.message); setSaving(false); return }
 
     setMsg('✅'); await fetchAll()
     setAddModal(false)
-    try { sessionStorage.removeItem('erp2:ar:manual:pending') } catch {}
+    clearPendingRequest(storageKey, idempotencyKey)
     setManualARRequestKey(null)
     setManualAR({ customerId: '', amount: '', description: '', date: new Date().toISOString().split('T')[0] })
     setSaving(false)
@@ -299,11 +316,7 @@ export default function ARPage() {
               </button>
             )}
             <button onClick={() => {
-              let pendingKey: string | null = null
-              try { pendingKey = sessionStorage.getItem('erp2:ar:manual:pending') } catch {}
-              if (!pendingKey) pendingKey = crypto.randomUUID()
-              setManualARRequestKey(pendingKey)
-              try { sessionStorage.setItem('erp2:ar:manual:pending', pendingKey) } catch {}
+              setManualARRequestKey(null)
               setAddModal(true); setMsg('')
             }}
               className="px-4 py-2 bg-orange-500 text-white rounded-lg text-sm font-medium hover:bg-orange-600">
@@ -563,7 +576,7 @@ export default function ARPage() {
             </div>
             {msg && <p className={'text-sm mt-3 '+(msg.includes('✅')?'text-green-600':'text-red-500')}>{msg}</p>}
             <div className="flex gap-2 mt-4">
-              <button onClick={() => { setReceiveModal({open:false,txn:null}); setMsg('') }} className="flex-1 py-2 border rounded-lg text-sm">{t.btn_cancel}</button>
+              <button onClick={() => { discardUnsubmittedRequest('erp2:ar:pending:' + (receiveModal.txn?.id || ''), requestKey); setReceiveModal({open:false,txn:null}); setRequestKey(null); setMsg('') }} className="flex-1 py-2 border rounded-lg text-sm">{t.btn_cancel}</button>
               <button onClick={handleReceive} disabled={saving} className="flex-1 py-2 bg-green-600 text-white rounded-lg text-sm disabled:opacity-50">
                 {saving ? t.loading : t.ar_confirm_btn}
               </button>
@@ -605,7 +618,7 @@ export default function ARPage() {
             </div>
             {msg && <p className={'text-sm mt-3 '+(msg.includes('✅')?'text-green-600':'text-red-500')}>{msg}</p>}
             <div className="flex gap-2 mt-4">
-              <button onClick={() => { setAddModal(false); setManualARRequestKey(null); setMsg('') }} className="flex-1 py-2 border rounded-lg text-sm">{t.btn_cancel}</button>
+              <button onClick={() => { discardUnsubmittedRequest('erp2:ar:manual:pending', manualARRequestKey); setAddModal(false); setManualARRequestKey(null); setMsg('') }} className="flex-1 py-2 border rounded-lg text-sm">{t.btn_cancel}</button>
               <button onClick={handleAddManualAR} disabled={saving} className="flex-1 py-2 bg-orange-500 text-white rounded-lg text-sm disabled:opacity-50">
                 {saving ? t.loading : t.ar_add_debt_confirm}
               </button>
