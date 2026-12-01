@@ -463,6 +463,7 @@ declare
   v_role_a uuid := gen_random_uuid();
   v_customer_a uuid := gen_random_uuid();
   v_supplier_a uuid := gen_random_uuid();
+  v_purchase_a uuid := gen_random_uuid();
   v_product_a uuid := gen_random_uuid();
   v_bank_a uuid := gen_random_uuid();
   v_admin_profile_a uuid;
@@ -555,6 +556,9 @@ begin
   insert into public.contacts(id, company_id, contact_name, contact_type, current_balance, is_deleted)
   values (v_supplier_a, v_company_a, 'ERP2_TEST_SUPPLIER_A', 'Supplier', 200, false);
 
+  insert into public.purchases(id, company_id, supplier_id, po_no, items_total, grand_total, amount_paid, is_received)
+  values (v_purchase_a, v_company_a, v_supplier_a, 'ERP2_TEST_PO_' || v_purchase_a::text, 80, 80, 0, false);
+
   insert into public.products(id, company_id, sku, name, base_cost, landing_cost, selling_price, stock_qty, is_deleted)
   values (v_product_a, v_company_a, 'ERP2_TEST_SKU_' || v_product_a::text, 'ERP2_TEST_PRODUCT', 40, 40, 100, 10, false);
 
@@ -575,6 +579,7 @@ begin
   perform set_config('erp2_test.role_a', v_role_a::text, true);
   perform set_config('erp2_test.customer_a', v_customer_a::text, true);
   perform set_config('erp2_test.supplier_a', v_supplier_a::text, true);
+  perform set_config('erp2_test.purchase_a', v_purchase_a::text, true);
   perform set_config('erp2_test.product_a', v_product_a::text, true);
   perform set_config('erp2_test.bank_a', v_bank_a::text, true);
   perform set_config('erp2_test.staff_a', v_staff_a::text, true);
@@ -1066,7 +1071,7 @@ begin
   perform set_config('request.jwt.claim.sub', v_staff::text, true);
   select current_balance into v_supplier_balance_before from public.contacts where id=current_setting('erp2_test.supplier_a')::uuid;
   v_payment_result := public.rpc_record_ap_payment_v2(
-    current_setting('erp2_test.supplier_a')::uuid, 30, 'cash', null, null, current_date, 'ERP2 AP cash regression'
+    current_setting('erp2_test.supplier_a')::uuid, 30, 'cash', current_setting('erp2_test.purchase_a')::uuid, null, current_date, 'ERP2 AP cash regression'
   );
   v_payment_id := (v_payment_result->>'payment_id')::uuid;
   v_payment_group := (v_payment_result->>'ledger_entry_group_id')::uuid;
@@ -1081,13 +1086,14 @@ begin
 
   select current_balance into v_bank_balance_before from public.bank_accounts where id=current_setting('erp2_test.bank_a')::uuid;
   v_payment_result := public.rpc_record_ap_payment_v2(
-    current_setting('erp2_test.supplier_a')::uuid, 20, 'bank', null,
+    current_setting('erp2_test.supplier_a')::uuid, 20, 'bank', current_setting('erp2_test.purchase_a')::uuid,
     current_setting('erp2_test.bank_a')::uuid, current_date, 'ERP2 AP bank regression'
   );
   v_payment_id := (v_payment_result->>'payment_id')::uuid;
   v_payment_group := (v_payment_result->>'ledger_entry_group_id')::uuid;
   if coalesce(v_payment_result->>'success','false') <> 'true'
      or (select current_balance from public.contacts where id=current_setting('erp2_test.supplier_a')::uuid) <> v_supplier_balance_before-50
+     or (select amount_paid from public.purchases where id=current_setting('erp2_test.purchase_a')::uuid) <> 50
      or (select current_balance from public.bank_accounts where id=current_setting('erp2_test.bank_a')::uuid) <> v_bank_balance_before-20
      or (select coalesce(sum(debit),0)-sum(credit) from public.ledger where entry_group_id=v_payment_group) <> 0 then
     raise exception 'ACCOUNTING: AP bank payment failed supplier, bank or ledger verification';
