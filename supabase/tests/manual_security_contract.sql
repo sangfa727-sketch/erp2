@@ -712,6 +712,24 @@ begin
     raise exception 'SECURITY: POS accepted an unauthorized product price override';
   end if;
 
+  -- Company admins may manage staff, but cannot forge or rebind Auth identities.
+  begin
+    update public.profiles
+       set auth_user_id = gen_random_uuid()::text
+     where auth_user_id = current_setting('erp2_test.admin_a');
+    raise exception 'SECURITY: company admin rebound a profile to an arbitrary Auth identity';
+  exception when insufficient_privilege then
+    null;
+  end;
+
+  begin
+    insert into public.profiles(auth_user_id, company_id, full_name, role)
+    values (gen_random_uuid()::text, current_setting('erp2_test.company_a')::uuid, 'ERP2 Test Forged Auth Link', 'Staff');
+    raise exception 'SECURITY: company admin created a profile bound to an arbitrary Auth identity';
+  exception when insufficient_privilege then
+    null;
+  end;
+
   -- Company admins may manage staff, but must not grant or assume Owner.
   begin
     update public.profiles set role = 'Owner' where auth_user_id = current_setting('erp2_test.admin_a');
