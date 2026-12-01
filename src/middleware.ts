@@ -60,16 +60,9 @@ export async function middleware(request: NextRequest) {
 
   if (PUBLIC_PATHS.some(path => pathname === path || pathname.startsWith(path + '/'))) {
     const isAuthPage = ['/login', '/staff-login', '/signup'].includes(pathname)
-    const cookies = request.cookies.getAll()
-    const hasAuthCookie = cookies.some(cookie =>
-      cookie.name.includes('auth-token') ||
-      cookie.name.includes('access-token') ||
-      cookie.name.startsWith('sb-')
-    )
-    if ((pathname === '/login' || pathname === '/staff-login') && hasAuthCookie) {
-      return NextResponse.redirect(new URL('/dashboard', request.url))
-    }
-
+    // Do not redirect based on cookie presence: stale/expired Supabase cookies
+    // are not proof of an authenticated session and can create a login redirect loop.
+    // Login pages independently check the real Supabase session before redirecting.
     const response = NextResponse.next()
     if (isAuthPage) {
       response.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
@@ -137,7 +130,7 @@ export async function middleware(request: NextRequest) {
       .from('roles')
       .select('permissions')
       .eq('id', profile.role_id)
-      .eq('company_id', profile.company_id)
+      .or(`company_id.eq.${profile.company_id},company_id.is.null`)
       .maybeSingle()
 
     if (roleError) {
