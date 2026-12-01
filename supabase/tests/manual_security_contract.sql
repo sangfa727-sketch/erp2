@@ -740,6 +740,18 @@ begin
     raise exception 'RBAC: login payload did not honor the profile permission override';
   end if;
 
+  -- NULL profile permissions explicitly inherit the assigned role's grants.
+  update public.profiles set permissions = null where id = v_staff_profile_a;
+  perform public.rpc_reset_staff_login_rate_limit(array[v_identity_rate_key, v_profile_rate_key]);
+  v_login_result := public.verify_staff_by_company(v_company_name, 'ERP2_TEST_STAFF_A', '1234');
+  if coalesce(v_login_result->>'success', 'false') <> 'true'
+     or not (coalesce(v_login_result->'permissions', '[]'::jsonb) ? 'expenses')
+     or (coalesce(v_login_result->'permissions', '[]'::jsonb) ? 'pos') then
+    raise exception 'RBAC: login payload did not inherit role permissions when profile override is NULL';
+  end if;
+  update public.profiles set permissions = array['pos']::text[] where id = v_staff_profile_a;
+  perform public.rpc_reset_staff_login_rate_limit(array[v_identity_rate_key, v_profile_rate_key]);
+
   -- The authenticated Admin can change a same-company staff PIN and the target
   -- staff identity can immediately verify the newly persisted bcrypt hash.
   v_pin_result := public.set_staff_pin(v_staff_profile_a, '4321');
