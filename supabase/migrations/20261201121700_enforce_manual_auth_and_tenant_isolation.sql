@@ -2999,6 +2999,13 @@ begin
       using errcode = '55000';
   end if;
 
+  -- Remove company-scoped support/AI records before their referenced contacts,
+  -- conversations, and Auth identities are deleted.
+  delete from public.support_pending_orders where company_id = v_company_id;
+  delete from public.support_tickets where company_id = v_company_id;
+  delete from public.support_conversations where company_id = v_company_id;
+  delete from public.ai_config where company_id = v_company_id;
+
   delete from public.transaction_items
   where transaction_id in (select id from public.transactions where company_id = v_company_id);
   delete from public.transactions where company_id = v_company_id;
