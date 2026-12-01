@@ -565,7 +565,7 @@ declare
   v_new_qty numeric;
   v_reason text := nullif(trim(p_reason), '');
 begin
-  perform public.fn_assert_manual_permission(array['products', 'inventory']);
+  perform public.fn_assert_manual_permission(array['products', 'inventory', 'grn']);
   if v_company_id is null then raise exception 'No company context' using errcode = '42501'; end if;
   if p_product_id is null or p_delta is null or p_delta = 0 then
     raise exception 'Product and non-zero stock delta are required' using errcode = '22023';
