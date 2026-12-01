@@ -121,6 +121,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
         .eq('is_deleted', false)
         .eq('is_active', true)
         .order('created_at', { ascending: true })
+        .order('id', { ascending: true })
         .limit(1)
         .maybeSingle()
 
