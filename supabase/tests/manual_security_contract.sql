@@ -506,6 +506,13 @@ begin
     raise exception 'SECURITY: public functions must have a fixed search_path';
   end if;
 
+  if has_function_privilege('anon', 'public.fn_signup_create_company(text,text,text)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.fn_delete_own_account()', 'EXECUTE')
+     or has_function_privilege('anon', 'public.handle_new_user()', 'EXECUTE')
+     or has_function_privilege('anon', 'public.rpc_link_telegram_to_profile(text)', 'EXECUTE') then
+    raise exception 'SECURITY: anonymous role can execute a privileged account/identity SECURITY DEFINER function';
+  end if;
+
 end;
 $manual_test$;
 
@@ -1513,6 +1520,24 @@ begin
   if v_rows <> 0 then raise exception 'RBAC: POS-only staff read sales-return history'; end if;
   select count(*) into v_rows from public.expenses where company_id = current_setting('erp2_test.company_a')::uuid;
   if v_rows <> 0 then raise exception 'RBAC: POS-only staff read expense history'; end if;
+
+  -- A normal Staff profile must never be able to invoke company-wide deletion.
+  begin
+    perform public.fn_delete_own_account();
+    raise exception 'SECURITY: non-admin staff invoked company-wide account deletion';
+  exception when sqlstate '42501' then
+    null;
+  end;
+  if not exists (
+    select 1 from public.companies
+    where id = current_setting('erp2_test.company_a')::uuid
+  ) or not exists (
+    select 1 from public.profiles
+    where id = current_setting('erp2_test.staff_profile_a')::uuid
+      and company_id = current_setting('erp2_test.company_a')::uuid
+  ) then
+    raise exception 'DATA INTEGRITY: denied company deletion changed tenant records';
+  end if;
 end;
 $staff$;
 
