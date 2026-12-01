@@ -62,8 +62,6 @@ export default function ARPage() {
   const [batchCash, setBatchCash] = useState('')
   const [batchBankId, setBatchBankId] = useState('')
   const [batchSaving, setBatchSaving] = useState(false)
-  const [batchRequestKey, setBatchRequestKey] = useState<string | null>(null)
-  const [batchRequestDate, setBatchRequestDate] = useState<string | null>(null)
   const [batchPlan, setBatchPlan] = useState<any | null>(null)
 
   const toggleSale = (id: string) => setSelectedSales(prev =>
@@ -191,8 +189,6 @@ export default function ARPage() {
         payments,
       }
       setBatchPlan(pending)
-      setBatchRequestKey(batchKey)
-      setBatchRequestDate(date)
       setSelectedSales(pending.selectedSales)
       try { sessionStorage.setItem('erp2:ar:batch-pending', JSON.stringify(pending)) } catch {}
     }
@@ -224,8 +220,6 @@ export default function ARPage() {
     setShowBatchModal(false)
     setBatchCash('')
     setBatchSaving(false)
-    setBatchRequestKey(null)
-    setBatchRequestDate(null)
     setBatchPlan(null)
     await fetchAll()
   }
@@ -266,9 +260,7 @@ export default function ARPage() {
       if (raw) {
         const pending = JSON.parse(raw)
         if (pending?.version === 1 && pending?.key && Array.isArray(pending.payments)) {
-          setBatchPlan(pending.payments)
-          setBatchRequestKey(pending.key)
-          setBatchRequestDate(pending.date || null)
+          setBatchPlan(pending)
           setSelectedSales(Array.isArray(pending.selectedSales) ? pending.selectedSales : [])
           setBatchPayMethod(pending.method || 'cash')
           setBatchCash(pending.cash || '')
