@@ -174,8 +174,9 @@ security definer
 set search_path = pg_catalog, public, pg_temp
 as $function$
 declare
-  v_company_id uuid;
+  v_company_id uuid := public.current_company_id();
   v_role text;
+  v_target_role text;
   v_updated_rows integer;
 begin
   if auth.uid() is null then
@@ -185,27 +186,44 @@ begin
     raise exception 'PIN must contain exactly four digits' using errcode = '22023';
   end if;
 
-  select p.company_id, lower(coalesce(p.role, ''))
-    into v_company_id, v_role
+  if v_company_id is null then
+    raise exception 'Active company profile not found' using errcode = '42501';
+  end if;
+
+  select lower(coalesce(p.role, '')) into v_role
   from public.profiles p
   where p.auth_user_id = auth.uid()::text
+    and p.company_id = v_company_id
     and coalesce(p.is_deleted, false) = false
     and coalesce(p.is_active, true) = true
+  order by p.created_at nulls last, p.id
   limit 1;
 
-  if v_company_id is null or v_role not in ('admin', 'owner') then
+  if v_role not in ('admin', 'owner') then
     raise exception 'Only an active company admin can change staff PINs' using errcode = '42501';
+  end if;
+
+  select lower(coalesce(p.role, '')) into v_target_role
+  from public.profiles p
+  where p.id = p_profile_id
+    and p.company_id = v_company_id
+    and coalesce(p.is_deleted, false) = false
+    and coalesce(p.is_active, true) = true
+  for update;
+
+  if not found then
+    raise exception 'Staff profile not found in your company' using errcode = '42501';
+  end if;
+  if v_target_role in ('admin', 'owner') and v_role <> 'owner' then
+    raise exception 'Only the company Owner can change an Admin/Owner PIN' using errcode = '42501';
   end if;
 
   update public.profiles
      set login_pin = extensions.crypt(p_pin, extensions.gen_salt('bf'))
-   where id = p_profile_id
-     and company_id = v_company_id
-     and coalesce(is_deleted, false) = false
-     and coalesce(is_active, true) = true;
+   where id = p_profile_id and company_id = v_company_id;
   get diagnostics v_updated_rows = row_count;
   if v_updated_rows <> 1 then
-    raise exception 'Staff profile not found in your company' using errcode = '42501';
+    raise exception 'Staff PIN update did not affect exactly one profile' using errcode = '55000';
   end if;
   return jsonb_build_object('success', true, 'profile_id', p_profile_id);
 end;
