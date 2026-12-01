@@ -854,6 +854,14 @@ for each row execute function public.fn_seed_company_chart_accounts();
 
 -- Accounting and posting tables are writable only through guarded SECURITY DEFINER RPCs.
 -- Authenticated users retain tenant-scoped reads, but cannot forge ledger/payment rows directly.
+-- Explicit table grants are required in addition to RLS policies. These posting tables
+-- are read-only to authenticated clients; all writes must pass through guarded RPCs.
+revoke all on table public.transactions, public.transaction_items, public.ledger,
+  public.ar_payments, public.ap_payments, public.sales_returns
+from public, anon, authenticated;
+grant select on table public.transactions, public.transaction_items, public.ledger,
+  public.ar_payments, public.ap_payments, public.sales_returns
+to authenticated;
 drop policy if exists sales_returns_policy on public.sales_returns;
 create policy sales_returns_select on public.sales_returns
 for select to authenticated using (company_id = public.get_my_company_id());
