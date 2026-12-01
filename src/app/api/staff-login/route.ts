@@ -124,7 +124,7 @@ export async function POST(req: NextRequest) {
     // Admin/Owner => all; non-NULL profile array (including []) => explicit override;
     // otherwise inherit the role's permissions within the same company.
     let effectivePermissions: string[] = []
-    const normalizedRole = String(profile.role || '').toLowerCase()
+    const normalizedRole = String(profile.role || '').trim().toLowerCase()
     if (normalizedRole === 'admin' || normalizedRole === 'owner') {
       effectivePermissions = ['all']
     } else if (profile.permissions !== null && profile.permissions !== undefined) {
