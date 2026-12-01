@@ -1212,7 +1212,10 @@ begin
   -- Company admins may manage staff, but must not grant or assume Owner.
   begin
     update public.profiles set role = 'Owner' where auth_user_id = current_setting('erp2_test.admin_a');
-    raise exception 'RBAC: company admin promoted self to Owner';
+    get diagnostics v_rows = row_count;
+    if v_rows <> 0 then
+      raise exception 'RBAC: company admin promoted self to Owner';
+    end if;
   exception when insufficient_privilege then
     null;
   end;
