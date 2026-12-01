@@ -1254,6 +1254,21 @@ begin
   perform public.rpc_adjust_product_stock_v2(
     current_setting('erp2_test.product_a')::uuid, 9, 'ERP2 GRN restore regression'
   );
+
+  -- GRN history must be hidden from a tenant user without GRN module permission.
+  perform set_config('request.jwt.claim.sub', v_admin::text, true);
+  update public.profiles set permissions = array['pos']::text[]
+   where auth_user_id = v_staff::text and company_id = current_setting('erp2_test.company_a')::uuid;
+  perform set_config('request.jwt.claim.sub', v_staff::text, true);
+  select count(*) into v_rows from public.grn where id=v_grn_id;
+  if v_rows <> 0 then raise exception 'RBAC: POS-only staff read GRN header'; end if;
+  select count(*) into v_rows from public.grn_items where grn_id=v_grn_id;
+  if v_rows <> 0 then raise exception 'RBAC: POS-only staff read GRN items'; end if;
+
+  perform set_config('request.jwt.claim.sub', v_admin::text, true);
+  update public.profiles set permissions = array['grn']::text[]
+   where auth_user_id = v_staff::text and company_id = current_setting('erp2_test.company_a')::uuid;
+  perform set_config('request.jwt.claim.sub', v_staff::text, true);
   perform public.rpc_delete_grn_v2(v_grn_id);
   if exists (select 1 from public.grn where id=v_grn_id)
      or (select stock_qty from public.products where id=current_setting('erp2_test.product_a')::uuid) <> v_stock_before+2 then
