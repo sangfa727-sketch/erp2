@@ -217,7 +217,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
   }, [isSupportMode])
 
   const can = (key: string) =>
-    (permissions === null || permissions.includes(key)) && !hiddenMenuKeys.includes(key)
+    (permissions === null || permissions.includes('all') || permissions.includes(key)) && !hiddenMenuKeys.includes(key)
 
   const GROUP_LABELS: Record<string, string> = {
     stock:    tAny['inventory']  || 'Stock',
