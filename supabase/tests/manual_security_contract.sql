@@ -9,13 +9,11 @@ declare
   v_company_name text;
   v_company_lookup jsonb;
 begin
-  if not exists (
+  if exists (
     select 1 from pg_policy
-    where polrelid = 'public.expenses'::regclass
-      and polname = 'expenses_insert'
-      and position('fn_has_manual_permission' in pg_get_expr(polwithcheck, polrelid)) > 0
-  ) then
-    raise exception 'SECURITY: direct expense inserts must enforce module permissions';
+    where polrelid = 'public.expenses'::regclass and polcmd = 'a'
+  ) or has_table_privilege('authenticated', 'public.expenses', 'INSERT') then
+    raise exception 'SECURITY: expenses must be created only through the guarded posting RPC';
   end if;
   if exists (
     select 1 from pg_policy
