@@ -2970,6 +2970,35 @@ begin
     raise exception 'Only an active company Admin or Owner can delete company data' using errcode = '42501';
   end if;
 
+  -- Storage objects must be removed through the Storage API, never by deleting
+  -- storage.objects rows in SQL. Fail before any company data is changed.
+  if exists (
+    select 1
+    from storage.objects o
+    where o.bucket_id = 'company-logos'
+      and o.name like v_company_id::text || '.%'
+  ) or exists (
+    select 1
+    from public.profiles p
+    join auth.users u
+      on u.id = case
+        when p.auth_user_id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        then p.auth_user_id::uuid
+        else null
+      end
+    join storage.objects o on o.owner_id = u.id::text
+    where p.company_id = v_company_id
+      and not exists (
+        select 1
+        from public.profiles other_profile
+        where other_profile.auth_user_id = p.auth_user_id
+          and other_profile.company_id <> v_company_id
+      )
+  ) then
+    raise exception 'Company-owned or staff-owned Storage objects must be removed through the Supabase Storage API before deleting the company'
+      using errcode = '55000';
+  end if;
+
   delete from public.transaction_items
   where transaction_id in (select id from public.transactions where company_id = v_company_id);
   delete from public.transactions where company_id = v_company_id;
