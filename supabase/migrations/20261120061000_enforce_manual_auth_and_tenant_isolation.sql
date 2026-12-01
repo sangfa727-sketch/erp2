@@ -2231,6 +2231,7 @@ declare
   v_purchase record;
   v_now timestamptz := now();
   v_my_company_id uuid;
+  v_received_by text;
 begin
   if auth.uid() is null then
     raise exception 'Authentication required' using errcode = '42501';
@@ -2238,11 +2239,14 @@ begin
 
   perform public.fn_assert_manual_permission(array['grn', 'purchases']);
 
-  select p.company_id into v_my_company_id
+  v_my_company_id := public.current_company_id();
+  select coalesce(nullif(trim(p.full_name), ''), 'Staff') into v_received_by
   from public.profiles p
   where p.auth_user_id = auth.uid()::text
+    and p.company_id = v_my_company_id
     and p.is_deleted = false
     and coalesce(p.is_active, true) = true
+  order by p.created_at nulls last, p.id
   limit 1;
 
   if v_my_company_id is null or p_company_id is null or v_my_company_id <> p_company_id then
@@ -2270,7 +2274,7 @@ begin
   update public.purchases
      set is_received = true,
          received_at = v_now,
-         received_by = p_received_by
+         received_by = v_received_by
    where id = p_purchase_id;
 
   return jsonb_build_object(
@@ -2278,7 +2282,7 @@ begin
     'purchase_id', p_purchase_id,
     'po_no', v_purchase.po_no,
     'received_at', v_now,
-    'received_by', p_received_by,
+    'received_by', v_received_by,
     'items_total', v_purchase.items_total,
     'transport_fee', coalesce(v_purchase.transport_fee, 0),
     'grand_total', v_purchase.grand_total,
