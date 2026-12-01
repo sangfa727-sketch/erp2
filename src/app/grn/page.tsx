@@ -18,7 +18,6 @@ interface Supplier { id: string; contact_name: string }
 interface LineItem {
   product_id: string; product_name: string; qty_received: any; unit_cost: any
   batch_no: string; unit: string; isNew?: boolean; newName?: string
-  qty_damaged?: any
 }
 
 export default function GRNPage() {
@@ -42,7 +41,7 @@ export default function GRNPage() {
   const [vehicleNo, setVehicleNo] = useState('')
   const [carrierName, setCarrierName] = useState('')
   const [notes, setNotes] = useState('')
-  const [lines, setLines] = useState<LineItem[]>([{ product_id:'', product_name:'', qty_received:'', unit_cost:'', batch_no:'', unit:'ခု', qty_damaged:'' }])
+  const [lines, setLines] = useState<LineItem[]>([{ product_id:'', product_name:'', qty_received:'', unit_cost:'', batch_no:'', unit:'ခု' }])
 
   const fetchAll = async () => {
     const cid = await getCompanyId()
@@ -82,7 +81,7 @@ export default function GRNPage() {
   const openModal = () => {
     setSupplierId(''); setReceivedDate(new Date().toISOString().split('T')[0])
     setVehicleNo(''); setCarrierName(''); setNotes('')
-    setLines([{ product_id:'', product_name:'', qty_received:'', unit_cost:'', batch_no:'', unit:'ခု', qty_damaged:'' }])
+    setLines([{ product_id:'', product_name:'', qty_received:'', unit_cost:'', batch_no:'', unit:'ခု' }])
     let savedGrnNo: string | null = null
     try { savedGrnNo = sessionStorage.getItem('erp2:grn:pending') } catch {}
     if (!savedGrnNo) savedGrnNo = 'GRN-' + crypto.randomUUID().slice(0, 8).toUpperCase()
@@ -274,24 +273,14 @@ export default function GRNPage() {
                           className="w-full p-2 border rounded text-sm mt-0.5" placeholder={t.grn_batch_placeholder} />
                       </div>
                     </div>
-                    {/* Damaged qty */}
-                    <div className="mt-2 flex items-center gap-2 p-2 bg-red-50 rounded-lg border border-red-200">
-                      <span className="text-base">🗑️</span>
-                      <label className="text-xs text-red-600 font-medium whitespace-nowrap">ပျက်စီးကုန်:</label>
-                      <input type="text" inputMode="numeric" value={l.qty_damaged || ''}
-                        onChange={e => { const v = toEnglishNumber(e.target.value); if(/^[0-9.]*$/.test(v)) updateLine(i, 'qty_damaged', v) }}
-                        className="w-20 p-1.5 border border-red-300 rounded text-sm text-center text-red-700 font-medium bg-white"
-                        placeholder="0" />
-                      <span className="text-xs text-red-500">{l.unit || 'ခု'}</span>
-                      {Number(l.qty_damaged) > 0 && (
-                        <span className="text-xs text-red-600 ml-auto">→ Damaged Stock မှာ သွားမည်</span>
-                      )}
-                    </div>
                   </div>
                 ))}
               </div>
             </div>
 
+            <div className="mb-3 rounded-lg border border-blue-200 bg-blue-50 p-3 text-xs text-blue-800">
+              GRN လက်ခံချိန်တွင် လက်ခံရရှိသည့် Qty အပြည့်ကိုသာ မှတ်တမ်းတင်ပါ။ ပျက်စီးမှုစစ်ဆေးခြင်းကို GRN မှ သီးခြား Inspection workflow ဖြင့် နောက်အဆင့်တွင် ဆောင်ရွက်မည်ဖြစ်ပြီး လက်ရှိ GRN သိမ်းဆည်းမှုတွင် Damaged Qty ကို မဖြတ်တောက်ပါ။
+            </div>
             <div className="bg-blue-50 rounded-lg p-3 mb-3 text-sm flex justify-between">
               <span>{t.grn_summary_types}: <strong>{lines.length}</strong></span>
               <span>{t.grn_summary_qty}: <strong>{totalQty}</strong></span>
