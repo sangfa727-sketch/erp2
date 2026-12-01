@@ -521,9 +521,9 @@ export default function ARPage() {
                     return (
                       <tr key={s.id}
                         className={"border-b cursor-pointer transition-colors " + (selectedSales.includes(s.id) ? "bg-orange-50" : "hover:bg-gray-50")}
-                        onClick={() => debt > 0 && toggleSale(s.id)}>
+                        onClick={() => debt > 0 && !batchPlan && toggleSale(s.id)}>
                         <td className="p-3" onClick={e => e.stopPropagation()}>
-                          {debt > 0 && <input type="checkbox" className="w-4 h-4" checked={selectedSales.includes(s.id)} onChange={() => toggleSale(s.id)}/>}
+                          {debt > 0 && <input type="checkbox" className="w-4 h-4" checked={selectedSales.includes(s.id)} onChange={() => toggleSale(s.id)} disabled={!!batchPlan}/>}
                         </td>
                         <td className="p-3 text-xs text-gray-500">
                           {new Date(s.created_at).toLocaleDateString()}<br/>
