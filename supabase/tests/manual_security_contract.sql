@@ -1120,6 +1120,11 @@ declare
   v_grn_audit_count integer;
   v_category_id integer;
   v_category_denied boolean := false;
+  v_purchase_result jsonb;
+  v_purchase_id uuid;
+  v_purchase_items_count integer;
+  v_purchase_rejected boolean := false;
+  v_purchase_stock_before numeric;
 begin
   select id into v_staff_profile from public.profiles where auth_user_id = v_staff::text;
   if v_staff_profile is null then
@@ -1155,6 +1160,110 @@ begin
   if v_rows <> 0 or not exists (select 1 from public.categories where id = v_category_id) then
     raise exception 'RBAC: POS-only staff deleted a category without Products permission';
   end if;
+
+  -- Purchase draft save/update/delete must be atomic and module-scoped.
+  begin
+    perform public.rpc_save_purchase_draft_v2(
+      null,
+      current_setting('erp2_test.supplier_a')::uuid,
+      jsonb_build_array(jsonb_build_object(
+        'product_id', current_setting('erp2_test.product_a'),
+        'qty', 1,
+        'unit_price', 25
+      )),
+      0
+    );
+    raise exception 'RBAC: POS-only staff saved a purchase draft';
+  exception when insufficient_privilege then
+    null;
+  end;
+
+  perform set_config('request.jwt.claim.sub', v_admin::text, true);
+  update public.profiles set permissions = array['purchases']::text[]
+   where auth_user_id = v_staff::text
+     and company_id = current_setting('erp2_test.company_a')::uuid;
+  perform set_config('request.jwt.claim.sub', v_staff::text, true);
+  select stock_qty into v_purchase_stock_before
+  from public.products where id = current_setting('erp2_test.product_a')::uuid;
+
+  v_purchase_result := public.rpc_save_purchase_draft_v2(
+    null,
+    current_setting('erp2_test.supplier_a')::uuid,
+    jsonb_build_array(jsonb_build_object(
+      'product_id', current_setting('erp2_test.product_a'),
+      'qty', 1,
+      'unit_price', 25
+    )),
+    0
+  );
+  v_purchase_id := (v_purchase_result->>'purchase_id')::uuid;
+  select count(*) into v_purchase_items_count
+  from public.purchase_items where purchase_id = v_purchase_id;
+  if coalesce(v_purchase_result->>'success', 'false') <> 'true'
+     or v_purchase_items_count <> 1
+     or not exists (
+       select 1 from public.purchases
+       where id = v_purchase_id
+         and company_id = current_setting('erp2_test.company_a')::uuid
+         and is_received = false
+         and items_total = 25
+     )
+     or (select stock_qty from public.products where id=current_setting('erp2_test.product_a')::uuid) <> v_purchase_stock_before then
+    raise exception 'FUNCTIONAL: atomic purchase draft creation changed header/items/stock incorrectly';
+  end if;
+
+  begin
+    perform public.rpc_save_purchase_draft_v2(
+      v_purchase_id,
+      current_setting('erp2_test.supplier_a')::uuid,
+      jsonb_build_array(jsonb_build_object(
+        'product_id', gen_random_uuid(),
+        'qty', 3,
+        'unit_price', 99
+      )),
+      0
+    );
+  exception when others then
+    v_purchase_rejected := true;
+  end;
+  select count(*) into v_purchase_items_count
+  from public.purchase_items where purchase_id = v_purchase_id;
+  if not v_purchase_rejected
+     or v_purchase_items_count <> 1
+     or (select items_total from public.purchases where id=v_purchase_id) <> 25 then
+    raise exception 'INTEGRITY: failed purchase edit partially changed existing draft';
+  end if;
+
+  v_purchase_result := public.rpc_save_purchase_draft_v2(
+    v_purchase_id,
+    current_setting('erp2_test.supplier_a')::uuid,
+    jsonb_build_array(jsonb_build_object(
+      'product_id', current_setting('erp2_test.product_a'),
+      'qty', 2,
+      'unit_price', 30
+    )),
+    10
+  );
+  select count(*) into v_purchase_items_count
+  from public.purchase_items where purchase_id = v_purchase_id;
+  if coalesce(v_purchase_result->>'success', 'false') <> 'true'
+     or v_purchase_items_count <> 1
+     or (select items_total from public.purchases where id=v_purchase_id) <> 60
+     or (select amount_paid from public.purchases where id=v_purchase_id) <> 10 then
+    raise exception 'FUNCTIONAL: atomic purchase draft edit did not replace header and items together';
+  end if;
+
+  v_purchase_result := public.rpc_delete_purchase_draft_v2(v_purchase_id);
+  if coalesce(v_purchase_result->>'success', 'false') <> 'true'
+     or exists (select 1 from public.purchases where id=v_purchase_id)
+     or exists (select 1 from public.purchase_items where purchase_id=v_purchase_id) then
+    raise exception 'INTEGRITY: atomic purchase draft deletion left header or item rows behind';
+  end if;
+  perform set_config('request.jwt.claim.sub', v_admin::text, true);
+  update public.profiles set permissions = array['pos']::text[]
+   where auth_user_id = v_staff::text
+     and company_id = current_setting('erp2_test.company_a')::uuid;
+  perform set_config('request.jwt.claim.sub', v_staff::text, true);
 
   -- The profile permission override must also be used by the in-app unlock verifier.
   v_unlock_result := public.verify_staff_pin(v_staff_profile, '1234');
