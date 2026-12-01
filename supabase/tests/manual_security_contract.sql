@@ -10,6 +10,7 @@ declare
   v_company_lookup jsonb;
   v_delete_function text;
   v_telegram_function text;
+  v_missing_company_tables text;
 begin
   -- Company deletion must clean up tenant-owned Auth users without deleting a
   -- shared identity that is still linked to another company.
@@ -30,6 +31,22 @@ begin
         > position('delete from auth.users' in lower(v_delete_function)) then
     raise exception 'SECURITY/PRIVACY: company deletion must remove only Auth identities exclusively owned by the deleted tenant';
   end if;
+  select string_agg(t.table_name, ', ' order by t.table_name)
+    into v_missing_company_tables
+  from (
+    select distinct c.table_name
+    from information_schema.columns c
+    join information_schema.tables bt
+      on bt.table_schema = c.table_schema and bt.table_name = c.table_name
+    where c.table_schema = 'public'
+      and c.column_name = 'company_id'
+      and bt.table_type = 'BASE TABLE'
+  ) t
+  where position(('delete from public.' || t.table_name) in lower(v_delete_function)) = 0;
+  if v_missing_company_tables is not null then
+    raise exception 'DATA INTEGRITY: company deletion is missing tenant tables: %', v_missing_company_tables;
+  end if;
+
   select pg_get_functiondef('public.rpc_link_telegram_to_profile(text)'::regprocedure)
     into v_telegram_function;
   if position('auth.uid()::text' in lower(v_telegram_function)) = 0
