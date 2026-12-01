@@ -95,7 +95,7 @@ export async function POST(req: NextRequest) {
 
     const { data: profile, error: profileError } = await admin
       .from('profiles')
-      .select('id, auth_user_id, company_id, full_name, role, role_id, is_active, is_deleted')
+      .select('id, auth_user_id, company_id, full_name, role, role_id, permissions, is_active, is_deleted')
       .eq('id', verified.id)
       .eq('is_active', true)
       .eq('is_deleted', false)
@@ -103,6 +103,30 @@ export async function POST(req: NextRequest) {
 
     if (profileError || !profile || profile.company_id !== verified.company_id) {
       return json({ error: 'အကောင့်ကို အသုံးပြု၍မရပါ' }, 403)
+    }
+
+    // Resolve effective permissions using the same precedence as Sidebar and DB:
+    // Admin/Owner => all; non-NULL profile array (including []) => explicit override;
+    // otherwise inherit the role's permissions within the same company.
+    let effectivePermissions: string[] = []
+    const normalizedRole = String(profile.role || '').toLowerCase()
+    if (normalizedRole === 'admin' || normalizedRole === 'owner') {
+      effectivePermissions = ['all']
+    } else if (profile.permissions !== null && profile.permissions !== undefined) {
+      effectivePermissions = Array.isArray(profile.permissions)
+        ? profile.permissions.filter((permission: unknown): permission is string => typeof permission === 'string')
+        : []
+    } else if (profile.role_id) {
+      const { data: assignedRole, error: roleError } = await admin
+        .from('roles')
+        .select('permissions')
+        .eq('id', profile.role_id)
+        .eq('company_id', profile.company_id)
+        .maybeSingle()
+      if (roleError) return json({ error: 'Staff permissions ကို စစ်ဆေး၍မရပါ' }, 503)
+      effectivePermissions = Array.isArray(assignedRole?.permissions)
+        ? assignedRole.permissions.filter((permission: unknown): permission is string => typeof permission === 'string')
+        : []
     }
 
     // Ensure each active staff profile has its own Supabase Auth identity.
@@ -203,7 +227,7 @@ export async function POST(req: NextRequest) {
         name: profile.full_name,
         role: profile.role,
         role_id: profile.role_id,
-        permissions: verified.permissions || [],
+        permissions: effectivePermissions,
         company_id: profile.company_id,
       },
     })
