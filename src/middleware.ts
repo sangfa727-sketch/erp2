@@ -115,6 +115,7 @@ export async function middleware(request: NextRequest) {
     .eq('is_deleted', false)
     .eq('is_active', true)
     .order('created_at', { ascending: true })
+    .order('id', { ascending: true })
     .limit(1)
     .maybeSingle()
 
