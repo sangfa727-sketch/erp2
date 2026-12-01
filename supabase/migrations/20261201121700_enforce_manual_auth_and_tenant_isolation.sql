@@ -144,9 +144,7 @@ grant execute on function public.set_staff_company(uuid) to service_role;
 -- Keep the login payload's effective permissions consistent with Sidebar and DB authorization:
 -- a non-NULL profile array overrides the assigned role (including [] as deny-all).
 create or replace function public.verify_staff_by_company(
-  p_admin_email text,
-  p_username text,
-  p_pin text
+  p_admin_email text, p_username text, p_pin text
 )
 returns jsonb
 language plpgsql
@@ -162,29 +160,17 @@ declare
   v_profile_rate_key text;
   v_rate_result jsonb;
 begin
-  if p_admin_email is null
-     or p_username is null
-     or p_pin is null
-     or p_pin !~ '^[0-9]{4}$' then
+  if p_admin_email is null or p_username is null or p_pin is null or p_pin !~ '^[0-9]{4}$' then
     return jsonb_build_object('success', false, 'error', 'Invalid credentials');
   end if;
-
-  v_identity_rate_key := encode(
-    extensions.digest(
-      'erp2-direct-staff-login|' || lower(trim(p_admin_email)) || '|' || lower(trim(p_username)),
-      'sha256'
-    ),
-    'hex'
-  );
+  v_identity_rate_key := encode(extensions.digest(
+    'erp2-direct-staff-login|' || lower(trim(p_admin_email)) || '|' || lower(trim(p_username)), 'sha256'
+  ), 'hex');
   v_rate_result := public.rpc_staff_login_rate_limit(array[v_identity_rate_key], 10, 900);
   if coalesce((v_rate_result->>'allowed')::boolean, false) = false then
-    return jsonb_build_object(
-      'success', false,
-      'error', 'Too many login attempts',
-      'retry_after', coalesce((v_rate_result->>'retry_after')::integer, 900)
-    );
+    return jsonb_build_object('success', false, 'error', 'Too many login attempts',
+      'retry_after', coalesce((v_rate_result->>'retry_after')::integer, 900));
   end if;
-
   v_company_lookup := public.get_company_by_admin_email(p_admin_email);
   if coalesce(v_company_lookup->>'found', 'false') <> 'true' then
     return jsonb_build_object('success', false, 'error', 'Invalid credentials');
@@ -194,60 +180,36 @@ begin
     return jsonb_build_object('success', false, 'error', 'Invalid credentials');
   end if;
 
-  select
-    p.id,
-    p.company_id,
-    p.full_name,
-    p.role,
-    p.role_id,
-    p.login_pin,
-    p.permissions as profile_permissions,
-    r.permissions as role_permissions
-  into v_profile
+  select p.id, p.company_id, p.full_name, p.role, p.role_id, p.login_pin,
+         p.permissions as profile_permissions, r.permissions as role_permissions
+    into v_profile
   from public.profiles p
-  left join public.roles r
-    on r.id = p.role_id
-   and (r.company_id = p.company_id or r.company_id is null)
+  left join public.roles r on r.id = p.role_id
+    and (r.company_id = p.company_id or r.company_id is null)
   where p.company_id = v_company_id
-    and (
-      (p.username is not null and lower(trim(p.username)) = lower(trim(p_username)))
-      or lower(trim(p.full_name)) = lower(trim(p_username))
-    )
+    and ((p.username is not null and lower(trim(p.username)) = lower(trim(p_username)))
+      or lower(trim(p.full_name)) = lower(trim(p_username)))
     and coalesce(p.is_active, true) = true
     and coalesce(p.is_deleted, false) = false
-  order by
-    case
-      when p.username is not null and lower(trim(p.username)) = lower(trim(p_username)) then 0
-      else 1
-    end,
-    p.created_at nulls last,
-    p.id
+  order by case when p.username is not null and lower(trim(p.username)) = lower(trim(p_username)) then 0 else 1 end,
+    p.created_at nulls last, p.id
   limit 1;
-
   if not found then
     return jsonb_build_object('success', false, 'error', 'Invalid credentials');
   end if;
 
-  v_profile_rate_key := encode(
-    extensions.digest(
-      'erp2-profile-staff-login|' || v_company_id::text || '|' || v_profile.id::text,
-      'sha256'
-    ),
-    'hex'
-  );
+  v_profile_rate_key := encode(extensions.digest(
+    'erp2-profile-staff-login|' || v_company_id::text || '|' || v_profile.id::text, 'sha256'
+  ), 'hex');
   v_rate_result := public.rpc_staff_login_rate_limit(array[v_profile_rate_key], 10, 900);
   if coalesce((v_rate_result->>'allowed')::boolean, false) = false then
-    return jsonb_build_object(
-      'success', false,
-      'error', 'Too many login attempts',
-      'retry_after', coalesce((v_rate_result->>'retry_after')::integer, 900)
-    );
+    return jsonb_build_object('success', false, 'error', 'Too many login attempts',
+      'retry_after', coalesce((v_rate_result->>'retry_after')::integer, 900));
   end if;
 
   if v_profile.login_pin is null then
     return jsonb_build_object('success', false, 'error', 'Invalid credentials');
   end if;
-
   if v_profile.login_pin like '$2%' then
     if extensions.crypt(p_pin, v_profile.login_pin) <> v_profile.login_pin then
       return jsonb_build_object('success', false, 'error', 'Invalid credentials');
@@ -256,29 +218,20 @@ begin
     return jsonb_build_object('success', false, 'error', 'Invalid credentials');
   end if;
 
-  if lower(coalesce(v_profile.role, '')) in ('admin', 'owner') then
+  if lower(btrim(coalesce(v_profile.role, ''))) in ('admin', 'owner') then
     v_permissions := array['all'];
   elsif v_profile.profile_permissions is not null then
     v_permissions := v_profile.profile_permissions;
   elsif jsonb_typeof(v_profile.role_permissions) = 'array' then
-    select coalesce(array_agg(value), array[]::text[])
-      into v_permissions
+    select coalesce(array_agg(value), array[]::text[]) into v_permissions
     from jsonb_array_elements_text(v_profile.role_permissions) as x(value);
   else
     v_permissions := array[]::text[];
   end if;
-
   perform public.rpc_reset_staff_login_rate_limit(array[v_identity_rate_key, v_profile_rate_key]);
-
-  return jsonb_build_object(
-    'success', true,
-    'id', v_profile.id,
-    'name', v_profile.full_name,
-    'role', v_profile.role,
-    'role_id', v_profile.role_id,
-    'permissions', v_permissions,
-    'company_id', v_company_id
-  );
+  return jsonb_build_object('success', true, 'id', v_profile.id, 'name', v_profile.full_name,
+    'role', v_profile.role, 'role_id', v_profile.role_id, 'permissions', v_permissions,
+    'company_id', v_company_id);
 end;
 $function$;
 
@@ -301,48 +254,33 @@ declare
   v_target_role text;
   v_updated_rows integer;
 begin
-  if auth.uid() is null then
-    raise exception 'Authentication required' using errcode = '42501';
-  end if;
+  if auth.uid() is null then raise exception 'Authentication required' using errcode = '42501'; end if;
   if p_pin is null or p_pin !~ '^[0-9]{4}$' then
     raise exception 'PIN must contain exactly four digits' using errcode = '22023';
   end if;
+  if v_company_id is null then raise exception 'Active company profile not found' using errcode = '42501'; end if;
 
-  if v_company_id is null then
-    raise exception 'Active company profile not found' using errcode = '42501';
-  end if;
-
-  select lower(coalesce(p.role, '')) into v_role
+  select lower(btrim(coalesce(p.role, ''))) into v_role
   from public.profiles p
-  where p.auth_user_id = auth.uid()::text
-    and p.company_id = v_company_id
-    and coalesce(p.is_deleted, false) = false
-    and coalesce(p.is_active, true) = true
-  order by p.created_at nulls last, p.id
-  limit 1;
-
+  where p.auth_user_id = auth.uid()::text and p.company_id = v_company_id
+    and coalesce(p.is_deleted, false) = false and coalesce(p.is_active, true) = true
+  order by p.created_at nulls last, p.id limit 1;
   if coalesce(v_role, '') not in ('admin', 'owner') then
     raise exception 'Only an active company admin can change staff PINs' using errcode = '42501';
   end if;
 
-  select lower(coalesce(p.role, '')) into v_target_role
+  select lower(btrim(coalesce(p.role, ''))) into v_target_role
   from public.profiles p
-  where p.id = p_profile_id
-    and p.company_id = v_company_id
-    and coalesce(p.is_deleted, false) = false
-    and coalesce(p.is_active, true) = true
+  where p.id = p_profile_id and p.company_id = v_company_id
+    and coalesce(p.is_deleted, false) = false and coalesce(p.is_active, true) = true
   for update;
-
-  if not found then
-    raise exception 'Staff profile not found in your company' using errcode = '42501';
-  end if;
-  if coalesce(v_target_role, '') in ('admin', 'owner') and v_role <> 'owner' then
+  if not found then raise exception 'Staff profile not found in your company' using errcode = '42501'; end if;
+  if v_target_role in ('admin', 'owner') and v_role <> 'owner' then
     raise exception 'Only the company Owner can change an Admin/Owner PIN' using errcode = '42501';
   end if;
 
-  update public.profiles
-     set login_pin = extensions.crypt(p_pin, extensions.gen_salt('bf'))
-   where id = p_profile_id and company_id = v_company_id;
+  update public.profiles set login_pin = extensions.crypt(p_pin, extensions.gen_salt('bf'))
+  where id = p_profile_id and company_id = v_company_id;
   get diagnostics v_updated_rows = row_count;
   if v_updated_rows <> 1 then
     raise exception 'Staff PIN update did not affect exactly one profile' using errcode = '55000';
@@ -371,38 +309,25 @@ begin
   if auth.uid() is null or p_pin is null or p_pin !~ '^[0-9]{4}$' then
     return jsonb_build_object('success', false, 'error', 'Invalid credentials');
   end if;
-
-  -- The in-app lock screen is a separate brute-force surface from initial PIN login.
-  -- Rate-limit by authenticated identity (not caller-supplied profile ID) so changing
-  -- p_profile_id cannot reset or bypass the lockout.
-  v_unlock_rate_key := encode(
-    extensions.digest('erp2-unlock|' || auth.uid()::text, 'sha256'),
-    'hex'
-  );
+  v_unlock_rate_key := encode(extensions.digest('erp2-unlock|' || auth.uid()::text, 'sha256'), 'hex');
   v_rate_result := public.rpc_staff_login_rate_limit(array[v_unlock_rate_key], 6, 900);
   if coalesce((v_rate_result->>'allowed')::boolean, false) = false then
-    return jsonb_build_object(
-      'success', false,
-      'error', 'Too many unlock attempts',
-      'retry_after', coalesce((v_rate_result->>'retry_after')::integer, 900)
-    );
+    return jsonb_build_object('success', false, 'error', 'Too many unlock attempts',
+      'retry_after', coalesce((v_rate_result->>'retry_after')::integer, 900));
   end if;
 
   select p.id, p.full_name, p.role, p.role_id, p.login_pin, p.auth_user_id,
          r.permissions as role_permissions, p.permissions as profile_permissions
     into v_profile
   from public.profiles p
-  left join public.roles r on r.id = p.role_id and (r.company_id = p.company_id or r.company_id is null)
-  where p.id = p_profile_id
-    and p.auth_user_id = auth.uid()::text
-    and coalesce(p.is_active, true) = true
-    and coalesce(p.is_deleted, false) = false
+  left join public.roles r on r.id = p.role_id
+    and (r.company_id = p.company_id or r.company_id is null)
+  where p.id = p_profile_id and p.auth_user_id = auth.uid()::text
+    and coalesce(p.is_active, true) = true and coalesce(p.is_deleted, false) = false
   limit 1;
-
   if not found or v_profile.login_pin is null then
     return jsonb_build_object('success', false, 'error', 'Invalid credentials');
   end if;
-
   if v_profile.login_pin like '$2%' then
     if v_profile.login_pin <> extensions.crypt(p_pin, v_profile.login_pin) then
       return jsonb_build_object('success', false, 'error', 'Invalid credentials');
@@ -411,30 +336,20 @@ begin
     return jsonb_build_object('success', false, 'error', 'Invalid credentials');
   end if;
 
-  v_role_lower := lower(coalesce(v_profile.role, ''));
+  v_role_lower := lower(btrim(coalesce(v_profile.role, '')));
   if v_role_lower in ('admin', 'owner') then
     v_permissions := array['all'];
   elsif v_profile.profile_permissions is not null then
-    -- A non-NULL per-user permission array is the effective override; [] means no modules.
     v_permissions := v_profile.profile_permissions;
   elsif jsonb_typeof(v_profile.role_permissions) = 'array' then
-    select coalesce(array_agg(value), array[]::text[])
-      into v_permissions
+    select coalesce(array_agg(value), array[]::text[]) into v_permissions
     from jsonb_array_elements_text(v_profile.role_permissions) as x(value);
   else
     v_permissions := array[]::text[];
   end if;
-
   perform public.rpc_reset_staff_login_rate_limit(array[v_unlock_rate_key]);
-
-  return jsonb_build_object(
-    'success', true,
-    'id', v_profile.id,
-    'name', v_profile.full_name,
-    'role', v_profile.role,
-    'role_id', v_profile.role_id,
-    'permissions', v_permissions
-  );
+  return jsonb_build_object('success', true, 'id', v_profile.id, 'name', v_profile.full_name,
+    'role', v_profile.role, 'role_id', v_profile.role_id, 'permissions', v_permissions);
 end;
 $function$;
 
@@ -475,67 +390,54 @@ declare
   v_actor_role text;
 begin
   if new.role_id is not null and not exists (
-    select 1
-    from public.roles r
-    where r.id = new.role_id
+    select 1 from public.roles r where r.id = new.role_id
       and (r.company_id is null or r.company_id = new.company_id)
   ) then
     raise exception 'Role must belong to this company or be a global role' using errcode = '42501';
   end if;
-
-  if current_user = 'service_role' then
-    return new;
-  end if;
-
-  -- Auth identity links are security principals, not editable staff profile data.
-  -- Only trusted server-side provisioning may create or rebind these links.
+  if current_user = 'service_role' then return new; end if;
   if tg_op = 'INSERT' and new.auth_user_id is not null then
     raise exception 'Only trusted server operations can link a profile to an Auth identity' using errcode = '42501';
   elsif tg_op = 'UPDATE' and new.auth_user_id is distinct from old.auth_user_id then
     raise exception 'Only trusted server operations can change a profile Auth identity' using errcode = '42501';
   end if;
+  if auth.uid() is null then raise exception 'Authentication required' using errcode = '42501'; end if;
 
-  if auth.uid() is null then
-    raise exception 'Authentication required' using errcode = '42501';
-  end if;
-
-  -- When the actor edits their own row, OLD is the authoritative pre-change role.
-  -- This avoids a same-statement self-promotion becoming visible to a SECURITY DEFINER lookup.
   if tg_op = 'UPDATE' and old.auth_user_id = auth.uid()::text then
     v_actor_company := old.company_id;
-    v_actor_role := lower(coalesce(old.role, ''));
+    v_actor_role := lower(btrim(coalesce(old.role, '')));
   else
-    select p.company_id, lower(coalesce(p.role, ''))
+    select p.company_id, lower(btrim(coalesce(p.role, '')))
       into v_actor_company, v_actor_role
-    from public.profiles p
-    where p.auth_user_id = auth.uid()::text
-      and coalesce(p.is_deleted, false) = false
-      and coalesce(p.is_active, true) = true
-    order by p.created_at nulls last, p.id
-    limit 1;
+    from public.profiles p where p.auth_user_id = auth.uid()::text
+      and coalesce(p.is_deleted, false) = false and coalesce(p.is_active, true) = true
+    order by p.created_at nulls last, p.id limit 1;
   end if;
-
   if v_actor_company is null or v_actor_role not in ('admin', 'owner') then
     raise exception 'Only an active company admin can manage staff profiles' using errcode = '42501';
   end if;
-
-  if v_actor_role = 'owner' then
-    return new;
-  end if;
+  if v_actor_role = 'owner' then return new; end if;
 
   if tg_op = 'INSERT' then
-    if new.company_id <> v_actor_company or lower(coalesce(new.role, '')) = 'owner' then
-      raise exception 'Company admins cannot create Owner profiles or cross-tenant profiles' using errcode = '42501';
+    if new.company_id <> v_actor_company
+       or lower(btrim(coalesce(new.role, ''))) in ('admin', 'owner') then
+      raise exception 'Company admins cannot create privileged or cross-tenant profiles' using errcode = '42501';
     end if;
   elsif tg_op = 'UPDATE' then
-    if old.company_id <> v_actor_company
-       or new.company_id <> v_actor_company
-       or lower(coalesce(old.role, '')) = 'owner'
-       or lower(coalesce(new.role, '')) = 'owner' then
-      raise exception 'Company admins cannot modify Owner or cross-tenant profiles' using errcode = '42501';
+    if old.company_id <> v_actor_company or new.company_id <> v_actor_company
+       or lower(btrim(coalesce(old.role, ''))) in ('admin', 'owner')
+       or lower(btrim(coalesce(new.role, ''))) in ('admin', 'owner') then
+      raise exception 'Company admins cannot modify privileged or cross-tenant profiles' using errcode = '42501';
     end if;
   end if;
-
+  if 'all' = any(coalesce(new.permissions, array[]::text[])) then
+    raise exception 'Only the company Owner can grant the reserved all permission' using errcode = '42501';
+  end if;
+  if new.role_id is not null and exists (
+    select 1 from public.roles r where r.id = new.role_id and coalesce(r.permissions ? 'all', false)
+  ) then
+    raise exception 'Company admins cannot assign a role with the reserved all permission' using errcode = '42501';
+  end if;
   return new;
 end;
 $function$;
@@ -563,47 +465,27 @@ declare
   v_profile_permissions text[];
   v_role_permissions jsonb;
 begin
-  if auth.uid() is null or p_required_permissions is null or cardinality(p_required_permissions) = 0 then
-    return false;
-  end if;
-
-  select p.company_id, lower(coalesce(p.role, '')), p.permissions, r.permissions
+  if auth.uid() is null or p_required_permissions is null or cardinality(p_required_permissions) = 0 then return false; end if;
+  select p.company_id, lower(btrim(coalesce(p.role, ''))), p.permissions, r.permissions
     into v_company_id, v_role, v_profile_permissions, v_role_permissions
   from public.profiles p
-  left join public.roles r on r.id = p.role_id and (r.company_id = p.company_id or r.company_id is null)
+  left join public.roles r on r.id = p.role_id
+    and (r.company_id = p.company_id or r.company_id is null)
   where p.auth_user_id = auth.uid()::text
-    and coalesce(p.is_deleted, false) = false
-    and coalesce(p.is_active, true) = true
-  order by p.created_at nulls last, p.id
-  limit 1;
-
-  if v_company_id is null then
-    return false;
-  end if;
-  if v_role in ('admin', 'owner') then
-    return true;
-  end if;
-
-  -- Match the UI and login payload: a non-NULL profile permission array overrides its role.
-  -- An empty array is an explicit deny-all override, not a request to inherit role permissions.
+    and coalesce(p.is_deleted, false) = false and coalesce(p.is_active, true) = true
+  order by p.created_at nulls last, p.id limit 1;
+  if v_company_id is null then return false; end if;
+  if v_role in ('admin', 'owner') then return true; end if;
   if v_profile_permissions is not null then
-    return exists (
-      select 1
-      from unnest(v_profile_permissions) granted(permission)
+    return exists (select 1 from unnest(v_profile_permissions) granted(permission)
       join unnest(p_required_permissions) required(permission)
-        on lower(granted.permission) = lower(required.permission)
-    );
+        on lower(granted.permission) = lower(required.permission));
   end if;
-
   if jsonb_typeof(v_role_permissions) = 'array' then
-    return exists (
-      select 1
-      from jsonb_array_elements_text(v_role_permissions) granted(permission)
+    return exists (select 1 from jsonb_array_elements_text(v_role_permissions) granted(permission)
       join unnest(p_required_permissions) required(permission)
-        on lower(granted.permission) = lower(required.permission)
-    );
+        on lower(granted.permission) = lower(required.permission));
   end if;
-
   return false;
 end;
 $function$;
@@ -614,19 +496,35 @@ grant execute on function public.fn_has_manual_permission(text[]) to authenticat
 -- Roles are authorization data: only Admin/Owner may create or change them.
 drop policy if exists roles_policy on public.roles;
 drop policy if exists roles_select on public.roles;
+drop policy if exists roles_select on public.roles;
 create policy roles_select on public.roles
 for select to authenticated
 using (company_id = public.get_my_company_id() or company_id is null);
+drop policy if exists roles_insert on public.roles;
 create policy roles_insert on public.roles
 for insert to authenticated
-with check (company_id = public.get_my_company_id()
-  and lower(coalesce(public.current_user_role(), '')) in ('admin', 'owner'));
+with check (
+  company_id = public.get_my_company_id()
+  and lower(btrim(coalesce(public.current_user_role(), ''))) in ('admin', 'owner')
+  and (lower(btrim(coalesce(public.current_user_role(), ''))) = 'owner'
+    or not coalesce(permissions ? 'all', false))
+);
+drop policy if exists roles_update on public.roles;
 create policy roles_update on public.roles
 for update to authenticated
-using (company_id = public.get_my_company_id()
-  and lower(coalesce(public.current_user_role(), '')) in ('admin', 'owner'))
-with check (company_id = public.get_my_company_id()
-  and lower(coalesce(public.current_user_role(), '')) in ('admin', 'owner'));
+using (
+  company_id = public.get_my_company_id()
+  and lower(btrim(coalesce(public.current_user_role(), ''))) in ('admin', 'owner')
+  and (lower(btrim(coalesce(public.current_user_role(), ''))) = 'owner'
+    or not coalesce(permissions ? 'all', false))
+)
+with check (
+  company_id = public.get_my_company_id()
+  and lower(btrim(coalesce(public.current_user_role(), ''))) in ('admin', 'owner')
+  and (lower(btrim(coalesce(public.current_user_role(), ''))) = 'owner'
+    or not coalesce(permissions ? 'all', false))
+);
+drop policy if exists roles_delete on public.roles;
 create policy roles_delete on public.roles
 for delete to authenticated
 using (company_id = public.get_my_company_id()
@@ -634,9 +532,11 @@ using (company_id = public.get_my_company_id()
 
 -- Contacts remain readable within the tenant, while writes require the relevant module.
 drop policy if exists contacts_policy on public.contacts;
+drop policy if exists contacts_select on public.contacts;
 create policy contacts_select on public.contacts
 for select to authenticated
 using (company_id = public.get_my_company_id());
+drop policy if exists contacts_insert on public.contacts;
 create policy contacts_insert on public.contacts
 for insert to authenticated
 with check (
@@ -647,6 +547,7 @@ with check (
     or (lower(coalesce(contact_type, '')) = 'both' and public.fn_has_manual_permission(array['customers', 'suppliers']))
   )
 );
+drop policy if exists contacts_update on public.contacts;
 create policy contacts_update on public.contacts
 for update to authenticated
 using (
@@ -665,6 +566,7 @@ with check (
     or (lower(coalesce(contact_type, '')) = 'both' and public.fn_has_manual_permission(array['customers', 'suppliers', 'ar', 'ap']))
   )
 );
+drop policy if exists contacts_delete on public.contacts;
 create policy contacts_delete on public.contacts
 for delete to authenticated
 using (
@@ -688,18 +590,22 @@ grant insert (company_id, contact_name, contact_type, phone, address, is_blackli
 
 -- Core inventory and purchasing writes require their corresponding module permission.
 drop policy if exists products_policy on public.products;
+drop policy if exists products_select on public.products;
 create policy products_select on public.products
 for select to authenticated using (company_id = public.get_my_company_id());
+drop policy if exists products_insert on public.products;
 create policy products_insert on public.products
 for insert to authenticated
 with check (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['products', 'purchases', 'grn']));
+drop policy if exists products_update on public.products;
 create policy products_update on public.products
 for update to authenticated
 using (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['products', 'inventory', 'purchases', 'grn', 'damaged_stock']))
 with check (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['products', 'inventory', 'purchases', 'grn', 'damaged_stock']));
+drop policy if exists products_delete on public.products;
 create policy products_delete on public.products
 for delete to authenticated
 using (company_id = public.get_my_company_id()
@@ -1006,47 +912,58 @@ grant execute on function public.rpc_create_grn_v2(text, uuid, date, text, text,
 grant execute on function public.rpc_delete_grn_v2(uuid) to authenticated, service_role;
 
 drop policy if exists categories_select on public.categories;
+drop policy if exists categories_select on public.categories;
 create policy categories_select on public.categories
 for select to authenticated using (company_id = public.get_my_company_id());
+drop policy if exists categories_insert on public.categories;
 drop policy if exists categories_insert on public.categories;
 create policy categories_insert on public.categories
 for insert to authenticated with check (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['products']));
+drop policy if exists categories_update on public.categories;
 drop policy if exists categories_update on public.categories;
 create policy categories_update on public.categories
 for update to authenticated
 using (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['products']))
 with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['products']));
 drop policy if exists categories_delete on public.categories;
+drop policy if exists categories_delete on public.categories;
 create policy categories_delete on public.categories
 for delete to authenticated using (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['products']));
 
 drop policy if exists purchases_policy on public.purchases;
+drop policy if exists purchases_select on public.purchases;
 create policy purchases_select on public.purchases
 for select to authenticated using (company_id = public.get_my_company_id());
+drop policy if exists purchases_insert on public.purchases;
 create policy purchases_insert on public.purchases
 for insert to authenticated with check (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['purchases']));
+drop policy if exists purchases_update on public.purchases;
 create policy purchases_update on public.purchases
 for update to authenticated
 using (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['purchases']))
 with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['purchases']));
+drop policy if exists purchases_delete on public.purchases;
 create policy purchases_delete on public.purchases
 for delete to authenticated using (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['purchases']));
 
 drop policy if exists purchase_items_policy on public.purchase_items;
+drop policy if exists purchase_items_select on public.purchase_items;
 create policy purchase_items_select on public.purchase_items
 for select to authenticated using (exists (
   select 1 from public.purchases p
   where p.id = purchase_items.purchase_id and p.company_id = public.get_my_company_id()
 ));
+drop policy if exists purchase_items_insert on public.purchase_items;
 create policy purchase_items_insert on public.purchase_items
 for insert to authenticated with check (public.fn_has_manual_permission(array['purchases']) and exists (
   select 1 from public.purchases p
   where p.id = purchase_items.purchase_id and p.company_id = public.get_my_company_id()
 ));
+drop policy if exists purchase_items_update on public.purchase_items;
 create policy purchase_items_update on public.purchase_items
 for update to authenticated
 using (public.fn_has_manual_permission(array['purchases']) and exists (
@@ -1057,6 +974,7 @@ with check (public.fn_has_manual_permission(array['purchases']) and exists (
   select 1 from public.purchases p
   where p.id = purchase_items.purchase_id and p.company_id = public.get_my_company_id()
 ));
+drop policy if exists purchase_items_delete on public.purchase_items;
 create policy purchase_items_delete on public.purchase_items
 for delete to authenticated using (public.fn_has_manual_permission(array['purchases']) and exists (
   select 1 from public.purchases p
@@ -1064,31 +982,38 @@ for delete to authenticated using (public.fn_has_manual_permission(array['purcha
 ));
 
 drop policy if exists grn_policy on public.grn;
+drop policy if exists grn_select on public.grn;
 create policy grn_select on public.grn
 for select to authenticated using (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['grn']));
+drop policy if exists grn_insert on public.grn;
 create policy grn_insert on public.grn
 for insert to authenticated with check (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['grn']));
+drop policy if exists grn_update on public.grn;
 create policy grn_update on public.grn
 for update to authenticated
 using (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['grn']))
 with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['grn']));
+drop policy if exists grn_delete on public.grn;
 create policy grn_delete on public.grn
 for delete to authenticated using (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['grn']));
 
 drop policy if exists grn_items_policy on public.grn_items;
+drop policy if exists grn_items_select on public.grn_items;
 create policy grn_items_select on public.grn_items
 for select to authenticated using (public.fn_has_manual_permission(array['grn']) and exists (
   select 1 from public.grn g
   where g.id = grn_items.grn_id and g.company_id = public.get_my_company_id()
 ));
+drop policy if exists grn_items_insert on public.grn_items;
 create policy grn_items_insert on public.grn_items
 for insert to authenticated with check (public.fn_has_manual_permission(array['grn']) and exists (
   select 1 from public.grn g
   where g.id = grn_items.grn_id and g.company_id = public.get_my_company_id()
 ));
+drop policy if exists grn_items_update on public.grn_items;
 create policy grn_items_update on public.grn_items
 for update to authenticated
 using (public.fn_has_manual_permission(array['grn']) and exists (
@@ -1099,6 +1024,7 @@ with check (public.fn_has_manual_permission(array['grn']) and exists (
   select 1 from public.grn g
   where g.id = grn_items.grn_id and g.company_id = public.get_my_company_id()
 ));
+drop policy if exists grn_items_delete on public.grn_items;
 create policy grn_items_delete on public.grn_items
 for delete to authenticated using (public.fn_has_manual_permission(array['grn']) and exists (
   select 1 from public.grn g
@@ -1107,10 +1033,12 @@ for delete to authenticated using (public.fn_has_manual_permission(array['grn'])
 
 -- Expense, bank, settings and staff-facing modules are permission-bound at the database layer.
 drop policy if exists expenses_policy on public.expenses;
+drop policy if exists expenses_select on public.expenses;
 create policy expenses_select on public.expenses
 for select to authenticated using (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['expenses']));
 drop policy if exists expenses_insert on public.expenses;
+drop policy if exists expenses_update on public.expenses;
 create policy expenses_update on public.expenses
 for update to authenticated
 using (company_id = public.get_my_company_id()
@@ -1119,6 +1047,7 @@ using (company_id = public.get_my_company_id()
 with check (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['expenses'])
   and ledger_entry_group_id is null);
+drop policy if exists expenses_delete on public.expenses;
 create policy expenses_delete on public.expenses
 for delete to authenticated using (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['expenses'])
@@ -1126,15 +1055,19 @@ for delete to authenticated using (company_id = public.get_my_company_id()
 revoke insert on table public.expenses from public, anon, authenticated;
 
 drop policy if exists bank_accounts_policy on public.bank_accounts;
+drop policy if exists bank_accounts_select on public.bank_accounts;
 create policy bank_accounts_select on public.bank_accounts
 for select to authenticated using (company_id = public.get_my_company_id());
+drop policy if exists bank_accounts_insert on public.bank_accounts;
 create policy bank_accounts_insert on public.bank_accounts
 for insert to authenticated with check (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['bank_accounts']));
+drop policy if exists bank_accounts_update on public.bank_accounts;
 create policy bank_accounts_update on public.bank_accounts
 for update to authenticated
 using (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['bank_accounts']))
 with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['bank_accounts']));
+drop policy if exists bank_accounts_delete on public.bank_accounts;
 create policy bank_accounts_delete on public.bank_accounts
 for delete to authenticated using (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['bank_accounts']));
@@ -1146,11 +1079,13 @@ grant update (account_name, account_number, account_type_id, is_active, is_delet
   on table public.bank_accounts to authenticated;
 
 drop policy if exists bank_account_types_write on public.bank_account_types;
+drop policy if exists bank_account_types_write on public.bank_account_types;
 create policy bank_account_types_write on public.bank_account_types
 for all to authenticated
 using (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['bank_accounts']))
 with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['bank_accounts']));
 
+drop policy if exists uom_write on public.uom;
 drop policy if exists uom_write on public.uom;
 create policy uom_write on public.uom
 for all to authenticated
@@ -1158,17 +1093,20 @@ using (company_id = public.get_my_company_id() and public.fn_has_manual_permissi
 with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['settings']));
 
 drop policy if exists printer_settings_policy on public.printer_settings;
+drop policy if exists printer_settings_policy on public.printer_settings;
 create policy printer_settings_policy on public.printer_settings
 for all to authenticated
 using (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['settings']))
 with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['settings']));
 
 drop policy if exists receipt_settings_policy on public.receipt_settings;
+drop policy if exists receipt_settings_policy on public.receipt_settings;
 create policy receipt_settings_policy on public.receipt_settings
 for all to authenticated
 using (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['settings']))
 with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['settings']));
 
+drop policy if exists profiles_insert on public.profiles;
 drop policy if exists profiles_insert on public.profiles;
 create policy profiles_insert
 on public.profiles
@@ -1178,8 +1116,8 @@ with check (
   company_id = public.get_my_company_id()
   and lower(coalesce(public.current_user_role(), '')) in ('admin', 'owner')
   and (
-    lower(coalesce(public.current_user_role(), '')) = 'owner'
-    or lower(coalesce(role, '')) <> 'owner'
+    lower(btrim(coalesce(public.current_user_role(), ''))) = 'owner'
+    or lower(btrim(coalesce(role, ''))) not in ('admin', 'owner')
   )
   and (role_id is null or exists (
     select 1 from public.roles r
@@ -1189,6 +1127,7 @@ with check (
 );
 
 drop policy if exists profiles_update on public.profiles;
+drop policy if exists profiles_update on public.profiles;
 create policy profiles_update
 on public.profiles
 for update
@@ -1197,16 +1136,16 @@ using (
   company_id = public.get_my_company_id()
   and lower(coalesce(public.current_user_role(), '')) in ('admin', 'owner')
   and (
-    lower(coalesce(public.current_user_role(), '')) = 'owner'
-    or lower(coalesce(role, '')) <> 'owner'
+    lower(btrim(coalesce(public.current_user_role(), ''))) = 'owner'
+    or lower(btrim(coalesce(role, ''))) not in ('admin', 'owner')
   )
 )
 with check (
   company_id = public.get_my_company_id()
   and lower(coalesce(public.current_user_role(), '')) in ('admin', 'owner')
   and (
-    lower(coalesce(public.current_user_role(), '')) = 'owner'
-    or lower(coalesce(role, '')) <> 'owner'
+    lower(btrim(coalesce(public.current_user_role(), ''))) = 'owner'
+    or lower(btrim(coalesce(role, ''))) not in ('admin', 'owner')
   )
   and (role_id is null or exists (
     select 1 from public.roles r
@@ -1216,6 +1155,7 @@ with check (
 );
 
 drop policy if exists profiles_delete on public.profiles;
+drop policy if exists profiles_delete on public.profiles;
 create policy profiles_delete
 on public.profiles
 for delete
@@ -1224,8 +1164,8 @@ using (
   company_id = public.get_my_company_id()
   and lower(coalesce(public.current_user_role(), '')) in ('admin', 'owner')
   and (
-    lower(coalesce(public.current_user_role(), '')) = 'owner'
-    or lower(coalesce(role, '')) <> 'owner'
+    lower(btrim(coalesce(public.current_user_role(), ''))) = 'owner'
+    or lower(btrim(coalesce(role, ''))) not in ('admin', 'owner')
   )
 );
 
@@ -1249,6 +1189,7 @@ grant delete on public.profiles to authenticated;
 
 -- Restrict shared catalogs to authenticated users and keep tenant-specific UOM rows isolated.
 drop policy if exists bank_account_types_select on public.bank_account_types;
+drop policy if exists bank_account_types_select on public.bank_account_types;
 create policy bank_account_types_select
 on public.bank_account_types
 for select
@@ -1256,12 +1197,14 @@ to authenticated
 using (company_id is null or company_id = public.get_my_company_id());
 
 drop policy if exists uom_select on public.uom;
+drop policy if exists uom_select on public.uom;
 create policy uom_select
 on public.uom
 for select
 to authenticated
 using (company_id is null or company_id = public.get_my_company_id());
 
+drop policy if exists chart_of_accounts_select on public.chart_of_accounts;
 drop policy if exists chart_of_accounts_select on public.chart_of_accounts;
 create policy chart_of_accounts_select
 on public.chart_of_accounts
@@ -1275,12 +1218,14 @@ drop policy if exists users_select on public.users;
 
 -- Category policies previously queried profiles without checking active/deleted state.
 drop policy if exists categories_select on public.categories;
+drop policy if exists categories_select on public.categories;
 create policy categories_select
 on public.categories
 for select
 to authenticated
 using (company_id = public.get_my_company_id());
 
+drop policy if exists categories_insert on public.categories;
 drop policy if exists categories_insert on public.categories;
 create policy categories_insert
 on public.categories
@@ -1291,6 +1236,7 @@ with check (
   and public.fn_has_manual_permission(array['products'])
 );
 
+drop policy if exists categories_update on public.categories;
 drop policy if exists categories_update on public.categories;
 create policy categories_update
 on public.categories
@@ -1305,6 +1251,7 @@ with check (
   and public.fn_has_manual_permission(array['products'])
 );
 
+drop policy if exists categories_delete on public.categories;
 drop policy if exists categories_delete on public.categories;
 create policy categories_delete
 on public.categories
@@ -1368,25 +1315,30 @@ grant select on table public.transactions, public.transaction_items, public.ledg
   public.ar_payments, public.ap_payments, public.sales_returns
 to authenticated;
 drop policy if exists sales_returns_policy on public.sales_returns;
+drop policy if exists sales_returns_select on public.sales_returns;
 create policy sales_returns_select on public.sales_returns
 for select to authenticated using (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['sales_return']));
 
 drop policy if exists ledger_policy on public.ledger;
+drop policy if exists ledger_select on public.ledger;
 create policy ledger_select on public.ledger
 for select to authenticated using (company_id = public.get_my_company_id());
 
 drop policy if exists ar_payments_policy on public.ar_payments;
+drop policy if exists ar_payments_select on public.ar_payments;
 create policy ar_payments_select on public.ar_payments
 for select to authenticated using (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['ar']));
 
 drop policy if exists ap_payments_policy on public.ap_payments;
+drop policy if exists ap_payments_select on public.ap_payments;
 create policy ap_payments_select on public.ap_payments
 for select to authenticated using (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['ap']));
 
 drop policy if exists audit_events_policy on public.audit_events;
+drop policy if exists audit_events_select on public.audit_events;
 create policy audit_events_select on public.audit_events
 for select to authenticated using (company_id = public.get_my_company_id());
 
@@ -1396,11 +1348,13 @@ drop policy if exists request_log_policy on public.request_log;
 drop policy if exists request_payloads_all on public.request_payloads;
 
 drop policy if exists transactions_policy on public.transactions;
+drop policy if exists transactions_select on public.transactions;
 create policy transactions_select on public.transactions
 for select to authenticated using (company_id = public.get_my_company_id());
 -- All transaction posting goes through validated, idempotent SECURITY DEFINER RPCs.
 
 drop policy if exists transaction_items_policy on public.transaction_items;
+drop policy if exists transaction_items_select on public.transaction_items;
 create policy transaction_items_select on public.transaction_items
 for select to authenticated using (exists (
   select 1 from public.transactions t
@@ -1409,99 +1363,127 @@ for select to authenticated using (exists (
 
 -- Company-owned catalog and operational modules.
 drop policy if exists product_categories_policy on public.product_categories;
+drop policy if exists product_categories_select on public.product_categories;
 create policy product_categories_select on public.product_categories
 for select to authenticated using (company_id = public.get_my_company_id());
+drop policy if exists product_categories_insert on public.product_categories;
 create policy product_categories_insert on public.product_categories
 for insert to authenticated with check (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['products']));
+drop policy if exists product_categories_update on public.product_categories;
 create policy product_categories_update on public.product_categories
 for update to authenticated
 using (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['products']))
 with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['products']));
+drop policy if exists product_categories_delete on public.product_categories;
 create policy product_categories_delete on public.product_categories
 for delete to authenticated using (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['products']));
 
 drop policy if exists employees_policy on public.employees;
+drop policy if exists employees_select on public.employees;
 create policy employees_select on public.employees
 for select to authenticated using (company_id = public.get_my_company_id());
+drop policy if exists employees_insert on public.employees;
 create policy employees_insert on public.employees
 for insert to authenticated with check (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['employees']));
+drop policy if exists employees_update on public.employees;
 create policy employees_update on public.employees
 for update to authenticated
 using (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['employees']))
 with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['employees']));
+drop policy if exists employees_delete on public.employees;
 create policy employees_delete on public.employees
 for delete to authenticated using (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['employees']));
 
 drop policy if exists shipments_policy on public.shipments;
+drop policy if exists shipments_select on public.shipments;
 create policy shipments_select on public.shipments
 for select to authenticated using (company_id = public.get_my_company_id());
+drop policy if exists shipments_insert on public.shipments;
 create policy shipments_insert on public.shipments
 for insert to authenticated with check (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['shipments']));
+drop policy if exists shipments_update on public.shipments;
 create policy shipments_update on public.shipments
 for update to authenticated
 using (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['shipments']))
 with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['shipments']));
+drop policy if exists shipments_delete on public.shipments;
 create policy shipments_delete on public.shipments
 for delete to authenticated using (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['shipments']));
 
 drop policy if exists damaged_stock_policy on public.damaged_stock;
+drop policy if exists damaged_stock_select on public.damaged_stock;
 create policy damaged_stock_select on public.damaged_stock
 for select to authenticated using (company_id = public.get_my_company_id());
+drop policy if exists damaged_stock_insert on public.damaged_stock;
 create policy damaged_stock_insert on public.damaged_stock
 for insert to authenticated with check (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['damaged_stock']));
+drop policy if exists damaged_stock_update on public.damaged_stock;
 create policy damaged_stock_update on public.damaged_stock
 for update to authenticated
 using (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['damaged_stock']))
 with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['damaged_stock']));
+drop policy if exists damaged_stock_delete on public.damaged_stock;
 create policy damaged_stock_delete on public.damaged_stock
 for delete to authenticated using (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['damaged_stock']));
 
 drop policy if exists damage_inventory_policy on public.damage_inventory;
+drop policy if exists damage_inventory_select on public.damage_inventory;
 create policy damage_inventory_select on public.damage_inventory
 for select to authenticated using (company_id = public.get_my_company_id());
+drop policy if exists damage_inventory_insert on public.damage_inventory;
 create policy damage_inventory_insert on public.damage_inventory
 for insert to authenticated with check (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['damaged_stock']));
+drop policy if exists damage_inventory_update on public.damage_inventory;
 create policy damage_inventory_update on public.damage_inventory
 for update to authenticated
 using (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['damaged_stock']))
 with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['damaged_stock']));
+drop policy if exists damage_inventory_delete on public.damage_inventory;
 create policy damage_inventory_delete on public.damage_inventory
 for delete to authenticated using (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['damaged_stock']));
 
 drop policy if exists transport_services_policy on public.transport_services;
+drop policy if exists transport_services_select on public.transport_services;
 create policy transport_services_select on public.transport_services
 for select to authenticated using (company_id = public.get_my_company_id());
+drop policy if exists transport_services_insert on public.transport_services;
 create policy transport_services_insert on public.transport_services
 for insert to authenticated with check (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['settings']));
+drop policy if exists transport_services_update on public.transport_services;
 create policy transport_services_update on public.transport_services
 for update to authenticated
 using (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['settings']))
 with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['settings']));
+drop policy if exists transport_services_delete on public.transport_services;
 create policy transport_services_delete on public.transport_services
 for delete to authenticated using (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['settings']));
 
 drop policy if exists company_chart_of_accounts_policy on public.company_chart_of_accounts;
+drop policy if exists company_chart_of_accounts_select on public.company_chart_of_accounts;
 create policy company_chart_of_accounts_select on public.company_chart_of_accounts
 for select to authenticated using (company_id = public.get_my_company_id());
+drop policy if exists company_chart_of_accounts_insert on public.company_chart_of_accounts;
 create policy company_chart_of_accounts_insert on public.company_chart_of_accounts
 for insert to authenticated with check (company_id = public.get_my_company_id()
   and lower(coalesce(public.current_user_role(), '')) in ('admin', 'owner'));
+drop policy if exists company_chart_of_accounts_update on public.company_chart_of_accounts;
 create policy company_chart_of_accounts_update on public.company_chart_of_accounts
 for update to authenticated
 using (company_id = public.get_my_company_id() and lower(coalesce(public.current_user_role(), '')) in ('admin', 'owner'))
 with check (company_id = public.get_my_company_id() and lower(coalesce(public.current_user_role(), '')) in ('admin', 'owner'));
+drop policy if exists company_chart_of_accounts_delete on public.company_chart_of_accounts;
 create policy company_chart_of_accounts_delete on public.company_chart_of_accounts
 for delete to authenticated using (company_id = public.get_my_company_id()
   and lower(coalesce(public.current_user_role(), '')) in ('admin', 'owner'));
@@ -1509,12 +1491,14 @@ for delete to authenticated using (company_id = public.get_my_company_id()
 -- No anonymous company enumeration or direct anonymous contact creation.
 drop policy if exists companies_insert on public.companies;
 drop policy if exists companies_select on public.companies;
+drop policy if exists companies_select on public.companies;
 create policy companies_select
 on public.companies
 for select
 to authenticated
 using (id = public.get_my_company_id());
 
+drop policy if exists companies_update on public.companies;
 drop policy if exists companies_update on public.companies;
 create policy companies_update
 on public.companies
@@ -1620,9 +1604,7 @@ $function$;
 
 
 create or replace function public.verify_staff_by_company(
-  p_admin_email text,
-  p_username text,
-  p_pin text
+  p_admin_email text, p_username text, p_pin text
 )
 returns jsonb
 language plpgsql
@@ -1641,23 +1623,14 @@ begin
   if p_admin_email is null or p_username is null or p_pin is null or p_pin !~ '^[0-9]{4}$' then
     return jsonb_build_object('success', false, 'error', 'Invalid credentials');
   end if;
-
-  v_identity_rate_key := encode(
-    extensions.digest(
-      'erp2-direct-staff-login|' || lower(trim(p_admin_email)) || '|' || lower(trim(p_username)),
-      'sha256'
-    ),
-    'hex'
-  );
+  v_identity_rate_key := encode(extensions.digest(
+    'erp2-direct-staff-login|' || lower(trim(p_admin_email)) || '|' || lower(trim(p_username)), 'sha256'
+  ), 'hex');
   v_rate_result := public.rpc_staff_login_rate_limit(array[v_identity_rate_key], 10, 900);
   if coalesce((v_rate_result->>'allowed')::boolean, false) = false then
-    return jsonb_build_object(
-      'success', false,
-      'error', 'Too many login attempts',
-      'retry_after', coalesce((v_rate_result->>'retry_after')::integer, 900)
-    );
+    return jsonb_build_object('success', false, 'error', 'Too many login attempts',
+      'retry_after', coalesce((v_rate_result->>'retry_after')::integer, 900));
   end if;
-
   v_company_lookup := public.get_company_by_admin_email(p_admin_email);
   if coalesce(v_company_lookup->>'found', 'false') <> 'true' then
     return jsonb_build_object('success', false, 'error', 'Invalid credentials');
@@ -1668,46 +1641,35 @@ begin
   end if;
 
   select p.id, p.company_id, p.full_name, p.role, p.role_id, p.login_pin,
-         p.permissions as profile_permissions,
-         r.permissions as role_permissions
+         p.permissions as profile_permissions, r.permissions as role_permissions
     into v_profile
   from public.profiles p
   left join public.roles r on r.id = p.role_id
+    and (r.company_id = p.company_id or r.company_id is null)
   where p.company_id = v_company_id
-    and (
-      (p.username is not null and lower(p.username) = lower(trim(p_username)))
-      or lower(p.full_name) = lower(trim(p_username))
-    )
+    and ((p.username is not null and lower(trim(p.username)) = lower(trim(p_username)))
+      or lower(trim(p.full_name)) = lower(trim(p_username)))
     and coalesce(p.is_active, true) = true
     and coalesce(p.is_deleted, false) = false
-  order by case when p.username is not null and lower(p.username) = lower(trim(p_username)) then 0 else 1 end,
-           p.created_at nulls last, p.id
+  order by case when p.username is not null and lower(trim(p.username)) = lower(trim(p_username)) then 0 else 1 end,
+    p.created_at nulls last, p.id
   limit 1;
-
   if not found then
     return jsonb_build_object('success', false, 'error', 'Invalid credentials');
   end if;
 
-  v_profile_rate_key := encode(
-    extensions.digest(
-      'erp2-profile-staff-login|' || v_company_id::text || '|' || v_profile.id::text,
-      'sha256'
-    ),
-    'hex'
-  );
+  v_profile_rate_key := encode(extensions.digest(
+    'erp2-profile-staff-login|' || v_company_id::text || '|' || v_profile.id::text, 'sha256'
+  ), 'hex');
   v_rate_result := public.rpc_staff_login_rate_limit(array[v_profile_rate_key], 10, 900);
   if coalesce((v_rate_result->>'allowed')::boolean, false) = false then
-    return jsonb_build_object(
-      'success', false,
-      'error', 'Too many login attempts',
-      'retry_after', coalesce((v_rate_result->>'retry_after')::integer, 900)
-    );
+    return jsonb_build_object('success', false, 'error', 'Too many login attempts',
+      'retry_after', coalesce((v_rate_result->>'retry_after')::integer, 900));
   end if;
 
   if v_profile.login_pin is null then
     return jsonb_build_object('success', false, 'error', 'Invalid credentials');
   end if;
-
   if v_profile.login_pin like '$2%' then
     if extensions.crypt(p_pin, v_profile.login_pin) <> v_profile.login_pin then
       return jsonb_build_object('success', false, 'error', 'Invalid credentials');
@@ -1716,30 +1678,20 @@ begin
     return jsonb_build_object('success', false, 'error', 'Invalid credentials');
   end if;
 
-  if lower(coalesce(v_profile.role, '')) in ('admin', 'owner') then
+  if lower(btrim(coalesce(v_profile.role, ''))) in ('admin', 'owner') then
     v_permissions := array['all'];
   elsif v_profile.profile_permissions is not null then
-    -- Keep login/session permissions identical to the effective per-user RLS override.
     v_permissions := v_profile.profile_permissions;
   elsif jsonb_typeof(v_profile.role_permissions) = 'array' then
-    select coalesce(array_agg(value), array[]::text[])
-      into v_permissions
+    select coalesce(array_agg(value), array[]::text[]) into v_permissions
     from jsonb_array_elements_text(v_profile.role_permissions) as x(value);
   else
     v_permissions := array[]::text[];
   end if;
-
   perform public.rpc_reset_staff_login_rate_limit(array[v_identity_rate_key, v_profile_rate_key]);
-
-  return jsonb_build_object(
-    'success', true,
-    'id', v_profile.id,
-    'name', v_profile.full_name,
-    'role', v_profile.role,
-    'role_id', v_profile.role_id,
-    'permissions', v_permissions,
-    'company_id', v_company_id
-  );
+  return jsonb_build_object('success', true, 'id', v_profile.id, 'name', v_profile.full_name,
+    'role', v_profile.role, 'role_id', v_profile.role_id, 'permissions', v_permissions,
+    'company_id', v_company_id);
 end;
 $function$;
 
@@ -1832,9 +1784,7 @@ end;
 $function$;
 
 create or replace function public.verify_staff_by_company(
-  p_admin_email text,
-  p_username text,
-  p_pin text
+  p_admin_email text, p_username text, p_pin text
 )
 returns jsonb
 language plpgsql
@@ -1853,23 +1803,14 @@ begin
   if p_admin_email is null or p_username is null or p_pin is null or p_pin !~ '^[0-9]{4}$' then
     return jsonb_build_object('success', false, 'error', 'Invalid credentials');
   end if;
-
-  v_identity_rate_key := encode(
-    extensions.digest(
-      'erp2-direct-staff-login|' || lower(trim(p_admin_email)) || '|' || lower(trim(p_username)),
-      'sha256'
-    ),
-    'hex'
-  );
+  v_identity_rate_key := encode(extensions.digest(
+    'erp2-direct-staff-login|' || lower(trim(p_admin_email)) || '|' || lower(trim(p_username)), 'sha256'
+  ), 'hex');
   v_rate_result := public.rpc_staff_login_rate_limit(array[v_identity_rate_key], 10, 900);
   if coalesce((v_rate_result->>'allowed')::boolean, false) = false then
-    return jsonb_build_object(
-      'success', false,
-      'error', 'Too many login attempts',
-      'retry_after', coalesce((v_rate_result->>'retry_after')::integer, 900)
-    );
+    return jsonb_build_object('success', false, 'error', 'Too many login attempts',
+      'retry_after', coalesce((v_rate_result->>'retry_after')::integer, 900));
   end if;
-
   v_company_lookup := public.get_company_by_admin_email(p_admin_email);
   if coalesce(v_company_lookup->>'found', 'false') <> 'true' then
     return jsonb_build_object('success', false, 'error', 'Invalid credentials');
@@ -1880,46 +1821,35 @@ begin
   end if;
 
   select p.id, p.company_id, p.full_name, p.role, p.role_id, p.login_pin,
-         p.permissions as profile_permissions,
-         r.permissions as role_permissions
+         p.permissions as profile_permissions, r.permissions as role_permissions
     into v_profile
   from public.profiles p
   left join public.roles r on r.id = p.role_id
+    and (r.company_id = p.company_id or r.company_id is null)
   where p.company_id = v_company_id
-    and (
-      (p.username is not null and lower(p.username) = lower(trim(p_username)))
-      or lower(p.full_name) = lower(trim(p_username))
-    )
+    and ((p.username is not null and lower(trim(p.username)) = lower(trim(p_username)))
+      or lower(trim(p.full_name)) = lower(trim(p_username)))
     and coalesce(p.is_active, true) = true
     and coalesce(p.is_deleted, false) = false
-  order by case when p.username is not null and lower(p.username) = lower(trim(p_username)) then 0 else 1 end,
-           p.created_at nulls last, p.id
+  order by case when p.username is not null and lower(trim(p.username)) = lower(trim(p_username)) then 0 else 1 end,
+    p.created_at nulls last, p.id
   limit 1;
-
   if not found then
     return jsonb_build_object('success', false, 'error', 'Invalid credentials');
   end if;
 
-  v_profile_rate_key := encode(
-    extensions.digest(
-      'erp2-profile-staff-login|' || v_company_id::text || '|' || v_profile.id::text,
-      'sha256'
-    ),
-    'hex'
-  );
+  v_profile_rate_key := encode(extensions.digest(
+    'erp2-profile-staff-login|' || v_company_id::text || '|' || v_profile.id::text, 'sha256'
+  ), 'hex');
   v_rate_result := public.rpc_staff_login_rate_limit(array[v_profile_rate_key], 10, 900);
   if coalesce((v_rate_result->>'allowed')::boolean, false) = false then
-    return jsonb_build_object(
-      'success', false,
-      'error', 'Too many login attempts',
-      'retry_after', coalesce((v_rate_result->>'retry_after')::integer, 900)
-    );
+    return jsonb_build_object('success', false, 'error', 'Too many login attempts',
+      'retry_after', coalesce((v_rate_result->>'retry_after')::integer, 900));
   end if;
 
   if v_profile.login_pin is null then
     return jsonb_build_object('success', false, 'error', 'Invalid credentials');
   end if;
-
   if v_profile.login_pin like '$2%' then
     if extensions.crypt(p_pin, v_profile.login_pin) <> v_profile.login_pin then
       return jsonb_build_object('success', false, 'error', 'Invalid credentials');
@@ -1928,30 +1858,20 @@ begin
     return jsonb_build_object('success', false, 'error', 'Invalid credentials');
   end if;
 
-  if lower(coalesce(v_profile.role, '')) in ('admin', 'owner') then
+  if lower(btrim(coalesce(v_profile.role, ''))) in ('admin', 'owner') then
     v_permissions := array['all'];
   elsif v_profile.profile_permissions is not null then
-    -- Keep login/session permissions identical to the effective per-user RLS override.
     v_permissions := v_profile.profile_permissions;
   elsif jsonb_typeof(v_profile.role_permissions) = 'array' then
-    select coalesce(array_agg(value), array[]::text[])
-      into v_permissions
+    select coalesce(array_agg(value), array[]::text[]) into v_permissions
     from jsonb_array_elements_text(v_profile.role_permissions) as x(value);
   else
     v_permissions := array[]::text[];
   end if;
-
   perform public.rpc_reset_staff_login_rate_limit(array[v_identity_rate_key, v_profile_rate_key]);
-
-  return jsonb_build_object(
-    'success', true,
-    'id', v_profile.id,
-    'name', v_profile.full_name,
-    'role', v_profile.role,
-    'role_id', v_profile.role_id,
-    'permissions', v_permissions,
-    'company_id', v_company_id
-  );
+  return jsonb_build_object('success', true, 'id', v_profile.id, 'name', v_profile.full_name,
+    'role', v_profile.role, 'role_id', v_profile.role_id, 'permissions', v_permissions,
+    'company_id', v_company_id);
 end;
 $function$;
 
@@ -3624,44 +3544,49 @@ grant execute on function public.get_company_by_admin_email(text) to service_rol
 
 -- PIN changes require an authenticated owner/admin and a target profile in the same company.
 create or replace function public.set_staff_pin(p_profile_id uuid, p_pin text)
-returns void
+returns jsonb
 language plpgsql
 security definer
 set search_path = pg_catalog, public, pg_temp
 as $function$
 declare
-  v_company_id uuid;
+  v_company_id uuid := public.current_company_id();
   v_role text;
+  v_target_role text;
+  v_updated_rows integer;
 begin
-  if auth.uid() is null then
-    raise exception 'Authentication required' using errcode = '42501';
-  end if;
+  if auth.uid() is null then raise exception 'Authentication required' using errcode = '42501'; end if;
   if p_pin is null or p_pin !~ '^[0-9]{4}$' then
     raise exception 'PIN must contain exactly four digits' using errcode = '22023';
   end if;
+  if v_company_id is null then raise exception 'Active company profile not found' using errcode = '42501'; end if;
 
-  select p.company_id, lower(coalesce(p.role, ''))
-    into v_company_id, v_role
+  select lower(btrim(coalesce(p.role, ''))) into v_role
   from public.profiles p
-  where p.auth_user_id = auth.uid()::text
-    and coalesce(p.is_deleted, false) = false
-    and coalesce(p.is_active, true) = true
-  limit 1;
-
-  if v_company_id is null or v_role not in ('admin', 'owner') then
+  where p.auth_user_id = auth.uid()::text and p.company_id = v_company_id
+    and coalesce(p.is_deleted, false) = false and coalesce(p.is_active, true) = true
+  order by p.created_at nulls last, p.id limit 1;
+  if coalesce(v_role, '') not in ('admin', 'owner') then
     raise exception 'Only an active company admin can change staff PINs' using errcode = '42501';
   end if;
 
-  update public.profiles
-     set login_pin = extensions.crypt(p_pin, extensions.gen_salt('bf'))
-   where id = p_profile_id
-     and company_id = v_company_id
-     and coalesce(is_deleted, false) = false
-     and coalesce(is_active, true) = true;
-
-  if not found then
-    raise exception 'Staff profile not found in your company' using errcode = '42501';
+  select lower(btrim(coalesce(p.role, ''))) into v_target_role
+  from public.profiles p
+  where p.id = p_profile_id and p.company_id = v_company_id
+    and coalesce(p.is_deleted, false) = false and coalesce(p.is_active, true) = true
+  for update;
+  if not found then raise exception 'Staff profile not found in your company' using errcode = '42501'; end if;
+  if v_target_role in ('admin', 'owner') and v_role <> 'owner' then
+    raise exception 'Only the company Owner can change an Admin/Owner PIN' using errcode = '42501';
   end if;
+
+  update public.profiles set login_pin = extensions.crypt(p_pin, extensions.gen_salt('bf'))
+  where id = p_profile_id and company_id = v_company_id;
+  get diagnostics v_updated_rows = row_count;
+  if v_updated_rows <> 1 then
+    raise exception 'Staff PIN update did not affect exactly one profile' using errcode = '55000';
+  end if;
+  return jsonb_build_object('success', true, 'profile_id', p_profile_id);
 end;
 $function$;
 
@@ -3685,21 +3610,11 @@ begin
   if auth.uid() is null or p_pin is null or p_pin !~ '^[0-9]{4}$' then
     return jsonb_build_object('success', false, 'error', 'Invalid credentials');
   end if;
-
-  -- The in-app lock screen is a separate brute-force surface from initial PIN login.
-  -- Rate-limit by authenticated identity (not caller-supplied profile ID) so changing
-  -- p_profile_id cannot reset or bypass the lockout.
-  v_unlock_rate_key := encode(
-    extensions.digest('erp2-unlock|' || auth.uid()::text, 'sha256'),
-    'hex'
-  );
+  v_unlock_rate_key := encode(extensions.digest('erp2-unlock|' || auth.uid()::text, 'sha256'), 'hex');
   v_rate_result := public.rpc_staff_login_rate_limit(array[v_unlock_rate_key], 6, 900);
   if coalesce((v_rate_result->>'allowed')::boolean, false) = false then
-    return jsonb_build_object(
-      'success', false,
-      'error', 'Too many unlock attempts',
-      'retry_after', coalesce((v_rate_result->>'retry_after')::integer, 900)
-    );
+    return jsonb_build_object('success', false, 'error', 'Too many unlock attempts',
+      'retry_after', coalesce((v_rate_result->>'retry_after')::integer, 900));
   end if;
 
   select p.id, p.full_name, p.role, p.role_id, p.login_pin, p.auth_user_id,
@@ -3707,16 +3622,13 @@ begin
     into v_profile
   from public.profiles p
   left join public.roles r on r.id = p.role_id
-  where p.id = p_profile_id
-    and p.auth_user_id = auth.uid()::text
-    and coalesce(p.is_active, true) = true
-    and coalesce(p.is_deleted, false) = false
+    and (r.company_id = p.company_id or r.company_id is null)
+  where p.id = p_profile_id and p.auth_user_id = auth.uid()::text
+    and coalesce(p.is_active, true) = true and coalesce(p.is_deleted, false) = false
   limit 1;
-
   if not found or v_profile.login_pin is null then
     return jsonb_build_object('success', false, 'error', 'Invalid credentials');
   end if;
-
   if v_profile.login_pin like '$2%' then
     if v_profile.login_pin <> extensions.crypt(p_pin, v_profile.login_pin) then
       return jsonb_build_object('success', false, 'error', 'Invalid credentials');
@@ -3725,30 +3637,20 @@ begin
     return jsonb_build_object('success', false, 'error', 'Invalid credentials');
   end if;
 
-  v_role_lower := lower(coalesce(v_profile.role, ''));
+  v_role_lower := lower(btrim(coalesce(v_profile.role, '')));
   if v_role_lower in ('admin', 'owner') then
     v_permissions := array['all'];
   elsif v_profile.profile_permissions is not null then
-    -- A non-NULL per-user permission array is the effective override; [] means no modules.
     v_permissions := v_profile.profile_permissions;
   elsif jsonb_typeof(v_profile.role_permissions) = 'array' then
-    select coalesce(array_agg(value), array[]::text[])
-      into v_permissions
+    select coalesce(array_agg(value), array[]::text[]) into v_permissions
     from jsonb_array_elements_text(v_profile.role_permissions) as x(value);
   else
     v_permissions := array[]::text[];
   end if;
-
   perform public.rpc_reset_staff_login_rate_limit(array[v_unlock_rate_key]);
-
-  return jsonb_build_object(
-    'success', true,
-    'id', v_profile.id,
-    'name', v_profile.full_name,
-    'role', v_profile.role,
-    'role_id', v_profile.role_id,
-    'permissions', v_permissions
-  );
+  return jsonb_build_object('success', true, 'id', v_profile.id, 'name', v_profile.full_name,
+    'role', v_profile.role, 'role_id', v_profile.role_id, 'permissions', v_permissions);
 end;
 $function$;
 
@@ -3789,67 +3691,54 @@ declare
   v_actor_role text;
 begin
   if new.role_id is not null and not exists (
-    select 1
-    from public.roles r
-    where r.id = new.role_id
+    select 1 from public.roles r where r.id = new.role_id
       and (r.company_id is null or r.company_id = new.company_id)
   ) then
     raise exception 'Role must belong to this company or be a global role' using errcode = '42501';
   end if;
-
-  if current_user = 'service_role' then
-    return new;
-  end if;
-
-  -- Auth identity links are security principals, not editable staff profile data.
-  -- Only trusted server-side provisioning may create or rebind these links.
+  if current_user = 'service_role' then return new; end if;
   if tg_op = 'INSERT' and new.auth_user_id is not null then
     raise exception 'Only trusted server operations can link a profile to an Auth identity' using errcode = '42501';
   elsif tg_op = 'UPDATE' and new.auth_user_id is distinct from old.auth_user_id then
     raise exception 'Only trusted server operations can change a profile Auth identity' using errcode = '42501';
   end if;
+  if auth.uid() is null then raise exception 'Authentication required' using errcode = '42501'; end if;
 
-  if auth.uid() is null then
-    raise exception 'Authentication required' using errcode = '42501';
-  end if;
-
-  -- When the actor edits their own row, OLD is the authoritative pre-change role.
-  -- This avoids a same-statement self-promotion becoming visible to a SECURITY DEFINER lookup.
   if tg_op = 'UPDATE' and old.auth_user_id = auth.uid()::text then
     v_actor_company := old.company_id;
-    v_actor_role := lower(coalesce(old.role, ''));
+    v_actor_role := lower(btrim(coalesce(old.role, '')));
   else
-    select p.company_id, lower(coalesce(p.role, ''))
+    select p.company_id, lower(btrim(coalesce(p.role, '')))
       into v_actor_company, v_actor_role
-    from public.profiles p
-    where p.auth_user_id = auth.uid()::text
-      and coalesce(p.is_deleted, false) = false
-      and coalesce(p.is_active, true) = true
-    order by p.created_at nulls last, p.id
-    limit 1;
+    from public.profiles p where p.auth_user_id = auth.uid()::text
+      and coalesce(p.is_deleted, false) = false and coalesce(p.is_active, true) = true
+    order by p.created_at nulls last, p.id limit 1;
   end if;
-
   if v_actor_company is null or v_actor_role not in ('admin', 'owner') then
     raise exception 'Only an active company admin can manage staff profiles' using errcode = '42501';
   end if;
-
-  if v_actor_role = 'owner' then
-    return new;
-  end if;
+  if v_actor_role = 'owner' then return new; end if;
 
   if tg_op = 'INSERT' then
-    if new.company_id <> v_actor_company or lower(coalesce(new.role, '')) = 'owner' then
-      raise exception 'Company admins cannot create Owner profiles or cross-tenant profiles' using errcode = '42501';
+    if new.company_id <> v_actor_company
+       or lower(btrim(coalesce(new.role, ''))) in ('admin', 'owner') then
+      raise exception 'Company admins cannot create privileged or cross-tenant profiles' using errcode = '42501';
     end if;
   elsif tg_op = 'UPDATE' then
-    if old.company_id <> v_actor_company
-       or new.company_id <> v_actor_company
-       or lower(coalesce(old.role, '')) = 'owner'
-       or lower(coalesce(new.role, '')) = 'owner' then
-      raise exception 'Company admins cannot modify Owner or cross-tenant profiles' using errcode = '42501';
+    if old.company_id <> v_actor_company or new.company_id <> v_actor_company
+       or lower(btrim(coalesce(old.role, ''))) in ('admin', 'owner')
+       or lower(btrim(coalesce(new.role, ''))) in ('admin', 'owner') then
+      raise exception 'Company admins cannot modify privileged or cross-tenant profiles' using errcode = '42501';
     end if;
   end if;
-
+  if 'all' = any(coalesce(new.permissions, array[]::text[])) then
+    raise exception 'Only the company Owner can grant the reserved all permission' using errcode = '42501';
+  end if;
+  if new.role_id is not null and exists (
+    select 1 from public.roles r where r.id = new.role_id and coalesce(r.permissions ? 'all', false)
+  ) then
+    raise exception 'Company admins cannot assign a role with the reserved all permission' using errcode = '42501';
+  end if;
   return new;
 end;
 $function$;
@@ -3877,47 +3766,27 @@ declare
   v_profile_permissions text[];
   v_role_permissions jsonb;
 begin
-  if auth.uid() is null or p_required_permissions is null or cardinality(p_required_permissions) = 0 then
-    return false;
-  end if;
-
-  select p.company_id, lower(coalesce(p.role, '')), p.permissions, r.permissions
+  if auth.uid() is null or p_required_permissions is null or cardinality(p_required_permissions) = 0 then return false; end if;
+  select p.company_id, lower(btrim(coalesce(p.role, ''))), p.permissions, r.permissions
     into v_company_id, v_role, v_profile_permissions, v_role_permissions
   from public.profiles p
   left join public.roles r on r.id = p.role_id
+    and (r.company_id = p.company_id or r.company_id is null)
   where p.auth_user_id = auth.uid()::text
-    and coalesce(p.is_deleted, false) = false
-    and coalesce(p.is_active, true) = true
-  order by p.created_at nulls last, p.id
-  limit 1;
-
-  if v_company_id is null then
-    return false;
-  end if;
-  if v_role in ('admin', 'owner') then
-    return true;
-  end if;
-
-  -- Match the UI and login payload: a non-NULL profile permission array overrides its role.
-  -- An empty array is an explicit deny-all override, not a request to inherit role permissions.
+    and coalesce(p.is_deleted, false) = false and coalesce(p.is_active, true) = true
+  order by p.created_at nulls last, p.id limit 1;
+  if v_company_id is null then return false; end if;
+  if v_role in ('admin', 'owner') then return true; end if;
   if v_profile_permissions is not null then
-    return exists (
-      select 1
-      from unnest(v_profile_permissions) granted(permission)
+    return exists (select 1 from unnest(v_profile_permissions) granted(permission)
       join unnest(p_required_permissions) required(permission)
-        on lower(granted.permission) = lower(required.permission)
-    );
+        on lower(granted.permission) = lower(required.permission));
   end if;
-
   if jsonb_typeof(v_role_permissions) = 'array' then
-    return exists (
-      select 1
-      from jsonb_array_elements_text(v_role_permissions) granted(permission)
+    return exists (select 1 from jsonb_array_elements_text(v_role_permissions) granted(permission)
       join unnest(p_required_permissions) required(permission)
-        on lower(granted.permission) = lower(required.permission)
-    );
+        on lower(granted.permission) = lower(required.permission));
   end if;
-
   return false;
 end;
 $function$;
@@ -3928,19 +3797,35 @@ grant execute on function public.fn_has_manual_permission(text[]) to authenticat
 -- Roles are authorization data: only Admin/Owner may create or change them.
 drop policy if exists roles_policy on public.roles;
 drop policy if exists roles_select on public.roles;
+drop policy if exists roles_select on public.roles;
 create policy roles_select on public.roles
 for select to authenticated
 using (company_id = public.get_my_company_id() or company_id is null);
+drop policy if exists roles_insert on public.roles;
 create policy roles_insert on public.roles
 for insert to authenticated
-with check (company_id = public.get_my_company_id()
-  and lower(coalesce(public.current_user_role(), '')) in ('admin', 'owner'));
+with check (
+  company_id = public.get_my_company_id()
+  and lower(btrim(coalesce(public.current_user_role(), ''))) in ('admin', 'owner')
+  and (lower(btrim(coalesce(public.current_user_role(), ''))) = 'owner'
+    or not coalesce(permissions ? 'all', false))
+);
+drop policy if exists roles_update on public.roles;
 create policy roles_update on public.roles
 for update to authenticated
-using (company_id = public.get_my_company_id()
-  and lower(coalesce(public.current_user_role(), '')) in ('admin', 'owner'))
-with check (company_id = public.get_my_company_id()
-  and lower(coalesce(public.current_user_role(), '')) in ('admin', 'owner'));
+using (
+  company_id = public.get_my_company_id()
+  and lower(btrim(coalesce(public.current_user_role(), ''))) in ('admin', 'owner')
+  and (lower(btrim(coalesce(public.current_user_role(), ''))) = 'owner'
+    or not coalesce(permissions ? 'all', false))
+)
+with check (
+  company_id = public.get_my_company_id()
+  and lower(btrim(coalesce(public.current_user_role(), ''))) in ('admin', 'owner')
+  and (lower(btrim(coalesce(public.current_user_role(), ''))) = 'owner'
+    or not coalesce(permissions ? 'all', false))
+);
+drop policy if exists roles_delete on public.roles;
 create policy roles_delete on public.roles
 for delete to authenticated
 using (company_id = public.get_my_company_id()
@@ -3948,9 +3833,11 @@ using (company_id = public.get_my_company_id()
 
 -- Contacts remain readable within the tenant, while writes require the relevant module.
 drop policy if exists contacts_policy on public.contacts;
+drop policy if exists contacts_select on public.contacts;
 create policy contacts_select on public.contacts
 for select to authenticated
 using (company_id = public.get_my_company_id());
+drop policy if exists contacts_insert on public.contacts;
 create policy contacts_insert on public.contacts
 for insert to authenticated
 with check (
@@ -3961,6 +3848,7 @@ with check (
     or (lower(coalesce(contact_type, '')) = 'both' and public.fn_has_manual_permission(array['customers', 'suppliers']))
   )
 );
+drop policy if exists contacts_update on public.contacts;
 create policy contacts_update on public.contacts
 for update to authenticated
 using (
@@ -3979,6 +3867,7 @@ with check (
     or (lower(coalesce(contact_type, '')) = 'both' and public.fn_has_manual_permission(array['customers', 'suppliers', 'ar', 'ap']))
   )
 );
+drop policy if exists contacts_delete on public.contacts;
 create policy contacts_delete on public.contacts
 for delete to authenticated
 using (
@@ -4002,18 +3891,22 @@ grant insert (company_id, contact_name, contact_type, phone, address, is_blackli
 
 -- Core inventory and purchasing writes require their corresponding module permission.
 drop policy if exists products_policy on public.products;
+drop policy if exists products_select on public.products;
 create policy products_select on public.products
 for select to authenticated using (company_id = public.get_my_company_id());
+drop policy if exists products_insert on public.products;
 create policy products_insert on public.products
 for insert to authenticated
 with check (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['products', 'purchases', 'grn']));
+drop policy if exists products_update on public.products;
 create policy products_update on public.products
 for update to authenticated
 using (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['products', 'inventory', 'purchases', 'grn', 'damaged_stock']))
 with check (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['products', 'inventory', 'purchases', 'grn', 'damaged_stock']));
+drop policy if exists products_delete on public.products;
 create policy products_delete on public.products
 for delete to authenticated
 using (company_id = public.get_my_company_id()
@@ -4320,47 +4213,58 @@ grant execute on function public.rpc_create_grn_v2(text, uuid, date, text, text,
 grant execute on function public.rpc_delete_grn_v2(uuid) to authenticated, service_role;
 
 drop policy if exists categories_select on public.categories;
+drop policy if exists categories_select on public.categories;
 create policy categories_select on public.categories
 for select to authenticated using (company_id = public.get_my_company_id());
+drop policy if exists categories_insert on public.categories;
 drop policy if exists categories_insert on public.categories;
 create policy categories_insert on public.categories
 for insert to authenticated with check (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['products']));
+drop policy if exists categories_update on public.categories;
 drop policy if exists categories_update on public.categories;
 create policy categories_update on public.categories
 for update to authenticated
 using (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['products']))
 with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['products']));
 drop policy if exists categories_delete on public.categories;
+drop policy if exists categories_delete on public.categories;
 create policy categories_delete on public.categories
 for delete to authenticated using (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['products']));
 
 drop policy if exists purchases_policy on public.purchases;
+drop policy if exists purchases_select on public.purchases;
 create policy purchases_select on public.purchases
 for select to authenticated using (company_id = public.get_my_company_id());
+drop policy if exists purchases_insert on public.purchases;
 create policy purchases_insert on public.purchases
 for insert to authenticated with check (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['purchases']));
+drop policy if exists purchases_update on public.purchases;
 create policy purchases_update on public.purchases
 for update to authenticated
 using (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['purchases']))
 with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['purchases']));
+drop policy if exists purchases_delete on public.purchases;
 create policy purchases_delete on public.purchases
 for delete to authenticated using (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['purchases']));
 
 drop policy if exists purchase_items_policy on public.purchase_items;
+drop policy if exists purchase_items_select on public.purchase_items;
 create policy purchase_items_select on public.purchase_items
 for select to authenticated using (exists (
   select 1 from public.purchases p
   where p.id = purchase_items.purchase_id and p.company_id = public.get_my_company_id()
 ));
+drop policy if exists purchase_items_insert on public.purchase_items;
 create policy purchase_items_insert on public.purchase_items
 for insert to authenticated with check (public.fn_has_manual_permission(array['purchases']) and exists (
   select 1 from public.purchases p
   where p.id = purchase_items.purchase_id and p.company_id = public.get_my_company_id()
 ));
+drop policy if exists purchase_items_update on public.purchase_items;
 create policy purchase_items_update on public.purchase_items
 for update to authenticated
 using (public.fn_has_manual_permission(array['purchases']) and exists (
@@ -4371,6 +4275,7 @@ with check (public.fn_has_manual_permission(array['purchases']) and exists (
   select 1 from public.purchases p
   where p.id = purchase_items.purchase_id and p.company_id = public.get_my_company_id()
 ));
+drop policy if exists purchase_items_delete on public.purchase_items;
 create policy purchase_items_delete on public.purchase_items
 for delete to authenticated using (public.fn_has_manual_permission(array['purchases']) and exists (
   select 1 from public.purchases p
@@ -4378,31 +4283,38 @@ for delete to authenticated using (public.fn_has_manual_permission(array['purcha
 ));
 
 drop policy if exists grn_policy on public.grn;
+drop policy if exists grn_select on public.grn;
 create policy grn_select on public.grn
 for select to authenticated using (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['grn']));
+drop policy if exists grn_insert on public.grn;
 create policy grn_insert on public.grn
 for insert to authenticated with check (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['grn']));
+drop policy if exists grn_update on public.grn;
 create policy grn_update on public.grn
 for update to authenticated
 using (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['grn']))
 with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['grn']));
+drop policy if exists grn_delete on public.grn;
 create policy grn_delete on public.grn
 for delete to authenticated using (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['grn']));
 
 drop policy if exists grn_items_policy on public.grn_items;
+drop policy if exists grn_items_select on public.grn_items;
 create policy grn_items_select on public.grn_items
 for select to authenticated using (public.fn_has_manual_permission(array['grn']) and exists (
   select 1 from public.grn g
   where g.id = grn_items.grn_id and g.company_id = public.get_my_company_id()
 ));
+drop policy if exists grn_items_insert on public.grn_items;
 create policy grn_items_insert on public.grn_items
 for insert to authenticated with check (public.fn_has_manual_permission(array['grn']) and exists (
   select 1 from public.grn g
   where g.id = grn_items.grn_id and g.company_id = public.get_my_company_id()
 ));
+drop policy if exists grn_items_update on public.grn_items;
 create policy grn_items_update on public.grn_items
 for update to authenticated
 using (public.fn_has_manual_permission(array['grn']) and exists (
@@ -4413,6 +4325,7 @@ with check (public.fn_has_manual_permission(array['grn']) and exists (
   select 1 from public.grn g
   where g.id = grn_items.grn_id and g.company_id = public.get_my_company_id()
 ));
+drop policy if exists grn_items_delete on public.grn_items;
 create policy grn_items_delete on public.grn_items
 for delete to authenticated using (public.fn_has_manual_permission(array['grn']) and exists (
   select 1 from public.grn g
@@ -4421,10 +4334,12 @@ for delete to authenticated using (public.fn_has_manual_permission(array['grn'])
 
 -- Expense, bank, settings and staff-facing modules are permission-bound at the database layer.
 drop policy if exists expenses_policy on public.expenses;
+drop policy if exists expenses_select on public.expenses;
 create policy expenses_select on public.expenses
 for select to authenticated using (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['expenses']));
 drop policy if exists expenses_insert on public.expenses;
+drop policy if exists expenses_update on public.expenses;
 create policy expenses_update on public.expenses
 for update to authenticated
 using (company_id = public.get_my_company_id()
@@ -4433,6 +4348,7 @@ using (company_id = public.get_my_company_id()
 with check (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['expenses'])
   and ledger_entry_group_id is null);
+drop policy if exists expenses_delete on public.expenses;
 create policy expenses_delete on public.expenses
 for delete to authenticated using (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['expenses'])
@@ -4440,15 +4356,19 @@ for delete to authenticated using (company_id = public.get_my_company_id()
 revoke insert on table public.expenses from public, anon, authenticated;
 
 drop policy if exists bank_accounts_policy on public.bank_accounts;
+drop policy if exists bank_accounts_select on public.bank_accounts;
 create policy bank_accounts_select on public.bank_accounts
 for select to authenticated using (company_id = public.get_my_company_id());
+drop policy if exists bank_accounts_insert on public.bank_accounts;
 create policy bank_accounts_insert on public.bank_accounts
 for insert to authenticated with check (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['bank_accounts']));
+drop policy if exists bank_accounts_update on public.bank_accounts;
 create policy bank_accounts_update on public.bank_accounts
 for update to authenticated
 using (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['bank_accounts']))
 with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['bank_accounts']));
+drop policy if exists bank_accounts_delete on public.bank_accounts;
 create policy bank_accounts_delete on public.bank_accounts
 for delete to authenticated using (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['bank_accounts']));
@@ -4460,11 +4380,13 @@ grant update (account_name, account_number, account_type_id, is_active, is_delet
   on table public.bank_accounts to authenticated;
 
 drop policy if exists bank_account_types_write on public.bank_account_types;
+drop policy if exists bank_account_types_write on public.bank_account_types;
 create policy bank_account_types_write on public.bank_account_types
 for all to authenticated
 using (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['bank_accounts']))
 with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['bank_accounts']));
 
+drop policy if exists uom_write on public.uom;
 drop policy if exists uom_write on public.uom;
 create policy uom_write on public.uom
 for all to authenticated
@@ -4472,17 +4394,20 @@ using (company_id = public.get_my_company_id() and public.fn_has_manual_permissi
 with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['settings']));
 
 drop policy if exists printer_settings_policy on public.printer_settings;
+drop policy if exists printer_settings_policy on public.printer_settings;
 create policy printer_settings_policy on public.printer_settings
 for all to authenticated
 using (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['settings']))
 with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['settings']));
 
 drop policy if exists receipt_settings_policy on public.receipt_settings;
+drop policy if exists receipt_settings_policy on public.receipt_settings;
 create policy receipt_settings_policy on public.receipt_settings
 for all to authenticated
 using (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['settings']))
 with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['settings']));
 
+drop policy if exists profiles_insert on public.profiles;
 drop policy if exists profiles_insert on public.profiles;
 create policy profiles_insert
 on public.profiles
@@ -4492,11 +4417,12 @@ with check (
   company_id = public.get_my_company_id()
   and lower(coalesce(public.current_user_role(), '')) in ('admin', 'owner')
   and (
-    lower(coalesce(public.current_user_role(), '')) = 'owner'
-    or lower(coalesce(role, '')) <> 'owner'
+    lower(btrim(coalesce(public.current_user_role(), ''))) = 'owner'
+    or lower(btrim(coalesce(role, ''))) not in ('admin', 'owner')
   )
 );
 
+drop policy if exists profiles_update on public.profiles;
 drop policy if exists profiles_update on public.profiles;
 create policy profiles_update
 on public.profiles
@@ -4506,19 +4432,20 @@ using (
   company_id = public.get_my_company_id()
   and lower(coalesce(public.current_user_role(), '')) in ('admin', 'owner')
   and (
-    lower(coalesce(public.current_user_role(), '')) = 'owner'
-    or lower(coalesce(role, '')) <> 'owner'
+    lower(btrim(coalesce(public.current_user_role(), ''))) = 'owner'
+    or lower(btrim(coalesce(role, ''))) not in ('admin', 'owner')
   )
 )
 with check (
   company_id = public.get_my_company_id()
   and lower(coalesce(public.current_user_role(), '')) in ('admin', 'owner')
   and (
-    lower(coalesce(public.current_user_role(), '')) = 'owner'
-    or lower(coalesce(role, '')) <> 'owner'
+    lower(btrim(coalesce(public.current_user_role(), ''))) = 'owner'
+    or lower(btrim(coalesce(role, ''))) not in ('admin', 'owner')
   )
 );
 
+drop policy if exists profiles_delete on public.profiles;
 drop policy if exists profiles_delete on public.profiles;
 create policy profiles_delete
 on public.profiles
@@ -4528,8 +4455,8 @@ using (
   company_id = public.get_my_company_id()
   and lower(coalesce(public.current_user_role(), '')) in ('admin', 'owner')
   and (
-    lower(coalesce(public.current_user_role(), '')) = 'owner'
-    or lower(coalesce(role, '')) <> 'owner'
+    lower(btrim(coalesce(public.current_user_role(), ''))) = 'owner'
+    or lower(btrim(coalesce(role, ''))) not in ('admin', 'owner')
   )
 );
 
@@ -4553,6 +4480,7 @@ grant delete on public.profiles to authenticated;
 
 -- Restrict shared catalogs to authenticated users and keep tenant-specific UOM rows isolated.
 drop policy if exists bank_account_types_select on public.bank_account_types;
+drop policy if exists bank_account_types_select on public.bank_account_types;
 create policy bank_account_types_select
 on public.bank_account_types
 for select
@@ -4560,12 +4488,14 @@ to authenticated
 using (company_id is null or company_id = public.get_my_company_id());
 
 drop policy if exists uom_select on public.uom;
+drop policy if exists uom_select on public.uom;
 create policy uom_select
 on public.uom
 for select
 to authenticated
 using (company_id is null or company_id = public.get_my_company_id());
 
+drop policy if exists chart_of_accounts_select on public.chart_of_accounts;
 drop policy if exists chart_of_accounts_select on public.chart_of_accounts;
 create policy chart_of_accounts_select
 on public.chart_of_accounts
@@ -4579,12 +4509,14 @@ drop policy if exists users_select on public.users;
 
 -- Category policies previously queried profiles without checking active/deleted state.
 drop policy if exists categories_select on public.categories;
+drop policy if exists categories_select on public.categories;
 create policy categories_select
 on public.categories
 for select
 to authenticated
 using (company_id = public.get_my_company_id());
 
+drop policy if exists categories_insert on public.categories;
 drop policy if exists categories_insert on public.categories;
 create policy categories_insert
 on public.categories
@@ -4595,6 +4527,7 @@ with check (
   and public.fn_has_manual_permission(array['products'])
 );
 
+drop policy if exists categories_update on public.categories;
 drop policy if exists categories_update on public.categories;
 create policy categories_update
 on public.categories
@@ -4609,6 +4542,7 @@ with check (
   and public.fn_has_manual_permission(array['products'])
 );
 
+drop policy if exists categories_delete on public.categories;
 drop policy if exists categories_delete on public.categories;
 create policy categories_delete
 on public.categories
@@ -4672,25 +4606,30 @@ grant select on table public.transactions, public.transaction_items, public.ledg
   public.ar_payments, public.ap_payments, public.sales_returns
 to authenticated;
 drop policy if exists sales_returns_policy on public.sales_returns;
+drop policy if exists sales_returns_select on public.sales_returns;
 create policy sales_returns_select on public.sales_returns
 for select to authenticated using (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['sales_return']));
 
 drop policy if exists ledger_policy on public.ledger;
+drop policy if exists ledger_select on public.ledger;
 create policy ledger_select on public.ledger
 for select to authenticated using (company_id = public.get_my_company_id());
 
 drop policy if exists ar_payments_policy on public.ar_payments;
+drop policy if exists ar_payments_select on public.ar_payments;
 create policy ar_payments_select on public.ar_payments
 for select to authenticated using (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['ar']));
 
 drop policy if exists ap_payments_policy on public.ap_payments;
+drop policy if exists ap_payments_select on public.ap_payments;
 create policy ap_payments_select on public.ap_payments
 for select to authenticated using (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['ap']));
 
 drop policy if exists audit_events_policy on public.audit_events;
+drop policy if exists audit_events_select on public.audit_events;
 create policy audit_events_select on public.audit_events
 for select to authenticated using (company_id = public.get_my_company_id());
 
@@ -4700,11 +4639,13 @@ drop policy if exists request_log_policy on public.request_log;
 drop policy if exists request_payloads_all on public.request_payloads;
 
 drop policy if exists transactions_policy on public.transactions;
+drop policy if exists transactions_select on public.transactions;
 create policy transactions_select on public.transactions
 for select to authenticated using (company_id = public.get_my_company_id());
 -- All transaction posting goes through validated, idempotent SECURITY DEFINER RPCs.
 
 drop policy if exists transaction_items_policy on public.transaction_items;
+drop policy if exists transaction_items_select on public.transaction_items;
 create policy transaction_items_select on public.transaction_items
 for select to authenticated using (exists (
   select 1 from public.transactions t
@@ -4713,99 +4654,127 @@ for select to authenticated using (exists (
 
 -- Company-owned catalog and operational modules.
 drop policy if exists product_categories_policy on public.product_categories;
+drop policy if exists product_categories_select on public.product_categories;
 create policy product_categories_select on public.product_categories
 for select to authenticated using (company_id = public.get_my_company_id());
+drop policy if exists product_categories_insert on public.product_categories;
 create policy product_categories_insert on public.product_categories
 for insert to authenticated with check (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['products']));
+drop policy if exists product_categories_update on public.product_categories;
 create policy product_categories_update on public.product_categories
 for update to authenticated
 using (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['products']))
 with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['products']));
+drop policy if exists product_categories_delete on public.product_categories;
 create policy product_categories_delete on public.product_categories
 for delete to authenticated using (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['products']));
 
 drop policy if exists employees_policy on public.employees;
+drop policy if exists employees_select on public.employees;
 create policy employees_select on public.employees
 for select to authenticated using (company_id = public.get_my_company_id());
+drop policy if exists employees_insert on public.employees;
 create policy employees_insert on public.employees
 for insert to authenticated with check (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['employees']));
+drop policy if exists employees_update on public.employees;
 create policy employees_update on public.employees
 for update to authenticated
 using (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['employees']))
 with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['employees']));
+drop policy if exists employees_delete on public.employees;
 create policy employees_delete on public.employees
 for delete to authenticated using (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['employees']));
 
 drop policy if exists shipments_policy on public.shipments;
+drop policy if exists shipments_select on public.shipments;
 create policy shipments_select on public.shipments
 for select to authenticated using (company_id = public.get_my_company_id());
+drop policy if exists shipments_insert on public.shipments;
 create policy shipments_insert on public.shipments
 for insert to authenticated with check (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['shipments']));
+drop policy if exists shipments_update on public.shipments;
 create policy shipments_update on public.shipments
 for update to authenticated
 using (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['shipments']))
 with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['shipments']));
+drop policy if exists shipments_delete on public.shipments;
 create policy shipments_delete on public.shipments
 for delete to authenticated using (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['shipments']));
 
 drop policy if exists damaged_stock_policy on public.damaged_stock;
+drop policy if exists damaged_stock_select on public.damaged_stock;
 create policy damaged_stock_select on public.damaged_stock
 for select to authenticated using (company_id = public.get_my_company_id());
+drop policy if exists damaged_stock_insert on public.damaged_stock;
 create policy damaged_stock_insert on public.damaged_stock
 for insert to authenticated with check (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['damaged_stock']));
+drop policy if exists damaged_stock_update on public.damaged_stock;
 create policy damaged_stock_update on public.damaged_stock
 for update to authenticated
 using (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['damaged_stock']))
 with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['damaged_stock']));
+drop policy if exists damaged_stock_delete on public.damaged_stock;
 create policy damaged_stock_delete on public.damaged_stock
 for delete to authenticated using (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['damaged_stock']));
 
 drop policy if exists damage_inventory_policy on public.damage_inventory;
+drop policy if exists damage_inventory_select on public.damage_inventory;
 create policy damage_inventory_select on public.damage_inventory
 for select to authenticated using (company_id = public.get_my_company_id());
+drop policy if exists damage_inventory_insert on public.damage_inventory;
 create policy damage_inventory_insert on public.damage_inventory
 for insert to authenticated with check (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['damaged_stock']));
+drop policy if exists damage_inventory_update on public.damage_inventory;
 create policy damage_inventory_update on public.damage_inventory
 for update to authenticated
 using (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['damaged_stock']))
 with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['damaged_stock']));
+drop policy if exists damage_inventory_delete on public.damage_inventory;
 create policy damage_inventory_delete on public.damage_inventory
 for delete to authenticated using (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['damaged_stock']));
 
 drop policy if exists transport_services_policy on public.transport_services;
+drop policy if exists transport_services_select on public.transport_services;
 create policy transport_services_select on public.transport_services
 for select to authenticated using (company_id = public.get_my_company_id());
+drop policy if exists transport_services_insert on public.transport_services;
 create policy transport_services_insert on public.transport_services
 for insert to authenticated with check (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['settings']));
+drop policy if exists transport_services_update on public.transport_services;
 create policy transport_services_update on public.transport_services
 for update to authenticated
 using (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['settings']))
 with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['settings']));
+drop policy if exists transport_services_delete on public.transport_services;
 create policy transport_services_delete on public.transport_services
 for delete to authenticated using (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['settings']));
 
 drop policy if exists company_chart_of_accounts_policy on public.company_chart_of_accounts;
+drop policy if exists company_chart_of_accounts_select on public.company_chart_of_accounts;
 create policy company_chart_of_accounts_select on public.company_chart_of_accounts
 for select to authenticated using (company_id = public.get_my_company_id());
+drop policy if exists company_chart_of_accounts_insert on public.company_chart_of_accounts;
 create policy company_chart_of_accounts_insert on public.company_chart_of_accounts
 for insert to authenticated with check (company_id = public.get_my_company_id()
   and lower(coalesce(public.current_user_role(), '')) in ('admin', 'owner'));
+drop policy if exists company_chart_of_accounts_update on public.company_chart_of_accounts;
 create policy company_chart_of_accounts_update on public.company_chart_of_accounts
 for update to authenticated
 using (company_id = public.get_my_company_id() and lower(coalesce(public.current_user_role(), '')) in ('admin', 'owner'))
 with check (company_id = public.get_my_company_id() and lower(coalesce(public.current_user_role(), '')) in ('admin', 'owner'));
+drop policy if exists company_chart_of_accounts_delete on public.company_chart_of_accounts;
 create policy company_chart_of_accounts_delete on public.company_chart_of_accounts
 for delete to authenticated using (company_id = public.get_my_company_id()
   and lower(coalesce(public.current_user_role(), '')) in ('admin', 'owner'));
@@ -4813,12 +4782,14 @@ for delete to authenticated using (company_id = public.get_my_company_id()
 -- No anonymous company enumeration or direct anonymous contact creation.
 drop policy if exists companies_insert on public.companies;
 drop policy if exists companies_select on public.companies;
+drop policy if exists companies_select on public.companies;
 create policy companies_select
 on public.companies
 for select
 to authenticated
 using (id = public.get_my_company_id());
 
+drop policy if exists companies_update on public.companies;
 drop policy if exists companies_update on public.companies;
 create policy companies_update
 on public.companies
@@ -4924,9 +4895,7 @@ $function$;
 
 
 create or replace function public.verify_staff_by_company(
-  p_admin_email text,
-  p_username text,
-  p_pin text
+  p_admin_email text, p_username text, p_pin text
 )
 returns jsonb
 language plpgsql
@@ -4945,23 +4914,14 @@ begin
   if p_admin_email is null or p_username is null or p_pin is null or p_pin !~ '^[0-9]{4}$' then
     return jsonb_build_object('success', false, 'error', 'Invalid credentials');
   end if;
-
-  v_identity_rate_key := encode(
-    extensions.digest(
-      'erp2-direct-staff-login|' || lower(trim(p_admin_email)) || '|' || lower(trim(p_username)),
-      'sha256'
-    ),
-    'hex'
-  );
+  v_identity_rate_key := encode(extensions.digest(
+    'erp2-direct-staff-login|' || lower(trim(p_admin_email)) || '|' || lower(trim(p_username)), 'sha256'
+  ), 'hex');
   v_rate_result := public.rpc_staff_login_rate_limit(array[v_identity_rate_key], 10, 900);
   if coalesce((v_rate_result->>'allowed')::boolean, false) = false then
-    return jsonb_build_object(
-      'success', false,
-      'error', 'Too many login attempts',
-      'retry_after', coalesce((v_rate_result->>'retry_after')::integer, 900)
-    );
+    return jsonb_build_object('success', false, 'error', 'Too many login attempts',
+      'retry_after', coalesce((v_rate_result->>'retry_after')::integer, 900));
   end if;
-
   v_company_lookup := public.get_company_by_admin_email(p_admin_email);
   if coalesce(v_company_lookup->>'found', 'false') <> 'true' then
     return jsonb_build_object('success', false, 'error', 'Invalid credentials');
@@ -4972,46 +4932,35 @@ begin
   end if;
 
   select p.id, p.company_id, p.full_name, p.role, p.role_id, p.login_pin,
-         p.permissions as profile_permissions,
-         r.permissions as role_permissions
+         p.permissions as profile_permissions, r.permissions as role_permissions
     into v_profile
   from public.profiles p
   left join public.roles r on r.id = p.role_id
+    and (r.company_id = p.company_id or r.company_id is null)
   where p.company_id = v_company_id
-    and (
-      (p.username is not null and lower(p.username) = lower(trim(p_username)))
-      or lower(p.full_name) = lower(trim(p_username))
-    )
+    and ((p.username is not null and lower(trim(p.username)) = lower(trim(p_username)))
+      or lower(trim(p.full_name)) = lower(trim(p_username)))
     and coalesce(p.is_active, true) = true
     and coalesce(p.is_deleted, false) = false
-  order by case when p.username is not null and lower(p.username) = lower(trim(p_username)) then 0 else 1 end,
-           p.created_at nulls last, p.id
+  order by case when p.username is not null and lower(trim(p.username)) = lower(trim(p_username)) then 0 else 1 end,
+    p.created_at nulls last, p.id
   limit 1;
-
   if not found then
     return jsonb_build_object('success', false, 'error', 'Invalid credentials');
   end if;
 
-  v_profile_rate_key := encode(
-    extensions.digest(
-      'erp2-profile-staff-login|' || v_company_id::text || '|' || v_profile.id::text,
-      'sha256'
-    ),
-    'hex'
-  );
+  v_profile_rate_key := encode(extensions.digest(
+    'erp2-profile-staff-login|' || v_company_id::text || '|' || v_profile.id::text, 'sha256'
+  ), 'hex');
   v_rate_result := public.rpc_staff_login_rate_limit(array[v_profile_rate_key], 10, 900);
   if coalesce((v_rate_result->>'allowed')::boolean, false) = false then
-    return jsonb_build_object(
-      'success', false,
-      'error', 'Too many login attempts',
-      'retry_after', coalesce((v_rate_result->>'retry_after')::integer, 900)
-    );
+    return jsonb_build_object('success', false, 'error', 'Too many login attempts',
+      'retry_after', coalesce((v_rate_result->>'retry_after')::integer, 900));
   end if;
 
   if v_profile.login_pin is null then
     return jsonb_build_object('success', false, 'error', 'Invalid credentials');
   end if;
-
   if v_profile.login_pin like '$2%' then
     if extensions.crypt(p_pin, v_profile.login_pin) <> v_profile.login_pin then
       return jsonb_build_object('success', false, 'error', 'Invalid credentials');
@@ -5020,30 +4969,20 @@ begin
     return jsonb_build_object('success', false, 'error', 'Invalid credentials');
   end if;
 
-  if lower(coalesce(v_profile.role, '')) in ('admin', 'owner') then
+  if lower(btrim(coalesce(v_profile.role, ''))) in ('admin', 'owner') then
     v_permissions := array['all'];
   elsif v_profile.profile_permissions is not null then
-    -- Keep login/session permissions identical to the effective per-user RLS override.
     v_permissions := v_profile.profile_permissions;
   elsif jsonb_typeof(v_profile.role_permissions) = 'array' then
-    select coalesce(array_agg(value), array[]::text[])
-      into v_permissions
+    select coalesce(array_agg(value), array[]::text[]) into v_permissions
     from jsonb_array_elements_text(v_profile.role_permissions) as x(value);
   else
     v_permissions := array[]::text[];
   end if;
-
   perform public.rpc_reset_staff_login_rate_limit(array[v_identity_rate_key, v_profile_rate_key]);
-
-  return jsonb_build_object(
-    'success', true,
-    'id', v_profile.id,
-    'name', v_profile.full_name,
-    'role', v_profile.role,
-    'role_id', v_profile.role_id,
-    'permissions', v_permissions,
-    'company_id', v_company_id
-  );
+  return jsonb_build_object('success', true, 'id', v_profile.id, 'name', v_profile.full_name,
+    'role', v_profile.role, 'role_id', v_profile.role_id, 'permissions', v_permissions,
+    'company_id', v_company_id);
 end;
 $function$;
 
@@ -5136,9 +5075,7 @@ end;
 $function$;
 
 create or replace function public.verify_staff_by_company(
-  p_admin_email text,
-  p_username text,
-  p_pin text
+  p_admin_email text, p_username text, p_pin text
 )
 returns jsonb
 language plpgsql
@@ -5157,23 +5094,14 @@ begin
   if p_admin_email is null or p_username is null or p_pin is null or p_pin !~ '^[0-9]{4}$' then
     return jsonb_build_object('success', false, 'error', 'Invalid credentials');
   end if;
-
-  v_identity_rate_key := encode(
-    extensions.digest(
-      'erp2-direct-staff-login|' || lower(trim(p_admin_email)) || '|' || lower(trim(p_username)),
-      'sha256'
-    ),
-    'hex'
-  );
+  v_identity_rate_key := encode(extensions.digest(
+    'erp2-direct-staff-login|' || lower(trim(p_admin_email)) || '|' || lower(trim(p_username)), 'sha256'
+  ), 'hex');
   v_rate_result := public.rpc_staff_login_rate_limit(array[v_identity_rate_key], 10, 900);
   if coalesce((v_rate_result->>'allowed')::boolean, false) = false then
-    return jsonb_build_object(
-      'success', false,
-      'error', 'Too many login attempts',
-      'retry_after', coalesce((v_rate_result->>'retry_after')::integer, 900)
-    );
+    return jsonb_build_object('success', false, 'error', 'Too many login attempts',
+      'retry_after', coalesce((v_rate_result->>'retry_after')::integer, 900));
   end if;
-
   v_company_lookup := public.get_company_by_admin_email(p_admin_email);
   if coalesce(v_company_lookup->>'found', 'false') <> 'true' then
     return jsonb_build_object('success', false, 'error', 'Invalid credentials');
@@ -5184,46 +5112,35 @@ begin
   end if;
 
   select p.id, p.company_id, p.full_name, p.role, p.role_id, p.login_pin,
-         p.permissions as profile_permissions,
-         r.permissions as role_permissions
+         p.permissions as profile_permissions, r.permissions as role_permissions
     into v_profile
   from public.profiles p
   left join public.roles r on r.id = p.role_id
+    and (r.company_id = p.company_id or r.company_id is null)
   where p.company_id = v_company_id
-    and (
-      (p.username is not null and lower(p.username) = lower(trim(p_username)))
-      or lower(p.full_name) = lower(trim(p_username))
-    )
+    and ((p.username is not null and lower(trim(p.username)) = lower(trim(p_username)))
+      or lower(trim(p.full_name)) = lower(trim(p_username)))
     and coalesce(p.is_active, true) = true
     and coalesce(p.is_deleted, false) = false
-  order by case when p.username is not null and lower(p.username) = lower(trim(p_username)) then 0 else 1 end,
-           p.created_at nulls last, p.id
+  order by case when p.username is not null and lower(trim(p.username)) = lower(trim(p_username)) then 0 else 1 end,
+    p.created_at nulls last, p.id
   limit 1;
-
   if not found then
     return jsonb_build_object('success', false, 'error', 'Invalid credentials');
   end if;
 
-  v_profile_rate_key := encode(
-    extensions.digest(
-      'erp2-profile-staff-login|' || v_company_id::text || '|' || v_profile.id::text,
-      'sha256'
-    ),
-    'hex'
-  );
+  v_profile_rate_key := encode(extensions.digest(
+    'erp2-profile-staff-login|' || v_company_id::text || '|' || v_profile.id::text, 'sha256'
+  ), 'hex');
   v_rate_result := public.rpc_staff_login_rate_limit(array[v_profile_rate_key], 10, 900);
   if coalesce((v_rate_result->>'allowed')::boolean, false) = false then
-    return jsonb_build_object(
-      'success', false,
-      'error', 'Too many login attempts',
-      'retry_after', coalesce((v_rate_result->>'retry_after')::integer, 900)
-    );
+    return jsonb_build_object('success', false, 'error', 'Too many login attempts',
+      'retry_after', coalesce((v_rate_result->>'retry_after')::integer, 900));
   end if;
 
   if v_profile.login_pin is null then
     return jsonb_build_object('success', false, 'error', 'Invalid credentials');
   end if;
-
   if v_profile.login_pin like '$2%' then
     if extensions.crypt(p_pin, v_profile.login_pin) <> v_profile.login_pin then
       return jsonb_build_object('success', false, 'error', 'Invalid credentials');
@@ -5232,30 +5149,20 @@ begin
     return jsonb_build_object('success', false, 'error', 'Invalid credentials');
   end if;
 
-  if lower(coalesce(v_profile.role, '')) in ('admin', 'owner') then
+  if lower(btrim(coalesce(v_profile.role, ''))) in ('admin', 'owner') then
     v_permissions := array['all'];
   elsif v_profile.profile_permissions is not null then
-    -- Keep login/session permissions identical to the effective per-user RLS override.
     v_permissions := v_profile.profile_permissions;
   elsif jsonb_typeof(v_profile.role_permissions) = 'array' then
-    select coalesce(array_agg(value), array[]::text[])
-      into v_permissions
+    select coalesce(array_agg(value), array[]::text[]) into v_permissions
     from jsonb_array_elements_text(v_profile.role_permissions) as x(value);
   else
     v_permissions := array[]::text[];
   end if;
-
   perform public.rpc_reset_staff_login_rate_limit(array[v_identity_rate_key, v_profile_rate_key]);
-
-  return jsonb_build_object(
-    'success', true,
-    'id', v_profile.id,
-    'name', v_profile.full_name,
-    'role', v_profile.role,
-    'role_id', v_profile.role_id,
-    'permissions', v_permissions,
-    'company_id', v_company_id
-  );
+  return jsonb_build_object('success', true, 'id', v_profile.id, 'name', v_profile.full_name,
+    'role', v_profile.role, 'role_id', v_profile.role_id, 'permissions', v_permissions,
+    'company_id', v_company_id);
 end;
 $function$;
 
