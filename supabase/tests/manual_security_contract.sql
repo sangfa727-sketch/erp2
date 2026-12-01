@@ -270,8 +270,8 @@ begin
     raise exception 'SECURITY: manual permission guard grants are incorrect';
   end if;
 
-  if position('''all'' = any(v_profile_permissions)' in pg_get_functiondef('public.fn_has_manual_permission(text[])')) = 0
-     or position('v_role_permissions ? ''all''' in pg_get_functiondef('public.fn_has_manual_permission(text[])')) = 0 then
+  if position('''all'' = any(v_profile_permissions)' in pg_get_functiondef('public.fn_has_manual_permission(text[])'::regprocedure)) = 0
+     or position('v_role_permissions ? ''all''' in pg_get_functiondef('public.fn_has_manual_permission(text[])'::regprocedure)) = 0 then
     raise exception 'RBAC: explicit all permission must behave consistently across profile and role grants';
   end if;
 
