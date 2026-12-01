@@ -30,6 +30,7 @@ export default function GRNPage() {
   const [loading, setLoading] = useState(true)
   const [modal, setModal] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [pendingGrnNo, setPendingGrnNo] = useState<string | null>(null)
   const [msg, setMsg] = useState('')
   const [confirmState, setConfirmState] = useState<{open:boolean;msg:string;cb:()=>void}>({open:false,msg:'',cb:()=>{}})
   const showConfirm = (msg: string, cb: ()=>void) => setConfirmState({open:true,msg,cb})
@@ -82,6 +83,11 @@ export default function GRNPage() {
     setSupplierId(''); setReceivedDate(new Date().toISOString().split('T')[0])
     setVehicleNo(''); setCarrierName(''); setNotes('')
     setLines([{ product_id:'', product_name:'', qty_received:'', unit_cost:'', batch_no:'', unit:'ခု', qty_damaged:'' }])
+    let savedGrnNo: string | null = null
+    try { savedGrnNo = sessionStorage.getItem('erp2:grn:pending') } catch {}
+    if (!savedGrnNo) savedGrnNo = 'GRN-' + crypto.randomUUID().slice(0, 8).toUpperCase()
+    setPendingGrnNo(savedGrnNo)
+    try { sessionStorage.setItem('erp2:grn:pending', savedGrnNo) } catch {}
     setMsg(''); setModal(true)
   }
 
@@ -92,7 +98,13 @@ export default function GRNPage() {
     if (lines.some(l => Number(l.unit_cost || 0) < 0)) { setMsg('Unit cost မှားနေပါသည်'); return }
 
     setSaving(true); setMsg('')
-    const grnNo = 'GRN-' + Date.now().toString().slice(-6)
+    let grnNo = pendingGrnNo
+    if (!grnNo) {
+      try { grnNo = sessionStorage.getItem('erp2:grn:pending') } catch {}
+    }
+    if (!grnNo) grnNo = 'GRN-' + crypto.randomUUID().slice(0, 8).toUpperCase()
+    setPendingGrnNo(grnNo)
+    try { sessionStorage.setItem('erp2:grn:pending', grnNo) } catch {}
     const items = lines.map(l => ({
       product_id: l.isNew ? null : l.product_id,
       new_name: l.isNew ? l.newName : null,
@@ -117,6 +129,8 @@ export default function GRNPage() {
     }
 
     setMsg('✅')
+    try { sessionStorage.removeItem('erp2:grn:pending') } catch {}
+    setPendingGrnNo(null)
     await fetchAll()
     setTimeout(() => setModal(false), 1000)
     setSaving(false)
