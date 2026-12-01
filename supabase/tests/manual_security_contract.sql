@@ -133,6 +133,12 @@ begin
      or has_table_privilege('authenticated', 'public.expenses', 'INSERT') then
     raise exception 'SECURITY: client roles must not directly alter receivable/payable balances, stock, or create unposted expenses';
   end if;
+  if not has_function_privilege('authenticated', 'public.rpc_receive_purchase(uuid,uuid,text)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.rpc_receive_purchase(uuid,uuid,text)', 'EXECUTE')
+     or has_function_privilege('service_role', 'public.rpc_receive_purchase(uuid,uuid,text)', 'EXECUTE') then
+    raise exception 'SECURITY: purchase receiving must be executable only by authenticated staff';
+  end if;
+
   if not has_function_privilege('authenticated', 'public.rpc_adjust_product_stock_v2(uuid,numeric,text)', 'EXECUTE')
      or has_function_privilege('anon', 'public.rpc_adjust_product_stock_v2(uuid,numeric,text)', 'EXECUTE') then
     raise exception 'SECURITY: audited stock adjustment RPC grants are incorrect';
