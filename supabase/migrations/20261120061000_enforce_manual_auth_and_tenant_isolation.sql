@@ -2343,12 +2343,12 @@ begin
   if p_idempotency_key is null or length(trim(p_idempotency_key)) < 8 or length(p_idempotency_key) > 128 then
     raise exception 'A valid idempotency key is required' using errcode = '22023';
   end if;
-  v_request_hash := md5(jsonb_build_object(
+  v_request_hash := encode(digest(jsonb_build_object(
     'contact_id', p_contact_id, 'amount', p_amount,
     'payment_method', lower(coalesce(p_payment_method,'cash')),
     'purchase_id', p_purchase_id, 'bank_account_id', p_bank_account_id,
     'payment_date', coalesce(p_payment_date,current_date), 'notes', p_notes
-  )::text);
+  )::text, 'sha256'), 'hex');
   perform pg_advisory_xact_lock(hashtextextended(v_company_id::text || ':ap:' || p_idempotency_key, 0));
   select p.id, p.request_hash,
     (select l.entry_group_id from public.ledger l where l.company_id=v_company_id and l.ref_id=p.id order by l.created_at desc limit 1)
@@ -2437,12 +2437,12 @@ begin
   if p_idempotency_key is null or length(trim(p_idempotency_key)) < 8 or length(p_idempotency_key) > 128 then
     raise exception 'A valid idempotency key is required' using errcode = '22023';
   end if;
-  v_request_hash := md5(jsonb_build_object(
+  v_request_hash := encode(digest(jsonb_build_object(
     'contact_id', p_contact_id, 'amount', p_amount,
     'payment_method', lower(coalesce(p_payment_method,'cash')),
     'transaction_id', p_transaction_id, 'bank_account_id', p_bank_account_id,
     'payment_date', coalesce(p_payment_date,current_date), 'notes', p_notes
-  )::text);
+  )::text, 'sha256'), 'hex');
   perform pg_advisory_xact_lock(hashtextextended(v_company_id::text || ':ar:' || p_idempotency_key, 0));
   select p.id, p.request_hash,
     (select l.entry_group_id from public.ledger l where l.company_id=v_company_id and l.ref_id=p.id order by l.created_at desc limit 1)
@@ -2528,12 +2528,12 @@ begin
   if p_idempotency_key is null or length(trim(p_idempotency_key)) < 8 or length(p_idempotency_key) > 128 then
     raise exception 'A valid idempotency key is required' using errcode = '22023';
   end if;
-  v_request_hash := md5(jsonb_build_object(
+  v_request_hash := encode(digest(jsonb_build_object(
     'expense_date', coalesce(p_expense_date,current_date), 'category', coalesce(p_category,'Other'),
     'description', p_description, 'amount', p_amount,
     'paid_by', lower(coalesce(p_paid_by,'cash')), 'bank_account_id', p_bank_account_id,
     'ref_type', coalesce(p_ref_type,'general'), 'ref_id', p_ref_id
-  )::text);
+  )::text, 'sha256'), 'hex');
   perform pg_advisory_xact_lock(hashtextextended(v_company_id::text || ':expense:' || p_idempotency_key, 0));
   select e.id, e.request_hash, e.ledger_entry_group_id
   into v_existing_id, v_existing_hash, v_existing_group
@@ -2614,12 +2614,12 @@ begin
  if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items)=0 or jsonb_array_length(p_items)>200 then
    raise exception 'Return must contain between 1 and 200 items' using errcode = '22023';
  end if;
- v_request_hash := md5(jsonb_build_object(
+ v_request_hash := encode(digest(jsonb_build_object(
    'original_transaction_id', p_original_transaction_id, 'customer_id', p_customer_id,
    'items', p_items, 'total_amount', p_total_amount, 'refund_method', v_method,
    'bank_account_id', case when v_method='cash' then p_bank_account_id else null end,
    'note', p_note
- )::text);
+ )::text, 'sha256'), 'hex');
  perform pg_advisory_xact_lock(hashtextextended(v_company::text || ':sales_return:' || p_idempotency_key, 0));
  select sr.id, sr.request_hash, sr.ledger_entry_group_id
  into v_existing_id, v_existing_hash, v_existing_group
@@ -2761,10 +2761,10 @@ begin
   if p_idempotency_key is null or length(trim(p_idempotency_key)) < 8 or length(p_idempotency_key) > 128 then
     raise exception 'A valid idempotency key is required' using errcode = '22023';
   end if;
-  v_request_hash := md5(jsonb_build_object(
+  v_request_hash := encode(digest(jsonb_build_object(
     'customer_id', p_customer_id, 'amount', p_amount,
     'transaction_date', coalesce(p_transaction_date,current_date), 'notes', p_notes
-  )::text);
+  )::text, 'sha256'), 'hex');
   perform pg_advisory_xact_lock(hashtextextended(v_company_id::text || ':manual_ar:' || p_idempotency_key, 0));
   select t.id, t.request_hash, t.trans_no, t.ledger_entry_group_id
   into v_existing_id, v_existing_hash, v_existing_trans_no, v_existing_group
