@@ -105,6 +105,7 @@ export default function ExpensesPage() {
     const companyId = await getCompanyId()
     if (!companyId) { setMsg(t.exp_err_company); setSaving(false); return }
 
+    let savedRequestKey: string | null = null
     if (modal.mode === 'add') {
       const requestPayload = {
         p_expense_date: d.expense_date,
@@ -123,6 +124,7 @@ export default function ExpensesPage() {
         setMsg(error instanceof Error ? error.message : 'Secure request key unavailable')
         setSaving(false); return
       }
+      savedRequestKey = idempotencyKey
       setRequestKey(idempotencyKey)
       markPendingRequestAttempted('erp2:expense:pending', idempotencyKey)
       const { error } = await supabase.rpc('rpc_record_expense_v2', {
@@ -143,7 +145,7 @@ export default function ExpensesPage() {
       if (error) { setMsg('Error: ' + error.message); setSaving(false); return }
     }
     setMsg('✅')
-    if (modal.mode === 'add' && requestKey) clearPendingRequest('erp2:expense:pending', requestKey)
+    if (modal.mode === 'add' && savedRequestKey) clearPendingRequest('erp2:expense:pending', savedRequestKey)
     await fetchAll()
     setTimeout(closeModal, 700)
     setSaving(false)
