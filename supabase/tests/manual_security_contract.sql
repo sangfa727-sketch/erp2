@@ -452,8 +452,9 @@ begin
   end if;
 
   if has_function_privilege('anon', 'public.rpc_link_telegram_to_profile(text)', 'EXECUTE')
-     or not has_function_privilege('authenticated', 'public.rpc_link_telegram_to_profile(text)', 'EXECUTE') then
-    raise exception 'SECURITY: Telegram profile linking grants are incorrect';
+     or has_function_privilege('authenticated', 'public.rpc_link_telegram_to_profile(text)', 'EXECUTE')
+     or has_function_privilege('service_role', 'public.rpc_link_telegram_to_profile(text)', 'EXECUTE') then
+    raise exception 'SECURITY: unverified Telegram profile linking must remain disabled';
   end if;
 
   if has_function_privilege('anon', 'public.set_staff_company(uuid)', 'EXECUTE')
