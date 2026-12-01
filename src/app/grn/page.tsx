@@ -135,7 +135,7 @@ export default function GRNPage() {
     }
 
     setMsg('✅')
-    if (pendingGrnNo || grnNo) clearPendingRequest('erp2:grn:pending', grnNo)
+    clearPendingRequest('erp2:grn:pending', grnNo)
     setPendingGrnNo(null)
     await fetchAll()
     setTimeout(() => setModal(false), 1000)
