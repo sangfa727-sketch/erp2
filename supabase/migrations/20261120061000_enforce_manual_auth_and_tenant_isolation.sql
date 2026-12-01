@@ -662,6 +662,12 @@ create policy bank_accounts_delete on public.bank_accounts
 for delete to authenticated using (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['bank_accounts']));
 
+-- Bank balances and opening balances are accounting values, not editable metadata.
+-- RPCs run as the function owner; authenticated clients may update only descriptive/status fields.
+revoke update on table public.bank_accounts from public, anon, authenticated;
+grant update (account_name, account_number, account_type_id, is_active, is_deleted)
+  on table public.bank_accounts to authenticated;
+
 drop policy if exists bank_account_types_write on public.bank_account_types;
 create policy bank_account_types_write on public.bank_account_types
 for all to authenticated
