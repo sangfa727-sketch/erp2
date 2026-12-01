@@ -862,7 +862,8 @@ for delete to authenticated using (public.fn_has_manual_permission(array['purcha
 
 drop policy if exists grn_policy on public.grn;
 create policy grn_select on public.grn
-for select to authenticated using (company_id = public.get_my_company_id());
+for select to authenticated using (company_id = public.get_my_company_id()
+  and public.fn_has_manual_permission(array['grn']));
 create policy grn_insert on public.grn
 for insert to authenticated with check (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['grn']));
@@ -876,7 +877,7 @@ for delete to authenticated using (company_id = public.get_my_company_id()
 
 drop policy if exists grn_items_policy on public.grn_items;
 create policy grn_items_select on public.grn_items
-for select to authenticated using (exists (
+for select to authenticated using (public.fn_has_manual_permission(array['grn']) and exists (
   select 1 from public.grn g
   where g.id = grn_items.grn_id and g.company_id = public.get_my_company_id()
 ));
