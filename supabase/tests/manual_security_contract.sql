@@ -733,7 +733,7 @@ begin
   end if;
 
   -- POS cash, credit and bank+credit split postings must balance stock, AR and bank ledgers.
-  v_payment_result := public.rpc_post_pos_sale_from_draft_v2(
+  v_sales_return_result := public.rpc_post_pos_sale_from_draft_v2(
     gen_random_uuid(), 'erp2-test-cash-' || gen_random_uuid()::text,
     jsonb_build_object(
       'parties', jsonb_build_object('customer_id', current_setting('erp2_test.customer_a'), 'staff_profile_id', ''),
@@ -742,7 +742,7 @@ begin
       'lines', jsonb_build_array(jsonb_build_object('product_id', current_setting('erp2_test.product_a'), 'qty', 1, 'unit_price', 100))
     )
   );
-  v_sales_return_source := (v_payment_result->>'transaction_id')::uuid;
+  v_sales_return_source := (v_sales_return_result->>'transaction_id')::uuid;
 
   perform public.rpc_post_pos_sale_from_draft_v2(
     v_bank_request_id, v_bank_key,
