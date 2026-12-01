@@ -62,9 +62,13 @@ begin
     raise exception 'SECURITY: audited stock adjustment RPC grants are incorrect';
   end if;
 
-  if has_table_privilege('authenticated', 'public.grn', 'INSERT')
+  if has_table_privilege('anon', 'public.grn', 'SELECT')
+     or has_table_privilege('anon', 'public.grn_items', 'SELECT')
+     or has_table_privilege('authenticated', 'public.grn', 'INSERT')
+     or has_table_privilege('authenticated', 'public.grn', 'UPDATE')
      or has_table_privilege('authenticated', 'public.grn', 'DELETE')
      or has_table_privilege('authenticated', 'public.grn_items', 'INSERT')
+     or has_table_privilege('authenticated', 'public.grn_items', 'UPDATE')
      or has_table_privilege('authenticated', 'public.grn_items', 'DELETE')
      or not has_table_privilege('authenticated', 'public.grn', 'SELECT')
      or not has_function_privilege('authenticated', 'public.rpc_create_grn_v2(text,uuid,date,text,text,text,jsonb)', 'EXECUTE')
