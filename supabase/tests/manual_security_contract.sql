@@ -9,6 +9,31 @@ declare
   v_company_name text;
   v_company_lookup jsonb;
 begin
+  -- Category write policies must retain the Products module permission after
+  -- all later policy replacement blocks in this migration.
+  if not exists (
+    select 1 from pg_policy
+    where polrelid = 'public.categories'::regclass
+      and polname = 'categories_insert'
+      and polcmd = 'a'
+      and position('fn_has_manual_permission' in coalesce(pg_get_expr(polwithcheck, polrelid), '')) > 0
+  ) or not exists (
+    select 1 from pg_policy
+    where polrelid = 'public.categories'::regclass
+      and polname = 'categories_update'
+      and polcmd = 'w'
+      and position('fn_has_manual_permission' in coalesce(pg_get_expr(polqual, polrelid), '')) > 0
+      and position('fn_has_manual_permission' in coalesce(pg_get_expr(polwithcheck, polrelid), '')) > 0
+  ) or not exists (
+    select 1 from pg_policy
+    where polrelid = 'public.categories'::regclass
+      and polname = 'categories_delete'
+      and polcmd = 'd'
+      and position('fn_has_manual_permission' in coalesce(pg_get_expr(polqual, polrelid), '')) > 0
+  ) then
+    raise exception 'RBAC: categories INSERT/UPDATE/DELETE must require Products module permission';
+  end if;
+
   if exists (
     select 1 from pg_policy
     where polrelid = 'public.expenses'::regclass and polcmd = 'a'
