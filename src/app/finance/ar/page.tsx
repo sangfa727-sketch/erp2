@@ -7,7 +7,7 @@ import { getDb } from '@/lib/db'
 import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/lib/i18n'
 import { toEnglishNumber } from '@/lib/utils'
-import { clearPendingRequest, discardUnsubmittedRequest, getPendingRequestKey, markPendingRequestAttempted } from '@/lib/idempotency'
+import { clearPendingRequest, getPendingRequestKey, markPendingRequestAttempted } from '@/lib/idempotency'
 import { clearPendingRequest, discardUnsubmittedRequest, getPendingRequestKey, markPendingRequestAttempted } from '@/lib/idempotency'
 import { MoneyFlowMethodPicker, MoneyFlowImpact } from '@/components/finance/MoneyFlowUX'
 
@@ -107,7 +107,7 @@ export default function ARPage() {
           const parsed = JSON.parse(raw)
           if (parsed?.version === 1 && parsed?.key && Array.isArray(parsed.payments)) {
             pending = parsed as StoredBatch
-            setBatchPlan(pending.payments)
+            setBatchPlan(pending)
           }
         }
       } catch {}
@@ -191,7 +191,7 @@ export default function ARPage() {
         bankAccountId: batchBankId,
         payments,
       }
-      setBatchPlan(payments)
+      setBatchPlan(pending)
       setBatchRequestKey(batchKey)
       setBatchRequestDate(date)
       setSelectedSales(pending.selectedSales)
