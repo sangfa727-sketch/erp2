@@ -1672,6 +1672,53 @@ begin
   update public.profiles set permissions = array['grn']::text[]
    where auth_user_id = v_staff::text and company_id = current_setting('erp2_test.company_a')::uuid;
   perform set_config('request.jwt.claim.sub', v_staff::text, true);
+
+  -- GRN-only staff may receive existing products but cannot create new catalog products.
+  begin
+    perform public.rpc_create_grn_v2(
+      'ERP2_TEST_GRN_NEW_PRODUCT_' || gen_random_uuid()::text,
+      current_setting('erp2_test.supplier_a')::uuid,
+      current_date, null, null, 'GRN product permission regression',
+      jsonb_build_array(jsonb_build_object(
+        'new_name', 'ERP2_TEST_NEW_PRODUCT_' || gen_random_uuid()::text,
+        'unit', 'ခု', 'qty_received', 1, 'unit_cost', 1
+      ))
+    );
+    raise exception 'SECURITY: GRN-only staff created a product without Products permission';
+  exception when insufficient_privilege then
+    null;
+  end;
+
+  -- PostgreSQL numeric accepts NaN/Infinity; GRN must reject them before stock mutation.
+  begin
+    perform public.rpc_create_grn_v2(
+      'ERP2_TEST_GRN_NAN_' || gen_random_uuid()::text,
+      current_setting('erp2_test.supplier_a')::uuid,
+      current_date, null, null, 'GRN finite quantity regression',
+      jsonb_build_array(jsonb_build_object(
+        'product_id', current_setting('erp2_test.product_a'),
+        'qty_received', 'NaN', 'unit_cost', 1
+      ))
+    );
+    raise exception 'SECURITY: GRN accepted NaN quantity';
+  exception when sqlstate '22023' then
+    null;
+  end;
+  begin
+    perform public.rpc_create_grn_v2(
+      'ERP2_TEST_GRN_INFINITY_' || gen_random_uuid()::text,
+      current_setting('erp2_test.supplier_a')::uuid,
+      current_date, null, null, 'GRN finite cost regression',
+      jsonb_build_array(jsonb_build_object(
+        'product_id', current_setting('erp2_test.product_a'),
+        'qty_received', 1, 'unit_cost', 'Infinity'
+      ))
+    );
+    raise exception 'SECURITY: GRN accepted infinite unit cost';
+  exception when sqlstate '22023' then
+    null;
+  end;
+
   v_grn_no := 'ERP2_TEST_GRN_' || gen_random_uuid()::text;
   v_grn_result := public.rpc_create_grn_v2(
     v_grn_no,
