@@ -858,6 +858,9 @@ declare
   v_payment_id uuid;
   v_payment_group uuid;
   v_bank_balance_before numeric;
+  v_stock_result jsonb;
+  v_stock_before numeric;
+  v_stock_audit_count integer;
 begin
   select id into v_staff_profile from public.profiles where auth_user_id = v_staff::text;
   if v_staff_profile is null then
