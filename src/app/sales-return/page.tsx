@@ -321,7 +321,7 @@ export default function SalesReturnPage() {
             </div>
 
             <div className="flex gap-2 mt-5">
-              <button onClick={()=>{ discardUnsubmittedRequest('erp2:sales-return:pending', requestKey); setModal(null); setRequestKey(null) }} className="flex-1 py-2 border rounded-xl text-sm">{tAny.sr_cancel}</button>
+              <button onClick={()=>{ discardUnsubmittedRequest('erp2:sales-return:pending', requestKey); setModal(null); setRequestKey(null) }} disabled={saving} className="flex-1 py-2 border rounded-xl text-sm">{tAny.sr_cancel}</button>
               <button onClick={save} disabled={saving}
                 className="flex-1 py-2 bg-blue-600 text-white rounded-xl text-sm font-medium disabled:opacity-50">
                 {saving?tAny.sr_saving:'💾 '+tAny.sr_save}
