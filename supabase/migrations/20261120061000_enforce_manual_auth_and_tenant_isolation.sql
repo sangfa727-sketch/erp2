@@ -598,6 +598,210 @@ $function$;
 revoke all on function public.rpc_adjust_product_stock_v2(uuid, numeric, text) from public, anon;
 grant execute on function public.rpc_adjust_product_stock_v2(uuid, numeric, text) to authenticated, service_role;
 
+-- GRN receipt/reversal is atomic: clients cannot write GRN headers/items independently of stock.
+revoke insert, update, delete on table public.grn, public.grn_items from public, anon, authenticated;
+grant select on table public.grn, public.grn_items to authenticated;
+
+create or replace function public.rpc_create_grn_v2(
+  p_grn_no text,
+  p_supplier_id uuid,
+  p_received_date date,
+  p_vehicle_no text,
+  p_carrier_name text,
+  p_notes text,
+  p_items jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, extensions, public, pg_temp
+as $function$
+declare
+  v_company_id uuid := public.current_company_id();
+  v_profile_id uuid;
+  v_received_by text;
+  v_grn_id uuid := uuid_generate_v4();
+  v_line jsonb;
+  v_product_id uuid;
+  v_product_name text;
+  v_qty numeric;
+  v_cost numeric;
+  v_old_qty numeric;
+  v_new_qty numeric;
+  v_count integer := 0;
+begin
+  perform public.fn_assert_manual_permission(array['grn']);
+  if v_company_id is null then raise exception 'No company context' using errcode = '42501'; end if;
+  if nullif(trim(p_grn_no), '') is null or length(p_grn_no) > 80 then
+    raise exception 'Valid GRN number is required' using errcode = '22023';
+  end if;
+  if p_items is null or jsonb_typeof(p_items) <> 'array'
+     or jsonb_array_length(p_items) = 0 or jsonb_array_length(p_items) > 200 then
+    raise exception 'GRN must contain between 1 and 200 items' using errcode = '22023';
+  end if;
+
+  select p.id, p.full_name into v_profile_id, v_received_by
+  from public.profiles p
+  where p.auth_user_id = auth.uid()::text and p.company_id = v_company_id
+    and coalesce(p.is_active, true) and not coalesce(p.is_deleted, false)
+  order by p.created_at nulls last, p.id limit 1;
+  if v_profile_id is null then raise exception 'Active staff profile not found' using errcode = '42501'; end if;
+
+  if p_supplier_id is not null and not exists (
+    select 1 from public.contacts c
+    where c.id = p_supplier_id and c.company_id = v_company_id
+      and lower(coalesce(c.contact_type, '')) in ('supplier', 'both')
+      and not coalesce(c.is_deleted, false)
+  ) then
+    raise exception 'Supplier not found in current company' using errcode = '42501';
+  end if;
+
+  insert into public.grn(id, company_id, grn_no, supplier_id, received_date, received_by,
+    vehicle_no, carrier_name, notes)
+  values (v_grn_id, v_company_id, trim(p_grn_no), p_supplier_id,
+    coalesce(p_received_date, current_date), v_received_by,
+    nullif(trim(p_vehicle_no), ''), nullif(trim(p_carrier_name), ''), nullif(trim(p_notes), ''));
+
+  for v_line in select value from jsonb_array_elements(p_items) loop
+    v_qty := coalesce(nullif(v_line->>'qty_received', '')::numeric, 0);
+    v_cost := coalesce(nullif(v_line->>'unit_cost', '')::numeric, 0);
+    if v_qty <= 0 or v_cost < 0 then
+      raise exception 'GRN item quantity must be positive and unit cost cannot be negative' using errcode = '22023';
+    end if;
+
+    v_product_id := nullif(v_line->>'product_id', '')::uuid;
+    if v_product_id is null then
+      v_product_name := nullif(trim(v_line->>'new_name'), '');
+      if v_product_name is null or length(v_product_name) > 200 then
+        raise exception 'New product name is required' using errcode = '22023';
+      end if;
+      insert into public.products(company_id, name, base_cost, selling_price, stock_qty, unit, reorder_level)
+      values (v_company_id, v_product_name, v_cost, v_cost, 0,
+        coalesce(nullif(trim(v_line->>'unit'), ''), 'ခု'), 5)
+      returning id into v_product_id;
+      v_old_qty := 0;
+    else
+      select coalesce(p.stock_qty, 0) into v_old_qty
+      from public.products p
+      where p.id = v_product_id and p.company_id = v_company_id
+        and not coalesce(p.is_deleted, false)
+      for update;
+      if not found then raise exception 'GRN product not found in current company' using errcode = '42501'; end if;
+    end if;
+
+    v_new_qty := v_old_qty + v_qty;
+    update public.products set stock_qty = v_new_qty
+    where id = v_product_id and company_id = v_company_id;
+
+    insert into public.grn_items(grn_id, product_id, batch_no, qty_received, unit_cost)
+    values (v_grn_id, v_product_id, coalesce(nullif(trim(v_line->>'batch_no'), ''), trim(p_grn_no)), v_qty, v_cost);
+
+    insert into public.audit_events(company_id, user_id, event_name, payload_json)
+    values (v_company_id, v_profile_id, 'grn_stock_received', jsonb_build_object(
+      'grn_id', v_grn_id, 'product_id', v_product_id,
+      'previous_qty', v_old_qty, 'delta', v_qty, 'new_qty', v_new_qty
+    ));
+    v_count := v_count + 1;
+  end loop;
+
+  return jsonb_build_object('success', true, 'grn_id', v_grn_id, 'grn_no', trim(p_grn_no), 'item_count', v_count);
+end;
+$function$;
+
+create or replace function public.rpc_delete_grn_v2(p_grn_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, extensions, public, pg_temp
+as $function$
+declare
+  v_company_id uuid := public.current_company_id();
+  v_profile_id uuid;
+  v_grn_no text;
+  v_item record;
+  v_old_qty numeric;
+  v_new_qty numeric;
+  v_count integer := 0;
+begin
+  perform public.fn_assert_manual_permission(array['grn']);
+  if v_company_id is null then raise exception 'No company context' using errcode = '42501'; end if;
+  if p_grn_id is null then raise exception 'GRN is required' using errcode = '22023'; end if;
+
+  select g.grn_no into v_grn_no from public.grn g
+  where g.id = p_grn_id and g.company_id = v_company_id for update;
+  if not found then raise exception 'GRN not found in current company' using errcode = '42501'; end if;
+
+  select p.id into v_profile_id
+  from public.profiles p
+  where p.auth_user_id = auth.uid()::text and p.company_id = v_company_id
+    and coalesce(p.is_active, true) and not coalesce(p.is_deleted, false)
+  order by p.created_at nulls last, p.id limit 1;
+  if v_profile_id is null then raise exception 'Active staff profile not found' using errcode = '42501'; end if;
+
+  if exists (
+    select 1 from public.grn_items gi
+    left join public.products p on p.id = gi.product_id and p.company_id = v_company_id
+    where gi.grn_id = p_grn_id and p.id is null
+  ) then raise exception 'GRN contains a product outside the current company' using errcode = '42501'; end if;
+
+  -- Lock all affected product rows in a stable order before validating or changing any quantity.
+  perform p.id
+  from public.products p
+  join (
+    select gi.product_id from public.grn_items gi where gi.grn_id = p_grn_id group by gi.product_id
+  ) gi on gi.product_id = p.id
+  where p.company_id = v_company_id
+  order by p.id
+  for update of p;
+
+  for v_item in
+    select gi.product_id, sum(gi.qty_received) as qty
+    from public.grn_items gi
+    where gi.grn_id = p_grn_id
+    group by gi.product_id
+    order by gi.product_id
+  loop
+    select coalesce(p.stock_qty, 0) into v_old_qty
+    from public.products p
+    where p.id = v_item.product_id and p.company_id = v_company_id;
+    if not found then raise exception 'GRN product no longer exists in current company' using errcode = '42501'; end if;
+    if v_old_qty < v_item.qty then
+      raise exception 'Cannot reverse GRN %: received stock has already been consumed', v_grn_no using errcode = '22023';
+    end if;
+  end loop;
+
+  for v_item in
+    select gi.product_id, sum(gi.qty_received) as qty
+    from public.grn_items gi
+    where gi.grn_id = p_grn_id
+    group by gi.product_id
+    order by gi.product_id
+  loop
+    select coalesce(p.stock_qty, 0) into v_old_qty
+    from public.products p
+    where p.id = v_item.product_id and p.company_id = v_company_id;
+    v_new_qty := v_old_qty - v_item.qty;
+    update public.products set stock_qty = v_new_qty
+    where id = v_item.product_id and company_id = v_company_id;
+    insert into public.audit_events(company_id, user_id, event_name, payload_json)
+    values (v_company_id, v_profile_id, 'grn_stock_reversed', jsonb_build_object(
+      'grn_id', p_grn_id, 'grn_no', v_grn_no, 'product_id', v_item.product_id,
+      'previous_qty', v_old_qty, 'delta', -v_item.qty, 'new_qty', v_new_qty
+    ));
+    v_count := v_count + 1;
+  end loop;
+
+  delete from public.grn_items where grn_id = p_grn_id;
+  delete from public.grn where id = p_grn_id and company_id = v_company_id;
+  return jsonb_build_object('success', true, 'grn_id', p_grn_id, 'item_count', v_count);
+end;
+$function$;
+
+revoke all on function public.rpc_create_grn_v2(text, uuid, date, text, text, text, jsonb) from public, anon;
+revoke all on function public.rpc_delete_grn_v2(uuid) from public, anon;
+grant execute on function public.rpc_create_grn_v2(text, uuid, date, text, text, text, jsonb) to authenticated, service_role;
+grant execute on function public.rpc_delete_grn_v2(uuid) to authenticated, service_role;
+
 drop policy if exists categories_select on public.categories;
 create policy categories_select on public.categories
 for select to authenticated using (company_id = public.get_my_company_id());
