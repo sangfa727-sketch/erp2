@@ -3138,5 +3138,7 @@ begin
 end;
 $function$;
 
-revoke all on function public.rpc_link_telegram_to_profile(text) from public, anon;
-grant execute on function public.rpc_link_telegram_to_profile(text) to authenticated;
+-- Telegram ID ownership is not yet verified by a one-time bot challenge.
+-- Keep this integration unavailable to runtime roles until that flow is implemented.
+revoke all on function public.rpc_link_telegram_to_profile(text)
+  from public, anon, authenticated, service_role;
