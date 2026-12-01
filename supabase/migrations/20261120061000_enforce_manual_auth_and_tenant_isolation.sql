@@ -2467,7 +2467,7 @@ begin
 
   if p_transaction_id is not null then
     select total_amount,amount_received into v_tx_total,v_tx_received
-    from transactions where id=p_transaction_id and company_id=v_company_id and customer_id=p_contact_id
+    from transactions where id=p_transaction_id and company_id=v_company_id and customer_id=p_contact_id and is_posted=true
     for update;
     if not found then raise exception 'Transaction not found for customer'; end if;
     if p_amount > greatest(0,coalesce(v_tx_total,0)-coalesce(v_tx_received,0)) then
