@@ -2325,6 +2325,13 @@ $function$;
 
 
 
+-- Views must execute with the caller's privileges so underlying table RLS remains effective.
+alter view public.v_ap_outstanding set (security_invoker = true);
+alter view public.v_ar_outstanding set (security_invoker = true);
+alter view public.v_best_sellers set (security_invoker = true);
+alter view public.v_monthly_revenue set (security_invoker = true);
+alter view public.view_account_balances set (security_invoker = true);
+
 -- Financial posting idempotency: retries after timeouts must return the original posting.
 alter table public.ap_payments add column if not exists idempotency_key text;
 alter table public.ap_payments add column if not exists request_hash text;
