@@ -134,7 +134,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
         setPermissions(null)
         return
       }
-      if (profile.permissions?.length) {
+      if (profile.permissions !== null && profile.permissions !== undefined) {
         setPermissions(profile.permissions as string[])
         return
       }
