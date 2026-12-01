@@ -695,8 +695,9 @@ begin
 
   -- Manual AR must create a posted transaction, update the customer balance and balance the ledger atomically.
   perform public.rpc_create_manual_ar(
+    'erp2-test-manual-ar-rollback-001',
     current_setting('erp2_test.customer_a')::uuid,
-    1234.50,
+     1234.50,
     current_date,
     'ERP2 rollback test'
   );
@@ -925,8 +926,9 @@ begin
   end if;
   begin
     perform public.rpc_create_manual_ar(
+      'erp2-unauth-manual-ar-001',
       current_setting('erp2_test.customer_a')::uuid,
-      1,
+       1,
       current_date,
       'Unauthorized test'
     );
