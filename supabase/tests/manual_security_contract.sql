@@ -798,6 +798,12 @@ declare
   v_unlock_result jsonb;
   v_attempt integer;
   v_rows integer;
+  v_ar_result jsonb;
+  v_ar_transaction uuid;
+  v_ar_group uuid;
+  v_debit numeric;
+  v_credit numeric;
+  v_balance numeric;
 begin
   select id into v_staff_profile from public.profiles where auth_user_id = v_staff::text;
   if v_staff_profile is null then
@@ -922,6 +928,68 @@ begin
   if v_rows <> 0 then
     raise exception 'RBAC: staff modified another profile';
   end if;
+
+  -- Positive-path accounting regression: an AR-authorized staff profile creates
+  -- one posted receivable, updates the customer balance, and writes balanced ledger rows.
+  perform set_config('request.jwt.claim.sub', v_admin::text, true);
+  update public.profiles
+     set permissions = array['ar']::text[]
+   where auth_user_id = v_staff::text
+     and company_id = current_setting('erp2_test.company_a')::uuid;
+  get diagnostics v_rows = row_count;
+  if v_rows <> 1 then
+    raise exception 'FUNCTIONAL: admin could not assign AR permission to test staff';
+  end if;
+
+  perform set_config('request.jwt.claim.sub', v_staff::text, true);
+  v_ar_result := public.rpc_create_manual_ar(
+    current_setting('erp2_test.customer_a')::uuid,
+    25,
+    current_date,
+    'ERP2 manual AR regression'
+  );
+  if coalesce(v_ar_result->>'success', 'false') <> 'true' then
+    raise exception 'FUNCTIONAL: authorized staff could not create manual AR: %', v_ar_result;
+  end if;
+  v_ar_transaction := (v_ar_result->>'transaction_id')::uuid;
+  v_ar_group := (v_ar_result->>'ledger_entry_group_id')::uuid;
+
+  if not exists (
+    select 1 from public.transactions
+    where id = v_ar_transaction
+      and company_id = current_setting('erp2_test.company_a')::uuid
+      and customer_id = current_setting('erp2_test.customer_a')::uuid
+      and is_posted = true
+      and total_amount = 25
+      and amount_received = 0
+      and ledger_entry_group_id = v_ar_group
+  ) then
+    raise exception 'ACCOUNTING: manual AR transaction was not posted correctly';
+  end if;
+
+  select coalesce(sum(debit), 0), coalesce(sum(credit), 0), count(*)
+    into v_debit, v_credit, v_rows
+  from public.ledger
+  where company_id = current_setting('erp2_test.company_a')::uuid
+    and entry_group_id = v_ar_group;
+  if v_rows <> 2 or v_debit <> 25 or v_credit <> 25 then
+    raise exception 'ACCOUNTING: manual AR ledger is not balanced (rows %, debit %, credit %)', v_rows, v_debit, v_credit;
+  end if;
+
+  select current_balance into v_balance
+  from public.contacts
+  where id = current_setting('erp2_test.customer_a')::uuid
+    and company_id = current_setting('erp2_test.company_a')::uuid;
+  if v_balance <> 25 then
+    raise exception 'ACCOUNTING: manual AR did not update customer balance exactly once';
+  end if;
+
+  perform set_config('request.jwt.claim.sub', v_admin::text, true);
+  update public.profiles
+     set permissions = array['pos']::text[]
+   where auth_user_id = v_staff::text
+     and company_id = current_setting('erp2_test.company_a')::uuid;
+  perform set_config('request.jwt.claim.sub', v_staff::text, true);
 end;
 $staff$;
 
