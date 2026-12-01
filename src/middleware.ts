@@ -13,17 +13,12 @@ const PUBLIC_PATHS = [
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl
 
-  // Prevent caching of auth pages + redirect back to landing
-  if (['/login', '/staff-login', '/signup'].includes(pathname)) {
-    const response = NextResponse.next()
-    response.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
-    response.headers.set('Pragma', 'no-cache')
-    return response
-  }
-
-  // Public paths - skip check
+  // Public paths - skip protected-route checks, but keep auth-page UX behavior reachable.
   if (PUBLIC_PATHS.some(p => pathname === p || pathname.startsWith(p + '/'))) {
-    // Already logged in — redirect away from login pages
+    const isAuthPage = ['/login', '/staff-login', '/signup'].includes(pathname)
+
+    // Cookie presence is only a navigation hint; server-side Auth and RLS remain
+    // the authorization boundary for protected data and actions.
     const cookies = request.cookies.getAll()
     const hasAdminAuth = cookies.some(c =>
       c.name.includes('auth-token') || c.name.includes('access-token') || c.name.startsWith('sb-')
@@ -31,7 +26,13 @@ export function middleware(request: NextRequest) {
     if ((pathname === '/login' || pathname === '/staff-login') && hasAdminAuth) {
       return NextResponse.redirect(new URL('/dashboard', request.url))
     }
-    return NextResponse.next()
+
+    const response = NextResponse.next()
+    if (isAuthPage) {
+      response.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
+      response.headers.set('Pragma', 'no-cache')
+    }
+    return response
   }
 
   // Static files - skip
