@@ -253,12 +253,15 @@ begin
   v_role_lower := lower(coalesce(v_profile.role, ''));
   if v_role_lower in ('admin', 'owner') then
     v_permissions := array['all'];
-  elsif v_profile.role_permissions is not null then
+  elsif v_profile.profile_permissions is not null then
+    -- A non-NULL per-user permission array is the effective override; [] means no modules.
+    v_permissions := v_profile.profile_permissions;
+  elsif jsonb_typeof(v_profile.role_permissions) = 'array' then
     select coalesce(array_agg(value), array[]::text[])
       into v_permissions
     from jsonb_array_elements_text(v_profile.role_permissions) as x(value);
   else
-    v_permissions := coalesce(v_profile.profile_permissions, array[]::text[]);
+    v_permissions := array[]::text[];
   end if;
 
   perform public.rpc_reset_staff_login_rate_limit(array[v_unlock_rate_key]);
@@ -420,22 +423,24 @@ begin
     return true;
   end if;
 
-  if exists (
-    select 1
-    from unnest(coalesce(v_profile_permissions, array[]::text[])) granted(permission)
-    join unnest(p_required_permissions) required(permission)
-      on lower(granted.permission) = lower(required.permission)
-  ) then
-    return true;
+  -- Match the UI and login payload: a non-NULL profile permission array overrides its role.
+  -- An empty array is an explicit deny-all override, not a request to inherit role permissions.
+  if v_profile_permissions is not null then
+    return exists (
+      select 1
+      from unnest(v_profile_permissions) granted(permission)
+      join unnest(p_required_permissions) required(permission)
+        on lower(granted.permission) = lower(required.permission)
+    );
   end if;
 
-  if jsonb_typeof(v_role_permissions) = 'array' and exists (
-    select 1
-    from jsonb_array_elements_text(v_role_permissions) granted(permission)
-    join unnest(p_required_permissions) required(permission)
-      on lower(granted.permission) = lower(required.permission)
-  ) then
-    return true;
+  if jsonb_typeof(v_role_permissions) = 'array' then
+    return exists (
+      select 1
+      from jsonb_array_elements_text(v_role_permissions) granted(permission)
+      join unnest(p_required_permissions) required(permission)
+        on lower(granted.permission) = lower(required.permission)
+    );
   end if;
 
   return false;
@@ -1197,12 +1202,15 @@ begin
 
   if lower(coalesce(v_profile.role, '')) in ('admin', 'owner') then
     v_permissions := array['all'];
+  elsif v_profile.profile_permissions is not null then
+    -- Keep login/session permissions identical to the effective per-user RLS override.
+    v_permissions := v_profile.profile_permissions;
   elsif jsonb_typeof(v_profile.role_permissions) = 'array' then
     select coalesce(array_agg(value), array[]::text[])
       into v_permissions
     from jsonb_array_elements_text(v_profile.role_permissions) as x(value);
   else
-    v_permissions := coalesce(v_profile.profile_permissions, array[]::text[]);
+    v_permissions := array[]::text[];
   end if;
 
   perform public.rpc_reset_staff_login_rate_limit(array[v_identity_rate_key, v_profile_rate_key]);
@@ -1406,12 +1414,15 @@ begin
 
   if lower(coalesce(v_profile.role, '')) in ('admin', 'owner') then
     v_permissions := array['all'];
+  elsif v_profile.profile_permissions is not null then
+    -- Keep login/session permissions identical to the effective per-user RLS override.
+    v_permissions := v_profile.profile_permissions;
   elsif jsonb_typeof(v_profile.role_permissions) = 'array' then
     select coalesce(array_agg(value), array[]::text[])
       into v_permissions
     from jsonb_array_elements_text(v_profile.role_permissions) as x(value);
   else
-    v_permissions := coalesce(v_profile.profile_permissions, array[]::text[]);
+    v_permissions := array[]::text[];
   end if;
 
   perform public.rpc_reset_staff_login_rate_limit(array[v_identity_rate_key, v_profile_rate_key]);
