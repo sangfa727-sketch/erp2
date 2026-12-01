@@ -663,6 +663,8 @@ declare
   v_identity_rate_key text;
   v_profile_rate_key text;
   v_login_result jsonb;
+  v_pin_result jsonb;
+  v_unlock_result jsonb;
   v_attempt integer;
 begin
   insert into public.companies(id, name, is_active)
@@ -693,6 +695,8 @@ begin
 
   select c.name into v_company_name from public.companies c where c.id = v_company_a;
   select p.id into v_staff_profile_a from public.profiles p where p.auth_user_id = v_staff_a::text and p.company_id = v_company_a;
+  perform set_config('erp2_test.admin_a', v_admin_a::text, true);
+  perform set_config('erp2_test.staff_a', v_staff_a::text, true);
 
   v_login_result := public.verify_staff_by_company(v_company_name, 'ERP2_TEST_STAFF_A', '1234');
   if coalesce(v_login_result->>'success', 'false') <> 'true' then
@@ -757,6 +761,9 @@ begin
 
   -- The authenticated Admin can change a same-company staff PIN and the target
   -- staff identity can immediately verify the newly persisted bcrypt hash.
+  perform set_config('request.jwt.claims',
+    jsonb_build_object('role', 'authenticated', 'sub', v_admin_a::text)::text, true);
+  perform set_config('request.jwt.claim.sub', v_admin_a::text, true);
   v_pin_result := public.set_staff_pin(v_staff_profile_a, '4321');
   if coalesce(v_pin_result->>'success', 'false') <> 'true'
      or v_pin_result->>'profile_id' <> v_staff_profile_a::text then
