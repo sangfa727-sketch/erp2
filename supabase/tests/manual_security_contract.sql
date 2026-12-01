@@ -97,8 +97,10 @@ begin
      or not has_function_privilege('authenticated', 'public.rpc_create_grn_v2(text,uuid,date,text,text,text,jsonb)', 'EXECUTE')
      or not has_function_privilege('authenticated', 'public.rpc_delete_grn_v2(uuid)', 'EXECUTE')
      or has_function_privilege('anon', 'public.rpc_create_grn_v2(text,uuid,date,text,text,text,jsonb)', 'EXECUTE')
-     or has_function_privilege('anon', 'public.rpc_delete_grn_v2(uuid)', 'EXECUTE') then
-    raise exception 'SECURITY: GRN writes must be atomic and RPC-only';
+     or has_function_privilege('anon', 'public.rpc_delete_grn_v2(uuid)', 'EXECUTE')
+     or not exists (select 1 from pg_indexes where schemaname='public' and indexname='grn_company_grn_no_uidx')
+     or not exists (select 1 from information_schema.columns where table_schema='public' and table_name='grn' and column_name='request_hash') then
+    raise exception 'SECURITY/INTEGRITY: GRN writes must be atomic, idempotent and company-unique';
   end if;
   if not exists (
     select 1 from pg_policy
@@ -1384,6 +1386,45 @@ begin
      or (select stock_qty from public.products where id=current_setting('erp2_test.product_a')::uuid) <> v_stock_before+5 then
     raise exception 'FUNCTIONAL: atomic GRN receipt did not create header and update stock';
   end if;
+
+  -- Retry with the same GRN number and payload returns the original receipt without adding stock twice.
+  v_grn_result := public.rpc_create_grn_v2(
+    v_grn_no,
+    current_setting('erp2_test.supplier_a')::uuid,
+    current_date,
+    null,
+    null,
+    'ERP2 atomic GRN regression',
+    jsonb_build_array(jsonb_build_object(
+      'product_id', current_setting('erp2_test.product_a'),
+      'qty_received', 3,
+      'unit_cost', 40,
+      'batch_no', v_grn_no
+    ))
+  );
+  if (v_grn_result->>'grn_id')::uuid <> v_grn_id
+     or coalesce(v_grn_result->>'idempotent_replay','false') <> 'true'
+     or (select stock_qty from public.products where id=current_setting('erp2_test.product_a')::uuid) <> v_stock_before+5 then
+    raise exception 'IDEMPOTENCY: GRN retry duplicated receipt or stock';
+  end if;
+  begin
+    perform public.rpc_create_grn_v2(
+      v_grn_no,
+      current_setting('erp2_test.supplier_a')::uuid,
+      current_date,
+      null,
+      null,
+      'ERP2 atomic GRN regression',
+      jsonb_build_array(jsonb_build_object(
+        'product_id', current_setting('erp2_test.product_a'),
+        'qty_received', 4,
+        'unit_cost', 40,
+        'batch_no', v_grn_no
+      ))
+    );
+    raise exception 'IDEMPOTENCY: GRN number was reused for a different receipt payload';
+  exception when sqlstate '22023' then null;
+  end;
 
   -- A GRN cannot be reversed after its received stock has been consumed.
   perform public.rpc_adjust_product_stock_v2(
