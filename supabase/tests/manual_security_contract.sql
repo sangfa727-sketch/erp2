@@ -1419,7 +1419,7 @@ begin
   perform set_config('request.jwt.claim.sub', v_staff::text, true);
 
   -- The profile permission override must also be used by the in-app unlock verifier.
-  v_unlock_result := public.verify_staff_pin(v_staff_profile, '1234');
+  v_unlock_result := public.verify_staff_pin(v_staff_profile, '4321');
   if coalesce(v_unlock_result->>'success', 'false') <> 'true'
      or not (coalesce(v_unlock_result->'permissions', '[]'::jsonb) ? 'pos')
      or (coalesce(v_unlock_result->'permissions', '[]'::jsonb) ? 'expenses') then
@@ -1434,7 +1434,7 @@ begin
   if coalesce(v_unlock_result->>'error', '') <> 'Too many unlock attempts' then
     raise exception 'SECURITY: in-app PIN unlock did not enforce persistent rate limiting';
   end if;
-  v_unlock_result := public.verify_staff_pin(v_staff_profile, '1234');
+  v_unlock_result := public.verify_staff_pin(v_staff_profile, '4321');
   if coalesce(v_unlock_result->>'error', '') <> 'Too many unlock attempts' then
     raise exception 'SECURITY: correct PIN bypassed an active in-app unlock lockout';
   end if;
