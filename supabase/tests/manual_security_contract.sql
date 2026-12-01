@@ -1112,6 +1112,14 @@ begin
   update public.profiles set permissions = array['pos']::text[]
    where auth_user_id = v_staff::text and company_id = current_setting('erp2_test.company_a')::uuid;
   perform set_config('request.jwt.claim.sub', v_staff::text, true);
+
+  -- POS-only staff must not read finance history merely by calling PostgREST directly.
+  select count(*) into v_rows from public.ar_payments where company_id = current_setting('erp2_test.company_a')::uuid;
+  if v_rows <> 0 then raise exception 'RBAC: POS-only staff read AR payment history'; end if;
+  select count(*) into v_rows from public.ap_payments where company_id = current_setting('erp2_test.company_a')::uuid;
+  if v_rows <> 0 then raise exception 'RBAC: POS-only staff read AP payment history'; end if;
+  select count(*) into v_rows from public.sales_returns where company_id = current_setting('erp2_test.company_a')::uuid;
+  if v_rows <> 0 then raise exception 'RBAC: POS-only staff read sales-return history'; end if;
 end;
 $staff$;
 
