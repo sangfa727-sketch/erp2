@@ -47,7 +47,7 @@ export default function SalesReturnPage() {
     setTxnLoading(true); setTxnResult(null)
     const { data } = await supabase
       .from('transactions')
-      .select('id,total_amount,amount_received,created_at,customer_id,customer:customer_id(contact_name),items:transaction_items(quantity,unit_price,product:product_id(name,unit))')
+      .select('id,total_amount,amount_received,created_at,customer_id,customer:customer_id(contact_name),items:transaction_items(product_id,quantity,unit_price,product:product_id(name,unit))')
       .ilike('id', txnSearch.trim()+'%')
       .maybeSingle()
     setTxnResult(data)
