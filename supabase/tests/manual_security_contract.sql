@@ -1237,6 +1237,23 @@ begin
     raise exception 'FUNCTIONAL: atomic GRN receipt did not create header and update stock';
   end if;
 
+  -- A GRN cannot be reversed after its received stock has been consumed.
+  perform public.rpc_adjust_product_stock_v2(
+    current_setting('erp2_test.product_a')::uuid, -9, 'ERP2 GRN consumption regression'
+  );
+  begin
+    perform public.rpc_delete_grn_v2(v_grn_id);
+    raise exception 'SECURITY: GRN reversal allowed stock to become negative';
+  exception when sqlstate '22023' then
+    null;
+  end;
+  if not exists (select 1 from public.grn where id=v_grn_id)
+     or (select stock_qty from public.products where id=current_setting('erp2_test.product_a')::uuid) <> 2 then
+    raise exception 'DATA INTEGRITY: rejected GRN reversal changed the GRN or stock';
+  end if;
+  perform public.rpc_adjust_product_stock_v2(
+    current_setting('erp2_test.product_a')::uuid, 9, 'ERP2 GRN restore regression'
+  );
   perform public.rpc_delete_grn_v2(v_grn_id);
   if exists (select 1 from public.grn where id=v_grn_id)
      or (select stock_qty from public.products where id=current_setting('erp2_test.product_a')::uuid) <> v_stock_before+2 then
