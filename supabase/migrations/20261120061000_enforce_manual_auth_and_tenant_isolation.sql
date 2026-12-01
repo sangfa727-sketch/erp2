@@ -2010,6 +2010,14 @@ end;
 $function$;
 
 
+
+revoke all on function public.rpc_record_ap_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text) from public, anon;
+revoke all on function public.rpc_record_ar_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text) from public, anon;
+revoke all on function public.rpc_record_expense_v2(text,date,text,text,numeric,text,uuid,text,uuid) from public, anon;
+grant execute on function public.rpc_record_ap_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text) to authenticated;
+grant execute on function public.rpc_record_ar_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text) to authenticated;
+grant execute on function public.rpc_record_expense_v2(text,date,text,text,numeric,text,uuid,text,uuid) to authenticated;
+
 revoke all on function public.rpc_reconcile_company_money_flow() from public, anon;
 grant execute on function public.rpc_reconcile_company_money_flow() to authenticated, service_role;
 
@@ -2293,7 +2301,23 @@ end;
 $function$;
 
 
-CREATE OR REPLACE FUNCTION public.rpc_record_ap_payment_v2(p_contact_id uuid, p_amount numeric, p_payment_method text DEFAULT 'cash'::text, p_purchase_id uuid DEFAULT NULL::uuid, p_bank_account_id uuid DEFAULT NULL::uuid, p_payment_date date DEFAULT NULL::date, p_notes text DEFAULT NULL::text)
+
+-- Financial posting idempotency: retries after timeouts must return the original posting.
+alter table public.ap_payments add column if not exists idempotency_key text;
+alter table public.ap_payments add column if not exists request_hash text;
+alter table public.ar_payments add column if not exists idempotency_key text;
+alter table public.ar_payments add column if not exists request_hash text;
+alter table public.expenses add column if not exists idempotency_key text;
+alter table public.expenses add column if not exists request_hash text;
+create unique index if not exists ap_payments_company_idempotency_uidx
+  on public.ap_payments(company_id, idempotency_key) where idempotency_key is not null;
+create unique index if not exists ar_payments_company_idempotency_uidx
+  on public.ar_payments(company_id, idempotency_key) where idempotency_key is not null;
+create unique index if not exists expenses_company_idempotency_uidx
+  on public.expenses(company_id, idempotency_key) where idempotency_key is not null;
+
+DROP FUNCTION IF EXISTS public.rpc_record_ap_payment_v2(uuid, numeric, text, uuid, uuid, date, text);
+CREATE OR REPLACE FUNCTION public.rpc_record_ap_payment_v2(p_idempotency_key text, p_contact_id uuid, p_amount numeric, p_payment_method text DEFAULT 'cash'::text, p_purchase_id uuid DEFAULT NULL::uuid, p_bank_account_id uuid DEFAULT NULL::uuid, p_payment_date date DEFAULT NULL::date, p_notes text DEFAULT NULL::text)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -2308,9 +2332,33 @@ declare
   v_name text;
   v_total numeric;
   v_paid numeric;
+  v_request_hash text;
+  v_existing_id uuid;
+  v_existing_hash text;
+  v_existing_group uuid;
 begin
  perform public.fn_assert_manual_permission(array['ap']);
   if v_company_id is null then raise exception 'No company context'; end if;
+  if p_idempotency_key is null or length(trim(p_idempotency_key)) < 8 or length(p_idempotency_key) > 128 then
+    raise exception 'A valid idempotency key is required' using errcode = '22023';
+  end if;
+  v_request_hash := md5(jsonb_build_object(
+    'contact_id', p_contact_id, 'amount', p_amount,
+    'payment_method', lower(coalesce(p_payment_method,'cash')),
+    'purchase_id', p_purchase_id, 'bank_account_id', p_bank_account_id,
+    'payment_date', coalesce(p_payment_date,current_date), 'notes', p_notes
+  )::text);
+  perform pg_advisory_xact_lock(hashtextextended(v_company_id::text || ':ap:' || p_idempotency_key, 0));
+  select p.id, p.request_hash,
+    (select l.entry_group_id from public.ledger l where l.company_id=v_company_id and l.ref_id=p.id order by l.created_at desc limit 1)
+  into v_existing_id, v_existing_hash, v_existing_group
+  from public.ap_payments p where p.company_id=v_company_id and p.idempotency_key=p_idempotency_key;
+  if found then
+    if v_existing_hash is distinct from v_request_hash then
+      raise exception 'Idempotency key was already used for a different AP payment' using errcode = '22023';
+    end if;
+    return jsonb_build_object('success',true,'payment_id',v_existing_id,'ledger_entry_group_id',v_existing_group,'idempotent_replay',true);
+  end if;
   if p_amount is null or p_amount <= 0 then raise exception 'amount must be positive'; end if;
   if lower(coalesce(p_payment_method,'cash')) not in ('cash','bank') then raise exception 'payment_method must be cash or bank'; end if;
 
@@ -2338,8 +2386,8 @@ begin
     raise exception 'Cash payment cannot include bank account';
   end if;
 
-  insert into ap_payments(id,company_id,contact_id,purchase_id,payment_date,amount,bank_account_id,payment_method,notes,created_at)
-  values(v_payment_id,v_company_id,p_contact_id,p_purchase_id,v_date,p_amount,p_bank_account_id,lower(coalesce(p_payment_method,'cash')),p_notes,now());
+  insert into ap_payments(id,company_id,contact_id,purchase_id,payment_date,amount,bank_account_id,payment_method,notes,created_at,idempotency_key,request_hash)
+  values(v_payment_id,v_company_id,p_contact_id,p_purchase_id,v_date,p_amount,p_bank_account_id,lower(coalesce(p_payment_method,'cash')),p_notes,now(),p_idempotency_key,v_request_hash);
 
   if p_purchase_id is not null then
     update purchases set amount_paid=coalesce(amount_paid,0)+p_amount where id=p_purchase_id and company_id=v_company_id;
@@ -2363,7 +2411,7 @@ end;
 $function$;
 
 
-CREATE OR REPLACE FUNCTION public.rpc_record_ar_payment_v2(p_contact_id uuid, p_amount numeric, p_payment_method text DEFAULT 'cash'::text, p_transaction_id uuid DEFAULT NULL::uuid, p_bank_account_id uuid DEFAULT NULL::uuid, p_payment_date date DEFAULT NULL::date, p_notes text DEFAULT NULL::text)
+CREATE OR REPLACE FUNCTION public.rpc_record_ar_payment_v2(p_idempotency_key text, p_contact_id uuid, p_amount numeric, p_payment_method text DEFAULT 'cash'::text, p_transaction_id uuid DEFAULT NULL::uuid, p_bank_account_id uuid DEFAULT NULL::uuid, p_payment_date date DEFAULT NULL::date, p_notes text DEFAULT NULL::text)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -2378,9 +2426,33 @@ declare
   v_name text;
   v_tx_total numeric;
   v_tx_received numeric;
+  v_request_hash text;
+  v_existing_id uuid;
+  v_existing_hash text;
+  v_existing_group uuid;
 begin
  perform public.fn_assert_manual_permission(array['ar']);
   if v_company_id is null then raise exception 'No company context'; end if;
+  if p_idempotency_key is null or length(trim(p_idempotency_key)) < 8 or length(p_idempotency_key) > 128 then
+    raise exception 'A valid idempotency key is required' using errcode = '22023';
+  end if;
+  v_request_hash := md5(jsonb_build_object(
+    'contact_id', p_contact_id, 'amount', p_amount,
+    'payment_method', lower(coalesce(p_payment_method,'cash')),
+    'transaction_id', p_transaction_id, 'bank_account_id', p_bank_account_id,
+    'payment_date', coalesce(p_payment_date,current_date), 'notes', p_notes
+  )::text);
+  perform pg_advisory_xact_lock(hashtextextended(v_company_id::text || ':ar:' || p_idempotency_key, 0));
+  select p.id, p.request_hash,
+    (select l.entry_group_id from public.ledger l where l.company_id=v_company_id and l.ref_id=p.id order by l.created_at desc limit 1)
+  into v_existing_id, v_existing_hash, v_existing_group
+  from public.ar_payments p where p.company_id=v_company_id and p.idempotency_key=p_idempotency_key;
+  if found then
+    if v_existing_hash is distinct from v_request_hash then
+      raise exception 'Idempotency key was already used for a different AR payment' using errcode = '22023';
+    end if;
+    return jsonb_build_object('success',true,'payment_id',v_existing_id,'ledger_entry_group_id',v_existing_group,'idempotent_replay',true);
+  end if;
   if p_amount is null or p_amount <= 0 then raise exception 'amount must be positive'; end if;
   if lower(coalesce(p_payment_method,'cash')) not in ('cash','bank') then raise exception 'payment_method must be cash or bank'; end if;
 
@@ -2410,8 +2482,8 @@ begin
     raise exception 'Cash payment cannot include bank account';
   end if;
 
-  insert into ar_payments(id,company_id,contact_id,transaction_id,payment_date,amount,bank_account_id,payment_method,notes,created_at)
-  values(v_payment_id,v_company_id,p_contact_id,p_transaction_id,v_date,p_amount,p_bank_account_id,lower(coalesce(p_payment_method,'cash')),p_notes,now());
+  insert into ar_payments(id,company_id,contact_id,transaction_id,payment_date,amount,bank_account_id,payment_method,notes,created_at,idempotency_key,request_hash)
+  values(v_payment_id,v_company_id,p_contact_id,p_transaction_id,v_date,p_amount,p_bank_account_id,lower(coalesce(p_payment_method,'cash')),p_notes,now(),p_idempotency_key,v_request_hash);
 
   if p_transaction_id is not null then
     update transactions set amount_received=coalesce(amount_received,0)+p_amount where id=p_transaction_id and company_id=v_company_id;
@@ -2435,7 +2507,7 @@ end;
 $function$;
 
 
-CREATE OR REPLACE FUNCTION public.rpc_record_expense_v2(p_expense_date date, p_category text, p_description text, p_amount numeric, p_paid_by text DEFAULT 'cash'::text, p_bank_account_id uuid DEFAULT NULL::uuid, p_ref_type text DEFAULT 'general'::text, p_ref_id uuid DEFAULT NULL::uuid)
+CREATE OR REPLACE FUNCTION public.rpc_record_expense_v2(p_idempotency_key text, p_expense_date date, p_category text, p_description text, p_amount numeric, p_paid_by text DEFAULT 'cash'::text, p_bank_account_id uuid DEFAULT NULL::uuid, p_ref_type text DEFAULT 'general'::text, p_ref_id uuid DEFAULT NULL::uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -2445,9 +2517,32 @@ declare
   v_company_id uuid := public.current_company_id();
   v_expense_id uuid := uuid_generate_v4();
   v_group uuid := uuid_generate_v4();
+  v_request_hash text;
+  v_existing_id uuid;
+  v_existing_hash text;
+  v_existing_group uuid;
 begin
  perform public.fn_assert_manual_permission(array['expenses']);
   if v_company_id is null then raise exception 'No company context'; end if;
+  if p_idempotency_key is null or length(trim(p_idempotency_key)) < 8 or length(p_idempotency_key) > 128 then
+    raise exception 'A valid idempotency key is required' using errcode = '22023';
+  end if;
+  v_request_hash := md5(jsonb_build_object(
+    'expense_date', coalesce(p_expense_date,current_date), 'category', coalesce(p_category,'Other'),
+    'description', p_description, 'amount', p_amount,
+    'paid_by', lower(coalesce(p_paid_by,'cash')), 'bank_account_id', p_bank_account_id,
+    'ref_type', coalesce(p_ref_type,'general'), 'ref_id', p_ref_id
+  )::text);
+  perform pg_advisory_xact_lock(hashtextextended(v_company_id::text || ':expense:' || p_idempotency_key, 0));
+  select e.id, e.request_hash, e.ledger_entry_group_id
+  into v_existing_id, v_existing_hash, v_existing_group
+  from public.expenses e where e.company_id=v_company_id and e.idempotency_key=p_idempotency_key;
+  if found then
+    if v_existing_hash is distinct from v_request_hash then
+      raise exception 'Idempotency key was already used for a different expense' using errcode = '22023';
+    end if;
+    return jsonb_build_object('success',true,'expense_id',v_existing_id,'ledger_entry_group_id',v_existing_group,'idempotent_replay',true);
+  end if;
   if p_amount is null or p_amount <= 0 then raise exception 'amount must be positive'; end if;
   if lower(coalesce(p_paid_by,'cash')) not in ('cash','bank') then raise exception 'paid_by must be cash or bank'; end if;
 
@@ -2460,10 +2555,10 @@ begin
   end if;
 
   insert into expenses(
-    id,company_id,expense_date,category,description,amount,paid_by,bank_account_id,ref_type,ref_id,ledger_entry_group_id,is_voided,created_at
+    id,company_id,expense_date,category,description,amount,paid_by,bank_account_id,ref_type,ref_id,ledger_entry_group_id,is_voided,created_at,idempotency_key,request_hash
   ) values (
     v_expense_id,v_company_id,coalesce(p_expense_date,current_date),coalesce(p_category,'Other'),p_description,p_amount,
-    lower(coalesce(p_paid_by,'cash')),p_bank_account_id,p_ref_type,p_ref_id,v_group,false,now()
+    lower(coalesce(p_paid_by,'cash')),p_bank_account_id,p_ref_type,p_ref_id,v_group,false,now(),p_idempotency_key,v_request_hash
   );
 
   if p_bank_account_id is not null then
