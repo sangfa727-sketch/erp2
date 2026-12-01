@@ -83,7 +83,14 @@ export default function ExpensesPage() {
     setFilterCategory(prev => prev === cat ? '' : cat)
   }
 
-  const openAdd = () => { setRequestKey(crypto.randomUUID()); setModal({ open: true, mode: 'add', data: { ...EMPTY, category: CATEGORIES[0] } }) }
+  const openAdd = () => {
+    let pendingKey: string | null = null
+    try { pendingKey = sessionStorage.getItem('erp2:expense:pending') } catch {}
+    if (!pendingKey) pendingKey = crypto.randomUUID()
+    setRequestKey(pendingKey)
+    try { sessionStorage.setItem('erp2:expense:pending', pendingKey) } catch {}
+    setModal({ open: true, mode: 'add', data: { ...EMPTY, category: CATEGORIES[0] } })
+  }
   const openEdit = (e: Expense) => {
     if (e.ledger_entry_group_id) { setMsg('Posted expense ကို edit မလုပ်နိုင်ပါ။ Reversal flow သုံးရပါမည်။'); return }
     setModal({ open: true, mode: 'edit', data: { ...e, amount: e.amount.toString() } })
@@ -101,6 +108,7 @@ export default function ExpensesPage() {
     if (modal.mode === 'add') {
       const idempotencyKey = requestKey || crypto.randomUUID()
       setRequestKey(idempotencyKey)
+      try { sessionStorage.setItem('erp2:expense:pending', idempotencyKey) } catch {}
       const { error } = await supabase.rpc('rpc_record_expense_v2', {
         p_idempotency_key: idempotencyKey,
         p_expense_date: d.expense_date,
@@ -126,6 +134,7 @@ export default function ExpensesPage() {
       if (error) { setMsg('Error: ' + error.message); setSaving(false); return }
     }
     setMsg('✅')
+    if (modal.mode === 'add') { try { sessionStorage.removeItem('erp2:expense:pending') } catch {} }
     await fetchAll()
     setTimeout(closeModal, 700)
     setSaving(false)
