@@ -147,6 +147,14 @@ begin
     raise exception 'SECURITY/INTEGRITY: purchase draft save must be atomic, tenant-scoped and authenticated-only';
   end if;
 
+  if not has_function_privilege('authenticated', 'public.rpc_delete_purchase_draft_v2(uuid)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.rpc_delete_purchase_draft_v2(uuid)', 'EXECUTE')
+     or has_function_privilege('service_role', 'public.rpc_delete_purchase_draft_v2(uuid)', 'EXECUTE')
+     or position('fn_assert_manual_permission' in lower(pg_get_functiondef('public.rpc_delete_purchase_draft_v2(uuid)'::regprocedure))) = 0
+     or position('is_received' in lower(pg_get_functiondef('public.rpc_delete_purchase_draft_v2(uuid)'::regprocedure))) = 0 then
+    raise exception 'SECURITY/INTEGRITY: purchase draft deletion must be tenant-scoped, permission-checked and refuse received purchases';
+  end if;
+
   if not has_function_privilege('authenticated', 'public.rpc_adjust_product_stock_v2(uuid,numeric,text)', 'EXECUTE')
      or has_function_privilege('anon', 'public.rpc_adjust_product_stock_v2(uuid,numeric,text)', 'EXECUTE') then
     raise exception 'SECURITY: audited stock adjustment RPC grants are incorrect';
