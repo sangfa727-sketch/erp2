@@ -252,7 +252,7 @@ begin
          r.permissions as role_permissions, p.permissions as profile_permissions
     into v_profile
   from public.profiles p
-  left join public.roles r on r.id = p.role_id
+  left join public.roles r on r.id = p.role_id and (r.company_id = p.company_id or r.company_id is null)
   where p.id = p_profile_id
     and p.auth_user_id = auth.uid()::text
     and coalesce(p.is_active, true) = true
@@ -430,7 +430,7 @@ begin
   select p.company_id, lower(coalesce(p.role, '')), p.permissions, r.permissions
     into v_company_id, v_role, v_profile_permissions, v_role_permissions
   from public.profiles p
-  left join public.roles r on r.id = p.role_id
+  left join public.roles r on r.id = p.role_id and (r.company_id = p.company_id or r.company_id is null)
   where p.auth_user_id = auth.uid()::text
     and coalesce(p.is_deleted, false) = false
     and coalesce(p.is_active, true) = true
@@ -1041,6 +1041,11 @@ with check (
     lower(coalesce(public.current_user_role(), '')) = 'owner'
     or lower(coalesce(role, '')) <> 'owner'
   )
+  and (role_id is null or exists (
+    select 1 from public.roles r
+    where r.id = public.profiles.role_id
+      and (r.company_id = public.profiles.company_id or r.company_id is null)
+  ))
 );
 
 drop policy if exists profiles_update on public.profiles;
@@ -1063,6 +1068,11 @@ with check (
     lower(coalesce(public.current_user_role(), '')) = 'owner'
     or lower(coalesce(role, '')) <> 'owner'
   )
+  and (role_id is null or exists (
+    select 1 from public.roles r
+    where r.id = public.profiles.role_id
+      and (r.company_id = public.profiles.company_id or r.company_id is null)
+  ))
 );
 
 drop policy if exists profiles_delete on public.profiles;
