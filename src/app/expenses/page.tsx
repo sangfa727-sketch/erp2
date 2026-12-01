@@ -34,6 +34,7 @@ export default function ExpensesPage() {
   const [loading, setLoading] = useState(true)
   const [modal, setModal] = useState<{ open: boolean; mode: 'add'|'edit'; data: any }>({ open: false, mode: 'add', data: EMPTY })
   const [saving, setSaving] = useState(false)
+  const [requestKey, setRequestKey] = useState<string | null>(null)
   const [msg, setMsg] = useState('')
   const [filterMonth, setFilterMonth] = useState(new Date().toISOString().slice(0, 7))
   const [filterCategory, setFilterCategory] = useState('')
@@ -82,12 +83,12 @@ export default function ExpensesPage() {
     setFilterCategory(prev => prev === cat ? '' : cat)
   }
 
-  const openAdd = () => setModal({ open: true, mode: 'add', data: { ...EMPTY, category: CATEGORIES[0] } })
+  const openAdd = () => { setRequestKey(crypto.randomUUID()); setModal({ open: true, mode: 'add', data: { ...EMPTY, category: CATEGORIES[0] } }) }
   const openEdit = (e: Expense) => {
     if (e.ledger_entry_group_id) { setMsg('Posted expense ကို edit မလုပ်နိုင်ပါ။ Reversal flow သုံးရပါမည်။'); return }
     setModal({ open: true, mode: 'edit', data: { ...e, amount: e.amount.toString() } })
   }
-  const closeModal = () => { setModal({ open: false, mode: 'add', data: EMPTY }); setMsg('') }
+  const closeModal = () => { setModal({ open: false, mode: 'add', data: EMPTY }); setRequestKey(null); setMsg('') }
 
   const handleSave = async () => {
     const d = modal.data
@@ -98,7 +99,10 @@ export default function ExpensesPage() {
     if (!companyId) { setMsg(t.exp_err_company); setSaving(false); return }
 
     if (modal.mode === 'add') {
+      const idempotencyKey = requestKey || crypto.randomUUID()
+      setRequestKey(idempotencyKey)
       const { error } = await supabase.rpc('rpc_record_expense_v2', {
+        p_idempotency_key: idempotencyKey,
         p_expense_date: d.expense_date,
         p_category: d.category,
         p_description: d.description || null,
@@ -124,6 +128,7 @@ export default function ExpensesPage() {
     setMsg('✅')
     await fetchAll()
     setTimeout(closeModal, 700)
+    if (modal.mode === 'add') setRequestKey(null)
     setSaving(false)
   }
 
