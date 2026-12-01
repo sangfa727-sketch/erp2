@@ -2948,6 +2948,7 @@ declare
   v_auth_uid uuid := auth.uid();
   v_company_id uuid := public.current_company_id();
   v_role text;
+  v_company_auth_user_ids uuid[] := array[]::uuid[];
 begin
   if v_auth_uid is null or v_company_id is null then
     raise exception 'Active company profile not found' using errcode = '42501';
@@ -3011,9 +3012,47 @@ begin
   delete from public.request_log where company_id = v_company_id;
   delete from public.request_payloads where company_id = v_company_id;
   delete from public.transport_services where company_id = v_company_id;
+  -- Capture only real Auth users linked exclusively to this company. Staff rows
+  -- may contain legacy non-UUID placeholders, and a shared Auth identity must
+  -- remain intact if it is still linked to another tenant.
+  select coalesce(array_agg(distinct u.id), array[]::uuid[])
+    into v_company_auth_user_ids
+  from public.profiles p
+  join auth.users u
+    on u.id = case
+      when p.auth_user_id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
+end;
+$function$;
+
+revoke all on function public.fn_delete_own_account() from public, anon;
+grant execute on function public.fn_delete_own_account() to authenticated;
+
+-- This legacy helper accepts an arbitrary auth user ID and seeds a default PIN.
+-- The production signup route provisions users through the trusted server instead.
+revoke all on function public.fn_signup_create_company(text, text, text) from public, anon, authenticated;
+grant execute on function public.fn_signup_create_company(text, text, text) to service_role;
+
+-- Trigger-only and authenticated-only SECURITY DEFINER entry points must not be
+-- callable through the anonymous Data API role.
+revoke all on function public.handle_new_user() from public, anon, authenticated;
+revoke all on function public.rpc_link_telegram_to_profile(text) from public, anon;
+grant execute on function public.rpc_link_telegram_to_profile(text) to authenticated;
+
+      then p.auth_user_id::uuid
+      else null
+    end
+  where p.company_id = v_company_id
+    and not exists (
+      select 1
+      from public.profiles other_profile
+      where other_profile.auth_user_id = p.auth_user_id
+        and other_profile.company_id <> v_company_id
+    );
+
   delete from public.profiles where company_id = v_company_id;
   delete from public.companies where id = v_company_id;
-  delete from auth.users where id = v_auth_uid;
+  -- Remove all Auth identities owned only by this tenant, including the caller.
+  delete from auth.users where id = any(v_company_auth_user_ids);
 end;
 $function$;
 
