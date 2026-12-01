@@ -53,11 +53,12 @@ export default function InventoryPage() {
     setSaving(true); setMsg('')
     const qtyNum = parseFloat(qty)
     if (isNaN(qtyNum) || qtyNum === 0) { setMsg(t.inv_err_qty); setSaving(false); return }
-    const newQty = modal.type === 'in'
-      ? modal.product.stock_qty + Math.abs(qtyNum)
-      : modal.product.stock_qty + qtyNum
-    if (newQty < 0) { setMsg(t.inv_err_negative); setSaving(false); return }
-    const { error } = await supabase.from('products').update({ stock_qty: newQty }).eq('id', modal.product.id)
+    const delta = modal.type === 'in' ? Math.abs(qtyNum) : qtyNum
+    const { error } = await supabase.rpc('rpc_adjust_product_stock_v2', {
+      p_product_id: modal.product.id,
+      p_delta: delta,
+      p_reason: modal.type === 'in' ? 'Manual stock intake' : 'Manual stock adjustment',
+    })
     if (error) { setMsg('Error: ' + error.message) }
     else { setMsg('✅'); await fetchProducts(); setTimeout(closeModal, 1000) }
     setSaving(false)
