@@ -798,6 +798,8 @@ declare
   v_company_b uuid := current_setting('erp2_test.company_b')::uuid;
   v_rows integer;
   v_price_rejected boolean := false;
+  v_price_result jsonb;
+  v_price_stock_before numeric;
   v_bank_request_id uuid := gen_random_uuid();
   v_bank_key text := 'erp2-test-bank-' || gen_random_uuid()::text;
   v_split_request_id uuid := gen_random_uuid();
@@ -1039,6 +1041,28 @@ begin
   end;
   if not v_price_rejected then
     raise exception 'SECURITY: POS accepted an unauthorized product price override';
+  end if;
+
+  -- The existing company setting is the single server-side gate. When enabled,
+  -- an authorized POS user may apply a custom price, including below cost.
+  update public.companies set allow_price_edit = true where id = v_company_a;
+  select stock_qty into v_price_stock_before
+  from public.products where id = current_setting('erp2_test.product_a')::uuid;
+  v_price_result := public.rpc_post_pos_sale_from_draft_v2(
+    gen_random_uuid(),
+    'erp2-test-price-enabled-' || gen_random_uuid()::text,
+    jsonb_build_object(
+      'parties', jsonb_build_object('customer_id', current_setting('erp2_test.customer_a'), 'staff_profile_id', ''),
+      'totals', jsonb_build_object('grand_total', 30, 'amount_paid', 30),
+      'payment', jsonb_build_object('payment_type', 'cash', 'bank_account_id', ''),
+      'lines', jsonb_build_array(jsonb_build_object(
+        'product_id', current_setting('erp2_test.product_a'), 'qty', 1, 'unit_price', 30
+      ))
+    )
+  );
+  if coalesce(v_price_result->>'status', '') <> 'POSTED'
+     or (select stock_qty from public.products where id = current_setting('erp2_test.product_a')::uuid) <> v_price_stock_before - 1 then
+    raise exception 'FUNCTIONAL/ACCOUNTING: enabled company price-edit setting did not allow and post a below-cost POS override: %', v_price_result;
   end if;
 
   -- Company admins may manage staff, but cannot forge or rebind Auth identities.
