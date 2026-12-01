@@ -2011,13 +2011,6 @@ $function$;
 
 
 
-revoke all on function public.rpc_record_ap_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text) from public, anon;
-revoke all on function public.rpc_record_ar_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text) from public, anon;
-revoke all on function public.rpc_record_expense_v2(text,date,text,text,numeric,text,uuid,text,uuid) from public, anon;
-grant execute on function public.rpc_record_ap_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text) to authenticated;
-grant execute on function public.rpc_record_ar_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text) to authenticated;
-grant execute on function public.rpc_record_expense_v2(text,date,text,text,numeric,text,uuid,text,uuid) to authenticated;
-
 revoke all on function public.rpc_reconcile_company_money_flow() from public, anon;
 grant execute on function public.rpc_reconcile_company_money_flow() to authenticated, service_role;
 
@@ -2778,4 +2771,11 @@ $function$;
 
 revoke all on function public.rpc_create_manual_ar(uuid, numeric, date, text) from public, anon;
 grant execute on function public.rpc_create_manual_ar(uuid, numeric, date, text) to authenticated, service_role;
+
+revoke all on function public.rpc_record_ap_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text) from public, anon;
+revoke all on function public.rpc_record_ar_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text) from public, anon;
+revoke all on function public.rpc_record_expense_v2(text,date,text,text,numeric,text,uuid,text,uuid) from public, anon;
+grant execute on function public.rpc_record_ap_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text) to authenticated;
+grant execute on function public.rpc_record_ar_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text) to authenticated;
+grant execute on function public.rpc_record_expense_v2(text,date,text,text,numeric,text,uuid,text,uuid) to authenticated;
 
