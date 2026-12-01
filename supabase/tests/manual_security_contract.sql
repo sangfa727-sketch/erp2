@@ -9,6 +9,7 @@ declare
   v_company_name text;
   v_company_lookup jsonb;
   v_delete_function text;
+  v_telegram_function text;
 begin
   -- Company deletion must clean up tenant-owned Auth users without deleting a
   -- shared identity that is still linked to another company.
@@ -29,6 +30,18 @@ begin
         > position('delete from auth.users' in lower(v_delete_function)) then
     raise exception 'SECURITY/PRIVACY: company deletion must remove only Auth identities exclusively owned by the deleted tenant';
   end if;
+  select pg_get_functiondef('public.rpc_link_telegram_to_profile(text)'::regprocedure)
+    into v_telegram_function;
+  if position('auth.uid()::text' in lower(v_telegram_function)) = 0
+     or position('company_id = v_company_id' in lower(v_telegram_function)) = 0
+     or position('is_active' in lower(v_telegram_function)) = 0
+     or position('is_deleted' in lower(v_telegram_function)) = 0
+     or position('set search_path' in lower(v_telegram_function)) = 0
+     or has_function_privilege('anon', 'public.rpc_link_telegram_to_profile(text)', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.rpc_link_telegram_to_profile(text)', 'EXECUTE') then
+    raise exception 'SECURITY: Telegram profile linking must use the caller active profile and a fixed search_path';
+  end if;
+
   -- Category write policies must retain the Products module permission after
   -- all later policy replacement blocks in this migration.
   if not exists (
