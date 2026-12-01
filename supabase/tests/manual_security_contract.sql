@@ -61,6 +61,11 @@ begin
      or has_function_privilege('anon', 'public.rpc_adjust_product_stock_v2(uuid,numeric,text)', 'EXECUTE') then
     raise exception 'SECURITY: audited stock adjustment RPC grants are incorrect';
   end if;
+  if not has_function_privilege('authenticated', 'public.rpc_create_manual_ar(text,uuid,numeric,date,text)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.rpc_create_manual_ar(text,uuid,numeric,date,text)', 'EXECUTE')
+     or not exists (select 1 from pg_indexes where schemaname='public' and indexname='transactions_company_idempotency_uidx') then
+    raise exception 'SECURITY/INTEGRITY: manual AR idempotency grants or index are incorrect';
+  end if;
   if not has_function_privilege('authenticated', 'public.rpc_record_ap_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text)', 'EXECUTE')
      or has_function_privilege('anon', 'public.rpc_record_ap_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text)', 'EXECUTE')
      or not has_function_privilege('authenticated', 'public.rpc_record_ar_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text)', 'EXECUTE')
@@ -99,9 +104,9 @@ begin
     raise exception 'SECURITY: role permission updates must be Admin/Owner-only';
   end if;
 
-  if has_function_privilege('anon', 'public.rpc_create_manual_ar(uuid,numeric,date,text)', 'EXECUTE')
-     or not has_function_privilege('authenticated', 'public.rpc_create_manual_ar(uuid,numeric,date,text)', 'EXECUTE')
-     or position('fn_assert_manual_permission' in pg_get_functiondef('public.rpc_create_manual_ar(uuid,numeric,date,text)'::regprocedure)) = 0 then
+  if has_function_privilege('anon', 'public.rpc_create_manual_ar(text,uuid,numeric,date,text)', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.rpc_create_manual_ar(text,uuid,numeric,date,text)', 'EXECUTE')
+     or position('fn_assert_manual_permission' in pg_get_functiondef('public.rpc_create_manual_ar(text,uuid,numeric,date,text)'::regprocedure)) = 0 then
     raise exception 'SECURITY: manual AR must be an authenticated, permission-guarded RPC';
   end if;
   if exists (
@@ -1055,6 +1060,7 @@ begin
 
   perform set_config('request.jwt.claim.sub', v_staff::text, true);
   v_ar_result := public.rpc_create_manual_ar(
+    'erp2-test-manual-ar-001',
     current_setting('erp2_test.customer_a')::uuid,
     25,
     current_date,
@@ -1097,6 +1103,20 @@ begin
     and company_id = current_setting('erp2_test.company_a')::uuid;
   if v_balance <> v_balance_before + 25 then
     raise exception 'ACCOUNTING: manual AR customer balance was not incremented exactly once (before %, after %)', v_balance_before, v_balance;
+  end if;
+
+  v_ar_result := public.rpc_create_manual_ar(
+    'erp2-test-manual-ar-001',
+    current_setting('erp2_test.customer_a')::uuid,
+    25,
+    current_date,
+    'ERP2 manual AR regression'
+  );
+  if (v_ar_result->>'transaction_id')::uuid <> v_ar_transaction
+     or coalesce(v_ar_result->>'idempotent_replay','false') <> 'true'
+     or (select current_balance from public.contacts where id=current_setting('erp2_test.customer_a')::uuid) <> v_balance_before+25
+     or (select count(*) from public.ledger where entry_group_id=v_ar_group) <> 2 then
+    raise exception 'IDEMPOTENCY: manual AR retry duplicated customer or ledger mutations';
   end if;
 
   -- Positive-path AR receipt tests: cash and bank receipts must reduce customer AR,
