@@ -38,7 +38,8 @@ begin
      or position('is_deleted' in lower(v_telegram_function)) = 0
      or position('set search_path' in lower(v_telegram_function)) = 0
      or has_function_privilege('anon', 'public.rpc_link_telegram_to_profile(text)', 'EXECUTE')
-     or not has_function_privilege('authenticated', 'public.rpc_link_telegram_to_profile(text)', 'EXECUTE') then
+     or has_function_privilege('authenticated', 'public.rpc_link_telegram_to_profile(text)', 'EXECUTE')
+     or has_function_privilege('service_role', 'public.rpc_link_telegram_to_profile(text)', 'EXECUTE') then
     raise exception 'SECURITY: Telegram profile linking must use the caller active profile and a fixed search_path';
   end if;
 
