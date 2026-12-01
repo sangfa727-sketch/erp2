@@ -2304,6 +2304,10 @@ alter table public.expenses add column if not exists idempotency_key text;
 alter table public.expenses add column if not exists request_hash text;
 alter table public.transactions add column if not exists idempotency_key text;
 alter table public.transactions add column if not exists request_hash text;
+alter table public.sales_returns add column if not exists idempotency_key text;
+alter table public.sales_returns add column if not exists request_hash text;
+create unique index if not exists sales_returns_company_idempotency_uidx
+  on public.sales_returns(company_id, idempotency_key) where idempotency_key is not null;
 create unique index if not exists transactions_company_idempotency_uidx
   on public.transactions(company_id, idempotency_key) where idempotency_key is not null;
 create unique index if not exists ap_payments_company_idempotency_uidx
@@ -2573,7 +2577,8 @@ end;
 $function$;
 
 
-CREATE OR REPLACE FUNCTION public.rpc_record_sales_return_v2(p_original_transaction_id uuid, p_customer_id uuid, p_items jsonb, p_total_amount numeric, p_refund_method text DEFAULT 'credit'::text, p_bank_account_id uuid DEFAULT NULL::uuid, p_note text DEFAULT NULL::text)
+DROP FUNCTION IF EXISTS public.rpc_record_sales_return_v2(uuid, uuid, jsonb, numeric, text, uuid, text);
+CREATE OR REPLACE FUNCTION public.rpc_record_sales_return_v2(p_idempotency_key text, p_original_transaction_id uuid, p_customer_id uuid, p_items jsonb, p_total_amount numeric, p_refund_method text DEFAULT 'credit'::text, p_bank_account_id uuid DEFAULT NULL::uuid, p_note text DEFAULT NULL::text)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -2589,19 +2594,58 @@ declare
  v_product uuid;
  v_qty numeric;
  v_price numeric;
+ v_input_price numeric;
  v_original_qty numeric;
  v_already_returned numeric;
  v_cost numeric;
  v_cogs numeric:=0;
  v_calc_total numeric:=0;
  v_method text:=lower(coalesce(p_refund_method,'credit'));
+ v_request_hash text;
+ v_existing_id uuid;
+ v_existing_hash text;
+ v_existing_group uuid;
 begin
  perform public.fn_assert_manual_permission(array['sales_return']);
  if v_company is null then raise exception 'No company context'; end if;
+ if p_idempotency_key is null or length(trim(p_idempotency_key)) < 8 or length(p_idempotency_key) > 128 then
+   raise exception 'A valid idempotency key is required' using errcode = '22023';
+ end if;
+ if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items)=0 or jsonb_array_length(p_items)>200 then
+   raise exception 'Return must contain between 1 and 200 items' using errcode = '22023';
+ end if;
+ v_request_hash := md5(jsonb_build_object(
+   'original_transaction_id', p_original_transaction_id, 'customer_id', p_customer_id,
+   'items', p_items, 'total_amount', p_total_amount, 'refund_method', v_method,
+   'bank_account_id', case when v_method='cash' then p_bank_account_id else null end,
+   'note', p_note
+ )::text);
+ perform pg_advisory_xact_lock(hashtextextended(v_company::text || ':sales_return:' || p_idempotency_key, 0));
+ select sr.id, sr.request_hash, sr.ledger_entry_group_id
+ into v_existing_id, v_existing_hash, v_existing_group
+ from public.sales_returns sr
+ where sr.company_id=v_company and sr.idempotency_key=p_idempotency_key;
+ if found then
+   if v_existing_hash is distinct from v_request_hash then
+     raise exception 'Idempotency key was already used for a different sales return' using errcode = '22023';
+   end if;
+   return jsonb_build_object('success',true,'sales_return_id',v_existing_id,
+     'ledger_entry_group_id',v_existing_group,'idempotent_replay',true);
+ end if;
  if p_original_transaction_id is null then raise exception 'Original transaction is required'; end if;
- if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items)=0 then raise exception 'Return items are required'; end if;
+ if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items)=0 or jsonb_array_length(p_items)>200 then raise exception 'Return must contain between 1 and 200 items'; end if;
  if p_total_amount is null or p_total_amount<=0 then raise exception 'return amount must be positive'; end if;
  if v_method not in ('credit','cash') then raise exception 'refund_method must be credit or cash'; end if;
+ if exists (
+   select 1 from (
+     select nullif(item->>'product_id','') as product_id
+     from jsonb_array_elements(p_items) as x(item)
+     group by nullif(item->>'product_id','')
+     having count(*) > 1
+   ) duplicates
+ ) then
+   raise exception 'Duplicate product lines are not allowed in a sales return' using errcode = '22023';
+ end if;
 
  select t.* into v_tx
  from transactions t
@@ -2625,7 +2669,7 @@ begin
  for v_line in select * from jsonb_array_elements(p_items) loop
    v_product:=nullif(v_line->>'product_id','')::uuid;
    v_qty:=coalesce(nullif(v_line->>'return_qty','')::numeric,0);
-   v_price:=coalesce(nullif(v_line->>'unit_price','')::numeric,0);
+   v_input_price:=coalesce(nullif(v_line->>'unit_price','')::numeric,0);
    if v_product is null or v_qty<=0 then raise exception 'Invalid return item'; end if;
 
    select ti.quantity,ti.unit_price,ti.cost_at_sale into v_original_qty,v_price,v_cost
@@ -2633,6 +2677,7 @@ begin
    where ti.transaction_id=p_original_transaction_id and ti.product_id=v_product
    for update;
    if not found then raise exception 'Product was not sold on original transaction'; end if;
+   if abs(v_input_price-v_price) > 0.01 then raise exception 'Return unit price does not match original sale'; end if;
 
    select coalesce(sum((sr_item->>'return_qty')::numeric),0) into v_already_returned
    from sales_returns sr
@@ -2655,9 +2700,9 @@ begin
 
  if abs(v_calc_total-p_total_amount)>0.01 then raise exception 'Return total does not match item totals'; end if;
 
- insert into sales_returns(id,company_id,original_transaction_id,customer_id,items,total_amount,refund_method,bank_account_id,note,ledger_entry_group_id,is_voided,created_at)
+ insert into sales_returns(id,company_id,original_transaction_id,customer_id,items,total_amount,refund_method,bank_account_id,note,ledger_entry_group_id,is_voided,created_at,idempotency_key,request_hash)
  values(v_return,v_company,p_original_transaction_id,p_customer_id,p_items,p_total_amount,v_method,
- case when v_method='cash' then p_bank_account_id end,p_note,v_group,false,now());
+ case when v_method='cash' then p_bank_account_id end,p_note,v_group,false,now(),p_idempotency_key,v_request_hash);
 
  insert into ledger(company_id,account_code,debit,credit,entry_group_id,ref_id,description,created_at,bank_account_id)
  values
@@ -2813,4 +2858,6 @@ grant execute on function public.rpc_record_ar_payment_v2(text,uuid,numeric,text
 grant execute on function public.rpc_record_expense_v2(text,date,text,text,numeric,text,uuid,text,uuid) to authenticated;
 revoke all on function public.rpc_create_manual_ar(text,uuid,numeric,date,text) from public, anon;
 grant execute on function public.rpc_create_manual_ar(text,uuid,numeric,date,text) to authenticated, service_role;
+revoke all on function public.rpc_record_sales_return_v2(text,uuid,uuid,jsonb,numeric,text,uuid,text) from public, anon;
+grant execute on function public.rpc_record_sales_return_v2(text,uuid,uuid,jsonb,numeric,text,uuid,text) to authenticated, service_role;
 
