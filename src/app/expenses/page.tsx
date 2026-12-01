@@ -6,6 +6,7 @@ import { getDb } from '@/lib/db'
 import { toEnglishNumber } from '@/lib/utils'
 import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/lib/i18n'
+import { clearPendingRequest, discardUnsubmittedRequest, getPendingRequestKey, markPendingRequestAttempted } from '@/lib/idempotency'
 import ConfirmModal from '@/components/ui/ConfirmModal'
 import { MoneyFlowMethodPicker, MoneyFlowImpact } from '@/components/finance/MoneyFlowUX'
 
@@ -84,18 +85,17 @@ export default function ExpensesPage() {
   }
 
   const openAdd = () => {
-    let pendingKey: string | null = null
-    try { pendingKey = sessionStorage.getItem('erp2:expense:pending') } catch {}
-    if (!pendingKey) pendingKey = crypto.randomUUID()
-    setRequestKey(pendingKey)
-    try { sessionStorage.setItem('erp2:expense:pending', pendingKey) } catch {}
+    setRequestKey(null)
     setModal({ open: true, mode: 'add', data: { ...EMPTY, category: CATEGORIES[0] } })
   }
   const openEdit = (e: Expense) => {
     if (e.ledger_entry_group_id) { setMsg('Posted expense ကို edit မလုပ်နိုင်ပါ။ Reversal flow သုံးရပါမည်။'); return }
     setModal({ open: true, mode: 'edit', data: { ...e, amount: e.amount.toString() } })
   }
-  const closeModal = () => { setModal({ open: false, mode: 'add', data: EMPTY }); setRequestKey(null); setMsg('') }
+  const closeModal = () => {
+    discardUnsubmittedRequest('erp2:expense:pending', requestKey)
+    setModal({ open: false, mode: 'add', data: EMPTY }); setRequestKey(null); setMsg('')
+  }
 
   const handleSave = async () => {
     const d = modal.data
@@ -106,11 +106,7 @@ export default function ExpensesPage() {
     if (!companyId) { setMsg(t.exp_err_company); setSaving(false); return }
 
     if (modal.mode === 'add') {
-      const idempotencyKey = requestKey || crypto.randomUUID()
-      setRequestKey(idempotencyKey)
-      try { sessionStorage.setItem('erp2:expense:pending', idempotencyKey) } catch {}
-      const { error } = await supabase.rpc('rpc_record_expense_v2', {
-        p_idempotency_key: idempotencyKey,
+      const requestPayload = {
         p_expense_date: d.expense_date,
         p_category: d.category,
         p_description: d.description || null,
@@ -119,6 +115,19 @@ export default function ExpensesPage() {
         p_bank_account_id: d.paid_by === 'bank' ? d.bank_account_id : null,
         p_ref_type: d.ref_type,
         p_ref_id: null,
+      }
+      let idempotencyKey: string
+      try {
+        idempotencyKey = await getPendingRequestKey('erp2:expense:pending', requestPayload)
+      } catch (error) {
+        setMsg(error instanceof Error ? error.message : 'Secure request key unavailable')
+        setSaving(false); return
+      }
+      setRequestKey(idempotencyKey)
+      markPendingRequestAttempted('erp2:expense:pending', idempotencyKey)
+      const { error } = await supabase.rpc('rpc_record_expense_v2', {
+        p_idempotency_key: idempotencyKey,
+        ...requestPayload,
       })
       if (error) { setMsg('Error: ' + error.message); setSaving(false); return }
     } else {
@@ -134,7 +143,7 @@ export default function ExpensesPage() {
       if (error) { setMsg('Error: ' + error.message); setSaving(false); return }
     }
     setMsg('✅')
-    if (modal.mode === 'add') { try { sessionStorage.removeItem('erp2:expense:pending') } catch {} }
+    if (modal.mode === 'add' && requestKey) clearPendingRequest('erp2:expense:pending', requestKey)
     await fetchAll()
     setTimeout(closeModal, 700)
     setSaving(false)
