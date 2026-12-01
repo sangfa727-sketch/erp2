@@ -5,6 +5,7 @@ import { getCompanyId } from '@/lib/getCompanyId'
 import { getDb } from '@/lib/db'
 import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/lib/i18n'
+import { clearPendingRequest, discardUnsubmittedRequest, getPendingRequestKey, markPendingRequestAttempted } from '@/lib/idempotency'
 import { toEnglishNumber } from '@/lib/utils'
 import { MoneyFlowMethodPicker, MoneyFlowImpact } from '@/components/finance/MoneyFlowUX'
 
@@ -86,11 +87,7 @@ export default function APPage() {
     const maxAmt = Number(purchase.items_total) - Number(purchase.amount_paid)
     setAmount(String(maxAmt))
     setModal({ open: true, purchase })
-    let pendingKey: string | null = null
-    try { pendingKey = sessionStorage.getItem('erp2:ap:pending:' + purchase.id) } catch {}
-    if (!pendingKey) pendingKey = crypto.randomUUID()
-    setRequestKey(pendingKey)
-    try { sessionStorage.setItem('erp2:ap:pending:' + purchase.id, pendingKey) } catch {}
+    setRequestKey(null)
     setMsg('')
   }
 
@@ -103,11 +100,8 @@ export default function APPage() {
     const maxAmt = Number(modal.purchase.items_total) - Number(modal.purchase.amount_paid)
     const actualAmt = Math.min(payAmt, maxAmt)
 
-    const idempotencyKey = requestKey || crypto.randomUUID()
-    setRequestKey(idempotencyKey)
-    try { sessionStorage.setItem('erp2:ap:pending:' + modal.purchase.id, idempotencyKey) } catch {}
-    const { error } = await supabase.rpc('rpc_record_ap_payment_v2', {
-      p_idempotency_key: idempotencyKey,
+    const storageKey = 'erp2:ap:pending:' + modal.purchase.id
+    const requestPayload = {
       p_contact_id: modal.purchase.supplier_id,
       p_amount: actualAmt,
       p_payment_method: payMethod,
@@ -115,10 +109,23 @@ export default function APPage() {
       p_bank_account_id: payMethod === 'bank' ? (bankAccountId || null) : null,
       p_payment_date: payDate,
       p_notes: notes || null,
+    }
+    let idempotencyKey: string
+    try {
+      idempotencyKey = await getPendingRequestKey(storageKey, requestPayload)
+    } catch (error) {
+      setMsg(error instanceof Error ? error.message : 'Secure request key unavailable')
+      setSaving(false); return
+    }
+    setRequestKey(idempotencyKey)
+    markPendingRequestAttempted(storageKey, idempotencyKey)
+    const { error } = await supabase.rpc('rpc_record_ap_payment_v2', {
+      p_idempotency_key: idempotencyKey,
+      ...requestPayload,
     })
     if (error) { setMsg('Error: ' + error.message); setSaving(false); return }
 
-    setMsg('✅'); try { sessionStorage.removeItem('erp2:ap:pending:' + modal.purchase.id) } catch {}
+    setMsg('✅'); clearPendingRequest(storageKey, idempotencyKey)
     await fetchAll()
     setModal({ open: false, purchase: null }); setAmount(''); setNotes(''); setBankAccountId(''); setRequestKey(null)
     setSaving(false)
@@ -356,7 +363,7 @@ export default function APPage() {
             </div>
             {msg && <p className={'text-sm mt-3 ' + (msg.includes('✅')?'text-green-600':'text-red-500')}>{msg}</p>}
             <div className="flex gap-2 mt-4">
-              <button onClick={() => { setModal({open:false,purchase:null}); setRequestKey(null); setMsg('') }} className="flex-1 py-2 border rounded-lg text-sm">{t.btn_cancel}</button>
+              <button onClick={() => { discardUnsubmittedRequest('erp2:ap:pending:' + (modal.purchase?.id || ''), requestKey); setModal({open:false,purchase:null}); setRequestKey(null); setMsg('') }} className="flex-1 py-2 border rounded-lg text-sm">{t.btn_cancel}</button>
               <button onClick={handleSave} disabled={saving} className="flex-1 py-2 bg-orange-600 text-white rounded-lg text-sm disabled:opacity-50">
                 {saving ? t.loading : t.ap_confirm_btn}
               </button>
