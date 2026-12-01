@@ -61,6 +61,11 @@ begin
      or has_function_privilege('anon', 'public.rpc_adjust_product_stock_v2(uuid,numeric,text)', 'EXECUTE') then
     raise exception 'SECURITY: audited stock adjustment RPC grants are incorrect';
   end if;
+  if not has_function_privilege('authenticated', 'public.rpc_record_sales_return_v2(text,uuid,uuid,jsonb,numeric,text,uuid,text)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.rpc_record_sales_return_v2(text,uuid,uuid,jsonb,numeric,text,uuid,text)', 'EXECUTE')
+     or not exists (select 1 from pg_indexes where schemaname='public' and indexname='sales_returns_company_idempotency_uidx') then
+    raise exception 'SECURITY/INTEGRITY: sales return idempotency grants or index are incorrect';
+  end if;
   if not has_function_privilege('authenticated', 'public.rpc_create_manual_ar(text,uuid,numeric,date,text)', 'EXECUTE')
      or has_function_privilege('anon', 'public.rpc_create_manual_ar(text,uuid,numeric,date,text)', 'EXECUTE')
      or not exists (select 1 from pg_indexes where schemaname='public' and indexname='transactions_company_idempotency_uidx') then
@@ -175,7 +180,7 @@ begin
      or position('fn_assert_manual_permission' in pg_get_functiondef('public.rpc_record_ar_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text)'::regprocedure)) = 0
      or position('fn_assert_manual_permission' in pg_get_functiondef('public.rpc_record_ap_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text)'::regprocedure)) = 0
      or position('fn_assert_manual_permission' in pg_get_functiondef('public.rpc_receive_purchase(uuid,uuid,text)'::regprocedure)) = 0
-     or position('fn_assert_manual_permission' in pg_get_functiondef('public.rpc_record_sales_return_v2(uuid,uuid,jsonb,numeric,text,uuid,text)'::regprocedure)) = 0 then
+     or position('fn_assert_manual_permission' in pg_get_functiondef('public.rpc_record_sales_return_v2(text,uuid,uuid,jsonb,numeric,text,uuid,text)'::regprocedure)) = 0 then
     raise exception 'SECURITY: manual finance, GRN and return RPCs must enforce module permissions';
   end if;
 
@@ -660,6 +665,12 @@ declare
   v_split_request_id uuid := gen_random_uuid();
   v_split_key text := 'erp2-test-split-' || gen_random_uuid()::text;
   v_duplicate_result jsonb;
+  v_sales_return_source uuid;
+  v_sales_return_result jsonb;
+  v_sales_return_id uuid;
+  v_sales_return_group uuid;
+  v_sales_return_bank_before numeric;
+  v_sales_return_stock_before numeric;
 begin
   if public.current_company_id() <> v_company_a then
     raise exception 'TENANT ISOLATION: current_company_id trusted the client GUC or resolved the wrong company';
@@ -722,7 +733,7 @@ begin
   end if;
 
   -- POS cash, credit and bank+credit split postings must balance stock, AR and bank ledgers.
-  perform public.rpc_post_pos_sale_from_draft_v2(
+  v_payment_result := public.rpc_post_pos_sale_from_draft_v2(
     gen_random_uuid(), 'erp2-test-cash-' || gen_random_uuid()::text,
     jsonb_build_object(
       'parties', jsonb_build_object('customer_id', current_setting('erp2_test.customer_a'), 'staff_profile_id', ''),
@@ -731,6 +742,7 @@ begin
       'lines', jsonb_build_array(jsonb_build_object('product_id', current_setting('erp2_test.product_a'), 'qty', 1, 'unit_price', 100))
     )
   );
+  v_sales_return_source := (v_payment_result->>'transaction_id')::uuid;
 
   perform public.rpc_post_pos_sale_from_draft_v2(
     v_bank_request_id, v_bank_key,
@@ -802,6 +814,56 @@ begin
       ) > 0.01
   ) then
     raise exception 'FUNCTIONAL: POS cash/credit/split ledger is unbalanced';
+  end if;
+
+  -- Sales return must reject duplicate product lines and be retry-safe.
+  begin
+    perform public.rpc_record_sales_return_v2(
+      'erp2-test-return-duplicate-001',
+      v_sales_return_source,
+      current_setting('erp2_test.customer_a')::uuid,
+      jsonb_build_array(
+        jsonb_build_object('product_id', current_setting('erp2_test.product_a'), 'return_qty', 1, 'unit_price', 100),
+        jsonb_build_object('product_id', current_setting('erp2_test.product_a'), 'return_qty', 1, 'unit_price', 100)
+      ),
+      200, 'cash', current_setting('erp2_test.bank_a')::uuid, 'ERP2 duplicate line regression'
+    );
+    raise exception 'DATA INTEGRITY: sales return accepted duplicate product lines';
+  exception when sqlstate '22023' then null;
+  end;
+
+  select current_balance into v_sales_return_bank_before
+  from public.bank_accounts where id=current_setting('erp2_test.bank_a')::uuid;
+  select stock_qty into v_sales_return_stock_before
+  from public.products where id=current_setting('erp2_test.product_a')::uuid;
+  v_sales_return_result := public.rpc_record_sales_return_v2(
+    'erp2-test-sales-return-001',
+    v_sales_return_source,
+    current_setting('erp2_test.customer_a')::uuid,
+    jsonb_build_array(jsonb_build_object(
+      'product_id', current_setting('erp2_test.product_a'), 'return_qty', 1, 'unit_price', 100
+    )),
+    100, 'cash', current_setting('erp2_test.bank_a')::uuid, 'ERP2 sales return regression'
+  );
+  v_sales_return_id := (v_sales_return_result->>'sales_return_id')::uuid;
+  v_sales_return_group := (v_sales_return_result->>'ledger_entry_group_id')::uuid;
+  v_sales_return_result := public.rpc_record_sales_return_v2(
+    'erp2-test-sales-return-001',
+    v_sales_return_source,
+    current_setting('erp2_test.customer_a')::uuid,
+    jsonb_build_array(jsonb_build_object(
+      'product_id', current_setting('erp2_test.product_a'), 'return_qty', 1, 'unit_price', 100
+    )),
+    100, 'cash', current_setting('erp2_test.bank_a')::uuid, 'ERP2 sales return regression'
+  );
+  if (v_sales_return_result->>'sales_return_id')::uuid <> v_sales_return_id
+     or coalesce(v_sales_return_result->>'idempotent_replay','false') <> 'true'
+     or (select current_balance from public.bank_accounts where id=current_setting('erp2_test.bank_a')::uuid) <> v_sales_return_bank_before-100
+     or (select stock_qty from public.products where id=current_setting('erp2_test.product_a')::uuid) <> v_sales_return_stock_before+1
+     or (select count(*) from public.sales_returns where id=v_sales_return_id) <> 1
+     or (select count(*) from public.ledger where entry_group_id=v_sales_return_group) <> 4
+     or (select coalesce(sum(debit),0)-sum(credit) from public.ledger where entry_group_id=v_sales_return_group) <> 0 then
+    raise exception 'IDEMPOTENCY/ACCOUNTING: sales return retry duplicated stock, refund, record or ledger';
   end if;
 
   begin
@@ -1018,7 +1080,7 @@ begin
   end;
 
   begin
-    perform public.rpc_record_sales_return_v2(null, null, '[]'::jsonb, 1, 'credit', null, null);
+    perform public.rpc_record_sales_return_v2('erp2-unauth-return-001', null, null, '[]'::jsonb, 1, 'credit', null, null);
     raise exception 'RBAC: POS-only staff posted a sales return';
   exception when insufficient_privilege then
     null;
