@@ -2638,9 +2638,9 @@ begin
  if v_method not in ('credit','cash') then raise exception 'refund_method must be credit or cash'; end if;
  if exists (
    select 1 from (
-     select nullif(item->>'product_id','') as product_id
+     select nullif(item->>'product_id','')::uuid as product_id
      from jsonb_array_elements(p_items) as x(item)
-     group by nullif(item->>'product_id','')
+     group by nullif(item->>'product_id','')::uuid
      having count(*) > 1
    ) duplicates
  ) then
