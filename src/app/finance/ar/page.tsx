@@ -51,6 +51,7 @@ export default function ARPage() {
 
   const [saving, setSaving] = useState(false)
   const [requestKey, setRequestKey] = useState<string | null>(null)
+  const [manualARRequestKey, setManualARRequestKey] = useState<string | null>(null)
   const [msg, setMsg] = useState('')
   const [amount, setAmount] = useState('')
   // Batch payment state
@@ -249,7 +250,10 @@ export default function ARPage() {
     setSaving(true); setMsg('')
     const amt = Number(manualAR.amount)
 
+    const idempotencyKey = manualARRequestKey || crypto.randomUUID()
+    setManualARRequestKey(idempotencyKey)
     const { error } = await supabase.rpc('rpc_create_manual_ar', {
+      p_idempotency_key: idempotencyKey,
       p_customer_id: manualAR.customerId,
       p_amount: amt,
       p_transaction_date: manualAR.date,
@@ -259,6 +263,7 @@ export default function ARPage() {
 
     setMsg('✅'); await fetchAll()
     setAddModal(false)
+    setManualARRequestKey(null)
     setManualAR({ customerId: '', amount: '', description: '', date: new Date().toISOString().split('T')[0] })
     setSaving(false)
   }
@@ -275,7 +280,7 @@ export default function ARPage() {
                 ← {t.ar_show_all}
               </button>
             )}
-            <button onClick={() => { setAddModal(true); setMsg('') }}
+            <button onClick={() => { setManualARRequestKey(crypto.randomUUID()); setAddModal(true); setMsg('') }}
               className="px-4 py-2 bg-orange-500 text-white rounded-lg text-sm font-medium hover:bg-orange-600">
               {t.ar_add_debt_btn}
             </button>
@@ -575,7 +580,7 @@ export default function ARPage() {
             </div>
             {msg && <p className={'text-sm mt-3 '+(msg.includes('✅')?'text-green-600':'text-red-500')}>{msg}</p>}
             <div className="flex gap-2 mt-4">
-              <button onClick={() => { setAddModal(false); setMsg('') }} className="flex-1 py-2 border rounded-lg text-sm">{t.btn_cancel}</button>
+              <button onClick={() => { setAddModal(false); setManualARRequestKey(null); setMsg('') }} className="flex-1 py-2 border rounded-lg text-sm">{t.btn_cancel}</button>
               <button onClick={handleAddManualAR} disabled={saving} className="flex-1 py-2 bg-orange-500 text-white rounded-lg text-sm disabled:opacity-50">
                 {saving ? t.loading : t.ar_add_debt_confirm}
               </button>
