@@ -185,6 +185,11 @@ begin
     raise exception 'SECURITY: manual finance, GRN and return RPCs must enforce module permissions';
   end if;
 
+  if position('public.current_company_id()' in pg_get_functiondef('public.rpc_receive_purchase(uuid,uuid,text)'::regprocedure)) = 0
+     or position('received_by = v_received_by' in pg_get_functiondef('public.rpc_receive_purchase(uuid,uuid,text)'::regprocedure)) = 0 then
+    raise exception 'SECURITY: purchase receipt audit identity must come from the authenticated tenant profile';
+  end if;
+
   if not exists (
     select 1
     from pg_trigger t
