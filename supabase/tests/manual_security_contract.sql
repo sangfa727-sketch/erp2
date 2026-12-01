@@ -8,7 +8,18 @@ declare
   v_company_id uuid;
   v_company_name text;
   v_company_lookup jsonb;
+  v_delete_function text;
 begin
+  -- Company deletion must clean up tenant-owned Auth users without deleting a
+  -- shared identity that is still linked to another company.
+  select pg_get_functiondef('public.fn_delete_own_account()'::regprocedure)
+    into v_delete_function;
+  if v_delete_function !~* 'delete[[:space:]]+from[[:space:]]+auth\.users'
+     or v_delete_function !~* 'auth_user_id'
+     or v_delete_function !~* 'company_id[[:space:]]*<>[[:space:]]*v_company_id'
+     or v_delete_function !~* 'v_company_auth_user_ids' then
+    raise exception 'SECURITY/PRIVACY: company deletion must remove only Auth identities exclusively owned by the deleted tenant';
+  end if;
   -- Category write policies must retain the Products module permission after
   -- all later policy replacement blocks in this migration.
   if not exists (
