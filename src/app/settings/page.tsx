@@ -204,7 +204,7 @@ export default function SettingsPage() {
           full_name: u.full_name.trim(),
           role: u.role,
           role_id: u.role_id || null,
-          permissions: u.role === 'Admin' ? null : (u.permissions || []),
+          permissions: u.role === 'Admin' ? null : (u.permissions ?? null),
         }).eq('id', u.id).eq('company_id', companyId).select('id').maybeSingle()
         if (error) {
           setMsg('❌ Staff data မသိမ်းနိုင်ပါ: ' + error.message)
@@ -298,6 +298,14 @@ export default function SettingsPage() {
     showConfirm(t.delete_role_confirm, async () => {
       await supabase.from('roles').delete().eq('id', id); await fetchAll()
     })
+  }
+
+  const getEffectiveUserPermissions = (): string[] => {
+    if (userModal?.permissions !== null && userModal?.permissions !== undefined) {
+      return Array.isArray(userModal.permissions) ? userModal.permissions : []
+    }
+    const inherited = roles.find((role: any) => role.id === userModal?.role_id)?.permissions
+    return Array.isArray(inherited) ? inherited : []
   }
 
   const togglePerm = (key: string) => {
@@ -478,7 +486,7 @@ export default function SettingsPage() {
                 <div className="space-y-3">
                   <div className="flex justify-between items-center">
                     <p className="text-sm text-gray-500">{t.settings_users}</p>
-                    <button onClick={() => setUserModal({ full_name: '', role: 'Sales' })} className="px-3 py-2 bg-blue-600 text-white rounded-lg text-sm">{t.settings_user_add}</button>
+                    <button onClick={() => setUserModal({ full_name: '', role: 'Sales', role_id: null, permissions: null })} className="px-3 py-2 bg-blue-600 text-white rounded-lg text-sm">{t.settings_user_add}</button>
                   </div>
                   {users.map(u => (
                     <div key={u.id} className="flex items-center justify-between p-3 border rounded-xl hover:bg-gray-50">
@@ -799,7 +807,7 @@ export default function SettingsPage() {
                     🔑 Admin
                   </button>
                   {roles.map((r:any) => (
-                    <button key={r.id} onClick={() => setUserModal({...userModal, role: r.name, role_id: r.id, permissions: r.permissions || []})}
+                    <button key={r.id} onClick={() => setUserModal({...userModal, role: r.name, role_id: r.id, permissions: null})}
                       className={'px-3 py-1.5 rounded-lg text-xs font-medium border-2 transition-all ' + (userModal.role_id===r.id ? 'border-blue-500 bg-blue-50 text-blue-700' : 'border-gray-200 text-gray-600')}>
                       {r.name}
                     </button>
@@ -807,13 +815,13 @@ export default function SettingsPage() {
                 </div>
                 <div className={'grid grid-cols-2 gap-2 ' + (userModal.role==='Admin' ? 'opacity-40 pointer-events-none' : '')}>
                   {ALL_PAGES.map((p:any) => {
-                    const perms: string[] = userModal.permissions || []
+                    const perms = getEffectiveUserPermissions()
                     const checked = perms.includes('all') || perms.includes(p.key)
                     return (
                       <label key={p.key} className="flex items-center gap-2 p-2 border rounded-lg cursor-pointer hover:bg-gray-50">
                         <input type="checkbox" checked={checked}
                           onChange={() => {
-                            const cur: string[] = userModal.permissions || []
+                            const cur = getEffectiveUserPermissions()
                             const updated = cur.includes(p.key) ? cur.filter((x:string) => x !== p.key) : [...cur, p.key]
                             setUserModal({...userModal, permissions: updated})
                           }} className="w-4 h-4" />
