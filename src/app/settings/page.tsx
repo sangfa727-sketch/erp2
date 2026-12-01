@@ -211,7 +211,8 @@ export default function SettingsPage() {
           role: u.role,
           role_id: u.role_id || null,
           permissions: u.role === 'Admin' ? null : (u.permissions || []),
-          auth_user_id: 'staff-' + Date.now() + '-' + Math.random().toString(36).slice(2),
+          // Auth identity is provisioned securely by the server on the staff member's first login.
+          auth_user_id: null,
         })
         if (error) {
           setMsg('❌ ' + error.message)
