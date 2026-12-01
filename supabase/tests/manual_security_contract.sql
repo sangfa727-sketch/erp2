@@ -804,6 +804,7 @@ declare
   v_debit numeric;
   v_credit numeric;
   v_balance numeric;
+  v_balance_before numeric;
 begin
   select id into v_staff_profile from public.profiles where auth_user_id = v_staff::text;
   if v_staff_profile is null then
@@ -940,6 +941,14 @@ begin
   if v_rows <> 1 then
     raise exception 'FUNCTIONAL: admin could not assign AR permission to test staff';
   end if;
+  select current_balance into v_balance_before
+  from public.contacts
+  where id = current_setting('erp2_test.customer_a')::uuid
+    and company_id = current_setting('erp2_test.company_a')::uuid
+    and contact_name = 'ERP2_TEST_CUSTOMER_A';
+  if not found then
+    raise exception 'FUNCTIONAL: isolated AR test customer was not found';
+  end if;
 
   perform set_config('request.jwt.claim.sub', v_staff::text, true);
   v_ar_result := public.rpc_create_manual_ar(
@@ -983,8 +992,8 @@ begin
   from public.contacts
   where id = current_setting('erp2_test.customer_a')::uuid
     and company_id = current_setting('erp2_test.company_a')::uuid;
-  if v_balance <> 25 then
-    raise exception 'ACCOUNTING: manual AR customer balance mismatch (actual %, expected 25)', v_balance;
+  if v_balance <> v_balance_before + 25 then
+    raise exception 'ACCOUNTING: manual AR customer balance was not incremented exactly once (before %, after %)', v_balance_before, v_balance;
   end if;
 
   perform set_config('request.jwt.claim.sub', v_admin::text, true);
