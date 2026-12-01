@@ -20,7 +20,13 @@ begin
      or position('v_company_auth_user_ids' in lower(v_delete_function)) = 0
      or position('storage.objects' in lower(v_delete_function)) = 0
      or position('owner_id' in lower(v_delete_function)) = 0
-     or position('company-logos' in lower(v_delete_function)) = 0 then
+     or position('company-logos' in lower(v_delete_function)) = 0
+     or position('delete from public.ai_config' in lower(v_delete_function)) = 0
+     or position('delete from public.support_pending_orders' in lower(v_delete_function)) = 0
+     or position('delete from public.support_tickets' in lower(v_delete_function)) = 0
+     or position('delete from public.support_conversations' in lower(v_delete_function)) = 0
+     or position('delete from public.support_pending_orders' in lower(v_delete_function))
+        > position('delete from auth.users' in lower(v_delete_function)) then
     raise exception 'SECURITY/PRIVACY: company deletion must remove only Auth identities exclusively owned by the deleted tenant';
   end if;
   -- Category write policies must retain the Products module permission after
