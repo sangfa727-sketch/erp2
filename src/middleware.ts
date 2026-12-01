@@ -117,7 +117,7 @@ export async function middleware(request: NextRequest) {
     return copyCookies(response, redirect)
   }
 
-  const role = String(profile.role || '').toLowerCase()
+  const role = String(profile.role || '').trim().toLowerCase()
   if (role === 'admin' || role === 'owner') return response
 
   let permissions: string[] = []
