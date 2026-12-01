@@ -61,6 +61,18 @@ begin
      or has_function_privilege('anon', 'public.rpc_adjust_product_stock_v2(uuid,numeric,text)', 'EXECUTE') then
     raise exception 'SECURITY: audited stock adjustment RPC grants are incorrect';
   end if;
+
+  if has_table_privilege('authenticated', 'public.grn', 'INSERT')
+     or has_table_privilege('authenticated', 'public.grn', 'DELETE')
+     or has_table_privilege('authenticated', 'public.grn_items', 'INSERT')
+     or has_table_privilege('authenticated', 'public.grn_items', 'DELETE')
+     or not has_table_privilege('authenticated', 'public.grn', 'SELECT')
+     or not has_function_privilege('authenticated', 'public.rpc_create_grn_v2(text,uuid,date,text,text,text,jsonb)', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.rpc_delete_grn_v2(uuid)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.rpc_create_grn_v2(text,uuid,date,text,text,text,jsonb)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.rpc_delete_grn_v2(uuid)', 'EXECUTE') then
+    raise exception 'SECURITY: GRN writes must be atomic and RPC-only';
+  end if;
   if not exists (
     select 1 from pg_policy
     where polrelid = 'public.roles'::regclass
@@ -859,6 +871,10 @@ declare
   v_stock_result jsonb;
   v_stock_before numeric;
   v_stock_audit_count integer;
+  v_grn_result jsonb;
+  v_grn_id uuid;
+  v_grn_no text;
+  v_grn_audit_count integer;
 begin
   select id into v_staff_profile from public.profiles where auth_user_id = v_staff::text;
   if v_staff_profile is null then
@@ -1192,6 +1208,47 @@ begin
   if v_stock_audit_count <> 1
      or (select stock_qty from public.products where id=current_setting('erp2_test.product_a')::uuid) <> v_stock_before+2 then
     raise exception 'ACCOUNTING: stock adjustment did not persist quantity and audit record exactly once';
+  end if;
+
+  -- GRN creation and reversal are atomic with stock and audit changes.
+  perform set_config('request.jwt.claim.sub', v_admin::text, true);
+  update public.profiles set permissions = array['grn']::text[]
+   where auth_user_id = v_staff::text and company_id = current_setting('erp2_test.company_a')::uuid;
+  perform set_config('request.jwt.claim.sub', v_staff::text, true);
+  v_grn_no := 'ERP2_TEST_GRN_' || gen_random_uuid()::text;
+  v_grn_result := public.rpc_create_grn_v2(
+    v_grn_no,
+    current_setting('erp2_test.supplier_a')::uuid,
+    current_date,
+    null,
+    null,
+    'ERP2 atomic GRN regression',
+    jsonb_build_array(jsonb_build_object(
+      'product_id', current_setting('erp2_test.product_a'),
+      'qty_received', 3,
+      'unit_cost', 40,
+      'batch_no', v_grn_no
+    ))
+  );
+  v_grn_id := (v_grn_result->>'grn_id')::uuid;
+  if coalesce(v_grn_result->>'success','false') <> 'true'
+     or not exists (select 1 from public.grn where id=v_grn_id and company_id=current_setting('erp2_test.company_a')::uuid)
+     or (select stock_qty from public.products where id=current_setting('erp2_test.product_a')::uuid) <> v_stock_before+5 then
+    raise exception 'FUNCTIONAL: atomic GRN receipt did not create header and update stock';
+  end if;
+
+  perform public.rpc_delete_grn_v2(v_grn_id);
+  if exists (select 1 from public.grn where id=v_grn_id)
+     or (select stock_qty from public.products where id=current_setting('erp2_test.product_a')::uuid) <> v_stock_before+2 then
+    raise exception 'FUNCTIONAL: atomic GRN reversal did not delete receipt and restore stock';
+  end if;
+  select count(*) into v_grn_audit_count from public.audit_events
+  where company_id=current_setting('erp2_test.company_a')::uuid
+    and user_id=v_staff_profile
+    and event_name in ('grn_stock_received','grn_stock_reversed')
+    and payload_json->>'grn_id'=v_grn_id::text;
+  if v_grn_audit_count <> 2 then
+    raise exception 'ACCOUNTING: GRN receipt/reversal audit trail is incomplete';
   end if;
 
   perform set_config('request.jwt.claim.sub', v_admin::text, true);
