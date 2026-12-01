@@ -1029,6 +1029,7 @@ begin
   perform set_config('request.jwt.claim.sub', v_admin::text, true);
   update public.profiles set permissions = array['ar']::text[]
    where auth_user_id = v_staff::text and company_id = current_setting('erp2_test.company_a')::uuid;
+  perform set_config('request.jwt.claim.sub', v_staff::text, true);
   select current_balance into v_balance_before from public.contacts
    where id = current_setting('erp2_test.customer_a')::uuid;
   v_payment_result := public.rpc_record_ar_payment_v2(
@@ -1060,6 +1061,7 @@ begin
   perform set_config('request.jwt.claim.sub', v_admin::text, true);
   update public.profiles set permissions = array['ap']::text[]
    where auth_user_id = v_staff::text and company_id = current_setting('erp2_test.company_a')::uuid;
+  perform set_config('request.jwt.claim.sub', v_staff::text, true);
   select current_balance into v_supplier_balance_before from public.contacts where id=current_setting('erp2_test.supplier_a')::uuid;
   v_payment_result := public.rpc_record_ap_payment_v2(
     current_setting('erp2_test.supplier_a')::uuid, 30, 'cash', null, null, current_date, 'ERP2 AP cash regression'
@@ -1091,6 +1093,7 @@ begin
   perform set_config('request.jwt.claim.sub', v_admin::text, true);
   update public.profiles set permissions = array['expenses']::text[]
    where auth_user_id = v_staff::text and company_id = current_setting('erp2_test.company_a')::uuid;
+  perform set_config('request.jwt.claim.sub', v_staff::text, true);
   select current_balance into v_bank_balance_before from public.bank_accounts where id=current_setting('erp2_test.bank_a')::uuid;
   v_payment_result := public.rpc_record_expense_v2(
     current_date, 'ERP2_TEST', 'ERP2 expense regression', 15, 'bank',
