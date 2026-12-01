@@ -23,24 +23,6 @@ export default function StaffLoginPage() {
     }
   }, [])
 
-  useEffect(() => {
-    let cancelled = false
-    const checkAuth = async () => {
-      try {
-        const { data: { user }, error } = await supabase.auth.getUser()
-        if (cancelled) return
-        if (!error && user) {
-          window.location.replace('/dashboard')
-          return
-        }
-        localStorage.removeItem('staff_session')
-      } catch {
-        if (!cancelled) localStorage.removeItem('staff_session')
-      }
-    }
-    void checkAuth()
-    return () => { cancelled = true }
-  }, [supabase])
   const [step, setStep] = useState<'email' | 'login'>('email')
   const [adminEmail, setAdminEmail] = useState('')
   const [companyName, setCompanyName] = useState('')
@@ -61,6 +43,10 @@ export default function StaffLoginPage() {
       const { data: { user }, error } = await supabase.auth.getUser()
       if (cancelled) return
       if (!error && user) { router.push('/dashboard'); return }
+
+    // Clear legacy browser-only session metadata when no valid Auth user exists.
+    localStorage.removeItem('staff_session')
+    document.cookie = 'staff_session=; path=/; max-age=0'
 
     // Check saved company email
     const savedEmail = localStorage.getItem(COMPANY_EMAIL_KEY)
