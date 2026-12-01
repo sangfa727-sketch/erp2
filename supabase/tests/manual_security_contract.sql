@@ -1533,8 +1533,10 @@ begin
     where id = current_setting('erp2_test.company_a')::uuid
   ) or not exists (
     select 1 from public.profiles
-    where id = current_setting('erp2_test.staff_profile_a')::uuid
+    where auth_user_id = auth.uid()::text
       and company_id = current_setting('erp2_test.company_a')::uuid
+      and coalesce(is_active, true) = true
+      and coalesce(is_deleted, false) = false
   ) then
     raise exception 'DATA INTEGRITY: denied company deletion changed tenant records';
   end if;
