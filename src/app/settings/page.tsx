@@ -209,7 +209,7 @@ export default function SettingsPage() {
           full_name: u.full_name.trim(),
           role: u.role,
           role_id: u.role_id || null,
-          permissions: u.role === 'Admin' ? null : (u.permissions ?? null),
+          permissions: String(u.role || '').trim().toLowerCase() === 'admin' ? null : (u.permissions ?? null),
         }).eq('id', u.id).eq('company_id', companyId).select('id').maybeSingle()
         if (error) {
           setMsg('❌ Staff data မသိမ်းနိုင်ပါ: ' + error.message)
@@ -225,7 +225,7 @@ export default function SettingsPage() {
           full_name: u.full_name.trim(),
           role: u.role,
           role_id: u.role_id || null,
-          permissions: u.role === 'Admin' ? null : (u.permissions ?? null),
+          permissions: String(u.role || '').trim().toLowerCase() === 'admin' ? null : (u.permissions ?? null),
           // Auth identity is provisioned securely by the server on the staff member's first login.
           auth_user_id: null,
         }).select('id').single()
@@ -498,7 +498,7 @@ export default function SettingsPage() {
                       <div>
                         <p className="font-medium text-sm">{u.full_name}</p>
                         <div className="flex items-center gap-2 mt-0.5">
-                          <span className={`px-2 py-0.5 rounded-full text-xs ${u.role === 'Admin' ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'}`}>{u.role}</span>
+                          <span className={`px-2 py-0.5 rounded-full text-xs ${String(u.role || '').trim().toLowerCase() === 'admin' ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'}`}>{u.role}</span>
                           <span className="text-xs text-gray-400">
                             {['admin', 'owner'].includes(String(u.role || '').toLowerCase()) ? '📧 Admin' : '🔑 Staff PIN'}
                           </span>
@@ -808,7 +808,7 @@ export default function SettingsPage() {
                 <label className="block text-xs font-medium text-gray-700 mb-2">{t.settings_user_role}</label>
                 <div className="flex gap-2 flex-wrap mb-3">
                   <button onClick={() => setUserModal({...userModal, role: 'Admin', role_id: null, permissions: ['all']})}
-                    className={'px-3 py-1.5 rounded-lg text-xs font-medium border-2 transition-all ' + (userModal.role==='Admin' ? 'border-purple-500 bg-purple-50 text-purple-700' : 'border-gray-200 text-gray-600')}>
+                    className={'px-3 py-1.5 rounded-lg text-xs font-medium border-2 transition-all ' + (String(userModal.role || '').trim().toLowerCase()==='admin' ? 'border-purple-500 bg-purple-50 text-purple-700' : 'border-gray-200 text-gray-600')}>
                     🔑 Admin
                   </button>
                   {roles.map((r:any) => (
@@ -818,7 +818,7 @@ export default function SettingsPage() {
                     </button>
                   ))}
                 </div>
-                <div className={'grid grid-cols-2 gap-2 ' + (userModal.role==='Admin' ? 'opacity-40 pointer-events-none' : '')}>
+                <div className={'grid grid-cols-2 gap-2 ' + (String(userModal.role || '').trim().toLowerCase()==='admin' ? 'opacity-40 pointer-events-none' : '')}>
                   {ALL_PAGES.map((p:any) => {
                     const perms = getEffectiveUserPermissions()
                     const checked = perms.includes('all') || perms.includes(p.key)
