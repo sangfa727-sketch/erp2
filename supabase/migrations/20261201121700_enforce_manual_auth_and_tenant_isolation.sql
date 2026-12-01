@@ -2453,6 +2453,47 @@ $function$;
 revoke all on function public.rpc_save_purchase_draft_v2(uuid, uuid, jsonb, numeric) from public, anon, service_role;
 grant execute on function public.rpc_save_purchase_draft_v2(uuid, uuid, jsonb, numeric) to authenticated;
 
+create or replace function public.rpc_delete_purchase_draft_v2(p_purchase_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, extensions, public, pg_temp
+as $function$
+declare
+  v_company_id uuid;
+  v_purchase public.purchases%rowtype;
+begin
+  if auth.uid() is null then
+    raise exception 'Authentication required' using errcode = '42501';
+  end if;
+  v_company_id := public.current_company_id();
+  if v_company_id is null then
+    raise exception 'Active company context required' using errcode = '42501';
+  end if;
+  perform public.fn_assert_manual_permission(array['purchases']);
+
+  select * into v_purchase
+  from public.purchases p
+  where p.id = p_purchase_id and p.company_id = v_company_id
+  for update;
+  if not found then
+    raise exception 'Purchase not found in active company';
+  end if;
+  if coalesce(v_purchase.is_received, false) then
+    raise exception 'Received purchase cannot be deleted';
+  end if;
+
+  delete from public.purchase_items where purchase_id = p_purchase_id;
+  delete from public.purchases where id = p_purchase_id and company_id = v_company_id;
+
+  return jsonb_build_object('success', true, 'purchase_id', p_purchase_id);
+end;
+$function$;
+
+revoke all on function public.rpc_delete_purchase_draft_v2(uuid) from public, anon, service_role;
+grant execute on function public.rpc_delete_purchase_draft_v2(uuid) to authenticated;
+
+
 
 
 CREATE OR REPLACE FUNCTION public.rpc_receive_purchase(p_company_id uuid, p_purchase_id uuid, p_received_by text DEFAULT NULL::text)
