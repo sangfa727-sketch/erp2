@@ -1045,25 +1045,34 @@ begin
 
   -- The existing company setting is the single server-side gate. When enabled,
   -- an authorized POS user may apply a custom price, including below cost.
-  update public.companies set allow_price_edit = true where id = v_company_a;
-  select stock_qty into v_price_stock_before
-  from public.products where id = current_setting('erp2_test.product_a')::uuid;
-  v_price_result := public.rpc_post_pos_sale_from_draft_v2(
-    gen_random_uuid(),
-    'erp2-test-price-enabled-' || gen_random_uuid()::text,
-    jsonb_build_object(
-      'parties', jsonb_build_object('customer_id', current_setting('erp2_test.customer_a'), 'staff_profile_id', ''),
-      'totals', jsonb_build_object('grand_total', 30, 'amount_paid', 30),
-      'payment', jsonb_build_object('payment_type', 'cash', 'bank_account_id', ''),
-      'lines', jsonb_build_array(jsonb_build_object(
-        'product_id', current_setting('erp2_test.product_a'), 'qty', 1, 'unit_price', 30
-      ))
-    )
-  );
-  if coalesce(v_price_result->>'status', '') <> 'POSTED'
-     or (select stock_qty from public.products where id = current_setting('erp2_test.product_a')::uuid) <> v_price_stock_before - 1 then
-    raise exception 'FUNCTIONAL/ACCOUNTING: enabled company price-edit setting did not allow and post a below-cost POS override: %', v_price_result;
-  end if;
+  -- Run this positive-path assertion in a PL/pgSQL subtransaction so its test
+  -- sale, stock movement and setting change are rolled back before later tests.
+  begin
+    update public.companies set allow_price_edit = true where id = v_company_a;
+    select stock_qty into v_price_stock_before
+    from public.products where id = current_setting('erp2_test.product_a')::uuid;
+    v_price_result := public.rpc_post_pos_sale_from_draft_v2(
+      gen_random_uuid(),
+      'erp2-test-price-enabled-' || gen_random_uuid()::text,
+      jsonb_build_object(
+        'parties', jsonb_build_object('customer_id', current_setting('erp2_test.customer_a'), 'staff_profile_id', ''),
+        'totals', jsonb_build_object('grand_total', 30, 'amount_paid', 30),
+        'payment', jsonb_build_object('payment_type', 'cash', 'bank_account_id', ''),
+        'lines', jsonb_build_array(jsonb_build_object(
+          'product_id', current_setting('erp2_test.product_a'), 'qty', 1, 'unit_price', 30
+        ))
+      )
+    );
+    if coalesce(v_price_result->>'status', '') <> 'POSTED'
+       or (select stock_qty from public.products where id = current_setting('erp2_test.product_a')::uuid) <> v_price_stock_before - 1 then
+      raise exception 'FUNCTIONAL/ACCOUNTING: enabled company price-edit setting did not allow and post a below-cost POS override: %', v_price_result;
+    end if;
+    raise exception 'ERP2_TEST_ROLLBACK_PRICE_OVERRIDE';
+  exception when others then
+    if sqlerrm <> 'ERP2_TEST_ROLLBACK_PRICE_OVERRIDE' then
+      raise;
+    end if;
+  end;
 
   -- Company admins may manage staff, but cannot forge or rebind Auth identities.
   begin
