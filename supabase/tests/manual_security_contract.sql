@@ -17,7 +17,10 @@ begin
   if v_delete_function !~* 'delete[[:space:]]+from[[:space:]]+auth\.users'
      or v_delete_function !~* 'auth_user_id'
      or v_delete_function !~* 'company_id[[:space:]]*<>[[:space:]]*v_company_id'
-     or v_delete_function !~* 'v_company_auth_user_ids' then
+     or v_delete_function !~* 'v_company_auth_user_ids'
+     or v_delete_function !~* 'storage\\.objects'
+     or v_delete_function !~* 'owner_id'
+     or v_delete_function !~* 'company-logos' then
     raise exception 'SECURITY/PRIVACY: company deletion must remove only Auth identities exclusively owned by the deleted tenant';
   end if;
   -- Category write policies must retain the Products module permission after
