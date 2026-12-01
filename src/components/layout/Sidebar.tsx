@@ -132,7 +132,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
       }
 
       setStaffName(profile.full_name || '')
-      const role = String(profile.role || '').toLowerCase()
+      const role = String(profile.role || '').trim().toLowerCase()
       if (role === 'admin' || role === 'owner') {
         setPermissions(null)
         return
