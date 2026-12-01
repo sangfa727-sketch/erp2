@@ -682,6 +682,20 @@ begin
     raise exception 'Supplier not found in current company' using errcode = '42501';
   end if;
 
+  -- Pre-lock all existing products in stable UUID order. This prevents two
+  -- multi-product GRN receipts with opposite line order from deadlocking.
+  perform p.id
+  from public.products p
+  join (
+    select distinct nullif(item->>'product_id', '')::uuid as product_id
+    from jsonb_array_elements(p_items) as requested(item)
+    where nullif(item->>'product_id', '') is not null
+  ) requested on requested.product_id = p.id
+  where p.company_id = v_company_id
+    and not coalesce(p.is_deleted, false)
+  order by p.id
+  for update of p;
+
   insert into public.grn(id, company_id, grn_no, supplier_id, received_date, received_by,
     vehicle_no, carrier_name, notes, request_hash)
   values (v_grn_id, v_company_id, trim(p_grn_no), p_supplier_id,
@@ -2496,14 +2510,8 @@ begin
   if p_amount is null or p_amount <= 0 then raise exception 'amount must be positive'; end if;
   if lower(coalesce(p_payment_method,'cash')) not in ('cash','bank') then raise exception 'payment_method must be cash or bank'; end if;
 
-  select current_balance, contact_name into v_balance,v_name
-  from contacts
-  where id=p_contact_id and company_id=v_company_id and lower(contact_type) in ('customer','both') and is_deleted=false
-  for update;
-  if not found then raise exception 'Customer not found'; end if;
-  if coalesce(v_balance,0) <= 0 then raise exception 'Customer has no outstanding balance'; end if;
-  if p_amount > v_balance then raise exception 'Payment exceeds customer balance'; end if;
-
+  -- Match sales-return lock order (transaction -> customer -> bank) to avoid
+  -- a payment/return deadlock on the same invoice and customer.
   if p_transaction_id is not null then
     select total_amount,amount_received into v_tx_total,v_tx_received
     from transactions where id=p_transaction_id and company_id=v_company_id and customer_id=p_contact_id and is_posted=true
@@ -2513,6 +2521,14 @@ begin
       raise exception 'Payment exceeds transaction outstanding balance';
     end if;
   end if;
+
+  select current_balance, contact_name into v_balance,v_name
+  from contacts
+  where id=p_contact_id and company_id=v_company_id and lower(contact_type) in ('customer','both') and is_deleted=false
+  for update;
+  if not found then raise exception 'Customer not found'; end if;
+  if coalesce(v_balance,0) <= 0 then raise exception 'Customer has no outstanding balance'; end if;
+  if p_amount > v_balance then raise exception 'Payment exceeds customer balance'; end if;
 
   if lower(coalesce(p_payment_method,'cash'))='bank' then
     if p_bank_account_id is null then raise exception 'Bank account is required'; end if;
