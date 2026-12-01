@@ -905,7 +905,8 @@ for delete to authenticated using (public.fn_has_manual_permission(array['grn'])
 -- Expense, bank, settings and staff-facing modules are permission-bound at the database layer.
 drop policy if exists expenses_policy on public.expenses;
 create policy expenses_select on public.expenses
-for select to authenticated using (company_id = public.get_my_company_id());
+for select to authenticated using (company_id = public.get_my_company_id()
+  and public.fn_has_manual_permission(array['expenses']));
 drop policy if exists expenses_insert on public.expenses;
 create policy expenses_update on public.expenses
 for update to authenticated
