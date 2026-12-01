@@ -142,7 +142,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
         return
       }
       if (profile.role_id) {
-        const { data: rd } = await supabase.from('roles').select('permissions').eq('id', profile.role_id).eq('company_id', profile.company_id).maybeSingle()
+        const { data: rd } = await supabase.from('roles').select('permissions').eq('id', profile.role_id).or(`company_id.eq.${profile.company_id},company_id.is.null`).maybeSingle()
         if (rd?.permissions) {
           setPermissions(rd.permissions as string[])
           return
