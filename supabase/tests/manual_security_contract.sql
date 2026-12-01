@@ -178,6 +178,7 @@ begin
 
   if position('fn_assert_manual_permission' in pg_get_functiondef('public.rpc_record_expense_v2(text,date,text,text,numeric,text,uuid,text,uuid)'::regprocedure)) = 0
      or position('fn_assert_manual_permission' in pg_get_functiondef('public.rpc_record_ar_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text)'::regprocedure)) = 0
+     or position('is_posted=true' in pg_get_functiondef('public.rpc_record_ar_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text)'::regprocedure)) = 0
      or position('fn_assert_manual_permission' in pg_get_functiondef('public.rpc_record_ap_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text)'::regprocedure)) = 0
      or position('fn_assert_manual_permission' in pg_get_functiondef('public.rpc_receive_purchase(uuid,uuid,text)'::regprocedure)) = 0
      or position('fn_assert_manual_permission' in pg_get_functiondef('public.rpc_record_sales_return_v2(text,uuid,uuid,jsonb,numeric,text,uuid,text)'::regprocedure)) = 0 then
