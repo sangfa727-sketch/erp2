@@ -39,6 +39,7 @@ export default function SettingsPage() {
   const [showLogout, setShowLogout] = useState(false)
   const [showDeleteAccount, setShowDeleteAccount] = useState(false)
   const [deleteConfirmText, setDeleteConfirmText] = useState('')
+  const [deleteCompanyConfirmText, setDeleteCompanyConfirmText] = useState('')
   const [deleting, setDeleting] = useState(false)
 
   const supabase = createClient()
@@ -51,7 +52,7 @@ export default function SettingsPage() {
   }
 
   const handleDeleteAccount = async () => {
-    if (deleteConfirmText !== 'DELETE') return
+    if (deleteConfirmText !== 'DELETE' || !company?.name?.trim() || deleteCompanyConfirmText.trim() !== company.name.trim()) return
     setDeleting(true)
     try {
       // Single secure RPC call - deletes everything including auth.users
@@ -308,7 +309,7 @@ export default function SettingsPage() {
               <span className="hidden sm:inline">{t.logout}</span>
             </button>
             {/* Delete account button */}
-            <button onClick={() => setShowDeleteAccount(true)}
+            <button onClick={() => { setDeleteConfirmText(''); setDeleteCompanyConfirmText(''); setShowDeleteAccount(true) }}
               className="flex items-center gap-1.5 px-3 py-2 md:px-4 rounded-xl text-sm font-medium transition-all active:scale-95"
               style={{
                 border: '1.5px solid #fecaca',
@@ -828,25 +829,35 @@ export default function SettingsPage() {
           <div className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-2xl">
             <div className="text-center mb-4">
               <div className="text-5xl mb-3">⚠️</div>
-              <h2 className="font-bold text-lg text-red-600">{t.delete_account}</h2>
-              <p className="text-sm text-gray-500 mt-2">{t.delete_account_warning}</p>
+              <h2 className="font-bold text-lg text-red-600">{t.delete_company}</h2>
+              <p className="text-sm text-gray-500 mt-2">{t.delete_company_warning}</p>
+              <p className="text-sm font-bold text-red-700 mt-2">{company?.name || '—'}</p>
             </div>
-            <div className="mb-4 p-3 bg-red-50 rounded-xl border border-red-200">
-              <p className="text-xs text-red-600 font-medium mb-2">{t.type_delete_to_confirm}</p>
+            <div className="mb-4 p-3 bg-red-50 rounded-xl border border-red-200 space-y-3">
+              <div>
+                <p className="text-xs text-red-600 font-medium mb-2">{t.type_company_name_to_confirm}</p>
+                <input type="text" value={deleteCompanyConfirmText}
+                  onChange={e => setDeleteCompanyConfirmText(e.target.value)}
+                  className="w-full p-2 border border-red-300 rounded-lg text-sm"
+                  placeholder={company?.name || ''} autoComplete="off" />
+              </div>
+              <div>
+                <p className="text-xs text-red-600 font-medium mb-2">{t.type_delete_to_confirm}</p>
               <input type="text" value={deleteConfirmText}
                 onChange={e => setDeleteConfirmText(e.target.value)}
                 className="w-full p-2 border border-red-300 rounded-lg text-sm text-center font-bold tracking-widest"
-                placeholder="DELETE" />
+                placeholder="DELETE" autoComplete="off" />
+              </div>
             </div>
             <div className="flex gap-3">
-              <button onClick={() => { setShowDeleteAccount(false); setDeleteConfirmText('') }}
+              <button onClick={() => { setShowDeleteAccount(false); setDeleteConfirmText(''); setDeleteCompanyConfirmText('') }}
                 className="flex-1 py-2.5 border-2 rounded-xl text-sm font-medium">
                 {t.cancel}
               </button>
               <button onClick={handleDeleteAccount}
-                disabled={deleteConfirmText !== 'DELETE' || deleting}
+                disabled={deleteConfirmText !== 'DELETE' || !company?.name?.trim() || deleteCompanyConfirmText.trim() !== company.name.trim() || deleting}
                 className="flex-1 py-2.5 bg-red-600 text-white rounded-xl text-sm font-medium disabled:opacity-40">
-                {deleting ? t.deleting : '🗑️ ' + t.delete_account}
+                {deleting ? t.deleting : '🗑️ ' + t.delete_company}
               </button>
             </div>
           </div>
