@@ -14,13 +14,13 @@ begin
   -- shared identity that is still linked to another company.
   select pg_get_functiondef('public.fn_delete_own_account()'::regprocedure)
     into v_delete_function;
-  if v_delete_function !~* 'delete[[:space:]]+from[[:space:]]+auth\.users'
-     or v_delete_function !~* 'auth_user_id'
-     or v_delete_function !~* 'company_id[[:space:]]*<>[[:space:]]*v_company_id'
-     or v_delete_function !~* 'v_company_auth_user_ids'
-     or v_delete_function !~* 'storage\\.objects'
-     or v_delete_function !~* 'owner_id'
-     or v_delete_function !~* 'company-logos' then
+  if position('delete from auth.users' in lower(v_delete_function)) = 0
+     or position('auth_user_id' in lower(v_delete_function)) = 0
+     or position('company_id <> v_company_id' in lower(v_delete_function)) = 0
+     or position('v_company_auth_user_ids' in lower(v_delete_function)) = 0
+     or position('storage.objects' in lower(v_delete_function)) = 0
+     or position('owner_id' in lower(v_delete_function)) = 0
+     or position('company-logos' in lower(v_delete_function)) = 0 then
     raise exception 'SECURITY/PRIVACY: company deletion must remove only Auth identities exclusively owned by the deleted tenant';
   end if;
   -- Category write policies must retain the Products module permission after
