@@ -1381,7 +1381,7 @@ begin
 
   -- A GRN cannot be reversed after its received stock has been consumed.
   perform public.rpc_adjust_product_stock_v2(
-    current_setting('erp2_test.product_a')::uuid, -9, 'ERP2 GRN consumption regression'
+    current_setting('erp2_test.product_a')::uuid, -10, 'ERP2 GRN consumption regression'
   );
   begin
     perform public.rpc_delete_grn_v2(v_grn_id);
@@ -1394,7 +1394,7 @@ begin
     raise exception 'DATA INTEGRITY: rejected GRN reversal changed the GRN or stock';
   end if;
   perform public.rpc_adjust_product_stock_v2(
-    current_setting('erp2_test.product_a')::uuid, 9, 'ERP2 GRN restore regression'
+    current_setting('erp2_test.product_a')::uuid, 10, 'ERP2 GRN restore regression'
   );
 
   -- GRN history must be hidden from a tenant user without GRN module permission.
