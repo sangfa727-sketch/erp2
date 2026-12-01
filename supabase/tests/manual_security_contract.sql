@@ -570,6 +570,14 @@ begin
   if (select count(*) from public.companies where id = v_company_b) <> 0 then
     raise exception 'TENANT ISOLATION: Company A can read Company B';
   end if;
+
+  -- Company admins create an unlinked staff profile; the trusted login route provisions Auth later.
+  insert into public.profiles(auth_user_id, company_id, full_name, role, login_pin, is_active, is_deleted)
+  values (null, v_company_a, 'ERP2 Test Unlinked Staff', 'Staff', null, true, false);
+  get diagnostics v_rows = row_count;
+  if v_rows <> 1 then
+    raise exception 'FUNCTIONAL: admin could not create an unlinked staff profile';
+  end if;
   if (select count(*) from public.profiles where company_id = v_company_b) <> 0 then
     raise exception 'TENANT ISOLATION: Company A can read Company B profiles';
   end if;
