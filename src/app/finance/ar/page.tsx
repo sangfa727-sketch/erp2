@@ -220,7 +220,11 @@ export default function ARPage() {
     const maxAmt = Number(txn.total_amount) - Number(txn.amount_received)
     setAmount(String(maxAmt))
     setReceiveModal({ open: true, txn })
-    setRequestKey(crypto.randomUUID())
+    let pendingKey: string | null = null
+    try { pendingKey = sessionStorage.getItem('erp2:ar:pending:' + txn.id) } catch {}
+    if (!pendingKey) pendingKey = crypto.randomUUID()
+    setRequestKey(pendingKey)
+    try { sessionStorage.setItem('erp2:ar:pending:' + txn.id, pendingKey) } catch {}
     setMsg('')
   }
 
@@ -236,6 +240,7 @@ export default function ARPage() {
 
     const idempotencyKey = requestKey || crypto.randomUUID()
     setRequestKey(idempotencyKey)
+    try { sessionStorage.setItem('erp2:ar:pending:' + receiveModal.txn.id, idempotencyKey) } catch {}
     const { error } = await supabase.rpc('rpc_record_ar_payment_v2', {
       p_idempotency_key: idempotencyKey,
       p_contact_id: receiveModal.txn.customer_id,
@@ -248,7 +253,8 @@ export default function ARPage() {
     })
     if (error) { setMsg('Error: ' + error.message); setSaving(false); return }
 
-    setMsg('✅'); await fetchAll()
+    setMsg('✅'); try { sessionStorage.removeItem('erp2:ar:pending:' + receiveModal.txn.id) } catch {}
+    await fetchAll()
     setReceiveModal({ open: false, txn: null }); setAmount(''); setNotes(''); setBankAccountId(''); setRequestKey(null)
     setSaving(false)
   }
@@ -262,6 +268,7 @@ export default function ARPage() {
 
     const idempotencyKey = manualARRequestKey || crypto.randomUUID()
     setManualARRequestKey(idempotencyKey)
+    try { sessionStorage.setItem('erp2:ar:manual:pending', idempotencyKey) } catch {}
     const { error } = await supabase.rpc('rpc_create_manual_ar', {
       p_idempotency_key: idempotencyKey,
       p_customer_id: manualAR.customerId,
@@ -273,6 +280,7 @@ export default function ARPage() {
 
     setMsg('✅'); await fetchAll()
     setAddModal(false)
+    try { sessionStorage.removeItem('erp2:ar:manual:pending') } catch {}
     setManualARRequestKey(null)
     setManualAR({ customerId: '', amount: '', description: '', date: new Date().toISOString().split('T')[0] })
     setSaving(false)
@@ -290,7 +298,14 @@ export default function ARPage() {
                 ← {t.ar_show_all}
               </button>
             )}
-            <button onClick={() => { setManualARRequestKey(crypto.randomUUID()); setAddModal(true); setMsg('') }}
+            <button onClick={() => {
+              let pendingKey: string | null = null
+              try { pendingKey = sessionStorage.getItem('erp2:ar:manual:pending') } catch {}
+              if (!pendingKey) pendingKey = crypto.randomUUID()
+              setManualARRequestKey(pendingKey)
+              try { sessionStorage.setItem('erp2:ar:manual:pending', pendingKey) } catch {}
+              setAddModal(true); setMsg('')
+            }}
               className="px-4 py-2 bg-orange-500 text-white rounded-lg text-sm font-medium hover:bg-orange-600">
               {t.ar_add_debt_btn}
             </button>
