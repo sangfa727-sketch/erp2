@@ -1295,6 +1295,8 @@ begin
   if v_rows <> 0 then raise exception 'RBAC: POS-only staff read AP payment history'; end if;
   select count(*) into v_rows from public.sales_returns where company_id = current_setting('erp2_test.company_a')::uuid;
   if v_rows <> 0 then raise exception 'RBAC: POS-only staff read sales-return history'; end if;
+  select count(*) into v_rows from public.expenses where company_id = current_setting('erp2_test.company_a')::uuid;
+  if v_rows <> 0 then raise exception 'RBAC: POS-only staff read expense history'; end if;
 end;
 $staff$;
 
