@@ -229,6 +229,16 @@ begin
   end if;
 
   if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public'
+      and table_name = 'profiles'
+      and column_name = 'auth_user_id'
+      and is_nullable <> 'YES'
+  ) then
+    raise exception 'FUNCTIONAL: staff profiles must support an initially unlinked Auth identity';
+  end if;
+
+  if exists (
     select 1 from pg_policies
     where schemaname = 'public'
       and tablename = 'companies'
