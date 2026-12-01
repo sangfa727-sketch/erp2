@@ -1948,8 +1948,7 @@ revoke all on function public.fn_signup_create_company(text, text, text) from pu
 grant execute on function public.fn_signup_create_company(text, text, text) to service_role;
 revoke all on function public.handle_new_user() from public, anon, authenticated, service_role;
 
-revoke all on function public.rpc_link_telegram_to_profile(text) from public, anon;
-grant execute on function public.rpc_link_telegram_to_profile(text) to authenticated;
+-- Telegram profile linking is redefined below and remains disabled pending ownership verification.
 
 -- The v2 manual POS entrypoint is the only browser-callable draft-posting function.
 revoke all on function public.rpc_post_pos_sale_from_draft(uuid, text, jsonb) from public, anon, authenticated;
