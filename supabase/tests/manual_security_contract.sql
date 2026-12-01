@@ -923,6 +923,22 @@ begin
   end;
 
   begin
+    update public.products set stock_qty = 999
+    where id = current_setting('erp2_test.product_a')::uuid;
+    raise exception 'SECURITY: POS-only staff directly changed stock quantity';
+  exception when insufficient_privilege then
+    null;
+  end;
+
+  begin
+    update public.contacts set current_balance = 999
+    where id = current_setting('erp2_test.customer_a')::uuid;
+    raise exception 'SECURITY: POS-only staff directly changed customer balance';
+  exception when insufficient_privilege then
+    null;
+  end;
+
+  begin
     insert into public.transactions(company_id, customer_id, total_amount, amount_received, is_posted, payment_type)
     values (
       current_setting('erp2_test.company_a')::uuid,
