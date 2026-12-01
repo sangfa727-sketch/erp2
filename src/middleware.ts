@@ -1,3 +1,4 @@
+import { createServerClient } from '@supabase/ssr'
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
 
@@ -8,22 +9,64 @@ const PUBLIC_PATHS = [
   '/forgot-password',
   '/reset-password',
   '/signup',
+  '/unauthorized',
 ]
 
-export function middleware(request: NextRequest) {
+const ROUTE_PERMISSIONS: Array<[string, string]> = [
+  ['/dashboard', 'dashboard'],
+  ['/pos', 'pos'],
+  ['/admin/products', 'products'],
+  ['/inventory', 'inventory'],
+  ['/grn', 'grn'],
+  ['/customers', 'customers'],
+  ['/suppliers', 'suppliers'],
+  ['/employees', 'employees'],
+  ['/purchases', 'purchases'],
+  ['/shipments', 'shipments'],
+  ['/damaged-stock', 'damaged_stock'],
+  ['/finance/bank-accounts', 'bank_accounts'],
+  ['/finance/money-flow', 'money_flow'],
+  ['/finance/ar', 'ar'],
+  ['/finance/ap', 'ap'],
+  ['/expenses', 'expenses'],
+  ['/sales-return', 'sales_return'],
+  ['/reports/sales', 'reports'],
+  ['/support/chat', 'support_chat'],
+  ['/support/tickets', 'support_tickets'],
+  ['/support/pending-orders', 'support_orders'],
+  ['/support/ai-config', 'support_ai'],
+  ['/support/contacts', 'support_contacts'],
+  ['/settings', 'settings'],
+]
+
+function requiredPermission(pathname: string) {
+  return ROUTE_PERMISSIONS.find(([path]) =>
+    pathname === path || pathname.startsWith(path + '/')
+  )?.[1] || null
+}
+
+function copyCookies(from: NextResponse, to: NextResponse) {
+  from.cookies.getAll().forEach(cookie => to.cookies.set(cookie))
+  return to
+}
+
+export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl
 
-  // Public paths - skip protected-route checks, but keep auth-page UX behavior reachable.
-  if (PUBLIC_PATHS.some(p => pathname === p || pathname.startsWith(p + '/'))) {
-    const isAuthPage = ['/login', '/staff-login', '/signup'].includes(pathname)
+  // Static files and API routes use their own authorization boundaries.
+  if (pathname.startsWith('/_next') || pathname.startsWith('/api') || pathname.includes('.')) {
+    return NextResponse.next()
+  }
 
-    // Cookie presence is only a navigation hint; server-side Auth and RLS remain
-    // the authorization boundary for protected data and actions.
+  if (PUBLIC_PATHS.some(path => pathname === path || pathname.startsWith(path + '/'))) {
+    const isAuthPage = ['/login', '/staff-login', '/signup'].includes(pathname)
     const cookies = request.cookies.getAll()
-    const hasAdminAuth = cookies.some(c =>
-      c.name.includes('auth-token') || c.name.includes('access-token') || c.name.startsWith('sb-')
+    const hasAuthCookie = cookies.some(cookie =>
+      cookie.name.includes('auth-token') ||
+      cookie.name.includes('access-token') ||
+      cookie.name.startsWith('sb-')
     )
-    if ((pathname === '/login' || pathname === '/staff-login') && hasAdminAuth) {
+    if ((pathname === '/login' || pathname === '/staff-login') && hasAuthCookie) {
       return NextResponse.redirect(new URL('/dashboard', request.url))
     }
 
@@ -35,25 +78,81 @@ export function middleware(request: NextRequest) {
     return response
   }
 
-  // Static files - skip
-  if (pathname.startsWith('/_next') || pathname.startsWith('/api') || 
-      pathname.includes('.') ) {
-    return NextResponse.next()
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  if (!supabaseUrl || !supabaseAnonKey) {
+    return new NextResponse('Authentication service is unavailable', { status: 503 })
   }
 
-  // All users, including staff PIN users, must have a Supabase Auth cookie.
-  const cookies = request.cookies.getAll()
-  const hasAdminAuth = cookies.some(c =>
-    c.name.includes('auth-token') ||
-    c.name.includes('access-token') ||
-    c.name.startsWith('sb-')
-  )
+  let response = NextResponse.next({ request })
+  const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
+    cookies: {
+      getAll() {
+        return request.cookies.getAll()
+      },
+      setAll(cookiesToSet) {
+        cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value))
+        response = NextResponse.next({ request })
+        cookiesToSet.forEach(({ name, value, options }) => response.cookies.set(name, value, options))
+      },
+    },
+  })
 
-  if (!hasAdminAuth) {
-    return NextResponse.redirect(new URL('/staff-login', request.url))
+  // Validate the actual Supabase identity; cookie presence alone is not authentication.
+  const { data: { user }, error: authError } = await supabase.auth.getUser()
+  if (authError || !user) {
+    const redirect = NextResponse.redirect(new URL('/staff-login', request.url))
+    return copyCookies(response, redirect)
   }
 
-  return NextResponse.next()
+  const permissionKey = requiredPermission(pathname)
+  if (!permissionKey) return response
+
+  const { data: profile, error: profileError } = await supabase
+    .from('profiles')
+    .select('company_id, role, role_id, permissions')
+    .eq('auth_user_id', user.id)
+    .eq('is_deleted', false)
+    .eq('is_active', true)
+    .order('created_at', { ascending: true })
+    .limit(1)
+    .maybeSingle()
+
+  if (profileError || !profile) {
+    const redirect = NextResponse.redirect(new URL('/staff-login', request.url))
+    return copyCookies(response, redirect)
+  }
+
+  const role = String(profile.role || '').toLowerCase()
+  if (role === 'admin' || role === 'owner') return response
+
+  let permissions: string[] = []
+  if (profile.permissions !== null && profile.permissions !== undefined) {
+    permissions = Array.isArray(profile.permissions)
+      ? profile.permissions.filter((permission: unknown): permission is string => typeof permission === 'string')
+      : []
+  } else if (profile.role_id) {
+    const { data: assignedRole, error: roleError } = await supabase
+      .from('roles')
+      .select('permissions')
+      .eq('id', profile.role_id)
+      .eq('company_id', profile.company_id)
+      .maybeSingle()
+
+    if (roleError) {
+      return new NextResponse('Permission service is unavailable', { status: 503 })
+    }
+    permissions = Array.isArray(assignedRole?.permissions)
+      ? assignedRole.permissions.filter((permission: unknown): permission is string => typeof permission === 'string')
+      : []
+  }
+
+  if (!permissions.includes('all') && !permissions.includes(permissionKey)) {
+    const redirect = NextResponse.redirect(new URL('/unauthorized', request.url))
+    return copyCookies(response, redirect)
+  }
+
+  return response
 }
 
 export const config = {
