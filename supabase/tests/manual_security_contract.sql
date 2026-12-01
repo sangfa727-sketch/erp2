@@ -25,6 +25,24 @@ begin
   ) then
     raise exception 'SECURITY: accounting rows must not be directly writable by authenticated users';
   end if;
+
+  if not has_table_privilege('authenticated', 'public.transactions', 'SELECT')
+     or not has_table_privilege('authenticated', 'public.transaction_items', 'SELECT')
+     or not has_table_privilege('authenticated', 'public.ledger', 'SELECT')
+     or not has_table_privilege('authenticated', 'public.ar_payments', 'SELECT')
+     or not has_table_privilege('authenticated', 'public.ap_payments', 'SELECT')
+     or not has_table_privilege('authenticated', 'public.sales_returns', 'SELECT') then
+    raise exception 'FUNCTIONAL: authenticated tenant users must be able to read accounting history';
+  end if;
+  if has_table_privilege('anon', 'public.ar_payments', 'SELECT')
+     or has_table_privilege('anon', 'public.ap_payments', 'SELECT')
+     or has_table_privilege('anon', 'public.sales_returns', 'SELECT')
+     or has_table_privilege('authenticated', 'public.ar_payments', 'INSERT')
+     or has_table_privilege('authenticated', 'public.ap_payments', 'INSERT')
+     or has_table_privilege('authenticated', 'public.sales_returns', 'INSERT')
+     or has_table_privilege('authenticated', 'public.ledger', 'INSERT') then
+    raise exception 'SECURITY: accounting tables must be tenant-readable but not anonymously readable or directly writable';
+  end if;
   if not exists (
     select 1 from pg_policy
     where polrelid = 'public.roles'::regclass
