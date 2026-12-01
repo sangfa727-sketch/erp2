@@ -116,7 +116,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
 
       const { data: profile, error } = await supabase
         .from('profiles')
-        .select('full_name,role,role_id,permissions')
+        .select('company_id,full_name,role,role_id,permissions')
         .eq('auth_user_id', user.id)
         .eq('is_deleted', false)
         .eq('is_active', true)
@@ -139,7 +139,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
         return
       }
       if (profile.role_id) {
-        const { data: rd } = await supabase.from('roles').select('permissions').eq('id', profile.role_id).maybeSingle()
+        const { data: rd } = await supabase.from('roles').select('permissions').eq('id', profile.role_id).eq('company_id', profile.company_id).maybeSingle()
         if (rd?.permissions) {
           setPermissions(rd.permissions as string[])
           return
