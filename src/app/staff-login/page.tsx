@@ -27,9 +27,9 @@ export default function StaffLoginPage() {
     let cancelled = false
     const checkAuth = async () => {
       try {
-        const { data: { session } } = await supabase.auth.getSession()
+        const { data: { user }, error } = await supabase.auth.getUser()
         if (cancelled) return
-        if (session?.user) {
+        if (!error && user) {
           window.location.replace('/dashboard')
           return
         }
@@ -58,9 +58,9 @@ export default function StaffLoginPage() {
   useEffect(() => {
     let cancelled = false
     const checkExistingAuth = async () => {
-      const { data: { session } } = await supabase.auth.getSession()
+      const { data: { user }, error } = await supabase.auth.getUser()
       if (cancelled) return
-      if (session?.user) { router.push('/dashboard'); return }
+      if (!error && user) { router.push('/dashboard'); return }
 
     // Check saved company email
     const savedEmail = localStorage.getItem(COMPANY_EMAIL_KEY)
