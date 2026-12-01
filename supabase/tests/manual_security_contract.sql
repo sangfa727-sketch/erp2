@@ -891,6 +891,41 @@ begin
     null;
   end;
 
+  -- An Admin cannot promote staff, create another Admin, or grant the reserved all bypass.
+  begin
+    update public.profiles set role = 'Admin' where id = v_staff_profile_a;
+    raise exception 'SECURITY: company Admin promoted a staff profile to Admin';
+  exception when insufficient_privilege then
+    null;
+  end;
+  begin
+    insert into public.profiles(company_id, full_name, role)
+    values (v_company_a, 'ERP2_TEST_FORBIDDEN_ADMIN', 'Admin');
+    raise exception 'SECURITY: company Admin created another Admin profile';
+  exception when insufficient_privilege then
+    null;
+  end;
+  begin
+    update public.profiles set permissions = array['all']::text[] where id = v_staff_profile_a;
+    raise exception 'SECURITY: company Admin granted the reserved all permission directly';
+  exception when insufficient_privilege then
+    null;
+  end;
+  begin
+    insert into public.roles(company_id, name, permissions)
+    values (v_company_a, 'ERP2_TEST_FORBIDDEN_ALL_ROLE', '["all"]'::jsonb);
+    raise exception 'SECURITY: company Admin created a role with the reserved all permission';
+  exception when insufficient_privilege then
+    null;
+  end;
+  begin
+    update public.roles set permissions = '["all"]'::jsonb
+    where id = current_setting('erp2_test.role_a')::uuid;
+    raise exception 'SECURITY: company Admin added the reserved all permission to an existing role';
+  exception when insufficient_privilege then
+    null;
+  end;
+
   if exists (
     select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace
     where n.nspname='public' and c.relkind='v'
