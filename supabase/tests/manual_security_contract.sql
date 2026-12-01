@@ -513,6 +513,17 @@ begin
     raise exception 'SECURITY: anonymous role can execute a privileged account/identity SECURITY DEFINER function';
   end if;
 
+  if exists (
+    select 1
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public'
+      and p.prosecdef = true
+      and has_function_privilege('anon', p.oid, 'EXECUTE')
+  ) then
+    raise exception 'SECURITY: at least one public SECURITY DEFINER function remains executable by anon';
+  end if;
+
 end;
 $manual_test$;
 
