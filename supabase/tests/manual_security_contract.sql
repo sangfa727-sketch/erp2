@@ -1037,6 +1037,8 @@ begin
   );
   v_payment_id := (v_payment_result->>'payment_id')::uuid;
   v_payment_group := (v_payment_result->>'ledger_entry_group_id')::uuid;
+  select count(*) into v_rows from public.ar_payments where id=v_payment_id;
+  if v_rows <> 1 then raise exception 'RBAC: AR-authorized staff cannot read its tenant AR payment'; end if;
   if coalesce(v_payment_result->>'success','false') <> 'true'
      or (select current_balance from public.contacts where id=current_setting('erp2_test.customer_a')::uuid) <> v_balance_before-10
      or (select coalesce(sum(debit),0)-sum(credit) from public.ledger where entry_group_id=v_payment_group) <> 0
@@ -1068,6 +1070,8 @@ begin
   );
   v_payment_id := (v_payment_result->>'payment_id')::uuid;
   v_payment_group := (v_payment_result->>'ledger_entry_group_id')::uuid;
+  select count(*) into v_rows from public.ap_payments where id=v_payment_id;
+  if v_rows <> 1 then raise exception 'RBAC: AP-authorized staff cannot read its tenant AP payment'; end if;
   if coalesce(v_payment_result->>'success','false') <> 'true'
      or (select current_balance from public.contacts where id=current_setting('erp2_test.supplier_a')::uuid) <> v_supplier_balance_before-30
      or (select coalesce(sum(debit),0)-sum(credit) from public.ledger where entry_group_id=v_payment_group) <> 0
@@ -1101,6 +1105,8 @@ begin
   );
   v_payment_id := (v_payment_result->>'expense_id')::uuid;
   v_payment_group := (v_payment_result->>'ledger_entry_group_id')::uuid;
+  select count(*) into v_rows from public.expenses where id=v_payment_id;
+  if v_rows <> 1 then raise exception 'RBAC: Expenses-authorized staff cannot read its tenant expense'; end if;
   if coalesce(v_payment_result->>'success','false') <> 'true'
      or (select current_balance from public.bank_accounts where id=current_setting('erp2_test.bank_a')::uuid) <> v_bank_balance_before-15
      or (select coalesce(sum(debit),0)-sum(credit) from public.ledger where entry_group_id=v_payment_group) <> 0
