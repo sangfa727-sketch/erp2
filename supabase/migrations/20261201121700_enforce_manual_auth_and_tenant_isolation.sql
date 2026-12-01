@@ -705,12 +705,14 @@ begin
   for v_line in select value from jsonb_array_elements(p_items) loop
     v_qty := coalesce(nullif(v_line->>'qty_received', '')::numeric, 0);
     v_cost := coalesce(nullif(v_line->>'unit_cost', '')::numeric, 0);
-    if v_qty <= 0 or v_cost < 0 then
-      raise exception 'GRN item quantity must be positive and unit cost cannot be negative' using errcode = '22023';
+    if v_qty <= 0 or v_qty::text in ('NaN', 'Infinity', '-Infinity')
+       or v_cost < 0 or v_cost::text in ('NaN', 'Infinity', '-Infinity') then
+      raise exception 'GRN item quantity must be positive and quantity/cost must be finite non-negative numbers' using errcode = '22023';
     end if;
 
     v_product_id := nullif(v_line->>'product_id', '')::uuid;
     if v_product_id is null then
+      perform public.fn_assert_manual_permission(array['products']);
       v_product_name := nullif(trim(v_line->>'new_name'), '');
       if v_product_name is null or length(v_product_name) > 200 then
         raise exception 'New product name is required' using errcode = '22023';
