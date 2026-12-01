@@ -220,7 +220,7 @@ export default function SettingsPage() {
           full_name: u.full_name.trim(),
           role: u.role,
           role_id: u.role_id || null,
-          permissions: u.role === 'Admin' ? null : (u.permissions || []),
+          permissions: u.role === 'Admin' ? null : (u.permissions ?? null),
           // Auth identity is provisioned securely by the server on the staff member's first login.
           auth_user_id: null,
         }).select('id').single()
