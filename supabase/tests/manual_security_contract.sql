@@ -51,6 +51,18 @@ begin
      or not has_column_privilege('authenticated', 'public.bank_accounts', 'is_deleted', 'UPDATE') then
     raise exception 'SECURITY: bank account clients may edit metadata but must not alter balances or tenant ownership';
   end if;
+
+  if has_column_privilege('authenticated', 'public.contacts', 'current_balance', 'UPDATE')
+     or has_column_privilege('authenticated', 'public.contacts', 'current_balance', 'INSERT')
+     or has_column_privilege('authenticated', 'public.contacts', 'company_id', 'UPDATE')
+     or has_column_privilege('authenticated', 'public.products', 'stock_qty', 'UPDATE')
+     or has_table_privilege('authenticated', 'public.expenses', 'INSERT') then
+    raise exception 'SECURITY: client roles must not directly alter receivable/payable balances, stock, or create unposted expenses';
+  end if;
+  if not has_function_privilege('authenticated', 'public.rpc_adjust_product_stock_v2(uuid,numeric,text)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.rpc_adjust_product_stock_v2(uuid,numeric,text)', 'EXECUTE') then
+    raise exception 'SECURITY: audited stock adjustment RPC grants are incorrect';
+  end if;
   if not exists (
     select 1 from pg_policy
     where polrelid = 'public.roles'::regclass
