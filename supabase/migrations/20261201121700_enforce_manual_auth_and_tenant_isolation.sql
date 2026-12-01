@@ -477,11 +477,13 @@ begin
   if v_company_id is null then return false; end if;
   if v_role in ('admin', 'owner') then return true; end if;
   if v_profile_permissions is not null then
+    if 'all' = any(v_profile_permissions) then return true; end if;
     return exists (select 1 from unnest(v_profile_permissions) granted(permission)
       join unnest(p_required_permissions) required(permission)
         on lower(granted.permission) = lower(required.permission));
   end if;
   if jsonb_typeof(v_role_permissions) = 'array' then
+    if v_role_permissions ? 'all' then return true; end if;
     return exists (select 1 from jsonb_array_elements_text(v_role_permissions) granted(permission)
       join unnest(p_required_permissions) required(permission)
         on lower(granted.permission) = lower(required.permission));
@@ -3778,11 +3780,13 @@ begin
   if v_company_id is null then return false; end if;
   if v_role in ('admin', 'owner') then return true; end if;
   if v_profile_permissions is not null then
+    if 'all' = any(v_profile_permissions) then return true; end if;
     return exists (select 1 from unnest(v_profile_permissions) granted(permission)
       join unnest(p_required_permissions) required(permission)
         on lower(granted.permission) = lower(required.permission));
   end if;
   if jsonb_typeof(v_role_permissions) = 'array' then
+    if v_role_permissions ? 'all' then return true; end if;
     return exists (select 1 from jsonb_array_elements_text(v_role_permissions) granted(permission)
       join unnest(p_required_permissions) required(permission)
         on lower(granted.permission) = lower(required.permission));
