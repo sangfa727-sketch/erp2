@@ -100,47 +100,36 @@ export default function PurchasesPage() {
   }
 
   const handleSave = async()=>{
-    if(lines.some(l=>!l.product_id&&!l.isNew)){setMsg(t.pur_product_select);return}
-    if(lines.some(l=>!l.qty||Number(l.qty)<=0)){setMsg(t.pur_err_qty);return}
+    if(lines.length === 0){setMsg(t.pur_product_select);return}
+    if(lines.some(l=>!l.product_id&&!(l.isNew&&l.newName?.trim()))){setMsg(t.pur_product_select);return}
+    if(lines.some(l=>!l.qty||!Number.isFinite(Number(l.qty))||Number(l.qty)<=0)){setMsg(t.pur_err_qty);return}
+    if(lines.some(l=>!Number.isFinite(Number(l.unit_price))||Number(l.unit_price)<0)){setMsg('ဈေးနှုန်း မှန်ကန်စွာ ထည့်ပါ');return}
+
     setSaving(true);setMsg('')
-    const {data:profileData} = await supabase.from('profiles').select('company_id')
-    const companyId = profileData?.[0]?.company_id
-    if(!companyId){setMsg(t.pur_err_company);setSaving(false);return}
+    const purchaseItems = lines.map(l=>({
+      ...(l.isNew && l.newName?.trim()
+        ? {new_name:l.newName.trim(),unit:l.unit||'ခု'}
+        : {product_id:l.product_id}),
+      qty:Number(l.qty),
+      unit_price:Number(l.unit_price),
+    }))
 
-    let purchaseId = modal.id
-    if(modal.mode==='add'){
-      const {data:np,error} = await supabase.from('purchases').insert({
-        company_id:companyId, supplier_id:supplierId||null,
-        items_total:itemsTotal, amount_paid:paidAmt, is_received:false,
-      }).select().single()
-      if(error){setMsg('Error: '+error.message);setSaving(false);return}
-      purchaseId = np.id
-    } else {
-      await supabase.from('purchase_items').delete().eq('purchase_id',modal.id)
-      await supabase.from('purchases').update({
-        supplier_id:supplierId||null, items_total:itemsTotal, amount_paid:paidAmt,
-      }).eq('id',modal.id)
+    const {data,error} = await supabase.rpc('rpc_save_purchase_draft_v2', {
+      p_purchase_id:modal.mode==='add'?null:modal.id,
+      p_supplier_id:supplierId||null,
+      p_items:purchaseItems,
+      p_amount_paid:paidAmt,
+    })
+    if(error){
+      setMsg('Error: '+error.message)
+      setSaving(false)
+      return
     }
-
-    const finalLines=[]
-    for(const l of lines){
-      if(l.isNew&&l.newName){
-        const {data:np2} = await supabase.from('products').insert({
-          company_id:companyId, name:l.newName,
-          base_cost:Number(l.unit_price||0), selling_price:Number(l.unit_price||0),
-          stock_qty:0, reorder_level:5, unit:l.unit||'ခု',
-        }).select().single()
-        if(np2) finalLines.push({...l,product_id:np2.id})
-      } else {
-        finalLines.push(l)
-      }
+    if(!data?.success || !data?.purchase_id){
+      setMsg('Error: Purchase သိမ်းဆည်းမှု အတည်မပြုနိုင်ပါ')
+      setSaving(false)
+      return
     }
-
-    await supabase.from('purchase_items').insert(finalLines.map(l=>({
-      purchase_id:purchaseId, product_id:l.product_id,
-      qty:Number(l.qty), unit_price:Number(l.unit_price),
-    })))
-
 
     setMsg('✅ ' + t.btn_save)
     await fetchAll()
