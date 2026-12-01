@@ -89,62 +89,31 @@ export default function GRNPage() {
     if (lines.some(l => !l.product_id && !l.isNew)) { setMsg(t.grn_err_select_product); return }
     if (lines.some(l => l.isNew && !l.newName)) { setMsg(t.grn_err_new_name); return }
     if (lines.some(l => !l.qty_received || Number(l.qty_received) <= 0)) { setMsg(t.grn_err_qty); return }
+    if (lines.some(l => Number(l.unit_cost || 0) < 0)) { setMsg('Unit cost မှားနေပါသည်'); return }
+
     setSaving(true); setMsg('')
-
-    const { data: profileData } = await supabase.from('profiles').select('company_id, full_name')
-    const companyId = profileData?.[0]?.company_id
-    const userName = profileData?.[0]?.full_name || 'Admin'
-    if (!companyId) { setMsg(t.grn_err_company); setSaving(false); return }
-
     const grnNo = 'GRN-' + Date.now().toString().slice(-6)
-    const { data: newGrn, error } = await supabase.from('grn').insert({
-      company_id: companyId, grn_no: grnNo, supplier_id: supplierId || null,
-      received_date: receivedDate, received_by: userName,
-      vehicle_no: vehicleNo || null, carrier_name: carrierName || null, notes: notes || null,
-    }).select().single()
-
-    if (error) { setMsg('Error: ' + error.message); setSaving(false); return }
-
-    for (const l of lines) {
-      let productId = l.product_id
-      if (l.isNew && l.newName) {
-        const { data: newProd, error: productError } = await supabase.from('products').insert({
-          company_id: companyId, name: l.newName,
-          base_cost: Number(l.unit_cost || 0), selling_price: Number(l.unit_cost || 0),
-          stock_qty: 0, unit: l.unit || 'ခု', reorder_level: 5,
-        }).select().single()
-        if (productError || !newProd) {
-          setMsg('Product ဖန်တီးမရပါ: ' + (productError?.message || 'Unknown error'))
-          setSaving(false)
-          return
-        }
-        productId = newProd.id
-      }
-      if (!productId) {
-        setMsg('Product မတွေ့ပါ')
-        setSaving(false)
-        return
-      }
-      const { error: stockError } = await supabase.rpc('rpc_adjust_product_stock_v2', {
-        p_product_id: productId,
-        p_delta: Number(l.qty_received),
-        p_reason: 'GRN ' + grnNo + ' stock received',
-      })
-      if (stockError) {
-        setMsg('Stock update မအောင်မြင်ပါ: ' + stockError.message)
-        setSaving(false)
-        return
-      }
-      const { error: itemError } = await supabase.from('grn_items').insert({
-        grn_id: newGrn.id, product_id: productId,
-        batch_no: l.batch_no || grnNo,
-        qty_received: Number(l.qty_received), unit_cost: Number(l.unit_cost || 0),
-      })
-      if (itemError) {
-        setMsg('GRN item သိမ်းမရပါ: ' + itemError.message)
-        setSaving(false)
-        return
-      }
+    const items = lines.map(l => ({
+      product_id: l.isNew ? null : l.product_id,
+      new_name: l.isNew ? l.newName : null,
+      unit: l.unit || 'ခု',
+      qty_received: Number(l.qty_received),
+      unit_cost: Number(l.unit_cost || 0),
+      batch_no: l.batch_no || grnNo,
+    }))
+    const { error } = await supabase.rpc('rpc_create_grn_v2', {
+      p_grn_no: grnNo,
+      p_supplier_id: supplierId || null,
+      p_received_date: receivedDate,
+      p_vehicle_no: vehicleNo || null,
+      p_carrier_name: carrierName || null,
+      p_notes: notes || null,
+      p_items: items,
+    })
+    if (error) {
+      setMsg('GRN သိမ်းမရပါ: ' + error.message)
+      setSaving(false)
+      return
     }
 
     setMsg('✅')
@@ -155,22 +124,11 @@ export default function GRNPage() {
 
   const handleDelete = (id: string) => {
     showConfirm(t.grn_delete_confirm, async () => {
-      const grn = grns.find(g => g.id === id)
-      if (grn?.items) {
-        for (const item of grn.items) {
-          const { error } = await supabase.rpc('rpc_adjust_product_stock_v2', {
-            p_product_id: item.product_id,
-            p_delta: -Number(item.qty_received),
-            p_reason: 'GRN ' + grn.grn_no + ' stock reversal',
-          })
-          if (error) {
-            setMsg('GRN ကို ဖျက်မရပါ: ' + error.message)
-            return
-          }
-        }
+      const { error } = await supabase.rpc('rpc_delete_grn_v2', { p_grn_id: id })
+      if (error) {
+        setMsg('GRN ကို ဖျက်မရပါ: ' + error.message)
+        return
       }
-      const { error } = await supabase.from('grn').delete().eq('id', id)
-      if (error) setMsg('GRN ကို ဖျက်မရပါ: ' + error.message)
       await fetchAll()
     })
   }
