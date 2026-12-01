@@ -7,6 +7,7 @@ import { toEnglishNumber } from '@/lib/utils'
 import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/lib/i18n'
 import ConfirmModal from '@/components/ui/ConfirmModal'
+import { clearPendingRequest, discardUnsubmittedRequest, getPendingRequestKey, markPendingRequestAttempted } from '@/lib/idempotency'
 
 interface GRN {
   id: string; grn_no: string; received_date: string; received_by: string
@@ -82,11 +83,7 @@ export default function GRNPage() {
     setSupplierId(''); setReceivedDate(new Date().toISOString().split('T')[0])
     setVehicleNo(''); setCarrierName(''); setNotes('')
     setLines([{ product_id:'', product_name:'', qty_received:'', unit_cost:'', batch_no:'', unit:'ခု' }])
-    let savedGrnNo: string | null = null
-    try { savedGrnNo = sessionStorage.getItem('erp2:grn:pending') } catch {}
-    if (!savedGrnNo) savedGrnNo = 'GRN-' + crypto.randomUUID().slice(0, 8).toUpperCase()
-    setPendingGrnNo(savedGrnNo)
-    try { sessionStorage.setItem('erp2:grn:pending', savedGrnNo) } catch {}
+    setPendingGrnNo(null)
     setMsg(''); setModal(true)
   }
 
@@ -97,29 +94,39 @@ export default function GRNPage() {
     if (lines.some(l => Number(l.unit_cost || 0) < 0)) { setMsg('Unit cost မှားနေပါသည်'); return }
 
     setSaving(true); setMsg('')
-    let grnNo = pendingGrnNo
-    if (!grnNo) {
-      try { grnNo = sessionStorage.getItem('erp2:grn:pending') } catch {}
-    }
-    if (!grnNo) grnNo = 'GRN-' + crypto.randomUUID().slice(0, 8).toUpperCase()
-    setPendingGrnNo(grnNo)
-    try { sessionStorage.setItem('erp2:grn:pending', grnNo) } catch {}
     const items = lines.map(l => ({
       product_id: l.isNew ? null : l.product_id,
       new_name: l.isNew ? l.newName : null,
       unit: l.unit || 'ခု',
       qty_received: Number(l.qty_received),
       unit_cost: Number(l.unit_cost || 0),
-      batch_no: l.batch_no || grnNo,
+      batch_no: l.batch_no || '',
     }))
-    const { error } = await supabase.rpc('rpc_create_grn_v2', {
-      p_grn_no: grnNo,
+    const requestPayload = {
       p_supplier_id: supplierId || null,
       p_received_date: receivedDate,
       p_vehicle_no: vehicleNo || null,
       p_carrier_name: carrierName || null,
       p_notes: notes || null,
       p_items: items,
+    }
+    let grnNo: string
+    try {
+      grnNo = await getPendingRequestKey(
+        'erp2:grn:pending',
+        requestPayload,
+        () => 'GRN-' + crypto.randomUUID().slice(0, 8).toUpperCase(),
+      )
+    } catch (error) {
+      setMsg(error instanceof Error ? error.message : 'Secure request key unavailable')
+      setSaving(false); return
+    }
+    setPendingGrnNo(grnNo)
+    markPendingRequestAttempted('erp2:grn:pending', grnNo)
+    const { error } = await supabase.rpc('rpc_create_grn_v2', {
+      p_grn_no: grnNo,
+      ...requestPayload,
+      p_items: items.map(item => ({ ...item, batch_no: item.batch_no || grnNo })),
     })
     if (error) {
       setMsg('GRN သိမ်းမရပါ: ' + error.message)
@@ -128,7 +135,7 @@ export default function GRNPage() {
     }
 
     setMsg('✅')
-    try { sessionStorage.removeItem('erp2:grn:pending') } catch {}
+    if (pendingGrnNo || grnNo) clearPendingRequest('erp2:grn:pending', grnNo)
     setPendingGrnNo(null)
     await fetchAll()
     setTimeout(() => setModal(false), 1000)
@@ -295,7 +302,7 @@ export default function GRNPage() {
 
             {msg && <p className={'text-sm mt-3 ' + (msg.includes('✅') ? 'text-green-600' : 'text-red-500')}>{msg}</p>}
             <div className="flex gap-2 mt-4">
-              <button onClick={() => setModal(false)} className="material-control flex-1 min-h-[52px] py-2 border rounded-xl text-sm">{t.btn_cancel}</button>
+              <button onClick={() => { discardUnsubmittedRequest('erp2:grn:pending', pendingGrnNo); setModal(false); setPendingGrnNo(null) }} className="material-control flex-1 min-h-[52px] py-2 border rounded-xl text-sm">{t.btn_cancel}</button>
               <button onClick={handleSave} disabled={saving} className="material-control flex-1 min-h-[52px] py-2 bg-blue-600 text-white rounded-xl text-sm disabled:opacity-50">
                 {saving ? t.loading : t.grn_save_btn}
               </button>
