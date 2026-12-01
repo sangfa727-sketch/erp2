@@ -128,7 +128,6 @@ export default function ExpensesPage() {
     setMsg('✅')
     await fetchAll()
     setTimeout(closeModal, 700)
-    if (modal.mode === 'add') setRequestKey(null)
     setSaving(false)
   }
 
