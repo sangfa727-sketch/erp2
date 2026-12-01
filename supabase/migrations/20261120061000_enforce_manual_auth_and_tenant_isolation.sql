@@ -2929,11 +2929,24 @@ as $function$
 declare
   v_auth_uid uuid := auth.uid();
   v_company_id uuid := public.current_company_id();
-  v_role text := lower(coalesce(public.current_user_role(), ''));
+  v_role text;
 begin
   if v_auth_uid is null or v_company_id is null then
     raise exception 'Active company profile not found' using errcode = '42501';
   end if;
+
+  -- Resolve the role again within the exact active tenant context. The legacy
+  -- helper is retained as a consistency check, but is not trusted across tenants.
+  v_role := lower(coalesce(public.current_user_role(), ''));
+  select lower(coalesce(p.role, '')) into v_role
+  from public.profiles p
+  where p.auth_user_id = v_auth_uid::text
+    and p.company_id = v_company_id
+    and coalesce(p.is_active, true) = true
+    and coalesce(p.is_deleted, false) = false
+  order by p.created_at nulls last, p.id
+  limit 1;
+
   if v_role not in ('admin', 'owner') then
     raise exception 'Only an active company Admin or Owner can delete company data' using errcode = '42501';
   end if;
