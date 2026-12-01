@@ -2277,6 +2277,12 @@ $function$;;;
 revoke all on function public.rpc_post_pos_sale_from_draft_v2(uuid, text, jsonb) from public, anon, service_role;
 grant execute on function public.rpc_post_pos_sale_from_draft_v2(uuid, text, jsonb) to authenticated;
 
+-- Purchase receiving is a tenant-scoped manual operation. Keep it off anon and
+-- service_role so only an authenticated staff identity with the module permission
+-- can invoke the SECURITY DEFINER trigger path.
+revoke all on function public.rpc_receive_purchase(uuid, uuid, text) from public, anon, service_role;
+grant execute on function public.rpc_receive_purchase(uuid, uuid, text) to authenticated;
+
 
 CREATE OR REPLACE FUNCTION public.rpc_receive_purchase(p_company_id uuid, p_purchase_id uuid, p_received_by text DEFAULT NULL::text)
  RETURNS jsonb
