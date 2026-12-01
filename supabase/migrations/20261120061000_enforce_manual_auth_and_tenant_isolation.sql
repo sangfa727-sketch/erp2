@@ -515,6 +515,16 @@ using (
   )
 );
 
+-- Contact receivable/payable balances are maintained only by posting RPCs.
+revoke update on table public.contacts from public, anon, authenticated;
+grant update (contact_name, contact_type, phone, address, is_blacklisted, blacklist_reason,
+  credit_limit, credit_days, internal_remarks, is_deleted, telegram_chat_id)
+  on table public.contacts to authenticated;
+revoke insert on table public.contacts from public, anon, authenticated;
+grant insert (company_id, contact_name, contact_type, phone, address, is_blacklisted,
+  blacklist_reason, credit_limit, credit_days, internal_remarks, is_deleted, telegram_chat_id)
+  on table public.contacts to authenticated;
+
 -- Core inventory and purchasing writes require their corresponding module permission.
 drop policy if exists products_policy on public.products;
 create policy products_select on public.products
@@ -533,6 +543,60 @@ create policy products_delete on public.products
 for delete to authenticated
 using (company_id = public.get_my_company_id()
   and public.fn_has_manual_permission(array['products']));
+
+-- Stock quantity is ledger-controlled. Client stock adjustments use one locked RPC.
+revoke update on table public.products from public, anon, authenticated;
+grant update (category_id, sku, name, base_cost, landing_cost, selling_price,
+  reorder_level, is_deleted, unit, min_selling_price, max_selling_price, ai_price_negotiable)
+  on table public.products to authenticated;
+
+create or replace function public.rpc_adjust_product_stock_v2(
+  p_product_id uuid, p_delta numeric, p_reason text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, extensions, public, pg_temp
+as $function$
+declare
+  v_company_id uuid := public.current_company_id();
+  v_profile_id uuid;
+  v_old_qty numeric;
+  v_new_qty numeric;
+  v_reason text := nullif(trim(p_reason), '');
+begin
+  perform public.fn_assert_manual_permission(array['products', 'inventory']);
+  if v_company_id is null then raise exception 'No company context' using errcode = '42501'; end if;
+  if p_product_id is null or p_delta is null or p_delta = 0 then
+    raise exception 'Product and non-zero stock delta are required' using errcode = '22023';
+  end if;
+  if v_reason is null or length(v_reason) > 500 then
+    raise exception 'A stock adjustment reason (max 500 characters) is required' using errcode = '22023';
+  end if;
+  select coalesce(p.stock_qty, 0) into v_old_qty
+  from public.products p
+  where p.id = p_product_id and p.company_id = v_company_id and coalesce(p.is_deleted, false) = false
+  for update;
+  if not found then raise exception 'Product not found in current company' using errcode = '42501'; end if;
+  v_new_qty := v_old_qty + p_delta;
+  if v_new_qty < 0 then raise exception 'Stock cannot become negative' using errcode = '22023'; end if;
+  select p.id into v_profile_id from public.profiles p
+  where p.auth_user_id = auth.uid()::text and p.company_id = v_company_id
+    and coalesce(p.is_active, true) and not coalesce(p.is_deleted, false)
+  order by p.created_at nulls last, p.id limit 1;
+  if v_profile_id is null then raise exception 'Active staff profile not found' using errcode = '42501'; end if;
+  update public.products set stock_qty = v_new_qty where id = p_product_id and company_id = v_company_id;
+  insert into public.audit_events(company_id, user_id, event_name, payload_json)
+  values (v_company_id, v_profile_id, 'manual_stock_adjustment', jsonb_build_object(
+    'product_id', p_product_id, 'previous_qty', v_old_qty, 'delta', p_delta,
+    'new_qty', v_new_qty, 'reason', v_reason
+  ));
+  return jsonb_build_object('success', true, 'product_id', p_product_id,
+    'previous_qty', v_old_qty, 'delta', p_delta, 'new_qty', v_new_qty);
+end;
+$function$;
+revoke all on function public.rpc_adjust_product_stock_v2(uuid, numeric, text) from public, anon;
+grant execute on function public.rpc_adjust_product_stock_v2(uuid, numeric, text) to authenticated, service_role;
 
 drop policy if exists categories_select on public.categories;
 create policy categories_select on public.categories
@@ -637,16 +701,20 @@ for delete to authenticated using (public.fn_has_manual_permission(array['grn'])
 drop policy if exists expenses_policy on public.expenses;
 create policy expenses_select on public.expenses
 for select to authenticated using (company_id = public.get_my_company_id());
-create policy expenses_insert on public.expenses
-for insert to authenticated with check (company_id = public.get_my_company_id()
-  and public.fn_has_manual_permission(array['expenses']));
+drop policy if exists expenses_insert on public.expenses;
 create policy expenses_update on public.expenses
 for update to authenticated
-using (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['expenses']))
-with check (company_id = public.get_my_company_id() and public.fn_has_manual_permission(array['expenses']));
+using (company_id = public.get_my_company_id()
+  and public.fn_has_manual_permission(array['expenses'])
+  and ledger_entry_group_id is null)
+with check (company_id = public.get_my_company_id()
+  and public.fn_has_manual_permission(array['expenses'])
+  and ledger_entry_group_id is null);
 create policy expenses_delete on public.expenses
 for delete to authenticated using (company_id = public.get_my_company_id()
-  and public.fn_has_manual_permission(array['expenses']));
+  and public.fn_has_manual_permission(array['expenses'])
+  and ledger_entry_group_id is null);
+revoke insert on table public.expenses from public, anon, authenticated;
 
 drop policy if exists bank_accounts_policy on public.bank_accounts;
 create policy bank_accounts_select on public.bank_accounts
