@@ -1038,10 +1038,42 @@ declare
   v_grn_id uuid;
   v_grn_no text;
   v_grn_audit_count integer;
+  v_category_id integer;
+  v_category_denied boolean := false;
 begin
   select id into v_staff_profile from public.profiles where auth_user_id = v_staff::text;
   if v_staff_profile is null then
     raise exception 'FUNCTIONAL: authenticated staff profile was not found for PIN unlock test';
+  end if;
+
+  -- Create a category as the tenant admin, then prove a POS-only staff member
+  -- cannot write categories through direct PostgREST table access.
+  perform set_config('request.jwt.claim.sub', v_admin::text, true);
+  insert into public.categories(company_id, name)
+  values (current_setting('erp2_test.company_a')::uuid, 'ERP2_TEST_CATEGORY_' || gen_random_uuid()::text)
+  returning id into v_category_id;
+  perform set_config('request.jwt.claim.sub', v_staff::text, true);
+
+  begin
+    insert into public.categories(company_id, name)
+    values (current_setting('erp2_test.company_a')::uuid, 'ERP2_TEST_DENIED_CATEGORY_' || gen_random_uuid()::text);
+  exception when insufficient_privilege then
+    v_category_denied := true;
+  end;
+  if not v_category_denied then
+    raise exception 'RBAC: POS-only staff inserted a category without Products permission';
+  end if;
+
+  update public.categories set name = name || '_TAMPERED' where id = v_category_id;
+  get diagnostics v_rows = row_count;
+  if v_rows <> 0 then
+    raise exception 'RBAC: POS-only staff updated a category without Products permission';
+  end if;
+
+  delete from public.categories where id = v_category_id;
+  get diagnostics v_rows = row_count;
+  if v_rows <> 0 or not exists (select 1 from public.categories where id = v_category_id) then
+    raise exception 'RBAC: POS-only staff deleted a category without Products permission';
   end if;
 
   -- The profile permission override must also be used by the in-app unlock verifier.
@@ -1404,6 +1436,22 @@ begin
   update public.profiles set permissions = array['products']::text[]
    where auth_user_id = v_staff::text and company_id = current_setting('erp2_test.company_a')::uuid;
   perform set_config('request.jwt.claim.sub', v_staff::text, true);
+
+  -- Products-authorized staff must retain the full category CRUD path.
+  insert into public.categories(company_id, name)
+  values (current_setting('erp2_test.company_a')::uuid, 'ERP2_TEST_ALLOWED_CATEGORY_' || gen_random_uuid()::text)
+  returning id into v_category_id;
+  update public.categories set name = name || '_UPDATED' where id = v_category_id;
+  get diagnostics v_rows = row_count;
+  if v_rows <> 1 then
+    raise exception 'FUNCTIONAL: Products-authorized staff could not update a category';
+  end if;
+  delete from public.categories where id = v_category_id;
+  get diagnostics v_rows = row_count;
+  if v_rows <> 1 then
+    raise exception 'FUNCTIONAL: Products-authorized staff could not delete a category';
+  end if;
+
   select stock_qty into v_stock_before from public.products where id=current_setting('erp2_test.product_a')::uuid;
   v_stock_result := public.rpc_adjust_product_stock_v2(
     current_setting('erp2_test.product_a')::uuid, 2, 'ERP2 stock adjustment regression'
