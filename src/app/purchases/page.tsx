@@ -93,9 +93,23 @@ export default function PurchasesPage() {
     const purchase = purchases.find(p=>p.id===id)
     if(purchase?.is_received){ setMsg('လက်ခံပြီးသား Purchase ကို ဖျက်မရပါ'); return }
     showConfirm('ဝယ်ယူမှု ဖျက်မှာ သေချာလား?', async()=>{
-      await supabase.from('purchase_items').delete().eq('purchase_id',id)
-      await supabase.from('purchases').delete().eq('id',id)
+      setSaving(true);setMsg('')
+      const {data,error} = await supabase.rpc('rpc_delete_purchase_draft_v2', {
+        p_purchase_id:id,
+      })
+      if(error){
+        setMsg('Error: '+error.message)
+        setSaving(false)
+        return
+      }
+      if(!data?.success){
+        setMsg('Error: Purchase ဖျက်သိမ်းမှု အတည်မပြုနိုင်ပါ')
+        setSaving(false)
+        return
+      }
       await fetchAll()
+      setMsg('✅ ဝယ်ယူမှု ဖျက်ပြီးပါပြီ')
+      setSaving(false)
     })
   }
 
