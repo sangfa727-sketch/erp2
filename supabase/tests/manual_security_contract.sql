@@ -203,6 +203,12 @@ begin
     raise exception 'FUNCTIONAL/SECURITY: POS must enforce module permission and support credit/split sales';
   end if;
 
+  if has_function_privilege('anon', 'public.rpc_post_pos_sale_from_draft_v2(uuid,text,jsonb)', 'EXECUTE')
+     or has_function_privilege('service_role', 'public.rpc_post_pos_sale_from_draft_v2(uuid,text,jsonb)', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.rpc_post_pos_sale_from_draft_v2(uuid,text,jsonb)', 'EXECUTE') then
+    raise exception 'SECURITY: POS v2 RPC must be executable only by authenticated users';
+  end if;
+
   if position('fn_assert_manual_permission' in pg_get_functiondef('public.rpc_record_expense_v2(text,date,text,text,numeric,text,uuid,text,uuid)'::regprocedure)) = 0
      or position('fn_assert_manual_permission' in pg_get_functiondef('public.rpc_record_ar_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text)'::regprocedure)) = 0
      or position('is_posted=true' in pg_get_functiondef('public.rpc_record_ar_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text)'::regprocedure)) = 0
