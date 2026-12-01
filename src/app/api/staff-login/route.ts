@@ -89,7 +89,18 @@ export async function POST(req: NextRequest) {
       p_username: username,
       p_pin: pin,
     })
-    if (verifyError || !verified?.success || !verified?.id) {
+    if (verifyError) {
+      // Do not misreport a database/RPC outage as a bad PIN.
+      console.error('[staff-login] verifier unavailable:', verifyError.code || 'unknown')
+      return json({ error: 'Login service မရရှိနိုင်ပါ။ ခဏစောင့်ပြီး ပြန်ကြိုးစားပါ' }, 503)
+    }
+    if (!verified?.success || !verified?.id) {
+      if (verified?.error === 'Too many login attempts') {
+        return json({
+          error: 'ကြိုးစားမှုများလွန်းသည်။ ခဏစောင့်ပြီး ပြန်ကြိုးစားပါ',
+          retryAfter: verified.retry_after || 900,
+        }, 429)
+      }
       return json({ error: 'Username သို့မဟုတ် PIN မှားနေသည်' }, 401)
     }
 
@@ -101,7 +112,11 @@ export async function POST(req: NextRequest) {
       .eq('is_deleted', false)
       .maybeSingle()
 
-    if (profileError || !profile || profile.company_id !== verified.company_id) {
+    if (profileError) {
+      console.error('[staff-login] profile lookup unavailable:', profileError.code || 'unknown')
+      return json({ error: 'Staff account ကို စစ်ဆေး၍မရပါ။ ပြန်ကြိုးစားပါ' }, 503)
+    }
+    if (!profile || profile.company_id !== verified.company_id) {
       return json({ error: 'အကောင့်ကို အသုံးပြု၍မရပါ' }, 403)
     }
 
