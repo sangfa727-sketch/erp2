@@ -599,7 +599,7 @@ revoke all on function public.rpc_adjust_product_stock_v2(uuid, numeric, text) f
 grant execute on function public.rpc_adjust_product_stock_v2(uuid, numeric, text) to authenticated, service_role;
 
 -- GRN receipt/reversal is atomic: clients cannot write GRN headers/items independently of stock.
-revoke insert, update, delete on table public.grn, public.grn_items from public, anon, authenticated;
+revoke all on table public.grn, public.grn_items from public, anon, authenticated;
 grant select on table public.grn, public.grn_items to authenticated;
 
 create or replace function public.rpc_create_grn_v2(
