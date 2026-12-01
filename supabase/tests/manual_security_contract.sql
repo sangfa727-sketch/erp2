@@ -824,7 +824,7 @@ begin
       current_setting('erp2_test.customer_a')::uuid,
       jsonb_build_array(
         jsonb_build_object('product_id', current_setting('erp2_test.product_a'), 'return_qty', 1, 'unit_price', 100),
-        jsonb_build_object('product_id', current_setting('erp2_test.product_a'), 'return_qty', 1, 'unit_price', 100)
+        jsonb_build_object('product_id', upper(current_setting('erp2_test.product_a')), 'return_qty', 1, 'unit_price', 100)
       ),
       200, 'cash', current_setting('erp2_test.bank_a')::uuid, 'ERP2 duplicate line regression'
     );
