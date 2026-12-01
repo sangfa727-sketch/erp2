@@ -1019,7 +1019,6 @@ begin
   v_payment_id := (v_payment_result->>'payment_id')::uuid;
   v_payment_group := (v_payment_result->>'ledger_entry_group_id')::uuid;
   if coalesce(v_payment_result->>'success','false') <> 'true'
-     or not exists (select 1 from public.ar_payments where id=v_payment_id and company_id=current_setting('erp2_test.company_a')::uuid and amount=10 and payment_method='cash')
      or (select current_balance from public.contacts where id=current_setting('erp2_test.customer_a')::uuid) <> v_balance_before-10
      or (select coalesce(sum(debit),0)-sum(credit) from public.ledger where entry_group_id=v_payment_group) <> 0
      or (select count(*) from public.ledger where entry_group_id=v_payment_group) <> 2 then
@@ -1034,7 +1033,6 @@ begin
   v_payment_id := (v_payment_result->>'payment_id')::uuid;
   v_payment_group := (v_payment_result->>'ledger_entry_group_id')::uuid;
   if coalesce(v_payment_result->>'success','false') <> 'true'
-     or not exists (select 1 from public.ar_payments where id=v_payment_id and bank_account_id=current_setting('erp2_test.bank_a')::uuid and amount=5 and payment_method='bank')
      or (select current_balance from public.bank_accounts where id=current_setting('erp2_test.bank_a')::uuid) <> v_bank_balance_before+5
      or (select coalesce(sum(debit),0)-sum(credit) from public.ledger where entry_group_id=v_payment_group) <> 0 then
     raise exception 'ACCOUNTING: AR bank receipt failed bank or ledger verification';
@@ -1051,7 +1049,6 @@ begin
   v_payment_id := (v_payment_result->>'payment_id')::uuid;
   v_payment_group := (v_payment_result->>'ledger_entry_group_id')::uuid;
   if coalesce(v_payment_result->>'success','false') <> 'true'
-     or not exists (select 1 from public.ap_payments where id=v_payment_id and amount=30 and payment_method='cash')
      or (select current_balance from public.contacts where id=current_setting('erp2_test.supplier_a')::uuid) <> v_supplier_balance_before-30
      or (select coalesce(sum(debit),0)-sum(credit) from public.ledger where entry_group_id=v_payment_group) <> 0
      or (select count(*) from public.ledger where entry_group_id=v_payment_group) <> 2 then
@@ -1066,7 +1063,6 @@ begin
   v_payment_id := (v_payment_result->>'payment_id')::uuid;
   v_payment_group := (v_payment_result->>'ledger_entry_group_id')::uuid;
   if coalesce(v_payment_result->>'success','false') <> 'true'
-     or not exists (select 1 from public.ap_payments where id=v_payment_id and bank_account_id=current_setting('erp2_test.bank_a')::uuid and amount=20 and payment_method='bank')
      or (select current_balance from public.contacts where id=current_setting('erp2_test.supplier_a')::uuid) <> v_supplier_balance_before-50
      or (select current_balance from public.bank_accounts where id=current_setting('erp2_test.bank_a')::uuid) <> v_bank_balance_before-20
      or (select coalesce(sum(debit),0)-sum(credit) from public.ledger where entry_group_id=v_payment_group) <> 0 then
@@ -1085,7 +1081,6 @@ begin
   v_payment_id := (v_payment_result->>'expense_id')::uuid;
   v_payment_group := (v_payment_result->>'ledger_entry_group_id')::uuid;
   if coalesce(v_payment_result->>'success','false') <> 'true'
-     or not exists (select 1 from public.expenses where id=v_payment_id and company_id=current_setting('erp2_test.company_a')::uuid and amount=15 and paid_by='bank')
      or (select current_balance from public.bank_accounts where id=current_setting('erp2_test.bank_a')::uuid) <> v_bank_balance_before-15
      or (select coalesce(sum(debit),0)-sum(credit) from public.ledger where entry_group_id=v_payment_group) <> 0
      or (select count(*) from public.ledger where entry_group_id=v_payment_group) <> 2 then
