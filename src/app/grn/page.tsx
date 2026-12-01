@@ -89,9 +89,9 @@ export default function GRNPage() {
 
   const handleSave = async () => {
     if (lines.some(l => !l.product_id && !l.isNew)) { setMsg(t.grn_err_select_product); return }
-    if (lines.some(l => l.isNew && !l.newName)) { setMsg(t.grn_err_new_name); return }
-    if (lines.some(l => !l.qty_received || Number(l.qty_received) <= 0)) { setMsg(t.grn_err_qty); return }
-    if (lines.some(l => Number(l.unit_cost || 0) < 0)) { setMsg('Unit cost မှားနေပါသည်'); return }
+    if (lines.some(l => l.isNew && !l.newName?.trim())) { setMsg(t.grn_err_new_name); return }
+    if (lines.some(l => !l.qty_received || !Number.isFinite(Number(l.qty_received)) || Number(l.qty_received) <= 0)) { setMsg(t.grn_err_qty); return }
+    if (lines.some(l => !Number.isFinite(Number(l.unit_cost || 0)) || Number(l.unit_cost || 0) < 0)) { setMsg('Unit cost မှားနေပါသည်'); return }
 
     setSaving(true); setMsg('')
     const items = lines.map(l => ({
@@ -123,13 +123,19 @@ export default function GRNPage() {
     }
     setPendingGrnNo(grnNo)
     markPendingRequestAttempted('erp2:grn:pending', grnNo)
-    const { error } = await supabase.rpc('rpc_create_grn_v2', {
-      p_grn_no: grnNo,
-      ...requestPayload,
-      p_items: items.map(item => ({ ...item, batch_no: item.batch_no || grnNo })),
-    })
-    if (error) {
-      setMsg('GRN သိမ်းမရပါ: ' + error.message)
+    try {
+      const { error } = await supabase.rpc('rpc_create_grn_v2', {
+        p_grn_no: grnNo,
+        ...requestPayload,
+        p_items: items.map(item => ({ ...item, batch_no: item.batch_no || grnNo })),
+      })
+      if (error) {
+        setMsg('GRN သိမ်းမရပါ: ' + error.message)
+        setSaving(false)
+        return
+      }
+    } catch (error) {
+      setMsg('GRN သိမ်းဆည်းမှု အတည်မပြုနိုင်ပါ: ' + (error instanceof Error ? error.message : 'Network error'))
       setSaving(false)
       return
     }
