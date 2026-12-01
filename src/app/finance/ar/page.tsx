@@ -71,23 +71,39 @@ export default function ARPage() {
 
   const handleBatchPay = async () => {
     if (!selectedSales.length) return
-    setBatchSaving(true)
+    const selected = (selectedCustomerData?.sales || []).filter(s => selectedSales.includes(s.id))
+    if (selected.length !== selectedSales.length || selected.some(s => !s.customer_id)) {
+      setMsg('ရွေးချယ်ထားသော အကြွေးစာရင်းကို ပြန်စစ်ပါ')
+      return
+    }
+
     const totalSelected = getSelectedTotal(selectedCustomerData)
-    const cashAmt = batchPayMethod === 'cash' ? totalSelected
+    const requestedCash = batchPayMethod === 'cash' ? totalSelected
       : batchPayMethod === 'bank' ? 0
-      : Math.min(parseFloat(batchCash) || 0, totalSelected)
+      : Number.parseFloat(toEnglishNumber(batchCash)) || 0
+    if (!Number.isFinite(requestedCash) || requestedCash < 0 || requestedCash > totalSelected) {
+      setMsg('Cash ပမာဏကို မှန်ကန်စွာ ဖြည့်ပါ')
+      return
+    }
+    const cashAmt = requestedCash
     const bankAmt = totalSelected - cashAmt
-    const perCash = cashAmt / selectedSales.length
-    const perBank = bankAmt / selectedSales.length
+    if (bankAmt > 0 && !batchBankId) {
+      setMsg('Bank account ရွေးပါ')
+      return
+    }
+
+    setBatchSaving(true)
+    let cashRemaining = cashAmt
+    let bankRemaining = bankAmt
     const today = new Date().toISOString().split('T')[0]
 
-    for (const saleId of selectedSales) {
-      const sale = selectedCustomerData?.sales.find(s => s.id === saleId)
-      if (!sale || !sale.customer_id) continue
+    // Allocate each payment pool against actual outstanding balances. Equal division
+    // can leave money unapplied when selected invoices have different balances.
+    for (const sale of selected) {
       let remaining = Math.max(0, Number(sale.total_amount) - Number(sale.amount_received))
       if (remaining <= 0) continue
 
-      const cashPay = Math.min(perCash, remaining)
+      const cashPay = Math.min(cashRemaining, remaining)
       if (cashPay > 0) {
         const { error } = await supabase.rpc('rpc_record_ar_payment_v2', {
           p_contact_id: sale.customer_id, p_amount: cashPay, p_payment_method: 'cash',
@@ -95,17 +111,25 @@ export default function ARPage() {
         })
         if (error) { setMsg('Error: ' + error.message); setBatchSaving(false); return }
         remaining -= cashPay
+        cashRemaining -= cashPay
       }
 
-      const bankPay = Math.min(perBank, remaining)
+      const bankPay = Math.min(bankRemaining, remaining)
       if (bankPay > 0) {
-        if (!batchBankId) { setMsg('Bank account ရွေးပါ'); setBatchSaving(false); return }
         const { error } = await supabase.rpc('rpc_record_ar_payment_v2', {
           p_contact_id: sale.customer_id, p_amount: bankPay, p_payment_method: 'bank',
           p_transaction_id: sale.id, p_bank_account_id: batchBankId, p_payment_date: today, p_notes: 'Batch payment'
         })
         if (error) { setMsg('Error: ' + error.message); setBatchSaving(false); return }
+        remaining -= bankPay
+        bankRemaining -= bankPay
       }
+    }
+
+    if (cashRemaining > 0.01 || bankRemaining > 0.01) {
+      setMsg('ရွေးချယ်ထားသော အကြွေးစာရင်းများသို့ ငွေပမာဏအပြည့် ခွဲဝေမရပါ။ စာရင်းကို ပြန်စစ်ပါ')
+      setBatchSaving(false)
+      return
     }
 
     setSelectedSales([])
