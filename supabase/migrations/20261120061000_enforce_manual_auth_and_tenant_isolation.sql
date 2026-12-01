@@ -2928,23 +2928,10 @@ set search_path = pg_catalog, public, extensions, pg_temp
 as $function$
 declare
   v_auth_uid uuid := auth.uid();
-  v_company_id uuid;
-  v_role text;
+  v_company_id uuid := public.current_company_id();
+  v_role text := lower(coalesce(public.current_user_role(), ''));
 begin
-  if v_auth_uid is null then
-    raise exception 'Authentication required' using errcode = '42501';
-  end if;
-
-  select p.company_id, lower(coalesce(p.role, ''))
-    into v_company_id, v_role
-  from public.profiles p
-  where p.auth_user_id = v_auth_uid::text
-    and coalesce(p.is_active, true) = true
-    and coalesce(p.is_deleted, false) = false
-  order by p.created_at nulls last, p.id
-  limit 1;
-
-  if v_company_id is null then
+  if v_auth_uid is null or v_company_id is null then
     raise exception 'Active company profile not found' using errcode = '42501';
   end if;
   if v_role not in ('admin', 'owner') then
