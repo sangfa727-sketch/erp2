@@ -28,6 +28,11 @@ const ALL_PAGES = [
   { key: 'money_flow', label: '💰 Money Flow' },
   { key: 'employees', label: '👥 Employees' },
   { key: 'settings', label: '⚙️ Settings' },
+  { key: 'support_chat', label: '💬 Support Chat' },
+  { key: 'support_tickets', label: '🎫 Support Tickets' },
+  { key: 'support_orders', label: '⏳ Support Orders' },
+  { key: 'support_ai', label: '🤖 Support AI Config' },
+  { key: 'support_contacts', label: '📋 Support Contacts' },
 ]
 
 export default function SettingsPage() {
