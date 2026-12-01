@@ -43,6 +43,14 @@ begin
      or has_table_privilege('authenticated', 'public.ledger', 'INSERT') then
     raise exception 'SECURITY: accounting tables must be tenant-readable but not anonymously readable or directly writable';
   end if;
+
+  if has_column_privilege('authenticated', 'public.bank_accounts', 'current_balance', 'UPDATE')
+     or has_column_privilege('authenticated', 'public.bank_accounts', 'opening_balance', 'UPDATE')
+     or has_column_privilege('authenticated', 'public.bank_accounts', 'company_id', 'UPDATE')
+     or not has_column_privilege('authenticated', 'public.bank_accounts', 'account_name', 'UPDATE')
+     or not has_column_privilege('authenticated', 'public.bank_accounts', 'is_deleted', 'UPDATE') then
+    raise exception 'SECURITY: bank account clients may edit metadata but must not alter balances or tenant ownership';
+  end if;
   if not exists (
     select 1 from pg_policy
     where polrelid = 'public.roles'::regclass
