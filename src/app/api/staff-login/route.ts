@@ -136,7 +136,7 @@ export async function POST(req: NextRequest) {
         .from('roles')
         .select('permissions')
         .eq('id', profile.role_id)
-        .eq('company_id', profile.company_id)
+        .or(`company_id.eq.${profile.company_id},company_id.is.null`)
         .maybeSingle()
       if (roleError) return json({ error: 'Staff permissions ကို စစ်ဆေး၍မရပါ' }, 503)
       effectivePermissions = Array.isArray(assignedRole?.permissions)
