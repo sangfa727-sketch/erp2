@@ -2918,3 +2918,97 @@ grant execute on function public.rpc_record_sales_return_v2(text,uuid,uuid,jsonb
 revoke all on function public.rpc_create_grn_v2(text,uuid,date,text,text,text,jsonb) from public, anon;
 grant execute on function public.rpc_create_grn_v2(text,uuid,date,text,text,text,jsonb) to authenticated, service_role;
 
+-- Company-wide account deletion is destructive: enforce an active Admin/Owner
+-- authorization check in the database, not only in the Settings UI.
+create or replace function public.fn_delete_own_account()
+returns void
+language plpgsql
+security definer
+set search_path = pg_catalog, public, extensions, pg_temp
+as $function$
+declare
+  v_auth_uid uuid := auth.uid();
+  v_company_id uuid;
+  v_role text;
+begin
+  if v_auth_uid is null then
+    raise exception 'Authentication required' using errcode = '42501';
+  end if;
+
+  select p.company_id, lower(coalesce(p.role, ''))
+    into v_company_id, v_role
+  from public.profiles p
+  where p.auth_user_id = v_auth_uid::text
+    and coalesce(p.is_active, true) = true
+    and coalesce(p.is_deleted, false) = false
+  order by p.created_at nulls last, p.id
+  limit 1;
+
+  if v_company_id is null then
+    raise exception 'Active company profile not found' using errcode = '42501';
+  end if;
+  if v_role not in ('admin', 'owner') then
+    raise exception 'Only an active company Admin or Owner can delete company data' using errcode = '42501';
+  end if;
+
+  delete from public.transaction_items
+  where transaction_id in (select id from public.transactions where company_id = v_company_id);
+  delete from public.transactions where company_id = v_company_id;
+  delete from public.sales_returns where company_id = v_company_id;
+  delete from public.ar_payments
+  where contact_id in (select id from public.contacts where company_id = v_company_id);
+  delete from public.ap_payments
+  where contact_id in (select id from public.contacts where company_id = v_company_id);
+  delete from public.contacts where company_id = v_company_id;
+  delete from public.grn_items
+  where grn_id in (select id from public.grn where company_id = v_company_id);
+  delete from public.grn where company_id = v_company_id;
+  delete from public.purchase_items
+  where purchase_id in (select id from public.purchases where company_id = v_company_id);
+  delete from public.purchases where company_id = v_company_id;
+  delete from public.shipments where company_id = v_company_id;
+  delete from public.damage_inventory where company_id = v_company_id;
+  delete from public.damaged_stock where company_id = v_company_id;
+  delete from public.expenses where company_id = v_company_id;
+  delete from public.employees where company_id = v_company_id;
+  delete from public.ledger where company_id = v_company_id;
+  delete from public.audit_events where company_id = v_company_id;
+  delete from public.n8n_chat_histories
+  where session_id like 'erp-%' and metadata::text like '%' || v_company_id::text || '%';
+  delete from public.product_categories
+  where product_id in (select id from public.products where company_id = v_company_id);
+  delete from public.products where company_id = v_company_id;
+  delete from public.categories where company_id = v_company_id;
+  delete from public.bank_accounts where company_id = v_company_id;
+  delete from public.bank_account_types where company_id = v_company_id;
+  delete from public.receipt_settings where company_id = v_company_id;
+  delete from public.printer_settings where company_id = v_company_id;
+  delete from public.roles where company_id = v_company_id;
+  delete from public.uom where company_id = v_company_id;
+  delete from public.company_chart_of_accounts where company_id = v_company_id;
+  delete from public.sequence_tracker where company_id = v_company_id;
+  delete from public.idempotency_keys where company_id = v_company_id;
+  delete from public.profile_telegram_map
+  where profile_id in (select id from public.profiles where company_id = v_company_id);
+  delete from public.request_log where company_id = v_company_id;
+  delete from public.request_payloads where company_id = v_company_id;
+  delete from public.transport_services where company_id = v_company_id;
+  delete from public.profiles where company_id = v_company_id;
+  delete from public.companies where id = v_company_id;
+  delete from auth.users where id = v_auth_uid;
+end;
+$function$;
+
+revoke all on function public.fn_delete_own_account() from public, anon;
+grant execute on function public.fn_delete_own_account() to authenticated;
+
+-- This legacy helper accepts an arbitrary auth user ID and seeds a default PIN.
+-- The production signup route provisions users through the trusted server instead.
+revoke all on function public.fn_signup_create_company(text, text, text) from public, anon, authenticated;
+grant execute on function public.fn_signup_create_company(text, text, text) to service_role;
+
+-- Trigger-only and authenticated-only SECURITY DEFINER entry points must not be
+-- callable through the anonymous Data API role.
+revoke all on function public.handle_new_user() from public, anon, authenticated;
+revoke all on function public.rpc_link_telegram_to_profile(text) from public, anon;
+grant execute on function public.rpc_link_telegram_to_profile(text) to authenticated;
