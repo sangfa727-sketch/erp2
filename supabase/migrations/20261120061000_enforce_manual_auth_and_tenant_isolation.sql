@@ -864,7 +864,8 @@ grant select on table public.transactions, public.transaction_items, public.ledg
 to authenticated;
 drop policy if exists sales_returns_policy on public.sales_returns;
 create policy sales_returns_select on public.sales_returns
-for select to authenticated using (company_id = public.get_my_company_id());
+for select to authenticated using (company_id = public.get_my_company_id()
+  and public.fn_has_manual_permission(array['sales_return']));
 
 drop policy if exists ledger_policy on public.ledger;
 create policy ledger_select on public.ledger
@@ -872,11 +873,13 @@ for select to authenticated using (company_id = public.get_my_company_id());
 
 drop policy if exists ar_payments_policy on public.ar_payments;
 create policy ar_payments_select on public.ar_payments
-for select to authenticated using (company_id = public.get_my_company_id());
+for select to authenticated using (company_id = public.get_my_company_id()
+  and public.fn_has_manual_permission(array['ar']));
 
 drop policy if exists ap_payments_policy on public.ap_payments;
 create policy ap_payments_select on public.ap_payments
-for select to authenticated using (company_id = public.get_my_company_id());
+for select to authenticated using (company_id = public.get_my_company_id()
+  and public.fn_has_manual_permission(array['ap']));
 
 drop policy if exists audit_events_policy on public.audit_events;
 create policy audit_events_select on public.audit_events
