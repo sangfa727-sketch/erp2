@@ -984,7 +984,7 @@ begin
   where id = current_setting('erp2_test.customer_a')::uuid
     and company_id = current_setting('erp2_test.company_a')::uuid;
   if v_balance <> 25 then
-    raise exception 'ACCOUNTING: manual AR did not update customer balance exactly once';
+    raise exception 'ACCOUNTING: manual AR customer balance mismatch (actual %, expected 25)', v_balance;
   end if;
 
   perform set_config('request.jwt.claim.sub', v_admin::text, true);
