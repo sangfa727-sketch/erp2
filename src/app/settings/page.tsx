@@ -84,6 +84,7 @@ export default function SettingsPage() {
   const [pinUser, setPinUser] = useState('')
   const [newPin, setNewPin] = useState('')
   const [pinMsg, setPinMsg] = useState('')
+  const [pinSaving, setPinSaving] = useState(false)
   const [receipt, setReceipt] = useState({ header: '', footer: '', show_logo: true })
   const [rcptSaving, setRcptSaving] = useState(false)
   const [uoms, setUoms] = useState<any[]>([])
@@ -186,37 +187,48 @@ export default function SettingsPage() {
   }
 
   const saveUser = async () => {
+    if (!userModal) return
     setUserSaving(true)
+    setMsg('')
     const u = userModal
     try {
+      const companyId = await getCompanyId()
+      if (!companyId) {
+        setMsg('❌ Company context မရရှိပါ')
+        return
+      }
+
       if (u.id) {
-        const { error } = await supabase.from('profiles').update({
-          full_name: u.full_name,
+        const { data, error } = await supabase.from('profiles').update({
+          full_name: u.full_name.trim(),
           role: u.role,
           role_id: u.role_id || null,
           permissions: u.role === 'Admin' ? null : (u.permissions || []),
-        }).eq('id', u.id)
+        }).eq('id', u.id).eq('company_id', companyId).select('id').maybeSingle()
         if (error) {
-          setMsg('❌ ' + error.message)
+          setMsg('❌ Staff data မသိမ်းနိုင်ပါ: ' + error.message)
+          return
+        }
+        if (!data?.id) {
+          setMsg('❌ Staff record မပြောင်းလဲပါ။ Company/Profile ကို ပြန်စစ်ပါ။')
           return
         }
       } else {
-        const companyId = await getCompanyId()
-        if (!companyId) {
-          setMsg('Company မရှိပါ')
-          return
-        }
-        const { error } = await supabase.from('profiles').insert({
+        const { data, error } = await supabase.from('profiles').insert({
           company_id: companyId,
-          full_name: u.full_name,
+          full_name: u.full_name.trim(),
           role: u.role,
           role_id: u.role_id || null,
           permissions: u.role === 'Admin' ? null : (u.permissions || []),
           // Auth identity is provisioned securely by the server on the staff member's first login.
           auth_user_id: null,
-        })
+        }).select('id').single()
         if (error) {
-          setMsg('❌ ' + error.message)
+          setMsg('❌ Staff account မဖန်တီးနိုင်ပါ: ' + error.message)
+          return
+        }
+        if (!data?.id) {
+          setMsg('❌ Staff account အသစ်၏ Database record ကို အတည်မပြုနိုင်ပါ။')
           return
         }
         setMsg('ဝန်ထမ်းအကောင့် ဖန်တီးပြီးပါပြီ။ Login မလုပ်မီ PIN သတ်မှတ်ပေးပါ။')
@@ -236,15 +248,49 @@ export default function SettingsPage() {
   }
 
   const saveRole = async () => {
+    if (!roleModal) return
     setRoleSaving(true)
+    setMsg('')
     const r = roleModal
-    if (r.id) {
-      await supabase.from('roles').update({ name: r.name, permissions: r.permissions }).eq('id', r.id)
-    } else {
-      const roleCompId = await getCompanyId()
-      await supabase.from('roles').insert({ company_id: roleCompId, name: r.name, permissions: r.permissions })
+    try {
+      const companyId = await getCompanyId()
+      if (!companyId) {
+        setMsg('❌ Company context မရရှိပါ')
+        return
+      }
+      if (r.id) {
+        const { data, error } = await supabase.from('roles')
+          .update({ name: r.name.trim(), permissions: r.permissions || [] })
+          .eq('id', r.id).eq('company_id', companyId).select('id').maybeSingle()
+        if (error) {
+          setMsg('❌ Role Permission မသိမ်းနိုင်ပါ: ' + error.message)
+          return
+        }
+        if (!data?.id) {
+          setMsg('❌ Role record မပြောင်းလဲပါ။ Company/Role ကို ပြန်စစ်ပါ။')
+          return
+        }
+      } else {
+        const { data, error } = await supabase.from('roles')
+          .insert({ company_id: companyId, name: r.name.trim(), permissions: r.permissions || [] })
+          .select('id').single()
+        if (error) {
+          setMsg('❌ Role အသစ် မဖန်တီးနိုင်ပါ: ' + error.message)
+          return
+        }
+        if (!data?.id) {
+          setMsg('❌ Role အသစ်၏ Database record ကို အတည်မပြုနိုင်ပါ။')
+          return
+        }
+      }
+      setRoleModal(null)
+      await fetchAll()
+      setMsg('✅ Role Permission သိမ်းဆည်းပြီးပါပြီ။')
+    } catch (error) {
+      setMsg('❌ ' + (error instanceof Error ? error.message : 'Role သိမ်းဆည်းမှု မအောင်မြင်ပါ'))
+    } finally {
+      setRoleSaving(false)
     }
-    setRoleModal(null); await fetchAll(); setRoleSaving(false)
   }
 
   const deleteRole = (id: string) => {
@@ -261,11 +307,25 @@ export default function SettingsPage() {
 
   const savePin = async () => {
     setPinMsg('')
+    if (pinSaving) return
     if (!pinUser) { setPinMsg(t.pin_err_select); return }
     if (newPin.length !== 4 || !/^\d{4}$/.test(newPin)) { setPinMsg(t.pin_err_format); return }
-    const { error } = await supabase.rpc('set_staff_pin', { p_profile_id: pinUser, p_pin: newPin })
-    setPinMsg(error ? '❌ ' + error.message : '✅ ' + t.save)
-    setNewPin(''); setTimeout(() => setPinMsg(''), 2000)
+    setPinSaving(true)
+    try {
+      const { data, error } = await supabase.rpc('set_staff_pin', { p_profile_id: pinUser, p_pin: newPin })
+      if (error) {
+        setPinMsg('❌ PIN မသိမ်းနိုင်ပါ: ' + error.message)
+      } else if (data?.success !== true || data?.profile_id !== pinUser) {
+        setPinMsg('❌ Database က PIN ပြောင်းလဲမှုကို အတည်မပြုနိုင်ပါ။')
+      } else {
+        setPinMsg('✅ PIN ပြောင်းလဲပြီး Database တွင် သိမ်းဆည်းပြီးပါပြီ။')
+      }
+    } catch (error) {
+      setPinMsg('❌ ' + (error instanceof Error ? error.message : 'PIN သိမ်းဆည်းမှု မအောင်မြင်ပါ'))
+    } finally {
+      setNewPin('')
+      setPinSaving(false)
+    }
   }
 
   const addUom = async () => {
@@ -455,7 +515,7 @@ export default function SettingsPage() {
                       className="w-full p-2 border rounded-lg text-sm tracking-widest text-center text-xl" placeholder="••••" />
                   </div>
                   {pinMsg && <p className={'text-sm ' + (pinMsg.includes('✅') ? 'text-green-600' : 'text-red-500')}>{pinMsg}</p>}
-                  <button onClick={savePin} className="w-full py-2.5 bg-blue-600 text-white rounded-xl text-sm font-medium">{t.settings_pin_btn}</button>
+                  <button onClick={savePin} disabled={pinSaving} className="w-full py-2.5 bg-blue-600 text-white rounded-xl text-sm font-medium disabled:opacity-50">{pinSaving ? t.settings_saving : t.settings_pin_btn}</button>
                 </div>
               )}
 
