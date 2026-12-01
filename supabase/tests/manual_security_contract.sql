@@ -668,8 +668,6 @@ declare
   v_identity_rate_key text;
   v_profile_rate_key text;
   v_login_result jsonb;
-  v_pin_result jsonb;
-  v_unlock_result jsonb;
   v_attempt integer;
 begin
   insert into public.companies(id, name, is_active)
@@ -764,40 +762,7 @@ begin
   update public.profiles set permissions = array['pos']::text[] where id = v_staff_profile_a;
   perform public.rpc_reset_staff_login_rate_limit(array[v_identity_rate_key, v_profile_rate_key]);
 
-  -- The authenticated Admin can change a same-company staff PIN and the target
-  -- staff identity can immediately verify the newly persisted bcrypt hash.
-  perform set_config('request.jwt.claims',
-    jsonb_build_object('role', 'authenticated', 'sub', v_admin_a::text)::text, true);
-  perform set_config('request.jwt.claim.sub', v_admin_a::text, true);
-  v_pin_result := public.set_staff_pin(v_staff_profile_a, '4321');
-  if coalesce(v_pin_result->>'success', 'false') <> 'true'
-     or v_pin_result->>'profile_id' <> v_staff_profile_a::text then
-    raise exception 'AUTH: Admin PIN update did not confirm the exact target profile';
-  end if;
-
-  begin
-    perform public.set_staff_pin(gen_random_uuid(), '4321');
-    raise exception 'SECURITY: PIN setter accepted a non-existent profile';
-  exception when insufficient_privilege then
-    null;
-  end;
-
-  perform set_config('request.jwt.claims',
-    jsonb_build_object('role', 'authenticated', 'sub', current_setting('erp2_test.staff_a'))::text, true);
-  perform set_config('request.jwt.claim.sub', current_setting('erp2_test.staff_a'), true);
-  v_unlock_result := public.verify_staff_pin(v_staff_profile_a, '4321');
-  if coalesce(v_unlock_result->>'success', 'false') <> 'true' then
-    raise exception 'AUTH: newly saved staff PIN did not verify for the target identity';
-  end if;
-  if not public.fn_has_manual_permission(array['pos'])
-     or public.fn_has_manual_permission(array['expenses']) then
-    raise exception 'RBAC: individual profile permissions did not override role permissions';
-  end if;
-
-  -- Restore the Admin JWT before continuing the tenant and accounting contract tests.
-  perform set_config('request.jwt.claims',
-    jsonb_build_object('role', 'authenticated', 'sub', current_setting('erp2_test.admin_a'))::text, true);
-  perform set_config('request.jwt.claim.sub', current_setting('erp2_test.admin_a'), true);
+  -- PIN/RLS checks run in a separate authenticated-role block after seed data is committed to this transaction.
 
   insert into public.contacts(id, company_id, contact_name, contact_type, current_balance, is_deleted)
   values (v_customer_a, v_company_a, 'ERP2_TEST_CUSTOMER_A', 'Customer', 0, false);
@@ -851,6 +816,49 @@ select set_config(
   true
 );
 select set_config('request.jwt.claim.sub', current_setting('erp2_test.admin_a'), true);
+
+do $pin_test$
+declare
+  v_staff_profile_a uuid := current_setting('erp2_test.staff_profile_a')::uuid;
+  v_staff_a uuid := current_setting('erp2_test.staff_a')::uuid;
+  v_admin_a uuid := current_setting('erp2_test.admin_a')::uuid;
+  v_pin_result jsonb;
+  v_unlock_result jsonb;
+begin
+  -- Execute the setter as the authenticated Admin, matching the real PostgREST grant.
+  v_pin_result := public.set_staff_pin(v_staff_profile_a, '4321');
+  if coalesce(v_pin_result->>'success', 'false') <> 'true'
+     or v_pin_result->>'profile_id' <> v_staff_profile_a::text then
+    raise exception 'AUTH: Admin PIN update did not confirm the exact target profile';
+  end if;
+
+  begin
+    perform public.set_staff_pin(gen_random_uuid(), '4321');
+    raise exception 'SECURITY: PIN setter accepted a non-existent profile';
+  exception when insufficient_privilege then
+    null;
+  end;
+
+  -- Switch only the JWT subject to the staff identity and verify the newly saved bcrypt hash.
+  perform set_config('request.jwt.claims',
+    jsonb_build_object('role', 'authenticated', 'sub', v_staff_a::text)::text, true);
+  perform set_config('request.jwt.claim.sub', v_staff_a::text, true);
+  v_unlock_result := public.verify_staff_pin(v_staff_profile_a, '4321');
+  if coalesce(v_unlock_result->>'success', 'false') <> 'true' then
+    raise exception 'AUTH: newly saved staff PIN did not verify for the target identity';
+  end if;
+  if not public.fn_has_manual_permission(array['pos'])
+     or public.fn_has_manual_permission(array['expenses']) then
+    raise exception 'RBAC: individual profile permissions did not override role permissions';
+  end if;
+
+  -- Restore the Admin identity for the tenant isolation and accounting tests below.
+  perform set_config('request.jwt.claims',
+    jsonb_build_object('role', 'authenticated', 'sub', v_admin_a::text)::text, true);
+  perform set_config('request.jwt.claim.sub', v_admin_a::text, true);
+end;
+$pin_test$;
+
 select set_config('app.current_company_id', current_setting('erp2_test.company_b'), true);
 
 do $tenant$
