@@ -3020,24 +3020,7 @@ begin
   from public.profiles p
   join auth.users u
     on u.id = case
-      when p.auth_user_id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
-end;
-$function$;
-
-revoke all on function public.fn_delete_own_account() from public, anon;
-grant execute on function public.fn_delete_own_account() to authenticated;
-
--- This legacy helper accepts an arbitrary auth user ID and seeds a default PIN.
--- The production signup route provisions users through the trusted server instead.
-revoke all on function public.fn_signup_create_company(text, text, text) from public, anon, authenticated;
-grant execute on function public.fn_signup_create_company(text, text, text) to service_role;
-
--- Trigger-only and authenticated-only SECURITY DEFINER entry points must not be
--- callable through the anonymous Data API role.
-revoke all on function public.handle_new_user() from public, anon, authenticated;
-revoke all on function public.rpc_link_telegram_to_profile(text) from public, anon;
-grant execute on function public.rpc_link_telegram_to_profile(text) to authenticated;
-
+      when p.auth_user_id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
       then p.auth_user_id::uuid
       else null
     end
