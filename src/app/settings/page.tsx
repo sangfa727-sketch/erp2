@@ -25,6 +25,7 @@ const ALL_PAGES = [
   { key: 'ar', label: '📨 Receivables (AR)' },
   { key: 'ap', label: '📤 Payables (AP)' },
   { key: 'bank_accounts', label: '🏦 Bank Accounts' },
+  { key: 'money_flow', label: '💰 Money Flow' },
   { key: 'employees', label: '👥 Employees' },
   { key: 'settings', label: '⚙️ Settings' },
 ]
