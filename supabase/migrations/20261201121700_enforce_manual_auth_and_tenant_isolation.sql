@@ -3086,5 +3086,57 @@ grant execute on function public.fn_signup_create_company(text, text, text) to s
 -- Trigger-only and authenticated-only SECURITY DEFINER entry points must not be
 -- callable through the anonymous Data API role.
 revoke all on function public.handle_new_user() from public, anon, authenticated;
+-- Harden Telegram linking to the caller's active profile in the current tenant.
+-- This RPC scopes the mapping but does not itself prove Telegram account ownership;
+-- callers must obtain the Telegram ID through a verified bot-linking flow.
+create or replace function public.rpc_link_telegram_to_profile(p_telegram_user_id text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, public, extensions, pg_temp
+as $function$
+declare
+  v_profile_id uuid;
+  v_company_id uuid := public.current_company_id();
+begin
+  if auth.uid() is null or v_company_id is null then
+    raise exception 'Not authenticated or active company profile not found'
+      using errcode = '42501';
+  end if;
+
+  if p_telegram_user_id is null
+     or length(trim(p_telegram_user_id)) = 0
+     or length(p_telegram_user_id) > 64
+     or p_telegram_user_id <> trim(p_telegram_user_id) then
+    raise exception 'A valid Telegram user ID is required' using errcode = '22023';
+  end if;
+
+  select p.id into v_profile_id
+  from public.profiles p
+  where p.auth_user_id = auth.uid()::text
+    and p.company_id = v_company_id
+    and coalesce(p.is_active, true) = true
+    and coalesce(p.is_deleted, false) = false
+  order by p.created_at nulls last, p.id
+  limit 1;
+
+  if v_profile_id is null then
+    raise exception 'Active profile not found in current company'
+      using errcode = '42501';
+  end if;
+
+  insert into public.profile_telegram_map(profile_id, telegram_user_id)
+  values (v_profile_id, p_telegram_user_id)
+  on conflict (profile_id) do update
+    set telegram_user_id = excluded.telegram_user_id;
+
+  return jsonb_build_object(
+    'status', 'LINKED',
+    'profile_id', v_profile_id,
+    'telegram_user_id', p_telegram_user_id
+  );
+end;
+$function$;
+
 revoke all on function public.rpc_link_telegram_to_profile(text) from public, anon;
 grant execute on function public.rpc_link_telegram_to_profile(text) to authenticated;
