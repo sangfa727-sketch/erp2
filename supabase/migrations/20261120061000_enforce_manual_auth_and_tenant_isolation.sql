@@ -2302,6 +2302,10 @@ alter table public.ar_payments add column if not exists idempotency_key text;
 alter table public.ar_payments add column if not exists request_hash text;
 alter table public.expenses add column if not exists idempotency_key text;
 alter table public.expenses add column if not exists request_hash text;
+alter table public.transactions add column if not exists idempotency_key text;
+alter table public.transactions add column if not exists request_hash text;
+create unique index if not exists transactions_company_idempotency_uidx
+  on public.transactions(company_id, idempotency_key) where idempotency_key is not null;
 create unique index if not exists ap_payments_company_idempotency_uidx
   on public.ap_payments(company_id, idempotency_key) where idempotency_key is not null;
 create unique index if not exists ar_payments_company_idempotency_uidx
@@ -2677,7 +2681,9 @@ begin
 end;
 $function$;
 
+drop function if exists public.rpc_create_manual_ar(uuid, numeric, date, text);
 create or replace function public.rpc_create_manual_ar(
+  p_idempotency_key text,
   p_customer_id uuid,
   p_amount numeric,
   p_transaction_date date default current_date,
@@ -2696,11 +2702,38 @@ declare
   v_entry_group_id uuid := uuid_generate_v4();
   v_created_at timestamptz;
   v_trans_no text;
+  v_request_hash text;
+  v_existing_id uuid;
+  v_existing_hash text;
+  v_existing_trans_no text;
+  v_existing_group uuid;
 begin
   perform public.fn_assert_manual_permission(array['ar']);
 
   if v_company_id is null then
     raise exception 'No company context' using errcode = '42501';
+  end if;
+  if p_idempotency_key is null or length(trim(p_idempotency_key)) < 8 or length(p_idempotency_key) > 128 then
+    raise exception 'A valid idempotency key is required' using errcode = '22023';
+  end if;
+  v_request_hash := md5(jsonb_build_object(
+    'customer_id', p_customer_id, 'amount', p_amount,
+    'transaction_date', coalesce(p_transaction_date,current_date), 'notes', p_notes
+  )::text);
+  perform pg_advisory_xact_lock(hashtextextended(v_company_id::text || ':manual_ar:' || p_idempotency_key, 0));
+  select t.id, t.request_hash, t.trans_no, t.ledger_entry_group_id
+  into v_existing_id, v_existing_hash, v_existing_trans_no, v_existing_group
+  from public.transactions t
+  where t.company_id=v_company_id and t.idempotency_key=p_idempotency_key;
+  if found then
+    if v_existing_hash is distinct from v_request_hash then
+      raise exception 'Idempotency key was already used for a different manual AR posting' using errcode = '22023';
+    end if;
+    return jsonb_build_object(
+      'success', true, 'transaction_id', v_existing_id, 'transaction_no', v_existing_trans_no,
+      'ledger_entry_group_id', v_existing_group, 'amount', p_amount, 'customer_id', p_customer_id,
+      'idempotent_replay', true
+    );
   end if;
   if p_customer_id is null then
     raise exception 'Customer is required' using errcode = '22023';
@@ -2736,10 +2769,10 @@ begin
 
   insert into public.transactions(
     id, company_id, customer_id, staff_id, total_amount, amount_received,
-    is_posted, created_at, ledger_entry_group_id, payment_type
+    is_posted, created_at, ledger_entry_group_id, payment_type, idempotency_key, request_hash
   ) values (
     v_transaction_id, v_company_id, p_customer_id, v_profile_id, p_amount, 0,
-    true, v_created_at, v_entry_group_id, 'credit'
+    true, v_created_at, v_entry_group_id, 'credit', p_idempotency_key, v_request_hash
   );
 
   update public.contacts
@@ -2769,8 +2802,8 @@ begin
 end;
 $function$;
 
-revoke all on function public.rpc_create_manual_ar(uuid, numeric, date, text) from public, anon;
-grant execute on function public.rpc_create_manual_ar(uuid, numeric, date, text) to authenticated, service_role;
+revoke all on function public.rpc_create_manual_ar(text, uuid, numeric, date, text) from public, anon;
+grant execute on function public.rpc_create_manual_ar(text, uuid, numeric, date, text) to authenticated, service_role;
 
 revoke all on function public.rpc_record_ap_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text) from public, anon;
 revoke all on function public.rpc_record_ar_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text) from public, anon;
@@ -2778,4 +2811,6 @@ revoke all on function public.rpc_record_expense_v2(text,date,text,text,numeric,
 grant execute on function public.rpc_record_ap_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text) to authenticated;
 grant execute on function public.rpc_record_ar_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text) to authenticated;
 grant execute on function public.rpc_record_expense_v2(text,date,text,text,numeric,text,uuid,text,uuid) to authenticated;
+revoke all on function public.rpc_create_manual_ar(text,uuid,numeric,date,text) from public, anon;
+grant execute on function public.rpc_create_manual_ar(text,uuid,numeric,date,text) to authenticated, service_role;
 
