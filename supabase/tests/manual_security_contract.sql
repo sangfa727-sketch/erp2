@@ -556,8 +556,8 @@ begin
   insert into public.contacts(id, company_id, contact_name, contact_type, current_balance, is_deleted)
   values (v_supplier_a, v_company_a, 'ERP2_TEST_SUPPLIER_A', 'Supplier', 200, false);
 
-  insert into public.purchases(id, company_id, supplier_id, po_no, items_total, grand_total, amount_paid, is_received)
-  values (v_purchase_a, v_company_a, v_supplier_a, 'ERP2_TEST_PO_' || v_purchase_a::text, 80, 80, 0, false);
+  insert into public.purchases(id, company_id, supplier_id, po_no, items_total, amount_paid, is_received)
+  values (v_purchase_a, v_company_a, v_supplier_a, 'ERP2_TEST_PO_' || v_purchase_a::text, 80, 0, false);
 
   insert into public.products(id, company_id, sku, name, base_cost, landing_cost, selling_price, stock_qty, is_deleted)
   values (v_product_a, v_company_a, 'ERP2_TEST_SKU_' || v_product_a::text, 'ERP2_TEST_PRODUCT', 40, 40, 100, 10, false);
