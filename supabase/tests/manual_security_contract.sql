@@ -61,6 +61,19 @@ begin
      or has_function_privilege('anon', 'public.rpc_adjust_product_stock_v2(uuid,numeric,text)', 'EXECUTE') then
     raise exception 'SECURITY: audited stock adjustment RPC grants are incorrect';
   end if;
+  if not has_function_privilege('authenticated', 'public.rpc_record_ap_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.rpc_record_ap_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text)', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.rpc_record_ar_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.rpc_record_ar_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text)', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.rpc_record_expense_v2(text,date,text,text,numeric,text,uuid,text,uuid)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.rpc_record_expense_v2(text,date,text,text,numeric,text,uuid,text,uuid)', 'EXECUTE') then
+    raise exception 'SECURITY: idempotent finance RPC grants are incorrect';
+  end if;
+  if not exists (select 1 from pg_indexes where schemaname='public' and indexname='ap_payments_company_idempotency_uidx')
+     or not exists (select 1 from pg_indexes where schemaname='public' and indexname='ar_payments_company_idempotency_uidx')
+     or not exists (select 1 from pg_indexes where schemaname='public' and indexname='expenses_company_idempotency_uidx') then
+    raise exception 'INTEGRITY: finance idempotency unique indexes are missing';
+  end if;
 
   if has_table_privilege('anon', 'public.grn', 'SELECT')
      or has_table_privilege('anon', 'public.grn_items', 'SELECT')
@@ -153,9 +166,9 @@ begin
     raise exception 'FUNCTIONAL/SECURITY: POS must enforce module permission and support credit/split sales';
   end if;
 
-  if position('fn_assert_manual_permission' in pg_get_functiondef('public.rpc_record_expense_v2(date,text,text,numeric,text,uuid,text,uuid)'::regprocedure)) = 0
-     or position('fn_assert_manual_permission' in pg_get_functiondef('public.rpc_record_ar_payment_v2(uuid,numeric,text,uuid,uuid,date,text)'::regprocedure)) = 0
-     or position('fn_assert_manual_permission' in pg_get_functiondef('public.rpc_record_ap_payment_v2(uuid,numeric,text,uuid,uuid,date,text)'::regprocedure)) = 0
+  if position('fn_assert_manual_permission' in pg_get_functiondef('public.rpc_record_expense_v2(text,date,text,text,numeric,text,uuid,text,uuid)'::regprocedure)) = 0
+     or position('fn_assert_manual_permission' in pg_get_functiondef('public.rpc_record_ar_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text)'::regprocedure)) = 0
+     or position('fn_assert_manual_permission' in pg_get_functiondef('public.rpc_record_ap_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text)'::regprocedure)) = 0
      or position('fn_assert_manual_permission' in pg_get_functiondef('public.rpc_receive_purchase(uuid,uuid,text)'::regprocedure)) = 0
      or position('fn_assert_manual_permission' in pg_get_functiondef('public.rpc_record_sales_return_v2(uuid,uuid,jsonb,numeric,text,uuid,text)'::regprocedure)) = 0 then
     raise exception 'SECURITY: manual finance, GRN and return RPCs must enforce module permissions';
@@ -977,21 +990,21 @@ begin
   end;
 
   begin
-    perform public.rpc_record_ap_payment_v2(null, 1, 'cash', null, null, current_date, null);
+    perform public.rpc_record_ap_payment_v2('erp2-unauth-ap-0001', null, 1, 'cash', null, null, current_date, null);
     raise exception 'RBAC: POS-only staff posted an AP payment';
   exception when insufficient_privilege then
     null;
   end;
 
   begin
-    perform public.rpc_record_ar_payment_v2(null, 1, 'cash', null, null, current_date, null);
+    perform public.rpc_record_ar_payment_v2('erp2-unauth-ar-0001', null, 1, 'cash', null, null, current_date, null);
     raise exception 'RBAC: POS-only staff posted an AR payment';
   exception when insufficient_privilege then
     null;
   end;
 
   begin
-    perform public.rpc_record_expense_v2(current_date, 'Unauthorized', 'Unauthorized', 1, 'cash', null, 'general', null);
+    perform public.rpc_record_expense_v2('erp2-unauth-exp-0001', current_date, 'Unauthorized', 'Unauthorized', 1, 'cash', null, 'general', null);
     raise exception 'RBAC: POS-only staff posted an expense';
   exception when insufficient_privilege then
     null;
@@ -1095,7 +1108,7 @@ begin
   select current_balance into v_balance_before from public.contacts
    where id = current_setting('erp2_test.customer_a')::uuid;
   v_payment_result := public.rpc_record_ar_payment_v2(
-    current_setting('erp2_test.customer_a')::uuid, 10, 'cash', null, null, current_date, 'ERP2 AR cash regression'
+    'erp2-test-ar-cash-001', current_setting('erp2_test.customer_a')::uuid, 10, 'cash', null, null, current_date, 'ERP2 AR cash regression'
   );
   v_payment_id := (v_payment_result->>'payment_id')::uuid;
   v_payment_group := (v_payment_result->>'ledger_entry_group_id')::uuid;
@@ -1108,9 +1121,27 @@ begin
     raise exception 'ACCOUNTING: AR cash receipt failed balance, customer or ledger verification';
   end if;
 
+  -- Replaying the same AR request must return the original posting without another mutation.
+  v_payment_result := public.rpc_record_ar_payment_v2(
+    'erp2-test-ar-cash-001', current_setting('erp2_test.customer_a')::uuid, 10, 'cash', null, null, current_date, 'ERP2 AR cash regression'
+  );
+  if (v_payment_result->>'payment_id')::uuid <> v_payment_id
+     or coalesce(v_payment_result->>'idempotent_replay','false') <> 'true'
+     or (select current_balance from public.contacts where id=current_setting('erp2_test.customer_a')::uuid) <> v_balance_before-10
+     or (select count(*) from public.ledger where entry_group_id=v_payment_group) <> 2 then
+    raise exception 'IDEMPOTENCY: AR payment retry duplicated or changed the original posting';
+  end if;
+  begin
+    perform public.rpc_record_ar_payment_v2(
+      'erp2-test-ar-cash-001', current_setting('erp2_test.customer_a')::uuid, 11, 'cash', null, null, current_date, 'ERP2 AR cash regression'
+    );
+    raise exception 'IDEMPOTENCY: AR key reuse with a different payload was accepted';
+  exception when sqlstate '22023' then null;
+  end;
+
   select current_balance into v_bank_balance_before from public.bank_accounts where id=current_setting('erp2_test.bank_a')::uuid;
   v_payment_result := public.rpc_record_ar_payment_v2(
-    current_setting('erp2_test.customer_a')::uuid, 5, 'bank', null,
+    'erp2-test-ar-bank-001', current_setting('erp2_test.customer_a')::uuid, 5, 'bank', null,
     current_setting('erp2_test.bank_a')::uuid, current_date, 'ERP2 AR bank regression'
   );
   v_payment_id := (v_payment_result->>'payment_id')::uuid;
@@ -1128,7 +1159,7 @@ begin
   perform set_config('request.jwt.claim.sub', v_staff::text, true);
   select current_balance into v_supplier_balance_before from public.contacts where id=current_setting('erp2_test.supplier_a')::uuid;
   v_payment_result := public.rpc_record_ap_payment_v2(
-    current_setting('erp2_test.supplier_a')::uuid, 30, 'cash', current_setting('erp2_test.purchase_a')::uuid, null, current_date, 'ERP2 AP cash regression'
+    'erp2-test-ap-cash-001', current_setting('erp2_test.supplier_a')::uuid, 30, 'cash', current_setting('erp2_test.purchase_a')::uuid, null, current_date, 'ERP2 AP cash regression'
   );
   v_payment_id := (v_payment_result->>'payment_id')::uuid;
   v_payment_group := (v_payment_result->>'ledger_entry_group_id')::uuid;
@@ -1141,9 +1172,21 @@ begin
     raise exception 'ACCOUNTING: AP cash payment failed supplier or ledger verification';
   end if;
 
+  v_payment_result := public.rpc_record_ap_payment_v2(
+    'erp2-test-ap-cash-001', current_setting('erp2_test.supplier_a')::uuid, 30, 'cash',
+    current_setting('erp2_test.purchase_a')::uuid, null, current_date, 'ERP2 AP cash regression'
+  );
+  if (v_payment_result->>'payment_id')::uuid <> v_payment_id
+     or coalesce(v_payment_result->>'idempotent_replay','false') <> 'true'
+     or (select current_balance from public.contacts where id=current_setting('erp2_test.supplier_a')::uuid) <> v_supplier_balance_before-30
+     or (select amount_paid from public.purchases where id=current_setting('erp2_test.purchase_a')::uuid) <> 30
+     or (select count(*) from public.ledger where entry_group_id=v_payment_group) <> 2 then
+    raise exception 'IDEMPOTENCY: AP payment retry duplicated supplier/purchase/ledger mutations';
+  end if;
+
   select current_balance into v_bank_balance_before from public.bank_accounts where id=current_setting('erp2_test.bank_a')::uuid;
   v_payment_result := public.rpc_record_ap_payment_v2(
-    current_setting('erp2_test.supplier_a')::uuid, 20, 'bank', current_setting('erp2_test.purchase_a')::uuid,
+    'erp2-test-ap-bank-001', current_setting('erp2_test.supplier_a')::uuid, 20, 'bank', current_setting('erp2_test.purchase_a')::uuid,
     current_setting('erp2_test.bank_a')::uuid, current_date, 'ERP2 AP bank regression'
   );
   v_payment_id := (v_payment_result->>'payment_id')::uuid;
@@ -1163,7 +1206,7 @@ begin
   perform set_config('request.jwt.claim.sub', v_staff::text, true);
   select current_balance into v_bank_balance_before from public.bank_accounts where id=current_setting('erp2_test.bank_a')::uuid;
   v_payment_result := public.rpc_record_expense_v2(
-    current_date, 'ERP2_TEST', 'ERP2 expense regression', 15, 'bank',
+    'erp2-test-expense-bank-001', current_date, 'ERP2_TEST', 'ERP2 expense regression', 15, 'bank',
     current_setting('erp2_test.bank_a')::uuid, 'general', null
   );
   v_payment_id := (v_payment_result->>'expense_id')::uuid;
@@ -1175,6 +1218,17 @@ begin
      or (select coalesce(sum(debit),0)-sum(credit) from public.ledger where entry_group_id=v_payment_group) <> 0
      or (select count(*) from public.ledger where entry_group_id=v_payment_group) <> 2 then
     raise exception 'ACCOUNTING: bank expense failed record, bank or ledger verification';
+  end if;
+
+  v_payment_result := public.rpc_record_expense_v2(
+    'erp2-test-expense-bank-001', current_date, 'ERP2_TEST', 'ERP2 expense regression', 15, 'bank',
+    current_setting('erp2_test.bank_a')::uuid, 'general', null
+  );
+  if (v_payment_result->>'expense_id')::uuid <> v_payment_id
+     or coalesce(v_payment_result->>'idempotent_replay','false') <> 'true'
+     or (select current_balance from public.bank_accounts where id=current_setting('erp2_test.bank_a')::uuid) <> v_bank_balance_before-15
+     or (select count(*) from public.ledger where entry_group_id=v_payment_group) <> 2 then
+    raise exception 'IDEMPOTENCY: expense retry duplicated bank/ledger mutations';
   end if;
   update public.expenses set amount = 999 where id = v_payment_id;
   get diagnostics v_rows = row_count;
