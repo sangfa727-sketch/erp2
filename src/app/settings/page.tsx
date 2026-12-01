@@ -319,7 +319,7 @@ export default function SettingsPage() {
               onMouseEnter={e => (e.currentTarget.style.backgroundColor='#fef2f2')}
               onMouseLeave={e => (e.currentTarget.style.backgroundColor='transparent')}>
               <span>🗑️</span>
-              <span className="hidden sm:inline">{t.delete_account}</span>
+              <span className="hidden sm:inline">{t.delete_company}</span>
             </button>
           </div>
         </div>
