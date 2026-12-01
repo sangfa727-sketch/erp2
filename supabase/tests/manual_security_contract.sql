@@ -528,6 +528,8 @@ declare
   v_role_a uuid := gen_random_uuid();
   v_customer_a uuid := gen_random_uuid();
   v_supplier_a uuid := gen_random_uuid();
+  v_customer_b uuid := gen_random_uuid();
+  v_supplier_b uuid := gen_random_uuid();
   v_purchase_a uuid := gen_random_uuid();
   v_product_a uuid := gen_random_uuid();
   v_bank_a uuid := gen_random_uuid();
@@ -621,6 +623,11 @@ begin
   insert into public.contacts(id, company_id, contact_name, contact_type, current_balance, is_deleted)
   values (v_supplier_a, v_company_a, 'ERP2_TEST_SUPPLIER_A', 'Supplier', 200, false);
 
+  insert into public.contacts(id, company_id, contact_name, contact_type, current_balance, is_deleted)
+  values
+    (v_customer_b, v_company_b, 'ERP2_TEST_CUSTOMER_B', 'Customer', 100, false),
+    (v_supplier_b, v_company_b, 'ERP2_TEST_SUPPLIER_B', 'Supplier', 200, false);
+
   insert into public.purchases(id, company_id, supplier_id, po_no, items_total, amount_paid, is_received)
   values (v_purchase_a, v_company_a, v_supplier_a, 'ERP2_TEST_PO_' || v_purchase_a::text, 80, 0, false);
 
@@ -688,6 +695,26 @@ begin
   end if;
   if (select count(*) from public.companies where id = v_company_b) <> 0 then
     raise exception 'TENANT ISOLATION: Company A can read Company B';
+  end if;
+
+  if exists (
+    select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace
+    where n.nspname='public' and c.relkind='v'
+      and c.relname in ('v_ap_outstanding','v_ar_outstanding','v_best_sellers','v_monthly_revenue','view_account_balances')
+      and not coalesce(c.reloptions, array[]::text[]) @> array['security_invoker=true']::text[]
+  ) then
+    raise exception 'SECURITY: reporting views must run with caller privileges and underlying RLS';
+  end if;
+  if has_table_privilege('anon','public.v_ap_outstanding','SELECT')
+     or has_table_privilege('anon','public.v_ar_outstanding','SELECT')
+     or has_table_privilege('anon','public.v_best_sellers','SELECT')
+     or has_table_privilege('anon','public.v_monthly_revenue','SELECT')
+     or has_table_privilege('anon','public.view_account_balances','SELECT') then
+    raise exception 'SECURITY: anonymous users must not read reporting views';
+  end if;
+  if exists (select 1 from public.v_ap_outstanding where company_id=v_company_b)
+     or exists (select 1 from public.v_ar_outstanding where company_id=v_company_b) then
+    raise exception 'TENANT ISOLATION: reporting views exposed Company B contact balances to Company A';
   end if;
 
   -- Company admins create an unlinked staff profile; the trusted login route provisions Auth later.
