@@ -740,6 +740,38 @@ begin
     raise exception 'RBAC: login payload did not honor the profile permission override';
   end if;
 
+  -- The authenticated Admin can change a same-company staff PIN and the target
+  -- staff identity can immediately verify the newly persisted bcrypt hash.
+  v_pin_result := public.set_staff_pin(v_staff_profile_a, '4321');
+  if coalesce(v_pin_result->>'success', 'false') <> 'true'
+     or v_pin_result->>'profile_id' <> v_staff_profile_a::text then
+    raise exception 'AUTH: Admin PIN update did not confirm the exact target profile';
+  end if;
+
+  begin
+    perform public.set_staff_pin(gen_random_uuid(), '4321');
+    raise exception 'SECURITY: PIN setter accepted a non-existent profile';
+  exception when insufficient_privilege then
+    null;
+  end;
+
+  perform set_config('request.jwt.claims',
+    jsonb_build_object('role', 'authenticated', 'sub', current_setting('erp2_test.staff_a'))::text, true);
+  perform set_config('request.jwt.claim.sub', current_setting('erp2_test.staff_a'), true);
+  v_unlock_result := public.verify_staff_pin(v_staff_profile_a, '4321');
+  if coalesce(v_unlock_result->>'success', 'false') <> 'true' then
+    raise exception 'AUTH: newly saved staff PIN did not verify for the target identity';
+  end if;
+  if not public.fn_has_manual_permission(array['pos'])
+     or public.fn_has_manual_permission(array['expenses']) then
+    raise exception 'RBAC: individual profile permissions did not override role permissions';
+  end if;
+
+  -- Restore the Admin JWT before continuing the tenant and accounting contract tests.
+  perform set_config('request.jwt.claims',
+    jsonb_build_object('role', 'authenticated', 'sub', current_setting('erp2_test.admin_a'))::text, true);
+  perform set_config('request.jwt.claim.sub', current_setting('erp2_test.admin_a'), true);
+
   insert into public.contacts(id, company_id, contact_name, contact_type, current_balance, is_deleted)
   values (v_customer_a, v_company_a, 'ERP2_TEST_CUSTOMER_A', 'Customer', 0, false);
 
@@ -778,6 +810,7 @@ begin
   perform set_config('erp2_test.product_a', v_product_a::text, true);
   perform set_config('erp2_test.bank_a', v_bank_a::text, true);
   perform set_config('erp2_test.staff_a', v_staff_a::text, true);
+  perform set_config('erp2_test.staff_profile_a', v_staff_profile_a::text, true);
 end;
 $seed$;
 
@@ -811,6 +844,9 @@ declare
   v_sales_return_group uuid;
   v_sales_return_bank_before numeric;
   v_sales_return_stock_before numeric;
+  v_staff_profile_a uuid := current_setting('erp2_test.staff_profile_a')::uuid;
+  v_pin_result jsonb;
+  v_unlock_result jsonb;
 begin
   if public.current_company_id() <> v_company_a then
     raise exception 'TENANT ISOLATION: current_company_id trusted the client GUC or resolved the wrong company';
