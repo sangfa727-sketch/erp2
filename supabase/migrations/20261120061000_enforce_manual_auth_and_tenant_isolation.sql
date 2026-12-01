@@ -629,6 +629,10 @@ declare
   v_old_qty numeric;
   v_new_qty numeric;
   v_count integer := 0;
+  v_request_hash text;
+  v_existing_id uuid;
+  v_existing_hash text;
+  v_existing_count integer;
 begin
   perform public.fn_assert_manual_permission(array['grn']);
   if v_company_id is null then raise exception 'No company context' using errcode = '42501'; end if;
@@ -638,6 +642,28 @@ begin
   if p_items is null or jsonb_typeof(p_items) <> 'array'
      or jsonb_array_length(p_items) = 0 or jsonb_array_length(p_items) > 200 then
     raise exception 'GRN must contain between 1 and 200 items' using errcode = '22023';
+  end if;
+
+  v_request_hash := encode(digest(jsonb_build_object(
+    'supplier_id', p_supplier_id,
+    'received_date', coalesce(p_received_date, current_date),
+    'vehicle_no', nullif(trim(p_vehicle_no), ''),
+    'carrier_name', nullif(trim(p_carrier_name), ''),
+    'notes', nullif(trim(p_notes), ''),
+    'items', p_items
+  )::text, 'sha256'), 'hex');
+  perform pg_advisory_xact_lock(hashtextextended(v_company_id::text || ':grn:' || trim(p_grn_no), 0));
+  select g.id, g.request_hash, (select count(*) from public.grn_items gi where gi.grn_id=g.id)
+    into v_existing_id, v_existing_hash, v_existing_count
+  from public.grn g
+  where g.company_id=v_company_id and g.grn_no=trim(p_grn_no)
+  for update;
+  if found then
+    if v_existing_hash is distinct from v_request_hash then
+      raise exception 'GRN number was already used for a different receipt payload' using errcode = '22023';
+    end if;
+    return jsonb_build_object('success',true,'grn_id',v_existing_id,'grn_no',trim(p_grn_no),
+      'item_count',v_existing_count,'idempotent_replay',true);
   end if;
 
   select p.id, p.full_name into v_profile_id, v_received_by
@@ -657,10 +683,10 @@ begin
   end if;
 
   insert into public.grn(id, company_id, grn_no, supplier_id, received_date, received_by,
-    vehicle_no, carrier_name, notes)
+    vehicle_no, carrier_name, notes, request_hash)
   values (v_grn_id, v_company_id, trim(p_grn_no), p_supplier_id,
     coalesce(p_received_date, current_date), v_received_by,
-    nullif(trim(p_vehicle_no), ''), nullif(trim(p_carrier_name), ''), nullif(trim(p_notes), ''));
+    nullif(trim(p_vehicle_no), ''), nullif(trim(p_carrier_name), ''), nullif(trim(p_notes), ''), v_request_hash);
 
   for v_line in select value from jsonb_array_elements(p_items) loop
     v_qty := coalesce(nullif(v_line->>'qty_received', '')::numeric, 0);
@@ -2310,6 +2336,8 @@ alter table public.transactions add column if not exists idempotency_key text;
 alter table public.transactions add column if not exists request_hash text;
 alter table public.sales_returns add column if not exists idempotency_key text;
 alter table public.sales_returns add column if not exists request_hash text;
+alter table public.grn add column if not exists request_hash text;
+create unique index if not exists grn_company_grn_no_uidx on public.grn(company_id, grn_no);
 create unique index if not exists sales_returns_company_idempotency_uidx
   on public.sales_returns(company_id, idempotency_key) where idempotency_key is not null;
 create unique index if not exists transactions_company_idempotency_uidx
@@ -2864,4 +2892,6 @@ revoke all on function public.rpc_create_manual_ar(text,uuid,numeric,date,text) 
 grant execute on function public.rpc_create_manual_ar(text,uuid,numeric,date,text) to authenticated, service_role;
 revoke all on function public.rpc_record_sales_return_v2(text,uuid,uuid,jsonb,numeric,text,uuid,text) from public, anon;
 grant execute on function public.rpc_record_sales_return_v2(text,uuid,uuid,jsonb,numeric,text,uuid,text) to authenticated, service_role;
+revoke all on function public.rpc_create_grn_v2(text,uuid,date,text,text,text,jsonb) from public, anon;
+grant execute on function public.rpc_create_grn_v2(text,uuid,date,text,text,text,jsonb) to authenticated, service_role;
 
