@@ -7,7 +7,6 @@ import { getDb } from '@/lib/db'
 import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/lib/i18n'
 import { toEnglishNumber } from '@/lib/utils'
-import { clearPendingRequest, getPendingRequestKey, markPendingRequestAttempted } from '@/lib/idempotency'
 import { clearPendingRequest, discardUnsubmittedRequest, getPendingRequestKey, markPendingRequestAttempted } from '@/lib/idempotency'
 import { MoneyFlowMethodPicker, MoneyFlowImpact } from '@/components/finance/MoneyFlowUX'
 
@@ -65,7 +64,7 @@ export default function ARPage() {
   const [batchSaving, setBatchSaving] = useState(false)
   const [batchRequestKey, setBatchRequestKey] = useState<string | null>(null)
   const [batchRequestDate, setBatchRequestDate] = useState<string | null>(null)
-  const [batchPlan, setBatchPlan] = useState<any[] | null>(null)
+  const [batchPlan, setBatchPlan] = useState<any | null>(null)
 
   const toggleSale = (id: string) => setSelectedSales(prev =>
     prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
