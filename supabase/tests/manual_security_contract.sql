@@ -1158,6 +1158,43 @@ begin
      or (select count(*) from public.ledger where entry_group_id=v_payment_group) <> 2 then
     raise exception 'ACCOUNTING: bank expense failed record, bank or ledger verification';
   end if;
+  update public.expenses set amount = 999 where id = v_payment_id;
+  get diagnostics v_rows = row_count;
+  if v_rows <> 0 then raise exception 'SECURITY: posted expense was editable outside reversal flow'; end if;
+  delete from public.expenses where id = v_payment_id;
+  get diagnostics v_rows = row_count;
+  if v_rows <> 0 then raise exception 'SECURITY: posted expense was deletable outside reversal flow'; end if;
+
+  -- Inventory stock is adjusted atomically by an audited RPC, not a direct table update.
+  perform set_config('request.jwt.claim.sub', v_admin::text, true);
+  update public.profiles set permissions = array['products']::text[]
+   where auth_user_id = v_staff::text and company_id = current_setting('erp2_test.company_a')::uuid;
+  perform set_config('request.jwt.claim.sub', v_staff::text, true);
+  select stock_qty into v_stock_before from public.products where id=current_setting('erp2_test.product_a')::uuid;
+  v_stock_result := public.rpc_adjust_product_stock_v2(
+    current_setting('erp2_test.product_a')::uuid, 2, 'ERP2 stock adjustment regression'
+  );
+  if coalesce(v_stock_result->>'success','false') <> 'true'
+     or (v_stock_result->>'new_qty')::numeric <> v_stock_before+2 then
+    raise exception 'FUNCTIONAL: authorized staff stock adjustment RPC failed: %', v_stock_result;
+  end if;
+  begin
+    perform public.rpc_adjust_product_stock_v2(
+      current_setting('erp2_test.product_a')::uuid, -999, 'ERP2 negative stock regression'
+    );
+    raise exception 'SECURITY: stock adjustment RPC allowed negative inventory';
+  exception when sqlstate '22023' then
+    null;
+  end;
+  perform set_config('request.jwt.claim.sub', v_admin::text, true);
+  select count(*) into v_stock_audit_count from public.audit_events
+   where company_id = current_setting('erp2_test.company_a')::uuid
+     and user_id = v_staff_profile and event_name = 'manual_stock_adjustment'
+     and payload_json->>'product_id' = current_setting('erp2_test.product_a');
+  if v_stock_audit_count <> 1
+     or (select stock_qty from public.products where id=current_setting('erp2_test.product_a')::uuid) <> v_stock_before+2 then
+    raise exception 'ACCOUNTING: stock adjustment did not persist quantity and audit record exactly once';
+  end if;
 
   perform set_config('request.jwt.claim.sub', v_admin::text, true);
   update public.profiles set permissions = array['pos']::text[]
