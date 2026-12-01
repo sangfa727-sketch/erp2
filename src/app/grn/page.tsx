@@ -108,25 +108,43 @@ export default function GRNPage() {
     for (const l of lines) {
       let productId = l.product_id
       if (l.isNew && l.newName) {
-        const { data: newProd } = await supabase.from('products').insert({
+        const { data: newProd, error: productError } = await supabase.from('products').insert({
           company_id: companyId, name: l.newName,
           base_cost: Number(l.unit_cost || 0), selling_price: Number(l.unit_cost || 0),
-          stock_qty: Number(l.qty_received || 0), unit: l.unit || 'ခု', reorder_level: 5,
+          stock_qty: 0, unit: l.unit || 'ခု', reorder_level: 5,
         }).select().single()
-        if (newProd) productId = newProd.id
-      } else {
-        const prod = products.find(p => p.id === productId)
-        if (prod) {
-          await supabase.from('products').update({
-            stock_qty: Number(prod.stock_qty || 0) + Number(l.qty_received)
-          }).eq('id', productId)
+        if (productError || !newProd) {
+          setMsg('Product ဖန်တီးမရပါ: ' + (productError?.message || 'Unknown error'))
+          setSaving(false)
+          return
         }
+        productId = newProd.id
       }
-      await supabase.from('grn_items').insert({
+      if (!productId) {
+        setMsg('Product မတွေ့ပါ')
+        setSaving(false)
+        return
+      }
+      const { error: stockError } = await supabase.rpc('rpc_adjust_product_stock_v2', {
+        p_product_id: productId,
+        p_delta: Number(l.qty_received),
+        p_reason: 'GRN ' + grnNo + ' stock received',
+      })
+      if (stockError) {
+        setMsg('Stock update မအောင်မြင်ပါ: ' + stockError.message)
+        setSaving(false)
+        return
+      }
+      const { error: itemError } = await supabase.from('grn_items').insert({
         grn_id: newGrn.id, product_id: productId,
         batch_no: l.batch_no || grnNo,
         qty_received: Number(l.qty_received), unit_cost: Number(l.unit_cost || 0),
       })
+      if (itemError) {
+        setMsg('GRN item သိမ်းမရပါ: ' + itemError.message)
+        setSaving(false)
+        return
+      }
     }
 
     setMsg('✅')
@@ -140,15 +158,19 @@ export default function GRNPage() {
       const grn = grns.find(g => g.id === id)
       if (grn?.items) {
         for (const item of grn.items) {
-          const { data: prod } = await supabase.from('products').select('stock_qty').eq('id', item.product_id).single()
-          if (prod) {
-            await supabase.from('products').update({
-              stock_qty: Math.max(0, Number(prod.stock_qty) - Number(item.qty_received))
-            }).eq('id', item.product_id)
+          const { error } = await supabase.rpc('rpc_adjust_product_stock_v2', {
+            p_product_id: item.product_id,
+            p_delta: -Number(item.qty_received),
+            p_reason: 'GRN ' + grn.grn_no + ' stock reversal',
+          })
+          if (error) {
+            setMsg('GRN ကို ဖျက်မရပါ: ' + error.message)
+            return
           }
         }
       }
-      await supabase.from('grn').delete().eq('id', id)
+      const { error } = await supabase.from('grn').delete().eq('id', id)
+      if (error) setMsg('GRN ကို ဖျက်မရပါ: ' + error.message)
       await fetchAll()
     })
   }
