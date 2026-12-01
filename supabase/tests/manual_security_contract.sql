@@ -649,6 +649,7 @@ declare
   v_staff_a uuid := gen_random_uuid();
   v_admin_b uuid := gen_random_uuid();
   v_role_a uuid := gen_random_uuid();
+  v_role_b uuid := gen_random_uuid();
   v_customer_a uuid := gen_random_uuid();
   v_supplier_a uuid := gen_random_uuid();
   v_customer_b uuid := gen_random_uuid();
@@ -728,7 +729,9 @@ begin
   end if;
 
   insert into public.roles(id, company_id, name, permissions)
-  values (v_role_a, v_company_a, 'ERP2_TEST_ROLE_A', '["expenses"]'::jsonb);
+  values
+    (v_role_a, v_company_a, 'ERP2_TEST_ROLE_A', '["expenses"]'::jsonb),
+    (v_role_b, v_company_b, 'ERP2_TEST_ROLE_B', '["expenses"]'::jsonb);
 
   -- Profile-level permissions override the assigned role; role-only grants must not leak through.
   update public.profiles set role_id = v_role_a where id = v_staff_profile_a;
@@ -816,6 +819,7 @@ begin
   perform set_config('erp2_test.company_b', v_company_b::text, true);
   perform set_config('erp2_test.admin_a', v_admin_a::text, true);
   perform set_config('erp2_test.role_a', v_role_a::text, true);
+  perform set_config('erp2_test.role_b', v_role_b::text, true);
   perform set_config('erp2_test.customer_a', v_customer_a::text, true);
   perform set_config('erp2_test.supplier_a', v_supplier_a::text, true);
   perform set_config('erp2_test.purchase_a', v_purchase_a::text, true);
@@ -869,6 +873,16 @@ begin
   if (select count(*) from public.companies where id = v_company_b) <> 0 then
     raise exception 'TENANT ISOLATION: Company A can read Company B';
   end if;
+
+  -- An Admin must not assign a role owned by another company to a local profile.
+  begin
+    update public.profiles
+      set role_id = current_setting('erp2_test.role_b')::uuid
+      where id = v_staff_profile_a;
+    raise exception 'TENANT ISOLATION: cross-company role assignment was accepted';
+  exception when insufficient_privilege then
+    null;
+  end;
 
   if exists (
     select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace
