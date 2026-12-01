@@ -50,6 +50,7 @@ export default function ARPage() {
   const [manualAR, setManualAR] = useState<ManualAR>({ customerId: '', amount: '', description: '', date: new Date().toISOString().split('T')[0] })
 
   const [saving, setSaving] = useState(false)
+  const [requestKey, setRequestKey] = useState<string | null>(null)
   const [msg, setMsg] = useState('')
   const [amount, setAmount] = useState('')
   // Batch payment state
@@ -59,6 +60,7 @@ export default function ARPage() {
   const [batchCash, setBatchCash] = useState('')
   const [batchBankId, setBatchBankId] = useState('')
   const [batchSaving, setBatchSaving] = useState(false)
+  const [batchRequestKey, setBatchRequestKey] = useState<string | null>(null)
 
   const toggleSale = (id: string) => setSelectedSales(prev =>
     prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
@@ -93,6 +95,9 @@ export default function ARPage() {
     }
 
     setBatchSaving(true)
+    const batchKey = batchRequestKey || crypto.randomUUID()
+    setBatchRequestKey(batchKey)
+    try { sessionStorage.setItem('erp2:ar:batch-idempotency', batchKey) } catch {}
     let cashRemaining = cashAmt
     let bankRemaining = bankAmt
     const today = new Date().toISOString().split('T')[0]
@@ -106,6 +111,7 @@ export default function ARPage() {
       const cashPay = Math.min(cashRemaining, remaining)
       if (cashPay > 0) {
         const { error } = await supabase.rpc('rpc_record_ar_payment_v2', {
+          p_idempotency_key: `${batchKey}:${sale.id}:cash`,
           p_contact_id: sale.customer_id, p_amount: cashPay, p_payment_method: 'cash',
           p_transaction_id: sale.id, p_bank_account_id: null, p_payment_date: today, p_notes: 'Batch payment'
         })
@@ -117,6 +123,7 @@ export default function ARPage() {
       const bankPay = Math.min(bankRemaining, remaining)
       if (bankPay > 0) {
         const { error } = await supabase.rpc('rpc_record_ar_payment_v2', {
+          p_idempotency_key: `${batchKey}:${sale.id}:bank`,
           p_contact_id: sale.customer_id, p_amount: bankPay, p_payment_method: 'bank',
           p_transaction_id: sale.id, p_bank_account_id: batchBankId, p_payment_date: today, p_notes: 'Batch payment'
         })
@@ -136,6 +143,8 @@ export default function ARPage() {
     setShowBatchModal(false)
     setBatchCash('')
     setBatchSaving(false)
+    setBatchRequestKey(null)
+    try { sessionStorage.removeItem('erp2:ar:batch-idempotency') } catch {}
     await fetchAll()
   }
 
@@ -168,7 +177,13 @@ export default function ARPage() {
     setLoading(false)
   }
 
-  useEffect(() => { fetchAll() }, [])
+  useEffect(() => {
+    fetchAll()
+    try {
+      const pendingBatchKey = sessionStorage.getItem('erp2:ar:batch-idempotency')
+      if (pendingBatchKey) setBatchRequestKey(pendingBatchKey)
+    } catch {}
+  }, [])
 
   // Group credit sales by customer
   const customerMap = new Map<string, { name: string; sales: CreditSale[]; totalDebt: number }>()
@@ -194,6 +209,7 @@ export default function ARPage() {
     const maxAmt = Number(txn.total_amount) - Number(txn.amount_received)
     setAmount(String(maxAmt))
     setReceiveModal({ open: true, txn })
+    setRequestKey(crypto.randomUUID())
     setMsg('')
   }
 
@@ -207,7 +223,10 @@ export default function ARPage() {
     const maxAmt = Number(receiveModal.txn.total_amount) - Number(receiveModal.txn.amount_received)
     const actualAmt = Math.min(payAmt, maxAmt)
 
+    const idempotencyKey = requestKey || crypto.randomUUID()
+    setRequestKey(idempotencyKey)
     const { error } = await supabase.rpc('rpc_record_ar_payment_v2', {
+      p_idempotency_key: idempotencyKey,
       p_contact_id: receiveModal.txn.customer_id,
       p_amount: actualAmt,
       p_payment_method: payMethod,
@@ -219,7 +238,7 @@ export default function ARPage() {
     if (error) { setMsg('Error: ' + error.message); setSaving(false); return }
 
     setMsg('✅'); await fetchAll()
-    setReceiveModal({ open: false, txn: null }); setAmount(''); setNotes(''); setBankAccountId('')
+    setReceiveModal({ open: false, txn: null }); setAmount(''); setNotes(''); setBankAccountId(''); setRequestKey(null)
     setSaving(false)
   }
 
