@@ -518,7 +518,17 @@ begin
   end if;
 
   insert into public.roles(id, company_id, name, permissions)
-  values (v_role_a, v_company_a, 'ERP2_TEST_ROLE_A', '["pos"]'::jsonb);
+  values (v_role_a, v_company_a, 'ERP2_TEST_ROLE_A', '["expenses"]'::jsonb);
+
+  -- Profile-level permissions override the assigned role; role-only grants must not leak through.
+  update public.profiles set role_id = v_role_a where id = v_staff_profile_a;
+  perform public.rpc_reset_staff_login_rate_limit(array[v_identity_rate_key, v_profile_rate_key]);
+  v_login_result := public.verify_staff_by_company(v_company_name, 'ERP2_TEST_STAFF_A', '1234');
+  if coalesce(v_login_result->>'success', 'false') <> 'true'
+     or not (coalesce(v_login_result->'permissions', '[]'::jsonb) ? 'pos')
+     or (coalesce(v_login_result->'permissions', '[]'::jsonb) ? 'expenses') then
+    raise exception 'RBAC: login payload did not honor the profile permission override';
+  end if;
 
   insert into public.contacts(id, company_id, contact_name, contact_type, current_balance, is_deleted)
   values (v_customer_a, v_company_a, 'ERP2_TEST_CUSTOMER_A', 'Customer', 0, false);
@@ -792,6 +802,14 @@ begin
   select id into v_staff_profile from public.profiles where auth_user_id = v_staff::text;
   if v_staff_profile is null then
     raise exception 'FUNCTIONAL: authenticated staff profile was not found for PIN unlock test';
+  end if;
+
+  -- The profile permission override must also be used by the in-app unlock verifier.
+  v_unlock_result := public.verify_staff_pin(v_staff_profile, '1234');
+  if coalesce(v_unlock_result->>'success', 'false') <> 'true'
+     or not (coalesce(v_unlock_result->'permissions', '[]'::jsonb) ? 'pos')
+     or (coalesce(v_unlock_result->'permissions', '[]'::jsonb) ? 'expenses') then
+    raise exception 'RBAC: PIN unlock payload did not honor the profile permission override';
   end if;
 
   -- Six failed attempts lock the authenticated user's in-app PIN unlock,
