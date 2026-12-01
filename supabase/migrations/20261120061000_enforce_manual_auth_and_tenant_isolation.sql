@@ -731,6 +731,9 @@ using (
   )
 );
 
+-- Staff profiles begin unlinked; the trusted staff-login route provisions Auth identity on first login.
+alter table public.profiles alter column auth_user_id drop not null;
+
 -- PIN hashes are never readable through PostgREST. Only trusted SECURITY DEFINER
 -- functions may verify or replace them.
 revoke all on table public.profiles from anon, authenticated;
