@@ -323,6 +323,14 @@ begin
     return new;
   end if;
 
+  -- Auth identity links are security principals, not editable staff profile data.
+  -- Only trusted server-side provisioning may create or rebind these links.
+  if tg_op = 'INSERT' and new.auth_user_id is not null then
+    raise exception 'Only trusted server operations can link a profile to an Auth identity' using errcode = '42501';
+  elsif tg_op = 'UPDATE' and new.auth_user_id is distinct from old.auth_user_id then
+    raise exception 'Only trusted server operations can change a profile Auth identity' using errcode = '42501';
+  end if;
+
   if auth.uid() is null then
     raise exception 'Authentication required' using errcode = '42501';
   end if;
