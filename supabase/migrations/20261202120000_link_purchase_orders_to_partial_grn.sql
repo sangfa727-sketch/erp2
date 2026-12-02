@@ -1695,6 +1695,11 @@ create index if not exists damaged_stock_dispositions_item_created_idx
   on public.damaged_stock_dispositions(company_id, damaged_stock_id, created_at);
 alter table public.damaged_stock_dispositions enable row level security;
 revoke all on table public.damaged_stock_dispositions from public, anon, authenticated;
+drop policy if exists damaged_stock_dispositions_company_read on public.damaged_stock_dispositions;
+create policy damaged_stock_dispositions_company_read
+  on public.damaged_stock_dispositions for select to authenticated
+  using (company_id = public.current_company_id());
+grant select on table public.damaged_stock_dispositions to authenticated;
 
 -- Return quarantined goods to the supplier using the supplier cost only for AP.
 -- The non-recoverable freight portion is expensed; inventory is credited at landed cost.
