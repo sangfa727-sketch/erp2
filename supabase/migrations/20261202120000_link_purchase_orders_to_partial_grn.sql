@@ -448,7 +448,7 @@ begin
         on pi.id = (item->>'purchase_item_id')::uuid
        and pi.purchase_id = p_purchase_id
     ) <> jsonb_array_length(p_items) then
-      raise exception 'One or more PO lines do not belong to this purchase';
+      raise exception 'One or more PO lines do not belong to this purchase' using errcode = '22023';
     end if;
   end if;
 
@@ -509,20 +509,20 @@ begin
       from public.purchase_items pi
       where pi.id = v_purchase_item_id and pi.purchase_id = p_purchase_id
       for update;
-      if not found then raise exception 'PO line not found in active purchase'; end if;
+      if not found then raise exception 'PO line not found in active purchase' using errcode = '22023'; end if;
       if nullif(v_line->>'product_id', '') is not null
          and (v_line->>'product_id')::uuid is distinct from v_product_id then
-        raise exception 'GRN product does not match the selected PO line';
+        raise exception 'GRN product does not match the selected PO line' using errcode = '22023';
       end if;
       if abs(v_cost - v_po_unit_price) > 0.0001 then
-        raise exception 'GRN unit cost must match the Purchase Order unit price';
+        raise exception 'GRN unit cost must match the Purchase Order unit price' using errcode = '22023';
       end if;
       if v_qty > (v_ordered_qty - v_received_qty) then
-        raise exception 'GRN quantity exceeds remaining ordered quantity';
+        raise exception 'GRN quantity exceeds remaining ordered quantity' using errcode = '22023';
       end if;
     else
       if v_purchase_item_id is not null then
-        raise exception 'Purchase item cannot be supplied without a Purchase Order';
+        raise exception 'Purchase item cannot be supplied without a Purchase Order' using errcode = '22023';
       end if;
       v_product_id := nullif(v_line->>'product_id', '')::uuid;
       if v_product_id is null then
@@ -578,12 +578,12 @@ begin
 
     if v_total_ordered_value <= 0
        or abs(v_total_ordered_value - coalesce(v_purchase.items_total, 0)) > 0.05 then
-      raise exception 'Purchase item total is invalid for receipt accounting';
+      raise exception 'Purchase item total is invalid for receipt accounting' using errcode = '22023';
     end if;
     if v_purchase.grand_total is null or v_purchase.grand_total < 0
        or coalesce(v_purchase.amount_paid, 0) < 0
        or coalesce(v_purchase.amount_paid, 0) > v_purchase.grand_total then
-      raise exception 'Purchase grand total or amount paid is invalid for receipt accounting';
+      raise exception 'Purchase grand total or amount paid is invalid for receipt accounting' using errcode = '22023';
     end if;
 
     v_is_final := not exists (
@@ -609,7 +609,7 @@ begin
     v_receipt_paid := round(v_target_paid - v_prior_paid, 2);
     v_receipt_debt := round(v_receipt_total - v_receipt_paid, 2);
     if v_receipt_total < 0 or v_receipt_paid < 0 or v_receipt_debt < 0 then
-      raise exception 'Receipt accounting allocation is inconsistent; review previous GRNs before continuing';
+      raise exception 'Receipt accounting allocation is inconsistent; review previous GRNs before continuing' using errcode = '22023';
     end if;
 
     v_group_id := coalesce(v_purchase.ledger_entry_group_id, uuid_generate_v4());
@@ -689,19 +689,19 @@ begin
     from public.purchases p
     where p.id = v_grn.purchase_id and p.company_id = v_company_id
     for update;
-    if not found then raise exception 'Linked purchase not found in current company'; end if;
+    if not found then raise exception 'Linked purchase not found in current company' using errcode = '42501'; end if;
     if exists (
       select 1 from public.purchases p
       where p.id = v_grn.purchase_id and p.is_received
     ) then
-      raise exception 'GRN for a fully received Purchase cannot be deleted; use a controlled purchase reversal workflow';
+      raise exception 'GRN for a fully received Purchase cannot be deleted; use a controlled purchase reversal workflow' using errcode = '22023';
     end if;
     if exists (
       select 1 from public.ap_payments ap
       where ap.purchase_id = v_grn.purchase_id
         and ap.company_id = v_company_id
     ) then
-      raise exception 'AP payments are linked to this Purchase; reverse the payment before deleting a GRN';
+      raise exception 'AP payments are linked to this Purchase; reverse the payment before deleting a GRN' using errcode = '22023';
     end if;
     if exists (
       select 1 from public.grn later
@@ -709,7 +709,7 @@ begin
         and (later.created_at > v_grn.created_at
           or (later.created_at = v_grn.created_at and later.id > v_grn.id))
     ) then
-      raise exception 'Only the latest partial GRN for this Purchase can be deleted; reverse later GRNs first';
+      raise exception 'Only the latest partial GRN for this Purchase can be deleted; reverse later GRNs first' using errcode = '22023';
     end if;
   end if;
 
@@ -741,9 +741,9 @@ begin
   loop
     select coalesce(p.stock_qty, 0) into v_old_qty
     from public.products p where p.id = v_item.product_id and p.company_id = v_company_id;
-    if not found then raise exception 'GRN product no longer exists in current company'; end if;
+    if not found then raise exception 'GRN product no longer exists in current company' using errcode = '42501'; end if;
     if v_old_qty < v_item.qty then
-      raise exception 'Cannot reverse GRN %: received stock has already been consumed', v_grn.grn_no;
+      raise exception 'Cannot reverse GRN %: received stock has already been consumed', v_grn.grn_no using errcode = '22023';
     end if;
   end loop;
 
@@ -760,9 +760,9 @@ begin
     from public.contacts c
     where c.id = v_supplier_id and c.company_id = v_company_id
     for update;
-    if not found then raise exception 'Purchase supplier not found during GRN reversal'; end if;
+    if not found then raise exception 'Purchase supplier not found during GRN reversal' using errcode = '42501'; end if;
     if v_supplier_balance < v_ap_debt then
-      raise exception 'Supplier AP for this GRN has already been paid; reverse the AP payment before deleting the GRN';
+      raise exception 'Supplier AP for this GRN has already been paid; reverse the AP payment before deleting the GRN' using errcode = '22023';
     end if;
 
     update public.contacts
