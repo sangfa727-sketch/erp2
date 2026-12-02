@@ -7,6 +7,7 @@ import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/lib/i18n'
 import ConfirmModal from '@/components/ui/ConfirmModal'
 import { toEnglishNumber } from '@/lib/utils'
+import { getPendingRequestKey, markPendingRequestAttempted, clearPendingRequest } from '@/lib/idempotency'
 
 const EMPTY = {
   id: '', ref_type: 'standalone', carrier_type: 'road',
@@ -72,62 +73,69 @@ export default function ShipmentsPage() {
     return 0
   }
 
-  const autoAddExpense = async (ship:any, companyId:string) => {
-    const exists = await supabase.from('expenses').select('id').eq('ref_type','shipment').eq('ref_id',ship.id).maybeSingle()
-    if (exists.data) return
-    await supabase.from('expenses').insert({
-      company_id: companyId,
-      expense_date: ship.shipment_date || new Date().toISOString().split('T')[0],
-      category: 'သယ်ယူကုန်ကျ',
-      description: `သယ်ယူကုန်ကျ - ${ship.carrier_name||''} ${ship.destination?'→ '+ship.destination:''}`,
-      amount: Number(ship.total_charge||0),
-      paid_by: 'cash', ref_type: 'shipment', ref_id: ship.id,
-    })
-  }
-
   const handleSave = async () => {
     const d = modal
-    if (!d.carrier_name) { setMsg(t.ship_err_carrier); return }
-    if (!d.destination) { setMsg(t.ship_err_destination); return }
+    if (!d.carrier_name?.trim()) { setMsg(t.ship_err_carrier); return }
+    if (!d.destination?.trim()) { setMsg(t.ship_err_destination); return }
     setSaving(true); setMsg('')
-    const { data: profileData } = await supabase.from('profiles').select('company_id')
-    const companyId = profileData?.[0]?.company_id
-    if (!companyId) { setMsg(t.ship_err_company); setSaving(false); return }
 
-    const total = calcTotal(d)
     const payload = {
-      company_id: companyId, ref_type: d.ref_type, carrier_type: d.carrier_type,
-      carrier_name: d.carrier_name, vehicle_number: d.vehicle_number||null,
-      tracking_number: d.tracking_number||null, origin: d.origin||null,
-      destination: d.destination, charge_type: d.charge_type,
-      charge_rate: Number(d.charge_rate||0),
-      quantity: d.charge_type==='per_unit' ? Number(d.quantity||0) : null,
-      weight_kg: d.charge_type==='per_weight' ? Number(d.weight_kg||0) : null,
-      total_charge: total, notes: d.notes||null,
-      status: d.status, shipment_date: d.shipment_date,
+      id: d.id || null,
+      ref_type: d.ref_type || 'standalone',
+      ref_id: d.ref_id || null,
+      shipment_date: d.shipment_date,
+      carrier_type: d.carrier_type,
+      carrier_name: d.carrier_name.trim(),
+      vehicle_number: d.vehicle_number || null,
+      tracking_number: d.tracking_number || null,
+      origin: d.origin || null,
+      destination: d.destination.trim(),
+      charge_type: d.charge_type,
+      charge_rate: Number(d.charge_rate || 0),
+      quantity: d.charge_type === 'per_unit' ? Number(d.quantity || 0) : null,
+      weight_kg: d.charge_type === 'per_weight' ? Number(d.weight_kg || 0) : null,
+      notes: d.notes || null,
+      status: d.status,
     }
 
-    if (!d.id) {
-      const { data: newShip, error } = await supabase.from('shipments').insert(payload).select().single()
-      if (error) { setMsg('❌ '+error.message); setSaving(false); return }
-      if (payload.status==='delivered' && total>0) await autoAddExpense(newShip, companyId)
-    } else {
-      const { error } = await supabase.from('shipments').update(payload).eq('id', d.id)
-      if (error) { setMsg('❌ '+error.message); setSaving(false); return }
-      const old = shipments.find(s=>s.id===d.id)
-      if (payload.status==='delivered' && old?.status!=='delivered' && total>0)
-        await autoAddExpense({...payload, id:d.id}, companyId)
+    try {
+      const key = await getPendingRequestKey('erp2:shipment:v2', payload)
+      markPendingRequestAttempted('erp2:shipment:v2', key)
+      const { data, error } = await supabase.rpc('rpc_save_shipment_v2', {
+        p_id: payload.id,
+        p_idempotency_key: key,
+        p_ref_type: payload.ref_type,
+        p_ref_id: payload.ref_id,
+        p_shipment_date: payload.shipment_date,
+        p_carrier_type: payload.carrier_type,
+        p_carrier_name: payload.carrier_name,
+        p_vehicle_number: payload.vehicle_number,
+        p_tracking_number: payload.tracking_number,
+        p_origin: payload.origin,
+        p_destination: payload.destination,
+        p_charge_type: payload.charge_type,
+        p_charge_rate: payload.charge_rate,
+        p_quantity: payload.quantity,
+        p_weight_kg: payload.weight_kg,
+        p_notes: payload.notes,
+        p_status: payload.status,
+      })
+      if (error) throw error
+      clearPendingRequest('erp2:shipment:v2', key)
+      setMsg('✅ သိမ်းပြီး')
+      await fetchAll()
+      setTimeout(() => setModal(null), 800)
+    } catch (error: any) {
+      setMsg('❌ ' + (error?.message || 'Shipment သိမ်းဆည်းမှု မအောင်မြင်ပါ'))
+    } finally {
+      setSaving(false)
     }
-
-    setMsg('✅ သိမ်းပြီး')
-    await fetchAll()
-    setTimeout(()=>setModal(null), 800)
-    setSaving(false)
   }
 
   const handleDelete = (id:string) => {
     showConfirm('Shipment ဖျက်မှာ သေချာလား?', async()=>{
-      await supabase.from('shipments').delete().eq('id',id)
+      const { error } = await supabase.rpc('rpc_delete_shipment_v2', { p_id: id })
+      if (error) setMsg('❌ ' + error.message)
       await fetchAll()
     })
   }
