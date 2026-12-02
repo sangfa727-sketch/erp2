@@ -2542,3 +2542,153 @@ $function$;
 
 revoke all on function public.rpc_reverse_pos_sale(uuid,uuid,text) from public,anon;
 grant execute on function public.rpc_reverse_pos_sale(uuid,uuid,text) to authenticated;
+
+
+-- Extend company deletion to cover every tenant-owned table introduced by PR #20.
+-- This function is replaced only after all referenced tables exist.
+create or replace function public.fn_delete_own_account()
+returns void
+language plpgsql
+security definer
+set search_path = pg_catalog, public, extensions, pg_temp
+as $function$
+declare
+  v_auth_uid uuid := auth.uid();
+  v_company_id uuid := public.current_company_id();
+  v_role text;
+  v_company_auth_user_ids uuid[] := array[]::uuid[];
+begin
+  if v_auth_uid is null or v_company_id is null then
+    raise exception 'Active company profile not found' using errcode = '42501';
+  end if;
+
+  -- Resolve the role again within the exact active tenant context. The legacy
+  -- helper is retained as a consistency check, but is not trusted across tenants.
+  v_role := lower(coalesce(public.current_user_role(), ''));
+  select lower(coalesce(p.role, '')) into v_role
+  from public.profiles p
+  where p.auth_user_id = v_auth_uid::text
+    and p.company_id = v_company_id
+    and coalesce(p.is_active, true) = true
+    and coalesce(p.is_deleted, false) = false
+  order by p.created_at nulls last, p.id
+  limit 1;
+
+  if v_role not in ('admin', 'owner') then
+    raise exception 'Only an active company Admin or Owner can delete company data' using errcode = '42501';
+  end if;
+
+  -- Storage objects must be removed through the Storage API, never by deleting
+  -- storage.objects rows in SQL. Fail before any company data is changed.
+  if exists (
+    select 1
+    from storage.objects o
+    where o.bucket_id = 'company-logos'
+      and o.name like v_company_id::text || '.%'
+  ) or exists (
+    select 1
+    from public.profiles p
+    join auth.users u
+      on u.id = case
+        when p.auth_user_id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        then p.auth_user_id::uuid
+        else null
+      end
+    join storage.objects o on o.owner_id = u.id::text
+    where p.company_id = v_company_id
+      and not exists (
+        select 1
+        from public.profiles other_profile
+        where other_profile.auth_user_id = p.auth_user_id
+          and other_profile.company_id <> v_company_id
+      )
+  ) then
+    raise exception 'Company-owned or staff-owned Storage objects must be removed through the Supabase Storage API before deleting the company'
+      using errcode = '55000';
+  end if;
+
+  -- Remove company-scoped support/AI records before their referenced contacts,
+  -- conversations, and Auth identities are deleted.
+  delete from public.support_pending_orders where company_id = v_company_id;
+  delete from public.support_tickets where company_id = v_company_id;
+  delete from public.support_conversations where company_id = v_company_id;
+  delete from public.ai_config where company_id = v_company_id;
+
+  -- Remove new PR #20 child journals before their referenced business rows.
+  delete from public.damaged_stock_dispositions where company_id = v_company_id;
+  delete from public.grn_product_cost_snapshots where company_id = v_company_id;
+  delete from public.grn_receipt_tombstones where company_id = v_company_id;
+  delete from public.purchase_shipment_costs where company_id = v_company_id;
+  delete from public.shipment_requests where company_id = v_company_id;
+
+  delete from public.transaction_items
+  where transaction_id in (select id from public.transactions where company_id = v_company_id);
+  delete from public.transactions where company_id = v_company_id;
+  delete from public.sales_returns where company_id = v_company_id;
+  delete from public.ar_payments
+  where contact_id in (select id from public.contacts where company_id = v_company_id);
+  delete from public.ap_payments
+  where contact_id in (select id from public.contacts where company_id = v_company_id);
+  delete from public.contacts where company_id = v_company_id;
+  delete from public.grn_items
+  where grn_id in (select id from public.grn where company_id = v_company_id);
+  delete from public.grn where company_id = v_company_id;
+  delete from public.purchase_items
+  where purchase_id in (select id from public.purchases where company_id = v_company_id);
+  delete from public.purchases where company_id = v_company_id;
+  delete from public.shipments where company_id = v_company_id;
+  delete from public.damage_inventory where company_id = v_company_id;
+  delete from public.damaged_stock where company_id = v_company_id;
+  delete from public.expenses where company_id = v_company_id;
+  delete from public.employees where company_id = v_company_id;
+  delete from public.ledger where company_id = v_company_id;
+  delete from public.audit_events where company_id = v_company_id;
+  delete from public.n8n_chat_histories
+  where session_id like 'erp-%' and metadata::text like '%' || v_company_id::text || '%';
+  delete from public.product_categories
+  where product_id in (select id from public.products where company_id = v_company_id);
+  delete from public.products where company_id = v_company_id;
+  delete from public.categories where company_id = v_company_id;
+  delete from public.bank_accounts where company_id = v_company_id;
+  delete from public.bank_account_types where company_id = v_company_id;
+  delete from public.receipt_settings where company_id = v_company_id;
+  delete from public.printer_settings where company_id = v_company_id;
+  delete from public.roles where company_id = v_company_id;
+  delete from public.uom where company_id = v_company_id;
+  delete from public.company_chart_of_accounts where company_id = v_company_id;
+  delete from public.sequence_tracker where company_id = v_company_id;
+  delete from public.idempotency_keys where company_id = v_company_id;
+  delete from public.profile_telegram_map
+  where profile_id in (select id from public.profiles where company_id = v_company_id);
+  delete from public.request_log where company_id = v_company_id;
+  delete from public.request_payloads where company_id = v_company_id;
+  delete from public.transport_services where company_id = v_company_id;
+  -- Capture only real Auth users linked exclusively to this company. Staff rows
+  -- may contain legacy non-UUID placeholders, and a shared Auth identity must
+  -- remain intact if it is still linked to another tenant.
+  select coalesce(array_agg(distinct u.id), array[]::uuid[])
+    into v_company_auth_user_ids
+  from public.profiles p
+  join auth.users u
+    on u.id = case
+      when p.auth_user_id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      then p.auth_user_id::uuid
+      else null
+    end
+  where p.company_id = v_company_id
+    and not exists (
+      select 1
+      from public.profiles other_profile
+      where other_profile.auth_user_id = p.auth_user_id
+        and other_profile.company_id <> v_company_id
+    );
+
+  delete from public.profiles where company_id = v_company_id;
+  delete from public.companies where id = v_company_id;
+  -- Remove all Auth identities owned only by this tenant, including the caller.
+  delete from auth.users where id = any(v_company_auth_user_ids);
+end;
+$function$;
+
+revoke all on function public.fn_delete_own_account() from public, anon;
+grant execute on function public.fn_delete_own_account() to authenticated;
