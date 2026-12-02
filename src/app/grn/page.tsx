@@ -246,6 +246,7 @@ export default function GRNPage() {
             </div>
 
             {purchaseId ? (
+            <div className="space-y-3">
             <div className="mb-3">
               <div className="flex justify-between mb-2">
                 <label className="text-xs font-medium text-gray-700">{t.grn_items_label}</label>
@@ -296,6 +297,7 @@ export default function GRNPage() {
               <span>{t.grn_summary_types}: <strong>{lines.length}</strong></span>
               <span>{t.grn_summary_qty}: <strong>{totalQty}</strong></span>
               <span>{t.grn_summary_cost}: <strong className="text-blue-700">K {totalCost.toLocaleString()}</strong></span>
+            </div>
             </div>
             ) : (
               <div className="mb-3 rounded-lg border border-dashed p-4 text-sm text-gray-500">
