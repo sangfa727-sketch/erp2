@@ -108,15 +108,19 @@ export async function POST(req: NextRequest) {
       .from('profiles')
       .select('id, auth_user_id, company_id, full_name, role, role_id, permissions, is_active, is_deleted')
       .eq('id', verified.id)
-      .eq('is_active', true)
-      .eq('is_deleted', false)
+      .eq('company_id', verified.company_id)
       .maybeSingle()
 
     if (profileError) {
       console.error('[staff-login] profile lookup unavailable:', profileError.code || 'unknown')
       return json({ error: 'Staff account ကို စစ်ဆေး၍မရပါ။ ပြန်ကြိုးစားပါ' }, 503)
     }
-    if (!profile || profile.company_id !== verified.company_id) {
+    if (
+      !profile ||
+      profile.company_id !== verified.company_id ||
+      profile.is_active === false ||
+      profile.is_deleted === true
+    ) {
       return json({ error: 'အကောင့်ကို အသုံးပြု၍မရပါ' }, 403)
     }
 
@@ -148,14 +152,17 @@ export async function POST(req: NextRequest) {
     // Legacy profiles without an auth.users row receive a non-deliverable internal identity.
     let authUserId = profile.auth_user_id
     let authUser: any = null
-    if (authUserId) {
+    if (authUserId && isAuthUserUuid(authUserId)) {
       const { data: existing, error: existingError } = await admin.auth.admin.getUserById(authUserId)
       // Do not replace an existing identity during a transient Auth API failure.
-      if (existingError && existingError.status !== 404) {
+      const missingUser = existingError?.status === 404 || existingError?.code === 'user_not_found'
+      if (existingError && !missingUser) {
         return json({ error: 'Auth identity ကို စစ်ဆေး၍မရပါ။ ပြန်ကြိုးစားပါ' }, 503)
       }
       authUser = existing?.user || null
     }
+    // Invalid legacy text references are treated as orphaned links, not passed to
+    // getUserById (which rejects non-UUID values and previously blocked staff login).
 
     if (!authUser?.email) {
       const oldAuthUserId = authUserId
@@ -189,6 +196,7 @@ export async function POST(req: NextRequest) {
           .from('profiles')
           .update({ auth_user_id: created.user.id })
           .eq('id', profile.id)
+          .eq('company_id', profile.company_id)
         // PostgREST requires IS NULL, not EQ NULL, for legacy unlinked profiles.
         const guardedLinkQuery = oldAuthUserId === null
           ? linkQuery.is('auth_user_id', null)
@@ -203,8 +211,9 @@ export async function POST(req: NextRequest) {
             .from('profiles')
             .select('auth_user_id')
             .eq('id', profile.id)
+            .eq('company_id', profile.company_id)
             .maybeSingle()
-          if (latestProfile?.auth_user_id) {
+          if (latestProfile?.auth_user_id && isAuthUserUuid(latestProfile.auth_user_id)) {
             const { data: latestAuth } = await admin.auth.admin.getUserById(latestProfile.auth_user_id)
             authUser = latestAuth?.user || null
             authUserId = latestProfile.auth_user_id

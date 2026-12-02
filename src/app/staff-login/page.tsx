@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useMemo, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase'
 import { useI18n } from '@/lib/i18n'
@@ -9,7 +9,8 @@ const COMPANY_NAME_KEY = 'staff_company_name'
 
 export default function StaffLoginPage() {
   const router = useRouter()
-  const supabase = createClient()
+  const supabase = useMemo(() => createClient(), [])
+  const loginInFlight = useRef(false)
   const { t } = useI18n()
 
   useEffect(() => {
@@ -91,7 +92,8 @@ export default function StaffLoginPage() {
     }
   }
   const handleLogin = useCallback(async () => {
-    if (!username.trim() || pin.length !== 4) return
+    if (loginInFlight.current || !username.trim() || pin.length !== 4) return
+    loginInFlight.current = true
     setLoading(true); setError('')
 
     const savedEmail = localStorage.getItem(COMPANY_EMAIL_KEY) || adminEmail
@@ -126,6 +128,7 @@ export default function StaffLoginPage() {
       setError('Login မအောင်မြင်ပါ။ ပြန်ကြိုးစားပါ')
       setPin('')
     } finally {
+      loginInFlight.current = false
       setLoading(false)
     }
   }, [username, pin, adminEmail, router, supabase])
