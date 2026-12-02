@@ -7,6 +7,7 @@ declare
   v_delete text;
   v_purchase_trigger text;
   v_purchase_guard text;
+  v_damage text;
   v_item_guard text;
   v_receive text;
   v_purchase_save text;
@@ -123,6 +124,21 @@ begin
      or position('update public.contacts' in lower(v_create)) = 0 then
     raise exception 'PROCUREMENT: GRN does not post its proportional Inventory/AP/Cash accounting';
   end if;
+
+  v_damage := pg_get_functiondef('public.fn_handle_damage()'::regprocedure);
+  foreach v_item_guard in array array[
+    'current_company_id',
+    'new.company_id is distinct from v_company_id',
+    'for update',
+    'insufficient stock for damage adjustment',
+    'stock_qty >= new.quantity',
+    'entry_group_id',
+    'damage_inventory_posted'
+  ] loop
+    if position(lower(v_item_guard) in lower(v_damage)) = 0 then
+      raise exception 'INVENTORY: legacy damage trigger missing safety contract: %', v_item_guard;
+    end if;
+  end loop;
 
   v_purchase_guard := pg_get_functiondef('public.fn_guard_received_purchase()'::regprocedure);
   if position('partial receipts cannot be modified' in lower(v_purchase_guard)) = 0
