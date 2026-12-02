@@ -2260,6 +2260,12 @@ begin
     raise exception 'STAFF AUTH: PIN update RPC grants are incorrect';
   end if;
 
+  if not has_column_privilege('authenticated','public.profiles','username','INSERT')
+     or has_column_privilege('authenticated','public.profiles','login_pin','INSERT')
+     or has_column_privilege('authenticated','public.profiles','login_pin','UPDATE') then
+    raise exception 'STAFF AUTH: username insert grant or protected PIN column privileges are incorrect';
+  end if;
+
   v_pin_function := pg_get_functiondef('public.set_staff_pin(uuid,text)'::regprocedure);
   foreach v_check in array array[
     'auth.uid()',
