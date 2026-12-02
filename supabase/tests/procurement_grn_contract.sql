@@ -382,6 +382,7 @@ begin
     'idempotency_key',
     'request_hash',
     'pg_advisory_xact_lock',
+    'damaged_stock_disposition',
     '''2100''',
     '''5200''',
     '''1200''',
@@ -426,8 +427,9 @@ begin
     'qty_remaining',
     'landed_unit_cost',
     'stock_qty=coalesce(stock_qty,0)+v_quantity',
-    'rpc_post_pos_sale_from_draft',
+    'rpc_post_pos_sale_from_draft_v2',
     'damaged-resale:',
+    'damaged_stock_disposition',
     'cost_at_sale',
     'payment_type=''cash''',
     'v_stock_after is distinct from v_product_stock',
@@ -486,6 +488,9 @@ begin
       raise exception 'SALES RETURN: damaged-resale quarantine restoration contract missing: %',v_resale_guard;
     end if;
   end loop;
+  if not (select prosecdef from pg_proc where oid='public.rpc_reverse_pos_sale(uuid,uuid,text)'::regprocedure) then
+    raise exception 'POS REVERSAL: guarded reversal function must run with controlled definer privileges';
+  end if;
   v_reverse := pg_get_functiondef('public.rpc_reverse_pos_sale(uuid,uuid,text)'::regprocedure);
   foreach v_resale_guard in array array[
     'for update',

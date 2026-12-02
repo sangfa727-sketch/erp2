@@ -2238,7 +2238,9 @@ begin
    where ti.transaction_id=p_original_transaction_id and ti.product_id=v_product
    for update;
    if not found then raise exception 'Product was not sold on original transaction'; end if;
-   if abs(v_input_price-v_price)>0.01 then
+   if v_input_price::text in ('NaN','Infinity','-Infinity')
+      or round(v_input_price,2)<>v_input_price
+      or abs(v_input_price-v_price)>0.01 then
      raise exception 'Return unit price does not match original sale';
    end if;
 
@@ -2341,6 +2343,7 @@ create or replace function public.rpc_reverse_pos_sale(
 )
 returns jsonb
 language plpgsql
+security definer
 set search_path = pg_catalog, extensions, public, pg_temp
 as $function$
 declare

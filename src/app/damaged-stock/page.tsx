@@ -266,16 +266,16 @@ export default function DamagedStockPage() {
                 required className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2" />
             </label>
             <label className="block text-sm font-medium text-gray-700">
-              Discounted unit price
+              Discounted unit price (Company price override ဖွင့်ထားရန်လိုသည်)
               <input type="number" min="0.01" step="0.01" max={Number(resellingItem.product?.selling_price||0)}
                 value={resalePrice} disabled={resaleAttempted || reselling}
                 onChange={e=>setResalePrice(e.target.value)}
                 required className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2" />
             </label>
             <div className="rounded-lg bg-blue-50 border border-blue-200 p-3 text-sm text-blue-900">
-              ရောင်းရငွေ: K {(Number(resaleQuantity||0)*Number(resalePrice||0)).toLocaleString()}<br/>
-              Landed cost: K {(Number(resaleQuantity||0)*Number(resellingItem.landed_unit_cost||0)).toLocaleString()}<br/>
-              ခန့်မှန်းအမြတ်/အရှုံး: K {(Number(resaleQuantity||0)*(Number(resalePrice||0)-Number(resellingItem.landed_unit_cost||0))).toLocaleString()}
+              ရောင်းရငွေ: K {(Math.round(Number(resaleQuantity||0)*Number(resalePrice||0)*100)/100).toLocaleString()}<br/>
+              Landed cost: K {(Math.round(Number(resaleQuantity||0)*Number(resellingItem.landed_unit_cost||0)*100)/100).toLocaleString()}<br/>
+              ခန့်မှန်းအမြတ်/အရှုံး: K {((Math.round(Number(resaleQuantity||0)*Number(resalePrice||0)*100)/100)-(Math.round(Number(resaleQuantity||0)*Number(resellingItem.landed_unit_cost||0)*100)/100)).toLocaleString()}
             </div>
             <label className="block text-sm font-medium text-gray-700">
               မှတ်ချက် (မဖြစ်မနေမဟုတ်)
