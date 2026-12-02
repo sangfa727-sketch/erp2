@@ -2100,7 +2100,7 @@ begin
       'product_id', current_setting('erp2_test.product_a'),
       'qty', 2, 'unit_price', 40
     )),
-    0
+    10
   );
   v_purchase_id := (v_purchase_result->>'purchase_id')::uuid;
   select id into v_purchase_item_id from public.purchase_items where purchase_id=v_purchase_id;
@@ -2124,6 +2124,24 @@ begin
      or (select received_qty from public.purchase_items where id=v_purchase_item_id) <> 1 then
     raise exception 'FUNCTIONAL: first partial receipt finalized the PO prematurely';
   end if;
+
+  -- A later AP payment increases amount_paid but must not be re-booked as GRN cash.
+  perform set_config('request.jwt.claim.sub', v_admin::text, true);
+  perform public.rpc_record_ap_payment_v2(
+    'ERP2_TEST_AP_' || gen_random_uuid()::text,
+    current_setting('erp2_test.supplier_a')::uuid,
+    10,
+    'cash',
+    v_purchase_id,
+    null,
+    current_date,
+    'AP partial receipt regression'
+  );
+  if (select amount_paid from public.purchases where id=v_purchase_id) <> 20
+     or (select prepaid_amount from public.purchases where id=v_purchase_id) <> 10 then
+    raise exception 'ACCOUNTING: AP payment was not separated from original PO prepayment';
+  end if;
+  perform set_config('request.jwt.claim.sub', v_staff::text, true);
 
   begin
     perform public.rpc_create_grn_v2(
@@ -2167,8 +2185,13 @@ begin
          and account_code='1200') <> 80
      or (select coalesce(sum(credit),0) from public.ledger
        where entry_group_id=(select ledger_entry_group_id from public.purchases where id=v_purchase_id)
-         and account_code='2100') <> 80 then
-    raise exception 'ACCOUNTING: aggregate PO ledger group is unbalanced or has incorrect totals after multiple GRNs';
+         and account_code='2100') <> 70
+     or (select coalesce(sum(credit),0) from public.ledger
+       where entry_group_id=(select ledger_entry_group_id from public.purchases where id=v_purchase_id)
+         and account_code='1001') <> 10
+     or (select current_balance from public.contacts where id=current_setting('erp2_test.supplier_a')::uuid)
+       <> coalesce(v_supplier_balance_before,0) + 60 then
+    raise exception 'ACCOUNTING: AP payment was double-counted as GRN cash or ledger totals are incorrect';
   end if;
 
   perform set_config('request.jwt.claim.sub', v_admin::text, true);
