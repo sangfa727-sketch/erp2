@@ -345,10 +345,9 @@ declare
   v_is_final boolean := false;
 begin
   if p_purchase_id is null then
-    perform public.fn_assert_manual_permission(array['grn']);
-  else
-    perform public.fn_assert_manual_permission(array['grn', 'purchases']);
+    raise exception 'Purchase Order is required for every new GRN receipt' using errcode = '22023';
   end if;
+  perform public.fn_assert_manual_permission(array['grn', 'purchases']);
   if v_company_id is null then raise exception 'No company context' using errcode = '42501'; end if;
   if nullif(trim(p_grn_no), '') is null or length(p_grn_no) > 80 then
     raise exception 'Valid GRN number is required' using errcode = '22023';
