@@ -35,6 +35,21 @@ begin
 end;
 $migration$;
 
+do $migration$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.grn'::regclass
+      and conname = 'grn_purchase_id_fkey'
+  ) then
+    alter table public.grn
+      add constraint grn_purchase_id_fkey
+      foreign key (purchase_id) references public.purchases(id)
+      on delete restrict;
+  end if;
+end;
+$migration$;
+
 create index if not exists idx_purchase_items_purchase_received
   on public.purchase_items(purchase_id, received_qty);
 
@@ -306,7 +321,11 @@ declare
   v_existing_hash text;
   v_existing_count integer;
 begin
-  perform public.fn_assert_manual_permission(array['grn']);
+  if p_purchase_id is null then
+    perform public.fn_assert_manual_permission(array['grn']);
+  else
+    perform public.fn_assert_manual_permission(array['grn', 'purchases']);
+  end if;
   if v_company_id is null then raise exception 'No company context' using errcode = '42501'; end if;
   if nullif(trim(p_grn_no), '') is null or length(p_grn_no) > 80 then
     raise exception 'Valid GRN number is required' using errcode = '22023';
@@ -552,6 +571,7 @@ begin
   if not found then raise exception 'GRN not found in current company' using errcode = '42501'; end if;
 
   if v_grn.purchase_id is not null then
+    perform public.fn_assert_manual_permission(array['grn', 'purchases']);
     perform 1 from public.purchases p
     where p.id = v_grn.purchase_id and p.company_id = v_company_id
     for update;
