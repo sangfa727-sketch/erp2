@@ -22,6 +22,7 @@ export default function DamagedStockPage() {
   const [returnQuantity, setReturnQuantity] = useState('')
   const [returnNote, setReturnNote] = useState('')
   const [returnRequestKey, setReturnRequestKey] = useState('')
+  const [returnAttempted, setReturnAttempted] = useState(false)
   const [returning, setReturning] = useState(false)
   const [returnError, setReturnError] = useState('')
 
@@ -48,6 +49,7 @@ export default function DamagedStockPage() {
     setReturnQuantity(String(item.qty_remaining ?? item.qty ?? 0))
     setReturnNote('')
     setReturnRequestKey(crypto.randomUUID ? crypto.randomUUID() : `dmg-return-${Date.now()}-${Math.random().toString(36).slice(2)}`)
+    setReturnAttempted(false)
     setReturnError('')
   }
 
@@ -61,6 +63,7 @@ export default function DamagedStockPage() {
       return
     }
     setReturning(true)
+    setReturnAttempted(true)
     setReturnError('')
     const idempotencyKey = returnRequestKey || (crypto.randomUUID
       ? crypto.randomUUID()
@@ -83,6 +86,7 @@ export default function DamagedStockPage() {
     }
     setReturningItem(null)
     setReturnRequestKey('')
+    setReturnAttempted(false)
     await fetchAll()
   }
 
@@ -193,7 +197,7 @@ export default function DamagedStockPage() {
               ပြန်ပို့မည့် အရေအတွက်
               <input
                 type="number" min="0.01" step="0.01" max={Number(returningItem.qty_remaining ?? returningItem.qty ?? 0)}
-                value={returnQuantity} onChange={e=>{setReturnQuantity(e.target.value);setReturnRequestKey('')}}
+                value={returnQuantity} disabled={returnAttempted || returning} onChange={e=>setReturnQuantity(e.target.value)}
                 required className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
               />
             </label>
@@ -203,12 +207,12 @@ export default function DamagedStockPage() {
             </div>
             <label className="block text-sm font-medium text-gray-700">
               မှတ်ချက် (မဖြစ်မနေမဟုတ်)
-              <textarea value={returnNote} onChange={e=>{setReturnNote(e.target.value);setReturnRequestKey('')}} rows={2}
+              <textarea value={returnNote} disabled={returnAttempted || returning} onChange={e=>setReturnNote(e.target.value)} rows={2}
                 className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2" />
             </label>
             {returnError && <p className="text-sm text-red-600">{returnError}</p>}
             <div className="flex justify-end gap-2">
-              <button type="button" disabled={returning} onClick={()=>{setReturningItem(null);setReturnRequestKey('')}}
+              <button type="button" disabled={returning} onClick={()=>{setReturningItem(null);setReturnRequestKey('');setReturnAttempted(false);void fetchAll()}}
                 className="px-4 py-2 rounded-lg border border-gray-300 text-gray-700">ပယ်ဖျက်</button>
               <button type="submit" disabled={returning}
                 className="px-4 py-2 rounded-lg bg-amber-600 text-white font-semibold disabled:opacity-50">
