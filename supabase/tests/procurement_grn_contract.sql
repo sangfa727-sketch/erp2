@@ -79,6 +79,11 @@ begin
     'when v_old_qty < 0 then v_cost',
     'when v_old_qty < 0 then v_landed_unit_cost',
     'source_grn_item_id',
+    'purchase_shipment_costs',
+    'accounting_shipment_transport_fee',
+    'v_receipt_shipment_fee',
+    'capitalized shipment freight',
+    'all linked purchase shipment legs must be delivered or cancelled before grn receipt',
     'insert into public.damaged_stock',
     'sellable_qty',
     'idempotent_replay',
@@ -175,6 +180,16 @@ begin
   if to_regclass('public.shipment_requests') is null then
     raise exception 'SHIPMENTS: idempotency request table is missing';
   end if;
+  if to_regclass('public.purchase_shipment_costs') is null then
+    raise exception 'SHIPMENTS: delivered purchase freight capitalization table is missing';
+  end if;
+  if not exists (
+    select 1 from information_schema.columns
+    where table_schema='public' and table_name='grn'
+      and column_name='accounting_shipment_transport_fee'
+  ) then
+    raise exception 'GRN: shipment freight reclassification tracking is missing';
+  end if;
   if to_regclass('public.expenses_one_active_shipment_ref') is null then
     raise exception 'SHIPMENTS: duplicate active expense protection is missing';
   end if;
@@ -187,6 +202,8 @@ begin
     'pg_advisory_xact_lock',
     'request_hash',
     'rpc_record_expense_v2',
+    'purchase_shipment_costs',
+    'purchase shipment cannot be delivered after grn receipt',
     'delivered shipment financial fields are immutable',
     'v_old.carrier_name is distinct from trim(p_carrier_name)',
     'v_old.destination is distinct from trim(p_destination)',
