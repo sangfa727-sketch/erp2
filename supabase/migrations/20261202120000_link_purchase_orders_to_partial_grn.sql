@@ -20,6 +20,11 @@ alter table public.purchase_items
 alter table public.grn_items
   add column if not exists purchase_item_id uuid;
 
+alter table public.grn
+  add column if not exists ledger_entry_group_id uuid,
+  add column if not exists accounting_total numeric not null default 0,
+  add column if not exists accounting_paid numeric not null default 0;
+
 do $migration$
 begin
   if not exists (
@@ -101,7 +106,23 @@ begin
     where pi.purchase_id = old.id;
 
     if v_has_receipt and not coalesce(new.is_received, false) then
-      raise exception 'Purchase with partial receipts cannot be modified';
+      -- A linked GRN may write back the PO's aggregate ledger group once the
+      -- corresponding GRN ledger rows exist. No commercial field may change.
+      if (to_jsonb(new) - 'ledger_entry_group_id')
+         is distinct from (to_jsonb(old) - 'ledger_entry_group_id')
+         or new.ledger_entry_group_id is null
+         or not exists (
+           select 1
+           from public.grn g
+           join public.ledger l
+             on l.ref_id = g.id
+            and l.entry_group_id = new.ledger_entry_group_id
+            and l.company_id = new.company_id
+           where g.purchase_id = old.id
+         ) then
+        raise exception 'Purchase with partial receipts cannot be modified';
+      end if;
+      return new;
     end if;
 
     if coalesce(new.is_received, false) then
@@ -203,13 +224,10 @@ set search_path = pg_catalog, extensions, public, pg_temp
 as $function$
 declare
   v_land_share numeric(18,4);
-  v_debt numeric(18,2);
-  v_gid uuid := uuid_generate_v4();
   v_item_total numeric(18,2);
   v_all_received boolean := false;
-  v_paid numeric(18,2) := coalesce(new.amount_paid, 0);
 begin
-  if new.is_received and not old.is_received then
+  if coalesce(new.is_received, false) and not coalesce(old.is_received, false) then
     if new.company_id is null then raise exception 'Purchase company is required'; end if;
     if new.supplier_id is null then raise exception 'Supplier is required'; end if;
 
@@ -229,8 +247,17 @@ begin
     if abs(v_item_total - coalesce(new.items_total, 0)) > 0.05 then
       raise exception 'Purchase item total mismatch: items %, stored total %', v_item_total, new.items_total;
     end if;
-    if v_paid < 0 or v_paid > coalesce(new.grand_total, 0) then
+    if coalesce(new.amount_paid, 0) < 0 or coalesce(new.amount_paid, 0) > coalesce(new.grand_total, 0) then
       raise exception 'Purchase amount_paid is invalid';
+    end if;
+    if new.ledger_entry_group_id is null or not exists (
+      select 1 from public.ledger l
+      join public.grn g on g.id = l.ref_id
+      where g.purchase_id = new.id
+        and l.company_id = new.company_id
+        and l.entry_group_id = new.ledger_entry_group_id
+    ) then
+      raise exception 'Purchase receipt ledger group is missing';
     end if;
 
     perform 1 from public.contacts
@@ -253,7 +280,9 @@ begin
       raise exception 'Purchase contains product outside company or deleted product';
     end if;
 
-    -- Do not increment stock here: every received unit was already posted by GRN.
+    -- GRN already posted each received inventory quantity and its accounting.
+    -- This finalization updates only the product cost basis; it never posts stock
+    -- or financial balances a second time.
     v_land_share := coalesce(new.transport_fee, 0)
       / nullif((select sum(qty) from public.purchase_items where purchase_id = new.id), 0);
     update public.products p
@@ -264,19 +293,6 @@ begin
        and p.id = pi.product_id
        and p.company_id = new.company_id
        and not coalesce(p.is_deleted, false);
-
-    v_debt := coalesce(new.grand_total, 0) - v_paid;
-    update public.contacts
-       set current_balance = coalesce(current_balance, 0) + v_debt
-     where id = new.supplier_id and company_id = new.company_id;
-
-    insert into public.ledger(company_id, account_code, debit, credit, ref_id, entry_group_id, description)
-    values
-      (new.company_id, '1200', new.grand_total, 0, new.id, v_gid, 'Inventory Inbound'),
-      (new.company_id, '2100', 0, v_debt, new.id, v_gid, 'A/P for Supplier'),
-      (new.company_id, '1001', 0, v_paid, new.id, v_gid, 'Cash Payment');
-
-    update public.purchases set ledger_entry_group_id = v_gid where id = new.id;
   end if;
   return new;
 end;
