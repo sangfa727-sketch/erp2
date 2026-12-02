@@ -11,6 +11,8 @@ declare
   v_item_guard text;
   v_receive text;
   v_purchase_save text;
+  v_ship_save text;
+  v_ship_delete text;
 begin
   if not exists (
     select 1 from information_schema.columns
@@ -123,6 +125,45 @@ begin
      or position('accounting_paid' in lower(v_create)) = 0
      or position('update public.contacts' in lower(v_create)) = 0 then
     raise exception 'PROCUREMENT: GRN does not post its proportional Inventory/AP/Cash accounting';
+  end if;
+
+  if to_regclass('public.shipment_requests') is null then
+    raise exception 'SHIPMENTS: idempotency request table is missing';
+  end if;
+  v_ship_save := pg_get_functiondef(
+    'public.rpc_save_shipment_v2(uuid,text,text,uuid,date,text,text,text,text,text,text,text,numeric,numeric,numeric,text,text)'::regprocedure
+  );
+  foreach v_item_guard in array array[
+    'fn_assert_manual_permission',
+    'shipment_requests',
+    'pg_advisory_xact_lock',
+    'request_hash',
+    'rpc_record_expense_v2',
+    'delivered shipment financial fields are immutable',
+    'company_id=v_company_id',
+    'audit_events'
+  ] loop
+    if position(lower(v_item_guard) in lower(v_ship_save)) = 0 then
+      raise exception 'SHIPMENTS: atomic save RPC missing required contract: %', v_item_guard;
+    end if;
+  end loop;
+
+  v_ship_delete := pg_get_functiondef('public.rpc_delete_shipment_v2(uuid)'::regprocedure);
+  if position('delivered or financially posted shipment cannot be deleted' in lower(v_ship_delete)) = 0
+     or position('shipment_requests' in lower(v_ship_delete)) = 0
+     or position('audit_events' in lower(v_ship_delete)) = 0 then
+    raise exception 'SHIPMENTS: delete RPC does not protect posted expenses or audit draft deletion';
+  end if;
+  if has_table_privilege('authenticated','public.shipments','INSERT')
+     or has_table_privilege('authenticated','public.shipments','UPDATE')
+     or has_table_privilege('authenticated','public.shipments','DELETE') then
+    raise exception 'SHIPMENTS: authenticated users retain direct DML bypass around atomic RPC';
+  end if;
+  if not has_function_privilege('authenticated',
+       'public.rpc_save_shipment_v2(uuid,text,text,uuid,date,text,text,text,text,text,text,text,numeric,numeric,numeric,text,text)'::regprocedure,
+       'EXECUTE')
+     or not has_function_privilege('authenticated','public.rpc_delete_shipment_v2(uuid)'::regprocedure,'EXECUTE') then
+    raise exception 'SHIPMENTS: authenticated users cannot execute controlled shipment RPCs';
   end if;
 
   v_damage := pg_get_functiondef('public.fn_handle_damage()'::regprocedure);
