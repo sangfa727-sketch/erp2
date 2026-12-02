@@ -324,7 +324,8 @@ begin
     'new.company_id is distinct from v_company_id',
     'for update',
     'insufficient stock for damage adjustment',
-    'stock_qty >= new.quantity',
+    'coalesce(v_stock_qty, 0) < new.quantity',
+    'coalesce(stock_qty, 0) >= new.quantity',
     'entry_group_id',
     'damage_inventory_posted'
   ] loop
