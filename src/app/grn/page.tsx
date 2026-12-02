@@ -12,7 +12,7 @@ import { clearPendingRequest, discardUnsubmittedRequest, getPendingRequestKey, m
 interface GRN {
   id: string; grn_no: string; received_date: string; received_by: string
   supplier_id: string | null; vehicle_no: string | null; carrier_name: string | null
-  notes: string | null; purchase_id?: string | null; supplier?: { contact_name: string }; purchase?: { po_no: string }; items?: any[]
+  notes: string | null; purchase_id?: string | null; supplier?: { contact_name: string }; purchase?: { po_no: string; is_received: boolean }; items?: any[]
 }
 interface Product { id: string; name: string; unit: string; base_cost: number; stock_qty: number }
 interface Supplier { id: string; contact_name: string }
@@ -52,7 +52,7 @@ export default function GRNPage() {
     const cid = await getCompanyId()
     setLoading(true)
     const [{ data: grnData }, { data: prods }, { data: sups }, { data: uomData }, { data: purchaseData }] = await Promise.all([
-      supabase.from('grn').select('*, supplier:supplier_id(contact_name), purchase:purchase_id(po_no), items:grn_items(id,qty_received,unit_cost,batch_no,product:product_id(name,unit))').eq('company_id', cid).order('received_date', { ascending: false }),
+      supabase.from('grn').select('*, supplier:supplier_id(contact_name), purchase:purchase_id(po_no,is_received), items:grn_items(id,qty_received,unit_cost,batch_no,product:product_id(name,unit))').eq('company_id', cid).order('received_date', { ascending: false }),
       supabase.from('products').select('id,name,unit,base_cost,stock_qty').eq('is_deleted', false).eq('company_id', cid).order('name'),
       supabase.from('contacts').select('id,contact_name').in('contact_type', ['Supplier','Both']).eq('company_id', cid).order('contact_name'),
       supabase.from('uom').select('name').order('name'),
@@ -228,7 +228,7 @@ export default function GRNPage() {
                   </div>
                   {g.notes && <p className="text-xs text-gray-400 mt-2 ml-2">📝 {g.notes}</p>}
                 </div>
-                <button onClick={() => handleDelete(g.id)} className="ml-4 px-3 py-1 rounded text-xs text-white" style={{backgroundColor:'#ef4444'}}>{t.btn_delete}</button>
+                {!g.purchase?.is_received && <button onClick={() => handleDelete(g.id)} className="ml-4 px-3 py-1 rounded text-xs text-white" style={{backgroundColor:'#ef4444'}}>{t.btn_delete}</button>}
               </div>
             </div>
           ))}
