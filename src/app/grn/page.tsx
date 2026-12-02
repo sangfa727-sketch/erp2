@@ -16,7 +16,7 @@ interface GRN {
 }
 interface Purchase { id: string; po_no: string; supplier_id: string | null; is_received: boolean; supplier?: { contact_name: string }; items: any[] }
 interface LineItem {
-  product_id: string; product_name: string; qty_received: any; unit_cost: any
+  product_id: string; product_name: string; qty_received: any; qty_good: any; qty_damaged: any; unit_cost: any
   batch_no: string; unit: string
   purchase_item_id?: string; remaining_qty?: number
 }
@@ -40,13 +40,13 @@ export default function GRNPage() {
   const [vehicleNo, setVehicleNo] = useState('')
   const [carrierName, setCarrierName] = useState('')
   const [notes, setNotes] = useState('')
-  const [lines, setLines] = useState<LineItem[]>([{ product_id:'', product_name:'', qty_received:'', unit_cost:'', batch_no:'', unit:'ခု' }])
+  const [lines, setLines] = useState<LineItem[]>([{ product_id:'', product_name:'', qty_received:'', qty_good:'', qty_damaged:'0', unit_cost:'', batch_no:'', unit:'ခု' }])
 
   const fetchAll = async () => {
     const cid = await getCompanyId()
     setLoading(true)
     const [{ data: grnData }, { data: purchaseData }] = await Promise.all([
-      supabase.from('grn').select('*, supplier:supplier_id(contact_name), purchase:purchase_id(po_no,is_received), items:grn_items(id,qty_received,unit_cost,batch_no,product:product_id(name,unit))').eq('company_id', cid).order('received_date', { ascending: false }),
+      supabase.from('grn').select('*, supplier:supplier_id(contact_name), purchase:purchase_id(po_no,is_received), items:grn_items(id,qty_received,qty_good,qty_damaged,unit_cost,batch_no,product:product_id(name,unit))').eq('company_id', cid).order('received_date', { ascending: false }),
       supabase.from('purchases').select('id,po_no,supplier_id,is_received,supplier:supplier_id(contact_name),items:purchase_items(id,product_id,qty,unit_price,received_qty,product:product_id(name,unit))').eq('company_id', cid).eq('is_received', false).order('created_at', { ascending: false }),
     ])
     setGrns((grnData as any) || [])
@@ -58,7 +58,18 @@ export default function GRNPage() {
 
   const removeLine = (i: number) => setLines(lines.filter((_, idx) => idx !== i))
   const updateLine = (i: number, field: string, value: any) => {
-    setLines(prev => prev.map((item, idx) => idx === i ? { ...item, [field]: value } : item))
+    setLines(prev => prev.map((item, idx) => {
+      if (idx !== i) return item
+      if (field === 'qty_received') {
+        const damaged = Number(item.qty_damaged || 0)
+        return { ...item, qty_received: value, qty_good: String(Math.max(0, Number(value || 0) - damaged)) }
+      }
+      if (field === 'qty_damaged') {
+        return { ...item, qty_damaged: value, qty_good: String(Math.max(0, Number(item.qty_received || 0) - Number(value || 0))) }
+      }
+      if (field === 'qty_good') return { ...item, qty_good: value }
+      return { ...item, [field]: value }
+    }))
   }
 
   const totalQty = lines.reduce((s, l) => s + Number(l.qty_received || 0), 0)
@@ -67,7 +78,7 @@ export default function GRNPage() {
   const openModal = () => {
     setPurchaseId(''); setReceivedDate(new Date().toISOString().split('T')[0])
     setVehicleNo(''); setCarrierName(''); setNotes('')
-    setLines([{ product_id:'', product_name:'', qty_received:'', unit_cost:'', batch_no:'', unit:'ခု' }])
+    setLines([{ product_id:'', product_name:'', qty_received:'', qty_good:'', qty_damaged:'0', unit_cost:'', batch_no:'', unit:'ခု' }])
     setPendingGrnNo(null)
     setMsg(''); setModal(true)
   }
@@ -83,7 +94,7 @@ export default function GRNPage() {
     setLines(pending.map((item:any) => ({
       product_id: item.product_id, product_name: item.product?.name || '',
       purchase_item_id: item.id, remaining_qty: Number(item.qty) - Number(item.received_qty || 0),
-      qty_received: '', unit_cost: String(item.unit_price), batch_no: '', unit: item.product?.unit || 'ခု',
+      qty_received: '', qty_good: '', qty_damaged: '0', unit_cost: String(item.unit_price), batch_no: '', unit: item.product?.unit || 'ခု',
     })))
   }
 
@@ -93,6 +104,11 @@ export default function GRNPage() {
     if (receiptLines.length === 0) { setMsg(t.grn_err_qty); return }
     if (receiptLines.some(l => !l.product_id)) { setMsg(t.grn_err_select_product); return }
     if (receiptLines.some(l => !Number.isFinite(Number(l.qty_received)) || Number(l.qty_received) <= 0)) { setMsg(t.grn_err_qty); return }
+    if (receiptLines.some(l => !Number.isFinite(Number(l.qty_good || 0)) || !Number.isFinite(Number(l.qty_damaged || 0))
+      || Number(l.qty_good || 0) < 0 || Number(l.qty_damaged || 0) < 0
+      || Math.abs(Number(l.qty_good || 0) + Number(l.qty_damaged || 0) - Number(l.qty_received)) > 0.0001)) {
+      setMsg('ရောင်းချနိုင် Qty + ပျက်စီး Qty = လက်ခံရရှိ Qty ဖြစ်ရပါမည်'); return
+    }
     if (receiptLines.some(l => l.remaining_qty !== undefined && Number(l.qty_received) > l.remaining_qty)) { setMsg('ကျန်ရှိသော PO အရေအတွက်ထက် ပိုလက်ခံ၍မရပါ'); return }
     if (receiptLines.some(l => !Number.isFinite(Number(l.unit_cost || 0)) || Number(l.unit_cost || 0) < 0)) { setMsg('Unit cost မှားနေပါသည်'); return }
 
@@ -102,6 +118,8 @@ export default function GRNPage() {
       product_id: l.product_id,
       unit: l.unit || 'ခု',
       qty_received: Number(l.qty_received),
+      qty_good: Number(l.qty_good || 0),
+      qty_damaged: Number(l.qty_damaged || 0),
       unit_cost: Number(l.unit_cost || 0),
       batch_no: l.batch_no || '',
     }))
@@ -195,7 +213,9 @@ export default function GRNPage() {
                       <div key={i} className="flex items-center gap-2 text-sm">
                         <span className="w-1.5 h-1.5 rounded-full bg-green-400 inline-block"></span>
                         <span className="font-medium text-gray-800">{item.product?.name}</span>
-                        <span className="text-blue-700 font-bold">× {item.qty_received} {item.product?.unit}</span>
+                        <span className="text-blue-700 font-bold">လက်ခံ {item.qty_received} {item.product?.unit}</span>
+                        <span className="text-green-700 text-xs">ရောင်းချ {item.qty_good ?? item.qty_received}</span>
+                        {Number(item.qty_damaged || 0) > 0 && <span className="text-red-600 text-xs">ပျက်စီး {item.qty_damaged}</span>}
                         <span className="text-xs bg-gray-100 px-1.5 py-0.5 rounded text-gray-500">#{item.batch_no}</span>
                         <span className="text-gray-400 text-xs">K {Number(item.unit_cost).toLocaleString()}{t.grn_per_unit}</span>
                       </div>
@@ -265,12 +285,24 @@ export default function GRNPage() {
                         <button onClick={() => removeLine(i)} className="text-red-500 text-lg px-1">×</button>
                       )}
                     </div>
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
                       <div>
-                        <label className="text-xs text-gray-500">{t.grn_qty_label} ({l.unit || 'ခု'})</label>
+                        <label className="text-xs text-gray-500">လက်ခံ Qty ({l.unit || 'ခု'})</label>
                         <input type="text" inputMode="numeric" value={l.qty_received} max={l.remaining_qty}
                           onChange={e => { const v = toEnglishNumber(e.target.value); if(/^[0-9.]*$/.test(v)) updateLine(i, 'qty_received', v) }}
                           className="w-full p-2 border rounded text-sm mt-0.5" />
+                      </div>
+                      <div>
+                        <label className="text-xs text-green-700">ရောင်းချနိုင် Qty</label>
+                        <input type="text" inputMode="numeric" value={l.qty_good}
+                          onChange={e => { const v = toEnglishNumber(e.target.value); if(/^[0-9.]*$/.test(v)) updateLine(i, 'qty_good', v) }}
+                          className="w-full p-2 border border-green-200 rounded text-sm mt-0.5" />
+                      </div>
+                      <div>
+                        <label className="text-xs text-red-600">ပျက်စီး Qty</label>
+                        <input type="text" inputMode="numeric" value={l.qty_damaged}
+                          onChange={e => { const v = toEnglishNumber(e.target.value); if(/^[0-9.]*$/.test(v)) updateLine(i, 'qty_damaged', v) }}
+                          className="w-full p-2 border border-red-200 rounded text-sm mt-0.5" />
                       </div>
                       <div>
                         <label className="text-xs text-gray-500">{t.grn_cost_label}</label>
@@ -291,7 +323,7 @@ export default function GRNPage() {
             </div>
 
             <div className="mb-3 rounded-lg border border-blue-200 bg-blue-50 p-3 text-xs text-blue-800">
-              GRN လက်ခံချိန်တွင် လက်ခံရရှိသည့် Qty အပြည့်ကိုသာ မှတ်တမ်းတင်ပါ။ ပျက်စီးမှုစစ်ဆေးခြင်းကို GRN မှ သီးခြား Inspection workflow ဖြင့် နောက်အဆင့်တွင် ဆောင်ရွက်မည်ဖြစ်ပြီး လက်ရှိ GRN သိမ်းဆည်းမှုတွင် Damaged Qty ကို မဖြတ်တောက်ပါ။
+              လက်ခံ Qty ကို ရောင်းချနိုင် Qty နှင့် ပျက်စီး Qty ခွဲထည့်ပါ။ ရောင်းချနိုင်သောပမာဏသာ Sellable Stock ထဲဝင်မည်။ ပျက်စီးပစ္စည်းသည် Quarantine ထဲသီးခြားဝင်မည်ဖြစ်ပြီး Supplier AP ကို ထပ်မံမတိုးပါ။
             </div>
             <div className="bg-blue-50 rounded-lg p-3 mb-3 text-sm flex justify-between">
               <span>{t.grn_summary_types}: <strong>{lines.length}</strong></span>
