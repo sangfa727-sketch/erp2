@@ -47,6 +47,20 @@ begin
     raise exception 'DATA INTEGRITY: company deletion is missing tenant tables: %', v_missing_company_tables;
   end if;
 
+  if position('delete from public.damaged_stock_dispositions' in lower(v_delete_function)) = 0
+     or position('delete from public.damaged_stock_dispositions' in lower(v_delete_function))
+        > position('delete from public.transactions' in lower(v_delete_function))
+     or position('delete from public.damaged_stock_dispositions' in lower(v_delete_function))
+        > position('delete from public.damaged_stock' in lower(v_delete_function))
+     or position('delete from public.grn_product_cost_snapshots' in lower(v_delete_function))
+        > position('delete from public.grn' in lower(v_delete_function))
+     or position('delete from public.purchase_shipment_costs' in lower(v_delete_function))
+        > position('delete from public.expenses' in lower(v_delete_function))
+     or position('delete from public.shipment_requests' in lower(v_delete_function))
+        > position('delete from public.shipments' in lower(v_delete_function)) then
+    raise exception 'DATA INTEGRITY: company deletion must remove PR #20 child journals before referenced tenant rows';
+  end if;
+
   select pg_get_functiondef('public.rpc_link_telegram_to_profile(text)'::regprocedure)
     into v_telegram_function;
   if position('auth.uid()::text' in lower(v_telegram_function)) = 0
