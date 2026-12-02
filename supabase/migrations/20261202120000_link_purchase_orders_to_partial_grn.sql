@@ -1204,7 +1204,24 @@ begin
   if exists (
     select 1 from public.damaged_stock ds
     where ds.source_grn_id = p_grn_id
-      and (ds.disposition <> 'quarantine' or ds.status <> 'pending')
+      and (ds.disposition is distinct from 'quarantine' or ds.status is distinct from 'pending')
+  ) then
+    raise exception 'GRN contains damaged stock that has already been disposed; reverse the disposition before deleting the GRN' using errcode = '22023';
+  end if;
+
+  -- Disposition RPCs lock damaged_stock before products. Use the same order
+  -- here, then revalidate after any lock wait to avoid delete/resale deadlocks
+  -- and prevent a disposition racing past the precondition check.
+  perform ds.id
+  from public.damaged_stock ds
+  where ds.source_grn_id = p_grn_id and ds.company_id = v_company_id
+  order by ds.id
+  for update of ds;
+
+  if exists (
+    select 1 from public.damaged_stock ds
+    where ds.source_grn_id = p_grn_id
+      and (ds.disposition is distinct from 'quarantine' or ds.status is distinct from 'pending')
   ) then
     raise exception 'GRN contains damaged stock that has already been disposed; reverse the disposition before deleting the GRN' using errcode = '22023';
   end if;
