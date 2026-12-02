@@ -59,6 +59,8 @@ begin
   v_delete := pg_get_functiondef('public.rpc_delete_grn_v2(uuid)'::regprocedure);
   if position('received_qty' in lower(v_delete)) = 0
      or position('stock_qty' in lower(v_delete)) = 0
+     or position('reversal_of_entry_group_id' in lower(v_delete)) = 0
+     or position('ap_payments' in lower(v_delete)) = 0
      or position('financially posted purchase cannot be deleted' in lower(v_delete)) = 0 then
     raise exception 'PROCUREMENT: GRN deletion does not safely reverse partial receipts';
   end if;
@@ -69,6 +71,16 @@ begin
   end if;
   if position('all purchase quantities must be received through grn' in lower(v_purchase_trigger)) = 0 then
     raise exception 'PROCUREMENT: Purchase trigger does not require complete GRN receipt';
+  end if;
+  if position('insert into public.ledger' in lower(v_purchase_trigger)) > 0
+     or position('update public.contacts' in lower(v_purchase_trigger)) > 0 then
+    raise exception 'PROCUREMENT: Purchase finalization still double-posts GRN accounting';
+  end if;
+  if position('insert into public.ledger' in lower(v_create)) = 0
+     or position('accounting_total' in lower(v_create)) = 0
+     or position('accounting_paid' in lower(v_create)) = 0
+     or position('update public.contacts' in lower(v_create)) = 0 then
+    raise exception 'PROCUREMENT: GRN does not post its proportional Inventory/AP/Cash accounting';
   end if;
 
   v_purchase_guard := pg_get_functiondef('public.fn_guard_received_purchase()'::regprocedure);
