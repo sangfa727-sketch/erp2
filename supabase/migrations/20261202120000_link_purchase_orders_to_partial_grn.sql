@@ -164,8 +164,12 @@ begin
     raise exception 'Commercial PO lines cannot change after receipt begins';
   end if;
 
-  if new.received_qty < old.received_qty or new.received_qty > new.qty then
-    raise exception 'Received quantity must be monotonic and cannot exceed ordered quantity';
+  if new.received_qty is distinct from (
+    select coalesce(sum(gi.qty_received), 0)
+    from public.grn_items gi
+    where gi.purchase_item_id = new.id
+  ) then
+    raise exception 'PO received quantity must equal the sum of linked GRN lines';
   end if;
   return new;
 end;
@@ -594,23 +598,6 @@ begin
     end if;
   end loop;
 
-  if v_grn.purchase_id is not null then
-    for v_item in
-      select gi.purchase_item_id, sum(gi.qty_received) as qty
-      from public.grn_items gi
-      where gi.grn_id = p_grn_id and gi.purchase_item_id is not null
-      group by gi.purchase_item_id
-      order by gi.purchase_item_id
-    loop
-      update public.purchase_items
-      set received_qty = received_qty - v_item.qty
-      where id = v_item.purchase_item_id
-        and purchase_id = v_grn.purchase_id
-        and received_qty >= v_item.qty;
-      if not found then raise exception 'PO received quantity counter is inconsistent'; end if;
-    end loop;
-  end if;
-
   for v_item in
     select gi.product_id, sum(gi.qty_received) as qty
     from public.grn_items gi where gi.grn_id = p_grn_id
@@ -631,6 +618,15 @@ begin
   end loop;
 
   delete from public.grn_items where grn_id = p_grn_id;
+  if v_grn.purchase_id is not null then
+    update public.purchase_items pi
+    set received_qty = coalesce((
+      select sum(gi.qty_received)
+      from public.grn_items gi
+      where gi.purchase_item_id = pi.id
+    ), 0)
+    where pi.purchase_id = v_grn.purchase_id;
+  end if;
   delete from public.grn where id = p_grn_id and company_id = v_company_id;
   return jsonb_build_object('success', true, 'grn_id', p_grn_id,
     'purchase_id', v_grn.purchase_id, 'item_count', v_count);
