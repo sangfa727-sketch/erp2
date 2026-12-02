@@ -1,7 +1,6 @@
 -- PR #20: unify Purchase Order receipt with GRN and prevent duplicate stock posting.
--- PO-linked receipts are serialized on the purchase row. GRN is the only stock
--- posting path; the Purchase trigger posts the financial batch only when all
--- ordered quantities have been received.
+-- PO-linked receipts are serialized on the purchase row. Each GRN posts stock
+-- and its proportional Inventory/AP/Cash ledger batch exactly once.
 
 alter table public.purchase_items
   add column if not exists received_qty numeric not null default 0;
