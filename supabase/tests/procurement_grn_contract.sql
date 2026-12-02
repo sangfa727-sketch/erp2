@@ -50,6 +50,25 @@ begin
     raise exception 'PROCUREMENT: purchases.prepaid_amount is missing';
   end if;
 
+  -- grand_total is a stored generated column. PostgreSQL exposes NEW.generated
+  -- values as NULL in BEFORE triggers, so the guard must compare against OLD
+  -- and exclude grand_total from NEW/OLD JSON comparisons.
+  if not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'purchases'
+      and column_name = 'grand_total' and is_generated = 'ALWAYS'
+  ) then
+    raise exception 'PROCUREMENT: purchases.grand_total must remain a generated column';
+  end if;
+  v_purchase_guard := pg_get_functiondef('public.fn_guard_received_purchase()'::regprocedure);
+  if position('to_jsonb(new) - ''prepaid_amount'' - ''grand_total''' in lower(v_purchase_guard)) = 0
+     or position('to_jsonb(new) - ''amount_paid'' - ''grand_total''' in lower(v_purchase_guard)) = 0
+     or position('to_jsonb(new) - ''ledger_entry_group_id'' - ''amount_paid'' - ''grand_total''' in lower(v_purchase_guard)) = 0
+     or position('coalesce(old.grand_total, 0)' in lower(v_purchase_guard)) = 0
+     or position('new.grand_total is distinct from old.grand_total' in lower(v_purchase_guard)) > 0 then
+    raise exception 'PROCUREMENT: BEFORE purchase guard must handle generated grand_total without rejecting valid PO updates';
+  end if;
+
   if not exists (
     select 1 from information_schema.columns
     where table_schema = 'public' and table_name = 'grn_items'
