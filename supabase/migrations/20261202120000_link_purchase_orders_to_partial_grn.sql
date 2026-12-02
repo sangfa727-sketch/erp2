@@ -1105,6 +1105,86 @@ begin
 end;
 $function$;
 
+
+-- Harden the legacy damage-inventory adjustment path. The trigger must never
+-- decrement another tenant's product or allow a damage write to create stock
+-- below zero; the stock change and balanced ledger batch stay atomic.
+create or replace function public.fn_handle_damage()
+returns trigger
+language plpgsql
+set search_path = pg_catalog, extensions, public, pg_temp
+as $function$
+declare
+  v_company_id uuid := public.current_company_id();
+  v_profile_id uuid;
+  v_stock_qty numeric;
+  v_cost numeric(18,4);
+  v_group_id uuid := uuid_generate_v4();
+begin
+  if auth.uid() is null or v_company_id is null
+     or new.company_id is distinct from v_company_id then
+    raise exception 'Damage record does not belong to the authenticated company' using errcode = '42501';
+  end if;
+  if new.product_id is null or new.quantity is null or new.quantity <= 0
+     or new.quantity::text in ('NaN', 'Infinity', '-Infinity') then
+    raise exception 'Damage quantity and product are invalid' using errcode = '22023';
+  end if;
+
+  select p.stock_qty, coalesce(p.landing_cost, p.base_cost, 0)
+    into v_stock_qty, v_cost
+  from public.products p
+  where p.id = new.product_id
+    and p.company_id = v_company_id
+    and not coalesce(p.is_deleted, false)
+  for update;
+  if not found then
+    raise exception 'Damage product does not belong to the active company' using errcode = '42501';
+  end if;
+  if coalesce(v_stock_qty, 0) < new.quantity then
+    raise exception 'Insufficient stock for damage adjustment' using errcode = '22023';
+  end if;
+
+  select p.id into v_profile_id
+  from public.profiles p
+  where p.auth_user_id = auth.uid()::text
+    and p.company_id = v_company_id
+    and coalesce(p.is_active, true)
+    and not coalesce(p.is_deleted, false)
+  order by p.created_at nulls last, p.id
+  limit 1;
+  if v_profile_id is null then
+    raise exception 'Active staff profile not found' using errcode = '42501';
+  end if;
+
+  update public.products
+  set stock_qty = stock_qty - new.quantity
+  where id = new.product_id
+    and company_id = v_company_id
+    and coalesce(stock_qty, 0) >= new.quantity;
+  if not found then
+    raise exception 'Stock changed during damage adjustment; retry the operation' using errcode = '40001';
+  end if;
+
+  insert into public.ledger(
+    company_id, account_code, debit, credit, ref_id, entry_group_id, description
+  ) values
+    (v_company_id, '5100', new.quantity * v_cost, 0, new.id, v_group_id,
+     'Damage Loss: ' || coalesce(new.reason, 'Inventory damage')),
+    (v_company_id, '1200', 0, new.quantity * v_cost, new.id, v_group_id,
+     'Stock Reduction (Damage)');
+
+  insert into public.audit_events(company_id, user_id, event_name, payload_json)
+  values (v_company_id, v_profile_id, 'damage_inventory_posted', jsonb_build_object(
+    'damage_id', new.id, 'product_id', new.product_id,
+    'quantity', new.quantity, 'unit_cost', v_cost,
+    'stock_before', v_stock_qty, 'stock_after', v_stock_qty - new.quantity,
+    'ledger_entry_group_id', v_group_id
+  ));
+
+  return new;
+end;
+$function$;
+
 -- Retain the legacy RPC entry point, but it can only finalize a fully GRN-received PO.
 create or replace function public.rpc_receive_purchase(
   p_company_id uuid,
