@@ -5,6 +5,12 @@ import { getCompanyId } from '@/lib/getCompanyId'
 import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/lib/i18n'
 
+const STATUS_COLORS: Record<string,string> = {
+  pending: 'bg-yellow-100 text-yellow-700',
+  posted: 'bg-green-100 text-green-700',
+  void: 'bg-red-100 text-red-600',
+}
+
 export default function DamagedStockPage() {
   const supabase = createClient() // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS
   const { t } = useI18n()
