@@ -279,6 +279,14 @@ begin
     if coalesce(new.amount_paid, 0) < 0 or coalesce(new.amount_paid, 0) > coalesce(new.grand_total, 0) then
       raise exception 'Purchase amount_paid is invalid';
     end if;
+    if coalesce(new.amount_paid, 0) is distinct from (
+      coalesce(new.prepaid_amount, 0) + coalesce((
+        select sum(ap.amount) from public.ap_payments ap
+        where ap.purchase_id = new.id and ap.company_id = new.company_id
+      ), 0)
+    ) then
+      raise exception 'Purchase paid total does not reconcile to prepayment plus AP payments';
+    end if;
     if new.ledger_entry_group_id is null or not exists (
       select 1 from public.ledger l
       join public.grn g on g.id = l.ref_id
@@ -619,8 +627,8 @@ begin
       else round(coalesce(v_purchase.grand_total, 0) * v_cumulative_received_value / v_total_ordered_value, 2)
     end;
     v_target_paid := case
-      when v_is_final then coalesce(v_purchase.amount_paid, 0)
-      else round(coalesce(v_purchase.amount_paid, 0) * v_cumulative_received_value / v_total_ordered_value, 2)
+      when v_is_final then coalesce(v_purchase.prepaid_amount, 0)
+      else round(coalesce(v_purchase.prepaid_amount, 0) * v_cumulative_received_value / v_total_ordered_value, 2)
     end;
 
     select coalesce(sum(g.accounting_total), 0), coalesce(sum(g.accounting_paid), 0)
