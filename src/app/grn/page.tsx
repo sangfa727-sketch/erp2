@@ -68,7 +68,6 @@ export default function GRNPage() {
 
   useEffect(() => { fetchAll() }, [])
 
-  const addLine = () => setLines([...lines, { product_id:'', product_name:'', qty_received:'', unit_cost:'', batch_no:'', unit:'ခု' }])
   const removeLine = (i: number) => setLines(lines.filter((_, idx) => idx !== i))
   const updateLine = (i: number, field: string, value: any) => {
     setLines(prev => prev.map((item, idx) => {
