@@ -34,6 +34,10 @@ begin
     raise exception 'PROCUREMENT: grn.purchase_id is missing';
   end if;
 
+  if to_regclass('public.grn_receipt_tombstones') is null then
+    raise exception 'PROCUREMENT: GRN reversal tombstone table is missing';
+  end if;
+
   if to_regprocedure('public.rpc_create_grn_v2(text,uuid,date,text,text,text,jsonb)') is not null then
     raise exception 'PROCUREMENT: legacy GRN RPC overload remains callable';
   end if;
@@ -44,6 +48,7 @@ begin
   foreach v_item_guard in array array[
     'p_purchase_id',
     'purchase order is required for every new grn receipt',
+    'grn_receipt_tombstones',
     'purchase_item_id',
     'for update',
     'duplicate purchase item',
