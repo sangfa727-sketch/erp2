@@ -93,14 +93,35 @@ export default function GRNPage() {
     setMsg(''); setModal(true)
   }
 
+  const selectPurchase = (id: string) => {
+    setPurchaseId(id)
+    const purchase = purchases.find(p => p.id === id)
+    if (!purchase) {
+      setSupplierId('')
+      setLines([{ product_id:'', product_name:'', qty_received:'', unit_cost:'', batch_no:'', unit:'ခု' }])
+      return
+    }
+    setSupplierId(purchase.supplier_id || '')
+    const pending = (purchase.items || []).filter((item:any) => Number(item.qty) > Number(item.received_qty || 0))
+    setLines(pending.map((item:any) => ({
+      product_id: item.product_id, product_name: item.product?.name || '',
+      purchase_item_id: item.id, remaining_qty: Number(item.qty) - Number(item.received_qty || 0),
+      qty_received: '', unit_cost: String(item.unit_price), batch_no: '', unit: item.product?.unit || 'ခု',
+    })))
+  }
+
   const handleSave = async () => {
-    if (lines.some(l => !l.product_id && !l.isNew)) { setMsg(t.grn_err_select_product); return }
-    if (lines.some(l => l.isNew && !l.newName?.trim())) { setMsg(t.grn_err_new_name); return }
-    if (lines.some(l => !l.qty_received || !Number.isFinite(Number(l.qty_received)) || Number(l.qty_received) <= 0)) { setMsg(t.grn_err_qty); return }
-    if (lines.some(l => !Number.isFinite(Number(l.unit_cost || 0)) || Number(l.unit_cost || 0) < 0)) { setMsg('Unit cost မှားနေပါသည်'); return }
+    const receiptLines = lines.filter(l => String(l.qty_received).trim() !== '' && Number(l.qty_received) > 0)
+    if (receiptLines.length === 0) { setMsg(t.grn_err_qty); return }
+    if (receiptLines.some(l => !l.product_id && !l.isNew)) { setMsg(t.grn_err_select_product); return }
+    if (receiptLines.some(l => l.isNew && !l.newName?.trim())) { setMsg(t.grn_err_new_name); return }
+    if (receiptLines.some(l => !Number.isFinite(Number(l.qty_received)) || Number(l.qty_received) <= 0)) { setMsg(t.grn_err_qty); return }
+    if (receiptLines.some(l => l.remaining_qty !== undefined && Number(l.qty_received) > l.remaining_qty)) { setMsg('ကျန်ရှိသော PO အရေအတွက်ထက် ပိုလက်ခံ၍မရပါ'); return }
+    if (receiptLines.some(l => !Number.isFinite(Number(l.unit_cost || 0)) || Number(l.unit_cost || 0) < 0)) { setMsg('Unit cost မှားနေပါသည်'); return }
 
     setSaving(true); setMsg('')
-    const items = lines.map(l => ({
+    const items = receiptLines.map(l => ({
+      purchase_item_id: l.purchase_item_id || null,
       product_id: l.isNew ? null : l.product_id,
       new_name: l.isNew ? l.newName : null,
       unit: l.unit || 'ခု',
@@ -109,6 +130,7 @@ export default function GRNPage() {
       batch_no: l.batch_no || '',
     }))
     const requestPayload = {
+      p_purchase_id: purchaseId || null,
       p_supplier_id: supplierId || null,
       p_received_date: receivedDate,
       p_vehicle_no: vehicleNo || null,
