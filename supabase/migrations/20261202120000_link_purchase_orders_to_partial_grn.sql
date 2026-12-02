@@ -1361,6 +1361,10 @@ begin
   end if;
 
   if p_id is null then
+    if p_ref_type='purchase' and p_status<>'cancelled'
+       and exists (select 1 from public.grn where purchase_id=p_ref_id and company_id=v_company_id) then
+      raise exception 'New purchase shipment legs cannot be added after GRN receipt; use a controlled landed-cost adjustment' using errcode='22023';
+    end if;
     insert into public.shipments(
       id,company_id,ref_type,ref_id,shipment_date,carrier_type,carrier_name,
       vehicle_number,tracking_number,origin,destination,charge_type,charge_rate,
@@ -1377,6 +1381,11 @@ begin
     select * into v_old from public.shipments
     where id=p_id and company_id=v_company_id for update;
     if not found then raise exception 'Shipment not found in active company' using errcode='42501'; end if;
+    if p_ref_type='purchase' and p_status<>'cancelled'
+       and v_old.status is distinct from 'delivered'
+       and exists (select 1 from public.grn where purchase_id=p_ref_id and company_id=v_company_id) then
+      raise exception 'Purchase shipment cannot be delivered or reopened after GRN receipt; use a controlled landed-cost adjustment' using errcode='22023';
+    end if;
     if v_old.status='delivered' and (
       v_old.ref_type is distinct from p_ref_type or v_old.ref_id is distinct from p_ref_id
       or v_old.shipment_date is distinct from coalesce(p_shipment_date,current_date)
