@@ -86,6 +86,7 @@ begin
     'duplicate purchase item',
     'grn quantity exceeds remaining ordered quantity',
     'received_qty = received_qty + v_qty',
+    'purchase item cannot be moved between purchase orders',
     'qty_good',
     'qty_damaged',
     'v_good_qty',
