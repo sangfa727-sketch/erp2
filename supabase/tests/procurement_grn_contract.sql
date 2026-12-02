@@ -175,7 +175,11 @@ begin
      or position('product stock or cost changed after receipt' in lower(v_delete)) = 0
      or position('reversal_of_entry_group_id' in lower(v_delete)) = 0
      or position('ap_payments' in lower(v_delete)) = 0
-     or position('fully received purchase cannot be deleted' in lower(v_delete)) = 0 then
+     or position('fully received purchase cannot be deleted' in lower(v_delete)) = 0
+     or position('for update of ds' in lower(v_delete)) = 0
+     or position('order by ds.id' in lower(v_delete)) = 0
+     or position('is distinct from ''quarantine''' in lower(v_delete)) = 0
+     or position('for update of ds' in lower(v_delete)) > position('for update of p' in lower(v_delete)) then
     raise exception 'PROCUREMENT: GRN deletion does not safely reverse partial receipts';
   end if;
 
