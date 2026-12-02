@@ -178,6 +178,7 @@ declare
   v_debt numeric(18,2);
   v_gid uuid := uuid_generate_v4();
   v_item_total numeric(18,2);
+  v_all_received boolean := false;
   v_paid numeric(18,2) := coalesce(new.amount_paid, 0);
 begin
   if new.is_received and not old.is_received then
@@ -187,14 +188,14 @@ begin
     select
       coalesce(sum(qty * unit_price), 0),
       coalesce(bool_and(received_qty = qty), false)
-    into v_item_total, v_land_share
+    into v_item_total, v_all_received
     from public.purchase_items
     where purchase_id = new.id;
 
     if v_item_total <= 0 then
       raise exception 'Purchase must contain items before receiving';
     end if;
-    if not coalesce(v_land_share::text = 'true', false) then
+    if not coalesce(v_all_received, false) then
       raise exception 'All purchase quantities must be received through GRN before finalization';
     end if;
     if abs(v_item_total - coalesce(new.items_total, 0)) > 0.05 then
@@ -311,50 +312,6 @@ begin
     where id = p_purchase_id and company_id = v_company_id
     for update;
     if not found then raise exception 'Purchase not found in active company' using errcode = '42501'; end if;
-    if coalesce(v_purchase.is_received, false) then
-      raise exception 'Purchase is already fully received' using errcode = '22023';
-    end if;
-    if p_supplier_id is distinct from v_purchase.supplier_id then
-      raise exception 'GRN supplier must match the Purchase Order supplier' using errcode = '22023';
-    end if;
-    if p_supplier_id is null then
-      raise exception 'A supplier is required for PO-linked GRN' using errcode = '22023';
-    end if;
-    if exists (
-      select 1 from jsonb_array_elements(p_items) item
-      where nullif(trim(coalesce(item->>'purchase_item_id', '')), '') is null
-    ) then
-      raise exception 'Every PO-linked GRN line must reference a purchase item' using errcode = '22023';
-    end if;
-    if (
-      select count(*) from jsonb_array_elements(p_items)
-    ) <> (
-      select count(distinct (item->>'purchase_item_id')::uuid)
-      from jsonb_array_elements(p_items) item
-    ) then
-      raise exception 'Duplicate purchase item in GRN payload' using errcode = '22023';
-    end if;
-
-    -- Lock all PO lines in deterministic order; the PO row lock serializes all
-    -- concurrent receipts for this purchase.
-    perform pi.id
-    from public.purchase_items pi
-    join (
-      select distinct (item->>'purchase_item_id')::uuid as id
-      from jsonb_array_elements(p_items) item
-    ) requested on requested.id = pi.id
-    where pi.purchase_id = p_purchase_id
-    order by pi.id
-    for update of pi;
-
-    if (
-      select count(*) from jsonb_array_elements(p_items) item
-      join public.purchase_items pi
-        on pi.id = (item->>'purchase_item_id')::uuid
-       and pi.purchase_id = p_purchase_id
-    ) <> jsonb_array_length(p_items) then
-      raise exception 'One or more PO lines do not belong to this purchase';
-    end if;
   end if;
 
   v_request_hash := encode(digest(jsonb_build_object(
@@ -382,6 +339,48 @@ begin
       'grn_no', trim(p_grn_no), 'item_count', v_existing_count, 'idempotent_replay', true);
   end if;
 
+  if p_purchase_id is not null then
+    if coalesce(v_purchase.is_received, false) then
+      raise exception 'Purchase is already fully received' using errcode = '22023';
+    end if;
+    if p_supplier_id is distinct from v_purchase.supplier_id or p_supplier_id is null then
+      raise exception 'GRN supplier must match the Purchase Order supplier' using errcode = '22023';
+    end if;
+    if exists (
+      select 1 from jsonb_array_elements(p_items) item
+      where nullif(trim(coalesce(item->>'purchase_item_id', '')), '') is null
+    ) then
+      raise exception 'Every PO-linked GRN line must reference a purchase item' using errcode = '22023';
+    end if;
+    if (
+      select count(*) from jsonb_array_elements(p_items)
+    ) <> (
+      select count(distinct (item->>'purchase_item_id')::uuid)
+      from jsonb_array_elements(p_items) item
+    ) then
+      raise exception 'Duplicate purchase item in GRN payload' using errcode = '22023';
+    end if;
+
+    perform pi.id
+    from public.purchase_items pi
+    join (
+      select distinct (item->>'purchase_item_id')::uuid as id
+      from jsonb_array_elements(p_items) item
+    ) requested on requested.id = pi.id
+    where pi.purchase_id = p_purchase_id
+    order by pi.id
+    for update of pi;
+
+    if (
+      select count(*) from jsonb_array_elements(p_items) item
+      join public.purchase_items pi
+        on pi.id = (item->>'purchase_item_id')::uuid
+       and pi.purchase_id = p_purchase_id
+    ) <> jsonb_array_length(p_items) then
+      raise exception 'One or more PO lines do not belong to this purchase';
+    end if;
+  end if;
+
   select p.id, p.full_name into v_profile_id, v_received_by
   from public.profiles p
   where p.auth_user_id = auth.uid()::text and p.company_id = v_company_id
@@ -405,6 +404,12 @@ begin
     select distinct nullif(item->>'product_id', '')::uuid as product_id
     from jsonb_array_elements(p_items) item
     where nullif(item->>'product_id', '') is not null
+    union
+    select pi.product_id
+    from jsonb_array_elements(p_items) item
+    join public.purchase_items pi
+      on pi.id = nullif(item->>'purchase_item_id', '')::uuid
+    where p_purchase_id is not null
   ) requested on requested.product_id = p.id
   where p.company_id = v_company_id and not coalesce(p.is_deleted, false)
   order by p.id
