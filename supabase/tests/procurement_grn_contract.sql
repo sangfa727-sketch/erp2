@@ -72,6 +72,8 @@ begin
     'v_damaged_qty',
     'round(v_qty, 2) <> v_qty',
     'returning stock_qty, base_cost, landing_cost',
+    'when v_old_qty < 0 then v_cost',
+    'when v_old_qty < 0 then v_landed_unit_cost',
     'source_grn_item_id',
     'insert into public.damaged_stock',
     'sellable_qty',
