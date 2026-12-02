@@ -763,6 +763,15 @@ begin
       'grn_no', trim(p_grn_no), 'item_count', v_existing_count, 'idempotent_replay', true);
   end if;
 
+  -- Recheck after the row-lock wait: a concurrent GRN deletion may have
+  -- committed its tombstone while this request was waiting on the GRN row.
+  if exists (
+    select 1 from public.grn_receipt_tombstones t
+    where t.company_id = v_company_id and t.grn_no = trim(p_grn_no)
+  ) then
+    raise exception 'GRN number was already reversed; create a new GRN number for a new receipt' using errcode = '22023';
+  end if;
+
   if p_purchase_id is not null then
     if coalesce(v_purchase.is_received, false) then
       raise exception 'Purchase is already fully received' using errcode = '22023';
