@@ -245,6 +245,7 @@ export default function GRNPage() {
               </div>
             </div>
 
+            {purchaseId ? (
             <div className="mb-3">
               <div className="flex justify-between mb-2">
                 <label className="text-xs font-medium text-gray-700">{t.grn_items_label}</label>
@@ -296,6 +297,11 @@ export default function GRNPage() {
               <span>{t.grn_summary_qty}: <strong>{totalQty}</strong></span>
               <span>{t.grn_summary_cost}: <strong className="text-blue-700">K {totalCost.toLocaleString()}</strong></span>
             </div>
+            ) : (
+              <div className="mb-3 rounded-lg border border-dashed p-4 text-sm text-gray-500">
+                Purchase Order ကို အရင်ရွေးချယ်ပါ။ လက်ကျန်ပစ္စည်းလိုင်းများကို PO မှ အလိုအလျောက် ဖြည့်ပေးပါမည်။
+              </div>
+            )}
 
             <div>
               <label className="block text-xs font-medium text-gray-700 mb-1">{t.grn_notes}</label>
