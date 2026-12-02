@@ -88,6 +88,7 @@ begin
     'capitalized shipment freight',
     'all linked purchase shipment legs must be delivered or cancelled before grn receipt',
     'insert into public.damaged_stock',
+    'landed_unit_cost',
     'sellable_qty',
     'idempotent_replay',
     'purchase_completed'
@@ -116,6 +117,12 @@ begin
     where table_schema='public' and table_name='damaged_stock' and column_name='source_grn_item_id'
   ) or to_regclass('public.damaged_stock_one_grn_line') is null then
     raise exception 'GRN: damaged quarantine records are not linked idempotently to GRN lines';
+  end if;
+  if not exists (
+    select 1 from information_schema.columns
+    where table_schema='public' and table_name='damaged_stock' and column_name='landed_unit_cost'
+  ) then
+    raise exception 'GRN: damaged quarantine value does not preserve landed cost separately from supplier unit cost';
   end if;
   if not has_table_privilege('authenticated','public.damaged_stock','SELECT') then
     raise exception 'GRN: authenticated users cannot read tenant-scoped damaged quarantine records';
