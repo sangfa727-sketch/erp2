@@ -87,6 +87,7 @@ export default function ShipmentsPage() {
     const d = modal
     if (!d.carrier_name?.trim()) { setMsg(t.ship_err_carrier); return }
     if (!d.destination?.trim()) { setMsg(t.ship_err_destination); return }
+    if (d.ref_type !== 'standalone' && !d.ref_id) { setMsg('Reference ကို ရွေးချယ်ပါ'); return }
     setSaving(true); setMsg('')
 
     const payload = {
