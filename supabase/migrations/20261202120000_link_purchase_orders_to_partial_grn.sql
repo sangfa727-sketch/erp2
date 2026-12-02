@@ -4,7 +4,7 @@
 -- ordered quantities have been received.
 
 alter table public.purchase_items
-  add column if not exists received_qty numeric(18,4) not null default 0;
+  add column if not exists received_qty numeric not null default 0;
 
 alter table public.purchase_items
   drop constraint if exists purchase_items_received_qty_bounds;
