@@ -650,12 +650,16 @@ declare
   v_old_qty numeric;
   v_new_qty numeric;
   v_count integer := 0;
+  v_supplier_id uuid;
+  v_supplier_balance numeric;
+  v_ap_debt numeric(18,2) := 0;
+  v_reversal_gid uuid := uuid_generate_v4();
 begin
   perform public.fn_assert_manual_permission(array['grn']);
   if v_company_id is null then raise exception 'No company context' using errcode = '42501'; end if;
   if p_grn_id is null then raise exception 'GRN is required' using errcode = '22023'; end if;
 
-  select g.id, g.grn_no, g.purchase_id
+  select g.id, g.grn_no, g.purchase_id, g.ledger_entry_group_id, g.created_at
     into v_grn
   from public.grn g
   where g.id = p_grn_id and g.company_id = v_company_id
@@ -664,7 +668,8 @@ begin
 
   if v_grn.purchase_id is not null then
     perform public.fn_assert_manual_permission(array['grn', 'purchases']);
-    perform 1 from public.purchases p
+    select p.supplier_id into v_supplier_id
+    from public.purchases p
     where p.id = v_grn.purchase_id and p.company_id = v_company_id
     for update;
     if not found then raise exception 'Linked purchase not found in current company'; end if;
@@ -672,7 +677,15 @@ begin
       select 1 from public.purchases p
       where p.id = v_grn.purchase_id and p.is_received
     ) then
-      raise exception 'GRN for a financially posted Purchase cannot be deleted; use a controlled reversal workflow';
+      raise exception 'GRN for a fully received Purchase cannot be deleted; use a controlled purchase reversal workflow';
+    end if;
+    if exists (
+      select 1 from public.grn later
+      where later.purchase_id = v_grn.purchase_id
+        and (later.created_at > v_grn.created_at
+          or (later.created_at = v_grn.created_at and later.id > v_grn.id))
+    ) then
+      raise exception 'Only the latest partial GRN for this Purchase can be deleted; reverse later GRNs first';
     end if;
   end if;
 
@@ -709,6 +722,41 @@ begin
       raise exception 'Cannot reverse GRN %: received stock has already been consumed', v_grn.grn_no;
     end if;
   end loop;
+
+  if v_grn.purchase_id is not null and v_grn.ledger_entry_group_id is not null then
+    select coalesce(sum(l.credit - l.debit), 0)
+      into v_ap_debt
+    from public.ledger l
+    where l.ref_id = p_grn_id
+      and l.entry_group_id = v_grn.ledger_entry_group_id
+      and l.company_id = v_company_id
+      and l.account_code = '2100';
+
+    select coalesce(c.current_balance, 0) into v_supplier_balance
+    from public.contacts c
+    where c.id = v_supplier_id and c.company_id = v_company_id
+    for update;
+    if not found then raise exception 'Purchase supplier not found during GRN reversal'; end if;
+    if v_supplier_balance < v_ap_debt then
+      raise exception 'Supplier AP for this GRN has already been paid; reverse the AP payment before deleting the GRN';
+    end if;
+
+    update public.contacts
+    set current_balance = coalesce(current_balance, 0) - v_ap_debt
+    where id = v_supplier_id and company_id = v_company_id;
+
+    insert into public.ledger(
+      company_id, account_code, debit, credit, ref_id, entry_group_id,
+      description, reversal_of_entry_group_id, reversal_reason
+    )
+    select l.company_id, l.account_code, l.credit, l.debit, p_grn_id,
+      v_reversal_gid, 'Reversal of GRN ' || v_grn.grn_no || ': ' || coalesce(l.description, ''),
+      v_grn.ledger_entry_group_id, 'Partial GRN deleted before Purchase completion'
+    from public.ledger l
+    where l.ref_id = p_grn_id
+      and l.entry_group_id = v_grn.ledger_entry_group_id
+      and l.company_id = v_company_id;
+  end if;
 
   for v_item in
     select gi.product_id, sum(gi.qty_received) as qty
