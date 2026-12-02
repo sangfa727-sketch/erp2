@@ -366,6 +366,7 @@ end;
 $function$;
 
 revoke all on function public.fn_handle_damage() from public, anon, authenticated;
+revoke insert, update, delete on public.damaged_stock from public, anon, authenticated;
 revoke update, delete on public.damage_inventory from public, anon, authenticated;
 
 -- Backfill legacy PO prepayments after the new guard is installed. The guard
@@ -555,6 +556,20 @@ begin
   end if;
 end;
 $constraints$;
+update public.grn_items
+set qty_good = qty_received, qty_damaged = 0
+where qty_good = 0 and qty_damaged = 0;
+
+do $grn_qty_constraints$
+begin
+  if not exists (select 1 from pg_constraint where conname='grn_items_good_damaged_qty_check') then
+    alter table public.grn_items add constraint grn_items_good_damaged_qty_check
+      check (qty_good >= 0 and qty_damaged >= 0
+        and abs((qty_good + qty_damaged) - qty_received) <= 0.0001);
+  end if;
+end;
+$grn_qty_constraints$;
+
 create unique index if not exists damaged_stock_one_grn_line
   on public.damaged_stock(source_grn_item_id) where source_grn_item_id is not null;
 
