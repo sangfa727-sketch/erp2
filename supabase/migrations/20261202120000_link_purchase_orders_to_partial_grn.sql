@@ -460,9 +460,15 @@ begin
     return new;
   end if;
 
+  -- A PO line is a permanent receipt anchor. Moving it to another PO would
+  -- detach existing GRN lines from their owning purchase and bypass the
+  -- destination-PO-only receipt guard.
+  if new.purchase_id is distinct from old.purchase_id then
+    raise exception 'Purchase item cannot be moved between Purchase Orders';
+  end if;
+
   if v_has_receipt and (
-    new.purchase_id is distinct from old.purchase_id
-    or new.product_id is distinct from old.product_id
+    new.product_id is distinct from old.product_id
     or new.qty is distinct from old.qty
     or new.unit_price is distinct from old.unit_price
   ) then
