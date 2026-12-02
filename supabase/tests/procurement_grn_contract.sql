@@ -70,6 +70,8 @@ begin
     'qty_damaged',
     'v_good_qty',
     'v_damaged_qty',
+    'round(v_qty, 2) <> v_qty',
+    'returning stock_qty, base_cost, landing_cost',
     'source_grn_item_id',
     'insert into public.damaged_stock',
     'sellable_qty',
