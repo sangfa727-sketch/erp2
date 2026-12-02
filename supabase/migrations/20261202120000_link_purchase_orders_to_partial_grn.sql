@@ -274,7 +274,19 @@ begin
 
   if tg_op = 'UPDATE' then
     if coalesce(old.is_received, false) then
-      raise exception 'Received purchase cannot be modified';
+      -- AP payment RPC inserts its payment row first, then updates only amount_paid.
+      if (to_jsonb(new) - 'amount_paid') is distinct from (to_jsonb(old) - 'amount_paid')
+         or new.amount_paid is distinct from (
+           coalesce(new.prepaid_amount, 0) + coalesce((
+             select sum(ap.amount)
+             from public.ap_payments ap
+             where ap.purchase_id = old.id and ap.company_id = new.company_id
+           ), 0)
+         )
+         or coalesce(new.amount_paid, 0) > coalesce(new.grand_total, 0) then
+        raise exception 'Received purchase commercial terms are immutable; only reconciled AP payments may update amount_paid';
+      end if;
+      return new;
     end if;
 
     select
@@ -318,6 +330,7 @@ begin
          or new.transport_fee is distinct from old.transport_fee
          or new.items_total is distinct from old.items_total
          or new.amount_paid is distinct from old.amount_paid
+         or new.prepaid_amount is distinct from old.prepaid_amount
          or new.grand_total is distinct from old.grand_total then
         raise exception 'Purchase fields cannot change while receiving';
       end if;
