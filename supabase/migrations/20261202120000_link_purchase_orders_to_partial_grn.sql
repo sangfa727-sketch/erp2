@@ -8,20 +8,6 @@ alter table public.purchase_items
 alter table public.purchases
   add column if not exists prepaid_amount numeric not null default 0;
 
--- amount_paid includes both PO prepayment and later AP payments. Preserve the
--- original prepayment separately so GRN never books a later AP payment as cash.
-update public.purchases p
-set prepaid_amount = greatest(
-  0,
-  coalesce(p.amount_paid, 0) - coalesce((
-    select sum(ap.amount)
-    from public.ap_payments ap
-    where ap.purchase_id = p.id and ap.company_id = p.company_id
-  ), 0)
-)
-where coalesce(p.prepaid_amount, 0) = 0
-  and coalesce(p.is_received, false) = false;
-
 alter table public.purchase_items
   drop constraint if exists purchase_items_received_qty_bounds;
 
@@ -274,6 +260,21 @@ begin
 
   if tg_op = 'UPDATE' then
     if coalesce(old.is_received, false) then
+      -- One-time legacy backfill: derive original prepayment from the paid total
+      -- less AP payments already recorded for this PO.
+      if new.amount_paid is not distinct from old.amount_paid
+         and new.prepaid_amount is distinct from old.prepaid_amount
+         and new.prepaid_amount is not distinct from greatest(
+           0,
+           coalesce(old.amount_paid, 0) - coalesce((
+             select sum(ap.amount) from public.ap_payments ap
+             where ap.purchase_id = old.id and ap.company_id = new.company_id
+           ), 0)
+         )
+         and (to_jsonb(new) - 'prepaid_amount') is not distinct from (to_jsonb(old) - 'prepaid_amount') then
+        return new;
+      end if;
+
       -- AP payment RPC inserts its payment row first, then updates only amount_paid.
       if (to_jsonb(new) - 'amount_paid') is distinct from (to_jsonb(old) - 'amount_paid')
          or new.amount_paid is distinct from (
@@ -344,6 +345,19 @@ begin
   return new;
 end;
 $function$;
+
+-- Backfill legacy PO prepayments after the new guard is installed. The guard
+-- permits only this exact derived metadata update on already-received POs.
+update public.purchases p
+set prepaid_amount = greatest(
+  0,
+  coalesce(p.amount_paid, 0) - coalesce((
+    select sum(ap.amount)
+    from public.ap_payments ap
+    where ap.purchase_id = p.id and ap.company_id = p.company_id
+  ), 0)
+)
+where coalesce(p.prepaid_amount, 0) = 0;
 
 -- Permit only the received_qty counter to change after the first receipt.
 create or replace function public.fn_guard_received_purchase_item()
