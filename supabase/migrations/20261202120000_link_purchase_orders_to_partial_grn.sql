@@ -1747,6 +1747,7 @@ begin
   end if;
 
   v_request_hash := encode(digest(jsonb_build_object(
+    'action','supplier_return',
     'damaged_stock_id',p_damaged_stock_id,
     'quantity',p_quantity,
     'note',nullif(trim(p_note),'')
@@ -1803,9 +1804,12 @@ begin
   if v_profile_id is null then raise exception 'Active staff profile not found' using errcode='42501'; end if;
 
   v_quantity := p_quantity::numeric(18,2);
+  v_inventory_value := round(v_quantity * v_damage.landed_unit_cost,2);
   v_supplier_amount := round(v_quantity * v_damage.unit_cost,2);
-  v_freight_loss := round(v_quantity * (v_damage.landed_unit_cost-v_damage.unit_cost),2);
-  v_inventory_value := v_supplier_amount + v_freight_loss;
+  v_freight_loss := v_inventory_value - v_supplier_amount;
+  if v_freight_loss < 0 then
+    raise exception 'Supplier return freight allocation is negative; review the GRN cost basis' using errcode='22023';
+  end if;
   v_remaining := v_damage.qty_remaining - v_quantity;
 
   insert into public.damaged_stock_dispositions(
