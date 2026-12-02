@@ -18,6 +18,11 @@ export default function DamagedStockPage() {
   const [items, setItems] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
+  const [returningItem, setReturningItem] = useState<any | null>(null)
+  const [returnQuantity, setReturnQuantity] = useState('')
+  const [returnNote, setReturnNote] = useState('')
+  const [returning, setReturning] = useState(false)
+  const [returnError, setReturnError] = useState('')
 
   const fetchAll = async () => {
     const cid = await getCompanyId()
@@ -35,7 +40,47 @@ export default function DamagedStockPage() {
   }
   useEffect(()=>{fetchAll()},[])
 
-  const totalLoss = items.reduce((s,i)=>s+Number(i.total_cost||0),0)
+  const totalLoss = items.reduce((s,i)=>s + Number(i.qty_remaining ?? i.qty ?? 0) * Number(i.landed_unit_cost ?? i.unit_cost ?? 0),0)
+
+  const openSupplierReturn = (item: any) => {
+    setReturningItem(item)
+    setReturnQuantity(String(item.qty_remaining ?? item.qty ?? 0))
+    setReturnNote('')
+    setReturnError('')
+  }
+
+  const submitSupplierReturn = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (!returningItem || returning) return
+    const quantity = Number(returnQuantity)
+    const remaining = Number(returningItem.qty_remaining ?? returningItem.qty ?? 0)
+    if (!Number.isFinite(quantity) || quantity <= 0 || quantity > remaining || Math.round(quantity * 100) !== quantity * 100) {
+      setReturnError('ပြန်ပို့မည့် အရေအတွက်သည် လက်ကျန် Quarantine အရေအတွက်ထက် မကျော်ရပါ (ဒဿမ ၂ နေရာအထိ)')
+      return
+    }
+    setReturning(true)
+    setReturnError('')
+    const idempotencyKey = crypto.randomUUID
+      ? crypto.randomUUID()
+      : `dmg-return-${Date.now()}-${Math.random().toString(36).slice(2)}`
+    const { data, error } = await supabase.rpc('rpc_return_damaged_stock_to_supplier', {
+      p_idempotency_key: idempotencyKey,
+      p_damaged_stock_id: returningItem.id,
+      p_quantity: quantity,
+      p_note: returnNote.trim() || null,
+    })
+    setReturning(false)
+    if (error) {
+      setReturnError(error.message)
+      return
+    }
+    if (!data?.success) {
+      setReturnError('Supplier Return မအောင်မြင်ပါ။ ပြန်လည်စစ်ဆေးပါ။')
+      return
+    }
+    setReturningItem(null)
+    await fetchAll()
+  }
 
   return (
     <AppLayout>
@@ -51,7 +96,7 @@ export default function DamagedStockPage() {
         {loadError && <p className="mb-4 text-sm text-red-600">Quarantine စာရင်းဖတ်မရပါ: {loadError}</p>}
 
         <div className="mb-4 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">
-          ပျက်စီးပစ္စည်းများကို GRN လက်ခံစဉ် Quarantine အဖြစ် အလိုအလျောက်သိမ်းဆည်းထားသည်။ ဤတန်ဖိုးသည် ဆုံးရှုံးမှုမဟုတ်သေးဘဲ သီးခြားထိန်းသိမ်းထားသော Inventory Asset ဖြစ်သည်။ Supplier AP ထပ်မတိုးစေရန် ဤစာမျက်နှာတွင် တိုက်ရိုက်ထည့်/ပြင်ခြင်းကို ပိတ်ထားသည်။ Supplier Return နှင့် Discounted Resale ကို သီးခြား Atomic Workflow ဖြင့် ဆက်လက်တည်ဆောက်နေသည်။
+          ပျက်စီးပစ္စည်းများကို GRN လက်ခံစဉ် Quarantine အဖြစ် အလိုအလျောက်သိမ်းဆည်းထားသည်။ ဤတန်ဖိုးသည် ဆုံးရှုံးမှုမဟုတ်သေးဘဲ သီးခြားထိန်းသိမ်းထားသော Inventory Asset ဖြစ်သည်။ Supplier AP ထပ်မတိုးစေရန် ဤစာမျက်နှာတွင် တိုက်ရိုက်ထည့်/ပြင်ခြင်းကို ပိတ်ထားသည်။ Supplier Return ကို အရေအတွက်တစ်စိတ်တစ်ပိုင်းစီ ပြန်ပို့နိုင်ပြီး Supplier AP နှင့် မပြန်ရနိုင်သော သယ်ယူစရိတ်ကို သီးခြားစာရင်းသွင်းသည်။
         </div>
 
         {/* Summary */}
@@ -73,13 +118,17 @@ export default function DamagedStockPage() {
                 <span className={`text-xs px-2 py-1 rounded-full ${STATUS_COLORS[item.status]||''}`}>{tAny['dmg_status_'+item.status]||item.status}</span>
               </div>
               <div className="flex justify-between text-sm mb-2">
-                <span className="text-gray-600">{tAny.dmg_qty}: {item.qty} × K {Number(item.unit_cost).toLocaleString()}</span>
-                <span className="font-bold text-red-600">K {Number(item.total_cost||0).toLocaleString()}</span>
+                <span className="text-gray-600">လက်ကျန်: {Number(item.qty_remaining ?? item.qty ?? 0).toLocaleString()} / {Number(item.qty).toLocaleString()} × K {Number(item.landed_unit_cost ?? item.unit_cost).toLocaleString()}</span>
+                <span className="font-bold text-red-600">K {(Number(item.qty_remaining ?? item.qty ?? 0) * Number(item.landed_unit_cost ?? item.unit_cost ?? 0)).toLocaleString()}</span>
               </div>
               {item.note&&<p className="text-xs text-gray-500 mb-2">📝 {item.note}</p>}
-              <div className="flex justify-between items-center">
+              <div className="flex justify-between items-center gap-2">
                 <span className="text-xs text-gray-400">{new Date(item.created_at).toLocaleDateString()}</span>
-
+                {Number(item.qty_remaining ?? item.qty ?? 0) > 0 && item.supplier_id && ['quarantine','partially_disposed'].includes(item.disposition) && (
+                  <button onClick={() => openSupplierReturn(item)} className="px-3 py-2 rounded-lg bg-amber-600 text-white text-xs font-semibold">
+                    Supplier Return
+                  </button>
+                )}
               </div>
             </div>
           ))}
@@ -97,28 +146,74 @@ export default function DamagedStockPage() {
                 <th className="text-right p-3 font-semibold text-gray-600">{tAny.dmg_total_cost}</th>
                 <th className="text-left p-3 font-semibold text-gray-600">{tAny.dmg_status}</th>
                 <th className="text-left p-3 font-semibold text-gray-600">{tAny.dmg_date}</th>
+                <th className="text-right p-3 font-semibold text-gray-600">Action</th>
               </tr>
             </thead>
             <tbody>
-              {loading?(<tr><td colSpan={7} className="text-center p-8 text-gray-400">{t.loading}</td></tr>)
-              :items.length===0?(<tr><td colSpan={7} className="text-center p-8 text-gray-400">{tAny.dmg_no_records}</td></tr>)
+              {loading?(<tr><td colSpan={8} className="text-center p-8 text-gray-400">{t.loading}</td></tr>)
+              :items.length===0?(<tr><td colSpan={8} className="text-center p-8 text-gray-400">{tAny.dmg_no_records}</td></tr>)
               :items.map(item=>(
                 <tr key={item.id} className="border-b hover:bg-gray-50">
                   <td className="p-3 font-medium">{item.product?.name} <span className="text-xs text-gray-400">{item.product?.unit}</span></td>
                   <td className="p-3 text-gray-600">{item.supplier?.contact_name||'-'}</td>
-                  <td className="p-3 text-right">{item.qty}</td>
+                  <td className="p-3 text-right">{Number(item.qty_remaining ?? item.qty ?? 0).toLocaleString()} / {Number(item.qty).toLocaleString()}</td>
                   <td className="p-3 text-right">K {Number(item.unit_cost).toLocaleString()}</td>
-                  <td className="p-3 text-right font-bold text-red-600">K {Number(item.total_cost||0).toLocaleString()}</td>
+                  <td className="p-3 text-right font-bold text-red-600">K {(Number(item.qty_remaining ?? item.qty ?? 0) * Number(item.landed_unit_cost ?? item.unit_cost ?? 0)).toLocaleString()}</td>
                   <td className="p-3">
                     <span className={`text-xs px-2 py-1 rounded-full ${STATUS_COLORS[item.status]||''}`}>{tAny['dmg_status_'+item.status]||item.status}</span>
                   </td>
                   <td className="p-3 text-xs text-gray-500">{new Date(item.created_at).toLocaleDateString()}</td>
+                  <td className="p-3 text-right">
+                    {Number(item.qty_remaining ?? item.qty ?? 0) > 0 && item.supplier_id && ['quarantine','partially_disposed'].includes(item.disposition) ? (
+                      <button onClick={() => openSupplierReturn(item)} className="px-3 py-2 rounded-lg bg-amber-600 text-white text-xs font-semibold">
+                        Supplier Return
+                      </button>
+                    ) : <span className="text-xs text-gray-400">—</span>}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       </div>
+
+      {returningItem && (
+        <div className="fixed inset-0 z-[100] bg-black/50 flex items-center justify-center p-4">
+          <form onSubmit={submitSupplierReturn} className="w-full max-w-md rounded-2xl bg-white shadow-xl p-5 space-y-4">
+            <div>
+              <h2 className="text-lg font-bold text-gray-900">Supplier Return</h2>
+              <p className="text-sm text-gray-500 mt-1">{returningItem.product?.name} · {returningItem.supplier?.contact_name}</p>
+              <p className="text-xs text-gray-500 mt-1">လက်ကျန် Quarantine: {Number(returningItem.qty_remaining ?? returningItem.qty ?? 0).toLocaleString()}</p>
+            </div>
+            <label className="block text-sm font-medium text-gray-700">
+              ပြန်ပို့မည့် အရေအတွက်
+              <input
+                type="number" min="0.01" step="0.01" max={Number(returningItem.qty_remaining ?? returningItem.qty ?? 0)}
+                value={returnQuantity} onChange={e=>setReturnQuantity(e.target.value)}
+                required className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
+              />
+            </label>
+            <div className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-sm text-amber-900">
+              Supplier AP လျှော့မည့်တန်ဖိုး: K {(Number(returnQuantity||0) * Number(returningItem.unit_cost||0)).toLocaleString()}<br/>
+              ပြန်မရနိုင်သော သယ်ယူစရိတ်: K {(Number(returnQuantity||0) * Math.max(0,Number(returningItem.landed_unit_cost||0)-Number(returningItem.unit_cost||0))).toLocaleString()}
+            </div>
+            <label className="block text-sm font-medium text-gray-700">
+              မှတ်ချက် (မဖြစ်မနေမဟုတ်)
+              <textarea value={returnNote} onChange={e=>setReturnNote(e.target.value)} rows={2}
+                className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2" />
+            </label>
+            {returnError && <p className="text-sm text-red-600">{returnError}</p>}
+            <div className="flex justify-end gap-2">
+              <button type="button" disabled={returning} onClick={()=>setReturningItem(null)}
+                className="px-4 py-2 rounded-lg border border-gray-300 text-gray-700">ပယ်ဖျက်</button>
+              <button type="submit" disabled={returning}
+                className="px-4 py-2 rounded-lg bg-amber-600 text-white font-semibold disabled:opacity-50">
+                {returning ? 'လုပ်ဆောင်နေသည်…' : 'Supplier Return အတည်ပြုမည်'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
     </AppLayout>
   )
