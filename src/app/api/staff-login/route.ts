@@ -17,6 +17,11 @@ function hashKey(value: string) {
   return createHash('sha256').update(value).digest('hex')
 }
 
+function isAuthUserUuid(value: unknown): value is string {
+  return typeof value === 'string'
+    && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
+}
+
 function getClientIp(req: NextRequest) {
   // Vercel overwrites these forwarding headers at the trusted edge.
   return req.headers.get('x-real-ip')
@@ -183,7 +188,11 @@ export async function POST(req: NextRequest) {
           .select('auth_user_id')
           .eq('id', profile.id)
           .maybeSingle()
-        if (latestProfile?.auth_user_id && latestProfile.auth_user_id !== oldAuthUserId) {
+        if (
+          latestProfile?.auth_user_id &&
+          latestProfile.auth_user_id !== oldAuthUserId &&
+          isAuthUserUuid(latestProfile.auth_user_id)
+        ) {
           const { data: latestAuth } = await admin.auth.admin.getUserById(latestProfile.auth_user_id)
           authUser = latestAuth?.user || null
           authUserId = latestProfile.auth_user_id
@@ -206,19 +215,43 @@ export async function POST(req: NextRequest) {
           .maybeSingle()
 
         if (linkError || !linkedProfile) {
-          await admin.auth.admin.deleteUser(created.user.id)
-          const { data: latestProfile } = await admin
+          const { data: latestProfile, error: latestProfileError } = await admin
             .from('profiles')
             .select('auth_user_id')
             .eq('id', profile.id)
             .eq('company_id', profile.company_id)
             .maybeSingle()
-          if (latestProfile?.auth_user_id && isAuthUserUuid(latestProfile.auth_user_id)) {
+
+          if (latestProfile?.auth_user_id === created.user.id) {
+            // The guarded update committed but its response was lost; keep the linked user.
+            authUser = created.user
+            authUserId = created.user.id
+          } else if (latestProfile?.auth_user_id && isAuthUserUuid(latestProfile.auth_user_id)) {
             const { data: latestAuth } = await admin.auth.admin.getUserById(latestProfile.auth_user_id)
             authUser = latestAuth?.user || null
             authUserId = latestProfile.auth_user_id
+          } else if (!latestProfileError && latestProfile?.auth_user_id === oldAuthUserId) {
+            // Retry once when the profile still has the exact legacy link we read earlier.
+            const retryQuery = admin
+              .from('profiles')
+              .update({ auth_user_id: created.user.id })
+              .eq('id', profile.id)
+              .eq('company_id', profile.company_id)
+            const guardedRetry = oldAuthUserId === null
+              ? retryQuery.is('auth_user_id', null)
+              : retryQuery.eq('auth_user_id', oldAuthUserId)
+            const { data: retryLinked } = await guardedRetry.select('auth_user_id').maybeSingle()
+            if (retryLinked?.auth_user_id === created.user.id) {
+              authUser = created.user
+              authUserId = created.user.id
+            }
           }
+
           if (!authUser?.email) {
+            // Do not delete the new Auth user if the DB read failed: it may already be linked.
+            if (!latestProfileError && latestProfile?.auth_user_id !== created.user.id) {
+              await admin.auth.admin.deleteUser(created.user.id)
+            }
             return json({ error: 'Staff Auth identity ချိတ်ဆက်၍မရပါ။ ပြန်ကြိုးစားပါ' }, 503)
           }
         } else {
