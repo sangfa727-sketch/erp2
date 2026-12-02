@@ -169,6 +169,13 @@ begin
     raise exception 'SHIPMENTS: authenticated users cannot execute controlled shipment RPCs';
   end if;
 
+  if not (select prosecdef from pg_proc where oid='public.fn_handle_damage()'::regprocedure) then
+    raise exception 'INVENTORY: damage trigger must be SECURITY DEFINER with explicit permission and tenant checks';
+  end if;
+  if has_table_privilege('authenticated','public.damage_inventory','UPDATE')
+     or has_table_privilege('authenticated','public.damage_inventory','DELETE') then
+    raise exception 'INVENTORY: posted damage rows remain mutable after stock/ledger posting';
+  end if;
   v_damage := pg_get_functiondef('public.fn_handle_damage()'::regprocedure);
   foreach v_item_guard in array array[
     'current_company_id',
