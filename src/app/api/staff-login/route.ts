@@ -22,6 +22,11 @@ function isAuthUserUuid(value: unknown): value is string {
     && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
 }
 
+function isDuplicateAuthIdentityError(error: any) {
+  return error?.code === 'email_exists'
+    || /already (?:been )?registered|already exists/i.test(String(error?.message || ''))
+}
+
 function getClientIp(req: NextRequest) {
   // Vercel overwrites these forwarding headers at the trusted edge.
   return req.headers.get('x-real-ip')
@@ -169,6 +174,7 @@ export async function POST(req: NextRequest) {
     // Invalid legacy text references are treated as orphaned links, not passed to
     // getUserById (which rejects non-UUID values and previously blocked staff login).
 
+    let preGeneratedMagicLink: any = null
     if (!authUser?.email) {
       const oldAuthUserId = authUserId
       const internalEmail = 'staff-' + profile.id + '@staff.erp2.invalid'
@@ -182,8 +188,8 @@ export async function POST(req: NextRequest) {
       })
 
       if (createError || !created?.user) {
-        // A concurrent first login may already have provisioned this identity.
-        const { data: latestProfile } = await admin
+        // A concurrent first login may already have provisioned and linked this identity.
+        const { data: latestProfile, error: latestProfileError } = await admin
           .from('profiles')
           .select('auth_user_id')
           .eq('id', profile.id)
@@ -194,11 +200,74 @@ export async function POST(req: NextRequest) {
           latestProfile.auth_user_id !== oldAuthUserId &&
           isAuthUserUuid(latestProfile.auth_user_id)
         ) {
-          const { data: latestAuth } = await admin.auth.admin.getUserById(latestProfile.auth_user_id)
-          authUser = latestAuth?.user || null
-          authUserId = latestProfile.auth_user_id
+          const { data: latestAuth, error: latestAuthError } = await admin.auth.admin.getUserById(latestProfile.auth_user_id)
+          if (!latestAuthError) {
+            authUser = latestAuth?.user || null
+            authUserId = latestProfile.auth_user_id
+          }
         }
+
+        // Recover an Auth user created by a prior/concurrent request that failed
+        // before persisting profiles.auth_user_id. Only accept the exact profile
+        // metadata written by this trusted provisioning route.
+        if (!authUser?.email && isDuplicateAuthIdentityError(createError)) {
+          const { data: recoveredLink, error: recoverError } = await admin.auth.admin.generateLink({
+            type: 'magiclink',
+            email: internalEmail,
+          })
+          const recoveredUser = recoveredLink?.user
+          if (
+            !recoverError &&
+            recoveredUser?.id &&
+            recoveredUser.user_metadata?.erp2_staff_profile_id === profile.id &&
+            recoveredUser.app_metadata?.erp2_staff_login === true
+          ) {
+            const recoveryQuery = admin
+              .from('profiles')
+              .update({ auth_user_id: recoveredUser.id })
+              .eq('id', profile.id)
+              .eq('company_id', profile.company_id)
+            const guardedRecovery = oldAuthUserId === null
+              ? recoveryQuery.is('auth_user_id', null)
+              : recoveryQuery.eq('auth_user_id', oldAuthUserId)
+            const { data: recoveredProfile } = await guardedRecovery
+              .select('auth_user_id')
+              .maybeSingle()
+
+            if (recoveredProfile?.auth_user_id === recoveredUser.id) {
+              authUser = recoveredUser
+              authUserId = recoveredUser.id
+              preGeneratedMagicLink = recoveredLink
+            } else {
+              const { data: latestAfterRecovery, error: latestAfterRecoveryError } = await admin
+                .from('profiles')
+                .select('auth_user_id')
+                .eq('id', profile.id)
+                .eq('company_id', profile.company_id)
+                .maybeSingle()
+              if (latestAfterRecovery?.auth_user_id === recoveredUser.id) {
+                authUser = recoveredUser
+                authUserId = recoveredUser.id
+                preGeneratedMagicLink = recoveredLink
+              } else if (
+                !latestAfterRecoveryError &&
+                latestAfterRecovery?.auth_user_id &&
+                isAuthUserUuid(latestAfterRecovery.auth_user_id)
+              ) {
+                const { data: latestAuth, error: latestAuthError } = await admin.auth.admin.getUserById(latestAfterRecovery.auth_user_id)
+                if (!latestAuthError) {
+                  authUser = latestAuth?.user || null
+                  authUserId = latestAfterRecovery.auth_user_id
+                }
+              }
+            }
+          }
+        }
+
         if (!authUser?.email) {
+          // A failed read is not evidence that the new Auth user is unlinked;
+          // leave it recoverable by the deterministic internal email on retry.
+          console.error('[staff-login] identity provisioning recovery pending:', latestProfileError?.code || createError?.code || 'unknown')
           return json({ error: 'Staff Auth identity ဖန်တီး၍မရပါ။ ပြန်ကြိုးစားပါ' }, 503)
         }
       } else {
@@ -269,10 +338,12 @@ export async function POST(req: NextRequest) {
     if (!authUser?.email || (authUser.banned_until && new Date(authUser.banned_until).getTime() > Date.now())) {
       return json({ error: 'အကောင့်ကို အသုံးပြု၍မရပါ' }, 403)
     }
-    const { data: link, error: linkError } = await admin.auth.admin.generateLink({
-      type: 'magiclink',
-      email: authUser.email,
-    })
+    const { data: link, error: linkError } = preGeneratedMagicLink
+      ? { data: preGeneratedMagicLink, error: null }
+      : await admin.auth.admin.generateLink({
+          type: 'magiclink',
+          email: authUser.email,
+        })
     const tokenHash = link?.properties?.hashed_token
     if (linkError || !tokenHash) {
       return json({ error: 'Secure session ဖန်တီး၍မရပါ' }, 503)
