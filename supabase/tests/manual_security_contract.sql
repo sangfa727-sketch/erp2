@@ -2286,8 +2286,11 @@ begin
     'public.verify_staff_by_company(text,text,text)'::regprocedure
   );
   foreach v_check in array array[
-    'p.username',
-    'lower(trim(p.full_name)) = lower(trim(p_username))',
+    'v_match_count',
+    'v_match_count <> 1',
+    'lower(btrim(p.username)) = lower(v_login_identifier)',
+    '(p.username is null or btrim(p.username) =',
+    'lower(btrim(p.full_name)) = lower(v_login_identifier)',
     'extensions.crypt(p_pin, v_profile.login_pin)',
     'coalesce(p.is_active, true) = true',
     'coalesce(p.is_deleted, false) = false',
@@ -2315,6 +2318,17 @@ begin
      or position('unique index' in lower(v_username_index)) = 0
      or position('(company_id, username)' in lower(v_username_index)) = 0 then
     raise exception 'STAFF AUTH: company-scoped unique username index is missing';
+  end if;
+
+  select indexdef into v_username_index
+  from pg_indexes
+  where schemaname='public'
+    and tablename='profiles'
+    and indexname='profiles_company_username_normalized_uidx';
+  if v_username_index is null
+     or position('unique index' in lower(v_username_index)) = 0
+     or position('lower(btrim(username))' in lower(v_username_index)) = 0 then
+    raise exception 'STAFF AUTH: case-insensitive company username index is missing';
   end if;
 end;
 $staff_auth_contract$;
