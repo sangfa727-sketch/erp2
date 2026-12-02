@@ -167,6 +167,9 @@ begin
     if v_has_receipt then
       raise exception 'Items cannot be added to a partially received purchase';
     end if;
+    if new.received_qty is distinct from 0::numeric then
+      raise exception 'New PO lines must start with zero received quantity';
+    end if;
     return new;
   end if;
 
