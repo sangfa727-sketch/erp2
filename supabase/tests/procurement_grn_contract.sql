@@ -79,6 +79,7 @@ begin
     'when v_old_qty < 0 then v_cost',
     'when v_old_qty < 0 then v_landed_unit_cost',
     'source_grn_item_id',
+    'qty_remaining',
     'purchase_shipment_costs',
     'v_shipment_cost_total',
     'v_target_shipment_fee',
@@ -319,3 +320,77 @@ begin
   end if;
 end;
 $procurement_contract$;
+
+
+-- Partial Supplier Return contract: quarantine quantities, AP/freight split,
+-- tenant-scoped immutable disposition journal, and authenticated RPC boundary.
+do $damaged_supplier_return_contract$
+declare
+  v_return text;
+begin
+  if not exists (
+    select 1 from information_schema.columns
+    where table_schema='public' and table_name='damaged_stock'
+      and column_name='qty_remaining'
+  ) then
+    raise exception 'DAMAGED STOCK: remaining quarantine quantity is missing';
+  end if;
+  if to_regclass('public.damaged_stock_dispositions') is null then
+    raise exception 'DAMAGED STOCK: immutable disposition journal is missing';
+  end if;
+  if not (select relrowsecurity from pg_class where oid='public.damaged_stock_dispositions'::regclass) then
+    raise exception 'DAMAGED STOCK: disposition journal RLS is disabled';
+  end if;
+  if not has_table_privilege('authenticated','public.damaged_stock_dispositions','SELECT')
+     or has_table_privilege('authenticated','public.damaged_stock_dispositions','INSERT')
+     or has_table_privilege('authenticated','public.damaged_stock_dispositions','UPDATE')
+     or has_table_privilege('authenticated','public.damaged_stock_dispositions','DELETE') then
+    raise exception 'DAMAGED STOCK: disposition journal must be tenant-readable and browser read-only';
+  end if;
+  if not exists (
+    select 1 from pg_policies
+    where schemaname='public' and tablename='damaged_stock_dispositions'
+      and policyname='damaged_stock_dispositions_company_read'
+      and qual ilike '%current_company_id%'
+  ) then
+    raise exception 'DAMAGED STOCK: disposition history lacks active-company read isolation';
+  end if;
+  if to_regprocedure('public.rpc_return_damaged_stock_to_supplier(text,uuid,numeric,text)') is null then
+    raise exception 'DAMAGED STOCK: controlled supplier-return RPC is missing';
+  end if;
+  if not has_function_privilege('authenticated',
+       'public.rpc_return_damaged_stock_to_supplier(text,uuid,numeric,text)'::regprocedure,'EXECUTE')
+     or has_function_privilege('anon',
+       'public.rpc_return_damaged_stock_to_supplier(text,uuid,numeric,text)'::regprocedure,'EXECUTE') then
+    raise exception 'DAMAGED STOCK: supplier-return RPC execution boundary is incorrect';
+  end if;
+
+  v_return := pg_get_functiondef(
+    'public.rpc_return_damaged_stock_to_supplier(text,uuid,numeric,text)'::regprocedure
+  );
+  foreach v_item_guard in array array[
+    'fn_assert_manual_permission(array[''damaged_stock''])',
+    'fn_assert_manual_permission(array[''purchases''])',
+    'for update',
+    'qty_remaining',
+    'source_grn_item_id',
+    'supplier_amount',
+    'freight_loss_amount',
+    'ledger_entry_group_id',
+    'idempotency_key',
+    'request_hash',
+    'pg_advisory_xact_lock',
+    '''2100''',
+    '''5200''',
+    '''1200''',
+    'current_balance',
+    'audit_events',
+    'partially_disposed',
+    'return quantity exceeds remaining quarantined quantity'
+  ] loop
+    if position(lower(v_item_guard) in lower(v_return)) = 0 then
+      raise exception 'DAMAGED STOCK: supplier-return RPC missing accounting/security contract: %', v_item_guard;
+    end if;
+  end loop;
+end;
+$damaged_supplier_return_contract$;
