@@ -1841,7 +1841,15 @@ begin
 
   update public.damaged_stock
   set qty_remaining=v_remaining,
-      disposition=case when v_remaining=0 then 'returned' else 'partially_disposed' end
+      disposition=case
+        when v_remaining > 0 then 'partially_disposed'
+        when exists (
+          select 1 from public.damaged_stock_dispositions d
+          where d.company_id=v_company_id and d.damaged_stock_id=v_damage.id
+            and d.action <> 'supplier_return'
+        ) then 'disposed'
+        else 'returned'
+      end
   where id=v_damage.id and company_id=v_company_id;
 
   insert into public.audit_events(company_id,user_id,event_name,payload_json)
@@ -1863,3 +1871,231 @@ $function$;
 
 revoke all on function public.rpc_return_damaged_stock_to_supplier(text,uuid,numeric,text) from public,anon;
 grant execute on function public.rpc_return_damaged_stock_to_supplier(text,uuid,numeric,text) to authenticated;
+
+
+-- Discounted resale reuses the canonical POS posting engine. Quarantined
+-- quantity is made temporarily available under a product row lock, its landed
+-- cost is used for COGS, and the sellable stock balance is restored exactly.
+create or replace function public.rpc_resell_damaged_stock_v2(
+  p_idempotency_key text,
+  p_damaged_stock_id uuid,
+  p_quantity numeric,
+  p_unit_price numeric,
+  p_customer_id uuid default null,
+  p_note text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, extensions, public, pg_temp
+as $function$
+declare
+  v_company_id uuid := public.current_company_id();
+  v_profile_id uuid;
+  v_damage public.damaged_stock%rowtype;
+  v_product_stock numeric(18,2);
+  v_stock_after numeric(18,2);
+  v_old_landing_cost numeric(18,4);
+  v_product_price numeric(18,2);
+  v_allow_price_edit boolean := false;
+  v_quantity numeric(18,2);
+  v_unit_price numeric(18,2);
+  v_total numeric(18,2);
+  v_remaining numeric(18,2);
+  v_request_hash text;
+  v_existing_id uuid;
+  v_existing_hash text;
+  v_existing_tx uuid;
+  v_existing_group uuid;
+  v_request_id uuid := uuid_generate_v4();
+  v_disposition_id uuid := uuid_generate_v4();
+  v_result jsonb;
+  v_transaction_id uuid;
+  v_group_id uuid;
+  v_draft jsonb;
+begin
+  perform public.fn_assert_manual_permission(array['damaged_stock']);
+  perform public.fn_assert_manual_permission(array['pos']);
+  if v_company_id is null then
+    raise exception 'Active company context required' using errcode='42501';
+  end if;
+  if p_idempotency_key is null or length(trim(p_idempotency_key)) < 8
+     or length(p_idempotency_key) > 128 then
+    raise exception 'A valid idempotency key is required' using errcode='22023';
+  end if;
+  if p_damaged_stock_id is null or p_quantity is null or p_quantity <= 0
+     or p_quantity::text in ('NaN','Infinity','-Infinity')
+     or round(p_quantity,2) <> p_quantity then
+    raise exception 'Resale quantity must be positive with at most 2 decimals' using errcode='22023';
+  end if;
+  if p_unit_price is null or p_unit_price <= 0
+     or p_unit_price::text in ('NaN','Infinity','-Infinity')
+     or round(p_unit_price,2) <> p_unit_price then
+    raise exception 'Resale unit price must be positive with at most 2 decimals' using errcode='22023';
+  end if;
+
+  v_request_hash := encode(digest(jsonb_build_object(
+    'action','discounted_resale',
+    'damaged_stock_id',p_damaged_stock_id,
+    'quantity',p_quantity,
+    'unit_price',p_unit_price,
+    'customer_id',p_customer_id,
+    'note',nullif(trim(p_note),'')
+  )::text,'sha256'),'hex');
+  perform pg_advisory_xact_lock(hashtextextended(
+    v_company_id::text || ':damaged_stock_resale:' || trim(p_idempotency_key),0
+  ));
+  select d.id,d.request_hash,d.transaction_id,d.ledger_entry_group_id
+    into v_existing_id,v_existing_hash,v_existing_tx,v_existing_group
+  from public.damaged_stock_dispositions d
+  where d.company_id=v_company_id and d.idempotency_key=trim(p_idempotency_key);
+  if found then
+    if v_existing_hash is distinct from v_request_hash then
+      raise exception 'Idempotency key was reused with a different discounted-resale payload' using errcode='22023';
+    end if;
+    return jsonb_build_object('success',true,'disposition_id',v_existing_id,
+      'transaction_id',v_existing_tx,'ledger_entry_group_id',v_existing_group,
+      'idempotent_replay',true);
+  end if;
+
+  select * into v_damage
+  from public.damaged_stock
+  where id=p_damaged_stock_id and company_id=v_company_id
+  for update;
+  if not found then raise exception 'Damaged-stock record not found in active company' using errcode='42501'; end if;
+  if v_damage.status is distinct from 'pending'
+     or v_damage.disposition not in ('quarantine','partially_disposed')
+     or coalesce(v_damage.qty_remaining,0) <= 0 then
+    raise exception 'Damaged stock has no remaining quarantined quantity' using errcode='22023';
+  end if;
+  if p_quantity > v_damage.qty_remaining then
+    raise exception 'Resale quantity exceeds remaining quarantined quantity' using errcode='22023';
+  end if;
+  if coalesce(v_damage.landed_unit_cost,0) <= 0 then
+    raise exception 'Damaged stock landed cost must be positive for resale COGS' using errcode='22023';
+  end if;
+
+  select coalesce(c.allow_price_edit,false) into v_allow_price_edit
+  from public.companies c where c.id=v_company_id;
+  if not v_allow_price_edit then
+    raise exception 'Discounted resale requires company price override to be enabled' using errcode='42501';
+  end if;
+
+  if p_customer_id is not null then
+    perform 1 from public.contacts c
+    where c.id=p_customer_id and c.company_id=v_company_id
+      and lower(coalesce(c.contact_type,'')) in ('customer','both')
+      and not coalesce(c.is_deleted,false)
+    for update;
+    if not found then raise exception 'Customer not found in active company' using errcode='42501'; end if;
+  end if;
+
+  select p.id into v_profile_id
+  from public.profiles p
+  where p.auth_user_id=auth.uid()::text and p.company_id=v_company_id
+    and coalesce(p.is_active,true) and not coalesce(p.is_deleted,false)
+  order by p.created_at nulls last,p.id limit 1;
+  if v_profile_id is null then raise exception 'Active staff profile not found' using errcode='42501'; end if;
+
+  select coalesce(p.stock_qty,0),p.landing_cost,p.selling_price
+    into v_product_stock,v_old_landing_cost,v_product_price
+  from public.products p
+  where p.id=v_damage.product_id and p.company_id=v_company_id
+    and not coalesce(p.is_deleted,false)
+  for update;
+  if not found then raise exception 'Damaged-stock product not found in active company' using errcode='42501'; end if;
+  if v_product_price is null or p_unit_price >= v_product_price then
+    raise exception 'Discounted resale price must be below the current standard selling price' using errcode='22023';
+  end if;
+
+  v_quantity := p_quantity::numeric(18,2);
+  v_unit_price := p_unit_price::numeric(18,2);
+  v_total := round(v_quantity*v_unit_price,2);
+  if v_total <= 0 then raise exception 'Discounted resale total must be positive' using errcode='22023'; end if;
+  v_remaining := v_damage.qty_remaining-v_quantity;
+
+  -- Hold the product row lock through POS posting. The base POS RPC deducts
+  -- this temporary quantity and records the damaged landed cost as cost_at_sale.
+  update public.products
+  set stock_qty=coalesce(stock_qty,0)+v_quantity,
+      landing_cost=v_damage.landed_unit_cost
+  where id=v_damage.product_id and company_id=v_company_id;
+
+  v_draft := jsonb_build_object(
+    'occurred_at',now(),
+    'parties',jsonb_build_object(
+      'customer_id',coalesce(p_customer_id::text,''),
+      'staff_profile_id',v_profile_id::text
+    ),
+    'references',jsonb_build_object('external_ref','DAMAGED_STOCK_RESALE:'||v_damage.id::text),
+    'totals',jsonb_build_object('grand_total',v_total,'amount_paid',v_total),
+    'payment',jsonb_build_object('payment_type','cash','bank_account_id',''),
+    'lines',jsonb_build_array(jsonb_build_object(
+      'product_id',v_damage.product_id,'qty',v_quantity,'unit_price',v_unit_price
+    ))
+  );
+  v_result := public.rpc_post_pos_sale_from_draft(
+    v_request_id,'damaged-resale:'||trim(p_idempotency_key),v_draft
+  );
+  if coalesce(v_result->>'status','') <> 'POSTED' then
+    raise exception 'Canonical POS posting did not create a new sale: %',coalesce(v_result->>'status','unknown');
+  end if;
+  v_transaction_id := (v_result->>'transaction_id')::uuid;
+  v_group_id := (v_result->>'entry_group_id')::uuid;
+
+  select coalesce(p.stock_qty,0) into v_stock_after
+  from public.products p
+  where p.id=v_damage.product_id and p.company_id=v_company_id
+  for update;
+  if v_stock_after is distinct from v_product_stock then
+    raise exception 'Temporary quarantine stock was not fully restored after POS posting' using errcode='40001';
+  end if;
+  update public.products
+  set landing_cost=v_old_landing_cost
+  where id=v_damage.product_id and company_id=v_company_id;
+
+  update public.transactions
+  set payment_type='cash',bank_account_id=null
+  where id=v_transaction_id and company_id=v_company_id;
+  if not found then raise exception 'Posted damaged-stock resale transaction is missing'; end if;
+
+  insert into public.damaged_stock_dispositions(
+    id,company_id,damaged_stock_id,action,quantity,resale_unit_price,
+    transaction_id,ledger_entry_group_id,idempotency_key,request_hash,note,created_by
+  ) values (
+    v_disposition_id,v_company_id,v_damage.id,'discounted_resale',v_quantity,
+    v_unit_price,v_transaction_id,v_group_id,trim(p_idempotency_key),
+    v_request_hash,nullif(trim(p_note),''),v_profile_id
+  );
+
+  update public.damaged_stock
+  set qty_remaining=v_remaining,
+      disposition=case
+        when v_remaining > 0 then 'partially_disposed'
+        when exists (
+          select 1 from public.damaged_stock_dispositions d
+          where d.company_id=v_company_id and d.damaged_stock_id=v_damage.id
+            and d.action <> 'discounted_resale'
+        ) then 'disposed'
+        else 'resold'
+      end
+  where id=v_damage.id and company_id=v_company_id;
+
+  insert into public.audit_events(company_id,user_id,event_name,payload_json)
+  values(v_company_id,v_profile_id,'damaged_stock_discounted_resale',jsonb_build_object(
+    'damaged_stock_id',v_damage.id,'disposition_id',v_disposition_id,
+    'source_grn_id',v_damage.source_grn_id,'quantity',v_quantity,
+    'qty_remaining',v_remaining,'unit_price',v_unit_price,'total_amount',v_total,
+    'transaction_id',v_transaction_id,'ledger_entry_group_id',v_group_id,
+    'landed_unit_cost',v_damage.landed_unit_cost
+  ));
+
+  return jsonb_build_object('success',true,'disposition_id',v_disposition_id,
+    'damaged_stock_id',v_damage.id,'quantity_resold',v_quantity,
+    'qty_remaining',v_remaining,'unit_price',v_unit_price,'total_amount',v_total,
+    'transaction_id',v_transaction_id,'ledger_entry_group_id',v_group_id);
+end;
+$function$;
+
+revoke all on function public.rpc_resell_damaged_stock_v2(text,uuid,numeric,numeric,uuid,text) from public,anon;
+grant execute on function public.rpc_resell_damaged_stock_v2(text,uuid,numeric,numeric,uuid,text) to authenticated;

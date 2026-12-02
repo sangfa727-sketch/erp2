@@ -397,3 +397,59 @@ begin
   end loop;
 end;
 $damaged_supplier_return_contract$;
+
+
+-- Discounted resale contract: reuse canonical POS accounting while quarantined
+-- quantity remains outside sellable stock and the damaged landed cost drives COGS.
+do $damaged_stock_resale_contract$
+declare
+  v_resale text;
+  v_resale_guard text;
+begin
+  if to_regprocedure('public.rpc_resell_damaged_stock_v2(text,uuid,numeric,numeric,uuid,text)') is null then
+    raise exception 'DAMAGED STOCK: controlled discounted-resale RPC is missing';
+  end if;
+  if not has_function_privilege('authenticated',
+       'public.rpc_resell_damaged_stock_v2(text,uuid,numeric,numeric,uuid,text)'::regprocedure,'EXECUTE')
+     or has_function_privilege('anon',
+       'public.rpc_resell_damaged_stock_v2(text,uuid,numeric,numeric,uuid,text)'::regprocedure,'EXECUTE') then
+    raise exception 'DAMAGED STOCK: discounted-resale RPC execution boundary is incorrect';
+  end if;
+  v_resale := pg_get_functiondef(
+    'public.rpc_resell_damaged_stock_v2(text,uuid,numeric,numeric,uuid,text)'::regprocedure
+  );
+  foreach v_resale_guard in array array[
+    'fn_assert_manual_permission(array[''damaged_stock''])',
+    'fn_assert_manual_permission(array[''pos''])',
+    'allow_price_edit',
+    'for update',
+    'qty_remaining',
+    'landed_unit_cost',
+    'stock_qty=coalesce(stock_qty,0)+v_quantity',
+    'rpc_post_pos_sale_from_draft',
+    'damaged-resale:',
+    'cost_at_sale',
+    'payment_type=''cash''',
+    'v_stock_after is distinct from v_product_stock',
+    'transaction_id',
+    'ledger_entry_group_id',
+    'idempotency_key',
+    'request_hash',
+    'partially_disposed',
+    'disposed',
+    'audit_events'
+  ] loop
+    if position(lower(v_resale_guard) in lower(v_resale)) = 0 then
+      raise exception 'DAMAGED STOCK: discounted-resale RPC missing POS/security contract: %',v_resale_guard;
+    end if;
+  end loop;
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid='public.damaged_stock_dispositions'::regclass
+      and conname like '%action%'
+      and pg_get_constraintdef(oid) ilike '%discounted_resale%'
+  ) then
+    raise exception 'DAMAGED STOCK: disposition journal does not permit discounted resale records';
+  end if;
+end;
+$damaged_stock_resale_contract$;
