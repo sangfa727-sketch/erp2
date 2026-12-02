@@ -50,7 +50,7 @@ export default function GRNPage() {
       supabase.from('purchases').select('id,po_no,supplier_id,is_received,supplier:supplier_id(contact_name),items:purchase_items(id,product_id,qty,unit_price,received_qty,product:product_id(name,unit))').eq('company_id', cid).eq('is_received', false).order('created_at', { ascending: false }),
     ])
     setGrns((grnData as any) || [])
-    setPurchases(((purchaseData as any[]) || []).filter(p => !p.is_received && (p.items || []).some((item:any) => Number(item.received_qty || 0) < Number(item.qty))))
+    setPurchases(((purchaseData as any[]) || []).filter(p => !p.is_received && !!p.supplier_id && (p.items || []).some((item:any) => Number(item.received_qty || 0) < Number(item.qty))))
     setLoading(false)
   }
 
