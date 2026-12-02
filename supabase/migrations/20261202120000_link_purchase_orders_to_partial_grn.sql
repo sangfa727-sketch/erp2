@@ -541,7 +541,23 @@ alter table public.damaged_stock
   add column if not exists source_grn_id uuid,
   add column if not exists source_grn_item_id uuid,
   add column if not exists disposition text not null default 'quarantine',
-  add column if not exists landed_unit_cost numeric(18,4) not null default 0;
+  add column if not exists landed_unit_cost numeric(18,4) not null default 0,
+  add column if not exists qty_remaining numeric(18,2);
+update public.damaged_stock
+set qty_remaining = qty
+where qty_remaining is null;
+alter table public.damaged_stock
+  alter column qty_remaining set default 0,
+  alter column qty_remaining set not null;
+do $remaining_constraints$
+begin
+  if not exists (select 1 from pg_constraint where conname='damaged_stock_qty_remaining_bounds') then
+    alter table public.damaged_stock add constraint damaged_stock_qty_remaining_bounds
+      check (qty_remaining >= 0 and qty_remaining <= qty
+        and qty_remaining::text not in ('NaN','Infinity','-Infinity'));
+  end if;
+end;
+$remaining_constraints$;
 do $constraints$
 begin
   if not exists (select 1 from pg_constraint where conname='damaged_stock_source_grn_fk') then
@@ -554,7 +570,7 @@ begin
   end if;
   if not exists (select 1 from pg_constraint where conname='damaged_stock_disposition_check') then
     alter table public.damaged_stock add constraint damaged_stock_disposition_check
-      check (disposition in ('quarantine','returned','resold','written_off'));
+      check (disposition in ('quarantine','returned','resold','written_off','partially_disposed','disposed'));
   end if;
 end;
 $constraints$;
@@ -1650,3 +1666,184 @@ revoke all on function public.rpc_delete_grn_v2(uuid) from public, anon;
 grant execute on function public.rpc_delete_grn_v2(uuid) to authenticated, service_role;
 revoke all on function public.rpc_receive_purchase(uuid, uuid, text) from public, anon, service_role;
 grant execute on function public.rpc_receive_purchase(uuid, uuid, text) to authenticated;
+
+
+-- Immutable damaged-stock disposition journal. Partial returns/resales reduce
+-- qty_remaining while preserving the original GRN cost basis for auditability.
+create table if not exists public.damaged_stock_dispositions (
+  id uuid primary key default uuid_generate_v4(),
+  company_id uuid not null,
+  damaged_stock_id uuid not null references public.damaged_stock(id) on delete restrict,
+  action text not null check (action in ('supplier_return','discounted_resale','write_off')),
+  quantity numeric(18,2) not null check (quantity > 0 and quantity::text not in ('NaN','Infinity','-Infinity')),
+  supplier_amount numeric(18,2) not null default 0 check (supplier_amount >= 0),
+  freight_loss_amount numeric(18,2) not null default 0 check (freight_loss_amount >= 0),
+  resale_unit_price numeric(18,2),
+  transaction_id uuid references public.transactions(id) on delete restrict,
+  ledger_entry_group_id uuid,
+  idempotency_key text not null,
+  request_hash text not null,
+  note text,
+  created_by uuid not null references public.profiles(id) on delete restrict,
+  created_at timestamptz not null default now(),
+  unique(company_id, idempotency_key)
+);
+create index if not exists damaged_stock_dispositions_item_created_idx
+  on public.damaged_stock_dispositions(company_id, damaged_stock_id, created_at);
+alter table public.damaged_stock_dispositions enable row level security;
+revoke all on table public.damaged_stock_dispositions from public, anon, authenticated;
+
+-- Return quarantined goods to the supplier using the supplier cost only for AP.
+-- The non-recoverable freight portion is expensed; inventory is credited at landed cost.
+create or replace function public.rpc_return_damaged_stock_to_supplier(
+  p_idempotency_key text,
+  p_damaged_stock_id uuid,
+  p_quantity numeric,
+  p_note text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, extensions, public, pg_temp
+as $function$
+declare
+  v_company_id uuid := public.current_company_id();
+  v_profile_id uuid;
+  v_damage public.damaged_stock%rowtype;
+  v_supplier public.contacts%rowtype;
+  v_quantity numeric(18,2);
+  v_supplier_amount numeric(18,2);
+  v_freight_loss numeric(18,2);
+  v_inventory_value numeric(18,2);
+  v_remaining numeric(18,2);
+  v_group_id uuid := uuid_generate_v4();
+  v_disposition_id uuid := uuid_generate_v4();
+  v_request_hash text;
+  v_existing_id uuid;
+  v_existing_hash text;
+  v_existing_group uuid;
+begin
+  perform public.fn_assert_manual_permission(array['damaged_stock']);
+  perform public.fn_assert_manual_permission(array['purchases']);
+  if v_company_id is null then
+    raise exception 'Active company context required' using errcode = '42501';
+  end if;
+  if p_idempotency_key is null or length(trim(p_idempotency_key)) < 8
+     or length(p_idempotency_key) > 128 then
+    raise exception 'A valid idempotency key is required' using errcode = '22023';
+  end if;
+  if p_damaged_stock_id is null or p_quantity is null or p_quantity <= 0
+     or p_quantity::text in ('NaN','Infinity','-Infinity')
+     or round(p_quantity,2) <> p_quantity then
+    raise exception 'Return quantity must be a positive value with at most 2 decimals' using errcode = '22023';
+  end if;
+
+  v_request_hash := encode(digest(jsonb_build_object(
+    'damaged_stock_id',p_damaged_stock_id,
+    'quantity',p_quantity,
+    'note',nullif(trim(p_note),'')
+  )::text,'sha256'),'hex');
+  perform pg_advisory_xact_lock(hashtextextended(
+    v_company_id::text || ':damaged_supplier_return:' || trim(p_idempotency_key),0
+  ));
+  select d.id,d.request_hash,d.ledger_entry_group_id
+    into v_existing_id,v_existing_hash,v_existing_group
+  from public.damaged_stock_dispositions d
+  where d.company_id=v_company_id and d.idempotency_key=trim(p_idempotency_key);
+  if found then
+    if v_existing_hash is distinct from v_request_hash then
+      raise exception 'Idempotency key was reused with a different supplier-return payload' using errcode='22023';
+    end if;
+    return jsonb_build_object('success',true,'disposition_id',v_existing_id,
+      'ledger_entry_group_id',v_existing_group,'idempotent_replay',true);
+  end if;
+
+  select * into v_damage
+  from public.damaged_stock
+  where id=p_damaged_stock_id and company_id=v_company_id
+  for update;
+  if not found then raise exception 'Damaged-stock record not found in active company' using errcode='42501'; end if;
+  if v_damage.disposition not in ('quarantine','partially_disposed')
+     or coalesce(v_damage.qty_remaining,0) <= 0 then
+    raise exception 'Damaged stock has no remaining quarantined quantity' using errcode='22023';
+  end if;
+  if v_damage.supplier_id is null or v_damage.source_grn_id is null
+     or v_damage.source_grn_item_id is null then
+    raise exception 'Supplier return requires a GRN-linked quarantine record with a supplier' using errcode='22023';
+  end if;
+  if p_quantity > v_damage.qty_remaining then
+    raise exception 'Return quantity exceeds remaining quarantined quantity' using errcode='22023';
+  end if;
+  if coalesce(v_damage.landed_unit_cost,0) < coalesce(v_damage.unit_cost,0) then
+    raise exception 'Landed unit cost cannot be below supplier unit cost' using errcode='22023';
+  end if;
+
+  select * into v_supplier
+  from public.contacts
+  where id=v_damage.supplier_id and company_id=v_company_id
+    and lower(coalesce(contact_type,'')) in ('supplier','both')
+    and not coalesce(is_deleted,false)
+  for update;
+  if not found then raise exception 'Supplier not found in active company' using errcode='42501'; end if;
+
+  select p.id into v_profile_id
+  from public.profiles p
+  where p.auth_user_id=auth.uid()::text and p.company_id=v_company_id
+    and coalesce(p.is_active,true) and not coalesce(p.is_deleted,false)
+  order by p.created_at nulls last,p.id limit 1;
+  if v_profile_id is null then raise exception 'Active staff profile not found' using errcode='42501'; end if;
+
+  v_quantity := p_quantity::numeric(18,2);
+  v_supplier_amount := round(v_quantity * v_damage.unit_cost,2);
+  v_freight_loss := round(v_quantity * (v_damage.landed_unit_cost-v_damage.unit_cost),2);
+  v_inventory_value := v_supplier_amount + v_freight_loss;
+  v_remaining := v_damage.qty_remaining - v_quantity;
+
+  insert into public.damaged_stock_dispositions(
+    id,company_id,damaged_stock_id,action,quantity,supplier_amount,
+    freight_loss_amount,ledger_entry_group_id,idempotency_key,request_hash,note,created_by
+  ) values (
+    v_disposition_id,v_company_id,v_damage.id,'supplier_return',v_quantity,
+    v_supplier_amount,v_freight_loss,v_group_id,trim(p_idempotency_key),
+    v_request_hash,nullif(trim(p_note),''),v_profile_id
+  );
+
+  insert into public.ledger(
+    company_id,account_code,debit,credit,ref_id,entry_group_id,description
+  ) values
+    (v_company_id,'2100',v_supplier_amount,0,v_disposition_id,v_group_id,
+      'Supplier Return — AP reduction'),
+    (v_company_id,'5200',v_freight_loss,0,v_disposition_id,v_group_id,
+      'Supplier Return — non-recoverable freight loss'),
+    (v_company_id,'1200',0,v_inventory_value,v_disposition_id,v_group_id,
+      'Supplier Return — quarantined inventory reduction');
+
+  update public.contacts
+  set current_balance=coalesce(current_balance,0)-v_supplier_amount
+  where id=v_supplier.id and company_id=v_company_id;
+  if not found then raise exception 'Supplier balance update failed'; end if;
+
+  update public.damaged_stock
+  set qty_remaining=v_remaining,
+      disposition=case when v_remaining=0 then 'returned' else 'partially_disposed' end
+  where id=v_damage.id and company_id=v_company_id;
+
+  insert into public.audit_events(company_id,user_id,event_name,payload_json)
+  values(v_company_id,v_profile_id,'damaged_stock_supplier_returned',jsonb_build_object(
+    'damaged_stock_id',v_damage.id,'disposition_id',v_disposition_id,
+    'source_grn_id',v_damage.source_grn_id,'quantity',v_quantity,
+    'qty_remaining',v_remaining,'supplier_amount',v_supplier_amount,
+    'freight_loss_amount',v_freight_loss,'inventory_value',v_inventory_value,
+    'ledger_entry_group_id',v_group_id
+  ));
+
+  return jsonb_build_object('success',true,'disposition_id',v_disposition_id,
+    'damaged_stock_id',v_damage.id,'quantity_returned',v_quantity,
+    'qty_remaining',v_remaining,'supplier_amount',v_supplier_amount,
+    'freight_loss_amount',v_freight_loss,'inventory_value',v_inventory_value,
+    'ledger_entry_group_id',v_group_id);
+end;
+$function$;
+
+revoke all on function public.rpc_return_damaged_stock_to_supplier(text,uuid,numeric,text) from public,anon;
+grant execute on function public.rpc_return_damaged_stock_to_supplier(text,uuid,numeric,text) to authenticated;
