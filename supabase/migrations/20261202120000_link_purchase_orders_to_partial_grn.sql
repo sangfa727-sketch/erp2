@@ -1117,6 +1117,7 @@ declare
   v_old_landing_cost numeric;
   v_count integer := 0;
   v_supplier_id uuid;
+  v_locked_purchase_id uuid;
   v_supplier_balance numeric;
   v_ap_debt numeric(18,2) := 0;
   v_reversal_gid uuid := uuid_generate_v4();
@@ -1125,20 +1126,34 @@ begin
   if v_company_id is null then raise exception 'No company context' using errcode = '42501'; end if;
   if p_grn_id is null then raise exception 'GRN is required' using errcode = '22023'; end if;
 
+  -- Read the PO reference first without locking the GRN. GRN creation locks
+  -- PO -> GRN, so deletion must use the same order to avoid a retry/delete
+  -- deadlock when both operations target the same receipt.
+  select g.id, g.grn_no, g.purchase_id, g.ledger_entry_group_id, g.created_at, g.request_hash
+    into v_grn
+  from public.grn g
+  where g.id = p_grn_id and g.company_id = v_company_id;
+  if not found then raise exception 'GRN not found in current company' using errcode = '42501'; end if;
+  v_locked_purchase_id := v_grn.purchase_id;
+
+  if v_locked_purchase_id is not null then
+    perform public.fn_assert_manual_permission(array['grn', 'purchases']);
+    select p.supplier_id into v_supplier_id
+    from public.purchases p
+    where p.id = v_locked_purchase_id and p.company_id = v_company_id
+    for update;
+    if not found then raise exception 'Linked purchase not found in current company' using errcode = '42501'; end if;
+  end if;
+
   select g.id, g.grn_no, g.purchase_id, g.ledger_entry_group_id, g.created_at, g.request_hash
     into v_grn
   from public.grn g
   where g.id = p_grn_id and g.company_id = v_company_id
   for update;
-  if not found then raise exception 'GRN not found in current company' using errcode = '42501'; end if;
-
-  if v_grn.purchase_id is not null then
-    perform public.fn_assert_manual_permission(array['grn', 'purchases']);
-    select p.supplier_id into v_supplier_id
-    from public.purchases p
-    where p.id = v_grn.purchase_id and p.company_id = v_company_id
-    for update;
-    if not found then raise exception 'Linked purchase not found in current company' using errcode = '42501'; end if;
+  if not found then raise exception 'GRN was removed while waiting for its Purchase lock' using errcode = '42501'; end if;
+  if v_grn.purchase_id is distinct from v_locked_purchase_id then
+    raise exception 'GRN Purchase reference changed; retry the reversal' using errcode = '40001';
+  end if;
     if exists (
       select 1 from public.purchases p
       where p.id = v_grn.purchase_id and p.is_received
