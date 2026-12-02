@@ -206,11 +206,6 @@ begin
     ));
   end loop;
 
-  perform p.id
-  from public.products p
-  where p.id in (select (item->>'product_id')::uuid from jsonb_array_elements(v_resolved_items) item)
-  order by p.id for key share;
-
   if p_purchase_id is null then
     insert into public.purchases(
       company_id, supplier_id, items_total, amount_paid, prepaid_amount, is_received
@@ -244,6 +239,12 @@ begin
     returning * into v_purchase;
     delete from public.purchase_items where purchase_id = p_purchase_id;
   end if;
+
+  -- Lock products only after the PO row: GRN uses the same PO -> product order.
+  perform p.id
+  from public.products p
+  where p.id in (select (item->>'product_id')::uuid from jsonb_array_elements(v_resolved_items) item)
+  order by p.id for key share;
 
   if p_amount_paid > coalesce(v_purchase.grand_total, v_items_total + coalesce(v_purchase.transport_fee, 0)) then
     raise exception 'Prepayment cannot exceed purchase total';
