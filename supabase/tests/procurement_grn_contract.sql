@@ -80,8 +80,11 @@ begin
     'when v_old_qty < 0 then v_landed_unit_cost',
     'source_grn_item_id',
     'purchase_shipment_costs',
+    'v_shipment_cost_total',
+    'v_target_shipment_fee',
     'accounting_shipment_transport_fee',
     'v_receipt_shipment_fee',
+    'v_receipt_total - v_receipt_paid - v_receipt_shipment_fee',
     'capitalized shipment freight',
     'all linked purchase shipment legs must be delivered or cancelled before grn receipt',
     'insert into public.damaged_stock',
@@ -182,6 +185,12 @@ begin
   end if;
   if to_regclass('public.purchase_shipment_costs') is null then
     raise exception 'SHIPMENTS: delivered purchase freight capitalization table is missing';
+  end if;
+  if has_table_privilege('authenticated','public.purchase_shipment_costs','SELECT')
+     or has_table_privilege('authenticated','public.purchase_shipment_costs','INSERT')
+     or has_table_privilege('authenticated','public.purchase_shipment_costs','UPDATE')
+     or has_table_privilege('authenticated','public.purchase_shipment_costs','DELETE') then
+    raise exception 'SHIPMENTS: private freight-cost linkage table is directly accessible to browser roles';
   end if;
   if not exists (
     select 1 from information_schema.columns
