@@ -210,7 +210,6 @@ export default function GRNPage() {
                     <span className="text-sm" style={{color:'var(--color-text-sub)'}}>📅 {g.received_date}</span>
                     {g.supplier?.contact_name && <span className="text-sm" style={{color:'var(--color-text)'}}>🏪 {g.supplier.contact_name}</span>}
                     {g.purchase?.po_no && <span className="text-xs px-2 py-0.5 rounded bg-indigo-50 text-indigo-700">PO {g.purchase.po_no}</span>}
-                    {g.purchase?.po_no && <span className="text-xs px-2 py-0.5 rounded bg-indigo-50 text-indigo-700">PO {g.purchase.po_no}</span>}
                     {g.carrier_name && <span className="text-xs text-gray-500">🚚 {g.carrier_name}</span>}
                     {g.vehicle_no && <span className="text-xs bg-gray-100 px-2 py-0.5 rounded">🚗 {g.vehicle_no}</span>}
                     <span className="text-xs text-gray-400">{t.grn_received_by}: {g.received_by}</span>
