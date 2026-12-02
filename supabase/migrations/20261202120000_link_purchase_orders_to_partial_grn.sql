@@ -81,6 +81,24 @@ create table if not exists public.grn_receipt_tombstones (
 alter table public.grn_receipt_tombstones enable row level security;
 revoke all on table public.grn_receipt_tombstones from public, anon, authenticated;
 
+
+-- Preserve the exact cost/quantity basis so a partial GRN reversal cannot
+-- silently leave weighted-average product costs inflated or stale.
+create table if not exists public.grn_product_cost_snapshots (
+  company_id uuid not null,
+  grn_id uuid not null references public.grn(id) on delete cascade,
+  product_id uuid not null references public.products(id) on delete restrict,
+  previous_stock_qty numeric not null,
+  previous_base_cost numeric not null,
+  previous_landing_cost numeric not null,
+  resulting_stock_qty numeric not null,
+  resulting_base_cost numeric not null,
+  resulting_landing_cost numeric not null,
+  primary key (grn_id, product_id)
+);
+alter table public.grn_product_cost_snapshots enable row level security;
+revoke all on table public.grn_product_cost_snapshots from public, anon, authenticated;
+
 -- Once any part of a PO has been received, its commercial terms are immutable.
 -- The final false -> true transition is allowed only after every line is full.
 create or replace function public.rpc_save_purchase_draft_v2(
@@ -544,6 +562,8 @@ declare
   v_new_qty numeric;
   v_old_base_cost numeric;
   v_old_landing_cost numeric;
+  v_new_base_cost numeric;
+  v_new_landing_cost numeric;
   v_landed_unit_cost numeric;
   v_ordered_qty numeric;
   v_received_qty numeric;
@@ -773,7 +793,22 @@ begin
            landing_cost = case when v_new_qty > 0
              then round(((v_old_qty * v_old_landing_cost) + (v_qty * v_landed_unit_cost)) / v_new_qty, 4)
              else v_landed_unit_cost end
-     where id = v_product_id and company_id = v_company_id;
+     where id = v_product_id and company_id = v_company_id
+     returning base_cost, landing_cost into v_new_base_cost, v_new_landing_cost;
+
+    insert into public.grn_product_cost_snapshots(
+      company_id, grn_id, product_id,
+      previous_stock_qty, previous_base_cost, previous_landing_cost,
+      resulting_stock_qty, resulting_base_cost, resulting_landing_cost
+    ) values (
+      v_company_id, v_grn_id, v_product_id,
+      v_old_qty, v_old_base_cost, v_old_landing_cost,
+      v_new_qty, v_new_base_cost, v_new_landing_cost
+    )
+    on conflict (grn_id, product_id) do update
+    set resulting_stock_qty = excluded.resulting_stock_qty,
+        resulting_base_cost = excluded.resulting_base_cost,
+        resulting_landing_cost = excluded.resulting_landing_cost;
 
     insert into public.grn_items(grn_id, product_id, purchase_item_id, batch_no, qty_received, unit_cost)
     values (v_grn_id, v_product_id, v_purchase_item_id,
@@ -964,17 +999,32 @@ begin
   for update of p;
 
   for v_item in
-    select gi.product_id, sum(gi.qty_received) as qty
-    from public.grn_items gi where gi.grn_id = p_grn_id
-    group by gi.product_id order by gi.product_id
+    select s.product_id, s.previous_stock_qty, s.previous_base_cost,
+           s.previous_landing_cost, s.resulting_stock_qty,
+           s.resulting_base_cost, s.resulting_landing_cost
+    from public.grn_product_cost_snapshots s
+    where s.grn_id = p_grn_id and s.company_id = v_company_id
+    order by s.product_id
   loop
-    select coalesce(p.stock_qty, 0) into v_old_qty
-    from public.products p where p.id = v_item.product_id and p.company_id = v_company_id;
+    select p.stock_qty, p.base_cost, coalesce(p.landing_cost, p.base_cost)
+      into v_old_qty, v_old_base_cost, v_old_landing_cost
+    from public.products p
+    where p.id = v_item.product_id and p.company_id = v_company_id
+    for update;
     if not found then raise exception 'GRN product no longer exists in current company' using errcode = '42501'; end if;
-    if v_old_qty < v_item.qty then
-      raise exception 'Cannot reverse GRN %: received stock has already been consumed', v_grn.grn_no using errcode = '22023';
+    if v_old_qty is distinct from v_item.resulting_stock_qty
+       or v_old_base_cost is distinct from v_item.resulting_base_cost
+       or v_old_landing_cost is distinct from v_item.resulting_landing_cost then
+      raise exception 'Cannot reverse GRN %: product stock or cost changed after receipt; use a controlled inventory adjustment', v_grn.grn_no using errcode = '22023';
     end if;
   end loop;
+
+  if not exists (
+    select 1 from public.grn_product_cost_snapshots s
+    where s.grn_id = p_grn_id and s.company_id = v_company_id
+  ) then
+    raise exception 'GRN cost reversal snapshot is missing; deletion is blocked for data integrity' using errcode = '22023';
+  end if;
 
   if v_grn.purchase_id is not null and v_grn.ledger_entry_group_id is not null then
     select coalesce(sum(l.credit - l.debit), 0)
@@ -1012,20 +1062,25 @@ begin
   end if;
 
   for v_item in
-    select gi.product_id, sum(gi.qty_received) as qty
-    from public.grn_items gi where gi.grn_id = p_grn_id
-    group by gi.product_id order by gi.product_id
+    select s.product_id, s.previous_stock_qty, s.previous_base_cost,
+           s.previous_landing_cost, s.resulting_stock_qty
+    from public.grn_product_cost_snapshots s
+    where s.grn_id = p_grn_id and s.company_id = v_company_id
+    order by s.product_id
   loop
-    select coalesce(p.stock_qty, 0) into v_old_qty
-    from public.products p where p.id = v_item.product_id and p.company_id = v_company_id;
-    v_new_qty := v_old_qty - v_item.qty;
-    update public.products set stock_qty = v_new_qty
-    where id = v_item.product_id and company_id = v_company_id;
+    update public.products
+       set stock_qty = v_item.previous_stock_qty,
+           base_cost = v_item.previous_base_cost,
+           landing_cost = v_item.previous_landing_cost
+     where id = v_item.product_id and company_id = v_company_id;
     insert into public.audit_events(company_id, user_id, event_name, payload_json)
     values (v_company_id, v_profile_id, 'grn_stock_reversed', jsonb_build_object(
       'grn_id', p_grn_id, 'grn_no', v_grn.grn_no, 'purchase_id', v_grn.purchase_id,
-      'product_id', v_item.product_id, 'previous_qty', v_old_qty,
-      'delta', -v_item.qty, 'new_qty', v_new_qty
+      'product_id', v_item.product_id, 'previous_qty', v_item.resulting_stock_qty,
+      'delta', v_item.previous_stock_qty - v_item.resulting_stock_qty,
+      'new_qty', v_item.previous_stock_qty,
+      'restored_base_cost', v_item.previous_base_cost,
+      'restored_landing_cost', v_item.previous_landing_cost
     ));
     v_count := v_count + 1;
   end loop;
