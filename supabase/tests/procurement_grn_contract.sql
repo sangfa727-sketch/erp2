@@ -66,6 +66,13 @@ begin
     'duplicate purchase item',
     'grn quantity exceeds remaining ordered quantity',
     'received_qty = received_qty + v_qty',
+    'qty_good',
+    'qty_damaged',
+    'v_good_qty',
+    'v_damaged_qty',
+    'source_grn_item_id',
+    'insert into public.damaged_stock',
+    'sellable_qty',
     'idempotent_replay',
     'purchase_completed'
   ] loop
@@ -74,6 +81,31 @@ begin
     end if;
   end loop;
 
+  if not exists (
+    select 1 from information_schema.columns
+    where table_schema='public' and table_name='grn_items' and column_name='qty_good'
+  ) or not exists (
+    select 1 from information_schema.columns
+    where table_schema='public' and table_name='grn_items' and column_name='qty_damaged'
+  ) then
+    raise exception 'GRN: good/damaged receipt quantity columns are missing';
+  end if;
+  if not exists (
+    select 1 from pg_constraint where conname='grn_items_good_damaged_qty_check'
+  ) then
+    raise exception 'GRN: physical receipt must equal good plus damaged quantities';
+  end if;
+  if not exists (
+    select 1 from information_schema.columns
+    where table_schema='public' and table_name='damaged_stock' and column_name='source_grn_item_id'
+  ) or to_regclass('public.damaged_stock_one_grn_line') is null then
+    raise exception 'GRN: damaged quarantine records are not linked idempotently to GRN lines';
+  end if;
+  if has_table_privilege('authenticated','public.damaged_stock','INSERT')
+     or has_table_privilege('authenticated','public.damaged_stock','UPDATE')
+     or has_table_privilege('authenticated','public.damaged_stock','DELETE') then
+    raise exception 'GRN: damaged stock still allows direct browser DML';
+  end if;
   if to_regclass('public.grn_product_cost_snapshots') is null then
     raise exception 'PROCUREMENT: weighted-average GRN cost reversal snapshots are missing';
   end if;
@@ -90,6 +122,8 @@ begin
      or position('grn_product_cost_snapshots' in lower(v_delete)) = 0
      or position('resulting_base_cost' in lower(v_delete)) = 0
      or position('previous_landing_cost' in lower(v_delete)) = 0
+     or position('damaged stock that has already been disposed' in lower(v_delete)) = 0
+     or position('delete from public.damaged_stock' in lower(v_delete)) = 0
      or position('product stock or cost changed after receipt' in lower(v_delete)) = 0
      or position('reversal_of_entry_group_id' in lower(v_delete)) = 0
      or position('ap_payments' in lower(v_delete)) = 0
