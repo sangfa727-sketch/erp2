@@ -23,7 +23,7 @@ export default function DamagedStockPage() {
     setLoading(true)
     if (!cid) { setItems([]); setLoading(false); return }
     const { data, error } = await supabase.from('damaged_stock')
-      .select('*,product:product_id(name,unit),supplier:supplier_id(contact_name),grn:source_grn_id(grn_no,purchase:purchase_id(po_no))')
+      .select('*,product:product_id(name,unit),supplier:supplier_id(contact_name)')
       .eq('company_id', cid).order('created_at',{ascending:false})
     if (error) {
       setItems([])
@@ -65,7 +65,7 @@ export default function DamagedStockPage() {
               <div className="flex justify-between items-start mb-2">
                 <div>
                   <p className="font-bold text-gray-800">{item.product?.name} <span className="text-xs text-gray-400">{item.product?.unit}</span></p>
-                  <p className="text-xs text-gray-500">{item.supplier?.contact_name||'-'} {item.grn?.grn_no ? '· '+item.grn.grn_no : ''}</p>
+                  <p className="text-xs text-gray-500">{item.supplier?.contact_name||'-'} {item.source_grn_id ? '· GRN '+String(item.source_grn_id).slice(0,8) : ''}</p>
                 </div>
                 <span className={`text-xs px-2 py-1 rounded-full ${STATUS_COLORS[item.status]||''}`}>{tAny['dmg_status_'+item.status]||item.status}</span>
               </div>
