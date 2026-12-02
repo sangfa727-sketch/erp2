@@ -1333,11 +1333,15 @@ begin
   if p_ref_type is null or p_ref_type not in ('standalone','purchase','sale') then raise exception 'Invalid shipment reference type' using errcode='22023'; end if;
   if p_ref_type='standalone' and p_ref_id is not null then raise exception 'Standalone shipment cannot have a reference id' using errcode='22023'; end if;
   if p_ref_type='purchase' then
-    perform 1 from public.purchases where id=p_ref_id and company_id=v_company_id for key share;
-    if not found then raise exception 'Purchase reference is not in the active company' using errcode='42501'; end if;
+    perform 1 from public.purchases
+    where id=p_ref_id and company_id=v_company_id and not coalesce(is_received,false)
+    for key share;
+    if not found then raise exception 'Purchase reference is not open in the active company' using errcode='42501'; end if;
   elsif p_ref_type='sale' then
-    perform 1 from public.transactions where id=p_ref_id and company_id=v_company_id for key share;
-    if not found then raise exception 'Sale reference is not in the active company' using errcode='42501'; end if;
+    perform 1 from public.transactions
+    where id=p_ref_id and company_id=v_company_id and is_posted=true
+    for key share;
+    if not found then raise exception 'Posted sale reference is not in the active company' using errcode='42501'; end if;
   end if;
 
   v_hash := encode(digest(jsonb_build_object(
