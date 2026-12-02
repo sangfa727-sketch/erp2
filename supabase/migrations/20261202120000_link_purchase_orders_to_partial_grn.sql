@@ -717,7 +717,7 @@ begin
   if p_purchase_id is null then
     raise exception 'Purchase Order is required for every new GRN receipt' using errcode = '22023';
   end if;
-  perform public.fn_assert_manual_permission(array['grn', 'purchases']);
+  perform public.fn_assert_manual_permission(array['grn']);
   if v_company_id is null then raise exception 'No company context' using errcode = '42501'; end if;
   if nullif(trim(p_grn_no), '') is null or length(p_grn_no) > 80 then
     raise exception 'Valid GRN number is required' using errcode = '22023';
@@ -728,6 +728,7 @@ begin
   end if;
 
   if p_purchase_id is not null then
+    perform public.fn_assert_manual_permission(array['purchases']);
     select * into v_purchase
     from public.purchases
     where id = p_purchase_id and company_id = v_company_id
@@ -1144,7 +1145,7 @@ begin
   v_locked_purchase_id := v_grn.purchase_id;
 
   if v_locked_purchase_id is not null then
-    perform public.fn_assert_manual_permission(array['grn', 'purchases']);
+    perform public.fn_assert_manual_permission(array['purchases']);
     select p.supplier_id into v_supplier_id
     from public.purchases p
     where p.id = v_locked_purchase_id and p.company_id = v_company_id
@@ -1702,7 +1703,8 @@ declare
   v_now timestamptz := now();
 begin
   if auth.uid() is null then raise exception 'Authentication required' using errcode = '42501'; end if;
-  perform public.fn_assert_manual_permission(array['grn', 'purchases']);
+  perform public.fn_assert_manual_permission(array['grn']);
+  perform public.fn_assert_manual_permission(array['purchases']);
   v_my_company_id := public.current_company_id();
   if v_my_company_id is null or p_company_id is null or v_my_company_id <> p_company_id then
     raise exception 'Forbidden: company context does not match authenticated user' using errcode = '42501';
