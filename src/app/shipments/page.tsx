@@ -65,7 +65,7 @@ export default function ShipmentsPage() {
     if (filterStatus) q = q.eq('status', filterStatus)
     const [{ data }, { data: poData }, { data: salesData }] = await Promise.all([
       q,
-      supabase.from('purchases').select('id,po_no').eq('company_id',cid).order('created_at',{ascending:false}).limit(200),
+      supabase.from('purchases').select('id,po_no').eq('company_id',cid).eq('is_received',false).order('created_at',{ascending:false}).limit(200),
       supabase.from('transactions').select('id,trans_no').eq('company_id',cid).eq('is_posted',true).order('created_at',{ascending:false}).limit(200),
     ])
     setShipments(data || [])
