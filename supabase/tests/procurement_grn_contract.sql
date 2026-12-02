@@ -377,6 +377,7 @@ begin
     'source_grn_item_id',
     'supplier_amount',
     'freight_loss_amount',
+    'v_inventory_value := round(v_quantity * v_damage.landed_unit_cost,2)',
     'ledger_entry_group_id',
     'idempotency_key',
     'request_hash',
