@@ -735,9 +735,18 @@ begin
     v_login_result := public.verify_staff_by_company(v_company_name, 'ERP2_TEST_STAFF_A', '0000');
   end loop;
 
+  -- Explicit usernames must not silently fall back to a different full-name identifier.
   v_login_result := public.verify_staff_by_company(v_company_name, 'ERP2 Test Staff A', '0000');
+  if coalesce(v_login_result->>'error', '') <> 'Invalid credentials' then
+    raise exception 'SECURITY: full-name fallback must not shadow an explicitly assigned username';
+  end if;
+
+  -- Clear only the identifier bucket to prove the profile bucket independently
+  -- blocks the next attempt, even if an attacker changes request identifiers.
+  delete from public.staff_login_rate_limits where key_hash = v_identity_rate_key;
+  v_login_result := public.verify_staff_by_company(v_company_name, 'ERP2_TEST_STAFF_A', '0000');
   if coalesce(v_login_result->>'error', '') <> 'Too many login attempts' then
-    raise exception 'SECURITY: PIN attempts could bypass rate limit by switching username to full name';
+    raise exception 'SECURITY: profile-level PIN rate limit was bypassed after identifier bucket reset';
   end if;
   if not exists (
     select 1 from public.staff_login_rate_limits
