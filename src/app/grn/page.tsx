@@ -210,6 +210,7 @@ export default function GRNPage() {
                     <span className="text-sm" style={{color:'var(--color-text-sub)'}}>📅 {g.received_date}</span>
                     {g.supplier?.contact_name && <span className="text-sm" style={{color:'var(--color-text)'}}>🏪 {g.supplier.contact_name}</span>}
                     {g.purchase?.po_no && <span className="text-xs px-2 py-0.5 rounded bg-indigo-50 text-indigo-700">PO {g.purchase.po_no}</span>}
+                    {g.purchase?.po_no && <span className="text-xs px-2 py-0.5 rounded bg-indigo-50 text-indigo-700">PO {g.purchase.po_no}</span>}
                     {g.carrier_name && <span className="text-xs text-gray-500">🚚 {g.carrier_name}</span>}
                     {g.vehicle_no && <span className="text-xs bg-gray-100 px-2 py-0.5 rounded">🚗 {g.vehicle_no}</span>}
                     <span className="text-xs text-gray-400">{t.grn_received_by}: {g.received_by}</span>
@@ -319,7 +320,7 @@ export default function GRNPage() {
                       </div>
                       <div>
                         <label className="text-xs text-gray-500">{t.grn_cost_label}</label>
-                        <input type="text" inputMode="numeric" value={l.unit_cost}
+                        <input type="text" inputMode="numeric" value={l.unit_cost} readOnly={!!purchaseId}
                           onChange={e => { const v = toEnglishNumber(e.target.value); if(/^[0-9.]*$/.test(v)) updateLine(i, 'unit_cost', v) }}
                           className="w-full p-2 border rounded text-sm mt-0.5" />
                       </div>
