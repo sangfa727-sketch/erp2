@@ -1002,6 +1002,8 @@ declare
   v_item record;
   v_old_qty numeric;
   v_new_qty numeric;
+  v_old_base_cost numeric;
+  v_old_landing_cost numeric;
   v_count integer := 0;
   v_supplier_id uuid;
   v_supplier_balance numeric;
