@@ -179,6 +179,10 @@ begin
      or has_table_privilege('authenticated','public.damage_inventory','DELETE') then
     raise exception 'INVENTORY: posted damage rows remain mutable after stock/ledger posting';
   end if;
+  if has_function_privilege('authenticated','public.fn_handle_damage()'::regprocedure,'EXECUTE')
+     or has_function_privilege('anon','public.fn_handle_damage()'::regprocedure,'EXECUTE') then
+    raise exception 'INVENTORY: trigger-only damage function is directly executable';
+  end if;
   v_damage := pg_get_functiondef('public.fn_handle_damage()'::regprocedure);
   foreach v_item_guard in array array[
     'current_company_id',
