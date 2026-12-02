@@ -360,9 +360,12 @@ begin
     return new;
   end if;
 
+  new.recorded_by := v_profile_id;
   return new;
 end;
 $function$;
+
+revoke update, delete on public.damage_inventory from public, anon, authenticated;
 
 -- Backfill legacy PO prepayments after the new guard is installed. The guard
 -- permits only this exact derived metadata update on already-received POs.
@@ -1333,6 +1336,7 @@ grant select on public.shipments to authenticated;
 create or replace function public.fn_handle_damage()
 returns trigger
 language plpgsql
+security definer
 set search_path = pg_catalog, extensions, public, pg_temp
 as $function$
 declare
@@ -1342,6 +1346,7 @@ declare
   v_cost numeric(18,4);
   v_group_id uuid := uuid_generate_v4();
 begin
+  perform public.fn_assert_manual_permission(array['damaged_stock']);
   if auth.uid() is null or v_company_id is null
      or new.company_id is distinct from v_company_id then
     raise exception 'Damage record does not belong to the authenticated company' using errcode = '42501';
