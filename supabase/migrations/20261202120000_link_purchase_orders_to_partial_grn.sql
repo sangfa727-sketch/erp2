@@ -487,11 +487,11 @@ begin
   for update of p;
 
   insert into public.grn(id, company_id, grn_no, supplier_id, purchase_id, received_date,
-    received_by, vehicle_no, carrier_name, notes, request_hash)
+    received_by, vehicle_no, carrier_name, notes, request_hash, created_at)
   values (v_grn_id, v_company_id, trim(p_grn_no), p_supplier_id, p_purchase_id,
     coalesce(p_received_date, current_date), v_received_by,
     nullif(trim(p_vehicle_no), ''), nullif(trim(p_carrier_name), ''),
-    nullif(trim(p_notes), ''), v_request_hash);
+    nullif(trim(p_notes), ''), v_request_hash, clock_timestamp());
 
   for v_line in select value from jsonb_array_elements(p_items)
   loop
