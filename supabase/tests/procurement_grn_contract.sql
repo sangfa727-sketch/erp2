@@ -72,7 +72,7 @@ begin
   end if;
 
   v_purchase_guard := pg_get_functiondef('public.fn_guard_received_purchase()'::regprocedure);
-  if position('partially received purchase cannot be modified' in lower(v_purchase_guard)) = 0
+  if position('partial receipts cannot be modified' in lower(v_purchase_guard)) = 0
      or position('ledger_entry_group_id' in lower(v_purchase_guard)) = 0 then
     raise exception 'PROCUREMENT: partial PO immutability or ledger writeback exception is missing';
   end if;
