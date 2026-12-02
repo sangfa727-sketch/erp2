@@ -913,10 +913,13 @@ begin
     end if;
     if exists (
       select 1 from public.ap_payments ap
-      where ap.purchase_id = v_grn.purchase_id
-        and ap.company_id = v_company_id
+      where ap.company_id = v_company_id
+        and (
+          ap.purchase_id = v_grn.purchase_id
+          or (ap.contact_id = v_supplier_id and ap.created_at >= v_grn.created_at)
+        )
     ) then
-      raise exception 'AP payments are linked to this Purchase; reverse the payment before deleting a GRN' using errcode = '22023';
+      raise exception 'AP payments may have settled this GRN liability; reverse the payment before deleting the GRN' using errcode = '22023';
     end if;
     if exists (
       select 1 from public.grn later
