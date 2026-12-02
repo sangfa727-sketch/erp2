@@ -845,12 +845,16 @@ begin
     v_new_qty := v_old_qty + v_good_qty;
     update public.products
        set stock_qty = v_new_qty,
-           base_cost = case when v_good_qty > 0 and v_new_qty > 0
-             then round(((v_old_qty * v_old_base_cost) + (v_good_qty * v_cost)) / v_new_qty, 4)
-             else v_old_base_cost end,
-           landing_cost = case when v_good_qty > 0 and v_new_qty > 0
-             then round(((v_old_qty * v_old_landing_cost) + (v_good_qty * v_landed_unit_cost)) / v_new_qty, 4)
-             else v_old_landing_cost end
+           base_cost = case
+             when v_good_qty <= 0 then v_old_base_cost
+             when v_old_qty < 0 then v_cost
+             when v_new_qty > 0 then round(((v_old_qty * v_old_base_cost) + (v_good_qty * v_cost)) / v_new_qty, 4)
+             else v_cost end,
+           landing_cost = case
+             when v_good_qty <= 0 then v_old_landing_cost
+             when v_old_qty < 0 then v_landed_unit_cost
+             when v_new_qty > 0 then round(((v_old_qty * v_old_landing_cost) + (v_good_qty * v_landed_unit_cost)) / v_new_qty, 4)
+             else v_landed_unit_cost end
      where id = v_product_id and company_id = v_company_id
      returning stock_qty, base_cost, landing_cost
        into v_new_qty, v_new_base_cost, v_new_landing_cost;
