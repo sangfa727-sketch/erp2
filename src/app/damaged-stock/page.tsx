@@ -17,16 +17,17 @@ export default function DamagedStockPage() {
   const tAny = t as any
   const [items, setItems] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
 
   const fetchAll = async () => {
     const cid = await getCompanyId()
-    setLoading(true)
-    if (!cid) { setItems([]); setLoading(false); return }
+    setLoading(true); setLoadError('')
+    if (!cid) { setItems([]); setLoading(false); setLoadError('Company context မရရှိပါ'); return }
     const { data, error } = await supabase.from('damaged_stock')
       .select('*,product:product_id(name,unit),supplier:supplier_id(contact_name)')
       .eq('company_id', cid).order('created_at',{ascending:false})
     if (error) {
-      setItems([])
+      setItems([]); setLoadError(error.message)
     } else {
       setItems(data || [])
     }
@@ -46,6 +47,8 @@ export default function DamagedStockPage() {
           </div>
           <span className="text-xs px-3 py-2 rounded-lg bg-amber-50 text-amber-800 border border-amber-200">GRN မှ အလိုအလျောက်မှတ်တမ်းတင်သည်</span>
         </div>
+
+        {loadError && <p className="mb-4 text-sm text-red-600">Quarantine စာရင်းဖတ်မရပါ: {loadError}</p>}
 
         <div className="mb-4 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">
           ပျက်စီးပစ္စည်းများကို GRN လက်ခံစဉ် Quarantine အဖြစ် အလိုအလျောက်သိမ်းဆည်းထားသည်။ ဤတန်ဖိုးသည် ဆုံးရှုံးမှုမဟုတ်သေးဘဲ သီးခြားထိန်းသိမ်းထားသော Inventory Asset ဖြစ်သည်။ Supplier AP ထပ်မတိုးစေရန် ဤစာမျက်နှာတွင် တိုက်ရိုက်ထည့်/ပြင်ခြင်းကို ပိတ်ထားသည်။ Supplier Return နှင့် Discounted Resale ကို သီးခြား Atomic Workflow ဖြင့် ဆက်လက်တည်ဆောက်နေသည်။
