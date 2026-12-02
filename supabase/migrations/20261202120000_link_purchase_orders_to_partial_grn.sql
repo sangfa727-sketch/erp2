@@ -544,7 +544,10 @@ alter table public.damaged_stock
   add column if not exists landed_unit_cost numeric(18,4) not null default 0,
   add column if not exists qty_remaining numeric(18,2);
 update public.damaged_stock
-set qty_remaining = qty
+set qty_remaining = case
+  when disposition = 'quarantine' and status = 'pending' then qty
+  else 0
+end
 where qty_remaining is null;
 alter table public.damaged_stock
   alter column qty_remaining set default 0,
@@ -937,13 +940,13 @@ begin
       insert into public.damaged_stock(
         company_id, product_id, supplier_id, qty, unit_cost, total_cost,
         note, status, ap_posted, created_by, source_grn_id,
-        source_grn_item_id, disposition, landed_unit_cost
+        source_grn_item_id, disposition, landed_unit_cost, qty_remaining
       ) values (
         v_company_id, v_product_id, p_supplier_id, v_damaged_qty,
         v_cost, round(v_damaged_qty * v_landed_unit_cost, 2),
         'GRN ' || trim(p_grn_no) || ' — quarantine on receipt',
         'pending', false, v_profile_id, v_grn_id, v_grn_item_id, 'quarantine',
-        v_landed_unit_cost
+        v_landed_unit_cost, v_damaged_qty
       );
     end if;
 
@@ -1763,7 +1766,8 @@ begin
   where id=p_damaged_stock_id and company_id=v_company_id
   for update;
   if not found then raise exception 'Damaged-stock record not found in active company' using errcode='42501'; end if;
-  if v_damage.disposition not in ('quarantine','partially_disposed')
+  if v_damage.status is distinct from 'pending'
+     or v_damage.disposition not in ('quarantine','partially_disposed')
      or coalesce(v_damage.qty_remaining,0) <= 0 then
     raise exception 'Damaged stock has no remaining quarantined quantity' using errcode='22023';
   end if;
