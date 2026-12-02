@@ -297,6 +297,8 @@ begin
 
   if tg_op = 'UPDATE' then
     if coalesce(old.is_received, false) then
+    -- grand_total is GENERATED ALWAYS and PostgreSQL exposes NEW.grand_total as NULL
+    -- in BEFORE triggers. Exclude it from row comparisons and validate against OLD.
       -- One-time legacy backfill: derive original prepayment from the paid total
       -- less AP payments already recorded for this PO.
       if new.amount_paid is not distinct from old.amount_paid
@@ -308,12 +310,12 @@ begin
              where ap.purchase_id = old.id and ap.company_id = new.company_id
            ), 0)
          )
-         and (to_jsonb(new) - 'prepaid_amount') is not distinct from (to_jsonb(old) - 'prepaid_amount') then
+         and (to_jsonb(new) - 'prepaid_amount' - 'grand_total') is not distinct from (to_jsonb(old) - 'prepaid_amount' - 'grand_total') then
         return new;
       end if;
 
       -- AP payment RPC inserts its payment row first, then updates only amount_paid.
-      if (to_jsonb(new) - 'amount_paid') is distinct from (to_jsonb(old) - 'amount_paid')
+      if (to_jsonb(new) - 'amount_paid' - 'grand_total') is distinct from (to_jsonb(old) - 'amount_paid' - 'grand_total')
          or new.amount_paid is distinct from (
            coalesce(new.prepaid_amount, 0) + coalesce((
              select sum(ap.amount)
@@ -321,7 +323,7 @@ begin
              where ap.purchase_id = old.id and ap.company_id = new.company_id
            ), 0)
          )
-         or coalesce(new.amount_paid, 0) > coalesce(new.grand_total, 0) then
+         or coalesce(new.amount_paid, 0) > coalesce(old.grand_total, 0) then
         raise exception 'Received purchase commercial terms are immutable; only reconciled AP payments may update amount_paid';
       end if;
       return new;
@@ -337,8 +339,8 @@ begin
     if v_has_receipt and not coalesce(new.is_received, false) then
       -- A linked GRN may write the aggregate ledger group; an AP payment may
       -- increase amount_paid only when the payment row proves the exact delta.
-      if (to_jsonb(new) - 'ledger_entry_group_id' - 'amount_paid')
-         is distinct from (to_jsonb(old) - 'ledger_entry_group_id' - 'amount_paid')
+      if (to_jsonb(new) - 'ledger_entry_group_id' - 'amount_paid' - 'grand_total')
+         is distinct from (to_jsonb(old) - 'ledger_entry_group_id' - 'amount_paid' - 'grand_total')
          or new.ledger_entry_group_id is null
          or new.amount_paid is distinct from (
            coalesce(new.prepaid_amount, 0) + coalesce((
@@ -368,8 +370,7 @@ begin
          or new.transport_fee is distinct from old.transport_fee
          or new.items_total is distinct from old.items_total
          or new.amount_paid is distinct from old.amount_paid
-         or new.prepaid_amount is distinct from old.prepaid_amount
-         or new.grand_total is distinct from old.grand_total then
+         or new.prepaid_amount is distinct from old.prepaid_amount then
         raise exception 'Purchase fields cannot change while receiving';
       end if;
       if not v_all_received then
