@@ -21,6 +21,7 @@ export default function DamagedStockPage() {
   const [returningItem, setReturningItem] = useState<any | null>(null)
   const [returnQuantity, setReturnQuantity] = useState('')
   const [returnNote, setReturnNote] = useState('')
+  const [returnRequestKey, setReturnRequestKey] = useState('')
   const [returning, setReturning] = useState(false)
   const [returnError, setReturnError] = useState('')
 
@@ -46,6 +47,7 @@ export default function DamagedStockPage() {
     setReturningItem(item)
     setReturnQuantity(String(item.qty_remaining ?? item.qty ?? 0))
     setReturnNote('')
+    setReturnRequestKey(crypto.randomUUID ? crypto.randomUUID() : `dmg-return-${Date.now()}-${Math.random().toString(36).slice(2)}`)
     setReturnError('')
   }
 
@@ -60,9 +62,10 @@ export default function DamagedStockPage() {
     }
     setReturning(true)
     setReturnError('')
-    const idempotencyKey = crypto.randomUUID
+    const idempotencyKey = returnRequestKey || (crypto.randomUUID
       ? crypto.randomUUID()
-      : `dmg-return-${Date.now()}-${Math.random().toString(36).slice(2)}`
+      : `dmg-return-${Date.now()}-${Math.random().toString(36).slice(2)}`)
+    setReturnRequestKey(idempotencyKey)
     const { data, error } = await supabase.rpc('rpc_return_damaged_stock_to_supplier', {
       p_idempotency_key: idempotencyKey,
       p_damaged_stock_id: returningItem.id,
@@ -79,6 +82,7 @@ export default function DamagedStockPage() {
       return
     }
     setReturningItem(null)
+    setReturnRequestKey('')
     await fetchAll()
   }
 
@@ -124,7 +128,7 @@ export default function DamagedStockPage() {
               {item.note&&<p className="text-xs text-gray-500 mb-2">📝 {item.note}</p>}
               <div className="flex justify-between items-center gap-2">
                 <span className="text-xs text-gray-400">{new Date(item.created_at).toLocaleDateString()}</span>
-                {Number(item.qty_remaining ?? item.qty ?? 0) > 0 && item.supplier_id && ['quarantine','partially_disposed'].includes(item.disposition) && (
+                {item.status === 'pending' && Number(item.qty_remaining ?? item.qty ?? 0) > 0 && item.supplier_id && ['quarantine','partially_disposed'].includes(item.disposition) && (
                   <button onClick={() => openSupplierReturn(item)} className="px-3 py-2 rounded-lg bg-amber-600 text-white text-xs font-semibold">
                     Supplier Return
                   </button>
@@ -164,7 +168,7 @@ export default function DamagedStockPage() {
                   </td>
                   <td className="p-3 text-xs text-gray-500">{new Date(item.created_at).toLocaleDateString()}</td>
                   <td className="p-3 text-right">
-                    {Number(item.qty_remaining ?? item.qty ?? 0) > 0 && item.supplier_id && ['quarantine','partially_disposed'].includes(item.disposition) ? (
+                    {item.status === 'pending' && Number(item.qty_remaining ?? item.qty ?? 0) > 0 && item.supplier_id && ['quarantine','partially_disposed'].includes(item.disposition) ? (
                       <button onClick={() => openSupplierReturn(item)} className="px-3 py-2 rounded-lg bg-amber-600 text-white text-xs font-semibold">
                         Supplier Return
                       </button>
@@ -189,7 +193,7 @@ export default function DamagedStockPage() {
               ပြန်ပို့မည့် အရေအတွက်
               <input
                 type="number" min="0.01" step="0.01" max={Number(returningItem.qty_remaining ?? returningItem.qty ?? 0)}
-                value={returnQuantity} onChange={e=>setReturnQuantity(e.target.value)}
+                value={returnQuantity} onChange={e=>{setReturnQuantity(e.target.value);setReturnRequestKey('')}}
                 required className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
               />
             </label>
@@ -199,12 +203,12 @@ export default function DamagedStockPage() {
             </div>
             <label className="block text-sm font-medium text-gray-700">
               မှတ်ချက် (မဖြစ်မနေမဟုတ်)
-              <textarea value={returnNote} onChange={e=>setReturnNote(e.target.value)} rows={2}
+              <textarea value={returnNote} onChange={e=>{setReturnNote(e.target.value);setReturnRequestKey('')}} rows={2}
                 className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2" />
             </label>
             {returnError && <p className="text-sm text-red-600">{returnError}</p>}
             <div className="flex justify-end gap-2">
-              <button type="button" disabled={returning} onClick={()=>setReturningItem(null)}
+              <button type="button" disabled={returning} onClick={()=>{setReturningItem(null);setReturnRequestKey('')}}
                 className="px-4 py-2 rounded-lg border border-gray-300 text-gray-700">ပယ်ဖျက်</button>
               <button type="submit" disabled={returning}
                 className="px-4 py-2 rounded-lg bg-amber-600 text-white font-semibold disabled:opacity-50">
