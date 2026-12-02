@@ -177,7 +177,7 @@ export default function PurchasesPage() {
                     {(p.items||[]).map((it:any,i:number)=>(
                       <div key={i} className="flex justify-between text-xs py-1 border-b last:border-0">
                         <span>{it.product?.name||'?'}</span>
-                        <span>{it.qty} {it.product?.unit||'ခု'} × K {Number(it.unit_price).toLocaleString()}</span>
+                        <span>{it.qty} {it.product?.unit||'ခု'} · လက်ခံ {Number(it.received_qty||0)} · K {Number(it.unit_price).toLocaleString()}</span>
                       </div>
                     ))}
                     <div className="flex justify-between text-xs mt-2 font-bold">
@@ -215,7 +215,7 @@ export default function PurchasesPage() {
                     <td className="p-3">{p.supplier?.contact_name||'-'}<div className="text-xs mt-1">{p.is_received ? '✅ လက်ခံပြီး' : (p.items||[]).some((it:any)=>Number(it.received_qty||0)>0) ? '🟡 တစ်စိတ်တစ်ပိုင်း လက်ခံပြီး' : '⏳ မလက်ခံရသေး'}</div></td>
                     <td className="p-3 text-xs text-gray-600">
                       {(p.items||[]).map((it:any,i:number)=>(
-                        <div key={i}>{it.product?.name||'?'} × {it.qty} {it.product?.unit||'ခု'}</div>
+                        <div key={i}>{it.product?.name||'?'} × {it.qty} {it.product?.unit||'ခု'} (လက်ခံ {Number(it.received_qty||0)})</div>
                       ))}
                     </td>
                     <td className="p-3 text-right font-bold">K {Number(p.grand_total).toLocaleString()}</td>
