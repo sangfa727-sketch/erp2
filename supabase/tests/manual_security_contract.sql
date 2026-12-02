@@ -1957,6 +1957,14 @@ begin
       - (coalesce(v_supplier_balance_before,0) + 114)) > 0.01 then
     raise exception 'ACCOUNTING: partial GRN did not allocate AP and prepayment proportionally';
   end if;
+  if (select coalesce(sum(debit),0) from public.ledger
+      where ref_id=v_grn_id and account_code='1200') <> 120
+     or (select coalesce(sum(credit),0) from public.ledger
+      where ref_id=v_grn_id and account_code='2100') <> 114
+     or (select coalesce(sum(credit),0) from public.ledger
+      where ref_id=v_grn_id and account_code='1001') <> 6 then
+    raise exception 'ACCOUNTING: partial GRN Inventory/AP/Cash allocation is incorrect';
+  end if;
 
   -- Retry with the same GRN number and payload returns the original receipt without posting twice.
   v_grn_result := public.rpc_create_grn_v2(
@@ -1977,7 +1985,8 @@ begin
   );
   if (v_grn_result->>'grn_id')::uuid <> v_grn_id
      or coalesce(v_grn_result->>'idempotent_replay','false') <> 'true'
-     or (select stock_qty from public.products where id=current_setting('erp2_test.product_a')::uuid) <> v_stock_before+5 then
+     or (select stock_qty from public.products where id=current_setting('erp2_test.product_a')::uuid) <> v_stock_before+5
+     or (select count(*) from public.ledger where ref_id=v_grn_id) <> 3 then
     raise exception 'IDEMPOTENCY: GRN retry duplicated receipt, stock or accounting';
   end if;
 
@@ -2152,8 +2161,14 @@ begin
     select coalesce(sum(debit),0)-coalesce(sum(credit),0)
     from public.ledger
     where entry_group_id=(select ledger_entry_group_id from public.purchases where id=v_purchase_id)
-  )) > 0.01 then
-    raise exception 'ACCOUNTING: aggregate PO ledger group is unbalanced after multiple GRNs';
+  )) > 0.01
+     or (select coalesce(sum(debit),0) from public.ledger
+       where entry_group_id=(select ledger_entry_group_id from public.purchases where id=v_purchase_id)
+         and account_code='1200') <> 80
+     or (select coalesce(sum(credit),0) from public.ledger
+       where entry_group_id=(select ledger_entry_group_id from public.purchases where id=v_purchase_id)
+         and account_code='2100') <> 80 then
+    raise exception 'ACCOUNTING: aggregate PO ledger group is unbalanced or has incorrect totals after multiple GRNs';
   end if;
 
   perform set_config('request.jwt.claim.sub', v_admin::text, true);
