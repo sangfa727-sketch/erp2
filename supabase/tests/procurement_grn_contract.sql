@@ -388,6 +388,7 @@ begin
     'current_balance',
     'audit_events',
     'partially_disposed',
+    'supplier and landed unit costs cannot be negative',
     'return quantity exceeds remaining quarantined quantity'
   ] loop
     if position(lower(v_item_guard) in lower(v_return)) = 0 then
