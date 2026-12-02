@@ -589,6 +589,8 @@ create table if not exists public.purchase_shipment_costs (
   unique(shipment_id),
   unique(expense_id)
 );
+create index if not exists purchase_shipment_costs_company_purchase_idx
+  on public.purchase_shipment_costs(company_id,purchase_id);
 alter table public.purchase_shipment_costs enable row level security;
 revoke all on table public.purchase_shipment_costs from public, anon, authenticated;
 
