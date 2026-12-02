@@ -540,7 +540,8 @@ alter table public.grn_items
 alter table public.damaged_stock
   add column if not exists source_grn_id uuid,
   add column if not exists source_grn_item_id uuid,
-  add column if not exists disposition text not null default 'quarantine';
+  add column if not exists disposition text not null default 'quarantine',
+  add column if not exists landed_unit_cost numeric(18,4) not null default 0;
 do $constraints$
 begin
   if not exists (select 1 from pg_constraint where conname='damaged_stock_source_grn_fk') then
@@ -921,9 +922,10 @@ begin
         source_grn_item_id, disposition
       ) values (
         v_company_id, v_product_id, p_supplier_id, v_damaged_qty,
-        v_landed_unit_cost, round(v_damaged_qty * v_landed_unit_cost, 2),
+        v_cost, round(v_damaged_qty * v_landed_unit_cost, 2),
         'GRN ' || trim(p_grn_no) || ' — quarantine on receipt',
-        'pending', false, v_profile_id, v_grn_id, v_grn_item_id, 'quarantine'
+        'pending', false, v_profile_id, v_grn_id, v_grn_item_id, 'quarantine',
+        v_landed_unit_cost
       );
     end if;
 
