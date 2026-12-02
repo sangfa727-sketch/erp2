@@ -22,6 +22,26 @@ begin
     raise exception 'PROCUREMENT: purchase_items.received_qty is missing';
   end if;
 
+  if exists (
+    select 1
+    from public.purchases p
+    join public.purchase_items pi on pi.purchase_id = p.id
+    where p.is_received = true and pi.received_qty <> pi.qty
+  ) then
+    raise exception 'PROCUREMENT: legacy fully received PO lines were not backfilled';
+  end if;
+
+  if not exists (
+    select 1
+    from pg_trigger t
+    where t.tgrelid = 'public.purchase_items'::regclass
+      and t.tgname = 'trg_guard_received_purchase_item'
+      and t.tgenabled = 'O'
+      and not t.tgisinternal
+  ) then
+    raise exception 'PROCUREMENT: received PO item guard is missing or disabled after migration';
+  end if;
+
   if not exists (
     select 1 from information_schema.columns
     where table_schema = 'public' and table_name = 'purchases'
