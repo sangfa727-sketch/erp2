@@ -187,6 +187,7 @@ export async function POST(req: NextRequest) {
           .from('profiles')
           .select('auth_user_id')
           .eq('id', profile.id)
+          .eq('company_id', profile.company_id)
           .maybeSingle()
         if (
           latestProfile?.auth_user_id &&
@@ -226,7 +227,11 @@ export async function POST(req: NextRequest) {
             // The guarded update committed but its response was lost; keep the linked user.
             authUser = created.user
             authUserId = created.user.id
-          } else if (latestProfile?.auth_user_id && isAuthUserUuid(latestProfile.auth_user_id)) {
+          } else if (
+            latestProfile?.auth_user_id &&
+            latestProfile.auth_user_id !== oldAuthUserId &&
+            isAuthUserUuid(latestProfile.auth_user_id)
+          ) {
             const { data: latestAuth } = await admin.auth.admin.getUserById(latestProfile.auth_user_id)
             authUser = latestAuth?.user || null
             authUserId = latestProfile.auth_user_id
