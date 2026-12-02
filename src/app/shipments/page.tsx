@@ -409,6 +409,11 @@ export default function ShipmentsPage() {
                   </select>
                 </div>
               </div>
+              {modal.ref_type === 'purchase' && (
+                <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-xs text-blue-800">
+                  Purchase သယ်ယူပို့ဆောင်ရေးအဆင့်အားလုံးကို GRN မတိုင်မီ Delivered သို့မဟုတ် Cancelled လုပ်ပါ။ Delivered ဖြစ်သော Freight ကို Landed Cost ထဲသို့ ထည့်သွင်းပြီး GRN တွင် Inventory သို့ Capitalize လုပ်မည်။
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1">{(t as any).col_remarks || 'မှတ်ချက်'}</label>
                 <textarea value={modal.notes||''} onChange={e=>setModal({...modal,notes:e.target.value})}
