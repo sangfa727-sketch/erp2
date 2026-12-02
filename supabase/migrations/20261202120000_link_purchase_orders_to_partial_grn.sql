@@ -919,7 +919,7 @@ begin
       insert into public.damaged_stock(
         company_id, product_id, supplier_id, qty, unit_cost, total_cost,
         note, status, ap_posted, created_by, source_grn_id,
-        source_grn_item_id, disposition
+        source_grn_item_id, disposition, landed_unit_cost
       ) values (
         v_company_id, v_product_id, p_supplier_id, v_damaged_qty,
         v_cost, round(v_damaged_qty * v_landed_unit_cost, 2),
