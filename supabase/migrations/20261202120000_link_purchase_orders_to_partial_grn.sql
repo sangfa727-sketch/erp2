@@ -19,7 +19,8 @@ set prepaid_amount = greatest(
     where ap.purchase_id = p.id and ap.company_id = p.company_id
   ), 0)
 )
-where coalesce(p.prepaid_amount, 0) = 0;
+where coalesce(p.prepaid_amount, 0) = 0
+  and coalesce(p.is_received, false) = false;
 
 alter table public.purchase_items
   drop constraint if exists purchase_items_received_qty_bounds;
