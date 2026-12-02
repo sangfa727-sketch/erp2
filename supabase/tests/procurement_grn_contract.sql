@@ -91,6 +91,18 @@ begin
      or position('update public.contacts' in lower(v_purchase_trigger)) > 0 then
     raise exception 'PROCUREMENT: Purchase finalization still double-posts GRN accounting';
   end if;
+  if position('v_landed_unit_cost' in lower(v_create)) = 0
+     or position('v_old_landing_cost' in lower(v_create)) = 0
+     or position('v_qty * v_landed_unit_cost' in lower(v_create)) = 0
+     or position('v_old_qty * v_old_landing_cost' in lower(v_create)) = 0 then
+    raise exception 'PROCUREMENT: each partial GRN must update weighted-average landed cost';
+  end if;
+
+  if position('set base_cost = pi.unit_price' in lower(v_purchase_trigger)) > 0
+     or position('set landing_cost = pi.unit_price' in lower(v_purchase_trigger)) > 0 then
+    raise exception 'PROCUREMENT: final PO completion must not overwrite accumulated weighted-average product cost';
+  end if;
+
   if position('insert into public.ledger' in lower(v_create)) = 0
      or position('accounting_total' in lower(v_create)) = 0
      or position('accounting_paid' in lower(v_create)) = 0
