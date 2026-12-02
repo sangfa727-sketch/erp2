@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { createClient } from '@/lib/supabase'
 import { getCompanyId } from '@/lib/getCompanyId'
 import AppLayout from '@/components/layout/AppLayout'
@@ -49,7 +49,7 @@ export default function DamagedStockPage() {
     setReturnError('')
   }
 
-  const submitSupplierReturn = async (event: React.FormEvent) => {
+  const submitSupplierReturn = async (event: FormEvent) => {
     event.preventDefault()
     if (!returningItem || returning) return
     const quantity = Number(returnQuantity)
