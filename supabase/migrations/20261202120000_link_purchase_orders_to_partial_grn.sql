@@ -5,6 +5,22 @@
 alter table public.purchase_items
   add column if not exists received_qty numeric not null default 0;
 
+alter table public.purchases
+  add column if not exists prepaid_amount numeric not null default 0;
+
+-- amount_paid includes both PO prepayment and later AP payments. Preserve the
+-- original prepayment separately so GRN never books a later AP payment as cash.
+update public.purchases p
+set prepaid_amount = greatest(
+  0,
+  coalesce(p.amount_paid, 0) - coalesce((
+    select sum(ap.amount)
+    from public.ap_payments ap
+    where ap.purchase_id = p.id and ap.company_id = p.company_id
+  ), 0)
+)
+where coalesce(p.prepaid_amount, 0) = 0;
+
 alter table public.purchase_items
   drop constraint if exists purchase_items_received_qty_bounds;
 
@@ -112,11 +128,18 @@ begin
     where pi.purchase_id = old.id;
 
     if v_has_receipt and not coalesce(new.is_received, false) then
-      -- A linked GRN may write back the PO's aggregate ledger group once the
-      -- corresponding GRN ledger rows exist. No commercial field may change.
-      if (to_jsonb(new) - 'ledger_entry_group_id')
-         is distinct from (to_jsonb(old) - 'ledger_entry_group_id')
+      -- A linked GRN may write the aggregate ledger group; an AP payment may
+      -- increase amount_paid only when the payment row proves the exact delta.
+      if (to_jsonb(new) - 'ledger_entry_group_id' - 'amount_paid')
+         is distinct from (to_jsonb(old) - 'ledger_entry_group_id' - 'amount_paid')
          or new.ledger_entry_group_id is null
+         or new.amount_paid is distinct from (
+           coalesce(new.prepaid_amount, 0) + coalesce((
+             select sum(ap.amount)
+             from public.ap_payments ap
+             where ap.purchase_id = old.id and ap.company_id = new.company_id
+           ), 0)
+         )
          or not exists (
            select 1
            from public.grn g
