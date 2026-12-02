@@ -220,6 +220,8 @@ begin
     'rpc_record_expense_v2',
     'purchase_shipment_costs',
     'purchase shipment cannot be delivered after grn receipt',
+    'and not coalesce(is_received,false)',
+    'and is_posted=true',
     'delivered shipment financial fields are immutable',
     'v_old.carrier_name is distinct from trim(p_carrier_name)',
     'v_old.destination is distinct from trim(p_destination)',
