@@ -1154,6 +1154,8 @@ begin
   if v_grn.purchase_id is distinct from v_locked_purchase_id then
     raise exception 'GRN Purchase reference changed; retry the reversal' using errcode = '40001';
   end if;
+
+  if v_grn.purchase_id is not null then
     if exists (
       select 1 from public.purchases p
       where p.id = v_grn.purchase_id and p.is_received
