@@ -327,6 +327,7 @@ $procurement_contract$;
 do $damaged_supplier_return_contract$
 declare
   v_return text;
+  v_item_guard text;
 begin
   if not exists (
     select 1 from information_schema.columns
