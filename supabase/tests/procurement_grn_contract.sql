@@ -453,3 +453,54 @@ begin
   end if;
 end;
 $damaged_stock_resale_contract$;
+
+
+-- Customer return and admin reversal must restore damaged resale quantity to
+-- quarantine, never to sellable stock, and must not reverse the same sale twice.
+do $damaged_resale_reversal_contract$
+declare
+  v_return text;
+  v_reverse text;
+  v_resale_guard text;
+begin
+  if not exists (
+    select 1 from information_schema.columns
+    where table_schema='public' and table_name='transactions' and column_name='is_reversed'
+  ) then
+    raise exception 'POS REVERSAL: one-time reversal flag is missing';
+  end if;
+  v_return := pg_get_functiondef(
+    'public.rpc_record_sales_return_v2(text,uuid,uuid,jsonb,numeric,text,uuid,text)'::regprocedure
+  );
+  foreach v_resale_guard in array array[
+    'is_reversed',
+    'damaged_stock_dispositions',
+    'discounted_resale',
+    'qty_remaining',
+    'partially_disposed',
+    'quarantine',
+    'update public.products',
+    'sales_returns'
+  ] loop
+    if position(lower(v_resale_guard) in lower(v_return)) = 0 then
+      raise exception 'SALES RETURN: damaged-resale quarantine restoration contract missing: %',v_resale_guard;
+    end if;
+  end loop;
+  v_reverse := pg_get_functiondef('public.rpc_reverse_pos_sale(uuid,uuid,text)'::regprocedure);
+  foreach v_resale_guard in array array[
+    'for update',
+    'is_reversed',
+    'sales_returns',
+    'damaged_stock_dispositions',
+    'discounted_resale',
+    'qty_remaining',
+    'partially_disposed',
+    'quarantine',
+    'POS sale has already been reversed'
+  ] loop
+    if position(lower(v_resale_guard) in lower(v_reverse)) = 0 then
+      raise exception 'POS REVERSAL: damaged-resale reversal contract missing: %',v_resale_guard;
+    end if;
+  end loop;
+end;
+$damaged_resale_reversal_contract$;

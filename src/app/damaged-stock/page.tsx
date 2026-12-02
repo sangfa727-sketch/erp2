@@ -314,8 +314,8 @@ export default function DamagedStockPage() {
               />
             </label>
             <div className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-sm text-amber-900">
-              Supplier AP လျှော့မည့်တန်ဖိုး: K {(Number(returnQuantity||0) * Number(returningItem.unit_cost||0)).toLocaleString()}<br/>
-              ပြန်မရနိုင်သော သယ်ယူစရိတ်: K {(Number(returnQuantity||0) * Math.max(0,Number(returningItem.landed_unit_cost||0)-Number(returningItem.unit_cost||0))).toLocaleString()}
+              Supplier AP လျှော့မည့်တန်ဖိုး: K {(Math.round(Number(returnQuantity||0) * Number(returningItem.unit_cost||0) * 100) / 100).toLocaleString()}<br/>
+              ပြန်မရနိုင်သော သယ်ယူစရိတ်: K {((Math.round(Number(returnQuantity||0) * Number(returningItem.landed_unit_cost||0) * 100) / 100) - (Math.round(Number(returnQuantity||0) * Number(returningItem.unit_cost||0) * 100) / 100)).toLocaleString()}
             </div>
             <label className="block text-sm font-medium text-gray-700">
               မှတ်ချက် (မဖြစ်မနေမဟုတ်)
