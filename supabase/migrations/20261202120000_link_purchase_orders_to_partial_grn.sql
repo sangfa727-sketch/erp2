@@ -1050,6 +1050,14 @@ begin
     where gi.grn_id = p_grn_id and p.id is null
   ) then raise exception 'GRN contains a product outside the current company' using errcode = '42501'; end if;
 
+  if exists (
+    select 1 from public.damaged_stock ds
+    where ds.source_grn_id = p_grn_id
+      and (ds.disposition <> 'quarantine' or ds.status <> 'pending')
+  ) then
+    raise exception 'GRN contains damaged stock that has already been disposed; reverse the disposition before deleting the GRN' using errcode = '22023';
+  end if;
+
   perform p.id
   from public.products p
   join (select gi.product_id from public.grn_items gi
@@ -1149,6 +1157,9 @@ begin
   values (v_company_id, v_grn.grn_no, v_grn.request_hash, v_profile_id)
   on conflict (company_id, grn_no) do nothing;
 
+  delete from public.damaged_stock
+  where source_grn_id = p_grn_id and company_id = v_company_id
+    and disposition = 'quarantine' and status = 'pending';
   delete from public.grn_items where grn_id = p_grn_id;
   if v_grn.purchase_id is not null then
     update public.purchase_items pi
