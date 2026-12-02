@@ -276,6 +276,7 @@ as $function$
 declare
   v_has_receipt boolean := false;
   v_all_received boolean := false;
+  v_profile_id uuid;
 begin
   if tg_op = 'DELETE' then
     if coalesce(old.is_received, false) or old.ledger_entry_group_id is not null or exists (
@@ -371,7 +372,17 @@ begin
     return new;
   end if;
 
-  new.recorded_by := v_profile_id;
+  if new.recorded_by is null and auth.uid() is not null then
+    select p.id into v_profile_id
+    from public.profiles p
+    where p.auth_user_id = auth.uid()::text
+      and p.company_id = new.company_id
+      and coalesce(p.is_active, true)
+      and not coalesce(p.is_deleted, false)
+    order by p.created_at nulls last, p.id
+    limit 1;
+    new.recorded_by := v_profile_id;
+  end if;
   return new;
 end;
 $function$;
