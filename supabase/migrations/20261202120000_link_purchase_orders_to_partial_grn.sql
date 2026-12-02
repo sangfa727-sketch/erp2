@@ -427,8 +427,9 @@ begin
 end;
 $function$;
 
--- GRN is the sole stock and financial posting path. This trigger only finalizes
--- the PO and updates the final product cost basis after every line is received.
+-- GRN is the sole stock and financial posting path. Product cost is updated
+-- incrementally inside each GRN transaction using weighted-average costing;
+-- final PO completion must never overwrite the accumulated cost basis.
 create or replace function public.fn_purchase_master_logic()
 returns trigger
 language plpgsql
@@ -436,7 +437,6 @@ security definer
 set search_path = pg_catalog, extensions, public, pg_temp
 as $function$
 declare
-  v_land_share numeric(18,4);
   v_item_total numeric(18,2);
   v_all_received boolean := false;
 begin
@@ -501,19 +501,9 @@ begin
       raise exception 'Purchase contains product outside company or deleted product';
     end if;
 
-    -- GRN already posted each received inventory quantity and its accounting.
-    -- This finalization updates only the product cost basis; it never posts stock
-    -- or financial balances a second time.
-    v_land_share := coalesce(new.transport_fee, 0)
-      / nullif((select sum(qty) from public.purchase_items where purchase_id = new.id), 0);
-    update public.products p
-       set base_cost = pi.unit_price,
-           landing_cost = pi.unit_price + coalesce(v_land_share, 0)
-      from public.purchase_items pi
-     where pi.purchase_id = new.id
-       and p.id = pi.product_id
-       and p.company_id = new.company_id
-       and not coalesce(p.is_deleted, false);
+    -- Stock quantity, inventory value and weighted-average product costs were
+    -- already updated atomically by each linked GRN. Do not overwrite those
+    -- accumulated costs at final PO completion.
   end if;
   return new;
 end;
@@ -552,6 +542,9 @@ declare
   v_cost numeric;
   v_old_qty numeric;
   v_new_qty numeric;
+  v_old_base_cost numeric;
+  v_old_landing_cost numeric;
+  v_landed_unit_cost numeric;
   v_ordered_qty numeric;
   v_received_qty numeric;
   v_po_unit_price numeric;
@@ -753,16 +746,34 @@ begin
       end if;
     end if;
 
-    select coalesce(p.stock_qty, 0) into v_old_qty
+    select coalesce(p.stock_qty, 0),
+           coalesce(p.base_cost, 0),
+           coalesce(p.landing_cost, p.base_cost, 0)
+      into v_old_qty, v_old_base_cost, v_old_landing_cost
     from public.products p
     where p.id = v_product_id and p.company_id = v_company_id
       and not coalesce(p.is_deleted, false)
     for update;
     if not found then raise exception 'GRN product not found in current company' using errcode = '42501'; end if;
 
+    -- Allocate the PO's freight by each line's purchase value, then calculate
+    -- a weighted-average cost for every partial receipt. This makes goods
+    -- available for sale at a correct cost before the final shipment arrives.
+    if p_purchase_id is null or coalesce(v_purchase.items_total, 0) <= 0 then
+      raise exception 'Valid Purchase Order cost basis is required for GRN' using errcode = '22023';
+    end if;
+    v_landed_unit_cost := v_cost
+      + (coalesce(v_purchase.transport_fee, 0) * v_cost / v_purchase.items_total);
     v_new_qty := v_old_qty + v_qty;
-    update public.products set stock_qty = v_new_qty
-    where id = v_product_id and company_id = v_company_id;
+    update public.products
+       set stock_qty = v_new_qty,
+           base_cost = case when v_new_qty > 0
+             then round(((v_old_qty * v_old_base_cost) + (v_qty * v_cost)) / v_new_qty, 4)
+             else v_cost end,
+           landing_cost = case when v_new_qty > 0
+             then round(((v_old_qty * v_old_landing_cost) + (v_qty * v_landed_unit_cost)) / v_new_qty, 4)
+             else v_landed_unit_cost end
+     where id = v_product_id and company_id = v_company_id;
 
     insert into public.grn_items(grn_id, product_id, purchase_item_id, batch_no, qty_received, unit_cost)
     values (v_grn_id, v_product_id, v_purchase_item_id,
