@@ -192,12 +192,14 @@ begin
      or has_table_privilege('authenticated', 'public.grn_items', 'UPDATE')
      or has_table_privilege('authenticated', 'public.grn_items', 'DELETE')
      or not has_table_privilege('authenticated', 'public.grn', 'SELECT')
-     or not has_function_privilege('authenticated', 'public.rpc_create_grn_v2(text,uuid,date,text,text,text,jsonb)', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.rpc_create_grn_v2(text,uuid,date,text,text,text,jsonb,uuid)', 'EXECUTE')
      or not has_function_privilege('authenticated', 'public.rpc_delete_grn_v2(uuid)', 'EXECUTE')
-     or has_function_privilege('anon', 'public.rpc_create_grn_v2(text,uuid,date,text,text,text,jsonb)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.rpc_create_grn_v2(text,uuid,date,text,text,text,jsonb,uuid)', 'EXECUTE')
      or has_function_privilege('anon', 'public.rpc_delete_grn_v2(uuid)', 'EXECUTE')
      or not exists (select 1 from pg_indexes where schemaname='public' and indexname='grn_company_grn_no_uidx')
-     or not exists (select 1 from information_schema.columns where table_schema='public' and table_name='grn' and column_name='request_hash') then
+     or not exists (select 1 from information_schema.columns where table_schema='public' and table_name='grn' and column_name='request_hash')
+      or has_table_privilege('authenticated', 'public.grn_receipt_tombstones', 'SELECT')
+      or has_table_privilege('authenticated', 'public.grn_receipt_tombstones', 'INSERT') then
     raise exception 'SECURITY/INTEGRITY: GRN writes must be atomic, idempotent and company-unique';
   end if;
   if not exists (
@@ -1275,6 +1277,7 @@ declare
   v_category_denied boolean := false;
   v_purchase_result jsonb;
   v_purchase_id uuid;
+  v_purchase_item_id uuid;
   v_purchase_items_count integer;
   v_purchase_rejected boolean := false;
   v_purchase_stock_before numeric;
