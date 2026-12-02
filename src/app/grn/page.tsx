@@ -87,7 +87,7 @@ export default function GRNPage() {
     setPurchaseId(id)
     const purchase = purchases.find(p => p.id === id)
     if (!purchase) {
-      setLines([{ product_id:'', product_name:'', qty_received:'', unit_cost:'', batch_no:'', unit:'ခု' }])
+      setLines([{ product_id:'', product_name:'', qty_received:'', qty_good:'', qty_damaged:'0', unit_cost:'', batch_no:'', unit:'ခု' }])
       return
     }
     const pending = (purchase.items || []).filter((item:any) => Number(item.qty) > Number(item.received_qty || 0))
