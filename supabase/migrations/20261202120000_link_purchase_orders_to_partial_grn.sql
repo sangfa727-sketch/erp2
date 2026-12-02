@@ -1784,6 +1784,9 @@ begin
   if p_quantity > v_damage.qty_remaining then
     raise exception 'Return quantity exceeds remaining quarantined quantity' using errcode='22023';
   end if;
+  if coalesce(v_damage.unit_cost,0) < 0 or coalesce(v_damage.landed_unit_cost,0) < 0 then
+    raise exception 'Supplier and landed unit costs cannot be negative' using errcode='22023';
+  end if;
   if coalesce(v_damage.landed_unit_cost,0) < coalesce(v_damage.unit_cost,0) then
     raise exception 'Landed unit cost cannot be below supplier unit cost' using errcode='22023';
   end if;
