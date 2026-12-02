@@ -111,6 +111,7 @@ export default function GRNPage() {
   }
 
   const handleSave = async () => {
+    if (!purchaseId) { setMsg('GRN လက်ခံရန် Purchase Order ကို မဖြစ်မနေ ရွေးချယ်ပါ'); return }
     const receiptLines = lines.filter(l => String(l.qty_received).trim() !== '' && Number(l.qty_received) > 0)
     if (receiptLines.length === 0) { setMsg(t.grn_err_qty); return }
     if (receiptLines.some(l => !l.product_id && !l.isNew)) { setMsg(t.grn_err_select_product); return }
@@ -242,9 +243,9 @@ export default function GRNPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
               <div className="sm:col-span-2">
-                <label className="block text-xs font-medium text-gray-700 mb-1">Purchase Order (PO) — ရွေးချယ်ရန် (Optional)</label>
+                <label className="block text-xs font-medium text-gray-700 mb-1">Purchase Order (PO) — မဖြစ်မနေ ရွေးချယ်ရန်</label>
                 <select value={purchaseId} onChange={e => selectPurchase(e.target.value)} className="pos-search w-full min-h-[48px] p-3 rounded-xl text-sm" style={{backgroundColor:'var(--color-bg)', border:'1px solid var(--color-border)', color:'var(--color-text)'}}>
-                  <option value="">သီးခြား GRN (Purchase မချိတ်ဘဲ)</option>
+                  <option value="">Purchase Order ရွေးချယ်ပါ</option>
                   {purchases.map(p => <option key={p.id} value={p.id}>{p.po_no} — {p.supplier?.contact_name || 'Supplier မရှိ'}</option>)}
                 </select>
               </div>
@@ -278,7 +279,7 @@ export default function GRNPage() {
             <div className="mb-3">
               <div className="flex justify-between mb-2">
                 <label className="text-xs font-medium text-gray-700">{t.grn_items_label}</label>
-                {!purchaseId && <button onClick={addLine} className="text-xs text-blue-600 hover:underline">{t.grn_add_line}</button>}
+                {!purchaseId && <span className="text-xs text-gray-400">PO ရွေးပြီးမှ လက်ခံနိုင်ပါသည်</span>}
               </div>
               <div className="space-y-2">
                 {lines.map((l, i) => (
@@ -354,7 +355,7 @@ export default function GRNPage() {
             {msg && <p className={'text-sm mt-3 ' + (msg.includes('✅') ? 'text-green-600' : 'text-red-500')}>{msg}</p>}
             <div className="flex gap-2 mt-4">
               <button onClick={() => { discardUnsubmittedRequest('erp2:grn:pending', pendingGrnNo); setModal(false); setPendingGrnNo(null) }} disabled={saving} className="material-control flex-1 min-h-[52px] py-2 border rounded-xl text-sm">{t.btn_cancel}</button>
-              <button onClick={handleSave} disabled={saving} className="material-control flex-1 min-h-[52px] py-2 bg-blue-600 text-white rounded-xl text-sm disabled:opacity-50">
+              <button onClick={handleSave} disabled={saving || !purchaseId} className="material-control flex-1 min-h-[52px] py-2 bg-blue-600 text-white rounded-xl text-sm disabled:opacity-50">
                 {saving ? t.loading : t.grn_save_btn}
               </button>
             </div>
