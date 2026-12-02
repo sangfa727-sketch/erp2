@@ -20,14 +20,21 @@ alter table public.purchase_items
   );
 
 -- Legacy purchases already marked fully received predate GRN-linked counters.
--- Preserve their completed state by seeding each line's received quantity to its
--- ordered quantity before the received-item guard is installed.
+-- The currently deployed guard rejects every update to received PO lines, so
+-- disable only that guard while this narrowly-scoped migration backfill runs.
+-- The migration executes transactionally; a failure rolls back the trigger state.
+alter table public.purchase_items
+  disable trigger trg_guard_received_purchase_item;
+
 update public.purchase_items pi
 set received_qty = pi.qty
 from public.purchases p
 where p.id = pi.purchase_id
   and p.is_received = true
   and coalesce(pi.received_qty, 0) = 0;
+
+alter table public.purchase_items
+  enable trigger trg_guard_received_purchase_item;
 
 alter table public.grn_items
   add column if not exists purchase_item_id uuid;
