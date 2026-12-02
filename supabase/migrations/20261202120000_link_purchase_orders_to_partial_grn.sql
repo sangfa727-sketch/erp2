@@ -1297,6 +1297,7 @@ declare
   v_old public.shipments%rowtype;
   v_new public.shipments%rowtype;
   v_expense jsonb;
+  v_expense_id uuid;
 begin
   perform public.fn_assert_manual_permission(array['shipments']);
   if v_company_id is null then raise exception 'No company context' using errcode='42501'; end if;
@@ -1406,6 +1407,16 @@ begin
   values(v_company_id,p_idempotency_key,v_hash,v_shipment_id);
 
   if p_status='delivered' and v_total>0 and v_old.status is distinct from 'delivered' then
+    if p_ref_type='purchase' then
+      perform 1 from public.purchases
+      where id=p_ref_id and company_id=v_company_id and not coalesce(is_received,false)
+      for update;
+      if not found then raise exception 'Purchase is already received or unavailable for shipment cost capitalization' using errcode='22023'; end if;
+      if exists (select 1 from public.grn where purchase_id=p_ref_id and company_id=v_company_id) then
+        raise exception 'Purchase shipment cannot be delivered after GRN receipt; use a controlled landed-cost adjustment' using errcode='22023';
+      end if;
+    end if;
+
     v_expense := public.rpc_record_expense_v2(
       'shipment:'||v_shipment_id::text||':delivery',
       coalesce(p_shipment_date,current_date),
@@ -1414,6 +1425,13 @@ begin
         case when nullif(trim(p_destination),'') is not null then ' → '||trim(p_destination) else '' end,
       v_total,'cash',null,'shipment',v_shipment_id
     );
+
+    if p_ref_type='purchase' then
+      v_expense_id := nullif(v_expense->>'expense_id','')::uuid;
+      if v_expense_id is null then raise exception 'Shipment expense posting did not return an expense id'; end if;
+      insert into public.purchase_shipment_costs(company_id,purchase_id,shipment_id,expense_id,amount)
+      values(v_company_id,p_ref_id,v_shipment_id,v_expense_id,v_total);
+    end if;
   end if;
 
   insert into public.audit_events(company_id,user_id,event_name,payload_json)
