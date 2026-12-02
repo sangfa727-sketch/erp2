@@ -103,6 +103,9 @@ begin
   ) or to_regclass('public.damaged_stock_one_grn_line') is null then
     raise exception 'GRN: damaged quarantine records are not linked idempotently to GRN lines';
   end if;
+  if not has_table_privilege('authenticated','public.damaged_stock','SELECT') then
+    raise exception 'GRN: authenticated users cannot read tenant-scoped damaged quarantine records';
+  end if;
   if has_table_privilege('authenticated','public.damaged_stock','INSERT')
      or has_table_privilege('authenticated','public.damaged_stock','UPDATE')
      or has_table_privilege('authenticated','public.damaged_stock','DELETE') then
