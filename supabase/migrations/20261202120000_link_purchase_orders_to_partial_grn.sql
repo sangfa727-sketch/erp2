@@ -1321,7 +1321,7 @@ revoke all on function public.rpc_save_shipment_v2(uuid,text,text,uuid,date,text
 revoke all on function public.rpc_delete_shipment_v2(uuid) from public, anon;
 grant execute on function public.rpc_save_shipment_v2(uuid,text,text,uuid,date,text,text,text,text,text,text,text,numeric,numeric,numeric,text,text) to authenticated;
 grant execute on function public.rpc_delete_shipment_v2(uuid) to authenticated;
-revoke insert, update, delete on public.shipments from anon, authenticated;
+revoke insert, update, delete on public.shipments from public, anon, authenticated;
 grant select on public.shipments to authenticated;
 
 -- Harden the legacy damage-inventory adjustment path. The trigger must never
