@@ -12,13 +12,15 @@ import { clearPendingRequest, discardUnsubmittedRequest, getPendingRequestKey, m
 interface GRN {
   id: string; grn_no: string; received_date: string; received_by: string
   supplier_id: string | null; vehicle_no: string | null; carrier_name: string | null
-  notes: string | null; supplier?: { contact_name: string }; items?: any[]
+  notes: string | null; purchase_id?: string | null; supplier?: { contact_name: string }; purchase?: { po_no: string }; items?: any[]
 }
 interface Product { id: string; name: string; unit: string; base_cost: number; stock_qty: number }
 interface Supplier { id: string; contact_name: string }
+interface Purchase { id: string; po_no: string; supplier_id: string | null; is_received: boolean; supplier?: { contact_name: string }; items: any[] }
 interface LineItem {
   product_id: string; product_name: string; qty_received: any; unit_cost: any
   batch_no: string; unit: string; isNew?: boolean; newName?: string
+  purchase_item_id?: string; remaining_qty?: number
 }
 
 export default function GRNPage() {
@@ -26,6 +28,8 @@ export default function GRNPage() {
   const [grns, setGrns] = useState<GRN[]>([])
   const [products, setProducts] = useState<Product[]>([])
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
+  const [purchases, setPurchases] = useState<Purchase[]>([])
+  const [purchaseId, setPurchaseId] = useState('')
   const [uoms, setUoms] = useState<string[]>(['ခု'])
   const [loading, setLoading] = useState(true)
   const [modal, setModal] = useState(false)
@@ -47,16 +51,18 @@ export default function GRNPage() {
   const fetchAll = async () => {
     const cid = await getCompanyId()
     setLoading(true)
-    const [{ data: grnData }, { data: prods }, { data: sups }, { data: uomData }] = await Promise.all([
-      supabase.from('grn').select('*, supplier:supplier_id(contact_name), items:grn_items(id,qty_received,unit_cost,batch_no,product:product_id(name,unit))').eq('company_id', cid).order('received_date', { ascending: false }),
+    const [{ data: grnData }, { data: prods }, { data: sups }, { data: uomData }, { data: purchaseData }] = await Promise.all([
+      supabase.from('grn').select('*, supplier:supplier_id(contact_name), purchase:purchase_id(po_no), items:grn_items(id,qty_received,unit_cost,batch_no,product:product_id(name,unit))').eq('company_id', cid).order('received_date', { ascending: false }),
       supabase.from('products').select('id,name,unit,base_cost,stock_qty').eq('is_deleted', false).eq('company_id', cid).order('name'),
       supabase.from('contacts').select('id,contact_name').in('contact_type', ['Supplier','Both']).eq('company_id', cid).order('contact_name'),
       supabase.from('uom').select('name').order('name'),
+      supabase.from('purchases').select('id,po_no,supplier_id,is_received,supplier:supplier_id(contact_name),items:purchase_items(id,product_id,qty,unit_price,received_qty,product:product_id(name,unit))').eq('company_id', cid).eq('is_received', false).order('created_at', { ascending: false }),
     ])
     setGrns((grnData as any) || [])
     setProducts(prods || [])
     setSuppliers(sups || [])
     setUoms(uomData ? uomData.map((u:any) => u.name) : ['ခု'])
+    setPurchases(((purchaseData as any[]) || []).filter(p => !p.is_received && (p.items || []).some((item:any) => Number(item.received_qty || 0) < Number(item.qty))))
     setLoading(false)
   }
 
@@ -80,7 +86,7 @@ export default function GRNPage() {
   const totalCost = lines.reduce((s, l) => s + (Number(l.qty_received || 0) * Number(l.unit_cost || 0)), 0)
 
   const openModal = () => {
-    setSupplierId(''); setReceivedDate(new Date().toISOString().split('T')[0])
+    setPurchaseId(''); setSupplierId(''); setReceivedDate(new Date().toISOString().split('T')[0])
     setVehicleNo(''); setCarrierName(''); setNotes('')
     setLines([{ product_id:'', product_name:'', qty_received:'', unit_cost:'', batch_no:'', unit:'ခု' }])
     setPendingGrnNo(null)
