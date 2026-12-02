@@ -1165,9 +1165,9 @@ begin
   if nullif(trim(p_carrier_name),'') is null or nullif(trim(p_destination),'') is null then
     raise exception 'Carrier and destination are required' using errcode='22023';
   end if;
-  if p_carrier_type not in ('road','sea','air','express') then raise exception 'Invalid carrier type' using errcode='22023'; end if;
-  if p_charge_type not in ('fixed','per_unit','per_weight') then raise exception 'Invalid charge type' using errcode='22023'; end if;
-  if p_status not in ('pending','in_transit','delivered','cancelled') then raise exception 'Invalid shipment status' using errcode='22023'; end if;
+  if p_carrier_type is null or p_carrier_type not in ('road','sea','air','express') then raise exception 'Invalid carrier type' using errcode='22023'; end if;
+  if p_charge_type is null or p_charge_type not in ('fixed','per_unit','per_weight') then raise exception 'Invalid charge type' using errcode='22023'; end if;
+  if p_status is null or p_status not in ('pending','in_transit','delivered','cancelled') then raise exception 'Invalid shipment status' using errcode='22023'; end if;
   if p_charge_rate is null or p_charge_rate < 0 or p_charge_rate::text in ('NaN','Infinity','-Infinity') then
     raise exception 'Charge rate must be a finite non-negative amount' using errcode='22023';
   end if;
@@ -1184,7 +1184,7 @@ begin
   end;
   if v_total > 9999999999999999.99 then raise exception 'Shipment charge exceeds supported precision' using errcode='22003'; end if;
 
-  if p_ref_type not in ('standalone','purchase','sale') then raise exception 'Invalid shipment reference type' using errcode='22023'; end if;
+  if p_ref_type is null or p_ref_type not in ('standalone','purchase','sale') then raise exception 'Invalid shipment reference type' using errcode='22023'; end if;
   if p_ref_type='standalone' and p_ref_id is not null then raise exception 'Standalone shipment cannot have a reference id' using errcode='22023'; end if;
   if p_ref_type='purchase' then
     perform 1 from public.purchases where id=p_ref_id and company_id=v_company_id for key share;
@@ -1304,6 +1304,7 @@ begin
   ) then
     raise exception 'A delivered or financially posted shipment cannot be deleted; use a controlled reversal' using errcode='22023';
   end if;
+  delete from public.shipment_requests where shipment_id=p_id and company_id=v_company_id;
   delete from public.shipments where id=p_id and company_id=v_company_id;
   insert into public.audit_events(company_id,user_id,event_name,payload_json)
   values(v_company_id,(
