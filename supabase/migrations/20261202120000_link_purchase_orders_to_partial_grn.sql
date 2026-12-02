@@ -1119,6 +1119,9 @@ create table if not exists public.shipment_requests (
   created_at timestamptz not null default now(),
   unique(company_id, idempotency_key)
 );
+create unique index if not exists expenses_one_active_shipment_ref
+  on public.expenses(company_id,ref_id)
+  where ref_type='shipment' and ref_id is not null and is_voided=false;
 alter table public.shipment_requests enable row level security;
 revoke all on table public.shipment_requests from public, anon, authenticated;
 
