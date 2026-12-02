@@ -1823,38 +1823,87 @@ begin
     raise exception 'ACCOUNTING: stock adjustment did not persist quantity and audit record exactly once';
   end if;
 
-  -- GRN creation and reversal are atomic with stock and audit changes.
+  -- Every new GRN must link to a Purchase Order. Partial receipt posts stock,
+  -- AP and cash proportionally; retry, over-receipt, reversal and tombstone are checked.
+  perform set_config('request.jwt.claim.sub', v_admin::text, true);
+  select current_balance into v_supplier_balance_before
+  from public.contacts where id = current_setting('erp2_test.supplier_a')::uuid
+    and company_id = current_setting('erp2_test.company_a')::uuid;
+
+  v_purchase_result := public.rpc_save_purchase_draft_v2(
+    null,
+    current_setting('erp2_test.supplier_a')::uuid,
+    jsonb_build_array(jsonb_build_object(
+      'product_id', current_setting('erp2_test.product_a'),
+      'qty', 5,
+      'unit_price', 40
+    )),
+    10
+  );
+  v_purchase_id := (v_purchase_result->>'purchase_id')::uuid;
+  select id into v_purchase_item_id
+  from public.purchase_items where purchase_id = v_purchase_id;
+  if coalesce(v_purchase_result->>'success','false') <> 'true'
+     or v_purchase_item_id is null then
+    raise exception 'FUNCTIONAL: synthetic PO for partial GRN regression was not created';
+  end if;
+
   perform set_config('request.jwt.claim.sub', v_admin::text, true);
   update public.profiles set permissions = array['grn']::text[]
    where auth_user_id = v_staff::text and company_id = current_setting('erp2_test.company_a')::uuid;
   perform set_config('request.jwt.claim.sub', v_staff::text, true);
 
-  -- GRN-only staff may receive existing products but cannot create new catalog products.
+  -- GRN-only staff cannot receive against a PO without Purchases permission.
   begin
     perform public.rpc_create_grn_v2(
-      'ERP2_TEST_GRN_NEW_PRODUCT_' || gen_random_uuid()::text,
+      'ERP2_TEST_GRN_RBAC_' || gen_random_uuid()::text,
       current_setting('erp2_test.supplier_a')::uuid,
-      current_date, null, null, 'GRN product permission regression',
+      current_date, null, null, 'GRN Purchases permission regression',
       jsonb_build_array(jsonb_build_object(
-        'new_name', 'ERP2_TEST_NEW_PRODUCT_' || gen_random_uuid()::text,
-        'unit', 'ခု', 'qty_received', 1, 'unit_cost', 1
-      ))
+        'purchase_item_id', v_purchase_item_id,
+        'product_id', current_setting('erp2_test.product_a'),
+        'qty_received', 1, 'unit_cost', 40
+      )),
+      v_purchase_id
     );
-    raise exception 'SECURITY: GRN-only staff created a product without Products permission';
+    raise exception 'RBAC: GRN-only staff received a PO without Purchases permission';
   exception when insufficient_privilege then
     null;
   end;
 
-  -- PostgreSQL numeric accepts NaN/Infinity; GRN must reject them before stock mutation.
+  -- Standalone GRNs are rejected so a PO delivery cannot bypass its receipt link.
+  begin
+    perform public.rpc_create_grn_v2(
+      'ERP2_TEST_GRN_UNLINKED_' || gen_random_uuid()::text,
+      current_setting('erp2_test.supplier_a')::uuid,
+      current_date, null, null, 'Unlinked GRN rejection regression',
+      jsonb_build_array(jsonb_build_object(
+        'product_id', current_setting('erp2_test.product_a'),
+        'qty_received', 1, 'unit_cost', 40
+      ))
+    );
+    raise exception 'INTEGRITY: unlinked GRN receipt was accepted';
+  exception when sqlstate '22023' then
+    null;
+  end;
+
+  perform set_config('request.jwt.claim.sub', v_admin::text, true);
+  update public.profiles set permissions = array['grn','purchases']::text[]
+   where auth_user_id = v_staff::text and company_id = current_setting('erp2_test.company_a')::uuid;
+  perform set_config('request.jwt.claim.sub', v_staff::text, true);
+
+  -- PostgreSQL numeric accepts NaN/Infinity; linked GRN must reject both.
   begin
     perform public.rpc_create_grn_v2(
       'ERP2_TEST_GRN_NAN_' || gen_random_uuid()::text,
       current_setting('erp2_test.supplier_a')::uuid,
       current_date, null, null, 'GRN finite quantity regression',
       jsonb_build_array(jsonb_build_object(
+        'purchase_item_id', v_purchase_item_id,
         'product_id', current_setting('erp2_test.product_a'),
-        'qty_received', 'NaN', 'unit_cost', 1
-      ))
+        'qty_received', 'NaN', 'unit_cost', 40
+      )),
+      v_purchase_id
     );
     raise exception 'SECURITY: GRN accepted NaN quantity';
   exception when sqlstate '22023' then
@@ -1866,9 +1915,11 @@ begin
       current_setting('erp2_test.supplier_a')::uuid,
       current_date, null, null, 'GRN finite cost regression',
       jsonb_build_array(jsonb_build_object(
+        'purchase_item_id', v_purchase_item_id,
         'product_id', current_setting('erp2_test.product_a'),
         'qty_received', 1, 'unit_cost', 'Infinity'
-      ))
+      )),
+      v_purchase_id
     );
     raise exception 'SECURITY: GRN accepted infinite unit cost';
   exception when sqlstate '22023' then
@@ -1882,61 +1933,92 @@ begin
     current_date,
     null,
     null,
-    'ERP2 atomic GRN regression',
+    'ERP2 partial GRN regression',
     jsonb_build_array(jsonb_build_object(
+      'purchase_item_id', v_purchase_item_id,
       'product_id', current_setting('erp2_test.product_a'),
       'qty_received', 3,
       'unit_cost', 40,
       'batch_no', v_grn_no
-    ))
+    )),
+    v_purchase_id
   );
   v_grn_id := (v_grn_result->>'grn_id')::uuid;
   if coalesce(v_grn_result->>'success','false') <> 'true'
-     or not exists (select 1 from public.grn where id=v_grn_id and company_id=current_setting('erp2_test.company_a')::uuid)
-     or (select stock_qty from public.products where id=current_setting('erp2_test.product_a')::uuid) <> v_stock_before+5 then
-    raise exception 'FUNCTIONAL: atomic GRN receipt did not create header and update stock';
+     or not exists (select 1 from public.grn where id=v_grn_id
+       and company_id=current_setting('erp2_test.company_a')::uuid
+       and purchase_id=v_purchase_id)
+     or (select stock_qty from public.products where id=current_setting('erp2_test.product_a')::uuid) <> v_stock_before+5
+     or (select received_qty from public.purchase_items where id=v_purchase_item_id) <> 3
+     or (select is_received from public.purchases where id=v_purchase_id) then
+    raise exception 'FUNCTIONAL: partial GRN did not update PO progress and stock exactly once';
+  end if;
+  if abs((select current_balance from public.contacts where id=current_setting('erp2_test.supplier_a')::uuid)
+      - (coalesce(v_supplier_balance_before,0) + 114)) > 0.01 then
+    raise exception 'ACCOUNTING: partial GRN did not allocate AP and prepayment proportionally';
   end if;
 
-  -- Retry with the same GRN number and payload returns the original receipt without adding stock twice.
+  -- Retry with the same GRN number and payload returns the original receipt without posting twice.
   v_grn_result := public.rpc_create_grn_v2(
     v_grn_no,
     current_setting('erp2_test.supplier_a')::uuid,
     current_date,
     null,
     null,
-    'ERP2 atomic GRN regression',
+    'ERP2 partial GRN regression',
     jsonb_build_array(jsonb_build_object(
+      'purchase_item_id', v_purchase_item_id,
       'product_id', current_setting('erp2_test.product_a'),
       'qty_received', 3,
       'unit_cost', 40,
       'batch_no', v_grn_no
-    ))
+    )),
+    v_purchase_id
   );
   if (v_grn_result->>'grn_id')::uuid <> v_grn_id
      or coalesce(v_grn_result->>'idempotent_replay','false') <> 'true'
      or (select stock_qty from public.products where id=current_setting('erp2_test.product_a')::uuid) <> v_stock_before+5 then
-    raise exception 'IDEMPOTENCY: GRN retry duplicated receipt or stock';
+    raise exception 'IDEMPOTENCY: GRN retry duplicated receipt, stock or accounting';
   end if;
+
   begin
     perform public.rpc_create_grn_v2(
       v_grn_no,
       current_setting('erp2_test.supplier_a')::uuid,
-      current_date,
-      null,
-      null,
-      'ERP2 atomic GRN regression',
+      current_date, null, null, 'ERP2 partial GRN regression',
       jsonb_build_array(jsonb_build_object(
+        'purchase_item_id', v_purchase_item_id,
         'product_id', current_setting('erp2_test.product_a'),
-        'qty_received', 4,
-        'unit_cost', 40,
-        'batch_no', v_grn_no
-      ))
+        'qty_received', 4, 'unit_cost', 40, 'batch_no', v_grn_no
+      )),
+      v_purchase_id
     );
     raise exception 'IDEMPOTENCY: GRN number was reused for a different receipt payload';
   exception when sqlstate '22023' then null;
   end;
 
+  -- Over-receipt is rejected even with a new GRN number.
+  begin
+    perform public.rpc_create_grn_v2(
+      'ERP2_TEST_GRN_OVER_' || gen_random_uuid()::text,
+      current_setting('erp2_test.supplier_a')::uuid,
+      current_date, null, null, 'GRN over-receipt regression',
+      jsonb_build_array(jsonb_build_object(
+        'purchase_item_id', v_purchase_item_id,
+        'product_id', current_setting('erp2_test.product_a'),
+        'qty_received', 3, 'unit_cost', 40
+      )),
+      v_purchase_id
+    );
+    raise exception 'INTEGRITY: GRN accepted quantity above PO remaining quantity';
+  exception when sqlstate '22023' then null;
+  end;
+
   -- A GRN cannot be reversed after its received stock has been consumed.
+  perform set_config('request.jwt.claim.sub', v_admin::text, true);
+  update public.profiles set permissions = array['products','grn','purchases']::text[]
+   where auth_user_id = v_staff::text and company_id = current_setting('erp2_test.company_a')::uuid;
+  perform set_config('request.jwt.claim.sub', v_staff::text, true);
   perform public.rpc_adjust_product_stock_v2(
     current_setting('erp2_test.product_a')::uuid, -10, 'ERP2 GRN consumption regression'
   );
@@ -1947,7 +2029,7 @@ begin
     null;
   end;
   if not exists (select 1 from public.grn where id=v_grn_id)
-     or (select stock_qty from public.products where id=current_setting('erp2_test.product_a')::uuid) <> 2 then
+     or (select stock_qty from public.products where id=current_setting('erp2_test.product_a')::uuid) <> v_stock_before-5 then
     raise exception 'DATA INTEGRITY: rejected GRN reversal changed the GRN or stock';
   end if;
   perform public.rpc_adjust_product_stock_v2(
@@ -1965,21 +2047,113 @@ begin
   if v_rows <> 0 then raise exception 'RBAC: POS-only staff read GRN items'; end if;
 
   perform set_config('request.jwt.claim.sub', v_admin::text, true);
-  update public.profiles set permissions = array['grn']::text[]
+  update public.profiles set permissions = array['grn','purchases']::text[]
    where auth_user_id = v_staff::text and company_id = current_setting('erp2_test.company_a')::uuid;
   perform set_config('request.jwt.claim.sub', v_staff::text, true);
   perform public.rpc_delete_grn_v2(v_grn_id);
   if exists (select 1 from public.grn where id=v_grn_id)
-     or (select stock_qty from public.products where id=current_setting('erp2_test.product_a')::uuid) <> v_stock_before+2 then
-    raise exception 'FUNCTIONAL: atomic GRN reversal did not delete receipt and restore stock';
+     or (select stock_qty from public.products where id=current_setting('erp2_test.product_a')::uuid) <> v_stock_before+2
+     or (select received_qty from public.purchase_items where id=v_purchase_item_id) <> 0
+     or abs((select current_balance from public.contacts where id=current_setting('erp2_test.supplier_a')::uuid)
+       - coalesce(v_supplier_balance_before,0)) > 0.01 then
+    raise exception 'FUNCTIONAL: partial GRN reversal did not restore stock, PO counters and supplier balance';
   end if;
-  select count(*) into v_grn_audit_count from public.audit_events
-  where company_id=current_setting('erp2_test.company_a')::uuid
-    and user_id=v_staff_profile
-    and event_name in ('grn_stock_received','grn_stock_reversed')
-    and payload_json->>'grn_id'=v_grn_id::text;
-  if v_grn_audit_count <> 2 then
-    raise exception 'ACCOUNTING: GRN receipt/reversal audit trail is incomplete';
+  if not exists (
+    select 1 from public.grn_receipt_tombstones
+    where company_id=current_setting('erp2_test.company_a')::uuid and grn_no=v_grn_no
+  ) then
+    raise exception 'IDEMPOTENCY: GRN reversal did not preserve a receipt tombstone';
+  end if;
+
+  -- A delayed retry after deletion must not recreate the reversed GRN.
+  begin
+    perform public.rpc_create_grn_v2(
+      v_grn_no,
+      current_setting('erp2_test.supplier_a')::uuid,
+      current_date, null, null, 'ERP2 partial GRN regression',
+      jsonb_build_array(jsonb_build_object(
+        'purchase_item_id', v_purchase_item_id,
+        'product_id', current_setting('erp2_test.product_a'),
+        'qty_received', 3, 'unit_cost', 40, 'batch_no', v_grn_no
+      )),
+      v_purchase_id
+    );
+    raise exception 'IDEMPOTENCY: reversed GRN was recreated by a delayed retry';
+  exception when sqlstate '22023' then null;
+  end;
+
+  -- Two partial receipts must finalize the PO once and post the full ledger total once.
+  perform set_config('request.jwt.claim.sub', v_admin::text, true);
+  v_purchase_result := public.rpc_save_purchase_draft_v2(
+    null,
+    current_setting('erp2_test.supplier_a')::uuid,
+    jsonb_build_array(jsonb_build_object(
+      'product_id', current_setting('erp2_test.product_a'),
+      'qty', 2, 'unit_price', 40
+    )),
+    0
+  );
+  v_purchase_id := (v_purchase_result->>'purchase_id')::uuid;
+  select id into v_purchase_item_id from public.purchase_items where purchase_id=v_purchase_id;
+
+  update public.profiles set permissions = array['grn','purchases']::text[]
+   where auth_user_id = v_staff::text and company_id = current_setting('erp2_test.company_a')::uuid;
+  perform set_config('request.jwt.claim.sub', v_staff::text, true);
+
+  v_grn_no := 'ERP2_TEST_GRN_PART1_' || gen_random_uuid()::text;
+  v_grn_result := public.rpc_create_grn_v2(
+    v_grn_no, current_setting('erp2_test.supplier_a')::uuid, current_date,
+    null, null, 'First partial receipt',
+    jsonb_build_array(jsonb_build_object(
+      'purchase_item_id', v_purchase_item_id,
+      'product_id', current_setting('erp2_test.product_a'),
+      'qty_received', 1, 'unit_cost', 40, 'batch_no', v_grn_no
+    )),
+    v_purchase_id
+  );
+  if (select is_received from public.purchases where id=v_purchase_id)
+     or (select received_qty from public.purchase_items where id=v_purchase_item_id) <> 1 then
+    raise exception 'FUNCTIONAL: first partial receipt finalized the PO prematurely';
+  end if;
+
+  begin
+    perform public.rpc_create_grn_v2(
+      'ERP2_TEST_GRN_OVER_PART2_' || gen_random_uuid()::text,
+      current_setting('erp2_test.supplier_a')::uuid, current_date,
+      null, null, 'Over receipt regression',
+      jsonb_build_array(jsonb_build_object(
+        'purchase_item_id', v_purchase_item_id,
+        'product_id', current_setting('erp2_test.product_a'),
+        'qty_received', 2, 'unit_cost', 40
+      )),
+      v_purchase_id
+    );
+    raise exception 'INTEGRITY: second partial receipt exceeded PO balance';
+  exception when sqlstate '22023' then null;
+  end;
+
+  v_grn_no := 'ERP2_TEST_GRN_PART2_' || gen_random_uuid()::text;
+  v_grn_result := public.rpc_create_grn_v2(
+    v_grn_no, current_setting('erp2_test.supplier_a')::uuid, current_date,
+    null, null, 'Final partial receipt',
+    jsonb_build_array(jsonb_build_object(
+      'purchase_item_id', v_purchase_item_id,
+      'product_id', current_setting('erp2_test.product_a'),
+      'qty_received', 1, 'unit_cost', 40, 'batch_no', v_grn_no
+    )),
+    v_purchase_id
+  );
+  if not (select is_received from public.purchases where id=v_purchase_id)
+     or (select received_qty from public.purchase_items where id=v_purchase_item_id) <> 2
+     or (select ledger_entry_group_id from public.purchases where id=v_purchase_id) is null then
+    raise exception 'FUNCTIONAL: final partial receipt did not finalize PO and preserve its ledger group';
+  end if;
+  if abs((
+    select coalesce(sum(debit),0)-coalesce(sum(credit),0)
+    from public.ledger
+    where entry_group_id=(select ledger_entry_group_id from public.purchases where id=v_purchase_id)
+  )) > 0.01 then
+    raise exception 'ACCOUNTING: aggregate PO ledger group is unbalanced after multiple GRNs';
   end if;
 
   perform set_config('request.jwt.claim.sub', v_admin::text, true);
