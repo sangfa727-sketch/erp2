@@ -34,7 +34,7 @@ export default function PurchasesPage() {
     const cid = await getCompanyId()
     setLoading(true)
     const [{ data: purch },{ data: prods },{ data: sups },{ data: uomData }] = await Promise.all([
-      supabase.from('purchases').select('*, supplier:supplier_id(contact_name), items:purchase_items(id,product_id,qty,unit_price,product:product_id(name,unit))').eq('company_id', cid).order('created_at',{ascending:false}),
+      supabase.from('purchases').select('*, supplier:supplier_id(contact_name), items:purchase_items(id,product_id,qty,received_qty,unit_price,product:product_id(name,unit))').eq('company_id', cid).order('created_at',{ascending:false}),
       supabase.from('products').select('id,name,selling_price,base_cost,stock_qty,unit').eq('is_deleted',false).eq('company_id', cid).order('name'),
       supabase.from('contacts').select('id,contact_name,current_balance').eq('contact_type',t.pur_col_supplier).eq('company_id', cid).order('contact_name'),
       supabase.from('uom').select('name').order('name'),
@@ -72,22 +72,6 @@ export default function PurchasesPage() {
     setMsg('');setModal({mode:'edit',id:p.id})
   }
 
-  const handleReceive = (purchaseId:string)=>{
-    showConfirm('ပစ္စည်း လက်ခံရရှိပြီးပြီလား? Stock ထဲသို့ ထည့်မည်။', async()=>{
-      setSaving(true); setMsg('')
-      const companyId = await getCompanyId()
-      if(!companyId){ setMsg(t.pur_err_company); setSaving(false); return }
-      const { data, error } = await supabase.rpc('rpc_receive_purchase', {
-        p_company_id: companyId,
-        p_purchase_id: purchaseId,
-      })
-      if(error){ setMsg('Error: '+error.message); setSaving(false); return }
-      if(data?.success === false){ setMsg('Error: Purchase လက်ခံမရပါ'); setSaving(false); return }
-      await fetchAll()
-      setMsg('✅ ပစ္စည်း လက်ခံပြီးပါပြီ')
-      setSaving(false)
-    })
-  }
 
   const handleDelete = (id:string)=>{
     const purchase = purchases.find(p=>p.id===id)
@@ -163,6 +147,9 @@ export default function PurchasesPage() {
           : purchases.map(p=>{
             const bal = Number(p.grand_total)-Number(p.amount_paid)
             const expanded = expandedId === p.id
+            const receivedQty = (p.items||[]).reduce((sum:number,it:any)=>sum+Number(it.received_qty||0),0)
+            const orderedQty = (p.items||[]).reduce((sum:number,it:any)=>sum+Number(it.qty||0),0)
+            const hasReceipt = receivedQty > 0
             return (
               <div key={p.id} className="material-control rounded-xl overflow-hidden">
                 <div className="p-4" onClick={()=>setExpandedId(expanded?null:p.id)}>
@@ -177,11 +164,11 @@ export default function PurchasesPage() {
                     </div>
                   </div>
                   <div className="flex justify-between items-center mt-2">
-                    <span className="text-xs text-gray-400">{p.is_received ? '✅ လက်ခံပြီး' : '⏳ မလက်ခံရသေး'} · {(p.items||[]).length} မျိုး {expanded?'▲':'▼'}</span>
+                    <span className="text-xs text-gray-400">{p.is_received ? '✅ လက်ခံပြီး' : hasReceipt ? `🟡 တစ်စိတ်တစ်ပိုင်း လက်ခံပြီး (${receivedQty}/${orderedQty})` : '⏳ မလက်ခံရသေး'} · {(p.items||[]).length} မျိုး {expanded?'▲':'▼'}</span>
                     <div className="flex gap-2">
-                      {!p.is_received && <button onClick={e=>{e.stopPropagation();handleReceive(p.id)}} className="px-3 py-1 bg-green-600 text-white rounded text-xs">လက်ခံ</button>}
-                      {!p.is_received && <button onClick={e=>{e.stopPropagation();openEdit(p)}} className="px-3 py-1 bg-yellow-500 text-white rounded text-xs">ပြင်</button>}
-                      {!p.is_received && <button onClick={e=>{e.stopPropagation();handleDelete(p.id)}} className="px-3 py-1 bg-red-500 text-white rounded text-xs">ဖျက်</button>}
+                      {!p.is_received && <a href="/grn" onClick={e=>e.stopPropagation()} className="px-3 py-1 bg-green-600 text-white rounded text-xs">GRN ဖြင့်လက်ခံ</a>}
+                      {!p.is_received && !hasReceipt && <button onClick={e=>{e.stopPropagation();openEdit(p)}} className="px-3 py-1 bg-yellow-500 text-white rounded text-xs">ပြင်</button>}
+                      {!p.is_received && !hasReceipt && <button onClick={e=>{e.stopPropagation();handleDelete(p.id)}} className="px-3 py-1 bg-red-500 text-white rounded text-xs">ဖျက်</button>}
                     </div>
                   </div>
                 </div>
@@ -225,7 +212,7 @@ export default function PurchasesPage() {
                 return(
                   <tr key={p.id} className="border-b hover:bg-gray-50">
                     <td className="p-3 text-xs text-gray-500">{new Date(p.created_at).toLocaleDateString()}</td>
-                    <td className="p-3">{p.supplier?.contact_name||'-'}<div className="text-xs mt-1">{p.is_received ? '✅ လက်ခံပြီး' : '⏳ မလက်ခံရသေး'}</div></td>
+                    <td className="p-3">{p.supplier?.contact_name||'-'}<div className="text-xs mt-1">{p.is_received ? '✅ လက်ခံပြီး' : (p.items||[]).some((it:any)=>Number(it.received_qty||0)>0) ? '🟡 တစ်စိတ်တစ်ပိုင်း လက်ခံပြီး' : '⏳ မလက်ခံရသေး'}</div></td>
                     <td className="p-3 text-xs text-gray-600">
                       {(p.items||[]).map((it:any,i:number)=>(
                         <div key={i}>{it.product?.name||'?'} × {it.qty} {it.product?.unit||'ခု'}</div>
@@ -236,8 +223,9 @@ export default function PurchasesPage() {
                     <td className="p-3 text-right font-bold text-red-500">K {bal.toLocaleString()}</td>
                     <td className="p-3 text-center">
                       <div className="flex gap-1 justify-center">
-                        {!p.is_received && <button onClick={()=>openEdit(p)} className="px-2 py-1 bg-yellow-500 text-white rounded text-xs">ပြင်</button>}
-                        {!p.is_received && <button onClick={()=>handleDelete(p.id)} className="px-2 py-1 bg-red-500 text-white rounded text-xs">ဖျက်</button>}
+                        {!p.is_received && !(p.items||[]).some((it:any)=>Number(it.received_qty||0)>0) && <button onClick={()=>openEdit(p)} className="px-2 py-1 bg-yellow-500 text-white rounded text-xs">ပြင်</button>}
+                        {!p.is_received && !(p.items||[]).some((it:any)=>Number(it.received_qty||0)>0) && <button onClick={()=>handleDelete(p.id)} className="px-2 py-1 bg-red-500 text-white rounded text-xs">ဖျက်</button>}
+                        {!p.is_received && <a href="/grn" className="px-2 py-1 bg-green-600 text-white rounded text-xs">GRN လက်ခံ</a>}
                       </div>
                     </td>
                   </tr>
