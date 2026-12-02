@@ -1,0 +1,101 @@
+-- Static contract checks for PO-linked partial GRN receiving.
+-- These checks are safe to run against any database after the migration.
+
+do $procurement_contract$
+declare
+  v_create text;
+  v_delete text;
+  v_purchase_trigger text;
+  v_purchase_guard text;
+  v_item_guard text;
+  v_receive text;
+begin
+  if not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'purchase_items'
+      and column_name = 'received_qty'
+  ) then
+    raise exception 'PROCUREMENT: purchase_items.received_qty is missing';
+  end if;
+
+  if not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'grn_items'
+      and column_name = 'purchase_item_id'
+  ) then
+    raise exception 'PROCUREMENT: grn_items.purchase_item_id is missing';
+  end if;
+
+  if not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'grn'
+      and column_name = 'purchase_id'
+  ) then
+    raise exception 'PROCUREMENT: grn.purchase_id is missing';
+  end if;
+
+  if to_regprocedure('public.rpc_create_grn_v2(text,uuid,date,text,text,text,jsonb)') is not null then
+    raise exception 'PROCUREMENT: legacy GRN RPC overload remains callable';
+  end if;
+
+  v_create := pg_get_functiondef(
+    'public.rpc_create_grn_v2(text,uuid,date,text,text,text,jsonb,uuid)'::regprocedure
+  );
+  foreach v_item_guard in array array[
+    'p_purchase_id',
+    'purchase_item_id',
+    'for update',
+    'duplicate purchase item',
+    'grn quantity exceeds remaining ordered quantity',
+    'received_qty = received_qty + v_qty',
+    'idempotent_replay',
+    'purchase_completed'
+  ] loop
+    if position(lower(v_item_guard) in lower(v_create)) = 0 then
+      raise exception 'PROCUREMENT: GRN RPC missing required contract: %', v_item_guard;
+    end if;
+  end loop;
+
+  v_delete := pg_get_functiondef('public.rpc_delete_grn_v2(uuid)'::regprocedure);
+  if position('received_qty' in lower(v_delete)) = 0
+     or position('stock_qty' in lower(v_delete)) = 0
+     or position('financially posted purchase cannot be deleted' in lower(v_delete)) = 0 then
+    raise exception 'PROCUREMENT: GRN deletion does not safely reverse partial receipts';
+  end if;
+
+  v_purchase_trigger := pg_get_functiondef('public.fn_purchase_master_logic()'::regprocedure);
+  if position('stock_qty = p.stock_qty + pi.qty' in lower(v_purchase_trigger)) > 0 then
+    raise exception 'PROCUREMENT: Purchase trigger still increments stock and can double count GRN receipts';
+  end if;
+  if position('all purchase quantities must be received through grn' in lower(v_purchase_trigger)) = 0 then
+    raise exception 'PROCUREMENT: Purchase trigger does not require complete GRN receipt';
+  end if;
+
+  v_purchase_guard := pg_get_functiondef('public.fn_guard_received_purchase()'::regprocedure);
+  if position('partially received purchase cannot be modified' in lower(v_purchase_guard)) = 0
+     or position('ledger_entry_group_id' in lower(v_purchase_guard)) = 0 then
+    raise exception 'PROCUREMENT: partial PO immutability or ledger writeback exception is missing';
+  end if;
+
+  v_item_guard := pg_get_functiondef('public.fn_guard_received_purchase_item()'::regprocedure);
+  if position('sum(gi.qty_received)' in lower(v_item_guard)) = 0 then
+    raise exception 'PROCUREMENT: PO received quantity is not reconciled to linked GRN lines';
+  end if;
+
+  v_receive := pg_get_functiondef('public.rpc_receive_purchase(uuid,uuid,text)'::regprocedure);
+  if position('receive all ordered quantities through grn' in lower(v_receive)) = 0 then
+    raise exception 'PROCUREMENT: legacy Purchase Receive RPC can bypass GRN';
+  end if;
+
+  if has_function_privilege('anon',
+       'public.rpc_create_grn_v2(text,uuid,date,text,text,text,jsonb,uuid)'::regprocedure,
+       'EXECUTE') then
+    raise exception 'PROCUREMENT: anonymous users can execute GRN receipt RPC';
+  end if;
+  if not has_function_privilege('authenticated',
+       'public.rpc_create_grn_v2(text,uuid,date,text,text,text,jsonb,uuid)'::regprocedure,
+       'EXECUTE') then
+    raise exception 'PROCUREMENT: authenticated users cannot execute GRN receipt RPC';
+  end if;
+end;
+$procurement_contract$;
