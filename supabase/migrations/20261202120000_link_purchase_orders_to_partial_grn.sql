@@ -531,6 +531,33 @@ begin
 end;
 $function$;
 
+-- Split physical receipts into sellable and quarantine quantities.
+alter table public.grn_items
+  add column if not exists qty_good numeric(18,2) not null default 0,
+  add column if not exists qty_damaged numeric(18,2) not null default 0;
+alter table public.damaged_stock
+  add column if not exists source_grn_id uuid,
+  add column if not exists source_grn_item_id uuid,
+  add column if not exists disposition text not null default 'quarantine';
+do $constraints$
+begin
+  if not exists (select 1 from pg_constraint where conname='damaged_stock_source_grn_fk') then
+    alter table public.damaged_stock add constraint damaged_stock_source_grn_fk
+      foreign key (source_grn_id) references public.grn(id) on delete restrict;
+  end if;
+  if not exists (select 1 from pg_constraint where conname='damaged_stock_source_grn_item_fk') then
+    alter table public.damaged_stock add constraint damaged_stock_source_grn_item_fk
+      foreign key (source_grn_item_id) references public.grn_items(id) on delete restrict;
+  end if;
+  if not exists (select 1 from pg_constraint where conname='damaged_stock_disposition_check') then
+    alter table public.damaged_stock add constraint damaged_stock_disposition_check
+      check (disposition in ('quarantine','returned','resold','written_off'));
+  end if;
+end;
+$constraints$;
+create unique index if not exists damaged_stock_one_grn_line
+  on public.damaged_stock(source_grn_item_id) where source_grn_item_id is not null;
+
 -- Replace the old freeform GRN function with a backwards-compatible signature
 -- that can also receive against a specific PO line.
 drop function if exists public.rpc_create_grn_v2(text, uuid, date, text, text, text, jsonb);
@@ -561,6 +588,9 @@ declare
   v_product_id uuid;
   v_product_name text;
   v_qty numeric;
+  v_good_qty numeric;
+  v_damaged_qty numeric;
+  v_grn_item_id uuid;
   v_cost numeric;
   v_old_qty numeric;
   v_new_qty numeric;
@@ -728,10 +758,15 @@ begin
   for v_line in select value from jsonb_array_elements(p_items)
   loop
     v_qty := coalesce(nullif(v_line->>'qty_received', '')::numeric, 0);
+    v_good_qty := coalesce(nullif(v_line->>'qty_good', '')::numeric, v_qty);
+    v_damaged_qty := coalesce(nullif(v_line->>'qty_damaged', '')::numeric, 0);
     v_cost := coalesce(nullif(v_line->>'unit_cost', '')::numeric, 0);
     if v_qty <= 0 or v_qty::text in ('NaN', 'Infinity', '-Infinity')
+       or v_good_qty < 0 or v_good_qty::text in ('NaN', 'Infinity', '-Infinity')
+       or v_damaged_qty < 0 or v_damaged_qty::text in ('NaN', 'Infinity', '-Infinity')
+       or abs((v_good_qty + v_damaged_qty) - v_qty) > 0.0001
        or v_cost < 0 or v_cost::text in ('NaN', 'Infinity', '-Infinity') then
-      raise exception 'GRN item quantity must be positive and quantity/cost must be finite non-negative numbers' using errcode = '22023';
+      raise exception 'GRN physical quantity must equal good plus damaged quantity; all quantities and costs must be finite and non-negative' using errcode = '22023';
     end if;
 
     v_purchase_item_id := nullif(v_line->>'purchase_item_id', '')::uuid;
@@ -788,15 +823,15 @@ begin
     end if;
     v_landed_unit_cost := v_cost
       + (coalesce(v_purchase.transport_fee, 0) * v_cost / v_purchase.items_total);
-    v_new_qty := v_old_qty + v_qty;
+    v_new_qty := v_old_qty + v_good_qty;
     update public.products
        set stock_qty = v_new_qty,
-           base_cost = case when v_new_qty > 0
-             then round(((v_old_qty * v_old_base_cost) + (v_qty * v_cost)) / v_new_qty, 4)
-             else v_cost end,
-           landing_cost = case when v_new_qty > 0
-             then round(((v_old_qty * v_old_landing_cost) + (v_qty * v_landed_unit_cost)) / v_new_qty, 4)
-             else v_landed_unit_cost end
+           base_cost = case when v_good_qty > 0 and v_new_qty > 0
+             then round(((v_old_qty * v_old_base_cost) + (v_good_qty * v_cost)) / v_new_qty, 4)
+             else v_old_base_cost end,
+           landing_cost = case when v_good_qty > 0 and v_new_qty > 0
+             then round(((v_old_qty * v_old_landing_cost) + (v_good_qty * v_landed_unit_cost)) / v_new_qty, 4)
+             else v_old_landing_cost end
      where id = v_product_id and company_id = v_company_id
      returning base_cost, landing_cost into v_new_base_cost, v_new_landing_cost;
 
@@ -814,9 +849,28 @@ begin
         resulting_base_cost = excluded.resulting_base_cost,
         resulting_landing_cost = excluded.resulting_landing_cost;
 
-    insert into public.grn_items(grn_id, product_id, purchase_item_id, batch_no, qty_received, unit_cost)
-    values (v_grn_id, v_product_id, v_purchase_item_id,
-      coalesce(nullif(trim(v_line->>'batch_no'), ''), trim(p_grn_no)), v_qty, v_cost);
+    insert into public.grn_items(
+      grn_id, product_id, purchase_item_id, batch_no, qty_received, qty_good, qty_damaged, unit_cost
+    )
+    values (
+      v_grn_id, v_product_id, v_purchase_item_id,
+      coalesce(nullif(trim(v_line->>'batch_no'), ''), trim(p_grn_no)),
+      v_qty, v_good_qty, v_damaged_qty, v_cost
+    )
+    returning id into v_grn_item_id;
+
+    if v_damaged_qty > 0 then
+      insert into public.damaged_stock(
+        company_id, product_id, supplier_id, qty, unit_cost, total_cost,
+        note, status, ap_posted, created_by, source_grn_id,
+        source_grn_item_id, disposition
+      ) values (
+        v_company_id, v_product_id, p_supplier_id, v_damaged_qty,
+        v_landed_unit_cost, round(v_damaged_qty * v_landed_unit_cost, 2),
+        'GRN ' || trim(p_grn_no) || ' — quarantine on receipt',
+        'pending', false, v_profile_id, v_grn_id, v_grn_item_id, 'quarantine'
+      );
+    end if;
 
     if p_purchase_id is not null then
       update public.purchase_items
@@ -828,7 +882,9 @@ begin
     values (v_company_id, v_profile_id, 'grn_stock_received', jsonb_build_object(
       'grn_id', v_grn_id, 'purchase_id', p_purchase_id,
       'purchase_item_id', v_purchase_item_id, 'product_id', v_product_id,
-      'previous_qty', v_old_qty, 'delta', v_qty, 'new_qty', v_new_qty
+      'previous_qty', v_old_qty, 'physical_received_qty', v_qty,
+      'sellable_qty', v_good_qty, 'damaged_qty', v_damaged_qty,
+      'delta', v_good_qty, 'new_qty', v_new_qty
     ));
     v_count := v_count + 1;
   end loop;
