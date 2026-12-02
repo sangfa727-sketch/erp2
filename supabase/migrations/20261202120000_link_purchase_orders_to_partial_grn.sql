@@ -89,13 +89,7 @@ begin
 
   if tg_op = 'UPDATE' then
     if coalesce(old.is_received, false) then
-      -- The AFTER receipt trigger writes its generated ledger group ID back to
-      -- this row. Permit that single internal metadata update only.
-      if (to_jsonb(new) - 'ledger_entry_group_id')
-         is distinct from (to_jsonb(old) - 'ledger_entry_group_id') then
-        raise exception 'Received purchase cannot be modified';
-      end if;
-      return new;
+      raise exception 'Received purchase cannot be modified';
     end if;
 
     select
@@ -214,8 +208,8 @@ begin
 end;
 $function$;
 
--- GRN is the sole inventory posting path for new purchase orders. This trigger
--- finalizes supplier/AP/Cash accounting only after all linked PO lines are full.
+-- GRN is the sole stock and financial posting path. This trigger only finalizes
+-- the PO and updates the final product cost basis after every line is received.
 create or replace function public.fn_purchase_master_logic()
 returns trigger
 language plpgsql
@@ -568,6 +562,11 @@ begin
        or abs(v_total_ordered_value - coalesce(v_purchase.items_total, 0)) > 0.05 then
       raise exception 'Purchase item total is invalid for receipt accounting';
     end if;
+    if v_purchase.grand_total is null or v_purchase.grand_total < 0
+       or coalesce(v_purchase.amount_paid, 0) < 0
+       or coalesce(v_purchase.amount_paid, 0) > v_purchase.grand_total then
+      raise exception 'Purchase grand total or amount paid is invalid for receipt accounting';
+    end if;
 
     v_is_final := not exists (
       select 1 from public.purchase_items pi
@@ -678,6 +677,13 @@ begin
       where p.id = v_grn.purchase_id and p.is_received
     ) then
       raise exception 'GRN for a fully received Purchase cannot be deleted; use a controlled purchase reversal workflow';
+    end if;
+    if exists (
+      select 1 from public.ap_payments ap
+      where ap.purchase_id = v_grn.purchase_id
+        and ap.company_id = v_company_id
+    ) then
+      raise exception 'AP payments are linked to this Purchase; reverse the payment before deleting a GRN';
     end if;
     if exists (
       select 1 from public.grn later
