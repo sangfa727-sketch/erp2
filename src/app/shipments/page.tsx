@@ -42,6 +42,8 @@ export default function ShipmentsPage() {
   const CARRIER_LABELS = getCarrierLabels(t)
   const STATUS_LABELS = getStatusLabels(t)
   const [shipments, setShipments] = useState<any[]>([])
+  const [purchaseOrders, setPurchaseOrders] = useState<any[]>([])
+  const [sales, setSales] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [filterStatus, setFilterStatus] = useState('')
@@ -56,11 +58,19 @@ export default function ShipmentsPage() {
   const fetchAll = async () => {
     setLoading(true)
     const cid = await getCompanyId()
-    let q = supabase.from('shipments').select('*').order('shipment_date',{ascending:false})
-    if (cid) q = q.eq('company_id', cid)
+    if (!cid) {
+      setShipments([]); setPurchaseOrders([]); setSales([]); setLoading(false); return
+    }
+    let q = supabase.from('shipments').select('*').eq('company_id', cid).order('shipment_date',{ascending:false})
     if (filterStatus) q = q.eq('status', filterStatus)
-    const { data } = await q
+    const [{ data }, { data: poData }, { data: salesData }] = await Promise.all([
+      q,
+      supabase.from('purchases').select('id,po_no').eq('company_id',cid).order('created_at',{ascending:false}).limit(200),
+      supabase.from('transactions').select('id,trans_no').eq('company_id',cid).eq('is_posted',true).order('created_at',{ascending:false}).limit(200),
+    ])
     setShipments(data || [])
+    setPurchaseOrders(poData || [])
+    setSales(salesData || [])
     setLoading(false)
   }
   useEffect(()=>{fetchAll()},[filterStatus])
@@ -279,7 +289,7 @@ export default function ShipmentsPage() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-gray-700 mb-1">{t.ship_field_type}</label>
-                  <select value={modal.ref_type} onChange={e=>setModal({...modal,ref_type:e.target.value})}
+                  <select value={modal.ref_type} onChange={e=>setModal({...modal,ref_type:e.target.value,ref_id:null})}
                     className="pos-search w-full min-h-[48px] p-3 border rounded-xl text-sm">
                     <option value="standalone">{t.ship_ref_standalone}</option>
                     <option value="purchase">ဝယ်ယူမှု</option>
@@ -297,6 +307,24 @@ export default function ShipmentsPage() {
                   </select>
                 </div>
               </div>
+              {modal.ref_type !== 'standalone' && (
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">
+                    {modal.ref_type === 'purchase' ? 'Purchase Order' : 'Sales Transaction'} *
+                  </label>
+                  <select value={modal.ref_id || ''} onChange={e=>setModal({...modal,ref_id:e.target.value})}
+                    className="pos-search w-full min-h-[48px] p-3 border rounded-xl text-sm">
+                    <option value="">Reference ရွေးပါ</option>
+                    {(modal.ref_type === 'purchase' ? purchaseOrders : sales).map((item:any)=>(
+                      <option key={item.id} value={item.id}>
+                        {modal.ref_type === 'purchase' ? item.po_no : item.trans_no}
+                      </option>
+                    ))}
+                  </select>
+                  {modal.ref_type === 'purchase' && purchaseOrders.length === 0 && <p className="text-xs text-amber-600 mt-1">Purchase Order မရှိသေးပါ</p>}
+                  {modal.ref_type === 'sale' && sales.length === 0 && <p className="text-xs text-amber-600 mt-1">Posted Sale မရှိသေးပါ</p>}
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1">{t.ship_carrier_name} *</label>
                 <input type="text" value={modal.carrier_name||''} onChange={e=>setModal({...modal,carrier_name:e.target.value})}
