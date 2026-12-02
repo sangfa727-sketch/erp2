@@ -365,6 +365,7 @@ begin
 end;
 $function$;
 
+revoke all on function public.fn_handle_damage() from public, anon, authenticated;
 revoke update, delete on public.damage_inventory from public, anon, authenticated;
 
 -- Backfill legacy PO prepayments after the new guard is installed. The guard
