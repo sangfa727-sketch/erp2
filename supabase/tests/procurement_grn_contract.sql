@@ -43,6 +43,7 @@ begin
   );
   foreach v_item_guard in array array[
     'p_purchase_id',
+    'purchase order is required for every new grn receipt',
     'purchase_item_id',
     'for update',
     'duplicate purchase item',
