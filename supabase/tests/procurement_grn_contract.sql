@@ -86,7 +86,6 @@ begin
     'duplicate purchase item',
     'grn quantity exceeds remaining ordered quantity',
     'received_qty = received_qty + v_qty',
-    'purchase item cannot be moved between purchase orders',
     'qty_good',
     'qty_damaged',
     'v_good_qty',
@@ -164,7 +163,12 @@ begin
     raise exception 'PROCUREMENT: GRN receipt does not persist its before/after product cost basis';
   end if;
 
-  v_delete := pg_get_functiondef('public.rpc_delete_grn_v2(uuid)'::regprocedure);
+  v_item_guard := pg_get_functiondef('public.fn_guard_received_purchase_item()'::regprocedure);
+  if position('purchase item cannot be moved between purchase orders' in lower(v_item_guard)) = 0 then
+    raise exception 'PROCUREMENT: PO line can be reassigned and detach existing GRN receipt links';
+  end if;
+
+    v_delete := pg_get_functiondef('public.rpc_delete_grn_v2(uuid)'::regprocedure);
   if position('received_qty' in lower(v_delete)) = 0
      or position('stock_qty' in lower(v_delete)) = 0
      or position('grn_product_cost_snapshots' in lower(v_delete)) = 0
