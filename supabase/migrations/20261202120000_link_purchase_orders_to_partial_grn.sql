@@ -339,6 +339,17 @@ declare
   v_existing_id uuid;
   v_existing_hash text;
   v_existing_count integer;
+  v_total_ordered_value numeric(18,2);
+  v_cumulative_received_value numeric(18,2);
+  v_target_total numeric(18,2);
+  v_target_paid numeric(18,2);
+  v_prior_total numeric(18,2);
+  v_prior_paid numeric(18,2);
+  v_receipt_total numeric(18,2);
+  v_receipt_paid numeric(18,2);
+  v_receipt_debt numeric(18,2);
+  v_group_id uuid;
+  v_is_final boolean := false;
 begin
   if p_purchase_id is null then
     perform public.fn_assert_manual_permission(array['grn']);
@@ -545,13 +556,75 @@ begin
     v_count := v_count + 1;
   end loop;
 
-  if p_purchase_id is not null and not exists (
-    select 1 from public.purchase_items pi
-    where pi.purchase_id = p_purchase_id and pi.received_qty < pi.qty
-  ) then
-    update public.purchases
-    set is_received = true, received_at = now(), received_by = v_received_by
-    where id = p_purchase_id and company_id = v_company_id and not is_received;
+  if p_purchase_id is not null then
+    select
+      coalesce(sum(pi.qty * pi.unit_price), 0),
+      coalesce(sum(pi.received_qty * pi.unit_price), 0)
+    into v_total_ordered_value, v_cumulative_received_value
+    from public.purchase_items pi
+    where pi.purchase_id = p_purchase_id;
+
+    if v_total_ordered_value <= 0
+       or abs(v_total_ordered_value - coalesce(v_purchase.items_total, 0)) > 0.05 then
+      raise exception 'Purchase item total is invalid for receipt accounting';
+    end if;
+
+    v_is_final := not exists (
+      select 1 from public.purchase_items pi
+      where pi.purchase_id = p_purchase_id and pi.received_qty < pi.qty
+    );
+
+    v_target_total := case
+      when v_is_final then coalesce(v_purchase.grand_total, 0)
+      else round(coalesce(v_purchase.grand_total, 0) * v_cumulative_received_value / v_total_ordered_value, 2)
+    end;
+    v_target_paid := case
+      when v_is_final then coalesce(v_purchase.amount_paid, 0)
+      else round(coalesce(v_purchase.amount_paid, 0) * v_cumulative_received_value / v_total_ordered_value, 2)
+    end;
+
+    select coalesce(sum(g.accounting_total), 0), coalesce(sum(g.accounting_paid), 0)
+      into v_prior_total, v_prior_paid
+    from public.grn g
+    where g.purchase_id = p_purchase_id and g.id <> v_grn_id;
+
+    v_receipt_total := round(v_target_total - v_prior_total, 2);
+    v_receipt_paid := round(v_target_paid - v_prior_paid, 2);
+    v_receipt_debt := round(v_receipt_total - v_receipt_paid, 2);
+    if v_receipt_total < 0 or v_receipt_paid < 0 or v_receipt_debt < 0 then
+      raise exception 'Receipt accounting allocation is inconsistent; review previous GRNs before continuing';
+    end if;
+
+    v_group_id := coalesce(v_purchase.ledger_entry_group_id, uuid_generate_v4());
+
+    insert into public.ledger(company_id, account_code, debit, credit, ref_id, entry_group_id, description)
+    values
+      (v_company_id, '1200', v_receipt_total, 0, v_grn_id, v_group_id, 'Inventory Inbound — GRN ' || trim(p_grn_no)),
+      (v_company_id, '2100', 0, v_receipt_debt, v_grn_id, v_group_id, 'A/P for Supplier — GRN ' || trim(p_grn_no)),
+      (v_company_id, '1001', 0, v_receipt_paid, v_grn_id, v_group_id, 'Cash Payment — GRN ' || trim(p_grn_no));
+
+    update public.contacts
+    set current_balance = coalesce(current_balance, 0) + v_receipt_debt
+    where id = p_supplier_id and company_id = v_company_id;
+    if not found then raise exception 'Supplier disappeared during receipt accounting'; end if;
+
+    update public.grn
+    set ledger_entry_group_id = v_group_id,
+        accounting_total = v_receipt_total,
+        accounting_paid = v_receipt_paid
+    where id = v_grn_id and company_id = v_company_id;
+
+    if v_purchase.ledger_entry_group_id is null then
+      update public.purchases
+      set ledger_entry_group_id = v_group_id
+      where id = p_purchase_id and company_id = v_company_id;
+    end if;
+
+    if v_is_final then
+      update public.purchases
+      set is_received = true, received_at = now(), received_by = v_received_by
+      where id = p_purchase_id and company_id = v_company_id and not is_received;
+    end if;
   end if;
 
   return jsonb_build_object('success', true, 'grn_id', v_grn_id,
