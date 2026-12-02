@@ -90,7 +90,7 @@ declare
   v_all_received boolean := false;
 begin
   if tg_op = 'DELETE' then
-    if coalesce(old.is_received, false) or exists (
+    if coalesce(old.is_received, false) or old.ledger_entry_group_id is not null or exists (
       select 1 from public.purchase_items pi
       where pi.purchase_id = old.id and coalesce(pi.received_qty, 0) > 0
     ) then
