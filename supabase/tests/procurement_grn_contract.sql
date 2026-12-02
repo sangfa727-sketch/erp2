@@ -9,6 +9,7 @@ declare
   v_purchase_guard text;
   v_item_guard text;
   v_receive text;
+  v_purchase_save text;
 begin
   if not exists (
     select 1 from information_schema.columns
@@ -16,6 +17,14 @@ begin
       and column_name = 'received_qty'
   ) then
     raise exception 'PROCUREMENT: purchase_items.received_qty is missing';
+  end if;
+
+  if not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'purchases'
+      and column_name = 'prepaid_amount'
+  ) then
+    raise exception 'PROCUREMENT: purchases.prepaid_amount is missing';
   end if;
 
   if not exists (
@@ -95,9 +104,20 @@ begin
     raise exception 'PROCUREMENT: partial PO immutability or ledger writeback exception is missing';
   end if;
 
+  if position('ap_payments' in lower(v_purchase_guard)) = 0
+     or position('prepaid_amount' in lower(v_purchase_guard)) = 0 then
+    raise exception 'PROCUREMENT: Purchase guard does not reconcile AP payments separately from prepayment';
+  end if;
+
   v_item_guard := pg_get_functiondef('public.fn_guard_received_purchase_item()'::regprocedure);
   if position('sum(gi.qty_received)' in lower(v_item_guard)) = 0 then
     raise exception 'PROCUREMENT: PO received quantity is not reconciled to linked GRN lines';
+  end if;
+
+  v_purchase_save := pg_get_functiondef('public.rpc_save_purchase_draft_v2(uuid,uuid,jsonb,numeric)'::regprocedure);
+  if position('prepaid_amount' in lower(v_purchase_save)) = 0
+     or position('ap_payments' in lower(v_purchase_save)) = 0 then
+    raise exception 'PROCUREMENT: Purchase draft RPC does not persist original prepayment or protect AP-paid drafts';
   end if;
 
   v_receive := pg_get_functiondef('public.rpc_receive_purchase(uuid,uuid,text)'::regprocedure);
