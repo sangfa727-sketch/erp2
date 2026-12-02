@@ -144,7 +144,7 @@ export default function SettingsPage() {
     const supabaseClient = createClient()
     const [compRes, usrsRes, uomRes, rolesRes, printerRes, rcptRes] = await Promise.all([
       supabaseClient.from('companies').select('*').eq('id', cid).maybeSingle(),
-      supabaseClient.from('profiles').select('id,full_name,role,role_id,permissions,auth_user_id,is_active,company_id').eq('company_id', cid).eq('is_deleted', false).order('full_name'),
+      supabaseClient.from('profiles').select('id,full_name,username,role,role_id,permissions,auth_user_id,is_active,company_id').eq('company_id', cid).eq('is_deleted', false).order('full_name'),
       supabaseClient.from('uom').select('*').order('name'),
       supabaseClient.from('roles').select('*').eq('company_id', cid).order('name'),
       supabaseClient.from('printer_settings').select('*').eq('company_id', cid).maybeSingle(),
@@ -197,6 +197,12 @@ export default function SettingsPage() {
     setUserSaving(true)
     setMsg('')
     const u = userModal
+    const normalizedUsername = String(u.username || '').trim().toLowerCase()
+    if (normalizedUsername && !/^[a-z0-9][a-z0-9._-]{0,49}$/.test(normalizedUsername)) {
+      setMsg('❌ Username သည် အင်္ဂလိပ်အက္ခရာ၊ ဂဏန်း၊ dot, underscore, hyphen များဖြင့် ၁ မှ ၅၀ လုံး ဖြစ်ရမည်။')
+      setUserSaving(false)
+      return
+    }
     try {
       const companyId = await getCompanyId()
       if (!companyId) {
@@ -207,6 +213,7 @@ export default function SettingsPage() {
       if (u.id) {
         const { data, error } = await supabase.from('profiles').update({
           full_name: u.full_name.trim(),
+          username: normalizedUsername || null,
           role: u.role,
           role_id: u.role_id || null,
           permissions: String(u.role || '').trim().toLowerCase() === 'admin' ? null : (u.permissions ?? null),
@@ -223,6 +230,7 @@ export default function SettingsPage() {
         const { data, error } = await supabase.from('profiles').insert({
           company_id: companyId,
           full_name: u.full_name.trim(),
+          username: normalizedUsername || null,
           role: u.role,
           role_id: u.role_id || null,
           permissions: String(u.role || '').trim().toLowerCase() === 'admin' ? null : (u.permissions ?? null),
@@ -491,7 +499,7 @@ export default function SettingsPage() {
                 <div className="space-y-3">
                   <div className="flex justify-between items-center">
                     <p className="text-sm text-gray-500">{t.settings_users}</p>
-                    <button onClick={() => setUserModal({ full_name: '', role: 'Sales', role_id: null, permissions: null })} className="px-3 py-2 bg-blue-600 text-white rounded-lg text-sm">{t.settings_user_add}</button>
+                    <button onClick={() => setUserModal({ full_name: '', username: '', role: 'Sales', role_id: null, permissions: null })} className="px-3 py-2 bg-blue-600 text-white rounded-lg text-sm">{t.settings_user_add}</button>
                   </div>
                   {users.map(u => (
                     <div key={u.id} className="flex items-center justify-between p-3 border rounded-xl hover:bg-gray-50">
@@ -505,7 +513,7 @@ export default function SettingsPage() {
                         </div>
                       </div>
                       <div className="flex gap-1">
-                        <button onClick={() => setUserModal({id: u.id, full_name: u.full_name, role: u.role, role_id: u.role_id, permissions: u.permissions})} className="px-2 py-1 bg-yellow-500 text-white rounded text-xs">{t.settings_user_edit}</button>
+                        <button onClick={() => setUserModal({id: u.id, full_name: u.full_name, username: u.username || '', role: u.role, role_id: u.role_id, permissions: u.permissions})} className="px-2 py-1 bg-yellow-500 text-white rounded text-xs">{t.settings_user_edit}</button>
                         <button onClick={() => deleteUser(u.id)} className="px-2 py-1 bg-red-500 text-white rounded text-xs">{t.settings_user_delete}</button>
                       </div>
                     </div>
@@ -798,6 +806,11 @@ export default function SettingsPage() {
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1">{t.settings_user_name}</label>
                 <input type="text" value={userModal.full_name} onChange={e => setUserModal({...userModal, full_name: e.target.value})} className="w-full p-2 border rounded-lg text-sm" />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-gray-700 mb-1">Staff Username</label>
+                <input type="text" value={userModal.username || ''} onChange={e => setUserModal({...userModal, username: e.target.value})} className="w-full p-2 border rounded-lg text-sm" placeholder="ဥပမာ - m, q, staff01" autoCapitalize="none" autoCorrect="off" />
+                <p className="text-xs text-gray-400 mt-1">မဖြည့်ထားပါက Staff Name ဖြင့် Login ဝင်နိုင်သည်။ Username သည် Company တစ်ခုအတွင်း မတူညီရပါ။</p>
               </div>
               {!userModal.id && (
                 <p className="text-xs text-gray-500">
