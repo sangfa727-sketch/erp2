@@ -14,23 +14,18 @@ interface GRN {
   supplier_id: string | null; vehicle_no: string | null; carrier_name: string | null
   notes: string | null; purchase_id?: string | null; supplier?: { contact_name: string }; purchase?: { po_no: string; is_received: boolean }; items?: any[]
 }
-interface Product { id: string; name: string; unit: string; base_cost: number; stock_qty: number }
-interface Supplier { id: string; contact_name: string }
 interface Purchase { id: string; po_no: string; supplier_id: string | null; is_received: boolean; supplier?: { contact_name: string }; items: any[] }
 interface LineItem {
   product_id: string; product_name: string; qty_received: any; unit_cost: any
-  batch_no: string; unit: string; isNew?: boolean; newName?: string
+  batch_no: string; unit: string
   purchase_item_id?: string; remaining_qty?: number
 }
 
 export default function GRNPage() {
   const { t } = useI18n()
   const [grns, setGrns] = useState<GRN[]>([])
-  const [products, setProducts] = useState<Product[]>([])
-  const [suppliers, setSuppliers] = useState<Supplier[]>([])
   const [purchases, setPurchases] = useState<Purchase[]>([])
   const [purchaseId, setPurchaseId] = useState('')
-  const [uoms, setUoms] = useState<string[]>(['ခု'])
   const [loading, setLoading] = useState(true)
   const [modal, setModal] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -41,7 +36,6 @@ export default function GRNPage() {
   const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
   const supabase = createClient() // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS
 
-  const [supplierId, setSupplierId] = useState('')
   const [receivedDate, setReceivedDate] = useState(new Date().toISOString().split('T')[0])
   const [vehicleNo, setVehicleNo] = useState('')
   const [carrierName, setCarrierName] = useState('')
@@ -51,17 +45,11 @@ export default function GRNPage() {
   const fetchAll = async () => {
     const cid = await getCompanyId()
     setLoading(true)
-    const [{ data: grnData }, { data: prods }, { data: sups }, { data: uomData }, { data: purchaseData }] = await Promise.all([
+    const [{ data: grnData }, { data: purchaseData }] = await Promise.all([
       supabase.from('grn').select('*, supplier:supplier_id(contact_name), purchase:purchase_id(po_no,is_received), items:grn_items(id,qty_received,unit_cost,batch_no,product:product_id(name,unit))').eq('company_id', cid).order('received_date', { ascending: false }),
-      supabase.from('products').select('id,name,unit,base_cost,stock_qty').eq('is_deleted', false).eq('company_id', cid).order('name'),
-      supabase.from('contacts').select('id,contact_name').in('contact_type', ['Supplier','Both']).eq('company_id', cid).order('contact_name'),
-      supabase.from('uom').select('name').order('name'),
       supabase.from('purchases').select('id,po_no,supplier_id,is_received,supplier:supplier_id(contact_name),items:purchase_items(id,product_id,qty,unit_price,received_qty,product:product_id(name,unit))').eq('company_id', cid).eq('is_received', false).order('created_at', { ascending: false }),
     ])
     setGrns((grnData as any) || [])
-    setProducts(prods || [])
-    setSuppliers(sups || [])
-    setUoms(uomData ? uomData.map((u:any) => u.name) : ['ခု'])
     setPurchases(((purchaseData as any[]) || []).filter(p => !p.is_received && (p.items || []).some((item:any) => Number(item.received_qty || 0) < Number(item.qty))))
     setLoading(false)
   }
@@ -70,22 +58,14 @@ export default function GRNPage() {
 
   const removeLine = (i: number) => setLines(lines.filter((_, idx) => idx !== i))
   const updateLine = (i: number, field: string, value: any) => {
-    setLines(prev => prev.map((item, idx) => {
-      if (idx !== i) return item
-      if (field === 'product_id') {
-        if (value === '__new__') return { ...item, isNew: true, product_id: '', product_name: '', unit_cost: '', unit: 'ခု' }
-        const prod = products.find(p => p.id === value)
-        return { ...item, isNew: false, product_id: value, product_name: prod?.name || '', unit_cost: prod?.base_cost?.toString() || '', unit: prod?.unit || 'ခု' }
-      }
-      return { ...item, [field]: value }
-    }))
+    setLines(prev => prev.map((item, idx) => idx === i ? { ...item, [field]: value } : item))
   }
 
   const totalQty = lines.reduce((s, l) => s + Number(l.qty_received || 0), 0)
   const totalCost = lines.reduce((s, l) => s + (Number(l.qty_received || 0) * Number(l.unit_cost || 0)), 0)
 
   const openModal = () => {
-    setPurchaseId(''); setSupplierId(''); setReceivedDate(new Date().toISOString().split('T')[0])
+    setPurchaseId(''); setReceivedDate(new Date().toISOString().split('T')[0])
     setVehicleNo(''); setCarrierName(''); setNotes('')
     setLines([{ product_id:'', product_name:'', qty_received:'', unit_cost:'', batch_no:'', unit:'ခု' }])
     setPendingGrnNo(null)
@@ -96,11 +76,9 @@ export default function GRNPage() {
     setPurchaseId(id)
     const purchase = purchases.find(p => p.id === id)
     if (!purchase) {
-      setSupplierId('')
       setLines([{ product_id:'', product_name:'', qty_received:'', unit_cost:'', batch_no:'', unit:'ခု' }])
       return
     }
-    setSupplierId(purchase.supplier_id || '')
     const pending = (purchase.items || []).filter((item:any) => Number(item.qty) > Number(item.received_qty || 0))
     setLines(pending.map((item:any) => ({
       product_id: item.product_id, product_name: item.product?.name || '',
@@ -113,8 +91,7 @@ export default function GRNPage() {
     if (!purchaseId) { setMsg('GRN လက်ခံရန် Purchase Order ကို မဖြစ်မနေ ရွေးချယ်ပါ'); return }
     const receiptLines = lines.filter(l => String(l.qty_received).trim() !== '' && Number(l.qty_received) > 0)
     if (receiptLines.length === 0) { setMsg(t.grn_err_qty); return }
-    if (receiptLines.some(l => !l.product_id && !l.isNew)) { setMsg(t.grn_err_select_product); return }
-    if (receiptLines.some(l => l.isNew && !l.newName?.trim())) { setMsg(t.grn_err_new_name); return }
+    if (receiptLines.some(l => !l.product_id)) { setMsg(t.grn_err_select_product); return }
     if (receiptLines.some(l => !Number.isFinite(Number(l.qty_received)) || Number(l.qty_received) <= 0)) { setMsg(t.grn_err_qty); return }
     if (receiptLines.some(l => l.remaining_qty !== undefined && Number(l.qty_received) > l.remaining_qty)) { setMsg('ကျန်ရှိသော PO အရေအတွက်ထက် ပိုလက်ခံ၍မရပါ'); return }
     if (receiptLines.some(l => !Number.isFinite(Number(l.unit_cost || 0)) || Number(l.unit_cost || 0) < 0)) { setMsg('Unit cost မှားနေပါသည်'); return }
@@ -122,8 +99,7 @@ export default function GRNPage() {
     setSaving(true); setMsg('')
     const items = receiptLines.map(l => ({
       purchase_item_id: l.purchase_item_id || null,
-      product_id: l.isNew ? null : l.product_id,
-      new_name: l.isNew ? l.newName : null,
+      product_id: l.product_id,
       unit: l.unit || 'ခု',
       qty_received: Number(l.qty_received),
       unit_cost: Number(l.unit_cost || 0),
@@ -131,7 +107,7 @@ export default function GRNPage() {
     }))
     const requestPayload = {
       p_purchase_id: purchaseId || null,
-      p_supplier_id: supplierId || null,
+      p_supplier_id: purchases.find(p => p.id === purchaseId)?.supplier_id || null,
       p_received_date: receivedDate,
       p_vehicle_no: vehicleNo || null,
       p_carrier_name: carrierName || null,
