@@ -779,6 +779,9 @@ begin
     if v_qty <= 0 or v_qty::text in ('NaN', 'Infinity', '-Infinity')
        or v_good_qty < 0 or v_good_qty::text in ('NaN', 'Infinity', '-Infinity')
        or v_damaged_qty < 0 or v_damaged_qty::text in ('NaN', 'Infinity', '-Infinity')
+       or round(v_qty, 2) <> v_qty
+       or round(v_good_qty, 2) <> v_good_qty
+       or round(v_damaged_qty, 2) <> v_damaged_qty
        or abs((v_good_qty + v_damaged_qty) - v_qty) > 0.0001
        or v_cost < 0 or v_cost::text in ('NaN', 'Infinity', '-Infinity') then
       raise exception 'GRN physical quantity must equal good plus damaged quantity; all quantities and costs must be finite and non-negative' using errcode = '22023';
@@ -848,7 +851,8 @@ begin
              then round(((v_old_qty * v_old_landing_cost) + (v_good_qty * v_landed_unit_cost)) / v_new_qty, 4)
              else v_old_landing_cost end
      where id = v_product_id and company_id = v_company_id
-     returning base_cost, landing_cost into v_new_base_cost, v_new_landing_cost;
+     returning stock_qty, base_cost, landing_cost
+       into v_new_qty, v_new_base_cost, v_new_landing_cost;
 
     insert into public.grn_product_cost_snapshots(
       company_id, grn_id, product_id,
