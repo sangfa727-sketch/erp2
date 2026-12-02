@@ -69,7 +69,13 @@ begin
 
   if tg_op = 'UPDATE' then
     if coalesce(old.is_received, false) then
-      raise exception 'Received purchase cannot be modified';
+      -- The AFTER receipt trigger writes its generated ledger group ID back to
+      -- this row. Permit that single internal metadata update only.
+      if (to_jsonb(new) - 'ledger_entry_group_id')
+         is distinct from (to_jsonb(old) - 'ledger_entry_group_id') then
+        raise exception 'Received purchase cannot be modified';
+      end if;
+      return new;
     end if;
 
     select
