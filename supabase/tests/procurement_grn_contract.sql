@@ -220,6 +220,8 @@ begin
     'rpc_record_expense_v2',
     'purchase_shipment_costs',
     'purchase shipment cannot be delivered after grn receipt',
+    'new purchase shipment legs cannot be added after grn receipt',
+    'purchase shipment cannot be delivered or reopened after grn receipt',
     'and not coalesce(is_received,false)',
     'and is_posted=true',
     'delivered shipment financial fields are immutable',
