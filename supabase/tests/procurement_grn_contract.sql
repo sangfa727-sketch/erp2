@@ -130,6 +130,9 @@ begin
   if to_regclass('public.shipment_requests') is null then
     raise exception 'SHIPMENTS: idempotency request table is missing';
   end if;
+  if to_regclass('public.expenses_one_active_shipment_ref') is null then
+    raise exception 'SHIPMENTS: duplicate active expense protection is missing';
+  end if;
   v_ship_save := pg_get_functiondef(
     'public.rpc_save_shipment_v2(uuid,text,text,uuid,date,text,text,text,text,text,text,text,numeric,numeric,numeric,text,text)'::regprocedure
   );
