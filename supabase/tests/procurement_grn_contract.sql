@@ -98,6 +98,8 @@ begin
   );
   foreach v_item_guard in array array[
     'p_purchase_id',
+    'fn_assert_manual_permission(array[''grn''])',
+    'fn_assert_manual_permission(array[''purchases''])',
     'purchase order is required for every new grn receipt',
     'grn_receipt_tombstones',
     'purchase_item_id',
@@ -188,7 +190,9 @@ begin
   end if;
 
   v_delete := pg_get_functiondef('public.rpc_delete_grn_v2(uuid)'::regprocedure);
-  if position('received_qty' in lower(v_delete)) = 0
+  if position('fn_assert_manual_permission(array[''grn''])' in lower(v_delete)) = 0
+     or position('fn_assert_manual_permission(array[''purchases''])' in lower(v_delete)) = 0
+     or position('received_qty' in lower(v_delete)) = 0
      or position('stock_qty' in lower(v_delete)) = 0
      or position('grn_product_cost_snapshots' in lower(v_delete)) = 0
      or position('resulting_base_cost' in lower(v_delete)) = 0
@@ -352,7 +356,9 @@ begin
   end if;
 
   v_receive := pg_get_functiondef('public.rpc_receive_purchase(uuid,uuid,text)'::regprocedure);
-  if position('receive all ordered quantities through grn' in lower(v_receive)) = 0 then
+  if position('fn_assert_manual_permission(array[''grn''])' in lower(v_receive)) = 0
+     or position('fn_assert_manual_permission(array[''purchases''])' in lower(v_receive)) = 0
+     or position('receive all ordered quantities through grn' in lower(v_receive)) = 0 then
     raise exception 'PROCUREMENT: legacy Purchase Receive RPC can bypass GRN';
   end if;
 
