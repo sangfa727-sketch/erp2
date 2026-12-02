@@ -1,0 +1,692 @@
+-- PR #20: unify Purchase Order receipt with GRN and prevent duplicate stock posting.
+-- PO-linked receipts are serialized on the purchase row. GRN is the only stock
+-- posting path; the Purchase trigger posts the financial batch only when all
+-- ordered quantities have been received.
+
+alter table public.purchase_items
+  add column if not exists received_qty numeric(18,4) not null default 0;
+
+alter table public.purchase_items
+  drop constraint if exists purchase_items_received_qty_bounds;
+
+alter table public.purchase_items
+  add constraint purchase_items_received_qty_bounds
+  check (
+    received_qty >= 0
+    and received_qty <= qty
+    and received_qty::text not in ('NaN', 'Infinity', '-Infinity')
+  );
+
+alter table public.grn_items
+  add column if not exists purchase_item_id uuid;
+
+do $migration$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.grn_items'::regclass
+      and conname = 'grn_items_purchase_item_id_fkey'
+  ) then
+    alter table public.grn_items
+      add constraint grn_items_purchase_item_id_fkey
+      foreign key (purchase_item_id) references public.purchase_items(id)
+      on delete restrict;
+  end if;
+end;
+$migration$;
+
+create index if not exists idx_purchase_items_purchase_received
+  on public.purchase_items(purchase_id, received_qty);
+
+create index if not exists idx_grn_company_purchase
+  on public.grn(company_id, purchase_id)
+  where purchase_id is not null;
+
+create index if not exists idx_grn_items_purchase_item
+  on public.grn_items(purchase_item_id)
+  where purchase_item_id is not null;
+
+-- Once any part of a PO has been received, its commercial terms are immutable.
+-- The final false -> true transition is allowed only after every line is full.
+create or replace function public.fn_guard_received_purchase()
+returns trigger
+language plpgsql
+set search_path = pg_catalog, extensions, public, pg_temp
+as $function$
+declare
+  v_has_receipt boolean := false;
+  v_all_received boolean := false;
+begin
+  if tg_op = 'DELETE' then
+    if coalesce(old.is_received, false) or exists (
+      select 1 from public.purchase_items pi
+      where pi.purchase_id = old.id and coalesce(pi.received_qty, 0) > 0
+    ) then
+      raise exception 'Purchase with received goods cannot be deleted';
+    end if;
+    return old;
+  end if;
+
+  if tg_op = 'UPDATE' then
+    if coalesce(old.is_received, false) then
+      raise exception 'Received purchase cannot be modified';
+    end if;
+
+    select
+      coalesce(bool_or(coalesce(pi.received_qty, 0) > 0), false),
+      coalesce(bool_and(pi.received_qty = pi.qty), false)
+    into v_has_receipt, v_all_received
+    from public.purchase_items pi
+    where pi.purchase_id = old.id;
+
+    if v_has_receipt and not coalesce(new.is_received, false) then
+      raise exception 'Purchase with partial receipts cannot be modified';
+    end if;
+
+    if coalesce(new.is_received, false) then
+      if new.company_id is distinct from old.company_id
+         or new.supplier_id is distinct from old.supplier_id
+         or new.po_no is distinct from old.po_no
+         or new.transport_fee is distinct from old.transport_fee
+         or new.items_total is distinct from old.items_total
+         or new.amount_paid is distinct from old.amount_paid
+         or new.grand_total is distinct from old.grand_total then
+        raise exception 'Purchase fields cannot change while receiving';
+      end if;
+      if not v_all_received then
+        raise exception 'Purchase cannot be finalized before all PO quantities are received';
+      end if;
+    end if;
+    return new;
+  end if;
+
+  return new;
+end;
+$function$;
+
+-- Permit only the received_qty counter to change after the first receipt.
+create or replace function public.fn_guard_received_purchase_item()
+returns trigger
+language plpgsql
+set search_path = pg_catalog, extensions, public, pg_temp
+as $function$
+declare
+  v_purchase_id uuid;
+  v_is_received boolean := false;
+  v_has_receipt boolean := false;
+begin
+  if tg_op = 'DELETE' then
+    v_purchase_id := old.purchase_id;
+  else
+    v_purchase_id := new.purchase_id;
+  end if;
+
+  select coalesce(p.is_received, false),
+         exists (
+           select 1 from public.purchase_items pi
+           where pi.purchase_id = v_purchase_id
+             and coalesce(pi.received_qty, 0) > 0
+         )
+  into v_is_received, v_has_receipt
+  from public.purchases p
+  where p.id = v_purchase_id;
+
+  if v_is_received then
+    raise exception 'Items of a received purchase cannot be modified';
+  end if;
+
+  if tg_op = 'DELETE' then
+    if v_has_receipt then
+      raise exception 'Items of a partially received purchase cannot be deleted';
+    end if;
+    return old;
+  end if;
+
+  if tg_op = 'INSERT' then
+    if v_has_receipt then
+      raise exception 'Items cannot be added to a partially received purchase';
+    end if;
+    return new;
+  end if;
+
+  if v_has_receipt and (
+    new.purchase_id is distinct from old.purchase_id
+    or new.product_id is distinct from old.product_id
+    or new.qty is distinct from old.qty
+    or new.unit_price is distinct from old.unit_price
+  ) then
+    raise exception 'Commercial PO lines cannot change after receipt begins';
+  end if;
+
+  if new.received_qty < old.received_qty or new.received_qty > new.qty then
+    raise exception 'Received quantity must be monotonic and cannot exceed ordered quantity';
+  end if;
+  return new;
+end;
+$function$;
+
+-- GRN is the sole inventory posting path for new purchase orders. This trigger
+-- finalizes supplier/AP/Cash accounting only after all linked PO lines are full.
+create or replace function public.fn_purchase_master_logic()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog, extensions, public, pg_temp
+as $function$
+declare
+  v_land_share numeric(18,4);
+  v_debt numeric(18,2);
+  v_gid uuid := uuid_generate_v4();
+  v_item_total numeric(18,2);
+  v_paid numeric(18,2) := coalesce(new.amount_paid, 0);
+begin
+  if new.is_received and not old.is_received then
+    if new.company_id is null then raise exception 'Purchase company is required'; end if;
+    if new.supplier_id is null then raise exception 'Supplier is required'; end if;
+
+    select
+      coalesce(sum(qty * unit_price), 0),
+      coalesce(bool_and(received_qty = qty), false)
+    into v_item_total, v_land_share
+    from public.purchase_items
+    where purchase_id = new.id;
+
+    if v_item_total <= 0 then
+      raise exception 'Purchase must contain items before receiving';
+    end if;
+    if not coalesce(v_land_share::text = 'true', false) then
+      raise exception 'All purchase quantities must be received through GRN before finalization';
+    end if;
+    if abs(v_item_total - coalesce(new.items_total, 0)) > 0.05 then
+      raise exception 'Purchase item total mismatch: items %, stored total %', v_item_total, new.items_total;
+    end if;
+    if v_paid < 0 or v_paid > coalesce(new.grand_total, 0) then
+      raise exception 'Purchase amount_paid is invalid';
+    end if;
+
+    perform 1 from public.contacts
+    where id = new.supplier_id
+      and company_id = new.company_id
+      and is_deleted = false
+    for update;
+    if not found then raise exception 'Supplier not found for company'; end if;
+
+    if exists (
+      select 1 from public.purchase_items pi
+      where pi.purchase_id = new.id
+        and not exists (
+          select 1 from public.products p
+          where p.id = pi.product_id
+            and p.company_id = new.company_id
+            and not coalesce(p.is_deleted, false)
+        )
+    ) then
+      raise exception 'Purchase contains product outside company or deleted product';
+    end if;
+
+    -- Do not increment stock here: every received unit was already posted by GRN.
+    v_land_share := coalesce(new.transport_fee, 0)
+      / nullif((select sum(qty) from public.purchase_items where purchase_id = new.id), 0);
+    update public.products p
+       set base_cost = pi.unit_price,
+           landing_cost = pi.unit_price + coalesce(v_land_share, 0)
+      from public.purchase_items pi
+     where pi.purchase_id = new.id
+       and p.id = pi.product_id
+       and p.company_id = new.company_id
+       and not coalesce(p.is_deleted, false);
+
+    v_debt := coalesce(new.grand_total, 0) - v_paid;
+    update public.contacts
+       set current_balance = coalesce(current_balance, 0) + v_debt
+     where id = new.supplier_id and company_id = new.company_id;
+
+    insert into public.ledger(company_id, account_code, debit, credit, ref_id, entry_group_id, description)
+    values
+      (new.company_id, '1200', new.grand_total, 0, new.id, v_gid, 'Inventory Inbound'),
+      (new.company_id, '2100', 0, v_debt, new.id, v_gid, 'A/P for Supplier'),
+      (new.company_id, '1001', 0, v_paid, new.id, v_gid, 'Cash Payment');
+
+    update public.purchases set ledger_entry_group_id = v_gid where id = new.id;
+  end if;
+  return new;
+end;
+$function$;
+
+-- Replace the old freeform GRN function with a backwards-compatible signature
+-- that can also receive against a specific PO line.
+drop function if exists public.rpc_create_grn_v2(text, uuid, date, text, text, text, jsonb);
+
+create function public.rpc_create_grn_v2(
+  p_grn_no text,
+  p_supplier_id uuid,
+  p_received_date date,
+  p_vehicle_no text,
+  p_carrier_name text,
+  p_notes text,
+  p_items jsonb,
+  p_purchase_id uuid default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, extensions, public, pg_temp
+as $function$
+declare
+  v_company_id uuid := public.current_company_id();
+  v_profile_id uuid;
+  v_received_by text;
+  v_grn_id uuid := uuid_generate_v4();
+  v_purchase public.purchases%rowtype;
+  v_line jsonb;
+  v_purchase_item_id uuid;
+  v_product_id uuid;
+  v_product_name text;
+  v_qty numeric;
+  v_cost numeric;
+  v_old_qty numeric;
+  v_new_qty numeric;
+  v_ordered_qty numeric;
+  v_received_qty numeric;
+  v_po_unit_price numeric;
+  v_count integer := 0;
+  v_request_hash text;
+  v_existing_id uuid;
+  v_existing_hash text;
+  v_existing_count integer;
+begin
+  perform public.fn_assert_manual_permission(array['grn']);
+  if v_company_id is null then raise exception 'No company context' using errcode = '42501'; end if;
+  if nullif(trim(p_grn_no), '') is null or length(p_grn_no) > 80 then
+    raise exception 'Valid GRN number is required' using errcode = '22023';
+  end if;
+  if p_items is null or jsonb_typeof(p_items) <> 'array'
+     or jsonb_array_length(p_items) = 0 or jsonb_array_length(p_items) > 200 then
+    raise exception 'GRN must contain between 1 and 200 items' using errcode = '22023';
+  end if;
+
+  if p_purchase_id is not null then
+    select * into v_purchase
+    from public.purchases
+    where id = p_purchase_id and company_id = v_company_id
+    for update;
+    if not found then raise exception 'Purchase not found in active company' using errcode = '42501'; end if;
+    if coalesce(v_purchase.is_received, false) then
+      raise exception 'Purchase is already fully received' using errcode = '22023';
+    end if;
+    if p_supplier_id is distinct from v_purchase.supplier_id then
+      raise exception 'GRN supplier must match the Purchase Order supplier' using errcode = '22023';
+    end if;
+    if p_supplier_id is null then
+      raise exception 'A supplier is required for PO-linked GRN' using errcode = '22023';
+    end if;
+    if exists (
+      select 1 from jsonb_array_elements(p_items) item
+      where nullif(trim(coalesce(item->>'purchase_item_id', '')), '') is null
+    ) then
+      raise exception 'Every PO-linked GRN line must reference a purchase item' using errcode = '22023';
+    end if;
+    if (
+      select count(*) from jsonb_array_elements(p_items)
+    ) <> (
+      select count(distinct (item->>'purchase_item_id')::uuid)
+      from jsonb_array_elements(p_items) item
+    ) then
+      raise exception 'Duplicate purchase item in GRN payload' using errcode = '22023';
+    end if;
+
+    -- Lock all PO lines in deterministic order; the PO row lock serializes all
+    -- concurrent receipts for this purchase.
+    perform pi.id
+    from public.purchase_items pi
+    join (
+      select distinct (item->>'purchase_item_id')::uuid as id
+      from jsonb_array_elements(p_items) item
+    ) requested on requested.id = pi.id
+    where pi.purchase_id = p_purchase_id
+    order by pi.id
+    for update of pi;
+
+    if (
+      select count(*) from jsonb_array_elements(p_items) item
+      join public.purchase_items pi
+        on pi.id = (item->>'purchase_item_id')::uuid
+       and pi.purchase_id = p_purchase_id
+    ) <> jsonb_array_length(p_items) then
+      raise exception 'One or more PO lines do not belong to this purchase';
+    end if;
+  end if;
+
+  v_request_hash := encode(digest(jsonb_build_object(
+    'supplier_id', p_supplier_id,
+    'purchase_id', p_purchase_id,
+    'received_date', coalesce(p_received_date, current_date),
+    'vehicle_no', nullif(trim(p_vehicle_no), ''),
+    'carrier_name', nullif(trim(p_carrier_name), ''),
+    'notes', nullif(trim(p_notes), ''),
+    'items', p_items
+  )::text, 'sha256'), 'hex');
+
+  perform pg_advisory_xact_lock(hashtextextended(v_company_id::text || ':grn:' || trim(p_grn_no), 0));
+  select g.id, g.request_hash,
+         (select count(*) from public.grn_items gi where gi.grn_id = g.id)
+    into v_existing_id, v_existing_hash, v_existing_count
+  from public.grn g
+  where g.company_id = v_company_id and g.grn_no = trim(p_grn_no)
+  for update;
+  if found then
+    if v_existing_hash is distinct from v_request_hash then
+      raise exception 'GRN number was already used for a different receipt payload' using errcode = '22023';
+    end if;
+    return jsonb_build_object('success', true, 'grn_id', v_existing_id,
+      'grn_no', trim(p_grn_no), 'item_count', v_existing_count, 'idempotent_replay', true);
+  end if;
+
+  select p.id, p.full_name into v_profile_id, v_received_by
+  from public.profiles p
+  where p.auth_user_id = auth.uid()::text and p.company_id = v_company_id
+    and coalesce(p.is_active, true) and not coalesce(p.is_deleted, false)
+  order by p.created_at nulls last, p.id limit 1;
+  if v_profile_id is null then raise exception 'Active staff profile not found' using errcode = '42501'; end if;
+
+  if p_supplier_id is not null and not exists (
+    select 1 from public.contacts c
+    where c.id = p_supplier_id and c.company_id = v_company_id
+      and lower(coalesce(c.contact_type, '')) in ('supplier', 'both')
+      and not coalesce(c.is_deleted, false)
+  ) then
+    raise exception 'Supplier not found in current company' using errcode = '42501';
+  end if;
+
+  -- Lock existing products in stable order before changing any stock.
+  perform p.id
+  from public.products p
+  join (
+    select distinct nullif(item->>'product_id', '')::uuid as product_id
+    from jsonb_array_elements(p_items) item
+    where nullif(item->>'product_id', '') is not null
+  ) requested on requested.product_id = p.id
+  where p.company_id = v_company_id and not coalesce(p.is_deleted, false)
+  order by p.id
+  for update of p;
+
+  insert into public.grn(id, company_id, grn_no, supplier_id, purchase_id, received_date,
+    received_by, vehicle_no, carrier_name, notes, request_hash)
+  values (v_grn_id, v_company_id, trim(p_grn_no), p_supplier_id, p_purchase_id,
+    coalesce(p_received_date, current_date), v_received_by,
+    nullif(trim(p_vehicle_no), ''), nullif(trim(p_carrier_name), ''),
+    nullif(trim(p_notes), ''), v_request_hash);
+
+  for v_line in select value from jsonb_array_elements(p_items)
+  loop
+    v_qty := coalesce(nullif(v_line->>'qty_received', '')::numeric, 0);
+    v_cost := coalesce(nullif(v_line->>'unit_cost', '')::numeric, 0);
+    if v_qty <= 0 or v_qty::text in ('NaN', 'Infinity', '-Infinity')
+       or v_cost < 0 or v_cost::text in ('NaN', 'Infinity', '-Infinity') then
+      raise exception 'GRN item quantity must be positive and quantity/cost must be finite non-negative numbers' using errcode = '22023';
+    end if;
+
+    v_purchase_item_id := nullif(v_line->>'purchase_item_id', '')::uuid;
+    if p_purchase_id is not null then
+      select pi.product_id, pi.qty, pi.received_qty, pi.unit_price
+        into v_product_id, v_ordered_qty, v_received_qty, v_po_unit_price
+      from public.purchase_items pi
+      where pi.id = v_purchase_item_id and pi.purchase_id = p_purchase_id
+      for update;
+      if not found then raise exception 'PO line not found in active purchase'; end if;
+      if nullif(v_line->>'product_id', '') is not null
+         and (v_line->>'product_id')::uuid is distinct from v_product_id then
+        raise exception 'GRN product does not match the selected PO line';
+      end if;
+      if abs(v_cost - v_po_unit_price) > 0.0001 then
+        raise exception 'GRN unit cost must match the Purchase Order unit price';
+      end if;
+      if v_qty > (v_ordered_qty - v_received_qty) then
+        raise exception 'GRN quantity exceeds remaining ordered quantity';
+      end if;
+    else
+      if v_purchase_item_id is not null then
+        raise exception 'Purchase item cannot be supplied without a Purchase Order';
+      end if;
+      v_product_id := nullif(v_line->>'product_id', '')::uuid;
+      if v_product_id is null then
+        perform public.fn_assert_manual_permission(array['products']);
+        v_product_name := nullif(trim(v_line->>'new_name'), '');
+        if v_product_name is null or length(v_product_name) > 200 then
+          raise exception 'New product name is required' using errcode = '22023';
+        end if;
+        insert into public.products(company_id, name, base_cost, selling_price, stock_qty, unit, reorder_level)
+        values (v_company_id, v_product_name, v_cost, v_cost, 0,
+          coalesce(nullif(trim(v_line->>'unit'), ''), 'ခု'), 5)
+        returning id into v_product_id;
+      end if;
+    end if;
+
+    select coalesce(p.stock_qty, 0) into v_old_qty
+    from public.products p
+    where p.id = v_product_id and p.company_id = v_company_id
+      and not coalesce(p.is_deleted, false)
+    for update;
+    if not found then raise exception 'GRN product not found in current company' using errcode = '42501'; end if;
+
+    v_new_qty := v_old_qty + v_qty;
+    update public.products set stock_qty = v_new_qty
+    where id = v_product_id and company_id = v_company_id;
+
+    insert into public.grn_items(grn_id, product_id, purchase_item_id, batch_no, qty_received, unit_cost)
+    values (v_grn_id, v_product_id, v_purchase_item_id,
+      coalesce(nullif(trim(v_line->>'batch_no'), ''), trim(p_grn_no)), v_qty, v_cost);
+
+    if p_purchase_id is not null then
+      update public.purchase_items
+      set received_qty = received_qty + v_qty
+      where id = v_purchase_item_id and purchase_id = p_purchase_id;
+    end if;
+
+    insert into public.audit_events(company_id, user_id, event_name, payload_json)
+    values (v_company_id, v_profile_id, 'grn_stock_received', jsonb_build_object(
+      'grn_id', v_grn_id, 'purchase_id', p_purchase_id,
+      'purchase_item_id', v_purchase_item_id, 'product_id', v_product_id,
+      'previous_qty', v_old_qty, 'delta', v_qty, 'new_qty', v_new_qty
+    ));
+    v_count := v_count + 1;
+  end loop;
+
+  if p_purchase_id is not null and not exists (
+    select 1 from public.purchase_items pi
+    where pi.purchase_id = p_purchase_id and pi.received_qty < pi.qty
+  ) then
+    update public.purchases
+    set is_received = true, received_at = now(), received_by = v_received_by
+    where id = p_purchase_id and company_id = v_company_id and not is_received;
+  end if;
+
+  return jsonb_build_object('success', true, 'grn_id', v_grn_id,
+    'grn_no', trim(p_grn_no), 'purchase_id', p_purchase_id, 'item_count', v_count,
+    'purchase_completed', case when p_purchase_id is null then null else
+      (select is_received from public.purchases where id = p_purchase_id) end);
+end;
+$function$;
+
+-- A posted PO cannot be reversed by deleting a GRN because its financial
+-- entries are already committed. Partial GRNs can be deleted atomically.
+create or replace function public.rpc_delete_grn_v2(p_grn_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, extensions, public, pg_temp
+as $function$
+declare
+  v_company_id uuid := public.current_company_id();
+  v_profile_id uuid;
+  v_grn record;
+  v_item record;
+  v_old_qty numeric;
+  v_new_qty numeric;
+  v_count integer := 0;
+begin
+  perform public.fn_assert_manual_permission(array['grn']);
+  if v_company_id is null then raise exception 'No company context' using errcode = '42501'; end if;
+  if p_grn_id is null then raise exception 'GRN is required' using errcode = '22023'; end if;
+
+  select g.id, g.grn_no, g.purchase_id
+    into v_grn
+  from public.grn g
+  where g.id = p_grn_id and g.company_id = v_company_id
+  for update;
+  if not found then raise exception 'GRN not found in current company' using errcode = '42501'; end if;
+
+  if v_grn.purchase_id is not null then
+    perform 1 from public.purchases p
+    where p.id = v_grn.purchase_id and p.company_id = v_company_id
+    for update;
+    if not found then raise exception 'Linked purchase not found in current company'; end if;
+    if exists (
+      select 1 from public.purchases p
+      where p.id = v_grn.purchase_id and p.is_received
+    ) then
+      raise exception 'GRN for a financially posted Purchase cannot be deleted; use a controlled reversal workflow';
+    end if;
+  end if;
+
+  select p.id into v_profile_id
+  from public.profiles p
+  where p.auth_user_id = auth.uid()::text and p.company_id = v_company_id
+    and coalesce(p.is_active, true) and not coalesce(p.is_deleted, false)
+  order by p.created_at nulls last, p.id limit 1;
+  if v_profile_id is null then raise exception 'Active staff profile not found' using errcode = '42501'; end if;
+
+  if exists (
+    select 1 from public.grn_items gi
+    left join public.products p on p.id = gi.product_id and p.company_id = v_company_id
+    where gi.grn_id = p_grn_id and p.id is null
+  ) then raise exception 'GRN contains a product outside the current company' using errcode = '42501'; end if;
+
+  perform p.id
+  from public.products p
+  join (select gi.product_id from public.grn_items gi
+        where gi.grn_id = p_grn_id group by gi.product_id) gi on gi.product_id = p.id
+  where p.company_id = v_company_id
+  order by p.id
+  for update of p;
+
+  for v_item in
+    select gi.product_id, sum(gi.qty_received) as qty
+    from public.grn_items gi where gi.grn_id = p_grn_id
+    group by gi.product_id order by gi.product_id
+  loop
+    select coalesce(p.stock_qty, 0) into v_old_qty
+    from public.products p where p.id = v_item.product_id and p.company_id = v_company_id;
+    if not found then raise exception 'GRN product no longer exists in current company'; end if;
+    if v_old_qty < v_item.qty then
+      raise exception 'Cannot reverse GRN %: received stock has already been consumed', v_grn.grn_no;
+    end if;
+  end loop;
+
+  if v_grn.purchase_id is not null then
+    for v_item in
+      select gi.purchase_item_id, sum(gi.qty_received) as qty
+      from public.grn_items gi
+      where gi.grn_id = p_grn_id and gi.purchase_item_id is not null
+      group by gi.purchase_item_id
+      order by gi.purchase_item_id
+    loop
+      update public.purchase_items
+      set received_qty = received_qty - v_item.qty
+      where id = v_item.purchase_item_id
+        and purchase_id = v_grn.purchase_id
+        and received_qty >= v_item.qty;
+      if not found then raise exception 'PO received quantity counter is inconsistent'; end if;
+    end loop;
+  end if;
+
+  for v_item in
+    select gi.product_id, sum(gi.qty_received) as qty
+    from public.grn_items gi where gi.grn_id = p_grn_id
+    group by gi.product_id order by gi.product_id
+  loop
+    select coalesce(p.stock_qty, 0) into v_old_qty
+    from public.products p where p.id = v_item.product_id and p.company_id = v_company_id;
+    v_new_qty := v_old_qty - v_item.qty;
+    update public.products set stock_qty = v_new_qty
+    where id = v_item.product_id and company_id = v_company_id;
+    insert into public.audit_events(company_id, user_id, event_name, payload_json)
+    values (v_company_id, v_profile_id, 'grn_stock_reversed', jsonb_build_object(
+      'grn_id', p_grn_id, 'grn_no', v_grn.grn_no, 'purchase_id', v_grn.purchase_id,
+      'product_id', v_item.product_id, 'previous_qty', v_old_qty,
+      'delta', -v_item.qty, 'new_qty', v_new_qty
+    ));
+    v_count := v_count + 1;
+  end loop;
+
+  delete from public.grn_items where grn_id = p_grn_id;
+  delete from public.grn where id = p_grn_id and company_id = v_company_id;
+  return jsonb_build_object('success', true, 'grn_id', p_grn_id,
+    'purchase_id', v_grn.purchase_id, 'item_count', v_count);
+end;
+$function$;
+
+-- Retain the legacy RPC entry point, but it can only finalize a fully GRN-received PO.
+create or replace function public.rpc_receive_purchase(
+  p_company_id uuid,
+  p_purchase_id uuid,
+  p_received_by text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, extensions, public, pg_temp
+as $function$
+declare
+  v_purchase public.purchases%rowtype;
+  v_my_company_id uuid;
+  v_received_by text;
+  v_now timestamptz := now();
+begin
+  if auth.uid() is null then raise exception 'Authentication required' using errcode = '42501'; end if;
+  perform public.fn_assert_manual_permission(array['grn', 'purchases']);
+  v_my_company_id := public.current_company_id();
+  if v_my_company_id is null or p_company_id is null or v_my_company_id <> p_company_id then
+    raise exception 'Forbidden: company context does not match authenticated user' using errcode = '42501';
+  end if;
+  if p_purchase_id is null then raise exception 'purchase_id is required'; end if;
+
+  select * into v_purchase from public.purchases
+  where id = p_purchase_id and company_id = p_company_id
+  for update;
+  if not found then raise exception 'Purchase not found in active company' using errcode = '42501'; end if;
+  if v_purchase.is_received then raise exception 'Purchase is already fully received'; end if;
+
+  if exists (
+    select 1 from public.purchase_items pi
+    where pi.purchase_id = p_purchase_id and pi.received_qty < pi.qty
+  ) or not exists (
+    select 1 from public.purchase_items pi where pi.purchase_id = p_purchase_id
+  ) then
+    raise exception 'Receive all ordered quantities through GRN before finalizing this Purchase';
+  end if;
+
+  select coalesce(nullif(trim(p.full_name), ''), 'Staff') into v_received_by
+  from public.profiles p
+  where p.auth_user_id = auth.uid()::text and p.company_id = v_my_company_id
+    and not coalesce(p.is_deleted, false) and coalesce(p.is_active, true)
+  order by p.created_at nulls last, p.id limit 1;
+
+  update public.purchases
+  set is_received = true, received_at = v_now, received_by = v_received_by
+  where id = p_purchase_id and company_id = p_company_id;
+
+  return jsonb_build_object('success', true, 'purchase_id', p_purchase_id,
+    'po_no', v_purchase.po_no, 'received_at', v_now, 'received_by', v_received_by,
+    'grand_total', v_purchase.grand_total,
+    'ledger_entry_group_id', (select ledger_entry_group_id from public.purchases where id = p_purchase_id),
+    'note', 'GRN posts stock; Purchase finalization posts the financial batch once');
+end;
+$function$;
+
+revoke all on function public.rpc_create_grn_v2(text, uuid, date, text, text, text, jsonb, uuid) from public, anon;
+grant execute on function public.rpc_create_grn_v2(text, uuid, date, text, text, text, jsonb, uuid) to authenticated, service_role;
+revoke all on function public.rpc_delete_grn_v2(uuid) from public, anon;
+grant execute on function public.rpc_delete_grn_v2(uuid) to authenticated, service_role;
+revoke all on function public.rpc_receive_purchase(uuid, uuid, text) from public, anon, service_role;
+grant execute on function public.rpc_receive_purchase(uuid, uuid, text) to authenticated;
