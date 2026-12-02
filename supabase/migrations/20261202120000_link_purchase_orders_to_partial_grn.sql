@@ -1067,12 +1067,27 @@ begin
 
     v_group_id := coalesce(v_purchase.ledger_entry_group_id, uuid_generate_v4());
 
+    -- Keep the journal free of zero-value lines while preserving each non-zero
+    -- Inventory/AP/Cash/Freight component as part of the same atomic receipt.
     insert into public.ledger(company_id, account_code, debit, credit, ref_id, entry_group_id, description)
-    values
-      (v_company_id, '1200', v_receipt_total, 0, v_grn_id, v_group_id, 'Inventory Inbound — GRN ' || trim(p_grn_no)),
-      (v_company_id, '2100', 0, v_receipt_debt, v_grn_id, v_group_id, 'A/P for Supplier — GRN ' || trim(p_grn_no)),
-      (v_company_id, '1001', 0, v_receipt_paid, v_grn_id, v_group_id, 'Supplier Prepayment — GRN ' || trim(p_grn_no)),
-      (v_company_id, '5200', 0, v_receipt_shipment_fee, v_grn_id, v_group_id, 'Capitalized Shipment Freight — GRN ' || trim(p_grn_no));
+    values (v_company_id, '1200', v_receipt_total, 0, v_grn_id, v_group_id,
+      'Inventory Inbound — GRN ' || trim(p_grn_no));
+
+    if v_receipt_debt > 0 then
+      insert into public.ledger(company_id, account_code, debit, credit, ref_id, entry_group_id, description)
+      values (v_company_id, '2100', 0, v_receipt_debt, v_grn_id, v_group_id,
+        'A/P for Supplier — GRN ' || trim(p_grn_no));
+    end if;
+    if v_receipt_paid > 0 then
+      insert into public.ledger(company_id, account_code, debit, credit, ref_id, entry_group_id, description)
+      values (v_company_id, '1001', 0, v_receipt_paid, v_grn_id, v_group_id,
+        'Supplier Prepayment — GRN ' || trim(p_grn_no));
+    end if;
+    if v_receipt_shipment_fee > 0 then
+      insert into public.ledger(company_id, account_code, debit, credit, ref_id, entry_group_id, description)
+      values (v_company_id, '5200', 0, v_receipt_shipment_fee, v_grn_id, v_group_id,
+        'Capitalized Shipment Freight — GRN ' || trim(p_grn_no));
+    end if;
 
     update public.contacts
     set current_balance = coalesce(current_balance, 0) + v_receipt_debt
