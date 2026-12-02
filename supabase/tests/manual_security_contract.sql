@@ -2233,3 +2233,83 @@ $staff$;
 
 reset role;
 rollback;
+
+-- Staff login / Admin-managed credentials contract. These assertions verify
+-- the server-only verifier boundary and authenticated Admin PIN update RPC.
+do $staff_auth_contract$
+declare
+  v_pin_function text;
+  v_login_function text;
+  v_company_lookup text;
+  v_check text;
+  v_username_index text;
+begin
+  if has_function_privilege('authenticated',
+       'public.verify_staff_by_company(text,text,text)'::regprocedure,'EXECUTE')
+     or has_function_privilege('anon',
+       'public.verify_staff_by_company(text,text,text)'::regprocedure,'EXECUTE')
+     or not has_function_privilege('service_role',
+       'public.verify_staff_by_company(text,text,text)'::regprocedure,'EXECUTE') then
+    raise exception 'STAFF AUTH: credential verifier must be service-role-only';
+  end if;
+
+  if not has_function_privilege('authenticated',
+       'public.set_staff_pin(uuid,text)'::regprocedure,'EXECUTE')
+     or has_function_privilege('anon',
+       'public.set_staff_pin(uuid,text)'::regprocedure,'EXECUTE') then
+    raise exception 'STAFF AUTH: PIN update RPC grants are incorrect';
+  end if;
+
+  v_pin_function := pg_get_functiondef('public.set_staff_pin(uuid,text)'::regprocedure);
+  foreach v_check in array array[
+    'auth.uid()',
+    'current_company_id()',
+    'only an active company admin',
+    'p.company_id = v_company_id',
+    'p_pin !~',
+    'extensions.crypt(p_pin, extensions.gen_salt(''bf''))',
+    'get diagnostics v_updated_rows = row_count',
+    'v_updated_rows <> 1'
+  ] loop
+    if position(lower(v_check) in lower(v_pin_function)) = 0 then
+      raise exception 'STAFF AUTH: PIN RPC missing security/persistence contract: %',v_check;
+    end if;
+  end loop;
+
+  v_login_function := pg_get_functiondef(
+    'public.verify_staff_by_company(text,text,text)'::regprocedure
+  );
+  foreach v_check in array array[
+    'p.username',
+    'lower(trim(p.full_name)) = lower(trim(p_username))',
+    'extensions.crypt(p_pin, v_profile.login_pin)',
+    'coalesce(p.is_active, true) = true',
+    'coalesce(p.is_deleted, false) = false',
+    'public.get_company_by_admin_email(p_admin_email)'
+  ] loop
+    if position(lower(v_check) in lower(v_login_function)) = 0 then
+      raise exception 'STAFF AUTH: Login verifier missing username/PIN/tenant contract: %',v_check;
+    end if;
+  end loop;
+
+  v_company_lookup := pg_get_functiondef(
+    'public.get_company_by_admin_email(text)'::regprocedure
+  );
+  if position('lower(trim(c.name)) = v_identifier' in lower(v_company_lookup)) = 0
+     or position('v_matches <> 1' in lower(v_company_lookup)) = 0 then
+    raise exception 'STAFF AUTH: company email/name lookup must resolve only one exact active company';
+  end if;
+
+  select indexdef into v_username_index
+  from pg_indexes
+  where schemaname='public'
+    and tablename='profiles'
+    and indexname='profiles_username_company_idx';
+  if v_username_index is null
+     or position('unique index' in lower(v_username_index)) = 0
+     or position('(company_id, username)' in lower(v_username_index)) = 0 then
+    raise exception 'STAFF AUTH: company-scoped unique username index is missing';
+  end if;
+end;
+$staff_auth_contract$;
+
