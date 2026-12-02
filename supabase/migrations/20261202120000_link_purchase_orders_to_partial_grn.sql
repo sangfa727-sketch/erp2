@@ -19,6 +19,16 @@ alter table public.purchase_items
     and received_qty::text not in ('NaN', 'Infinity', '-Infinity')
   );
 
+-- Legacy purchases already marked fully received predate GRN-linked counters.
+-- Preserve their completed state by seeding each line's received quantity to its
+-- ordered quantity before the received-item guard is installed.
+update public.purchase_items pi
+set received_qty = pi.qty
+from public.purchases p
+where p.id = pi.purchase_id
+  and p.is_received = true
+  and coalesce(pi.received_qty, 0) = 0;
+
 alter table public.grn_items
   add column if not exists purchase_item_id uuid;
 
