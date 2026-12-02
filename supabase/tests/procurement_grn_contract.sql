@@ -143,6 +143,9 @@ begin
     'request_hash',
     'rpc_record_expense_v2',
     'delivered shipment financial fields are immutable',
+    'v_old.carrier_name is distinct from trim(p_carrier_name)',
+    'v_old.destination is distinct from trim(p_destination)',
+    'in-transit shipment cannot return to pending status',
     'company_id=v_company_id',
     'audit_events'
   ] loop
