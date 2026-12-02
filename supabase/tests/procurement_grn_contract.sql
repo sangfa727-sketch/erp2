@@ -71,9 +71,23 @@ begin
     end if;
   end loop;
 
+  if to_regclass('public.grn_product_cost_snapshots') is null then
+    raise exception 'PROCUREMENT: weighted-average GRN cost reversal snapshots are missing';
+  end if;
+
+  if position('grn_product_cost_snapshots' in lower(v_create)) = 0
+     or position('previous_base_cost' in lower(v_create)) = 0
+     or position('resulting_landing_cost' in lower(v_create)) = 0 then
+    raise exception 'PROCUREMENT: GRN receipt does not persist its before/after product cost basis';
+  end if;
+
   v_delete := pg_get_functiondef('public.rpc_delete_grn_v2(uuid)'::regprocedure);
   if position('received_qty' in lower(v_delete)) = 0
      or position('stock_qty' in lower(v_delete)) = 0
+     or position('grn_product_cost_snapshots' in lower(v_delete)) = 0
+     or position('resulting_base_cost' in lower(v_delete)) = 0
+     or position('previous_landing_cost' in lower(v_delete)) = 0
+     or position('product stock or cost changed after receipt' in lower(v_delete)) = 0
      or position('reversal_of_entry_group_id' in lower(v_delete)) = 0
      or position('ap_payments' in lower(v_delete)) = 0
      or position('fully received purchase cannot be deleted' in lower(v_delete)) = 0 then
