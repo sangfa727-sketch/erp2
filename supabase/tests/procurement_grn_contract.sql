@@ -168,7 +168,7 @@ begin
     raise exception 'PROCUREMENT: PO line can be reassigned and detach existing GRN receipt links';
   end if;
 
-    v_delete := pg_get_functiondef('public.rpc_delete_grn_v2(uuid)'::regprocedure);
+  v_delete := pg_get_functiondef('public.rpc_delete_grn_v2(uuid)'::regprocedure);
   if position('received_qty' in lower(v_delete)) = 0
      or position('stock_qty' in lower(v_delete)) = 0
      or position('grn_product_cost_snapshots' in lower(v_delete)) = 0
