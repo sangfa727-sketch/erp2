@@ -65,6 +65,19 @@ create index if not exists idx_grn_items_purchase_item
   on public.grn_items(purchase_item_id)
   where purchase_item_id is not null;
 
+-- Keep a tombstone after a GRN reversal so a delayed retry cannot recreate the
+-- deleted receipt with the same idempotency number.
+create table if not exists public.grn_receipt_tombstones (
+  company_id uuid not null,
+  grn_no text not null,
+  request_hash text,
+  deleted_at timestamptz not null default now(),
+  deleted_by uuid,
+  primary key (company_id, grn_no)
+);
+alter table public.grn_receipt_tombstones enable row level security;
+revoke all on table public.grn_receipt_tombstones from public, anon, authenticated;
+
 -- Once any part of a PO has been received, its commercial terms are immutable.
 -- The final false -> true transition is allowed only after every line is full.
 create or replace function public.fn_guard_received_purchase()
@@ -365,6 +378,13 @@ begin
     if not found then raise exception 'Purchase not found in active company' using errcode = '42501'; end if;
   end if;
 
+  if exists (
+    select 1 from public.grn_receipt_tombstones t
+    where t.company_id = v_company_id and t.grn_no = trim(p_grn_no)
+  ) then
+    raise exception 'GRN number was already reversed; create a new GRN number for a new receipt' using errcode = '22023';
+  end if;
+
   v_request_hash := encode(digest(jsonb_build_object(
     'supplier_id', p_supplier_id,
     'purchase_id', p_purchase_id,
@@ -656,7 +676,7 @@ begin
   if v_company_id is null then raise exception 'No company context' using errcode = '42501'; end if;
   if p_grn_id is null then raise exception 'GRN is required' using errcode = '22023'; end if;
 
-  select g.id, g.grn_no, g.purchase_id, g.ledger_entry_group_id, g.created_at
+  select g.id, g.grn_no, g.purchase_id, g.ledger_entry_group_id, g.created_at, g.request_hash
     into v_grn
   from public.grn g
   where g.id = p_grn_id and g.company_id = v_company_id
@@ -780,6 +800,10 @@ begin
     ));
     v_count := v_count + 1;
   end loop;
+
+  insert into public.grn_receipt_tombstones(company_id, grn_no, request_hash, deleted_by)
+  values (v_company_id, v_grn.grn_no, v_grn.request_hash, v_profile_id)
+  on conflict (company_id, grn_no) do nothing;
 
   delete from public.grn_items where grn_id = p_grn_id;
   if v_grn.purchase_id is not null then
