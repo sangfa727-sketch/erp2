@@ -223,7 +223,7 @@ begin
   end if;
   if position('v_landed_unit_cost' in lower(v_create)) = 0
      or position('v_old_landing_cost' in lower(v_create)) = 0
-     or position('v_qty * v_landed_unit_cost' in lower(v_create)) = 0
+     or position('v_good_qty * v_landed_unit_cost' in lower(v_create)) = 0
      or position('v_old_qty * v_old_landing_cost' in lower(v_create)) = 0 then
     raise exception 'PROCUREMENT: each partial GRN must update weighted-average landed cost';
   end if;
