@@ -574,6 +574,23 @@ $grn_qty_constraints$;
 create unique index if not exists damaged_stock_one_grn_line
   on public.damaged_stock(source_grn_item_id) where source_grn_item_id is not null;
 
+alter table public.grn
+  add column if not exists accounting_shipment_transport_fee numeric(18,2) not null default 0;
+
+create table if not exists public.purchase_shipment_costs (
+  id uuid primary key default uuid_generate_v4(),
+  company_id uuid not null,
+  purchase_id uuid not null references public.purchases(id) on delete restrict,
+  shipment_id uuid not null references public.shipments(id) on delete restrict,
+  expense_id uuid not null references public.expenses(id) on delete restrict,
+  amount numeric(18,2) not null check (amount > 0),
+  created_at timestamptz not null default now(),
+  unique(shipment_id),
+  unique(expense_id)
+);
+alter table public.purchase_shipment_costs enable row level security;
+revoke all on table public.purchase_shipment_costs from public, anon, authenticated;
+
 -- Replace the old freeform GRN function with a backwards-compatible signature
 -- that can also receive against a specific PO line.
 drop function if exists public.rpc_create_grn_v2(text, uuid, date, text, text, text, jsonb);
@@ -627,10 +644,14 @@ declare
   v_cumulative_received_value numeric(18,2);
   v_target_total numeric(18,2);
   v_target_paid numeric(18,2);
+  v_target_shipment_fee numeric(18,2);
   v_prior_total numeric(18,2);
   v_prior_paid numeric(18,2);
+  v_prior_shipment_fee numeric(18,2);
+  v_shipment_cost_total numeric(18,2) := 0;
   v_receipt_total numeric(18,2);
   v_receipt_paid numeric(18,2);
+  v_receipt_shipment_fee numeric(18,2);
   v_receipt_debt numeric(18,2);
   v_group_id uuid;
   v_is_final boolean := false;
@@ -654,6 +675,16 @@ begin
     where id = p_purchase_id and company_id = v_company_id
     for update;
     if not found then raise exception 'Purchase not found in active company' using errcode = '42501'; end if;
+    if exists (
+      select 1 from public.shipments sh
+      where sh.company_id=v_company_id and sh.ref_type='purchase'
+        and sh.ref_id=p_purchase_id and sh.status not in ('delivered','cancelled')
+    ) then
+      raise exception 'All linked purchase shipment legs must be delivered or cancelled before GRN receipt' using errcode = '22023';
+    end if;
+    select coalesce(sum(psc.amount),0) into v_shipment_cost_total
+    from public.purchase_shipment_costs psc
+    where psc.company_id=v_company_id and psc.purchase_id=p_purchase_id;
   end if;
 
   if exists (
@@ -841,7 +872,7 @@ begin
       raise exception 'Valid Purchase Order cost basis is required for GRN' using errcode = '22023';
     end if;
     v_landed_unit_cost := v_cost
-      + (coalesce(v_purchase.transport_fee, 0) * v_cost / v_purchase.items_total);
+      + ((coalesce(v_purchase.transport_fee, 0) + v_shipment_cost_total) * v_cost / v_purchase.items_total);
     v_new_qty := v_old_qty + v_good_qty;
     update public.products
        set stock_qty = v_new_qty,
@@ -937,23 +968,31 @@ begin
     );
 
     v_target_total := case
-      when v_is_final then coalesce(v_purchase.grand_total, 0)
-      else round(coalesce(v_purchase.grand_total, 0) * v_cumulative_received_value / v_total_ordered_value, 2)
+      when v_is_final then coalesce(v_purchase.grand_total, 0) + v_shipment_cost_total
+      else round((coalesce(v_purchase.grand_total, 0) + v_shipment_cost_total)
+        * v_cumulative_received_value / v_total_ordered_value, 2)
     end;
     v_target_paid := case
       when v_is_final then coalesce(v_purchase.prepaid_amount, 0)
       else round(coalesce(v_purchase.prepaid_amount, 0) * v_cumulative_received_value / v_total_ordered_value, 2)
     end;
+    v_target_shipment_fee := case
+      when v_is_final then v_shipment_cost_total
+      else round(v_shipment_cost_total * v_cumulative_received_value / v_total_ordered_value, 2)
+    end;
 
-    select coalesce(sum(g.accounting_total), 0), coalesce(sum(g.accounting_paid), 0)
-      into v_prior_total, v_prior_paid
+    select coalesce(sum(g.accounting_total), 0),
+           coalesce(sum(g.accounting_paid), 0),
+           coalesce(sum(g.accounting_shipment_transport_fee), 0)
+      into v_prior_total, v_prior_paid, v_prior_shipment_fee
     from public.grn g
     where g.purchase_id = p_purchase_id and g.id <> v_grn_id;
 
     v_receipt_total := round(v_target_total - v_prior_total, 2);
     v_receipt_paid := round(v_target_paid - v_prior_paid, 2);
-    v_receipt_debt := round(v_receipt_total - v_receipt_paid, 2);
-    if v_receipt_total < 0 or v_receipt_paid < 0 or v_receipt_debt < 0 then
+    v_receipt_shipment_fee := round(v_target_shipment_fee - v_prior_shipment_fee, 2);
+    v_receipt_debt := round(v_receipt_total - v_receipt_paid - v_receipt_shipment_fee, 2);
+    if v_receipt_total < 0 or v_receipt_paid < 0 or v_receipt_shipment_fee < 0 or v_receipt_debt < 0 then
       raise exception 'Receipt accounting allocation is inconsistent; review previous GRNs before continuing' using errcode = '22023';
     end if;
 
@@ -963,7 +1002,8 @@ begin
     values
       (v_company_id, '1200', v_receipt_total, 0, v_grn_id, v_group_id, 'Inventory Inbound — GRN ' || trim(p_grn_no)),
       (v_company_id, '2100', 0, v_receipt_debt, v_grn_id, v_group_id, 'A/P for Supplier — GRN ' || trim(p_grn_no)),
-      (v_company_id, '1001', 0, v_receipt_paid, v_grn_id, v_group_id, 'Cash Payment — GRN ' || trim(p_grn_no));
+      (v_company_id, '1001', 0, v_receipt_paid, v_grn_id, v_group_id, 'Supplier Prepayment — GRN ' || trim(p_grn_no)),
+      (v_company_id, '5200', 0, v_receipt_shipment_fee, v_grn_id, v_group_id, 'Capitalized Shipment Freight — GRN ' || trim(p_grn_no));
 
     update public.contacts
     set current_balance = coalesce(current_balance, 0) + v_receipt_debt
@@ -973,7 +1013,8 @@ begin
     update public.grn
     set ledger_entry_group_id = v_group_id,
         accounting_total = v_receipt_total,
-        accounting_paid = v_receipt_paid
+        accounting_paid = v_receipt_paid,
+        accounting_shipment_transport_fee = v_receipt_shipment_fee
     where id = v_grn_id and company_id = v_company_id;
 
     if v_purchase.ledger_entry_group_id is null then
