@@ -239,12 +239,23 @@ export default function GRNPage() {
             <h2 className="text-lg font-bold mb-4">{t.grn_modal_title}</h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-gray-700 mb-1">Purchase Order (PO) — ရွေးချယ်ရန် (Optional)</label>
+                <select value={purchaseId} onChange={e => selectPurchase(e.target.value)} className="pos-search w-full min-h-[48px] p-3 rounded-xl text-sm" style={{backgroundColor:'var(--color-bg)', border:'1px solid var(--color-border)', color:'var(--color-text)'}}>
+                  <option value="">သီးခြား GRN (Purchase မချိတ်ဘဲ)</option>
+                  {purchases.map(p => <option key={p.id} value={p.id}>{p.po_no} — {p.supplier?.contact_name || 'Supplier မရှိ'}</option>)}
+                </select>
+              </div>
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1">{t.grn_supplier}</label>
-                <select value={supplierId} onChange={e => setSupplierId(e.target.value)} className="pos-search w-full min-h-[48px] p-3 rounded-xl text-sm" style={{backgroundColor:'var(--color-bg)', border:'1px solid var(--color-border)', color:'var(--color-text)'}}>
-                  <option value="">{t.grn_no_supplier}</option>
-                  {suppliers.map(s => <option key={s.id} value={s.id}>{s.contact_name}</option>)}
-                </select>
+                {purchaseId ? (
+                  <div className="min-h-[48px] p-3 rounded-xl text-sm border" style={{backgroundColor:'var(--color-bg)', borderColor:'var(--color-border)'}}>{suppliers.find(s => s.id === supplierId)?.contact_name || 'PO Supplier'}</div>
+                ) : (
+                  <select value={supplierId} onChange={e => setSupplierId(e.target.value)} className="pos-search w-full min-h-[48px] p-3 rounded-xl text-sm" style={{backgroundColor:'var(--color-bg)', border:'1px solid var(--color-border)', color:'var(--color-text)'}}>
+                    <option value="">{t.grn_no_supplier}</option>
+                    {suppliers.map(s => <option key={s.id} value={s.id}>{s.contact_name}</option>)}
+                  </select>
+                )}
               </div>
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1">{t.grn_received_date}</label>
@@ -265,20 +276,24 @@ export default function GRNPage() {
             <div className="mb-3">
               <div className="flex justify-between mb-2">
                 <label className="text-xs font-medium text-gray-700">{t.grn_items_label}</label>
-                <button onClick={addLine} className="text-xs text-blue-600 hover:underline">{t.grn_add_line}</button>
+                {!purchaseId && <button onClick={addLine} className="text-xs text-blue-600 hover:underline">{t.grn_add_line}</button>}
               </div>
               <div className="space-y-2">
                 {lines.map((l, i) => (
                   <div key={i} className="border rounded-lg p-2 bg-gray-50">
                     <div className="flex gap-2 mb-1">
                       <div className="flex-1">
-                        <select value={l.isNew ? '__new__' : l.product_id}
-                          onChange={e => updateLine(i, 'product_id', e.target.value)}
-                          className="w-full p-2 border rounded text-sm bg-white">
-                          <option value="">{t.grn_product_select}</option>
-                          <option value="__new__">{t.grn_new_product}</option>
-                          {products.map(p => <option key={p.id} value={p.id}>{p.name} ({p.unit})</option>)}
-                        </select>
+                        {purchaseId ? (
+                          <div className="w-full p-2 border rounded text-sm bg-white">{l.product_name} — ကျန် Qty {l.remaining_qty} {l.unit}</div>
+                        ) : (
+                          <select value={l.isNew ? '__new__' : l.product_id}
+                            onChange={e => updateLine(i, 'product_id', e.target.value)}
+                            className="w-full p-2 border rounded text-sm bg-white">
+                            <option value="">{t.grn_product_select}</option>
+                            <option value="__new__">{t.grn_new_product}</option>
+                            {products.map(p => <option key={p.id} value={p.id}>{p.name} ({p.unit})</option>)}
+                          </select>
+                        )}
                         {l.isNew && (
                           <div className="flex gap-1 mt-1">
                             <input type="text" value={l.newName || ''} onChange={e => updateLine(i, 'newName', e.target.value)}
