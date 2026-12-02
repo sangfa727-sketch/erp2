@@ -1236,6 +1236,8 @@ begin
     if v_old.status='delivered' and (
       v_old.ref_type is distinct from p_ref_type or v_old.ref_id is distinct from p_ref_id
       or v_old.shipment_date is distinct from coalesce(p_shipment_date,current_date)
+      or v_old.carrier_name is distinct from trim(p_carrier_name)
+      or v_old.destination is distinct from trim(p_destination)
       or v_old.charge_type is distinct from p_charge_type
       or v_old.charge_rate is distinct from p_charge_rate
       or v_old.quantity is distinct from case when p_charge_type='per_unit' then p_quantity else null end
@@ -1246,6 +1248,9 @@ begin
     end if;
     if v_old.status='delivered' and p_status<>'delivered' then
       raise exception 'Delivered shipment cannot be moved back to an unposted status' using errcode='22023';
+    end if;
+    if v_old.status='in_transit' and p_status='pending' then
+      raise exception 'In-transit shipment cannot return to pending status' using errcode='22023';
     end if;
     if v_old.status='cancelled' and p_status<>'cancelled' then
       raise exception 'Cancelled shipment cannot be reopened; create a new shipment' using errcode='22023';
