@@ -137,11 +137,13 @@ export async function POST(req: NextRequest) {
     // Resolve effective permissions using the same precedence as Sidebar and DB:
     // Admin/Owner => all; non-NULL profile array (including []) => explicit override;
     // otherwise inherit the role's permissions within the same company.
-    let effectivePermissions: string[] = []
     const normalizedRole = String(profile.role || '').trim().toLowerCase()
     if (normalizedRole === 'admin' || normalizedRole === 'owner') {
-      effectivePermissions = ['all']
-    } else if (profile.permissions !== null && profile.permissions !== undefined) {
+      return json({ error: 'ဤအကောင့်သည် Admin/Owner ဖြစ်သောကြောင့် Staff Login ကို အသုံးမပြုနိုင်ပါ' }, 403)
+    }
+
+    let effectivePermissions: string[] = []
+    if (profile.permissions !== null && profile.permissions !== undefined) {
       effectivePermissions = Array.isArray(profile.permissions)
         ? profile.permissions.filter((permission: unknown): permission is string => typeof permission === 'string')
         : []
