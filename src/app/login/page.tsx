@@ -1,6 +1,5 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { createClient } from '@/lib/supabase'
 import { useI18n } from '@/lib/i18n'
 
 export default function LoginPage() {
@@ -30,47 +29,42 @@ export default function LoginPage() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
-    setLoading(true); setError('')
-    let timeoutId: number | undefined
+    setLoading(true)
+    setError('')
+
+    const controller = new AbortController()
+    const timeoutId = window.setTimeout(() => controller.abort(), 20000)
     try {
-      const supabase = createClient()
-      const authResult = await Promise.race([
-        supabase.auth.signInWithPassword({ email: email.trim(), password }),
-        new Promise<never>((_, reject) => {
-          timeoutId = window.setTimeout(() => reject(new Error('Authentication request timed out')), 15000)
-        }),
-      ])
-      if (authResult.error || !authResult.data?.session) {
-        setError(authResult.error?.message ? t.login_error : 'Login session မရရှိပါ။ ပြန်ကြိုးစားပါ။')
-        return
-      }
-      // Re-establish the authenticated session on the same origin so the
-      // server writes the Supabase SSR cookies before protected navigation.
-      const persistResponse = await fetch('/api/auth/session', {
+      // Credentials are exchanged only on the server; the browser never stores
+      // a parallel refresh token that can race the SSR cookie rotation.
+      const response = await fetch('/api/auth/session', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin',
         cache: 'no-store',
+        signal: controller.signal,
         body: JSON.stringify({
-          accessToken: authResult.data.session.access_token,
-          refreshToken: authResult.data.session.refresh_token,
+          email: email.trim(),
+          password,
         }),
       })
-      const persistData = await persistResponse.json().catch(() => null)
-      if (!persistResponse.ok || !persistData?.success) {
-        await supabase.auth.signOut()
-        setError(persistData?.error || 'Secure session မတည်ဆောက်နိုင်ပါ။ ပြန်ကြိုးစားပါ။')
+      const data = await response.json().catch(() => null)
+      if (!response.ok || data?.success !== true) {
+        setError(data?.error || 'Login မအောင်မြင်ပါ။ Email နှင့် Password ကို ပြန်စစ်ပါ။')
         return
       }
 
+      setPassword('')
       localStorage.removeItem('pin_lock_active')
       localStorage.setItem('last_login_time', Date.now().toString())
       window.location.assign('/dashboard')
     } catch (error) {
-      console.error('[AdminLogin] authentication failed:', error)
-      setError('Login မအောင်မြင်ပါ။ အင်တာနက်ချိတ်ဆက်မှုကို စစ်ဆေးပြီး ပြန်ကြိုးစားပါ။')
+      const timedOut = error instanceof Error && error.name === 'AbortError'
+      setError(timedOut
+        ? 'Login တုံ့ပြန်မှု ကြာမြင့်နေပါသည်။ ခဏစောင့်ပြီး ပြန်ကြိုးစားပါ။'
+        : 'Login မအောင်မြင်ပါ။ အင်တာနက်ချိတ်ဆက်မှုကို စစ်ဆေးပြီး ပြန်ကြိုးစားပါ။')
     } finally {
-      if (timeoutId !== undefined) window.clearTimeout(timeoutId)
+      window.clearTimeout(timeoutId)
       setLoading(false)
     }
   }
