@@ -43,7 +43,36 @@ function json(data: unknown, status = 200) {
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json()
+    const origin = req.headers.get('origin')
+    if (origin) {
+      try {
+        if (new URL(origin).origin !== req.nextUrl.origin) {
+          return json({ error: 'Invalid request origin' }, 403)
+        }
+      } catch {
+        return json({ error: 'Invalid request origin' }, 403)
+      }
+    }
+
+    if (!req.headers.get('content-type')?.toLowerCase().includes('application/json')) {
+      return json({ error: 'Invalid request' }, 415)
+    }
+
+    // This public credential endpoint must reject oversized bodies before JSON parsing.
+    const contentLength = Number(req.headers.get('content-length') || 0)
+    if (!Number.isFinite(contentLength) || contentLength > 4096) {
+      return json({ error: 'Invalid request size' }, 413)
+    }
+
+    const rawBody = await req.text()
+    if (!rawBody || new TextEncoder().encode(rawBody).byteLength > 4096) {
+      return json({ error: 'Invalid request size' }, 413)
+    }
+    const body = JSON.parse(rawBody)
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return json({ error: 'Invalid request' }, 400)
+    }
+
     const action = typeof body?.action === 'string' ? body.action : ''
     const adminEmail = typeof body?.adminEmail === 'string' ? body.adminEmail.trim().toLowerCase() : ''
 
