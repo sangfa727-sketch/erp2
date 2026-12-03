@@ -17,18 +17,11 @@ export default function LoginPage() {
   }, [])
 
   useEffect(() => {
-    const checkSession = async () => {
-      const supabase = createClient()
-      const { data: { user }, error } = await supabase.auth.getUser()
-      if (!error && user) {
-        window.location.replace('/dashboard')
-        return
-      }
-      // Legacy browser-only staff sessions are not authentication.
-      localStorage.removeItem('staff_session')
-      document.cookie = 'staff_session=; path=/; max-age=0'
-    }
-    void checkSession()
+    // Do not redirect from the login screen based only on browser-side Auth state.
+    // The server middleware validates the cookie-backed session. A stale local
+    // session can otherwise bounce /login -> /dashboard -> /staff-login.
+    localStorage.removeItem('staff_session')
+    document.cookie = 'staff_session=; path=/; max-age=0'
   }, [])
   const { t } = useI18n()
   const [email, setEmail] = useState('')
@@ -40,13 +33,30 @@ export default function LoginPage() {
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
     setLoading(true); setError('')
-    const supabase = createClient()
-    const { error } = await supabase.auth.signInWithPassword({ email, password })
-    if (error) {
-      setError(t.login_error)
+    let timeoutId: number | undefined
+    try {
+      const supabase = createClient()
+      const authResult = await Promise.race([
+        supabase.auth.signInWithPassword({ email: email.trim(), password }),
+        new Promise<never>((_, reject) => {
+          timeoutId = window.setTimeout(() => reject(new Error('Authentication request timed out')), 15000)
+        }),
+      ])
+      if (authResult.error || !authResult.data?.session) {
+        setError(authResult.error?.message ? t.login_error : 'Login session မရရှိပါ။ ပြန်ကြိုးစားပါ။')
+        return
+      }
+      localStorage.removeItem('pin_lock_active')
+      localStorage.setItem('last_login_time', Date.now().toString())
+      // Force a document navigation after the SSR cookie has been persisted.
+      // This ensures middleware receives the newly established Auth cookies.
+      window.location.assign('/dashboard')
+    } catch (error) {
+      console.error('[AdminLogin] authentication failed:', error)
+      setError('Login မအောင်မြင်ပါ။ အင်တာနက်ချိတ်ဆက်မှုကို စစ်ဆေးပြီး ပြန်ကြိုးစားပါ။')
+    } finally {
+      if (timeoutId !== undefined) window.clearTimeout(timeoutId)
       setLoading(false)
-    } else {
-      localStorage.removeItem('pin_lock_active'); localStorage.setItem('last_login_time', Date.now().toString()); router.push('/dashboard')
     }
   }
 

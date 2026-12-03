@@ -37,19 +37,12 @@ export default function StaffLoginPage() {
   const [loading, setLoading] = useState(false)
   const [pageLoading, setPageLoading] = useState(true)
 
-  // Check the real Supabase Auth session + saved company email
+  // Login pages must render independently of remote Auth availability.
+  // Protected routes are validated by middleware after a successful sign-in.
   useEffect(() => {
-    let cancelled = false
-    const checkExistingAuth = async () => {
-      const { data: { user }, error } = await supabase.auth.getUser()
-      if (cancelled) return
-      if (!error && user) { router.push('/dashboard'); return }
-
-    // Clear legacy browser-only session metadata when no valid Auth user exists.
     localStorage.removeItem('staff_session')
     document.cookie = 'staff_session=; path=/; max-age=0'
 
-    // Check saved company email
     const savedEmail = localStorage.getItem(COMPANY_EMAIL_KEY)
     const savedName = localStorage.getItem(COMPANY_NAME_KEY)
     if (savedEmail) {
@@ -58,10 +51,7 @@ export default function StaffLoginPage() {
       setStep('login')
     }
     setPageLoading(false)
-    }
-    void checkExistingAuth()
-    return () => { cancelled = true }
-  }, [router, supabase])
+  }, [])
 
   // Verify admin email → get company
   const handleEmailSubmit = async () => {
@@ -75,7 +65,17 @@ export default function StaffLoginPage() {
         body: JSON.stringify({ action: 'lookup', adminEmail: adminEmail.trim().toLowerCase() }),
       })
       const compData = await response.json()
-      if (!response.ok || !compData?.found) {
+      if (!response.ok) {
+        if (response.status === 404) {
+          setEmailError('ဒီ Email သို့မဟုတ် Company Name နဲ့ Company မတွေ့ပါ')
+        } else if (response.status === 429) {
+          setEmailError(compData?.error || 'ကြိုးစားမှုများလွန်းသည်။ ခဏစောင့်ပြီး ပြန်ကြိုးစားပါ')
+        } else {
+          setEmailError(compData?.error || 'Login service မရရှိနိုင်ပါ။ ခဏစောင့်ပြီး ပြန်ကြိုးစားပါ')
+        }
+        return
+      }
+      if (!compData?.found) {
         setEmailError('ဒီ Email သို့မဟုတ် Company Name နဲ့ Company မတွေ့ပါ')
         return
       }
