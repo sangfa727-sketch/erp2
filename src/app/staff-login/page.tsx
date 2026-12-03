@@ -65,7 +65,17 @@ export default function StaffLoginPage() {
         body: JSON.stringify({ action: 'lookup', adminEmail: adminEmail.trim().toLowerCase() }),
       })
       const compData = await response.json()
-      if (!response.ok || !compData?.found) {
+      if (!response.ok) {
+        if (response.status === 404) {
+          setEmailError('ဒီ Email သို့မဟုတ် Company Name နဲ့ Company မတွေ့ပါ')
+        } else if (response.status === 429) {
+          setEmailError(compData?.error || 'ကြိုးစားမှုများလွန်းသည်။ ခဏစောင့်ပြီး ပြန်ကြိုးစားပါ')
+        } else {
+          setEmailError(compData?.error || 'Login service မရရှိနိုင်ပါ။ ခဏစောင့်ပြီး ပြန်ကြိုးစားပါ')
+        }
+        return
+      }
+      if (!compData?.found) {
         setEmailError('ဒီ Email သို့မဟုတ် Company Name နဲ့ Company မတွေ့ပါ')
         return
       }
