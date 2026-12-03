@@ -1,3 +1,4 @@
+import { createServerClient } from '@supabase/ssr'
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
 
@@ -8,55 +9,144 @@ const PUBLIC_PATHS = [
   '/forgot-password',
   '/reset-password',
   '/signup',
+  '/unauthorized',
 ]
 
-export function middleware(request: NextRequest) {
+const ROUTE_PERMISSIONS: Array<[string, string]> = [
+  ['/dashboard', 'dashboard'],
+  ['/pos', 'pos'],
+  ['/admin/products', 'products'],
+  ['/inventory', 'inventory'],
+  ['/grn', 'grn'],
+  ['/customers', 'customers'],
+  ['/suppliers', 'suppliers'],
+  ['/employees', 'employees'],
+  ['/purchases', 'purchases'],
+  ['/shipments', 'shipments'],
+  ['/damaged-stock', 'damaged_stock'],
+  ['/finance/bank-accounts', 'bank_accounts'],
+  ['/finance/money-flow', 'money_flow'],
+  ['/finance/ar', 'ar'],
+  ['/finance/ap', 'ap'],
+  ['/expenses', 'expenses'],
+  ['/sales-return', 'sales_return'],
+  ['/reports/sales', 'reports'],
+  ['/support/chat', 'support_chat'],
+  ['/support/tickets', 'support_tickets'],
+  ['/support/pending-orders', 'support_orders'],
+  ['/support/ai-config', 'support_ai'],
+  ['/support/contacts', 'support_contacts'],
+  ['/settings', 'settings'],
+]
+
+function requiredPermission(pathname: string) {
+  return ROUTE_PERMISSIONS.find(([path]) =>
+    pathname === path || pathname.startsWith(path + '/')
+  )?.[1] || null
+}
+
+function copyCookies(from: NextResponse, to: NextResponse) {
+  from.cookies.getAll().forEach(cookie => to.cookies.set(cookie))
+  return to
+}
+
+export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl
 
-  // Prevent caching of auth pages + redirect back to landing
-  if (['/login', '/staff-login', '/signup'].includes(pathname)) {
+  // Static files and API routes use their own authorization boundaries.
+  if (pathname.startsWith('/_next') || pathname.startsWith('/api') || pathname.includes('.')) {
+    return NextResponse.next()
+  }
+
+  if (PUBLIC_PATHS.some(path => pathname === path || pathname.startsWith(path + '/'))) {
+    const isAuthPage = ['/login', '/staff-login', '/signup'].includes(pathname)
+    // Do not redirect based on cookie presence: stale/expired Supabase cookies
+    // are not proof of an authenticated session and can create a login redirect loop.
+    // Login pages independently check the real Supabase session before redirecting.
     const response = NextResponse.next()
-    response.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
-    response.headers.set('Pragma', 'no-cache')
+    if (isAuthPage) {
+      response.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
+      response.headers.set('Pragma', 'no-cache')
+    }
     return response
   }
 
-  // Public paths - skip check
-  if (PUBLIC_PATHS.some(p => pathname === p || pathname.startsWith(p + '/'))) {
-    // Already logged in — redirect away from login pages
-    const cookies = request.cookies.getAll()
-    const hasAdminAuth = cookies.some(c =>
-      c.name.includes('auth-token') || c.name.includes('access-token') || c.name.startsWith('sb-')
-    )
-    const hasStaffAuth = request.cookies.get('staff_session') !== undefined
-    if ((pathname === '/login' || pathname === '/staff-login') && (hasAdminAuth || hasStaffAuth)) {
-      return NextResponse.redirect(new URL('/dashboard', request.url))
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  if (!supabaseUrl || !supabaseAnonKey) {
+    return new NextResponse('Authentication service is unavailable', { status: 503 })
+  }
+
+  let response = NextResponse.next({ request })
+  const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
+    cookies: {
+      getAll() {
+        return request.cookies.getAll()
+      },
+      setAll(cookiesToSet: Array<{ name: string; value: string; options?: any }>) {
+        cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value))
+        response = NextResponse.next({ request })
+        cookiesToSet.forEach(({ name, value, options }) => response.cookies.set(name, value, options))
+      },
+    },
+  })
+
+  // Validate the actual Supabase identity; cookie presence alone is not authentication.
+  const { data: { user }, error: authError } = await supabase.auth.getUser()
+  if (authError || !user) {
+    const redirect = NextResponse.redirect(new URL('/staff-login', request.url))
+    return copyCookies(response, redirect)
+  }
+
+  const permissionKey = requiredPermission(pathname)
+  if (!permissionKey) return response
+
+  const { data: profile, error: profileError } = await supabase
+    .from('profiles')
+    .select('company_id, role, role_id, permissions')
+    .eq('auth_user_id', user.id)
+    .eq('is_deleted', false)
+    .eq('is_active', true)
+    .order('created_at', { ascending: true })
+    .order('id', { ascending: true })
+    .limit(1)
+    .maybeSingle()
+
+  if (profileError || !profile) {
+    const redirect = NextResponse.redirect(new URL('/staff-login', request.url))
+    return copyCookies(response, redirect)
+  }
+
+  const role = String(profile.role || '').trim().toLowerCase()
+  if (role === 'admin' || role === 'owner') return response
+
+  let permissions: string[] = []
+  if (profile.permissions !== null && profile.permissions !== undefined) {
+    permissions = Array.isArray(profile.permissions)
+      ? profile.permissions.filter((permission: unknown): permission is string => typeof permission === 'string')
+      : []
+  } else if (profile.role_id) {
+    const { data: assignedRole, error: roleError } = await supabase
+      .from('roles')
+      .select('permissions')
+      .eq('id', profile.role_id)
+      .or(`company_id.eq.${profile.company_id},company_id.is.null`)
+      .maybeSingle()
+
+    if (roleError) {
+      return new NextResponse('Permission service is unavailable', { status: 503 })
     }
-    return NextResponse.next()
+    permissions = Array.isArray(assignedRole?.permissions)
+      ? assignedRole.permissions.filter((permission: unknown): permission is string => typeof permission === 'string')
+      : []
   }
 
-  // Static files - skip
-  if (pathname.startsWith('/_next') || pathname.startsWith('/api') || 
-      pathname.includes('.') ) {
-    return NextResponse.next()
+  if (!permissions.includes('all') && !permissions.includes(permissionKey)) {
+    const redirect = NextResponse.redirect(new URL('/unauthorized', request.url))
+    return copyCookies(response, redirect)
   }
 
-  // Check Supabase auth cookie (Admin)
-  const cookies = request.cookies.getAll()
-  const hasAdminAuth = cookies.some(c =>
-    c.name.includes('auth-token') ||
-    c.name.includes('access-token') ||
-    c.name.startsWith('sb-')
-  )
-
-  // Check staff session cookie
-  const hasStaffAuth = request.cookies.get('staff_session') !== undefined
-
-  if (!hasAdminAuth && !hasStaffAuth) {
-    return NextResponse.redirect(new URL('/staff-login', request.url))
-  }
-
-  return NextResponse.next()
+  return response
 }
 
 export const config = {

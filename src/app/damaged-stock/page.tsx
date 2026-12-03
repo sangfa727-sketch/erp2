@@ -1,11 +1,8 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { createClient } from '@/lib/supabase'
 import { getCompanyId } from '@/lib/getCompanyId'
-import { getDb } from '@/lib/db'
 import AppLayout from '@/components/layout/AppLayout'
-import ConfirmModal from '@/components/ui/ConfirmModal'
-import { toEnglishNumber } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
 
 const STATUS_COLORS: Record<string,string> = {
@@ -13,74 +10,148 @@ const STATUS_COLORS: Record<string,string> = {
   posted: 'bg-green-100 text-green-700',
   void: 'bg-red-100 text-red-600',
 }
-// STATUS_LABELS moved to component
 
 export default function DamagedStockPage() {
   const supabase = createClient() // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS
   const { t } = useI18n()
   const tAny = t as any
-  const STATUS_LABELS: Record<string,string> = {
-    pending: tAny.dmg_status_pending || '⏳ Pending',
-    posted: tAny.dmg_status_posted || '✅ Posted',
-    void: tAny.dmg_status_void || '❌ Void',
-  }
   const [items, setItems] = useState<any[]>([])
-  const [products, setProducts] = useState<any[]>([])
-  const [suppliers, setSuppliers] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
-  const [modal, setModal] = useState<any>(null)
-  const [saving, setSaving] = useState(false)
-  const [msg, setMsg] = useState('')
-  const [confirmState, setConfirmState] = useState<{open:boolean;msg:string;cb:()=>void}>({open:false,msg:'',cb:()=>{}})
-  const showConfirm = (msg:string,cb:()=>void) => setConfirmState({open:true,msg,cb})
-  const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
+  const [loadError, setLoadError] = useState('')
+  const [returningItem, setReturningItem] = useState<any | null>(null)
+  const [returnQuantity, setReturnQuantity] = useState('')
+  const [returnNote, setReturnNote] = useState('')
+  const [returnRequestKey, setReturnRequestKey] = useState('')
+  const [returnAttempted, setReturnAttempted] = useState(false)
+  const [returning, setReturning] = useState(false)
+  const [returnError, setReturnError] = useState('')
+  const [resellingItem, setResellingItem] = useState<any | null>(null)
+  const [resaleQuantity, setResaleQuantity] = useState('')
+  const [resalePrice, setResalePrice] = useState('')
+  const [resaleNote, setResaleNote] = useState('')
+  const [resaleRequestKey, setResaleRequestKey] = useState('')
+  const [resaleAttempted, setResaleAttempted] = useState(false)
+  const [reselling, setReselling] = useState(false)
+  const [resaleError, setResaleError] = useState('')
 
   const fetchAll = async () => {
     const cid = await getCompanyId()
-    setLoading(true)
-    const [{ data: dmg },{ data: prods },{ data: sups }] = await Promise.all([
-      supabase.from('damaged_stock').select('*,product:product_id(name,unit),supplier:supplier_id(contact_name)').order('created_at',{ascending:false}),
-      supabase.from('products').select('id,name,unit').eq('is_deleted',false).eq('company_id',cid).order('name'),
-      supabase.from('contacts').select('id,contact_name').in('contact_type',['Supplier','Both']).eq('company_id',cid).order('contact_name'),
-    ])
-    setItems(dmg||[])
-    setProducts(prods||[])
-    setSuppliers(sups||[])
+    setLoading(true); setLoadError('')
+    if (!cid) { setItems([]); setLoading(false); setLoadError('Company context မရရှိပါ'); return }
+    const { data, error } = await supabase.from('damaged_stock')
+      .select('*,product:product_id(name,unit,selling_price),supplier:supplier_id(contact_name)')
+      .eq('company_id', cid).order('created_at',{ascending:false})
+    if (error) {
+      setItems([]); setLoadError(error.message)
+    } else {
+      setItems(data || [])
+    }
     setLoading(false)
   }
   useEffect(()=>{fetchAll()},[])
 
-  const save = async () => {
-    if (!modal.product_id||!modal.qty||!modal.unit_cost){setMsg('❌ ' + tAny.dmg_err_required);return}
-    setSaving(true);setMsg('')
-    const { data: prof } = await supabase.from('profiles').select('company_id,id').maybeSingle()
-    const payload = {
-      company_id: prof?.company_id,
-      product_id: modal.product_id,
-      supplier_id: modal.supplier_id||null,
-      qty: Number(modal.qty),
-      unit_cost: Number(modal.unit_cost),
-      note: modal.note||null,
-      status: modal.status,
-      created_by: prof?.id,
-    }
-    if (modal.id) {
-      await supabase.from('damaged_stock').update(payload).eq('id',modal.id)
-    } else {
-      await supabase.from('damaged_stock').insert(payload)
-    }
-    // AP posting — supplier balance update
-    if (modal.supplier_id && modal.status==='posted' && !modal.ap_posted) {
-      const total = Number(modal.qty) * Number(modal.unit_cost)
-      const { data: fs } = await supabase.from('contacts').select('current_balance').eq('id', modal.supplier_id).maybeSingle()
-      await supabase.from('contacts').update({ current_balance: Number(fs?.current_balance||0) + total }).eq('id', modal.supplier_id)
-      if (modal.id) await supabase.from('damaged_stock').update({ ap_posted: true }).eq('id', modal.id)
-    }
-    setModal(null);await fetchAll();setSaving(false)
-    setMsg('✅ ' + tAny.dmg_saved);setTimeout(()=>setMsg(''),2500)
+  const totalLoss = items.reduce((s,i)=>s + Number(i.qty_remaining ?? i.qty ?? 0) * Number(i.landed_unit_cost ?? i.unit_cost ?? 0),0)
+
+  const openSupplierReturn = (item: any) => {
+    setReturningItem(item)
+    setReturnQuantity(String(item.qty_remaining ?? item.qty ?? 0))
+    setReturnNote('')
+    setReturnRequestKey(crypto.randomUUID ? crypto.randomUUID() : `dmg-return-${Date.now()}-${Math.random().toString(36).slice(2)}`)
+    setReturnAttempted(false)
+    setReturnError('')
   }
 
-  const totalLoss = items.reduce((s,i)=>s+Number(i.total_cost||0),0)
+  const openDiscountedResale = (item: any) => {
+    setResellingItem(item)
+    setResaleQuantity(String(item.qty_remaining ?? item.qty ?? 0))
+    setResalePrice('')
+    setResaleNote('')
+    setResaleRequestKey(crypto.randomUUID ? crypto.randomUUID() : `dmg-resale-${Date.now()}-${Math.random().toString(36).slice(2)}`)
+    setResaleAttempted(false)
+    setResaleError('')
+  }
+
+  const submitDiscountedResale = async (event: FormEvent) => {
+    event.preventDefault()
+    if (!resellingItem || reselling) return
+    const quantity = Number(resaleQuantity)
+    const unitPrice = Number(resalePrice)
+    const remaining = Number(resellingItem.qty_remaining ?? resellingItem.qty ?? 0)
+    const standardPrice = Number(resellingItem.product?.selling_price ?? 0)
+    if (!Number.isFinite(quantity) || quantity <= 0 || quantity > remaining || Math.round(quantity * 100) !== quantity * 100) {
+      setResaleError('ရောင်းချမည့် အရေအတွက်သည် လက်ကျန် Quarantine အရေအတွက်ထက် မကျော်ရပါ (ဒဿမ ၂ နေရာအထိ)')
+      return
+    }
+    if (!Number.isFinite(unitPrice) || unitPrice <= 0 || unitPrice >= standardPrice || Math.round(unitPrice * 100) !== unitPrice * 100) {
+      setResaleError('ရောင်းဈေးသည် ပုံမှန်ရောင်းဈေးထက် နိမ့်ပြီး ဒဿမ ၂ နေရာအထိ ဖြစ်ရပါမည်')
+      return
+    }
+    setReselling(true)
+    setResaleAttempted(true)
+    setResaleError('')
+    const idempotencyKey = resaleRequestKey || (crypto.randomUUID
+      ? crypto.randomUUID()
+      : `dmg-resale-${Date.now()}-${Math.random().toString(36).slice(2)}`)
+    setResaleRequestKey(idempotencyKey)
+    const { data, error } = await supabase.rpc('rpc_resell_damaged_stock_v2', {
+      p_idempotency_key: idempotencyKey,
+      p_damaged_stock_id: resellingItem.id,
+      p_quantity: quantity,
+      p_unit_price: unitPrice,
+      p_customer_id: null,
+      p_note: resaleNote.trim() || null,
+    })
+    setReselling(false)
+    if (error) {
+      setResaleError(error.message)
+      return
+    }
+    if (!data?.success) {
+      setResaleError('Discounted Resale မအောင်မြင်ပါ။ ပြန်လည်စစ်ဆေးပါ။')
+      return
+    }
+    setResellingItem(null)
+    setResaleRequestKey('')
+    setResaleAttempted(false)
+    await fetchAll()
+  }
+
+  const submitSupplierReturn = async (event: FormEvent) => {
+    event.preventDefault()
+    if (!returningItem || returning) return
+    const quantity = Number(returnQuantity)
+    const remaining = Number(returningItem.qty_remaining ?? returningItem.qty ?? 0)
+    if (!Number.isFinite(quantity) || quantity <= 0 || quantity > remaining || Math.round(quantity * 100) !== quantity * 100) {
+      setReturnError('ပြန်ပို့မည့် အရေအတွက်သည် လက်ကျန် Quarantine အရေအတွက်ထက် မကျော်ရပါ (ဒဿမ ၂ နေရာအထိ)')
+      return
+    }
+    setReturning(true)
+    setReturnAttempted(true)
+    setReturnError('')
+    const idempotencyKey = returnRequestKey || (crypto.randomUUID
+      ? crypto.randomUUID()
+      : `dmg-return-${Date.now()}-${Math.random().toString(36).slice(2)}`)
+    setReturnRequestKey(idempotencyKey)
+    const { data, error } = await supabase.rpc('rpc_return_damaged_stock_to_supplier', {
+      p_idempotency_key: idempotencyKey,
+      p_damaged_stock_id: returningItem.id,
+      p_quantity: quantity,
+      p_note: returnNote.trim() || null,
+    })
+    setReturning(false)
+    if (error) {
+      setReturnError(error.message)
+      return
+    }
+    if (!data?.success) {
+      setReturnError('Supplier Return မအောင်မြင်ပါ။ ပြန်လည်စစ်ဆေးပါ။')
+      return
+    }
+    setReturningItem(null)
+    setReturnRequestKey('')
+    setReturnAttempted(false)
+    await fetchAll()
+  }
 
   return (
     <AppLayout>
@@ -90,15 +161,18 @@ export default function DamagedStockPage() {
             <h1 className="text-xl md:text-2xl font-bold text-gray-800">{tAny.dmg_title}</h1>
             <p className="text-xs text-gray-500 mt-1">{tAny.dmg_subtitle}</p>
           </div>
-          <button onClick={()=>setModal({product_id:'',supplier_id:'',qty:'',unit_cost:'',note:'',status:'pending'})}
-            className="px-4 py-2 bg-red-600 text-white rounded-lg text-sm font-medium">{tAny.dmg_add_btn}</button>
+          <span className="text-xs px-3 py-2 rounded-lg bg-amber-50 text-amber-800 border border-amber-200">GRN မှ အလိုအလျောက်မှတ်တမ်းတင်သည်</span>
         </div>
 
-        {msg&&<p className={'mb-4 text-sm '+(msg.includes('✅')?'text-green-600':'text-red-500')}>{msg}</p>}
+        {loadError && <p className="mb-4 text-sm text-red-600">Quarantine စာရင်းဖတ်မရပါ: {loadError}</p>}
+
+        <div className="mb-4 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">
+          ပျက်စီးပစ္စည်းများကို GRN လက်ခံစဉ် Quarantine အဖြစ် အလိုအလျောက်သိမ်းဆည်းထားသည်။ ဤတန်ဖိုးသည် ဆုံးရှုံးမှုမဟုတ်သေးဘဲ သီးခြားထိန်းသိမ်းထားသော Inventory Asset ဖြစ်သည်။ Supplier AP ထပ်မတိုးစေရန် ဤစာမျက်နှာတွင် တိုက်ရိုက်ထည့်/ပြင်ခြင်းကို ပိတ်ထားသည်။ Supplier Return ကို အရေအတွက်တစ်စိတ်တစ်ပိုင်းစီ ပြန်ပို့နိုင်ပြီး Supplier AP နှင့် မပြန်ရနိုင်သော သယ်ယူစရိတ်ကို သီးခြားစာရင်းသွင်းသည်။
+        </div>
 
         {/* Summary */}
         <div className="bg-red-50 border border-red-200 rounded-xl p-4 mb-4">
-          <p className="text-sm text-red-700">{tAny.dmg_total_loss} — <span className="font-bold text-lg">K {totalLoss.toLocaleString()}</span></p>
+          <p className="text-sm text-red-700">Quarantine Inventory Value — <span className="font-bold text-lg">K {totalLoss.toLocaleString()}</span></p>
         </div>
 
         {/* Mobile Card View */}
@@ -110,18 +184,23 @@ export default function DamagedStockPage() {
               <div className="flex justify-between items-start mb-2">
                 <div>
                   <p className="font-bold text-gray-800">{item.product?.name} <span className="text-xs text-gray-400">{item.product?.unit}</span></p>
-                  <p className="text-xs text-gray-500">{item.supplier?.contact_name||'-'}</p>
+                  <p className="text-xs text-gray-500">{item.supplier?.contact_name||'-'} {item.source_grn_id ? '· GRN '+String(item.source_grn_id).slice(0,8) : ''}</p>
                 </div>
                 <span className={`text-xs px-2 py-1 rounded-full ${STATUS_COLORS[item.status]||''}`}>{tAny['dmg_status_'+item.status]||item.status}</span>
               </div>
               <div className="flex justify-between text-sm mb-2">
-                <span className="text-gray-600">{tAny.dmg_qty}: {item.qty} × K {Number(item.unit_cost).toLocaleString()}</span>
-                <span className="font-bold text-red-600">K {Number(item.total_cost||0).toLocaleString()}</span>
+                <span className="text-gray-600">လက်ကျန်: {Number(item.qty_remaining ?? item.qty ?? 0).toLocaleString()} / {Number(item.qty).toLocaleString()} × K {Number(item.landed_unit_cost ?? item.unit_cost).toLocaleString()}</span>
+                <span className="font-bold text-red-600">K {(Number(item.qty_remaining ?? item.qty ?? 0) * Number(item.landed_unit_cost ?? item.unit_cost ?? 0)).toLocaleString()}</span>
               </div>
               {item.note&&<p className="text-xs text-gray-500 mb-2">📝 {item.note}</p>}
-              <div className="flex justify-between items-center">
+              <div className="flex justify-between items-center gap-2">
                 <span className="text-xs text-gray-400">{new Date(item.created_at).toLocaleDateString()}</span>
-                <button onClick={()=>setModal({...item})} className="material-control min-h-[44px] px-3 py-1 rounded-xl text-xs text-white">{tAny.dmg_edit_btn}</button>
+                {item.status === 'pending' && Number(item.qty_remaining ?? item.qty ?? 0) > 0 && ['quarantine','partially_disposed'].includes(item.disposition) && (
+                  <div className="flex flex-wrap gap-2">
+                    {item.supplier_id && <button onClick={() => openSupplierReturn(item)} className="px-3 py-2 rounded-lg bg-amber-600 text-white text-xs font-semibold">Supplier Return</button>}
+                    <button onClick={() => openDiscountedResale(item)} className="px-3 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold">Discounted Resale</button>
+                  </div>
+                )}
               </div>
             </div>
           ))}
@@ -139,7 +218,7 @@ export default function DamagedStockPage() {
                 <th className="text-right p-3 font-semibold text-gray-600">{tAny.dmg_total_cost}</th>
                 <th className="text-left p-3 font-semibold text-gray-600">{tAny.dmg_status}</th>
                 <th className="text-left p-3 font-semibold text-gray-600">{tAny.dmg_date}</th>
-                <th className="text-center p-3 font-semibold text-gray-600">{t.col_action}</th>
+                <th className="text-right p-3 font-semibold text-gray-600">Action</th>
               </tr>
             </thead>
             <tbody>
@@ -149,15 +228,20 @@ export default function DamagedStockPage() {
                 <tr key={item.id} className="border-b hover:bg-gray-50">
                   <td className="p-3 font-medium">{item.product?.name} <span className="text-xs text-gray-400">{item.product?.unit}</span></td>
                   <td className="p-3 text-gray-600">{item.supplier?.contact_name||'-'}</td>
-                  <td className="p-3 text-right">{item.qty}</td>
+                  <td className="p-3 text-right">{Number(item.qty_remaining ?? item.qty ?? 0).toLocaleString()} / {Number(item.qty).toLocaleString()}</td>
                   <td className="p-3 text-right">K {Number(item.unit_cost).toLocaleString()}</td>
-                  <td className="p-3 text-right font-bold text-red-600">K {Number(item.total_cost||0).toLocaleString()}</td>
+                  <td className="p-3 text-right font-bold text-red-600">K {(Number(item.qty_remaining ?? item.qty ?? 0) * Number(item.landed_unit_cost ?? item.unit_cost ?? 0)).toLocaleString()}</td>
                   <td className="p-3">
                     <span className={`text-xs px-2 py-1 rounded-full ${STATUS_COLORS[item.status]||''}`}>{tAny['dmg_status_'+item.status]||item.status}</span>
                   </td>
                   <td className="p-3 text-xs text-gray-500">{new Date(item.created_at).toLocaleDateString()}</td>
-                  <td className="p-3 text-center">
-                    <button onClick={()=>setModal({...item})} className="px-2 py-1 bg-yellow-500 text-white rounded text-xs">{tAny.dmg_edit_btn}</button>
+                  <td className="p-3 text-right">
+                    {item.status === 'pending' && Number(item.qty_remaining ?? item.qty ?? 0) > 0 && ['quarantine','partially_disposed'].includes(item.disposition) ? (
+                      <div className="flex flex-wrap justify-end gap-2">
+                        {item.supplier_id && <button onClick={() => openSupplierReturn(item)} className="px-3 py-2 rounded-lg bg-amber-600 text-white text-xs font-semibold">Supplier Return</button>}
+                        <button onClick={() => openDiscountedResale(item)} className="px-3 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold">Discounted Resale</button>
+                      </div>
+                    ) : <span className="text-xs text-gray-400">—</span>}
                   </td>
                 </tr>
               ))}
@@ -166,74 +250,91 @@ export default function DamagedStockPage() {
         </div>
       </div>
 
-      {/* Modal */}
-      {modal&&(
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-end md:items-center justify-center z-50">
-          <div className="bg-white rounded-t-2xl md:rounded-xl p-5 w-full md:max-w-md shadow-xl max-h-[90vh] overflow-y-auto">
-            <h2 className="text-lg font-bold mb-4">{modal.id ? tAny.dmg_edit_title : tAny.dmg_add_title}</h2>
-            <div className="space-y-3">
-              <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">{tAny.dmg_product} *</label>
-                <select value={modal.product_id||''} onChange={e=>setModal({...modal,product_id:e.target.value})}
-                  className="pos-search w-full min-h-[48px] p-3 border rounded-xl text-sm">
-                  <option value="">{tAny.dmg_select_product}</option>
-                  {products.map(p=><option key={p.id} value={p.id}>{p.name} ({p.unit})</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">{tAny.dmg_supplier}</label>
-                <select value={modal.supplier_id||''} onChange={e=>setModal({...modal,supplier_id:e.target.value})}
-                  className="pos-search w-full min-h-[48px] p-3 border rounded-xl text-sm">
-                  <option value="">{t.pur_no_supplier}</option>
-                  {suppliers.map(s=><option key={s.id} value={s.id}>{s.contact_name}</option>)}
-                </select>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">{tAny.dmg_qty} *</label>
-                  <input type="text" value={modal.qty||''} onChange={e=>{const v=toEnglishNumber(e.target.value);if(/^\d*\.?\d*$/.test(v))setModal({...modal,qty:v})}}
-                    className="pos-search w-full min-h-[48px] p-3 border rounded-xl text-sm" />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">{tAny.dmg_unit_cost_label} *</label>
-                  <input type="text" value={modal.unit_cost||''} onChange={e=>{const v=toEnglishNumber(e.target.value);if(/^\d*$/.test(v))setModal({...modal,unit_cost:v})}}
-                    className="pos-search w-full min-h-[48px] p-3 border rounded-xl text-sm" />
-                </div>
-              </div>
-              {modal.qty&&modal.unit_cost&&(
-                <div className="p-3 bg-red-50 rounded-lg text-sm font-bold text-red-700">
-                  {tAny.dmg_loss_preview}: K {(Number(modal.qty)*Number(modal.unit_cost)).toLocaleString()}
-                </div>
-              )}
-              <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">{tAny.dmg_status}</label>
-                <div className="flex gap-2">
-                  {Object.entries(STATUS_LABELS).map(([v,l])=>(
-                    <button key={v} onClick={()=>setModal({...modal,status:v})}
-                      className={`flex-1 py-2 rounded-lg text-xs font-medium border ${modal.status===v?STATUS_COLORS[v]+' border-current':'bg-white'}`}>
-                      {l}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">{tAny.dmg_note}</label>
-                <textarea value={modal.note||''} onChange={e=>setModal({...modal,note:e.target.value})}
-                  className="pos-search w-full min-h-[48px] p-3 border rounded-xl text-sm" rows={2} />
-              </div>
+      {resellingItem && (
+        <div className="fixed inset-0 z-[100] bg-black/50 flex items-center justify-center p-4">
+          <form onSubmit={submitDiscountedResale} className="w-full max-w-md rounded-2xl bg-white shadow-xl p-5 space-y-4">
+            <div>
+              <h2 className="text-lg font-bold text-gray-900">Discounted Resale</h2>
+              <p className="text-sm text-gray-500 mt-1">{resellingItem.product?.name}</p>
+              <p className="text-xs text-gray-500 mt-1">လက်ကျန် Quarantine: {Number(resellingItem.qty_remaining ?? resellingItem.qty ?? 0).toLocaleString()} · ပုံမှန်ရောင်းဈေး: K {Number(resellingItem.product?.selling_price||0).toLocaleString()}</p>
             </div>
-            {msg&&<p className={'text-sm mt-3 '+(msg.includes('✅')?'text-green-600':'text-red-500')}>{msg}</p>}
-            <div className="flex gap-2 mt-4">
-              <button onClick={()=>setModal(null)} className="material-control flex-1 min-h-[52px] py-2.5 border rounded-xl text-sm">{t.btn_cancel}</button>
-              <button onClick={save} disabled={saving} className="flex-1 py-2.5 bg-red-600 text-white rounded-lg text-sm disabled:opacity-50">
-                {saving ? t.settings_saving : '✅ ' + t.btn_save}
+            <label className="block text-sm font-medium text-gray-700">
+              ရောင်းချမည့် အရေအတွက်
+              <input type="number" min="0.01" step="0.01" max={Number(resellingItem.qty_remaining ?? resellingItem.qty ?? 0)}
+                value={resaleQuantity} disabled={resaleAttempted || reselling}
+                onChange={e=>setResaleQuantity(e.target.value)}
+                required className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2" />
+            </label>
+            <label className="block text-sm font-medium text-gray-700">
+              Discounted unit price (Company price override ဖွင့်ထားရန်လိုသည်)
+              <input type="number" min="0.01" step="0.01" max={Number(resellingItem.product?.selling_price||0)}
+                value={resalePrice} disabled={resaleAttempted || reselling}
+                onChange={e=>setResalePrice(e.target.value)}
+                required className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2" />
+            </label>
+            <div className="rounded-lg bg-blue-50 border border-blue-200 p-3 text-sm text-blue-900">
+              ရောင်းရငွေ: K {(Math.round(Number(resaleQuantity||0)*Number(resalePrice||0)*100)/100).toLocaleString()}<br/>
+              Landed cost: K {(Math.round(Number(resaleQuantity||0)*Number(resellingItem.landed_unit_cost||0)*100)/100).toLocaleString()}<br/>
+              ခန့်မှန်းအမြတ်/အရှုံး: K {((Math.round(Number(resaleQuantity||0)*Number(resalePrice||0)*100)/100)-(Math.round(Number(resaleQuantity||0)*Number(resellingItem.landed_unit_cost||0)*100)/100)).toLocaleString()}
+            </div>
+            <label className="block text-sm font-medium text-gray-700">
+              မှတ်ချက် (မဖြစ်မနေမဟုတ်)
+              <textarea value={resaleNote} disabled={resaleAttempted || reselling}
+                onChange={e=>setResaleNote(e.target.value)} rows={2}
+                className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2" />
+            </label>
+            {resaleError && <p className="text-sm text-red-600">{resaleError}</p>}
+            <div className="flex justify-end gap-2">
+              <button type="button" disabled={reselling}
+                onClick={()=>{setResellingItem(null);setResaleRequestKey('');setResaleAttempted(false);void fetchAll()}}
+                className="px-4 py-2 rounded-lg border border-gray-300 text-gray-700">ပယ်ဖျက်</button>
+              <button type="submit" disabled={reselling}
+                className="px-4 py-2 rounded-lg bg-blue-600 text-white font-semibold disabled:opacity-50">
+                {reselling ? 'လုပ်ဆောင်နေသည်…' : 'Discounted Resale အတည်ပြုမည်'}
               </button>
             </div>
-          </div>
+          </form>
         </div>
       )}
-      <ConfirmModal open={confirmState.open} message={confirmState.msg}
-        onConfirm={()=>{hideConfirm();confirmState.cb()}} onCancel={hideConfirm} />
+
+      {returningItem && (
+        <div className="fixed inset-0 z-[100] bg-black/50 flex items-center justify-center p-4">
+          <form onSubmit={submitSupplierReturn} className="w-full max-w-md rounded-2xl bg-white shadow-xl p-5 space-y-4">
+            <div>
+              <h2 className="text-lg font-bold text-gray-900">Supplier Return</h2>
+              <p className="text-sm text-gray-500 mt-1">{returningItem.product?.name} · {returningItem.supplier?.contact_name}</p>
+              <p className="text-xs text-gray-500 mt-1">လက်ကျန် Quarantine: {Number(returningItem.qty_remaining ?? returningItem.qty ?? 0).toLocaleString()}</p>
+            </div>
+            <label className="block text-sm font-medium text-gray-700">
+              ပြန်ပို့မည့် အရေအတွက်
+              <input
+                type="number" min="0.01" step="0.01" max={Number(returningItem.qty_remaining ?? returningItem.qty ?? 0)}
+                value={returnQuantity} disabled={returnAttempted || returning} onChange={e=>setReturnQuantity(e.target.value)}
+                required className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2"
+              />
+            </label>
+            <div className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-sm text-amber-900">
+              Supplier AP လျှော့မည့်တန်ဖိုး: K {(Math.round(Number(returnQuantity||0) * Number(returningItem.unit_cost||0) * 100) / 100).toLocaleString()}<br/>
+              ပြန်မရနိုင်သော သယ်ယူစရိတ်: K {((Math.round(Number(returnQuantity||0) * Number(returningItem.landed_unit_cost||0) * 100) / 100) - (Math.round(Number(returnQuantity||0) * Number(returningItem.unit_cost||0) * 100) / 100)).toLocaleString()}
+            </div>
+            <label className="block text-sm font-medium text-gray-700">
+              မှတ်ချက် (မဖြစ်မနေမဟုတ်)
+              <textarea value={returnNote} disabled={returnAttempted || returning} onChange={e=>setReturnNote(e.target.value)} rows={2}
+                className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2" />
+            </label>
+            {returnError && <p className="text-sm text-red-600">{returnError}</p>}
+            <div className="flex justify-end gap-2">
+              <button type="button" disabled={returning} onClick={()=>{setReturningItem(null);setReturnRequestKey('');setReturnAttempted(false);void fetchAll()}}
+                className="px-4 py-2 rounded-lg border border-gray-300 text-gray-700">ပယ်ဖျက်</button>
+              <button type="submit" disabled={returning}
+                className="px-4 py-2 rounded-lg bg-amber-600 text-white font-semibold disabled:opacity-50">
+                {returning ? 'လုပ်ဆောင်နေသည်…' : 'Supplier Return အတည်ပြုမည်'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
     </AppLayout>
   )
 }

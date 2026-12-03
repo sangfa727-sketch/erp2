@@ -58,45 +58,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     setPinUnlocking(true)
     const supabase = createClient()
 
-    // 0000 = admin/owner bypass — with specific error reporting
-    if (pinInput === '0000') {
-      let reason = ''
-      try {
-        const { data: { session } } = await supabase.auth.getSession()
-        if (!session?.user) {
-          reason = 'Session ပြတ်သွားပြီ — ပြန် login လုပ်ပါ'
-        } else {
-          const { data: p, error: pErr } = await supabase
-            .from('profiles')
-            .select('role')
-            .eq('auth_user_id', session.user.id)
-            .maybeSingle()
-          if (pErr) {
-            console.error('[PIN] profile fetch error:', pErr)
-            reason = 'Profile ဖတ်လို့မရပါ — RLS စစ်ပါ'
-          } else if (!p) {
-            reason = 'Profile မရှိပါ'
-          } else {
-            const role = (p.role || '').toLowerCase()
-            if (role === 'admin' || role === 'owner') {
-              unlockNow()
-              resetTimer()
-              return
-            }
-            reason = `Role "${p.role || '(empty)'}" က admin/owner မဟုတ်ပါ`
-          }
-        }
-      } catch (e: any) {
-        console.error('[PIN] 0000 check exception:', e)
-        reason = e?.message || 'Unknown error'
-      }
-      setPinError(reason || 'PIN မှားသည်')
-      setPinInput('')
-      setPinLoading(false)
-      setPinUnlocking(false)
-      return
-    }
-
     // Normal PIN verify via RPC
     try {
       const { data: { session } } = await supabase.auth.getSession()
@@ -126,7 +87,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         p_pin: pinInput,
       })
 
-      if (!vErr && v === true) {
+      if (!vErr && v?.success === true) {
         unlockNow()
         resetTimer()
         return
@@ -198,16 +159,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           (event === 'TOKEN_REFRESHED' && !session)
         if (!authFailed) return
 
-        // If staff session still valid, don't lock (staff uses different auth)
-        try {
-          const staffSession = localStorage.getItem('staff_session')
-          if (staffSession) {
-            const sess = JSON.parse(staffSession)
-            if (sess.expiresAt && Date.now() < sess.expiresAt) return
-          }
-        } catch {}
-
-        // Admin auth failed — trigger PIN lock for graceful re-entry
+        // Every ERP user, including PIN-login staff, now has a real Auth session.
         lockNow()
       }
     )
@@ -235,15 +187,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           return
         }
         if (!session) {
-          // No admin session — check if staff session is valid
-          try {
-            const staffSession = localStorage.getItem('staff_session')
-            if (staffSession) {
-              const sess = JSON.parse(staffSession)
-              if (sess.expiresAt && Date.now() < sess.expiresAt) return
-            }
-          } catch {}
-          // Neither admin nor valid staff — trigger lock
+          // No authenticated user session: lock the workspace.
           lockNow()
           return
         }

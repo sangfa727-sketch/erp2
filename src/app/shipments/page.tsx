@@ -7,6 +7,7 @@ import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/lib/i18n'
 import ConfirmModal from '@/components/ui/ConfirmModal'
 import { toEnglishNumber } from '@/lib/utils'
+import { getPendingRequestKey, markPendingRequestAttempted, clearPendingRequest } from '@/lib/idempotency'
 
 const EMPTY = {
   id: '', ref_type: 'standalone', carrier_type: 'road',
@@ -41,6 +42,8 @@ export default function ShipmentsPage() {
   const CARRIER_LABELS = getCarrierLabels(t)
   const STATUS_LABELS = getStatusLabels(t)
   const [shipments, setShipments] = useState<any[]>([])
+  const [purchaseOrders, setPurchaseOrders] = useState<any[]>([])
+  const [sales, setSales] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [filterStatus, setFilterStatus] = useState('')
@@ -55,11 +58,19 @@ export default function ShipmentsPage() {
   const fetchAll = async () => {
     setLoading(true)
     const cid = await getCompanyId()
-    let q = supabase.from('shipments').select('*').order('shipment_date',{ascending:false})
-    if (cid) q = q.eq('company_id', cid)
+    if (!cid) {
+      setShipments([]); setPurchaseOrders([]); setSales([]); setLoading(false); return
+    }
+    let q = supabase.from('shipments').select('*').eq('company_id', cid).order('shipment_date',{ascending:false})
     if (filterStatus) q = q.eq('status', filterStatus)
-    const { data } = await q
+    const [{ data }, { data: poData }, { data: salesData }] = await Promise.all([
+      q,
+      supabase.from('purchases').select('id,po_no').eq('company_id',cid).eq('is_received',false).order('created_at',{ascending:false}).limit(200),
+      supabase.from('transactions').select('id,trans_no').eq('company_id',cid).eq('is_posted',true).order('created_at',{ascending:false}).limit(200),
+    ])
     setShipments(data || [])
+    setPurchaseOrders(poData || [])
+    setSales(salesData || [])
     setLoading(false)
   }
   useEffect(()=>{fetchAll()},[filterStatus])
@@ -72,62 +83,70 @@ export default function ShipmentsPage() {
     return 0
   }
 
-  const autoAddExpense = async (ship:any, companyId:string) => {
-    const exists = await supabase.from('expenses').select('id').eq('ref_type','shipment').eq('ref_id',ship.id).maybeSingle()
-    if (exists.data) return
-    await supabase.from('expenses').insert({
-      company_id: companyId,
-      expense_date: ship.shipment_date || new Date().toISOString().split('T')[0],
-      category: 'သယ်ယူကုန်ကျ',
-      description: `သယ်ယူကုန်ကျ - ${ship.carrier_name||''} ${ship.destination?'→ '+ship.destination:''}`,
-      amount: Number(ship.total_charge||0),
-      paid_by: 'cash', ref_type: 'shipment', ref_id: ship.id,
-    })
-  }
-
   const handleSave = async () => {
     const d = modal
-    if (!d.carrier_name) { setMsg(t.ship_err_carrier); return }
-    if (!d.destination) { setMsg(t.ship_err_destination); return }
+    if (!d.carrier_name?.trim()) { setMsg(t.ship_err_carrier); return }
+    if (!d.destination?.trim()) { setMsg(t.ship_err_destination); return }
+    if (d.ref_type !== 'standalone' && !d.ref_id) { setMsg('Reference ကို ရွေးချယ်ပါ'); return }
     setSaving(true); setMsg('')
-    const { data: profileData } = await supabase.from('profiles').select('company_id')
-    const companyId = profileData?.[0]?.company_id
-    if (!companyId) { setMsg(t.ship_err_company); setSaving(false); return }
 
-    const total = calcTotal(d)
     const payload = {
-      company_id: companyId, ref_type: d.ref_type, carrier_type: d.carrier_type,
-      carrier_name: d.carrier_name, vehicle_number: d.vehicle_number||null,
-      tracking_number: d.tracking_number||null, origin: d.origin||null,
-      destination: d.destination, charge_type: d.charge_type,
-      charge_rate: Number(d.charge_rate||0),
-      quantity: d.charge_type==='per_unit' ? Number(d.quantity||0) : null,
-      weight_kg: d.charge_type==='per_weight' ? Number(d.weight_kg||0) : null,
-      total_charge: total, notes: d.notes||null,
-      status: d.status, shipment_date: d.shipment_date,
+      id: d.id || null,
+      ref_type: d.ref_type || 'standalone',
+      ref_id: d.ref_id || null,
+      shipment_date: d.shipment_date,
+      carrier_type: d.carrier_type,
+      carrier_name: d.carrier_name.trim(),
+      vehicle_number: d.vehicle_number || null,
+      tracking_number: d.tracking_number || null,
+      origin: d.origin || null,
+      destination: d.destination.trim(),
+      charge_type: d.charge_type,
+      charge_rate: Number(d.charge_rate || 0),
+      quantity: d.charge_type === 'per_unit' ? Number(d.quantity || 0) : null,
+      weight_kg: d.charge_type === 'per_weight' ? Number(d.weight_kg || 0) : null,
+      notes: d.notes || null,
+      status: d.status,
     }
 
-    if (!d.id) {
-      const { data: newShip, error } = await supabase.from('shipments').insert(payload).select().single()
-      if (error) { setMsg('❌ '+error.message); setSaving(false); return }
-      if (payload.status==='delivered' && total>0) await autoAddExpense(newShip, companyId)
-    } else {
-      const { error } = await supabase.from('shipments').update(payload).eq('id', d.id)
-      if (error) { setMsg('❌ '+error.message); setSaving(false); return }
-      const old = shipments.find(s=>s.id===d.id)
-      if (payload.status==='delivered' && old?.status!=='delivered' && total>0)
-        await autoAddExpense({...payload, id:d.id}, companyId)
+    try {
+      const key = await getPendingRequestKey('erp2:shipment:v2', payload)
+      markPendingRequestAttempted('erp2:shipment:v2', key)
+      const { data, error } = await supabase.rpc('rpc_save_shipment_v2', {
+        p_id: payload.id,
+        p_idempotency_key: key,
+        p_ref_type: payload.ref_type,
+        p_ref_id: payload.ref_id,
+        p_shipment_date: payload.shipment_date,
+        p_carrier_type: payload.carrier_type,
+        p_carrier_name: payload.carrier_name,
+        p_vehicle_number: payload.vehicle_number,
+        p_tracking_number: payload.tracking_number,
+        p_origin: payload.origin,
+        p_destination: payload.destination,
+        p_charge_type: payload.charge_type,
+        p_charge_rate: payload.charge_rate,
+        p_quantity: payload.quantity,
+        p_weight_kg: payload.weight_kg,
+        p_notes: payload.notes,
+        p_status: payload.status,
+      })
+      if (error) throw error
+      clearPendingRequest('erp2:shipment:v2', key)
+      setMsg('✅ သိမ်းပြီး')
+      await fetchAll()
+      setTimeout(() => setModal(null), 800)
+    } catch (error: any) {
+      setMsg('❌ ' + (error?.message || 'Shipment သိမ်းဆည်းမှု မအောင်မြင်ပါ'))
+    } finally {
+      setSaving(false)
     }
-
-    setMsg('✅ သိမ်းပြီး')
-    await fetchAll()
-    setTimeout(()=>setModal(null), 800)
-    setSaving(false)
   }
 
   const handleDelete = (id:string) => {
     showConfirm('Shipment ဖျက်မှာ သေချာလား?', async()=>{
-      await supabase.from('shipments').delete().eq('id',id)
+      const { error } = await supabase.rpc('rpc_delete_shipment_v2', { p_id: id })
+      if (error) setMsg('❌ ' + error.message)
       await fetchAll()
     })
   }
@@ -271,7 +290,7 @@ export default function ShipmentsPage() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-gray-700 mb-1">{t.ship_field_type}</label>
-                  <select value={modal.ref_type} onChange={e=>setModal({...modal,ref_type:e.target.value})}
+                  <select value={modal.ref_type} onChange={e=>setModal({...modal,ref_type:e.target.value,ref_id:null})}
                     className="pos-search w-full min-h-[48px] p-3 border rounded-xl text-sm">
                     <option value="standalone">{t.ship_ref_standalone}</option>
                     <option value="purchase">ဝယ်ယူမှု</option>
@@ -289,6 +308,24 @@ export default function ShipmentsPage() {
                   </select>
                 </div>
               </div>
+              {modal.ref_type !== 'standalone' && (
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">
+                    {modal.ref_type === 'purchase' ? 'Purchase Order' : 'Sales Transaction'} *
+                  </label>
+                  <select value={modal.ref_id || ''} onChange={e=>setModal({...modal,ref_id:e.target.value})}
+                    className="pos-search w-full min-h-[48px] p-3 border rounded-xl text-sm">
+                    <option value="">Reference ရွေးပါ</option>
+                    {(modal.ref_type === 'purchase' ? purchaseOrders : sales).map((item:any)=>(
+                      <option key={item.id} value={item.id}>
+                        {modal.ref_type === 'purchase' ? item.po_no : item.trans_no}
+                      </option>
+                    ))}
+                  </select>
+                  {modal.ref_type === 'purchase' && purchaseOrders.length === 0 && <p className="text-xs text-amber-600 mt-1">Purchase Order မရှိသေးပါ</p>}
+                  {modal.ref_type === 'sale' && sales.length === 0 && <p className="text-xs text-amber-600 mt-1">Posted Sale မရှိသေးပါ</p>}
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1">{t.ship_carrier_name} *</label>
                 <input type="text" value={modal.carrier_name||''} onChange={e=>setModal({...modal,carrier_name:e.target.value})}
@@ -372,6 +409,11 @@ export default function ShipmentsPage() {
                   </select>
                 </div>
               </div>
+              {modal.ref_type === 'purchase' && (
+                <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-xs text-blue-800">
+                  Purchase သယ်ယူပို့ဆောင်ရေးအဆင့်အားလုံးကို GRN မတိုင်မီ Delivered သို့မဟုတ် Cancelled လုပ်ပါ။ Delivered ဖြစ်သော Freight ကို Landed Cost ထဲသို့ ထည့်သွင်းပြီး GRN တွင် Inventory သို့ Capitalize လုပ်မည်။
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1">{(t as any).col_remarks || 'မှတ်ချက်'}</label>
                 <textarea value={modal.notes||''} onChange={e=>setModal({...modal,notes:e.target.value})}

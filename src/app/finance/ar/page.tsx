@@ -7,6 +7,7 @@ import { getDb } from '@/lib/db'
 import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/lib/i18n'
 import { toEnglishNumber } from '@/lib/utils'
+import { clearPendingRequest, discardUnsubmittedRequest, getPendingRequestKey, markPendingRequestAttempted } from '@/lib/idempotency'
 import { MoneyFlowMethodPicker, MoneyFlowImpact } from '@/components/finance/MoneyFlowUX'
 
 interface CreditSale {
@@ -50,6 +51,8 @@ export default function ARPage() {
   const [manualAR, setManualAR] = useState<ManualAR>({ customerId: '', amount: '', description: '', date: new Date().toISOString().split('T')[0] })
 
   const [saving, setSaving] = useState(false)
+  const [requestKey, setRequestKey] = useState<string | null>(null)
+  const [manualARRequestKey, setManualARRequestKey] = useState<string | null>(null)
   const [msg, setMsg] = useState('')
   const [amount, setAmount] = useState('')
   // Batch payment state
@@ -59,6 +62,7 @@ export default function ARPage() {
   const [batchCash, setBatchCash] = useState('')
   const [batchBankId, setBatchBankId] = useState('')
   const [batchSaving, setBatchSaving] = useState(false)
+  const [batchPlan, setBatchPlan] = useState<any | null>(null)
 
   const toggleSale = (id: string) => setSelectedSales(prev =>
     prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
@@ -70,48 +74,153 @@ export default function ARPage() {
       .reduce((sum, s) => sum + (Number(s.total_amount) - Number(s.amount_received)), 0)
 
   const handleBatchPay = async () => {
-    if (!selectedSales.length) return
+    setMsg('')
     setBatchSaving(true)
-    const totalSelected = getSelectedTotal(selectedCustomerData)
-    const cashAmt = batchPayMethod === 'cash' ? totalSelected
-      : batchPayMethod === 'bank' ? 0
-      : Math.min(parseFloat(batchCash) || 0, totalSelected)
-    const bankAmt = totalSelected - cashAmt
-    const perCash = cashAmt / selectedSales.length
-    const perBank = bankAmt / selectedSales.length
-    const today = new Date().toISOString().split('T')[0]
 
-    for (const saleId of selectedSales) {
-      const sale = selectedCustomerData?.sales.find(s => s.id === saleId)
-      if (!sale || !sale.customer_id) continue
-      let remaining = Math.max(0, Number(sale.total_amount) - Number(sale.amount_received))
-      if (remaining <= 0) continue
+    type BatchPayment = {
+      saleId: string
+      customerId: string
+      amount: number
+      method: 'cash' | 'bank'
+      bankAccountId: string | null
+      idempotencyKey: string
+    }
+    type StoredBatch = {
+      version: 1
+      key: string
+      date: string
+      selectedSales: string[]
+      method: 'cash' | 'bank' | 'split'
+      cash: string
+      bankAccountId: string
+      payments: BatchPayment[]
+    }
 
-      const cashPay = Math.min(perCash, remaining)
-      if (cashPay > 0) {
-        const { error } = await supabase.rpc('rpc_record_ar_payment_v2', {
-          p_contact_id: sale.customer_id, p_amount: cashPay, p_payment_method: 'cash',
-          p_transaction_id: sale.id, p_bank_account_id: null, p_payment_date: today, p_notes: 'Batch payment'
-        })
-        if (error) { setMsg('Error: ' + error.message); setBatchSaving(false); return }
-        remaining -= cashPay
+    let pending: StoredBatch | null = batchPlan as StoredBatch | null
+    if (!pending) {
+      try {
+        const raw = sessionStorage.getItem('erp2:ar:batch-pending')
+        if (raw) {
+          const parsed = JSON.parse(raw)
+          if (parsed?.version === 1 && parsed?.key && Array.isArray(parsed.payments)) {
+            pending = parsed as StoredBatch
+            setBatchPlan(pending)
+          }
+        }
+      } catch {}
+    }
+
+    if (!pending) {
+      if (!selectedSales.length) { setBatchSaving(false); return }
+      const selected = (selectedCustomerData?.sales || []).filter(s => selectedSales.includes(s.id))
+      if (selected.length !== selectedSales.length || selected.some(s => !s.customer_id)) {
+        setMsg('ရွေးချယ်ထားသော အကြွေးစာရင်းကို ပြန်စစ်ပါ')
+        setBatchSaving(false); return
       }
 
-      const bankPay = Math.min(perBank, remaining)
-      if (bankPay > 0) {
-        if (!batchBankId) { setMsg('Bank account ရွေးပါ'); setBatchSaving(false); return }
-        const { error } = await supabase.rpc('rpc_record_ar_payment_v2', {
-          p_contact_id: sale.customer_id, p_amount: bankPay, p_payment_method: 'bank',
-          p_transaction_id: sale.id, p_bank_account_id: batchBankId, p_payment_date: today, p_notes: 'Batch payment'
-        })
-        if (error) { setMsg('Error: ' + error.message); setBatchSaving(false); return }
+      const totalSelected = selected.reduce((sum, sale) =>
+        sum + Number(sale.total_amount) - Number(sale.amount_received), 0)
+      const requestedCash = batchPayMethod === 'cash' ? totalSelected
+        : batchPayMethod === 'bank' ? 0
+        : Number.parseFloat(toEnglishNumber(batchCash)) || 0
+      if (!Number.isFinite(requestedCash) || requestedCash < 0 || requestedCash > totalSelected) {
+        setMsg('Cash ပမာဏကို မှန်ကန်စွာ ဖြည့်ပါ')
+        setBatchSaving(false); return
+      }
+      const bankRemainingStart = totalSelected - requestedCash
+      if (bankRemainingStart > 0 && !batchBankId) {
+        setMsg('Bank account ရွေးပါ')
+        setBatchSaving(false); return
+      }
+
+      let cashRemaining = requestedCash
+      let bankRemaining = bankRemainingStart
+      const allocations: Omit<BatchPayment, 'idempotencyKey'>[] = []
+      for (const sale of selected) {
+        let remaining = Math.max(0, Number(sale.total_amount) - Number(sale.amount_received))
+        if (remaining <= 0) continue
+        const cashPay = Math.min(cashRemaining, remaining)
+        if (cashPay > 0) {
+          allocations.push({ saleId: sale.id, customerId: sale.customer_id!, amount: cashPay, method: 'cash', bankAccountId: null })
+          remaining -= cashPay
+          cashRemaining -= cashPay
+        }
+        const bankPay = Math.min(bankRemaining, remaining)
+        if (bankPay > 0) {
+          allocations.push({ saleId: sale.id, customerId: sale.customer_id!, amount: bankPay, method: 'bank', bankAccountId: batchBankId })
+          remaining -= bankPay
+          bankRemaining -= bankPay
+        }
+      }
+
+      if (cashRemaining > 0.01 || bankRemaining > 0.01) {
+        setMsg('ရွေးချယ်ထားသော အကြွေးစာရင်းများသို့ ငွေပမာဏအပြည့် ခွဲဝေမရပါ။ စာရင်းကို ပြန်စစ်ပါ')
+        setBatchSaving(false); return
+      }
+
+      const date = new Date().toISOString().split('T')[0]
+      const requestFingerprintPayload = {
+        date,
+        method: batchPayMethod,
+        cashAmount: requestedCash,
+        bankAmount: bankRemainingStart,
+        bankAccountId: batchBankId || null,
+        payments: allocations,
+      }
+      let batchKey: string
+      try {
+        batchKey = await getPendingRequestKey('erp2:ar:batch-idempotency', requestFingerprintPayload)
+      } catch (error) {
+        setMsg(error instanceof Error ? error.message : 'Secure request key unavailable')
+        setBatchSaving(false); return
+      }
+      const payments: BatchPayment[] = allocations.map(payment => ({
+        ...payment,
+        idempotencyKey: `${batchKey}:${payment.saleId}:${payment.method}`,
+      }))
+      pending = {
+        version: 1,
+        key: batchKey,
+        date,
+        selectedSales: selected.map(sale => sale.id),
+        method: batchPayMethod,
+        cash: String(requestedCash),
+        bankAccountId: batchBankId,
+        payments,
+      }
+      setBatchPlan(pending)
+      setSelectedSales(pending.selectedSales)
+      try { sessionStorage.setItem('erp2:ar:batch-pending', JSON.stringify(pending)) } catch {}
+    }
+
+    // Freeze the exact payment allocation before the first RPC. If a request
+    // times out or the page reloads, every retry replays this same plan and keys.
+    markPendingRequestAttempted('erp2:ar:batch-idempotency', pending.key)
+    for (const payment of pending.payments) {
+      const { error } = await supabase.rpc('rpc_record_ar_payment_v2', {
+        p_idempotency_key: payment.idempotencyKey,
+        p_contact_id: payment.customerId,
+        p_amount: payment.amount,
+        p_payment_method: payment.method,
+        p_transaction_id: payment.saleId,
+        p_bank_account_id: payment.bankAccountId,
+        p_payment_date: pending.date,
+        p_notes: 'Batch payment',
+      })
+      if (error) {
+        setMsg('Error: ' + error.message + ' — မူလ Batch Plan ကို မပြောင်းဘဲ Retry လုပ်ပါ')
+        setBatchSaving(false)
+        return
       }
     }
 
+    clearPendingRequest('erp2:ar:batch-idempotency', pending.key)
+    try { sessionStorage.removeItem('erp2:ar:batch-pending') } catch {}
     setSelectedSales([])
     setShowBatchModal(false)
     setBatchCash('')
     setBatchSaving(false)
+    setBatchPlan(null)
     await fetchAll()
   }
 
@@ -128,6 +237,7 @@ export default function ARPage() {
     const [{ data: txns }, { data: banks }, { data: pays }, { data: custs }] = await Promise.all([
       supabase.from('transactions')
         .select('id,total_amount,amount_received,created_at,customer_id,customer:customer_id(contact_name),items:transaction_items(quantity,unit_price,product:product_id(name,unit))')
+        .eq('is_posted', true)
         .order('created_at', { ascending: false }),
       supabase.from('bank_accounts').select('id,account_name,account_type:account_type_id(icon)').eq('is_active', true).eq('is_deleted', false),
       supabase.from('ar_payments').select('*,contact:contact_id(contact_name),bank_account:bank_account_id(account_name)')
@@ -143,7 +253,24 @@ export default function ARPage() {
     setLoading(false)
   }
 
-  useEffect(() => { fetchAll() }, [])
+  useEffect(() => {
+    fetchAll()
+    try {
+      const raw = sessionStorage.getItem('erp2:ar:batch-pending')
+      if (raw) {
+        const pending = JSON.parse(raw)
+        if (pending?.version === 1 && pending?.key && Array.isArray(pending.payments)) {
+          setBatchPlan(pending)
+          setSelectedSales(Array.isArray(pending.selectedSales) ? pending.selectedSales : [])
+          setBatchPayMethod(pending.method || 'cash')
+          setBatchCash(pending.cash || '')
+          setBatchBankId(pending.bankAccountId || '')
+          setShowBatchModal(true)
+          setMsg('ယခင် Batch Payment မပြီးဆုံးသေးပါ။ မူလ Plan အတိုင်း Retry လုပ်ပါ')
+        }
+      }
+    } catch {}
+  }, [])
 
   // Group credit sales by customer
   const customerMap = new Map<string, { name: string; sales: CreditSale[]; totalDebt: number }>()
@@ -169,6 +296,7 @@ export default function ARPage() {
     const maxAmt = Number(txn.total_amount) - Number(txn.amount_received)
     setAmount(String(maxAmt))
     setReceiveModal({ open: true, txn })
+    setRequestKey(null)
     setMsg('')
   }
 
@@ -182,7 +310,8 @@ export default function ARPage() {
     const maxAmt = Number(receiveModal.txn.total_amount) - Number(receiveModal.txn.amount_received)
     const actualAmt = Math.min(payAmt, maxAmt)
 
-    const { error } = await supabase.rpc('rpc_record_ar_payment_v2', {
+    const storageKey = 'erp2:ar:pending:' + receiveModal.txn.id
+    const requestPayload = {
       p_contact_id: receiveModal.txn.customer_id,
       p_amount: actualAmt,
       p_payment_method: payMethod,
@@ -190,11 +319,25 @@ export default function ARPage() {
       p_bank_account_id: payMethod === 'bank' ? (bankAccountId || null) : null,
       p_payment_date: payDate,
       p_notes: notes || null,
+    }
+    let idempotencyKey: string
+    try {
+      idempotencyKey = await getPendingRequestKey(storageKey, requestPayload)
+    } catch (error) {
+      setMsg(error instanceof Error ? error.message : 'Secure request key unavailable')
+      setSaving(false); return
+    }
+    setRequestKey(idempotencyKey)
+    markPendingRequestAttempted(storageKey, idempotencyKey)
+    const { error } = await supabase.rpc('rpc_record_ar_payment_v2', {
+      p_idempotency_key: idempotencyKey,
+      ...requestPayload,
     })
     if (error) { setMsg('Error: ' + error.message); setSaving(false); return }
 
-    setMsg('✅'); await fetchAll()
-    setReceiveModal({ open: false, txn: null }); setAmount(''); setNotes(''); setBankAccountId('')
+    setMsg('✅'); clearPendingRequest(storageKey, idempotencyKey)
+    await fetchAll()
+    setReceiveModal({ open: false, txn: null }); setAmount(''); setNotes(''); setBankAccountId(''); setRequestKey(null)
     setSaving(false)
   }
 
@@ -202,31 +345,35 @@ export default function ARPage() {
   const handleAddManualAR = async () => {
     if (!manualAR.customerId) { setMsg('Customer ရွေးပါ'); return }
     if (!manualAR.amount || Number(manualAR.amount) <= 0) { setMsg(t.ar_err_amount); return }
-    const cid = await getCompanyId()
     setSaving(true); setMsg('')
-    const { data: profileData } = await supabase.from('profiles').select('company_id')
-    const companyId = profileData?.[0]?.company_id
     const amt = Number(manualAR.amount)
 
-    // Create a manual transaction record
-    const { data: newTxn, error } = await supabase.from('transactions').insert({
-      company_id: cid,
-      customer_id: manualAR.customerId,
-      total_amount: amt,
-      amount_received: 0,
-      payment_type: 'credit',
-      created_at: manualAR.date + 'T00:00:00',
-    }).select().single()
-    if (error) { setMsg('Error: ' + error.message); setSaving(false); return }
-
-    // Update customer balance
-    const { data: contact } = await supabase.from('contacts').select('current_balance').eq('id', manualAR.customerId).single()
-    if (contact) {
-      await supabase.from('contacts').update({ current_balance: Number(contact.current_balance) + amt }).eq('id', manualAR.customerId)
+    const storageKey = 'erp2:ar:manual:pending'
+    const requestPayload = {
+      p_customer_id: manualAR.customerId,
+      p_amount: amt,
+      p_transaction_date: manualAR.date,
+      p_notes: manualAR.description || null,
     }
+    let idempotencyKey: string
+    try {
+      idempotencyKey = await getPendingRequestKey(storageKey, requestPayload)
+    } catch (error) {
+      setMsg(error instanceof Error ? error.message : 'Secure request key unavailable')
+      setSaving(false); return
+    }
+    setManualARRequestKey(idempotencyKey)
+    markPendingRequestAttempted(storageKey, idempotencyKey)
+    const { error } = await supabase.rpc('rpc_create_manual_ar', {
+      p_idempotency_key: idempotencyKey,
+      ...requestPayload,
+    })
+    if (error) { setMsg('Error: ' + error.message); setSaving(false); return }
 
     setMsg('✅'); await fetchAll()
     setAddModal(false)
+    clearPendingRequest(storageKey, idempotencyKey)
+    setManualARRequestKey(null)
     setManualAR({ customerId: '', amount: '', description: '', date: new Date().toISOString().split('T')[0] })
     setSaving(false)
   }
@@ -243,7 +390,10 @@ export default function ARPage() {
                 ← {t.ar_show_all}
               </button>
             )}
-            <button onClick={() => { setAddModal(true); setMsg('') }}
+            <button onClick={() => {
+              setManualARRequestKey(null)
+              setAddModal(true); setMsg('')
+            }}
               className="px-4 py-2 bg-orange-500 text-white rounded-lg text-sm font-medium hover:bg-orange-600">
               {t.ar_add_debt_btn}
             </button>
@@ -371,9 +521,9 @@ export default function ARPage() {
                     return (
                       <tr key={s.id}
                         className={"border-b cursor-pointer transition-colors " + (selectedSales.includes(s.id) ? "bg-orange-50" : "hover:bg-gray-50")}
-                        onClick={() => debt > 0 && toggleSale(s.id)}>
+                        onClick={() => debt > 0 && !batchPlan && toggleSale(s.id)}>
                         <td className="p-3" onClick={e => e.stopPropagation()}>
-                          {debt > 0 && <input type="checkbox" className="w-4 h-4" checked={selectedSales.includes(s.id)} onChange={() => toggleSale(s.id)}/>}
+                          {debt > 0 && <input type="checkbox" className="w-4 h-4" checked={selectedSales.includes(s.id)} onChange={() => toggleSale(s.id)} disabled={!!batchPlan}/>}
                         </td>
                         <td className="p-3 text-xs text-gray-500">
                           {new Date(s.created_at).toLocaleDateString()}<br/>
@@ -501,7 +651,7 @@ export default function ARPage() {
             </div>
             {msg && <p className={'text-sm mt-3 '+(msg.includes('✅')?'text-green-600':'text-red-500')}>{msg}</p>}
             <div className="flex gap-2 mt-4">
-              <button onClick={() => { setReceiveModal({open:false,txn:null}); setMsg('') }} className="flex-1 py-2 border rounded-lg text-sm">{t.btn_cancel}</button>
+              <button onClick={() => { discardUnsubmittedRequest('erp2:ar:pending:' + (receiveModal.txn?.id || ''), requestKey); setReceiveModal({open:false,txn:null}); setRequestKey(null); setMsg('') }} disabled={saving} className="flex-1 py-2 border rounded-lg text-sm">{t.btn_cancel}</button>
               <button onClick={handleReceive} disabled={saving} className="flex-1 py-2 bg-green-600 text-white rounded-lg text-sm disabled:opacity-50">
                 {saving ? t.loading : t.ar_confirm_btn}
               </button>
@@ -543,7 +693,7 @@ export default function ARPage() {
             </div>
             {msg && <p className={'text-sm mt-3 '+(msg.includes('✅')?'text-green-600':'text-red-500')}>{msg}</p>}
             <div className="flex gap-2 mt-4">
-              <button onClick={() => { setAddModal(false); setMsg('') }} className="flex-1 py-2 border rounded-lg text-sm">{t.btn_cancel}</button>
+              <button onClick={() => { discardUnsubmittedRequest('erp2:ar:manual:pending', manualARRequestKey); setAddModal(false); setManualARRequestKey(null); setMsg('') }} disabled={saving} className="flex-1 py-2 border rounded-lg text-sm">{t.btn_cancel}</button>
               <button onClick={handleAddManualAR} disabled={saving} className="flex-1 py-2 bg-orange-500 text-white rounded-lg text-sm disabled:opacity-50">
                 {saving ? t.loading : t.ar_add_debt_confirm}
               </button>
@@ -579,7 +729,7 @@ export default function ARPage() {
           <div className="w-px h-8 bg-white/10"/>
 
           {/* Clear button */}
-          <button onClick={() => setSelectedSales([])}
+          <button disabled={!!batchPlan} onClick={() => setSelectedSales([])}
             className="p-2 rounded-xl text-white/50 hover:text-white hover:bg-white/10 transition-all text-xs">
             ✕
           </button>
@@ -608,7 +758,7 @@ export default function ARPage() {
             </div>
             <div className="grid grid-cols-3 gap-2 mb-4">
               {([['cash','💵','Cash'],['bank','🏦','Bank'],['split','✂️','Split']] as [string,string,string][]).map(([val,icon,label]) => (
-                <button key={val} onClick={() => setBatchPayMethod(val as any)}
+                <button key={val} onClick={() => setBatchPayMethod(val as any)} disabled={!!batchPlan}
                   className={"p-2 rounded-xl border-2 text-center text-xs font-medium transition-all " + (batchPayMethod===val ? "border-blue-500 bg-blue-50 text-blue-700" : "border-gray-200")}>
                   <div className="text-lg">{icon}</div>
                   {label}
@@ -618,7 +768,7 @@ export default function ARPage() {
             {(batchPayMethod === 'bank' || batchPayMethod === 'split') && (
               <div className="mb-3">
                 <label className="block text-xs font-medium text-gray-700 mb-1">🏦 Bank Account</label>
-                <select value={batchBankId} onChange={e => setBatchBankId(e.target.value)}
+                <select value={batchBankId} onChange={e => setBatchBankId(e.target.value)} disabled={!!batchPlan}
                   className="w-full p-2 border rounded-xl text-sm">
                   <option value="">ရွေးပါ</option>
                   {bankAccounts.map(b => <option key={b.id} value={b.id}>{(b.account_type as any)?.icon||'🏦'} {b.account_name}</option>)}
@@ -628,13 +778,13 @@ export default function ARPage() {
             {batchPayMethod === 'split' && (
               <div className="mb-3">
                 <label className="block text-xs font-medium text-gray-700 mb-1">💵 Cash ပမာဏ</label>
-                <input type="number" value={batchCash} onChange={e => setBatchCash(e.target.value)}
+                <input type="number" value={batchCash} onChange={e => setBatchCash(e.target.value)} disabled={!!batchPlan}
                   className="w-full p-2 border rounded-xl text-sm" placeholder="0" />
                 {batchCash && <p className="text-xs text-gray-500 mt-1">🏦 Bank: K {Math.max(0, getSelectedTotal(selectedCustomerData) - (parseFloat(batchCash)||0)).toLocaleString()}</p>}
               </div>
             )}
             <div className="flex gap-2 mt-4">
-              <button onClick={() => setShowBatchModal(false)}
+              <button onClick={() => setShowBatchModal(false)} disabled={batchSaving}
                 className="material-control flex-1 min-h-[52px] rounded-xl text-sm">ပယ်ဖျက်</button>
               <button onClick={handleBatchPay} disabled={batchSaving}
                 className="flex-1 py-2 bg-green-500 text-white rounded-xl text-sm font-medium disabled:opacity-50">

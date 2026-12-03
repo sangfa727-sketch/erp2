@@ -34,7 +34,7 @@ export default function PurchasesPage() {
     const cid = await getCompanyId()
     setLoading(true)
     const [{ data: purch },{ data: prods },{ data: sups },{ data: uomData }] = await Promise.all([
-      supabase.from('purchases').select('*, supplier:supplier_id(contact_name), items:purchase_items(id,product_id,qty,unit_price,product:product_id(name,unit))').eq('company_id', cid).order('created_at',{ascending:false}),
+      supabase.from('purchases').select('*, supplier:supplier_id(contact_name), items:purchase_items(id,product_id,qty,received_qty,unit_price,product:product_id(name,unit))').eq('company_id', cid).order('created_at',{ascending:false}),
       supabase.from('products').select('id,name,selling_price,base_cost,stock_qty,unit').eq('is_deleted',false).eq('company_id', cid).order('name'),
       supabase.from('contacts').select('id,contact_name,current_balance').eq('contact_type',t.pur_col_supplier).eq('company_id', cid).order('contact_name'),
       supabase.from('uom').select('name').order('name'),
@@ -72,75 +72,62 @@ export default function PurchasesPage() {
     setMsg('');setModal({mode:'edit',id:p.id})
   }
 
-  const handleReceive = (purchaseId:string)=>{
-    showConfirm('ပစ္စည်း လက်ခံရရှိပြီးပြီလား? Stock ထဲသို့ ထည့်မည်။', async()=>{
-      setSaving(true); setMsg('')
-      const companyId = await getCompanyId()
-      if(!companyId){ setMsg(t.pur_err_company); setSaving(false); return }
-      const { data, error } = await supabase.rpc('rpc_receive_purchase', {
-        p_company_id: companyId,
-        p_purchase_id: purchaseId,
-      })
-      if(error){ setMsg('Error: '+error.message); setSaving(false); return }
-      if(data?.success === false){ setMsg('Error: Purchase လက်ခံမရပါ'); setSaving(false); return }
-      await fetchAll()
-      setMsg('✅ ပစ္စည်း လက်ခံပြီးပါပြီ')
-      setSaving(false)
-    })
-  }
 
   const handleDelete = (id:string)=>{
     const purchase = purchases.find(p=>p.id===id)
     if(purchase?.is_received){ setMsg('လက်ခံပြီးသား Purchase ကို ဖျက်မရပါ'); return }
     showConfirm('ဝယ်ယူမှု ဖျက်မှာ သေချာလား?', async()=>{
-      await supabase.from('purchase_items').delete().eq('purchase_id',id)
-      await supabase.from('purchases').delete().eq('id',id)
+      setSaving(true);setMsg('')
+      const {data,error} = await supabase.rpc('rpc_delete_purchase_draft_v2', {
+        p_purchase_id:id,
+      })
+      if(error){
+        setMsg('Error: '+error.message)
+        setSaving(false)
+        return
+      }
+      if(!data?.success){
+        setMsg('Error: Purchase ဖျက်သိမ်းမှု အတည်မပြုနိုင်ပါ')
+        setSaving(false)
+        return
+      }
       await fetchAll()
+      setMsg('✅ ဝယ်ယူမှု ဖျက်ပြီးပါပြီ')
+      setSaving(false)
     })
   }
 
   const handleSave = async()=>{
-    if(lines.some(l=>!l.product_id&&!l.isNew)){setMsg(t.pur_product_select);return}
-    if(lines.some(l=>!l.qty||Number(l.qty)<=0)){setMsg(t.pur_err_qty);return}
+    if(lines.length === 0){setMsg(t.pur_product_select);return}
+    if(lines.some(l=>!l.product_id&&!(l.isNew&&l.newName?.trim()))){setMsg(t.pur_product_select);return}
+    if(lines.some(l=>!l.qty||!Number.isFinite(Number(l.qty))||Number(l.qty)<=0)){setMsg(t.pur_err_qty);return}
+    if(lines.some(l=>!Number.isFinite(Number(l.unit_price))||Number(l.unit_price)<0)){setMsg('ဈေးနှုန်း မှန်ကန်စွာ ထည့်ပါ');return}
+
     setSaving(true);setMsg('')
-    const {data:profileData} = await supabase.from('profiles').select('company_id')
-    const companyId = profileData?.[0]?.company_id
-    if(!companyId){setMsg(t.pur_err_company);setSaving(false);return}
+    const purchaseItems = lines.map(l=>({
+      ...(l.isNew && l.newName?.trim()
+        ? {new_name:l.newName.trim(),unit:l.unit||'ခု'}
+        : {product_id:l.product_id}),
+      qty:Number(l.qty),
+      unit_price:Number(l.unit_price),
+    }))
 
-    let purchaseId = modal.id
-    if(modal.mode==='add'){
-      const {data:np,error} = await supabase.from('purchases').insert({
-        company_id:companyId, supplier_id:supplierId||null,
-        items_total:itemsTotal, amount_paid:paidAmt, is_received:false,
-      }).select().single()
-      if(error){setMsg('Error: '+error.message);setSaving(false);return}
-      purchaseId = np.id
-    } else {
-      await supabase.from('purchase_items').delete().eq('purchase_id',modal.id)
-      await supabase.from('purchases').update({
-        supplier_id:supplierId||null, items_total:itemsTotal, amount_paid:paidAmt,
-      }).eq('id',modal.id)
+    const {data,error} = await supabase.rpc('rpc_save_purchase_draft_v2', {
+      p_purchase_id:modal.mode==='add'?null:modal.id,
+      p_supplier_id:supplierId||null,
+      p_items:purchaseItems,
+      p_amount_paid:paidAmt,
+    })
+    if(error){
+      setMsg('Error: '+error.message)
+      setSaving(false)
+      return
     }
-
-    const finalLines=[]
-    for(const l of lines){
-      if(l.isNew&&l.newName){
-        const {data:np2} = await supabase.from('products').insert({
-          company_id:companyId, name:l.newName,
-          base_cost:Number(l.unit_price||0), selling_price:Number(l.unit_price||0),
-          stock_qty:0, reorder_level:5, unit:l.unit||'ခု',
-        }).select().single()
-        if(np2) finalLines.push({...l,product_id:np2.id})
-      } else {
-        finalLines.push(l)
-      }
+    if(!data?.success || !data?.purchase_id){
+      setMsg('Error: Purchase သိမ်းဆည်းမှု အတည်မပြုနိုင်ပါ')
+      setSaving(false)
+      return
     }
-
-    await supabase.from('purchase_items').insert(finalLines.map(l=>({
-      purchase_id:purchaseId, product_id:l.product_id,
-      qty:Number(l.qty), unit_price:Number(l.unit_price),
-    })))
-
 
     setMsg('✅ ' + t.btn_save)
     await fetchAll()
@@ -160,6 +147,9 @@ export default function PurchasesPage() {
           : purchases.map(p=>{
             const bal = Number(p.grand_total)-Number(p.amount_paid)
             const expanded = expandedId === p.id
+            const receivedQty = (p.items||[]).reduce((sum:number,it:any)=>sum+Number(it.received_qty||0),0)
+            const orderedQty = (p.items||[]).reduce((sum:number,it:any)=>sum+Number(it.qty||0),0)
+            const hasReceipt = receivedQty > 0
             return (
               <div key={p.id} className="material-control rounded-xl overflow-hidden">
                 <div className="p-4" onClick={()=>setExpandedId(expanded?null:p.id)}>
@@ -174,11 +164,11 @@ export default function PurchasesPage() {
                     </div>
                   </div>
                   <div className="flex justify-between items-center mt-2">
-                    <span className="text-xs text-gray-400">{p.is_received ? '✅ လက်ခံပြီး' : '⏳ မလက်ခံရသေး'} · {(p.items||[]).length} မျိုး {expanded?'▲':'▼'}</span>
+                    <span className="text-xs text-gray-400">{p.is_received ? '✅ လက်ခံပြီး' : hasReceipt ? `🟡 တစ်စိတ်တစ်ပိုင်း လက်ခံပြီး (${receivedQty}/${orderedQty})` : '⏳ မလက်ခံရသေး'} · {(p.items||[]).length} မျိုး {expanded?'▲':'▼'}</span>
                     <div className="flex gap-2">
-                      {!p.is_received && <button onClick={e=>{e.stopPropagation();handleReceive(p.id)}} className="px-3 py-1 bg-green-600 text-white rounded text-xs">လက်ခံ</button>}
-                      {!p.is_received && <button onClick={e=>{e.stopPropagation();openEdit(p)}} className="px-3 py-1 bg-yellow-500 text-white rounded text-xs">ပြင်</button>}
-                      {!p.is_received && <button onClick={e=>{e.stopPropagation();handleDelete(p.id)}} className="px-3 py-1 bg-red-500 text-white rounded text-xs">ဖျက်</button>}
+                      {!p.is_received && <a href="/grn" onClick={e=>e.stopPropagation()} className="px-3 py-1 bg-green-600 text-white rounded text-xs">GRN ဖြင့်လက်ခံ</a>}
+                      {!p.is_received && !hasReceipt && <button onClick={e=>{e.stopPropagation();openEdit(p)}} className="px-3 py-1 bg-yellow-500 text-white rounded text-xs">ပြင်</button>}
+                      {!p.is_received && !hasReceipt && <button onClick={e=>{e.stopPropagation();handleDelete(p.id)}} className="px-3 py-1 bg-red-500 text-white rounded text-xs">ဖျက်</button>}
                     </div>
                   </div>
                 </div>
@@ -187,7 +177,7 @@ export default function PurchasesPage() {
                     {(p.items||[]).map((it:any,i:number)=>(
                       <div key={i} className="flex justify-between text-xs py-1 border-b last:border-0">
                         <span>{it.product?.name||'?'}</span>
-                        <span>{it.qty} {it.product?.unit||'ခု'} × K {Number(it.unit_price).toLocaleString()}</span>
+                        <span>{it.qty} {it.product?.unit||'ခု'} · လက်ခံ {Number(it.received_qty||0)} · K {Number(it.unit_price).toLocaleString()}</span>
                       </div>
                     ))}
                     <div className="flex justify-between text-xs mt-2 font-bold">
@@ -222,10 +212,10 @@ export default function PurchasesPage() {
                 return(
                   <tr key={p.id} className="border-b hover:bg-gray-50">
                     <td className="p-3 text-xs text-gray-500">{new Date(p.created_at).toLocaleDateString()}</td>
-                    <td className="p-3">{p.supplier?.contact_name||'-'}<div className="text-xs mt-1">{p.is_received ? '✅ လက်ခံပြီး' : '⏳ မလက်ခံရသေး'}</div></td>
+                    <td className="p-3">{p.supplier?.contact_name||'-'}<div className="text-xs mt-1">{p.is_received ? '✅ လက်ခံပြီး' : (p.items||[]).some((it:any)=>Number(it.received_qty||0)>0) ? '🟡 တစ်စိတ်တစ်ပိုင်း လက်ခံပြီး' : '⏳ မလက်ခံရသေး'}</div></td>
                     <td className="p-3 text-xs text-gray-600">
                       {(p.items||[]).map((it:any,i:number)=>(
-                        <div key={i}>{it.product?.name||'?'} × {it.qty} {it.product?.unit||'ခု'}</div>
+                        <div key={i}>{it.product?.name||'?'} × {it.qty} {it.product?.unit||'ခု'} (လက်ခံ {Number(it.received_qty||0)})</div>
                       ))}
                     </td>
                     <td className="p-3 text-right font-bold">K {Number(p.grand_total).toLocaleString()}</td>
@@ -233,8 +223,9 @@ export default function PurchasesPage() {
                     <td className="p-3 text-right font-bold text-red-500">K {bal.toLocaleString()}</td>
                     <td className="p-3 text-center">
                       <div className="flex gap-1 justify-center">
-                        {!p.is_received && <button onClick={()=>openEdit(p)} className="px-2 py-1 bg-yellow-500 text-white rounded text-xs">ပြင်</button>}
-                        {!p.is_received && <button onClick={()=>handleDelete(p.id)} className="px-2 py-1 bg-red-500 text-white rounded text-xs">ဖျက်</button>}
+                        {!p.is_received && !(p.items||[]).some((it:any)=>Number(it.received_qty||0)>0) && <button onClick={()=>openEdit(p)} className="px-2 py-1 bg-yellow-500 text-white rounded text-xs">ပြင်</button>}
+                        {!p.is_received && !(p.items||[]).some((it:any)=>Number(it.received_qty||0)>0) && <button onClick={()=>handleDelete(p.id)} className="px-2 py-1 bg-red-500 text-white rounded text-xs">ဖျက်</button>}
+                        {!p.is_received && <a href="/grn" className="px-2 py-1 bg-green-600 text-white rounded text-xs">GRN လက်ခံ</a>}
                       </div>
                     </td>
                   </tr>

@@ -5,6 +5,7 @@ import { getCompanyId } from '@/lib/getCompanyId'
 import { getDb } from '@/lib/db'
 import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/lib/i18n'
+import { clearPendingRequest, discardUnsubmittedRequest, getPendingRequestKey, markPendingRequestAttempted } from '@/lib/idempotency'
 import { MoneyFlowMethodPicker, MoneyFlowImpact } from '@/components/finance/MoneyFlowUX'
 
 export default function SalesReturnPage() {
@@ -17,6 +18,7 @@ export default function SalesReturnPage() {
   const [loading, setLoading] = useState(true)
   const [modal, setModal] = useState<any>(null)
   const [saving, setSaving] = useState(false)
+  const [requestKey, setRequestKey] = useState<string | null>(null)
   const [msg, setMsg] = useState('')
   const [txnSearch, setTxnSearch] = useState('')
   const [txnResult, setTxnResult] = useState<any>(null)
@@ -45,7 +47,7 @@ export default function SalesReturnPage() {
     setTxnLoading(true); setTxnResult(null)
     const { data } = await supabase
       .from('transactions')
-      .select('id,total_amount,amount_received,created_at,customer_id,customer:customer_id(contact_name),items:transaction_items(quantity,unit_price,product:product_id(name,unit))')
+      .select('id,total_amount,amount_received,created_at,customer_id,customer:customer_id(contact_name),items:transaction_items(product_id,quantity,unit_price,product:product_id(name,unit))')
       .ilike('id', txnSearch.trim()+'%')
       .maybeSingle()
     setTxnResult(data)
@@ -70,6 +72,7 @@ export default function SalesReturnPage() {
 
   const openNew = () => {
     setTxnSearch(''); setTxnResult(null)
+    setRequestKey(null)
     setModal({ original_transaction_id:'', customer_id:'', items:[], total_amount:0, refund_method:'credit', bank_account_id:'', note:'' })
   }
 
@@ -82,7 +85,8 @@ export default function SalesReturnPage() {
     }
     setSaving(true); setMsg('')
     const total = calcTotal(modal.items)
-    const { error } = await supabase.rpc('rpc_record_sales_return_v2', {
+    const storageKey = 'erp2:sales-return:pending'
+    const requestPayload = {
       p_original_transaction_id: modal.original_transaction_id || null,
       p_customer_id: modal.customer_id,
       p_items: modal.items,
@@ -90,10 +94,25 @@ export default function SalesReturnPage() {
       p_refund_method: modal.refund_method,
       p_bank_account_id: modal.refund_method === 'cash' ? (modal.bank_account_id || null) : null,
       p_note: modal.note || null,
+    }
+    let idempotencyKey: string
+    try {
+      idempotencyKey = await getPendingRequestKey(storageKey, requestPayload)
+    } catch (error) {
+      setMsg('❌ ' + (error instanceof Error ? error.message : 'Secure request key unavailable'))
+      setSaving(false); return
+    }
+    setRequestKey(idempotencyKey)
+    markPendingRequestAttempted(storageKey, idempotencyKey)
+    const { error } = await supabase.rpc('rpc_record_sales_return_v2', {
+      p_idempotency_key: idempotencyKey,
+      ...requestPayload,
     })
     if (error) { setMsg('❌ ' + error.message); setSaving(false); return }
 
-    setModal(null); await fetchAll(); setSaving(false)
+    setModal(null); setRequestKey(null)
+    clearPendingRequest(storageKey, idempotencyKey);
+    await fetchAll(); setSaving(false)
     setMsg('✅ ' + tAny.sr_saved); setTimeout(() => setMsg(''), 3000)
   }
 
@@ -302,7 +321,7 @@ export default function SalesReturnPage() {
             </div>
 
             <div className="flex gap-2 mt-5">
-              <button onClick={()=>setModal(null)} className="flex-1 py-2 border rounded-xl text-sm">{tAny.sr_cancel}</button>
+              <button onClick={()=>{ discardUnsubmittedRequest('erp2:sales-return:pending', requestKey); setModal(null); setRequestKey(null) }} disabled={saving} className="flex-1 py-2 border rounded-xl text-sm">{tAny.sr_cancel}</button>
               <button onClick={save} disabled={saving}
                 className="flex-1 py-2 bg-blue-600 text-white rounded-xl text-sm font-medium disabled:opacity-50">
                 {saving?tAny.sr_saving:'💾 '+tAny.sr_save}

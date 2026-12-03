@@ -6,6 +6,7 @@ import { getDb } from '@/lib/db'
 import { toEnglishNumber } from '@/lib/utils'
 import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/lib/i18n'
+import { clearPendingRequest, discardUnsubmittedRequest, getPendingRequestKey, markPendingRequestAttempted } from '@/lib/idempotency'
 import ConfirmModal from '@/components/ui/ConfirmModal'
 import { MoneyFlowMethodPicker, MoneyFlowImpact } from '@/components/finance/MoneyFlowUX'
 
@@ -34,6 +35,7 @@ export default function ExpensesPage() {
   const [loading, setLoading] = useState(true)
   const [modal, setModal] = useState<{ open: boolean; mode: 'add'|'edit'; data: any }>({ open: false, mode: 'add', data: EMPTY })
   const [saving, setSaving] = useState(false)
+  const [requestKey, setRequestKey] = useState<string | null>(null)
   const [msg, setMsg] = useState('')
   const [filterMonth, setFilterMonth] = useState(new Date().toISOString().slice(0, 7))
   const [filterCategory, setFilterCategory] = useState('')
@@ -82,12 +84,18 @@ export default function ExpensesPage() {
     setFilterCategory(prev => prev === cat ? '' : cat)
   }
 
-  const openAdd = () => setModal({ open: true, mode: 'add', data: { ...EMPTY, category: CATEGORIES[0] } })
+  const openAdd = () => {
+    setRequestKey(null)
+    setModal({ open: true, mode: 'add', data: { ...EMPTY, category: CATEGORIES[0] } })
+  }
   const openEdit = (e: Expense) => {
     if (e.ledger_entry_group_id) { setMsg('Posted expense ကို edit မလုပ်နိုင်ပါ။ Reversal flow သုံးရပါမည်။'); return }
     setModal({ open: true, mode: 'edit', data: { ...e, amount: e.amount.toString() } })
   }
-  const closeModal = () => { setModal({ open: false, mode: 'add', data: EMPTY }); setMsg('') }
+  const closeModal = () => {
+    discardUnsubmittedRequest('erp2:expense:pending', requestKey)
+    setModal({ open: false, mode: 'add', data: EMPTY }); setRequestKey(null); setMsg('')
+  }
 
   const handleSave = async () => {
     const d = modal.data
@@ -97,8 +105,9 @@ export default function ExpensesPage() {
     const companyId = await getCompanyId()
     if (!companyId) { setMsg(t.exp_err_company); setSaving(false); return }
 
+    let savedRequestKey: string | null = null
     if (modal.mode === 'add') {
-      const { error } = await supabase.rpc('rpc_record_expense_v2', {
+      const requestPayload = {
         p_expense_date: d.expense_date,
         p_category: d.category,
         p_description: d.description || null,
@@ -107,6 +116,20 @@ export default function ExpensesPage() {
         p_bank_account_id: d.paid_by === 'bank' ? d.bank_account_id : null,
         p_ref_type: d.ref_type,
         p_ref_id: null,
+      }
+      let idempotencyKey: string
+      try {
+        idempotencyKey = await getPendingRequestKey('erp2:expense:pending', requestPayload)
+      } catch (error) {
+        setMsg(error instanceof Error ? error.message : 'Secure request key unavailable')
+        setSaving(false); return
+      }
+      savedRequestKey = idempotencyKey
+      setRequestKey(idempotencyKey)
+      markPendingRequestAttempted('erp2:expense:pending', idempotencyKey)
+      const { error } = await supabase.rpc('rpc_record_expense_v2', {
+        p_idempotency_key: idempotencyKey,
+        ...requestPayload,
       })
       if (error) { setMsg('Error: ' + error.message); setSaving(false); return }
     } else {
@@ -122,6 +145,7 @@ export default function ExpensesPage() {
       if (error) { setMsg('Error: ' + error.message); setSaving(false); return }
     }
     setMsg('✅')
+    if (modal.mode === 'add' && savedRequestKey) clearPendingRequest('erp2:expense:pending', savedRequestKey)
     await fetchAll()
     setTimeout(closeModal, 700)
     setSaving(false)
@@ -366,7 +390,7 @@ export default function ExpensesPage() {
 
             {msg && <p className={'text-sm mt-3 ' + (msg.includes('✅') ? 'text-green-600' : 'text-red-500')}>{msg}</p>}
             <div className="flex gap-2 mt-4">
-              <button onClick={closeModal} className="material-control flex-1 min-h-[52px] rounded-xl text-sm">{t.btn_cancel}</button>
+              <button onClick={closeModal} disabled={saving} className="material-control flex-1 min-h-[52px] rounded-xl text-sm">{t.btn_cancel}</button>
               <button onClick={handleSave} disabled={saving} className="material-control flex-1 min-h-[52px] bg-blue-600 text-white rounded-xl text-sm disabled:opacity-50">
                 {saving ? t.loading : t.btn_save}
               </button>

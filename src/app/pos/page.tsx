@@ -96,9 +96,7 @@ export default function POSPage() {
     // Set company context for RLS in RPC
     const { getCompanyId } = await import('@/lib/getCompanyId')
     const posCompanyId = await getCompanyId()
-    if (posCompanyId) {
-      await supabase.rpc('set_staff_company', { p_company_id: posCompanyId })
-    }
+    // RPC derives company context from the authenticated Supabase user.
 
     const { data: rpcResult, error } = await supabase.rpc('rpc_post_pos_sale_from_draft_v2', {
       p_request_id: requestId, p_idempotency_key: requestId + '-pos', p_draft: draft

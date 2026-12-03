@@ -1,14 +1,18 @@
 'use client'
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useMemo, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase'
 import { useI18n } from '@/lib/i18n'
 
-const SESSION_HOURS = 8
 const COMPANY_EMAIL_KEY = 'staff_company_email'
 const COMPANY_NAME_KEY = 'staff_company_name'
 
 export default function StaffLoginPage() {
+  const router = useRouter()
+  const supabase = useMemo(() => createClient(), [])
+  const loginInFlight = useRef(false)
+  const { t } = useI18n()
+
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', 'light')
     document.documentElement.style.colorScheme = 'light'
@@ -19,24 +23,6 @@ export default function StaffLoginPage() {
       document.body.classList.remove('auth-page')
     }
   }, [])
-
-  useEffect(() => {
-    const staffSession = localStorage.getItem('staff_session')
-    if (staffSession) {
-      try {
-        const sess = JSON.parse(staffSession)
-        if (sess.expiresAt && Date.now() < sess.expiresAt) {
-          window.location.replace('/dashboard')
-          return
-        }
-      } catch {}
-      localStorage.removeItem('staff_session')
-      document.cookie = 'staff_session=; path=/; max-age=0'
-    }
-  }, [])
-  const router = useRouter()
-  const supabase = createClient()
-  const { t } = useI18n()
 
   const [step, setStep] = useState<'email' | 'login'>('email')
   const [adminEmail, setAdminEmail] = useState('')
@@ -51,17 +37,17 @@ export default function StaffLoginPage() {
   const [loading, setLoading] = useState(false)
   const [pageLoading, setPageLoading] = useState(true)
 
-  // Check existing session + saved email
+  // Check the real Supabase Auth session + saved company email
   useEffect(() => {
-    const existing = localStorage.getItem('staff_session')
-    if (existing) {
-      try {
-        const sess = JSON.parse(existing)
-        const hoursElapsed = (Date.now() - sess.loginAt) / (1000 * 60 * 60)
-        if (hoursElapsed < SESSION_HOURS) { router.push('/dashboard'); return }
-        else { localStorage.removeItem('staff_session') }
-      } catch { localStorage.removeItem('staff_session') }
-    }
+    let cancelled = false
+    const checkExistingAuth = async () => {
+      const { data: { user }, error } = await supabase.auth.getUser()
+      if (cancelled) return
+      if (!error && user) { router.push('/dashboard'); return }
+
+    // Clear legacy browser-only session metadata when no valid Auth user exists.
+    localStorage.removeItem('staff_session')
+    document.cookie = 'staff_session=; path=/; max-age=0'
 
     // Check saved company email
     const savedEmail = localStorage.getItem(COMPANY_EMAIL_KEY)
@@ -72,68 +58,80 @@ export default function StaffLoginPage() {
       setStep('login')
     }
     setPageLoading(false)
-  }, [])
+    }
+    void checkExistingAuth()
+    return () => { cancelled = true }
+  }, [router, supabase])
 
   // Verify admin email → get company
   const handleEmailSubmit = async () => {
     if (!adminEmail.trim()) { setEmailError('Email ထည့်ပါ'); return }
-    setEmailLoading(true); setEmailError('')
-    // Use RPC to find company by email
-    const { data: compData } = await supabase.rpc('get_company_by_admin_email', {
-      p_email: adminEmail.trim().toLowerCase()
-    })
+    setEmailLoading(true)
+    setEmailError('')
+    try {
+      const response = await fetch('/api/staff-login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'lookup', adminEmail: adminEmail.trim().toLowerCase() }),
+      })
+      const compData = await response.json()
+      if (!response.ok || !compData?.found) {
+        setEmailError('ဒီ Email သို့မဟုတ် Company Name နဲ့ Company မတွေ့ပါ')
+        return
+      }
 
-    if (!compData?.found) {
-      setEmailError('ဒီ Email နဲ့ ဆက်စပ်တဲ့ Company မတွေ့ပါ')
-      setEmailLoading(false); return
+      setCompanyName(compData.companyName || '')
+      setCompanyLogo(compData.logoUrl || '')
+      localStorage.setItem(COMPANY_EMAIL_KEY, adminEmail.trim().toLowerCase())
+      localStorage.setItem(COMPANY_NAME_KEY, compData.companyName || '')
+      setStep('login')
+    } catch {
+      setEmailError('စစ်ဆေးမှု မအောင်မြင်ပါ။ ပြန်ကြိုးစားပါ')
+    } finally {
+      setEmailLoading(false)
     }
-
-    setCompanyName(compData.company_name || '')
-    setCompanyLogo(compData.logo_url || '')
-    localStorage.setItem(COMPANY_EMAIL_KEY, adminEmail.trim().toLowerCase())
-    localStorage.setItem(COMPANY_NAME_KEY, compData.company_name || '')
-    setStep('login')
-    setEmailLoading(false)
   }
-
   const handleLogin = useCallback(async () => {
-    if (!username.trim() || pin.length !== 4) return
+    if (loginInFlight.current || !username.trim() || pin.length !== 4) return
+    loginInFlight.current = true
     setLoading(true); setError('')
 
-    // Rate limit check
+    const savedEmail = localStorage.getItem(COMPANY_EMAIL_KEY) || adminEmail
     try {
-      const rl = await fetch('/api/rate-limit', { method: 'POST' })
-      const rlData = await rl.json()
-      if (rlData.blocked) {
-        setError(`ကြိုးစားမှု အများဆုံး ကျော်လွန်သည်။ ${rlData.retryAfter} စက္ကန့် စောင့်ပါ`)
+      const response = await fetch('/api/staff-login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'login',
+          adminEmail: savedEmail,
+          username: username.trim(),
+          pin,
+        }),
+      })
+      const data = await response.json()
+      if (!response.ok || !data?.success || !data?.tokenHash) {
+        setError(data?.error || 'Username သို့မဟုတ် PIN မှားနေသည်')
         setPin(''); setLoading(false); return
       }
-    } catch {}
 
-    const savedEmail = localStorage.getItem(COMPANY_EMAIL_KEY) || adminEmail
-    const { data, error: rpcError } = await supabase.rpc('verify_staff_by_company', {
-      p_admin_email: savedEmail,
-      p_username: username.trim(),
-      p_pin: pin,
-    })
+      const { error: authError } = await supabase.auth.verifyOtp({
+        token_hash: data.tokenHash,
+        type: 'magiclink',
+      })
+      if (authError) {
+        setError('Secure session ဖန်တီး၍မရပါ။ ပြန်ကြိုးစားပါ')
+        setPin(''); setLoading(false); return
+      }
 
-    if (rpcError || !data?.success) {
-      setError(data?.error || 'Username သို့မဟုတ် PIN မှားနေသည်')
-      setPin(''); setLoading(false); return
+      router.push('/dashboard')
+    } catch {
+      setError('Login မအောင်မြင်ပါ။ ပြန်ကြိုးစားပါ')
+      setPin('')
+    } finally {
+      loginInFlight.current = false
+      setLoading(false)
     }
-
-    const secureToken = data.id + '-' + Date.now() + '-' + Math.random().toString(36).slice(2)
-    const sessionData = JSON.stringify({
-      id: data.id, name: data.name, role: data.role, role_id: data.role_id,
-      permissions: data.permissions, company_id: data.company_id, pin_verified: true,
-      loginAt: Date.now(),
-      expiresAt: Date.now() + SESSION_HOURS * 60 * 60 * 1000,
-    })
-    localStorage.setItem('staff_session', sessionData)
-    document.cookie = `staff_session=${secureToken}; path=/; max-age=${SESSION_HOURS * 3600}; SameSite=Lax`
-    router.push('/dashboard')
-    setLoading(false)
-  }, [username, pin, adminEmail])
+  }, [username, pin, adminEmail, router, supabase])
 
   useEffect(() => { if (pin.length === 4) handleLogin() }, [pin, handleLogin])
 
@@ -179,18 +177,18 @@ export default function StaffLoginPage() {
         {step === 'email' && (
           <div className="p-8">
             <div className="mb-6">
-              <label className="block text-sm font-semibold text-slate-700 mb-2">Admin Email</label>
+              <label className="block text-sm font-semibold text-slate-700 mb-2">Company Email or Name</label>
               <input
-                type="email"
+                type="text"
                 value={adminEmail}
                 onChange={e => setAdminEmail(e.target.value)}
                 onKeyDown={e => e.key === 'Enter' && handleEmailSubmit()}
-                placeholder="owner@company.com"
+                placeholder="company name or owner@company.com"
                 className="w-full px-4 py-3 border-2 border-slate-200 rounded-xl text-sm focus:border-blue-500 focus:outline-none transition-colors"
                 autoFocus
               />
               {emailError && <p className="text-red-500 text-xs mt-2">{emailError}</p>}
-              <p className="text-slate-400 text-xs mt-2">Admin ရဲ့ email ကို Company ID အဖြစ် သုံးပါ</p>
+              <p className="text-slate-400 text-xs mt-2">Company Email သို့မဟုတ် Company Name ကို ထည့်ပါ</p>
             </div>
             <button onClick={handleEmailSubmit} disabled={emailLoading || !adminEmail.trim()}
               className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl transition-all disabled:opacity-50">
@@ -285,7 +283,7 @@ export default function StaffLoginPage() {
         )}
       </div>
 
-      <p className="mt-6 text-slate-400 text-xs">Session valid for {SESSION_HOURS} hours</p>
+      <p className="mt-6 text-slate-400 text-xs">Secure staff session</p>
       <a href="/login" onClick={(e:any)=>{e.preventDefault();window.location.replace("/login")}} className="mt-2 text-xs text-slate-400 hover:text-blue-600 transition-colors">
         Admin Login →
       </a>

@@ -12,45 +12,11 @@ function clearCache() {
   cacheTs = 0
 }
 
-function clearInvalidStaffSession() {
-  localStorage.removeItem('staff_session')
-  document.cookie = 'staff_session=; path=/; max-age=0; SameSite=Lax'
-  clearCache()
-}
-
 export async function getCompanyId(): Promise<string> {
   if (typeof window === 'undefined') return ''
 
-  // Staff sessions are browser-controlled and are NOT proof of identity.
-  // Validate expiry strictly to avoid accepting missing/malformed timestamps.
-  const staffSession = localStorage.getItem('staff_session')
-  if (staffSession) {
-    try {
-      const sess = JSON.parse(staffSession)
-      const expiresAt = typeof sess.expiresAt === 'number' ? sess.expiresAt : Number(sess.expiresAt)
-      const validExpiry = Number.isFinite(expiresAt) && expiresAt > Date.now()
-      const validCompanyId = typeof sess.company_id === 'string' && sess.company_id.trim().length > 0
-      const validStaffId = typeof sess.id === 'string' && sess.id.length > 0
-
-      if (!validExpiry || !validCompanyId || !validStaffId) {
-        clearInvalidStaffSession()
-      } else {
-        // Include the staff identity and session timestamps so another login
-        // cannot inherit a cached company context. This remains client-side only.
-        const sessionKey = `staff:${sess.id}:${sess.loginAt}:${expiresAt}`
-        if (cachedCompanyId && cachedSessionKey === sessionKey && Date.now() - cacheTs < CACHE_TTL) {
-          return cachedCompanyId
-        }
-        cachedCompanyId = sess.company_id
-        cachedSessionKey = sessionKey
-        cacheTs = Date.now()
-        return sess.company_id
-      }
-    } catch {
-      clearInvalidStaffSession()
-    }
-  }
-
+  // Tenant identity comes only from the verified Supabase Auth user.
+  // localStorage staff_session is display metadata and is never an authorization source.
   // Admin auth: resolve tenant from the authenticated user's profile. Never
   // silently fall back to a previously cached tenant when lookup fails.
   try {
@@ -62,7 +28,7 @@ export async function getCompanyId(): Promise<string> {
       return ''
     }
 
-    const sessionKey = 'admin:' + user.id
+    const sessionKey = 'auth:' + user.id
     if (cachedCompanyId && cachedSessionKey === sessionKey && Date.now() - cacheTs < CACHE_TTL) {
       return cachedCompanyId
     }
@@ -72,6 +38,7 @@ export async function getCompanyId(): Promise<string> {
       .select('company_id')
       .eq('auth_user_id', user.id)
       .eq('is_deleted', false)
+      .eq('is_active', true)
       .maybeSingle()
 
     if (error || !data?.company_id) {

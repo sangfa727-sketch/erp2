@@ -102,50 +102,53 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
 
   useEffect(() => { setIsMounted(true) }, [])
 
-  // Staff session expiry check
-  useEffect(() => {
-    const check = () => {
-      const s = localStorage.getItem('staff_session')
-      if (!s) return
-      try {
-        const sess = JSON.parse(s)
-        if (sess.expiresAt && Date.now() > sess.expiresAt) {
-          localStorage.removeItem('staff_session')
-          window.location.replace('/staff-login')
-        }
-      } catch { localStorage.removeItem('staff_session') }
-    }
-    check()
-    const timer = setInterval(check, 60000)
-    return () => clearInterval(timer)
-  }, [])
-
   // Load permissions, hidden menus, company info
   useEffect(() => {
     const supabase = createClient()
 
     const loadPerms = async () => {
-      const staffSession = localStorage.getItem('staff_session')
-      if (staffSession) {
-        const sess = JSON.parse(staffSession)
-        setStaffName(sess.name || '')
-        if (sess.permissions?.includes('all')) { setPermissions(null); return }
-        const { data: fp } = await supabase.from('profiles').select('permissions,role').eq('id', sess.id).maybeSingle()
-        if (fp?.role === 'Admin') { setPermissions(null); return }
-        setPermissions((fp?.permissions as string[]) || sess.permissions || [])
+      const { data: { user } } = await supabase.auth.getUser()
+      if (!user) {
+        setPermissions([])
+        setStaffName('')
         return
       }
-      const { data: { user } } = await supabase.auth.getUser()
-      if (!user) return
-      const { data: profile } = await supabase.from('profiles').select('role,role_id,permissions').eq('auth_user_id', user.id).maybeSingle()
-      if (!profile) return
-      if (profile.role === 'Admin') { setPermissions(null); return }
-      if (profile.permissions) { setPermissions(profile.permissions as string[]); return }
-      if (profile.role_id) {
-        const { data: rd } = await supabase.from('roles').select('permissions').eq('id', profile.role_id).maybeSingle()
-        if (rd?.permissions) { setPermissions(rd.permissions as string[]); return }
+
+      const { data: profile, error } = await supabase
+        .from('profiles')
+        .select('company_id,full_name,role,role_id,permissions')
+        .eq('auth_user_id', user.id)
+        .eq('is_deleted', false)
+        .eq('is_active', true)
+        .order('created_at', { ascending: true })
+        .order('id', { ascending: true })
+        .limit(1)
+        .maybeSingle()
+
+      if (error || !profile) {
+        setPermissions([])
+        setStaffName('')
+        return
       }
-      setPermissions(null)
+
+      setStaffName(profile.full_name || '')
+      const role = String(profile.role || '').trim().toLowerCase()
+      if (role === 'admin' || role === 'owner') {
+        setPermissions(null)
+        return
+      }
+      if (profile.permissions !== null && profile.permissions !== undefined) {
+        setPermissions(profile.permissions as string[])
+        return
+      }
+      if (profile.role_id) {
+        const { data: rd } = await supabase.from('roles').select('permissions').eq('id', profile.role_id).or(`company_id.eq.${profile.company_id},company_id.is.null`).maybeSingle()
+        if (rd?.permissions) {
+          setPermissions(rd.permissions as string[])
+          return
+        }
+      }
+      setPermissions([])
     }
     loadPerms()
 
@@ -160,35 +163,27 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
 
     const fetchCompany = async () => {
       try {
-        // ── Cache check — show instantly, skip fetch ──
-        const cached = sessionStorage.getItem('company_info')
+        const { getCompanyId } = await import('@/lib/getCompanyId')
+        const companyId = await getCompanyId()
+        if (!companyId) return
+
+        const cacheKey = 'company_info:' + companyId
+        const cached = sessionStorage.getItem(cacheKey)
         if (cached) {
           const c = JSON.parse(cached)
-          if (c.name)     setCompanyName(c.name)
+          if (c.name) setCompanyName(c.name)
           if (c.logo_url) setCompanyLogo(c.logo_url)
           return
         }
 
-        let companyId: string | null = null
-        const staffSession = localStorage.getItem('staff_session')
-        if (staffSession) {
-          const sess = JSON.parse(staffSession)
-          const { data: p } = await supabase.from('profiles').select('company_id').eq('id', sess.id).maybeSingle()
-          companyId = p?.company_id
-        } else {
-          const { data: { user } } = await supabase.auth.getUser()
-          if (user) {
-            const { data: p } = await supabase.from('profiles').select('company_id').eq('auth_user_id', user.id).maybeSingle()
-            companyId = p?.company_id
-          }
-        }
-        const { data } = await (companyId
-          ? supabase.from('companies').select('name,logo_url').eq('id', companyId).maybeSingle()
-          : supabase.from('companies').select('name,logo_url').maybeSingle())
-        if (data?.name)     setCompanyName(data.name)
+        const { data } = await supabase
+          .from('companies')
+          .select('name,logo_url')
+          .eq('id', companyId)
+          .maybeSingle()
+        if (data?.name) setCompanyName(data.name)
         if (data?.logo_url) setCompanyLogo(data.logo_url)
-        // ── Save to cache ──
-        if (data) sessionStorage.setItem('company_info', JSON.stringify(data))
+        if (data) sessionStorage.setItem(cacheKey, JSON.stringify(data))
       } catch {}
     }
     fetchCompany()
@@ -222,7 +217,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
   }, [isSupportMode])
 
   const can = (key: string) =>
-    (permissions === null || permissions.includes(key)) && !hiddenMenuKeys.includes(key)
+    (permissions === null || permissions.includes('all') || permissions.includes(key)) && !hiddenMenuKeys.includes(key)
 
   const GROUP_LABELS: Record<string, string> = {
     stock:    tAny['inventory']  || 'Stock',
@@ -238,16 +233,11 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
   }
 
   const logout = async () => {
-    const staffSession = localStorage.getItem('staff_session')
-    if (staffSession) {
-      localStorage.removeItem('staff_session')
-      document.cookie = 'staff_session=; path=/; max-age=0'
-      window.location.replace('/staff-login')
-    } else {
-      const { createClient: cc } = await import('@/lib/supabase')
-      await cc().auth.signOut()
-      window.location.replace('/login')
-    }
+    localStorage.removeItem('staff_session')
+    localStorage.removeItem('pin_lock_active')
+    const { createClient: cc } = await import('@/lib/supabase')
+    await cc().auth.signOut()
+    window.location.replace('/login')
   }
 
   if (!isMounted) return null

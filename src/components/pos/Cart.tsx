@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { getDb } from '@/lib/db'
+import { getCompanyId } from '@/lib/getCompanyId'
 import { useI18n } from '@/lib/i18n'
 
 export type CartItem = {
@@ -35,17 +36,13 @@ const Cart: React.FC<CartProps> = ({ items, onRemove, onUpdateQuantity, onChecko
 
   useEffect(() => {
     const fetchSettings = async () => {
-      let cid = ''
-      const ss = localStorage.getItem('staff_session')
-      if (ss) {
-        try { const sess = JSON.parse(ss); const { data: p } = await supabase.from('profiles').select('company_id').eq('id', sess.id).maybeSingle(); cid = p?.company_id || '' } catch {}
-      }
-      if (!cid) {
-        const { data: { user } } = await supabase.auth.getUser()
-        if (user) { const { data: p } = await supabase.from('profiles').select('company_id').eq('auth_user_id', user.id).maybeSingle(); cid = p?.company_id || '' }
-      }
-      const q = supabase.from('companies').select('allow_price_edit')
-      const { data } = cid ? await q.eq('id', cid).maybeSingle() : await q.maybeSingle()
+      const cid = await getCompanyId()
+      if (!cid) return
+      const { data } = await supabase
+        .from('companies')
+        .select('allow_price_edit')
+        .eq('id', cid)
+        .maybeSingle()
       if (data?.allow_price_edit) setAllowPriceEdit(true)
     }
     fetchSettings()

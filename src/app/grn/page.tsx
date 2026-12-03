@@ -7,70 +7,67 @@ import { toEnglishNumber } from '@/lib/utils'
 import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/lib/i18n'
 import ConfirmModal from '@/components/ui/ConfirmModal'
+import { clearPendingRequest, discardUnsubmittedRequest, getPendingRequestKey, markPendingRequestAttempted } from '@/lib/idempotency'
 
 interface GRN {
   id: string; grn_no: string; received_date: string; received_by: string
   supplier_id: string | null; vehicle_no: string | null; carrier_name: string | null
-  notes: string | null; supplier?: { contact_name: string }; items?: any[]
+  notes: string | null; purchase_id?: string | null; supplier?: { contact_name: string }; purchase?: { po_no: string; is_received: boolean }; items?: any[]
 }
-interface Product { id: string; name: string; unit: string; base_cost: number; stock_qty: number }
-interface Supplier { id: string; contact_name: string }
+interface Purchase { id: string; po_no: string; supplier_id: string | null; is_received: boolean; supplier?: { contact_name: string }; items: any[] }
 interface LineItem {
-  product_id: string; product_name: string; qty_received: any; unit_cost: any
-  batch_no: string; unit: string; isNew?: boolean; newName?: string
-  qty_damaged?: any
+  product_id: string; product_name: string; qty_received: any; qty_good: any; qty_damaged: any; unit_cost: any
+  batch_no: string; unit: string
+  purchase_item_id?: string; remaining_qty?: number
 }
 
 export default function GRNPage() {
   const { t } = useI18n()
   const [grns, setGrns] = useState<GRN[]>([])
-  const [products, setProducts] = useState<Product[]>([])
-  const [suppliers, setSuppliers] = useState<Supplier[]>([])
-  const [uoms, setUoms] = useState<string[]>(['ခု'])
+  const [purchases, setPurchases] = useState<Purchase[]>([])
+  const [purchaseId, setPurchaseId] = useState('')
   const [loading, setLoading] = useState(true)
   const [modal, setModal] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [pendingGrnNo, setPendingGrnNo] = useState<string | null>(null)
   const [msg, setMsg] = useState('')
   const [confirmState, setConfirmState] = useState<{open:boolean;msg:string;cb:()=>void}>({open:false,msg:'',cb:()=>{}})
   const showConfirm = (msg: string, cb: ()=>void) => setConfirmState({open:true,msg,cb})
   const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
   const supabase = createClient() // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS
 
-  const [supplierId, setSupplierId] = useState('')
   const [receivedDate, setReceivedDate] = useState(new Date().toISOString().split('T')[0])
   const [vehicleNo, setVehicleNo] = useState('')
   const [carrierName, setCarrierName] = useState('')
   const [notes, setNotes] = useState('')
-  const [lines, setLines] = useState<LineItem[]>([{ product_id:'', product_name:'', qty_received:'', unit_cost:'', batch_no:'', unit:'ခု', qty_damaged:'' }])
+  const [lines, setLines] = useState<LineItem[]>([{ product_id:'', product_name:'', qty_received:'', qty_good:'', qty_damaged:'0', unit_cost:'', batch_no:'', unit:'ခု' }])
 
   const fetchAll = async () => {
     const cid = await getCompanyId()
     setLoading(true)
-    const [{ data: grnData }, { data: prods }, { data: sups }, { data: uomData }] = await Promise.all([
-      supabase.from('grn').select('*, supplier:supplier_id(contact_name), items:grn_items(id,qty_received,unit_cost,batch_no,product:product_id(name,unit))').eq('company_id', cid).order('received_date', { ascending: false }),
-      supabase.from('products').select('id,name,unit,base_cost,stock_qty').eq('is_deleted', false).eq('company_id', cid).order('name'),
-      supabase.from('contacts').select('id,contact_name').in('contact_type', ['Supplier','Both']).eq('company_id', cid).order('contact_name'),
-      supabase.from('uom').select('name').order('name'),
+    const [{ data: grnData }, { data: purchaseData }] = await Promise.all([
+      supabase.from('grn').select('*, supplier:supplier_id(contact_name), purchase:purchase_id(po_no,is_received), items:grn_items(id,qty_received,qty_good,qty_damaged,unit_cost,batch_no,product:product_id(name,unit))').eq('company_id', cid).order('received_date', { ascending: false }),
+      supabase.from('purchases').select('id,po_no,supplier_id,is_received,supplier:supplier_id(contact_name),items:purchase_items(id,product_id,qty,unit_price,received_qty,product:product_id(name,unit))').eq('company_id', cid).eq('is_received', false).order('created_at', { ascending: false }),
     ])
     setGrns((grnData as any) || [])
-    setProducts(prods || [])
-    setSuppliers(sups || [])
-    setUoms(uomData ? uomData.map((u:any) => u.name) : ['ခု'])
+    setPurchases(((purchaseData as any[]) || []).filter(p => !p.is_received && !!p.supplier_id && (p.items || []).some((item:any) => Number(item.received_qty || 0) < Number(item.qty))))
     setLoading(false)
   }
 
   useEffect(() => { fetchAll() }, [])
 
-  const addLine = () => setLines([...lines, { product_id:'', product_name:'', qty_received:'', unit_cost:'', batch_no:'', unit:'ခု' }])
   const removeLine = (i: number) => setLines(lines.filter((_, idx) => idx !== i))
   const updateLine = (i: number, field: string, value: any) => {
     setLines(prev => prev.map((item, idx) => {
       if (idx !== i) return item
-      if (field === 'product_id') {
-        if (value === '__new__') return { ...item, isNew: true, product_id: '', product_name: '', unit_cost: '', unit: 'ခု' }
-        const prod = products.find(p => p.id === value)
-        return { ...item, isNew: false, product_id: value, product_name: prod?.name || '', unit_cost: prod?.base_cost?.toString() || '', unit: prod?.unit || 'ခု' }
+      if (field === 'qty_received') {
+        const damaged = Number(item.qty_damaged || 0)
+        return { ...item, qty_received: value, qty_good: String(Math.max(0, Number(value || 0) - damaged)) }
       }
+      if (field === 'qty_damaged') {
+        return { ...item, qty_damaged: value, qty_good: String(Math.max(0, Number(item.qty_received || 0) - Number(value || 0))) }
+      }
+      if (field === 'qty_good') return { ...item, qty_good: value }
       return { ...item, [field]: value }
     }))
   }
@@ -79,57 +76,95 @@ export default function GRNPage() {
   const totalCost = lines.reduce((s, l) => s + (Number(l.qty_received || 0) * Number(l.unit_cost || 0)), 0)
 
   const openModal = () => {
-    setSupplierId(''); setReceivedDate(new Date().toISOString().split('T')[0])
+    setPurchaseId(''); setReceivedDate(new Date().toISOString().split('T')[0])
     setVehicleNo(''); setCarrierName(''); setNotes('')
-    setLines([{ product_id:'', product_name:'', qty_received:'', unit_cost:'', batch_no:'', unit:'ခု', qty_damaged:'' }])
+    setLines([{ product_id:'', product_name:'', qty_received:'', qty_good:'', qty_damaged:'0', unit_cost:'', batch_no:'', unit:'ခု' }])
+    setPendingGrnNo(null)
     setMsg(''); setModal(true)
   }
 
+  const selectPurchase = (id: string) => {
+    setPurchaseId(id)
+    const purchase = purchases.find(p => p.id === id)
+    if (!purchase) {
+      setLines([{ product_id:'', product_name:'', qty_received:'', qty_good:'', qty_damaged:'0', unit_cost:'', batch_no:'', unit:'ခု' }])
+      return
+    }
+    const pending = (purchase.items || []).filter((item:any) => Number(item.qty) > Number(item.received_qty || 0))
+    setLines(pending.map((item:any) => ({
+      product_id: item.product_id, product_name: item.product?.name || '',
+      purchase_item_id: item.id, remaining_qty: Number(item.qty) - Number(item.received_qty || 0),
+      qty_received: '', qty_good: '', qty_damaged: '0', unit_cost: String(item.unit_price), batch_no: '', unit: item.product?.unit || 'ခု',
+    })))
+  }
+
   const handleSave = async () => {
-    if (lines.some(l => !l.product_id && !l.isNew)) { setMsg(t.grn_err_select_product); return }
-    if (lines.some(l => l.isNew && !l.newName)) { setMsg(t.grn_err_new_name); return }
-    if (lines.some(l => !l.qty_received || Number(l.qty_received) <= 0)) { setMsg(t.grn_err_qty); return }
+    if (!purchaseId) { setMsg('GRN လက်ခံရန် Purchase Order ကို မဖြစ်မနေ ရွေးချယ်ပါ'); return }
+    const receiptLines = lines.filter(l => String(l.qty_received).trim() !== '' && Number(l.qty_received) > 0)
+    if (receiptLines.length === 0) { setMsg(t.grn_err_qty); return }
+    if (receiptLines.some(l => !l.product_id)) { setMsg(t.grn_err_select_product); return }
+    if (receiptLines.some(l => !Number.isFinite(Number(l.qty_received)) || Number(l.qty_received) <= 0)) { setMsg(t.grn_err_qty); return }
+    if (receiptLines.some(l => !Number.isFinite(Number(l.qty_good || 0)) || !Number.isFinite(Number(l.qty_damaged || 0))
+      || Number(l.qty_good || 0) < 0 || Number(l.qty_damaged || 0) < 0
+      || Math.abs(Number(l.qty_good || 0) + Number(l.qty_damaged || 0) - Number(l.qty_received)) > 0.0001)) {
+      setMsg('ရောင်းချနိုင် Qty + ပျက်စီး Qty = လက်ခံရရှိ Qty ဖြစ်ရပါမည်'); return
+    }
+    if (receiptLines.some(l => l.remaining_qty !== undefined && Number(l.qty_received) > l.remaining_qty)) { setMsg('ကျန်ရှိသော PO အရေအတွက်ထက် ပိုလက်ခံ၍မရပါ'); return }
+    if (receiptLines.some(l => !Number.isFinite(Number(l.unit_cost || 0)) || Number(l.unit_cost || 0) < 0)) { setMsg('Unit cost မှားနေပါသည်'); return }
+
     setSaving(true); setMsg('')
-
-    const { data: profileData } = await supabase.from('profiles').select('company_id, full_name')
-    const companyId = profileData?.[0]?.company_id
-    const userName = profileData?.[0]?.full_name || 'Admin'
-    if (!companyId) { setMsg(t.grn_err_company); setSaving(false); return }
-
-    const grnNo = 'GRN-' + Date.now().toString().slice(-6)
-    const { data: newGrn, error } = await supabase.from('grn').insert({
-      company_id: companyId, grn_no: grnNo, supplier_id: supplierId || null,
-      received_date: receivedDate, received_by: userName,
-      vehicle_no: vehicleNo || null, carrier_name: carrierName || null, notes: notes || null,
-    }).select().single()
-
-    if (error) { setMsg('Error: ' + error.message); setSaving(false); return }
-
-    for (const l of lines) {
-      let productId = l.product_id
-      if (l.isNew && l.newName) {
-        const { data: newProd } = await supabase.from('products').insert({
-          company_id: companyId, name: l.newName,
-          base_cost: Number(l.unit_cost || 0), selling_price: Number(l.unit_cost || 0),
-          stock_qty: Number(l.qty_received || 0), unit: l.unit || 'ခု', reorder_level: 5,
-        }).select().single()
-        if (newProd) productId = newProd.id
-      } else {
-        const prod = products.find(p => p.id === productId)
-        if (prod) {
-          await supabase.from('products').update({
-            stock_qty: Number(prod.stock_qty || 0) + Number(l.qty_received)
-          }).eq('id', productId)
-        }
-      }
-      await supabase.from('grn_items').insert({
-        grn_id: newGrn.id, product_id: productId,
-        batch_no: l.batch_no || grnNo,
-        qty_received: Number(l.qty_received), unit_cost: Number(l.unit_cost || 0),
+    const items = receiptLines.map(l => ({
+      purchase_item_id: l.purchase_item_id || null,
+      product_id: l.product_id,
+      unit: l.unit || 'ခု',
+      qty_received: Number(l.qty_received),
+      qty_good: Number(l.qty_good || 0),
+      qty_damaged: Number(l.qty_damaged || 0),
+      unit_cost: Number(l.unit_cost || 0),
+      batch_no: l.batch_no || '',
+    }))
+    const requestPayload = {
+      p_purchase_id: purchaseId || null,
+      p_supplier_id: purchases.find(p => p.id === purchaseId)?.supplier_id || null,
+      p_received_date: receivedDate,
+      p_vehicle_no: vehicleNo || null,
+      p_carrier_name: carrierName || null,
+      p_notes: notes || null,
+      p_items: items,
+    }
+    let grnNo: string
+    try {
+      grnNo = await getPendingRequestKey(
+        'erp2:grn:pending',
+        requestPayload,
+        () => 'GRN-' + crypto.randomUUID().slice(0, 8).toUpperCase(),
+      )
+    } catch (error) {
+      setMsg(error instanceof Error ? error.message : 'Secure request key unavailable')
+      setSaving(false); return
+    }
+    setPendingGrnNo(grnNo)
+    markPendingRequestAttempted('erp2:grn:pending', grnNo)
+    try {
+      const { error } = await supabase.rpc('rpc_create_grn_v2', {
+        p_grn_no: grnNo,
+        ...requestPayload,
+        p_items: items.map(item => ({ ...item, batch_no: item.batch_no || grnNo })),
       })
+      if (error) {
+        setMsg('GRN သိမ်းမရပါ: ' + error.message)
+        setSaving(false)
+        return
+      }
+    } catch (error) {
+      setMsg('GRN သိမ်းဆည်းမှု အတည်မပြုနိုင်ပါ: ' + (error instanceof Error ? error.message : 'Network error'))
+      setSaving(false)
+      return
     }
 
     setMsg('✅')
+    clearPendingRequest('erp2:grn:pending', grnNo)
+    setPendingGrnNo(null)
     await fetchAll()
     setTimeout(() => setModal(false), 1000)
     setSaving(false)
@@ -137,18 +172,11 @@ export default function GRNPage() {
 
   const handleDelete = (id: string) => {
     showConfirm(t.grn_delete_confirm, async () => {
-      const grn = grns.find(g => g.id === id)
-      if (grn?.items) {
-        for (const item of grn.items) {
-          const { data: prod } = await supabase.from('products').select('stock_qty').eq('id', item.product_id).single()
-          if (prod) {
-            await supabase.from('products').update({
-              stock_qty: Math.max(0, Number(prod.stock_qty) - Number(item.qty_received))
-            }).eq('id', item.product_id)
-          }
-        }
+      const { error } = await supabase.rpc('rpc_delete_grn_v2', { p_grn_id: id })
+      if (error) {
+        setMsg('GRN ကို ဖျက်မရပါ: ' + error.message)
+        return
       }
-      await supabase.from('grn').delete().eq('id', id)
       await fetchAll()
     })
   }
@@ -175,6 +203,7 @@ export default function GRNPage() {
                     <span className="font-mono text-sm px-2 py-0.5 rounded font-bold" style={{backgroundColor:'#eff6ff', color:'#1d4ed8'}}>{g.grn_no}</span>
                     <span className="text-sm" style={{color:'var(--color-text-sub)'}}>📅 {g.received_date}</span>
                     {g.supplier?.contact_name && <span className="text-sm" style={{color:'var(--color-text)'}}>🏪 {g.supplier.contact_name}</span>}
+                    {g.purchase?.po_no && <span className="text-xs px-2 py-0.5 rounded bg-indigo-50 text-indigo-700">PO {g.purchase.po_no}</span>}
                     {g.carrier_name && <span className="text-xs text-gray-500">🚚 {g.carrier_name}</span>}
                     {g.vehicle_no && <span className="text-xs bg-gray-100 px-2 py-0.5 rounded">🚗 {g.vehicle_no}</span>}
                     <span className="text-xs text-gray-400">{t.grn_received_by}: {g.received_by}</span>
@@ -184,7 +213,9 @@ export default function GRNPage() {
                       <div key={i} className="flex items-center gap-2 text-sm">
                         <span className="w-1.5 h-1.5 rounded-full bg-green-400 inline-block"></span>
                         <span className="font-medium text-gray-800">{item.product?.name}</span>
-                        <span className="text-blue-700 font-bold">× {item.qty_received} {item.product?.unit}</span>
+                        <span className="text-blue-700 font-bold">လက်ခံ {item.qty_received} {item.product?.unit}</span>
+                        <span className="text-green-700 text-xs">ရောင်းချ {item.qty_good ?? item.qty_received}</span>
+                        {Number(item.qty_damaged || 0) > 0 && <span className="text-red-600 text-xs">ပျက်စီး {item.qty_damaged}</span>}
                         <span className="text-xs bg-gray-100 px-1.5 py-0.5 rounded text-gray-500">#{item.batch_no}</span>
                         <span className="text-gray-400 text-xs">K {Number(item.unit_cost).toLocaleString()}{t.grn_per_unit}</span>
                       </div>
@@ -192,7 +223,7 @@ export default function GRNPage() {
                   </div>
                   {g.notes && <p className="text-xs text-gray-400 mt-2 ml-2">📝 {g.notes}</p>}
                 </div>
-                <button onClick={() => handleDelete(g.id)} className="ml-4 px-3 py-1 rounded text-xs text-white" style={{backgroundColor:'#ef4444'}}>{t.btn_delete}</button>
+                {!g.purchase?.is_received && <button onClick={() => handleDelete(g.id)} className="ml-4 px-3 py-1 rounded text-xs text-white" style={{backgroundColor:'#ef4444'}}>{t.btn_delete}</button>}
               </div>
             </div>
           ))}
@@ -205,12 +236,18 @@ export default function GRNPage() {
             <h2 className="text-lg font-bold mb-4">{t.grn_modal_title}</h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-gray-700 mb-1">Purchase Order (PO) — မဖြစ်မနေ ရွေးချယ်ရန်</label>
+                <select value={purchaseId} onChange={e => selectPurchase(e.target.value)} className="pos-search w-full min-h-[48px] p-3 rounded-xl text-sm" style={{backgroundColor:'var(--color-bg)', border:'1px solid var(--color-border)', color:'var(--color-text)'}}>
+                  <option value="">Purchase Order ရွေးချယ်ပါ</option>
+                  {purchases.map(p => <option key={p.id} value={p.id}>{p.po_no} — {p.supplier?.contact_name || 'Supplier မရှိ'}</option>)}
+                </select>
+              </div>
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1">{t.grn_supplier}</label>
-                <select value={supplierId} onChange={e => setSupplierId(e.target.value)} className="pos-search w-full min-h-[48px] p-3 rounded-xl text-sm" style={{backgroundColor:'var(--color-bg)', border:'1px solid var(--color-border)', color:'var(--color-text)'}}>
-                  <option value="">{t.grn_no_supplier}</option>
-                  {suppliers.map(s => <option key={s.id} value={s.id}>{s.contact_name}</option>)}
-                </select>
+                <div className="min-h-[48px] p-3 rounded-xl text-sm border" style={{backgroundColor:'var(--color-bg)', borderColor:'var(--color-border)'}}>
+                  {purchases.find(p => p.id === purchaseId)?.supplier?.contact_name || 'Purchase Order ရွေးချယ်ပါ'}
+                </div>
               </div>
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1">{t.grn_received_date}</label>
@@ -228,48 +265,48 @@ export default function GRNPage() {
               </div>
             </div>
 
+            {purchaseId ? (
+            <div className="space-y-3">
             <div className="mb-3">
               <div className="flex justify-between mb-2">
                 <label className="text-xs font-medium text-gray-700">{t.grn_items_label}</label>
-                <button onClick={addLine} className="text-xs text-blue-600 hover:underline">{t.grn_add_line}</button>
+                {!purchaseId && <span className="text-xs text-gray-400">PO ရွေးပြီးမှ လက်ခံနိုင်ပါသည်</span>}
               </div>
               <div className="space-y-2">
                 {lines.map((l, i) => (
                   <div key={i} className="border rounded-lg p-2 bg-gray-50">
                     <div className="flex gap-2 mb-1">
                       <div className="flex-1">
-                        <select value={l.isNew ? '__new__' : l.product_id}
-                          onChange={e => updateLine(i, 'product_id', e.target.value)}
-                          className="w-full p-2 border rounded text-sm bg-white">
-                          <option value="">{t.grn_product_select}</option>
-                          <option value="__new__">{t.grn_new_product}</option>
-                          {products.map(p => <option key={p.id} value={p.id}>{p.name} ({p.unit})</option>)}
-                        </select>
-                        {l.isNew && (
-                          <div className="flex gap-1 mt-1">
-                            <input type="text" value={l.newName || ''} onChange={e => updateLine(i, 'newName', e.target.value)}
-                              placeholder={t.grn_new_name_placeholder} className="flex-1 p-2 border rounded text-sm border-blue-400" />
-                            <select value={l.unit} onChange={e => updateLine(i, 'unit', e.target.value)}
-                              className="w-20 p-2 border rounded text-sm border-blue-400">
-                              {uoms.map(u => <option key={u} value={u}>{u}</option>)}
-                            </select>
-                          </div>
-                        )}
+                        <div className="w-full p-2 border rounded text-sm bg-white">
+                          {l.product_name} — ကျန် Qty {l.remaining_qty} {l.unit}
+                        </div>
                       </div>
                       {lines.length > 1 && (
                         <button onClick={() => removeLine(i)} className="text-red-500 text-lg px-1">×</button>
                       )}
                     </div>
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
                       <div>
-                        <label className="text-xs text-gray-500">{t.grn_qty_label} ({l.unit || 'ခု'})</label>
-                        <input type="text" inputMode="numeric" value={l.qty_received}
+                        <label className="text-xs text-gray-500">လက်ခံ Qty ({l.unit || 'ခု'})</label>
+                        <input type="text" inputMode="numeric" value={l.qty_received} max={l.remaining_qty}
                           onChange={e => { const v = toEnglishNumber(e.target.value); if(/^[0-9.]*$/.test(v)) updateLine(i, 'qty_received', v) }}
                           className="w-full p-2 border rounded text-sm mt-0.5" />
                       </div>
                       <div>
+                        <label className="text-xs text-green-700">ရောင်းချနိုင် Qty</label>
+                        <input type="text" inputMode="numeric" value={l.qty_good}
+                          onChange={e => { const v = toEnglishNumber(e.target.value); if(/^[0-9.]*$/.test(v)) updateLine(i, 'qty_good', v) }}
+                          className="w-full p-2 border border-green-200 rounded text-sm mt-0.5" />
+                      </div>
+                      <div>
+                        <label className="text-xs text-red-600">ပျက်စီး Qty</label>
+                        <input type="text" inputMode="numeric" value={l.qty_damaged}
+                          onChange={e => { const v = toEnglishNumber(e.target.value); if(/^[0-9.]*$/.test(v)) updateLine(i, 'qty_damaged', v) }}
+                          className="w-full p-2 border border-red-200 rounded text-sm mt-0.5" />
+                      </div>
+                      <div>
                         <label className="text-xs text-gray-500">{t.grn_cost_label}</label>
-                        <input type="text" inputMode="numeric" value={l.unit_cost}
+                        <input type="text" inputMode="numeric" value={l.unit_cost} readOnly={!!purchaseId}
                           onChange={e => { const v = toEnglishNumber(e.target.value); if(/^[0-9.]*$/.test(v)) updateLine(i, 'unit_cost', v) }}
                           className="w-full p-2 border rounded text-sm mt-0.5" />
                       </div>
@@ -280,29 +317,25 @@ export default function GRNPage() {
                           className="w-full p-2 border rounded text-sm mt-0.5" placeholder={t.grn_batch_placeholder} />
                       </div>
                     </div>
-                    {/* Damaged qty */}
-                    <div className="mt-2 flex items-center gap-2 p-2 bg-red-50 rounded-lg border border-red-200">
-                      <span className="text-base">🗑️</span>
-                      <label className="text-xs text-red-600 font-medium whitespace-nowrap">ပျက်စီးကုန်:</label>
-                      <input type="text" inputMode="numeric" value={l.qty_damaged || ''}
-                        onChange={e => { const v = toEnglishNumber(e.target.value); if(/^[0-9.]*$/.test(v)) updateLine(i, 'qty_damaged', v) }}
-                        className="w-20 p-1.5 border border-red-300 rounded text-sm text-center text-red-700 font-medium bg-white"
-                        placeholder="0" />
-                      <span className="text-xs text-red-500">{l.unit || 'ခု'}</span>
-                      {Number(l.qty_damaged) > 0 && (
-                        <span className="text-xs text-red-600 ml-auto">→ Damaged Stock မှာ သွားမည်</span>
-                      )}
-                    </div>
                   </div>
                 ))}
               </div>
             </div>
 
+            <div className="mb-3 rounded-lg border border-blue-200 bg-blue-50 p-3 text-xs text-blue-800">
+              လက်ခံ Qty ကို ရောင်းချနိုင် Qty နှင့် ပျက်စီး Qty ခွဲထည့်ပါ။ ရောင်းချနိုင်သောပမာဏသာ Sellable Stock ထဲဝင်မည်။ ပျက်စီးပစ္စည်းသည် Quarantine ထဲသီးခြားဝင်မည်ဖြစ်ပြီး Supplier AP ကို ထပ်မံမတိုးပါ။
+            </div>
             <div className="bg-blue-50 rounded-lg p-3 mb-3 text-sm flex justify-between">
               <span>{t.grn_summary_types}: <strong>{lines.length}</strong></span>
               <span>{t.grn_summary_qty}: <strong>{totalQty}</strong></span>
               <span>{t.grn_summary_cost}: <strong className="text-blue-700">K {totalCost.toLocaleString()}</strong></span>
             </div>
+            </div>
+            ) : (
+              <div className="mb-3 rounded-lg border border-dashed p-4 text-sm text-gray-500">
+                Purchase Order ကို အရင်ရွေးချယ်ပါ။ လက်ကျန်ပစ္စည်းလိုင်းများကို PO မှ အလိုအလျောက် ဖြည့်ပေးပါမည်။
+              </div>
+            )}
 
             <div>
               <label className="block text-xs font-medium text-gray-700 mb-1">{t.grn_notes}</label>
@@ -312,8 +345,8 @@ export default function GRNPage() {
 
             {msg && <p className={'text-sm mt-3 ' + (msg.includes('✅') ? 'text-green-600' : 'text-red-500')}>{msg}</p>}
             <div className="flex gap-2 mt-4">
-              <button onClick={() => setModal(false)} className="material-control flex-1 min-h-[52px] py-2 border rounded-xl text-sm">{t.btn_cancel}</button>
-              <button onClick={handleSave} disabled={saving} className="material-control flex-1 min-h-[52px] py-2 bg-blue-600 text-white rounded-xl text-sm disabled:opacity-50">
+              <button onClick={() => { discardUnsubmittedRequest('erp2:grn:pending', pendingGrnNo); setModal(false); setPendingGrnNo(null) }} disabled={saving} className="material-control flex-1 min-h-[52px] py-2 border rounded-xl text-sm">{t.btn_cancel}</button>
+              <button onClick={handleSave} disabled={saving || !purchaseId} className="material-control flex-1 min-h-[52px] py-2 bg-blue-600 text-white rounded-xl text-sm disabled:opacity-50">
                 {saving ? t.loading : t.grn_save_btn}
               </button>
             </div>

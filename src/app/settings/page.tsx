@@ -25,8 +25,14 @@ const ALL_PAGES = [
   { key: 'ar', label: '📨 Receivables (AR)' },
   { key: 'ap', label: '📤 Payables (AP)' },
   { key: 'bank_accounts', label: '🏦 Bank Accounts' },
+  { key: 'money_flow', label: '💰 Money Flow' },
   { key: 'employees', label: '👥 Employees' },
   { key: 'settings', label: '⚙️ Settings' },
+  { key: 'support_chat', label: '💬 Support Chat' },
+  { key: 'support_tickets', label: '🎫 Support Tickets' },
+  { key: 'support_orders', label: '⏳ Support Orders' },
+  { key: 'support_ai', label: '🤖 Support AI Config' },
+  { key: 'support_contacts', label: '📋 Support Contacts' },
 ]
 
 export default function SettingsPage() {
@@ -39,23 +45,20 @@ export default function SettingsPage() {
   const [showLogout, setShowLogout] = useState(false)
   const [showDeleteAccount, setShowDeleteAccount] = useState(false)
   const [deleteConfirmText, setDeleteConfirmText] = useState('')
+  const [deleteCompanyConfirmText, setDeleteCompanyConfirmText] = useState('')
   const [deleting, setDeleting] = useState(false)
 
+  const supabase = createClient()
+
   const handleLogout = async () => {
-    const staffSession = localStorage.getItem('staff_session')
-    if (staffSession) {
-      localStorage.removeItem('staff_session')
-      document.cookie = 'staff_session=; path=/; max-age=0'
-      window.location.replace('/staff-login')
-    } else {
-      const { createClient: cc } = await import('@/lib/supabase')
-      await cc().auth.signOut()
-      window.location.replace('/login')
-    }
+    localStorage.removeItem('staff_session')
+    localStorage.removeItem('pin_lock_active')
+    await supabase.auth.signOut()
+    window.location.replace('/login')
   }
 
   const handleDeleteAccount = async () => {
-    if (deleteConfirmText !== 'DELETE') return
+    if (deleteConfirmText !== 'DELETE' || !company?.name?.trim() || deleteCompanyConfirmText.trim() !== company.name.trim()) return
     setDeleting(true)
     try {
       // Single secure RPC call - deletes everything including auth.users
@@ -75,7 +78,6 @@ export default function SettingsPage() {
     }
   }
   const [msg, setMsg] = useState('')
-  const supabase = createClient()
   const [confirmState, setConfirmState] = useState<{open:boolean;msg:string;cb:()=>void}>({open:false,msg:'',cb:()=>{}})
   const showConfirm = (msg: string, cb: ()=>void) => setConfirmState({open:true,msg,cb})
   const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
@@ -88,6 +90,7 @@ export default function SettingsPage() {
   const [pinUser, setPinUser] = useState('')
   const [newPin, setNewPin] = useState('')
   const [pinMsg, setPinMsg] = useState('')
+  const [pinSaving, setPinSaving] = useState(false)
   const [receipt, setReceipt] = useState({ header: '', footer: '', show_logo: true })
   const [rcptSaving, setRcptSaving] = useState(false)
   const [uoms, setUoms] = useState<any[]>([])
@@ -141,7 +144,7 @@ export default function SettingsPage() {
     const supabaseClient = createClient()
     const [compRes, usrsRes, uomRes, rolesRes, printerRes, rcptRes] = await Promise.all([
       supabaseClient.from('companies').select('*').eq('id', cid).maybeSingle(),
-      supabaseClient.from('profiles').select('id,full_name,role,role_id,permissions,auth_user_id,is_active,company_id').eq('company_id', cid).eq('is_deleted', false).order('full_name'),
+      supabaseClient.from('profiles').select('id,full_name,username,role,role_id,permissions,auth_user_id,is_active,company_id').eq('company_id', cid).eq('is_deleted', false).order('full_name'),
       supabaseClient.from('uom').select('*').order('name'),
       supabaseClient.from('roles').select('*').eq('company_id', cid).order('name'),
       supabaseClient.from('printer_settings').select('*').eq('company_id', cid).maybeSingle(),
@@ -190,27 +193,68 @@ export default function SettingsPage() {
   }
 
   const saveUser = async () => {
+    if (!userModal) return
     setUserSaving(true)
+    setMsg('')
     const u = userModal
-    if (u.id) {
-      await supabase.from('profiles').update({
-        full_name: u.full_name, role: u.role, role_id: u.role_id || null,
-        permissions: u.role === 'Admin' ? null : (u.permissions || []),
-      }).eq('id', u.id)
-    } else {
-      const { data: { user } } = await supabase.auth.getUser()
-      const companyId = await getCompanyId()
-      if (!companyId) { setUserSaving(false); return }
-      await supabase.from('profiles').insert({
-        company_id: companyId, full_name: u.full_name, role: u.role,
-        role_id: u.role_id || null,
-        permissions: u.role === 'Admin' ? null : (u.permissions || []),
-        auth_user_id: 'staff-' + Date.now() + '-' + Math.random().toString(36).slice(2),
-      })
+    const normalizedUsername = String(u.username || '').trim().toLowerCase()
+    if (normalizedUsername && !/^[a-z0-9][a-z0-9._-]{0,49}$/.test(normalizedUsername)) {
+      setMsg('❌ Username သည် အင်္ဂလိပ်အက္ခရာ၊ ဂဏန်း၊ dot, underscore, hyphen များဖြင့် ၁ မှ ၅၀ လုံး ဖြစ်ရမည်။')
+      setUserSaving(false)
+      return
     }
-    setUserModal(null); await fetchAll(); setUserSaving(false)
-  }
+    try {
+      const companyId = await getCompanyId()
+      if (!companyId) {
+        setMsg('❌ Company context မရရှိပါ')
+        return
+      }
 
+      if (u.id) {
+        const { data, error } = await supabase.from('profiles').update({
+          full_name: u.full_name.trim(),
+          username: normalizedUsername || null,
+          role: u.role,
+          role_id: u.role_id || null,
+          permissions: String(u.role || '').trim().toLowerCase() === 'admin' ? null : (u.permissions ?? null),
+        }).eq('id', u.id).eq('company_id', companyId).select('id').maybeSingle()
+        if (error) {
+          setMsg('❌ Staff data မသိမ်းနိုင်ပါ: ' + error.message)
+          return
+        }
+        if (!data?.id) {
+          setMsg('❌ Staff record မပြောင်းလဲပါ။ Company/Profile ကို ပြန်စစ်ပါ။')
+          return
+        }
+      } else {
+        const { data, error } = await supabase.from('profiles').insert({
+          company_id: companyId,
+          full_name: u.full_name.trim(),
+          username: normalizedUsername || null,
+          role: u.role,
+          role_id: u.role_id || null,
+          permissions: String(u.role || '').trim().toLowerCase() === 'admin' ? null : (u.permissions ?? null),
+          // Auth identity is provisioned securely by the server on the staff member's first login.
+          auth_user_id: null,
+        }).select('id').single()
+        if (error) {
+          setMsg('❌ Staff account မဖန်တီးနိုင်ပါ: ' + error.message)
+          return
+        }
+        if (!data?.id) {
+          setMsg('❌ Staff account အသစ်၏ Database record ကို အတည်မပြုနိုင်ပါ။')
+          return
+        }
+        setMsg('ဝန်ထမ်းအကောင့် ဖန်တီးပြီးပါပြီ။ Login မလုပ်မီ PIN သတ်မှတ်ပေးပါ။')
+      }
+      setUserModal(null)
+      await fetchAll()
+    } catch (error) {
+      setMsg('❌ ' + (error instanceof Error ? error.message : 'လုပ်ဆောင်မှု မအောင်မြင်ပါ'))
+    } finally {
+      setUserSaving(false)
+    }
+  }
   const deleteUser = (id: string) => {
     showConfirm(t.delete_staff_confirm, async () => {
       await supabase.from('profiles').delete().eq('id', id); await fetchAll()
@@ -218,21 +262,63 @@ export default function SettingsPage() {
   }
 
   const saveRole = async () => {
+    if (!roleModal) return
     setRoleSaving(true)
+    setMsg('')
     const r = roleModal
-    if (r.id) {
-      await supabase.from('roles').update({ name: r.name, permissions: r.permissions }).eq('id', r.id)
-    } else {
-      const roleCompId = await getCompanyId()
-      await supabase.from('roles').insert({ company_id: roleCompId, name: r.name, permissions: r.permissions })
+    try {
+      const companyId = await getCompanyId()
+      if (!companyId) {
+        setMsg('❌ Company context မရရှိပါ')
+        return
+      }
+      if (r.id) {
+        const { data, error } = await supabase.from('roles')
+          .update({ name: r.name.trim(), permissions: r.permissions || [] })
+          .eq('id', r.id).eq('company_id', companyId).select('id').maybeSingle()
+        if (error) {
+          setMsg('❌ Role Permission မသိမ်းနိုင်ပါ: ' + error.message)
+          return
+        }
+        if (!data?.id) {
+          setMsg('❌ Role record မပြောင်းလဲပါ။ Company/Role ကို ပြန်စစ်ပါ။')
+          return
+        }
+      } else {
+        const { data, error } = await supabase.from('roles')
+          .insert({ company_id: companyId, name: r.name.trim(), permissions: r.permissions || [] })
+          .select('id').single()
+        if (error) {
+          setMsg('❌ Role အသစ် မဖန်တီးနိုင်ပါ: ' + error.message)
+          return
+        }
+        if (!data?.id) {
+          setMsg('❌ Role အသစ်၏ Database record ကို အတည်မပြုနိုင်ပါ။')
+          return
+        }
+      }
+      setRoleModal(null)
+      await fetchAll()
+      setMsg('✅ Role Permission သိမ်းဆည်းပြီးပါပြီ။')
+    } catch (error) {
+      setMsg('❌ ' + (error instanceof Error ? error.message : 'Role သိမ်းဆည်းမှု မအောင်မြင်ပါ'))
+    } finally {
+      setRoleSaving(false)
     }
-    setRoleModal(null); await fetchAll(); setRoleSaving(false)
   }
 
   const deleteRole = (id: string) => {
     showConfirm(t.delete_role_confirm, async () => {
       await supabase.from('roles').delete().eq('id', id); await fetchAll()
     })
+  }
+
+  const getEffectiveUserPermissions = (): string[] => {
+    if (userModal?.permissions !== null && userModal?.permissions !== undefined) {
+      return Array.isArray(userModal.permissions) ? userModal.permissions : []
+    }
+    const inherited = roles.find((role: any) => role.id === userModal?.role_id)?.permissions
+    return Array.isArray(inherited) ? inherited : []
   }
 
   const togglePerm = (key: string) => {
@@ -243,11 +329,25 @@ export default function SettingsPage() {
 
   const savePin = async () => {
     setPinMsg('')
+    if (pinSaving) return
     if (!pinUser) { setPinMsg(t.pin_err_select); return }
     if (newPin.length !== 4 || !/^\d{4}$/.test(newPin)) { setPinMsg(t.pin_err_format); return }
-    const { error } = await supabase.rpc('set_staff_pin', { p_profile_id: pinUser, p_pin: newPin })
-    setPinMsg(error ? '❌ ' + error.message : '✅ ' + t.save)
-    setNewPin(''); setTimeout(() => setPinMsg(''), 2000)
+    setPinSaving(true)
+    try {
+      const { data, error } = await supabase.rpc('set_staff_pin', { p_profile_id: pinUser, p_pin: newPin })
+      if (error) {
+        setPinMsg('❌ PIN မသိမ်းနိုင်ပါ: ' + error.message)
+      } else if (data?.success !== true || data?.profile_id !== pinUser) {
+        setPinMsg('❌ Database က PIN ပြောင်းလဲမှုကို အတည်မပြုနိုင်ပါ။')
+      } else {
+        setPinMsg('✅ PIN ပြောင်းလဲပြီး Database တွင် သိမ်းဆည်းပြီးပါပြီ။')
+      }
+    } catch (error) {
+      setPinMsg('❌ ' + (error instanceof Error ? error.message : 'PIN သိမ်းဆည်းမှု မအောင်မြင်ပါ'))
+    } finally {
+      setNewPin('')
+      setPinSaving(false)
+    }
   }
 
   const addUom = async () => {
@@ -291,7 +391,7 @@ export default function SettingsPage() {
               <span className="hidden sm:inline">{t.logout}</span>
             </button>
             {/* Delete account button */}
-            <button onClick={() => setShowDeleteAccount(true)}
+            <button onClick={() => { setDeleteConfirmText(''); setDeleteCompanyConfirmText(''); setShowDeleteAccount(true) }}
               className="flex items-center gap-1.5 px-3 py-2 md:px-4 rounded-xl text-sm font-medium transition-all active:scale-95"
               style={{
                 border: '1.5px solid #fecaca',
@@ -301,7 +401,7 @@ export default function SettingsPage() {
               onMouseEnter={e => (e.currentTarget.style.backgroundColor='#fef2f2')}
               onMouseLeave={e => (e.currentTarget.style.backgroundColor='transparent')}>
               <span>🗑️</span>
-              <span className="hidden sm:inline">{t.delete_account}</span>
+              <span className="hidden sm:inline">{t.delete_company}</span>
             </button>
           </div>
         </div>
@@ -399,21 +499,21 @@ export default function SettingsPage() {
                 <div className="space-y-3">
                   <div className="flex justify-between items-center">
                     <p className="text-sm text-gray-500">{t.settings_users}</p>
-                    <button onClick={() => setUserModal({ full_name: '', role: 'Sales' })} className="px-3 py-2 bg-blue-600 text-white rounded-lg text-sm">{t.settings_user_add}</button>
+                    <button onClick={() => setUserModal({ full_name: '', username: '', role: 'Sales', role_id: null, permissions: null })} className="px-3 py-2 bg-blue-600 text-white rounded-lg text-sm">{t.settings_user_add}</button>
                   </div>
                   {users.map(u => (
                     <div key={u.id} className="flex items-center justify-between p-3 border rounded-xl hover:bg-gray-50">
                       <div>
                         <p className="font-medium text-sm">{u.full_name}</p>
                         <div className="flex items-center gap-2 mt-0.5">
-                          <span className={`px-2 py-0.5 rounded-full text-xs ${u.role === 'Admin' ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'}`}>{u.role}</span>
+                          <span className={`px-2 py-0.5 rounded-full text-xs ${String(u.role || '').trim().toLowerCase() === 'admin' ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'}`}>{u.role}</span>
                           <span className="text-xs text-gray-400">
-                            {u.auth_user_id?.startsWith('staff-') ? '🔑 Staff PIN' : '📧 Admin'}
+                            {['admin', 'owner'].includes(String(u.role || '').toLowerCase()) ? '📧 Admin' : '🔑 Staff PIN'}
                           </span>
                         </div>
                       </div>
                       <div className="flex gap-1">
-                        <button onClick={() => setUserModal({id: u.id, full_name: u.full_name, role: u.role, role_id: u.role_id, permissions: u.permissions})} className="px-2 py-1 bg-yellow-500 text-white rounded text-xs">{t.settings_user_edit}</button>
+                        <button onClick={() => setUserModal({id: u.id, full_name: u.full_name, username: u.username || '', role: u.role, role_id: u.role_id, permissions: u.permissions})} className="px-2 py-1 bg-yellow-500 text-white rounded text-xs">{t.settings_user_edit}</button>
                         <button onClick={() => deleteUser(u.id)} className="px-2 py-1 bg-red-500 text-white rounded text-xs">{t.settings_user_delete}</button>
                       </div>
                     </div>
@@ -437,7 +537,7 @@ export default function SettingsPage() {
                       className="w-full p-2 border rounded-lg text-sm tracking-widest text-center text-xl" placeholder="••••" />
                   </div>
                   {pinMsg && <p className={'text-sm ' + (pinMsg.includes('✅') ? 'text-green-600' : 'text-red-500')}>{pinMsg}</p>}
-                  <button onClick={savePin} className="w-full py-2.5 bg-blue-600 text-white rounded-xl text-sm font-medium">{t.settings_pin_btn}</button>
+                  <button onClick={savePin} disabled={pinSaving} className="w-full py-2.5 bg-blue-600 text-white rounded-xl text-sm font-medium disabled:opacity-50">{pinSaving ? t.settings_saving : t.settings_pin_btn}</button>
                 </div>
               )}
 
@@ -708,34 +808,38 @@ export default function SettingsPage() {
                 <input type="text" value={userModal.full_name} onChange={e => setUserModal({...userModal, full_name: e.target.value})} className="w-full p-2 border rounded-lg text-sm" />
               </div>
               <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">{t.settings_user_pin}</label>
-                <input type="text" maxLength={4} value={userModal.login_pin || ''}
-                  onChange={e => { const v = toEnglishNumber(e.target.value); if(/^\d{0,4}$/.test(v)) setUserModal({...userModal, login_pin: v}) }}
-                  className="w-full p-2 border rounded-lg text-sm text-center tracking-widest text-xl" placeholder="••••" />
+                <label className="block text-xs font-medium text-gray-700 mb-1">Staff Username</label>
+                <input type="text" value={userModal.username || ''} onChange={e => setUserModal({...userModal, username: e.target.value})} className="w-full p-2 border rounded-lg text-sm" placeholder="ဥပမာ - m, q, staff01" autoCapitalize="none" autoCorrect="off" />
+                <p className="text-xs text-gray-400 mt-1">မဖြည့်ထားပါက Staff Name ဖြင့် Login ဝင်နိုင်သည်။ Username သည် Company တစ်ခုအတွင်း မတူညီရပါ။</p>
               </div>
+              {!userModal.id && (
+                <p className="text-xs text-gray-500">
+                  ဝန်ထမ်းအကောင့်ကို သိမ်းပြီးနောက် Settings → PIN tab မှာ PIN သတ်မှတ်ပေးပါ။
+                </p>
+              )}
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-2">{t.settings_user_role}</label>
                 <div className="flex gap-2 flex-wrap mb-3">
                   <button onClick={() => setUserModal({...userModal, role: 'Admin', role_id: null, permissions: ['all']})}
-                    className={'px-3 py-1.5 rounded-lg text-xs font-medium border-2 transition-all ' + (userModal.role==='Admin' ? 'border-purple-500 bg-purple-50 text-purple-700' : 'border-gray-200 text-gray-600')}>
+                    className={'px-3 py-1.5 rounded-lg text-xs font-medium border-2 transition-all ' + (String(userModal.role || '').trim().toLowerCase()==='admin' ? 'border-purple-500 bg-purple-50 text-purple-700' : 'border-gray-200 text-gray-600')}>
                     🔑 Admin
                   </button>
                   {roles.map((r:any) => (
-                    <button key={r.id} onClick={() => setUserModal({...userModal, role: r.name, role_id: r.id, permissions: r.permissions || []})}
+                    <button key={r.id} onClick={() => setUserModal({...userModal, role: r.name, role_id: r.id, permissions: null})}
                       className={'px-3 py-1.5 rounded-lg text-xs font-medium border-2 transition-all ' + (userModal.role_id===r.id ? 'border-blue-500 bg-blue-50 text-blue-700' : 'border-gray-200 text-gray-600')}>
                       {r.name}
                     </button>
                   ))}
                 </div>
-                <div className={'grid grid-cols-2 gap-2 ' + (userModal.role==='Admin' ? 'opacity-40 pointer-events-none' : '')}>
+                <div className={'grid grid-cols-2 gap-2 ' + (String(userModal.role || '').trim().toLowerCase()==='admin' ? 'opacity-40 pointer-events-none' : '')}>
                   {ALL_PAGES.map((p:any) => {
-                    const perms: string[] = userModal.permissions || []
+                    const perms = getEffectiveUserPermissions()
                     const checked = perms.includes('all') || perms.includes(p.key)
                     return (
                       <label key={p.key} className="flex items-center gap-2 p-2 border rounded-lg cursor-pointer hover:bg-gray-50">
                         <input type="checkbox" checked={checked}
                           onChange={() => {
-                            const cur: string[] = userModal.permissions || []
+                            const cur = getEffectiveUserPermissions()
                             const updated = cur.includes(p.key) ? cur.filter((x:string) => x !== p.key) : [...cur, p.key]
                             setUserModal({...userModal, permissions: updated})
                           }} className="w-4 h-4" />
@@ -812,25 +916,35 @@ export default function SettingsPage() {
           <div className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-2xl">
             <div className="text-center mb-4">
               <div className="text-5xl mb-3">⚠️</div>
-              <h2 className="font-bold text-lg text-red-600">{t.delete_account}</h2>
-              <p className="text-sm text-gray-500 mt-2">{t.delete_account_warning}</p>
+              <h2 className="font-bold text-lg text-red-600">{t.delete_company}</h2>
+              <p className="text-sm text-gray-500 mt-2">{t.delete_company_warning}</p>
+              <p className="text-sm font-bold text-red-700 mt-2">{company?.name || '—'}</p>
             </div>
-            <div className="mb-4 p-3 bg-red-50 rounded-xl border border-red-200">
-              <p className="text-xs text-red-600 font-medium mb-2">{t.type_delete_to_confirm}</p>
+            <div className="mb-4 p-3 bg-red-50 rounded-xl border border-red-200 space-y-3">
+              <div>
+                <p className="text-xs text-red-600 font-medium mb-2">{t.type_company_name_to_confirm}</p>
+                <input type="text" value={deleteCompanyConfirmText}
+                  onChange={e => setDeleteCompanyConfirmText(e.target.value)}
+                  className="w-full p-2 border border-red-300 rounded-lg text-sm"
+                  placeholder={company?.name || ''} autoComplete="off" />
+              </div>
+              <div>
+                <p className="text-xs text-red-600 font-medium mb-2">{t.type_delete_to_confirm}</p>
               <input type="text" value={deleteConfirmText}
                 onChange={e => setDeleteConfirmText(e.target.value)}
                 className="w-full p-2 border border-red-300 rounded-lg text-sm text-center font-bold tracking-widest"
-                placeholder="DELETE" />
+                placeholder="DELETE" autoComplete="off" />
+              </div>
             </div>
             <div className="flex gap-3">
-              <button onClick={() => { setShowDeleteAccount(false); setDeleteConfirmText('') }}
+              <button onClick={() => { setShowDeleteAccount(false); setDeleteConfirmText(''); setDeleteCompanyConfirmText('') }}
                 className="flex-1 py-2.5 border-2 rounded-xl text-sm font-medium">
                 {t.cancel}
               </button>
               <button onClick={handleDeleteAccount}
-                disabled={deleteConfirmText !== 'DELETE' || deleting}
+                disabled={deleteConfirmText !== 'DELETE' || !company?.name?.trim() || deleteCompanyConfirmText.trim() !== company.name.trim() || deleting}
                 className="flex-1 py-2.5 bg-red-600 text-white rounded-xl text-sm font-medium disabled:opacity-40">
-                {deleting ? t.deleting : '🗑️ ' + t.delete_account}
+                {deleting ? t.deleting : '🗑️ ' + t.delete_company}
               </button>
             </div>
           </div>
