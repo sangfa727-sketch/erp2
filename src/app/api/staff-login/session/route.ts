@@ -55,7 +55,10 @@ export async function POST(request: NextRequest) {
     body && typeof body === 'object' && 'tokenHash' in body && typeof body.tokenHash === 'string'
       ? body.tokenHash
       : ''
-  if (!tokenHash || tokenHash.length > 1024 || Array.from(tokenHash).some(char => {\n    const code = char.charCodeAt(0)\n    return code < 32 || code === 127\n  })) {
+  if (!tokenHash || tokenHash.length > 1024 || Array.from(tokenHash).some(char => {
+    const code = char.charCodeAt(0)
+    return code < 32 || code === 127
+  })) {
     return json({ error: 'Invalid session token' }, 400)
   }
 
