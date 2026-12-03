@@ -75,13 +75,15 @@ export async function POST(request: NextRequest) {
   const response = json({ success: true })
   const supabase = createServerClient(url, key, {
     cookies: {
-      getAll() {
-        return request.cookies.getAll()
+      // @supabase/ssr 0.3.x requires the legacy get/set/remove adapter.
+      get(name: string) {
+        return request.cookies.get(name)?.value
       },
-      setAll(cookiesToSet: { name: string; value: string; options: CookieOptions }[]) {
-        cookiesToSet.forEach(({ name, value, options }) => {
-          response.cookies.set(name, value, options)
-        })
+      set(name: string, value: string, options: CookieOptions) {
+        response.cookies.set(name, value, options)
+      },
+      remove(name: string, options: CookieOptions) {
+        response.cookies.set(name, '', { ...options, maxAge: 0 })
       },
     },
   })
