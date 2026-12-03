@@ -40,10 +40,16 @@ export default function LoginPage() {
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
     setLoading(true); setError('')
+    let timeoutId: number | undefined
     try {
       const supabase = createClient()
-      const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
-      if (error) {
+      const authResult = await Promise.race([
+        supabase.auth.signInWithPassword({ email: email.trim(), password }),
+        new Promise<never>((_, reject) => {
+          timeoutId = window.setTimeout(() => reject(new Error('Authentication request timed out')), 15000)
+        }),
+      ])
+      if (authResult.error) {
         setError(t.login_error)
         return
       }
@@ -54,6 +60,7 @@ export default function LoginPage() {
       console.error('[AdminLogin] authentication failed:', error)
       setError('Login မအောင်မြင်ပါ။ အင်တာနက်ချိတ်ဆက်မှုကို စစ်ဆေးပြီး ပြန်ကြိုးစားပါ။')
     } finally {
+      if (timeoutId !== undefined) window.clearTimeout(timeoutId)
       setLoading(false)
     }
   }
