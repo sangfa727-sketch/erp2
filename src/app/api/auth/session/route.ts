@@ -1,5 +1,4 @@
 import { createServerClient, type CookieOptions } from '@supabase/ssr'
-import { createClient as createSupabaseClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 import { readBoundedRequestBody } from '@/lib/read-bounded-request-body'
 
@@ -75,25 +74,9 @@ export async function POST(request: NextRequest) {
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
   if (!url || !key) return json({ error: 'Authentication service is unavailable' }, 503)
 
-  // Authenticate only on the server. Do not create a competing browser session
-  // that can race the SSR cookie refresh-token rotation.
-  const authClient = createSupabaseClient(url, key, {
-    auth: {
-      persistSession: false,
-      autoRefreshToken: false,
-      detectSessionInUrl: false,
-    },
-  })
-
-  const { data: authData, error: authError } = await authClient.auth.signInWithPassword({
-    email,
-    password,
-  })
-  if (authError || !authData.session || !authData.user) {
-    logAuthFailure('signInWithPassword', authError)
-    return json({ error: 'Email သို့မဟုတ် Password မှားနေသည်' }, 401)
-  }
-
+  // Authenticate and persist the session through the same SSR cookie adapter.
+  // This avoids exchanging tokens in a separate client and then manually
+  // importing that session into the cookie-backed client.
   const response = json({ success: true })
   const sessionClient = createServerClient(url, key, {
     cookies: {
@@ -108,13 +91,13 @@ export async function POST(request: NextRequest) {
     },
   })
 
-  const { data: sessionData, error: sessionError } = await sessionClient.auth.setSession({
-    access_token: authData.session.access_token,
-    refresh_token: authData.session.refresh_token,
+  const { data: authData, error: authError } = await sessionClient.auth.signInWithPassword({
+    email,
+    password,
   })
-  if (sessionError || !sessionData.session || sessionData.session.user.id !== authData.user.id) {
-    logAuthFailure('setSession', sessionError)
-    return json({ error: 'Secure session မတည်ဆောက်နိုင်ပါ။ ပြန်ကြိုးစားပါ။' }, 503)
+  if (authError || !authData.session || !authData.user) {
+    logAuthFailure('signInWithPassword', authError)
+    return json({ error: 'Email သို့မဟုတ် Password မှားနေသည်' }, 401)
   }
 
   return response
