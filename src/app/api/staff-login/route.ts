@@ -340,6 +340,25 @@ export async function POST(req: NextRequest) {
     if (!authUser?.email || (authUser.banned_until && new Date(authUser.banned_until).getTime() > Date.now())) {
       return json({ error: 'အကောင့်ကို အသုံးပြု၍မရပါ' }, 403)
     }
+
+    // When a user carries ERP2 Staff binding metadata, it must identify this exact
+    // profile. Keep metadata-free legacy Auth users working until they are migrated,
+    // but never accept a partial or mismatched Staff binding.
+    const linkedStaffProfileId = authUser.user_metadata?.erp2_staff_profile_id
+    const hasStaffBindingMetadata =
+      linkedStaffProfileId !== undefined || authUser.app_metadata?.erp2_staff_login !== undefined
+    const isInternalStaffIdentity = String(authUser.email).endsWith('@staff.erp2.invalid')
+    if (
+      (hasStaffBindingMetadata && (
+        linkedStaffProfileId !== profile.id || authUser.app_metadata?.erp2_staff_login !== true
+      )) ||
+      (isInternalStaffIdentity && (
+        linkedStaffProfileId !== profile.id || authUser.app_metadata?.erp2_staff_login !== true
+      ))
+    ) {
+      console.error('[staff-login] Auth identity binding mismatch:', { profileId: profile.id })
+      return json({ error: 'Staff Auth identity နှင့် Profile ချိတ်ဆက်မှု မမှန်ကန်ပါ' }, 403)
+    }
     const { data: link, error: linkError } = preGeneratedMagicLink
       ? { data: preGeneratedMagicLink, error: null }
       : await admin.auth.admin.generateLink({
