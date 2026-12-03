@@ -40,13 +40,21 @@ export default function LoginPage() {
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
     setLoading(true); setError('')
-    const supabase = createClient()
-    const { error } = await supabase.auth.signInWithPassword({ email, password })
-    if (error) {
-      setError(t.login_error)
+    try {
+      const supabase = createClient()
+      const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
+      if (error) {
+        setError(t.login_error)
+        return
+      }
+      localStorage.removeItem('pin_lock_active')
+      localStorage.setItem('last_login_time', Date.now().toString())
+      router.replace('/dashboard')
+    } catch (error) {
+      console.error('[AdminLogin] authentication failed:', error)
+      setError('Login မအောင်မြင်ပါ။ အင်တာနက်ချိတ်ဆက်မှုကို စစ်ဆေးပြီး ပြန်ကြိုးစားပါ။')
+    } finally {
       setLoading(false)
-    } else {
-      localStorage.removeItem('pin_lock_active'); localStorage.setItem('last_login_time', Date.now().toString()); router.push('/dashboard')
     }
   }
 
