@@ -1,5 +1,6 @@
 import { createServerClient, type CookieOptions } from '@supabase/ssr'
 import { NextRequest, NextResponse } from 'next/server'
+import { readBoundedRequestBody } from '@/lib/read-bounded-request-body'
 
 export const runtime = 'nodejs'
 
@@ -37,13 +38,18 @@ export async function POST(request: NextRequest) {
 
   // Bound the request before parsing it; Content-Length alone is not trusted
   // because chunked requests may omit that header.
-  const contentLength = Number(request.headers.get('content-length') || 0)
-  if (contentLength > 2048) return json({ error: 'Invalid request size' }, 413)
+  const contentLengthHeader = request.headers.get('content-length')
+  if (contentLengthHeader !== null) {
+    const contentLength = Number(contentLengthHeader)
+    if (!Number.isFinite(contentLength) || contentLength > 2048) {
+      return json({ error: 'Invalid request size' }, 413)
+    }
+  }
 
   let body: unknown
   try {
-    const rawBody = await request.text()
-    if (!rawBody || rawBody.length > 2048) {
+    const rawBody = await readBoundedRequestBody(request, 2048)
+    if (rawBody === null || !rawBody) {
       return json({ error: 'Invalid request size' }, 413)
     }
     body = JSON.parse(rawBody)
