@@ -45,16 +45,16 @@ export default function DashboardPage() {
         if (!cid) throw new Error('Authenticated company context is unavailable')
 
         // Never issue dashboard queries without an authenticated tenant scope.
-        const scoped = (table: string) => supabase.from(table).select('*').eq('company_id', cid)
+        const scoped = (table: string) => supabase.from(table)
         const results = await withTimeout(Promise.all([
-          scoped('transactions').select('total_amount').gte('created_at', today),
+          scoped('transactions').select('total_amount').eq('company_id', cid).gte('created_at', today),
           scoped('transactions').select('total_amount').gte('created_at', monthStart),
-          scoped('transaction_items').select('product_id,quantity,unit_price,cost_at_sale,products(name)').gte('created_at', monthStart),
-          scoped('products').select('stock_qty,reorder_level').eq('is_deleted', false),
-          scoped('products').select('id,name,stock_qty,reorder_level').eq('is_deleted', false).lt('stock_qty', 10).order('stock_qty').limit(5),
-          scoped('contacts').select('contact_type,current_balance').eq('is_deleted', false),
-          scoped('expenses').select('amount').gte('created_at', monthStart),
-          scoped('bank_accounts').select('current_balance,is_active,is_deleted'),
+          scoped('transaction_items').select('product_id,quantity,unit_price,cost_at_sale,products(name)').eq('company_id', cid).gte('created_at', monthStart),
+          scoped('products').select('stock_qty,reorder_level').eq('company_id', cid).eq('is_deleted', false),
+          scoped('products').select('id,name,stock_qty,reorder_level').eq('company_id', cid).eq('is_deleted', false).lt('stock_qty', 10).order('stock_qty').limit(5),
+          scoped('contacts').select('contact_type,current_balance').eq('company_id', cid).eq('is_deleted', false),
+          scoped('expenses').select('amount').eq('company_id', cid).gte('created_at', monthStart),
+          scoped('bank_accounts').select('current_balance,is_active,is_deleted').eq('company_id', cid),
         ]), 20000, 'Dashboard data request timed out')
 
         const failed = results.find((result: any) => result.error)
