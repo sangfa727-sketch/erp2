@@ -1,6 +1,7 @@
 import { createServerClient, type CookieOptions } from '@supabase/ssr'
 import { createClient as createSupabaseClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
+import { readBoundedRequestBody } from '@/lib/read-bounded-request-body'
 
 export const runtime = 'nodejs'
 
@@ -41,13 +42,18 @@ export async function POST(request: NextRequest) {
     return json({ error: 'Invalid request' }, 415)
   }
 
-  const contentLength = Number(request.headers.get('content-length') || 0)
-  if (contentLength > 4096) return json({ error: 'Invalid request size' }, 413)
+  const contentLengthHeader = request.headers.get('content-length')
+  if (contentLengthHeader !== null) {
+    const contentLength = Number(contentLengthHeader)
+    if (!Number.isFinite(contentLength) || contentLength > 4096) {
+      return json({ error: 'Invalid request size' }, 413)
+    }
+  }
 
   let body: { email?: unknown; password?: unknown }
   try {
-    const rawBody = await request.text()
-    if (!rawBody || rawBody.length > 4096) return json({ error: 'Invalid request size' }, 413)
+    const rawBody = await readBoundedRequestBody(request, 4096)
+    if (rawBody === null || !rawBody) return json({ error: 'Invalid request size' }, 413)
     body = JSON.parse(rawBody)
   } catch {
     return json({ error: 'Invalid request' }, 400)
