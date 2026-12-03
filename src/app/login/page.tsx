@@ -17,18 +17,11 @@ export default function LoginPage() {
   }, [])
 
   useEffect(() => {
-    const checkSession = async () => {
-      const supabase = createClient()
-      const { data: { user }, error } = await supabase.auth.getUser()
-      if (!error && user) {
-        window.location.replace('/dashboard')
-        return
-      }
-      // Legacy browser-only staff sessions are not authentication.
-      localStorage.removeItem('staff_session')
-      document.cookie = 'staff_session=; path=/; max-age=0'
-    }
-    void checkSession()
+    // Do not redirect from the login screen based only on browser-side Auth state.
+    // The server middleware validates the cookie-backed session. A stale local
+    // session can otherwise bounce /login -> /dashboard -> /staff-login.
+    localStorage.removeItem('staff_session')
+    document.cookie = 'staff_session=; path=/; max-age=0'
   }, [])
   const { t } = useI18n()
   const [email, setEmail] = useState('')
