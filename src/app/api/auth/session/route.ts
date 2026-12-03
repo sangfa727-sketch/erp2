@@ -69,7 +69,9 @@ export async function POST(request: NextRequest) {
     return json({ error: 'Unable to establish a secure session' }, 401)
   }
 
-  const { data: userData, error: userError } = await supabase.auth.getUser()
+  // Verify the JWT directly. getUser() without an explicit token reads the
+  // request cookie adapter, which cannot see cookies queued on this response.
+  const { data: userData, error: userError } = await supabase.auth.getUser(accessToken)
   if (userError || !userData.user || userData.user.id !== sessionData.session.user.id) {
     logAuthFailure('getUser', userError)
     return json({ error: 'Unable to verify the authenticated session' }, 401)
