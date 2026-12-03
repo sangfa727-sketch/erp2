@@ -10,6 +10,16 @@ function json(data: unknown, status = 200) {
   })
 }
 
+function logAuthFailure(stage: string, error: unknown) {
+  const value = error as { code?: unknown; status?: unknown; name?: unknown } | null
+  console.error('[staff-session] failed:', {
+    stage,
+    code: typeof value?.code === 'string' ? value.code : 'unknown',
+    status: typeof value?.status === 'number' ? value.status : undefined,
+    name: typeof value?.name === 'string' ? value.name : 'AuthError',
+  })
+}
+
 export async function POST(request: NextRequest) {
   const origin = request.headers.get('origin')
   if (origin && new URL(origin).origin !== request.nextUrl.origin) {
@@ -54,11 +64,13 @@ export async function POST(request: NextRequest) {
     type: 'magiclink',
   })
   if (otpError || !otpData.session) {
+    logAuthFailure('verifyOtp', otpError)
     return json({ error: 'Secure session could not be established' }, 401)
   }
 
   const { data: userData, error: userError } = await supabase.auth.getUser()
   if (userError || !userData.user || userData.user.id !== otpData.session.user.id) {
+    logAuthFailure('getUser', userError)
     return json({ error: 'Secure session could not be verified' }, 401)
   }
 
