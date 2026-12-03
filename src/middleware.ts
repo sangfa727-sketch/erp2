@@ -94,7 +94,10 @@ export async function middleware(request: NextRequest) {
   // Validate the actual Supabase identity; cookie presence alone is not authentication.
   const { data: { user }, error: authError } = await supabase.auth.getUser()
   if (authError || !user) {
-    const redirect = NextResponse.redirect(new URL('/staff-login', request.url))
+    // Admin and Staff share Supabase Auth, but they have separate login entry
+    // points. Never send an unauthenticated Admin dashboard request to the
+    // Staff company-email lookup screen.
+    const redirect = NextResponse.redirect(new URL('/login', request.url))
     return copyCookies(response, redirect)
   }
 
@@ -113,7 +116,9 @@ export async function middleware(request: NextRequest) {
     .maybeSingle()
 
   if (profileError || !profile) {
-    const redirect = NextResponse.redirect(new URL('/staff-login', request.url))
+    // A missing/unreadable profile is an authorization/context failure, not a
+    // reason to ask for Staff credentials. Keep the two login flows separate.
+    const redirect = NextResponse.redirect(new URL('/unauthorized?reason=profile', request.url))
     return copyCookies(response, redirect)
   }
 
