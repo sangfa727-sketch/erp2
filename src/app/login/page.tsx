@@ -46,10 +46,27 @@ export default function LoginPage() {
         setError(authResult.error?.message ? t.login_error : 'Login session မရရှိပါ။ ပြန်ကြိုးစားပါ။')
         return
       }
+      // Re-establish the authenticated session on the same origin so the
+      // server writes the Supabase SSR cookies before protected navigation.
+      const persistResponse = await fetch('/api/auth/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        cache: 'no-store',
+        body: JSON.stringify({
+          accessToken: authResult.data.session.access_token,
+          refreshToken: authResult.data.session.refresh_token,
+        }),
+      })
+      const persistData = await persistResponse.json().catch(() => null)
+      if (!persistResponse.ok || !persistData?.success) {
+        await supabase.auth.signOut()
+        setError(persistData?.error || 'Secure session မတည်ဆောက်နိုင်ပါ။ ပြန်ကြိုးစားပါ။')
+        return
+      }
+
       localStorage.removeItem('pin_lock_active')
       localStorage.setItem('last_login_time', Date.now().toString())
-      // Force a document navigation after the SSR cookie has been persisted.
-      // This ensures middleware receives the newly established Auth cookies.
       window.location.assign('/dashboard')
     } catch (error) {
       console.error('[AdminLogin] authentication failed:', error)
