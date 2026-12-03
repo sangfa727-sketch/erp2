@@ -68,11 +68,30 @@ export async function POST(request: NextRequest) {
     return json({ error: 'Secure session could not be established' }, 401)
   }
 
-  // Verify the JWT directly because queued response cookies are not visible
-  // through the incoming request cookie adapter during this same request.
-  const { data: userData, error: userError } = await supabase.auth.getUser(otpData.session.access_token)
-  if (userError || !userData.user || userData.user.id !== otpData.session.user.id) {
-    logAuthFailure('getUser', userError)
+  // Verify the access token against Supabase Auth directly. The request cookie
+  // adapter only reads incoming cookies and cannot observe cookies queued on
+  // this response; using the Auth REST endpoint avoids relying on that adapter.
+  let verifiedUser: { id?: string } | null = null
+  try {
+    const verifyResponse = await fetch(`${url}/auth/v1/user`, {
+      method: 'GET',
+      headers: {
+        apikey: key,
+        Authorization: `Bearer ${otpData.session.access_token}`,
+      },
+      cache: 'no-store',
+    })
+    if (verifyResponse.ok) verifiedUser = await verifyResponse.json()
+    else {
+      console.error('[staff-session] token verification rejected:', {
+        status: verifyResponse.status,
+      })
+    }
+  } catch (error) {
+    logAuthFailure('verifyToken', error)
+    return json({ error: 'Secure session could not be verified' }, 503)
+  }
+  if (!verifiedUser?.id || verifiedUser.id !== otpData.session.user.id) {
     return json({ error: 'Secure session could not be verified' }, 401)
   }
 
