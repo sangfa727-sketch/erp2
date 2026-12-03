@@ -37,58 +37,21 @@ export default function StaffLoginPage() {
   const [loading, setLoading] = useState(false)
   const [pageLoading, setPageLoading] = useState(true)
 
-  // Check the real Supabase Auth session + saved company email
+  // Login pages must render independently of remote Auth availability.
+  // Protected routes are validated by middleware after a successful sign-in.
   useEffect(() => {
-    let cancelled = false
-    const checkExistingAuth = async () => {
-      let timeoutId: number | undefined
-      try {
-        const authResult = await Promise.race([
-          supabase.auth.getUser(),
-          new Promise<never>((_, reject) => {
-            timeoutId = window.setTimeout(() => reject(new Error('Authentication check timed out')), 12000)
-          }),
-        ])
-        if (cancelled) return
-        const { data: { user }, error } = authResult
-        // Do not redirect based only on browser-side Auth state. Middleware
-        // validates the cookie-backed session; stale local state can otherwise
-        // bounce between /dashboard and /staff-login.
-        if (error || !user) {
-          // Clear legacy browser-only session metadata when no valid Auth user exists.
-        localStorage.removeItem('staff_session')
-        document.cookie = 'staff_session=; path=/; max-age=0'
+    localStorage.removeItem('staff_session')
+    document.cookie = 'staff_session=; path=/; max-age=0'
 
-        // Restore the saved company login context.
-        const savedEmail = localStorage.getItem(COMPANY_EMAIL_KEY)
-        const savedName = localStorage.getItem(COMPANY_NAME_KEY)
-          if (savedEmail) {
-            setAdminEmail(savedEmail)
-            if (savedName) setCompanyName(savedName)
-            setStep('login')
-          }
-        }
-      } catch (error) {
-        if (cancelled) return
-        console.error('[StaffLogin] session check failed:', error)
-        const savedEmail = localStorage.getItem(COMPANY_EMAIL_KEY)
-        const savedName = localStorage.getItem(COMPANY_NAME_KEY)
-        if (savedEmail) {
-          setAdminEmail(savedEmail)
-          if (savedName) setCompanyName(savedName)
-          setStep('login')
-          setError('Session စစ်ဆေးမှု မအောင်မြင်ပါ။ အင်တာနက်ချိတ်ဆက်မှုကို စစ်ဆေးပြီး PIN ဖြင့် ပြန်ဝင်ပါ။')
-        } else {
-          setEmailError('Session စစ်ဆေးမှု မအောင်မြင်ပါ။ အင်တာနက်ချိတ်ဆက်မှုကို စစ်ဆေးပြီး ပြန်ကြိုးစားပါ။')
-        }
-      } finally {
-        if (timeoutId !== undefined) window.clearTimeout(timeoutId)
-        if (!cancelled) setPageLoading(false)
-      }
+    const savedEmail = localStorage.getItem(COMPANY_EMAIL_KEY)
+    const savedName = localStorage.getItem(COMPANY_NAME_KEY)
+    if (savedEmail) {
+      setAdminEmail(savedEmail)
+      if (savedName) setCompanyName(savedName)
+      setStep('login')
     }
-    void checkExistingAuth()
-    return () => { cancelled = true }
-  }, [router, supabase])
+    setPageLoading(false)
+  }, [])
 
   // Verify admin email → get company
   const handleEmailSubmit = async () => {
