@@ -42,13 +42,15 @@ export default function LoginPage() {
           timeoutId = window.setTimeout(() => reject(new Error('Authentication request timed out')), 15000)
         }),
       ])
-      if (authResult.error) {
-        setError(t.login_error)
+      if (authResult.error || !authResult.data?.session) {
+        setError(authResult.error?.message ? t.login_error : 'Login session မရရှိပါ။ ပြန်ကြိုးစားပါ။')
         return
       }
       localStorage.removeItem('pin_lock_active')
       localStorage.setItem('last_login_time', Date.now().toString())
-      router.replace('/dashboard')
+      // Force a document navigation after the SSR cookie has been persisted.
+      // This ensures middleware receives the newly established Auth cookies.
+      window.location.assign('/dashboard')
     } catch (error) {
       console.error('[AdminLogin] authentication failed:', error)
       setError('Login မအောင်မြင်ပါ။ အင်တာနက်ချိတ်ဆက်မှုကို စစ်ဆေးပြီး ပြန်ကြိုးစားပါ။')
