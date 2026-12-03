@@ -10,6 +10,16 @@ function json(data: unknown, status = 200) {
   })
 }
 
+function logAuthFailure(stage: string, error: unknown) {
+  const value = error as { code?: unknown; status?: unknown; name?: unknown } | null
+  console.error('[auth-session] failed:', {
+    stage,
+    code: typeof value?.code === 'string' ? value.code : 'unknown',
+    status: typeof value?.status === 'number' ? value.status : undefined,
+    name: typeof value?.name === 'string' ? value.name : 'AuthError',
+  })
+}
+
 export async function POST(request: NextRequest) {
   const origin = request.headers.get('origin')
   if (origin && new URL(origin).origin !== request.nextUrl.origin) {
@@ -55,11 +65,13 @@ export async function POST(request: NextRequest) {
     refresh_token: refreshToken,
   })
   if (sessionError || !sessionData.session) {
+    logAuthFailure('setSession', sessionError)
     return json({ error: 'Unable to establish a secure session' }, 401)
   }
 
   const { data: userData, error: userError } = await supabase.auth.getUser()
   if (userError || !userData.user || userData.user.id !== sessionData.session.user.id) {
+    logAuthFailure('getUser', userError)
     return json({ error: 'Unable to verify the authenticated session' }, 401)
   }
 
