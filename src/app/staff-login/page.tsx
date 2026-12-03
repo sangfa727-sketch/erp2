@@ -51,22 +51,22 @@ export default function StaffLoginPage() {
         ])
         if (cancelled) return
         const { data: { user }, error } = authResult
-        if (!error && user) {
-          router.replace('/dashboard')
-          return
-        }
-
-        // Clear legacy browser-only session metadata when no valid Auth user exists.
+        // Do not redirect based only on browser-side Auth state. Middleware
+        // validates the cookie-backed session; stale local state can otherwise
+        // bounce between /dashboard and /staff-login.
+        if (error || !user) {
+          // Clear legacy browser-only session metadata when no valid Auth user exists.
         localStorage.removeItem('staff_session')
         document.cookie = 'staff_session=; path=/; max-age=0'
 
         // Restore the saved company login context.
         const savedEmail = localStorage.getItem(COMPANY_EMAIL_KEY)
         const savedName = localStorage.getItem(COMPANY_NAME_KEY)
-        if (savedEmail) {
-          setAdminEmail(savedEmail)
-          if (savedName) setCompanyName(savedName)
-          setStep('login')
+          if (savedEmail) {
+            setAdminEmail(savedEmail)
+            if (savedName) setCompanyName(savedName)
+            setStep('login')
+          }
         }
       } catch (error) {
         if (cancelled) return
