@@ -10,6 +10,8 @@ import { MoneyFlowOverview } from '@/components/finance/MoneyFlowUX'
 
 export default function DashboardPage() {
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const [reloadKey, setReloadKey] = useState(0)
   const [stats, setStats] = useState({
     todaySales: 0, todayCount: 0,
     monthSales: 0, monthProfit: 0,
@@ -22,51 +24,83 @@ export default function DashboardPage() {
   const { t } = useI18n()
 
   useEffect(() => {
-    const load = async () => {
-      const today = new Date().toISOString().split('T')[0]
-      const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString()
-      const cid = await getCompanyId()
-      const filter = (q: any) => cid ? q.eq('company_id', cid) : q
-      const [
-        { data: todayTxns }, { data: monthTxns }, { data: monthItems },
-        { data: prods }, { data: lowProds }, { data: contacts }, { data: expenses }, { data: bankAccounts },
-      ] = await Promise.all([
-        filter(supabase.from('transactions').select('total_amount')).gte('created_at', today),
-        filter(supabase.from('transactions').select('total_amount')).gte('created_at', monthStart),
-        filter(supabase.from('transaction_items').select('product_id,quantity,unit_price,cost_at_sale,products(name)')).gte('created_at', monthStart),
-        filter(supabase.from('products').select('stock_qty,reorder_level')).eq('is_deleted', false),
-        filter(supabase.from('products').select('id,name,stock_qty,reorder_level')).eq('is_deleted', false).lt('stock_qty', 10).order('stock_qty').limit(5),
-        filter(supabase.from('contacts').select('contact_type,current_balance')).eq('is_deleted', false),
-        filter(supabase.from('expenses').select('amount')).gte('created_at', monthStart),
-        filter(supabase.from('bank_accounts').select('current_balance,is_active,is_deleted')),
-      ])
-      const todaySales = (todayTxns||[]).reduce((s:number,t:any)=>s+Number(t.total_amount),0)
-      const todayCount = (todayTxns||[]).length
-      const monthSales = (monthTxns||[]).reduce((s:number,t:any)=>s+Number(t.total_amount),0)
-      const monthExpenses = (expenses||[]).reduce((s:number,e:any)=>s+Number(e.amount),0)
-      const cogs = (monthItems||[]).reduce((s:number,i:any)=>s+(Number(i.cost_at_sale)*Number(i.quantity)),0)
-      const monthProfit = monthSales - cogs
-      const totalProducts = (prods||[]).length
-      const lowStock = (prods||[]).filter((p:any)=>Number(p.stock_qty)<=Number(p.reorder_level||5)).length
-      const ar = (contacts||[]).filter((c:any)=>['Customer','Both'].includes(c.contact_type)).reduce((s:number,c:any)=>s+Number(c.current_balance||0),0)
-      const ap = (contacts||[]).filter((c:any)=>['Supplier','Both'].includes(c.contact_type)).reduce((s:number,c:any)=>s+Number(c.current_balance||0),0)
-      const activeBankAccounts = (bankAccounts||[]).filter((b:any)=>b.is_active !== false && b.is_deleted !== true)
-      const bankBalance = activeBankAccounts.reduce((s:number,b:any)=>s+Number(b.current_balance||0),0)
-      const prodMap: any = {}
-      ;(monthItems||[]).forEach((i:any)=>{
-        const pid = i.product_id
-        if(!prodMap[pid]) prodMap[pid]={name:i.products?.name||pid,qty:0,revenue:0}
-        prodMap[pid].qty+=Number(i.quantity)
-        prodMap[pid].revenue+=Number(i.unit_price)*Number(i.quantity)
+    let cancelled = false
+
+    const withTimeout = <T,>(promise: Promise<T>, ms: number, message: string) =>
+      new Promise<T>((resolve, reject) => {
+        const timer = window.setTimeout(() => reject(new Error(message)), ms)
+        promise.then(
+          value => { window.clearTimeout(timer); resolve(value) },
+          error => { window.clearTimeout(timer); reject(error) },
+        )
       })
-      const top5 = Object.values(prodMap).sort((a:any,b:any)=>b.revenue-a.revenue).slice(0,5)
-      setStats({todaySales,todayCount,monthSales,monthProfit,totalProducts,lowStock,ar,ap,monthExpenses,bankBalance,activeAccounts:activeBankAccounts.length})
-      setTopProducts(top5)
-      setLowStockItems(lowProds||[])
-      setLoading(false)
+
+    const load = async () => {
+      setLoading(true)
+      setLoadError('')
+      try {
+        const today = new Date().toISOString().split('T')[0]
+        const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString()
+        const cid = await withTimeout(getCompanyId(), 15000, 'Company context lookup timed out')
+        if (!cid) throw new Error('Authenticated company context is unavailable')
+
+        // Never issue dashboard queries without an authenticated tenant scope.
+        const scoped = (table: string) => supabase.from(table).select('*').eq('company_id', cid)
+        const results = await withTimeout(Promise.all([
+          scoped('transactions').select('total_amount').gte('created_at', today),
+          scoped('transactions').select('total_amount').gte('created_at', monthStart),
+          scoped('transaction_items').select('product_id,quantity,unit_price,cost_at_sale,products(name)').gte('created_at', monthStart),
+          scoped('products').select('stock_qty,reorder_level').eq('is_deleted', false),
+          scoped('products').select('id,name,stock_qty,reorder_level').eq('is_deleted', false).lt('stock_qty', 10).order('stock_qty').limit(5),
+          scoped('contacts').select('contact_type,current_balance').eq('is_deleted', false),
+          scoped('expenses').select('amount').gte('created_at', monthStart),
+          scoped('bank_accounts').select('current_balance,is_active,is_deleted'),
+        ]), 20000, 'Dashboard data request timed out')
+
+        const failed = results.find((result: any) => result.error)
+        if (failed?.error) throw failed.error
+
+        const [
+          { data: todayTxns }, { data: monthTxns }, { data: monthItems },
+          { data: prods }, { data: lowProds }, { data: contacts }, { data: expenses }, { data: bankAccounts },
+        ] = results
+
+        const todaySales = (todayTxns||[]).reduce((s:number,t:any)=>s+Number(t.total_amount),0)
+        const todayCount = (todayTxns||[]).length
+        const monthSales = (monthTxns||[]).reduce((s:number,t:any)=>s+Number(t.total_amount),0)
+        const monthExpenses = (expenses||[]).reduce((s:number,e:any)=>s+Number(e.amount),0)
+        const cogs = (monthItems||[]).reduce((s:number,i:any)=>s+(Number(i.cost_at_sale)*Number(i.quantity)),0)
+        const monthProfit = monthSales - cogs
+        const totalProducts = (prods||[]).length
+        const lowStock = (prods||[]).filter((p:any)=>Number(p.stock_qty)<=Number(p.reorder_level||5)).length
+        const ar = (contacts||[]).filter((c:any)=>['Customer','Both'].includes(c.contact_type)).reduce((s:number,c:any)=>s+Number(c.current_balance||0),0)
+        const ap = (contacts||[]).filter((c:any)=>['Supplier','Both'].includes(c.contact_type)).reduce((s:number,c:any)=>s+Number(c.current_balance||0),0)
+        const activeBankAccounts = (bankAccounts||[]).filter((b:any)=>b.is_active !== false && b.is_deleted !== true)
+        const bankBalance = activeBankAccounts.reduce((s:number,b:any)=>s+Number(b.current_balance||0),0)
+        const prodMap: any = {}
+        ;(monthItems||[]).forEach((i:any)=>{
+          const pid = i.product_id
+          if(!prodMap[pid]) prodMap[pid]={name:i.products?.name||pid,qty:0,revenue:0}
+          prodMap[pid].qty+=Number(i.quantity)
+          prodMap[pid].revenue+=Number(i.unit_price)*Number(i.quantity)
+        })
+        const top5 = Object.values(prodMap).sort((a:any,b:any)=>b.revenue-a.revenue).slice(0,5)
+
+        if (cancelled) return
+        setStats({todaySales,todayCount,monthSales,monthProfit,totalProducts,lowStock,ar,ap,monthExpenses,bankBalance,activeAccounts:activeBankAccounts.length})
+        setTopProducts(top5)
+        setLowStockItems(lowProds||[])
+      } catch (error) {
+        console.error('[Dashboard] data load failed:', error)
+        if (!cancelled) setLoadError('Dashboard အချက်အလက်များကို မရယူနိုင်သေးပါ။ အင်တာနက်၊ Login Session နှင့် Company အချက်အလက်များကို စစ်ဆေးပြီး ပြန်ကြိုးစားပါ။')
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
     }
-    load()
-  }, [])
+
+    void load()
+    return () => { cancelled = true }
+  }, [reloadKey])
 
   const now = new Date()
   const dateStr = now.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'})
@@ -206,6 +240,13 @@ export default function DashboardPage() {
             {[...Array(8)].map((_,i)=>(
               <div key={i} className="h-32 rounded-2xl animate-pulse" style={{backgroundColor:'var(--color-border)'}}/>
             ))}
+          </div>
+        ) : loadError ? (
+          <div role="alert" className="rounded-2xl border p-6 text-center" style={{background:'var(--color-card)',borderColor:'var(--color-border)'}}>
+            <p className="font-semibold" style={{color:'var(--color-text)'}}>{loadError}</p>
+            <button type="button" onClick={() => setReloadKey(key => key + 1)} className="mt-4 rounded-xl px-5 py-2.5 text-sm font-semibold text-white" style={{background:'var(--color-primary)'}}>
+              ပြန်ကြိုးစားရန်
+            </button>
           </div>
         ) : (
           <>
