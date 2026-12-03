@@ -22,22 +22,40 @@ function logAuthFailure(stage: string, error: unknown) {
 
 export async function POST(request: NextRequest) {
   const origin = request.headers.get('origin')
-  if (origin && new URL(origin).origin !== request.nextUrl.origin) {
-    return json({ error: 'Invalid request origin' }, 403)
+  if (origin) {
+    try {
+      if (new URL(origin).origin !== request.nextUrl.origin) {
+        return json({ error: 'Invalid request origin' }, 403)
+      }
+    } catch {
+      return json({ error: 'Invalid request origin' }, 403)
+    }
   }
   if (!request.headers.get('content-type')?.toLowerCase().includes('application/json')) {
     return json({ error: 'Invalid request' }, 415)
   }
 
-  let body: any
+  // Bound the request before parsing it; Content-Length alone is not trusted
+  // because chunked requests may omit that header.
+  const contentLength = Number(request.headers.get('content-length') || 0)
+  if (contentLength > 2048) return json({ error: 'Invalid request size' }, 413)
+
+  let body: unknown
   try {
-    body = await request.json()
+    const rawBody = await request.text()
+    if (!rawBody || rawBody.length > 2048) {
+      return json({ error: 'Invalid request size' }, 413)
+    }
+    body = JSON.parse(rawBody)
   } catch {
     return json({ error: 'Invalid request' }, 400)
   }
 
-  const tokenHash = typeof body?.tokenHash === 'string' ? body.tokenHash : ''
-  if (!tokenHash || tokenHash.length > 1024) {
+  const tokenHash =
+    body && typeof body === 'object' && 'tokenHash' in body && typeof body.tokenHash === 'string'
+      ? body.tokenHash
+      : ''
+  if (!tokenHash || tokenHash.length > 1024 || /[\\u0000-\\u001F\\u007F]/.test(tokenHash)) {
     return json({ error: 'Invalid session token' }, 400)
   }
 
