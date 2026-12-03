@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
+import { readBoundedRequestBody } from '@/lib/read-bounded-request-body'
 
 export const runtime = 'nodejs'
 
@@ -64,8 +65,8 @@ export async function POST(req: NextRequest) {
       return json({ error: 'Invalid request size' }, 413)
     }
 
-    const rawBody = await req.text()
-    if (!rawBody || new TextEncoder().encode(rawBody).byteLength > 4096) {
+    const rawBody = await readBoundedRequestBody(req, 4096)
+    if (rawBody === null || !rawBody) {
       return json({ error: 'Invalid request size' }, 413)
     }
     const body = JSON.parse(rawBody)
