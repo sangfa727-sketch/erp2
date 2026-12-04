@@ -453,7 +453,7 @@ export default function ShipmentsPage() {
             </div>
             {msg&&<p className={'text-sm mt-3 '+(msg.includes('✅')?'text-green-600':'text-red-500')}>{msg}</p>}
             <div className="flex gap-2 mt-4">
-              <button onClick={()=>setModal(null)} className="material-control flex-1 min-h-[52px] py-2.5 border rounded-xl text-sm">{t.btn_cancel}</button>
+              <button onClick={()=>!saving && setModal(null)} disabled={saving} className="material-control flex-1 min-h-[52px] py-2.5 border rounded-xl text-sm disabled:opacity-50">{t.btn_cancel}</button>
               <button onClick={handleSave} disabled={saving} className="material-control flex-1 min-h-[52px] bg-blue-600 text-white rounded-xl text-sm disabled:opacity-50">
                 {saving ? t.settings_saving : '✅ ' + t.btn_save}
               </button>
