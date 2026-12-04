@@ -1,5 +1,5 @@
 'use client'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import Link from 'next/link'
 import Sidebar from './Sidebar'
@@ -16,7 +16,9 @@ function dispatchLockChange(locked: boolean) {
   } catch {}
 }
 
-export default function AppLayout({ children }: { children: React.ReactNode }) {
+export const PersistentShellContext = createContext(false)
+
+export function WorkspaceShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [isLoggingOut, setIsLoggingOut] = useState(false)
@@ -496,4 +498,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       )}
     </>
   )
+}
+
+// Page-level wrappers remain backward-compatible, while the real workspace shell
+// is mounted once by the root layout and survives App Router page transitions.
+export default function AppLayout({ children }: { children: React.ReactNode }) {
+  const isInsidePersistentShell = useContext(PersistentShellContext)
+  if (isInsidePersistentShell) return <>{children}</>
+  return <WorkspaceShell>{children}</WorkspaceShell>
 }
