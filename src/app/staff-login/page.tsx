@@ -1,15 +1,11 @@
 'use client'
-import { useEffect, useState, useCallback, useMemo, useRef } from 'react'
-import { useRouter } from 'next/navigation'
-import { createClient } from '@/lib/supabase'
+import { useEffect, useState, useCallback, useRef } from 'react'
 import { useI18n } from '@/lib/i18n'
 
 const COMPANY_EMAIL_KEY = 'staff_company_email'
 const COMPANY_NAME_KEY = 'staff_company_name'
 
 export default function StaffLoginPage() {
-  const router = useRouter()
-  const supabase = useMemo(() => createClient(), [])
   const loginInFlight = useRef(false)
   const { t } = useI18n()
 
@@ -114,16 +110,24 @@ export default function StaffLoginPage() {
         setPin(''); setLoading(false); return
       }
 
-      const { error: authError } = await supabase.auth.verifyOtp({
-        token_hash: data.tokenHash,
-        type: 'magiclink',
+      // Exchange the one-time OTP on the server so Set-Cookie is returned
+      // directly by this same-origin response before protected navigation.
+      const sessionResponse = await fetch('/api/staff-login/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        cache: 'no-store',
+        body: JSON.stringify({ tokenHash: data.tokenHash }),
       })
-      if (authError) {
-        setError('Secure session ဖန်တီး၍မရပါ။ ပြန်ကြိုးစားပါ')
-        setPin(''); setLoading(false); return
+      const sessionData = await sessionResponse.json().catch(() => null)
+      if (!sessionResponse.ok || !sessionData?.success) {
+        setError(sessionData?.error || 'Secure session ဖန်တီး၍မရပါ။ ပြန်ကြိုးစားပါ')
+        setPin('')
+        return
       }
 
-      router.push('/dashboard')
+      localStorage.removeItem('pin_lock_active')
+      window.location.assign('/dashboard')
     } catch {
       setError('Login မအောင်မြင်ပါ။ ပြန်ကြိုးစားပါ')
       setPin('')
@@ -131,7 +135,7 @@ export default function StaffLoginPage() {
       loginInFlight.current = false
       setLoading(false)
     }
-  }, [username, pin, adminEmail, router, supabase])
+  }, [username, pin, adminEmail])
 
   useEffect(() => { if (pin.length === 4) handleLogin() }, [pin, handleLogin])
 

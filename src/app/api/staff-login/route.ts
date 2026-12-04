@@ -1,13 +1,14 @@
 import { createHash, randomBytes } from 'crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
+import { readBoundedRequestBody } from '@/lib/read-bounded-request-body'
 
 export const runtime = 'nodejs'
 
 function getAdminClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY
-  if (!url || !key) throw new Error('Staff authentication is not configured')
+  if (!url || !key) return null
   return createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
   })
@@ -43,7 +44,36 @@ function json(data: unknown, status = 200) {
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json()
+    const origin = req.headers.get('origin')
+    if (origin) {
+      try {
+        if (new URL(origin).origin !== req.nextUrl.origin) {
+          return json({ error: 'Invalid request origin' }, 403)
+        }
+      } catch {
+        return json({ error: 'Invalid request origin' }, 403)
+      }
+    }
+
+    if (!req.headers.get('content-type')?.toLowerCase().includes('application/json')) {
+      return json({ error: 'Invalid request' }, 415)
+    }
+
+    // This public credential endpoint must reject oversized bodies before JSON parsing.
+    const contentLength = Number(req.headers.get('content-length') || 0)
+    if (!Number.isFinite(contentLength) || contentLength > 4096) {
+      return json({ error: 'Invalid request size' }, 413)
+    }
+
+    const rawBody = await readBoundedRequestBody(req, 4096)
+    if (rawBody === null || !rawBody) {
+      return json({ error: 'Invalid request size' }, 413)
+    }
+    const body = JSON.parse(rawBody)
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return json({ error: 'Invalid request' }, 400)
+    }
+
     const action = typeof body?.action === 'string' ? body.action : ''
     const adminEmail = typeof body?.adminEmail === 'string' ? body.adminEmail.trim().toLowerCase() : ''
 
@@ -52,6 +82,10 @@ export async function POST(req: NextRequest) {
     }
 
     const admin = getAdminClient()
+    if (!admin) {
+      console.error('[staff-login] server configuration missing: service-role credentials')
+      return json({ error: 'Staff Login ဝန်ဆောင်မှုကို ဒီ Deployment မှာ မဖွင့်ထားသေးပါ။ Admin ကို ဆက်သွယ်ပါ။' }, 503)
+    }
     const ip = getClientIp(req)
 
     if (action === 'lookup') {
@@ -137,11 +171,13 @@ export async function POST(req: NextRequest) {
     // Resolve effective permissions using the same precedence as Sidebar and DB:
     // Admin/Owner => all; non-NULL profile array (including []) => explicit override;
     // otherwise inherit the role's permissions within the same company.
-    let effectivePermissions: string[] = []
     const normalizedRole = String(profile.role || '').trim().toLowerCase()
     if (normalizedRole === 'admin' || normalizedRole === 'owner') {
-      effectivePermissions = ['all']
-    } else if (profile.permissions !== null && profile.permissions !== undefined) {
+      return json({ error: 'ဤအကောင့်သည် Admin/Owner ဖြစ်သောကြောင့် Staff Login ကို အသုံးမပြုနိုင်ပါ' }, 403)
+    }
+
+    let effectivePermissions: string[] = []
+    if (profile.permissions !== null && profile.permissions !== undefined) {
       effectivePermissions = Array.isArray(profile.permissions)
         ? profile.permissions.filter((permission: unknown): permission is string => typeof permission === 'string')
         : []
@@ -337,6 +373,25 @@ export async function POST(req: NextRequest) {
 
     if (!authUser?.email || (authUser.banned_until && new Date(authUser.banned_until).getTime() > Date.now())) {
       return json({ error: 'အကောင့်ကို အသုံးပြု၍မရပါ' }, 403)
+    }
+
+    // When a user carries ERP2 Staff binding metadata, it must identify this exact
+    // profile. Keep metadata-free legacy Auth users working until they are migrated,
+    // but never accept a partial or mismatched Staff binding.
+    const linkedStaffProfileId = authUser.user_metadata?.erp2_staff_profile_id
+    const hasStaffBindingMetadata =
+      linkedStaffProfileId !== undefined || authUser.app_metadata?.erp2_staff_login !== undefined
+    const isInternalStaffIdentity = String(authUser.email).endsWith('@staff.erp2.invalid')
+    if (
+      (hasStaffBindingMetadata && (
+        linkedStaffProfileId !== profile.id || authUser.app_metadata?.erp2_staff_login !== true
+      )) ||
+      (isInternalStaffIdentity && (
+        linkedStaffProfileId !== profile.id || authUser.app_metadata?.erp2_staff_login !== true
+      ))
+    ) {
+      console.error('[staff-login] Auth identity binding mismatch:', { profileId: profile.id })
+      return json({ error: 'Staff Auth identity နှင့် Profile ချိတ်ဆက်မှု မမှန်ကန်ပါ' }, 403)
     }
     const { data: link, error: linkError } = preGeneratedMagicLink
       ? { data: preGeneratedMagicLink, error: null }
