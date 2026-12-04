@@ -138,7 +138,7 @@ export default function PurchasesPage() {
   return (
     <AppLayout>
       <div className="px-3 py-4 md:p-6 max-w-6xl mx-auto">
-        <header className="mb-4"><div className="flex items-center justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-[0.16em]" style={{color:'var(--color-text-secondary)'}}>ERP2 • PURCHASE</p><h1 className="mt-1 text-2xl font-bold tracking-tight" style={{color:'var(--color-text)'}}>ဘယ်သူ့ဆီက ဝယ်? ဘာဝယ်? လက်ခံပြီးပြီ?</h1></div><button onClick={openAdd} className="material-control min-h-[48px] px-4 rounded-xl text-sm font-semibold" style={{background:'var(--color-primary)',color:'#fff'}}>{t.pur_add_btn}</button></div></header>
+        <header className="mb-4"><div className="flex items-center justify-between gap-3"><div><h1 className="text-xl md:text-2xl font-bold tracking-tight" style={{color:'var(--color-text)'}}>ဝယ်ယူမှု</h1></div><button onClick={openAdd} className="material-control min-h-[48px] px-4 rounded-xl text-sm font-semibold" style={{background:'var(--color-primary)',color:'#fff'}}>{t.pur_add_btn}</button></div></header>
 
         {/* Mobile Card View */}
         <div className="md:hidden space-y-3">
