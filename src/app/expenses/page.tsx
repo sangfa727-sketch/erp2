@@ -16,8 +16,14 @@ interface Expense {
   ref_type: string; bank_account_id: string | null; ledger_entry_group_id: string | null; is_voided: boolean; created_at: string
 }
 
+const getLocalDateInput = () => {
+  const now = new Date()
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+}
+const getLocalMonthInput = () => getLocalDateInput().slice(0, 7)
+
 const EMPTY = {
-  id: '', expense_date: new Date().toISOString().split('T')[0],
+  id: '', expense_date: getLocalDateInput(),
   category: '', description: '', amount: '', paid_by: 'cash', bank_account_id: '', ref_type: 'general'
 }
 
@@ -38,7 +44,7 @@ export default function ExpensesPage() {
   const [saving, setSaving] = useState(false)
   const [requestKey, setRequestKey] = useState<string | null>(null)
   const [msg, setMsg] = useState('')
-  const [filterMonth, setFilterMonth] = useState(new Date().toISOString().slice(0, 7))
+  const [filterMonth, setFilterMonth] = useState(getLocalMonthInput())
   const [filterCategory, setFilterCategory] = useState('')
   const [customCats, setCustomCats] = useState<string[]>([])
   const [newCat, setNewCat] = useState('')
