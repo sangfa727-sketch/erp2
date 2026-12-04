@@ -16,6 +16,7 @@ export default function SuppliersPage() {
   const [contacts, setContacts] = useState<any[]>([])
   const [companyId, setCompanyId] = useState<string>('')
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
   const [search, setSearch] = useState('')
   const [modal, setModal] = useState<any>(null)
   const [saving, setSaving] = useState(false)
@@ -24,45 +25,74 @@ export default function SuppliersPage() {
   const showConfirm = (msg: string, cb: ()=>void) => setConfirmState({open:true,msg,cb})
   const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
 
-  const fetchAll = async (force = false) => {
+  const fetchAll = async () => {
     setLoading(true)
-    const cid = await getCompanyId()
-    const query = supabase.from('contacts').select('*').eq('contact_type','Supplier').eq('is_deleted',false).order('contact_name')
-    const { data } = cid ? await query.eq('company_id', cid) : await query
-    setContacts(data || [])
-    setLoading(false)
+    setLoadError('')
+    try {
+      const cid = await getCompanyId()
+      if (!cid) {
+        setCompanyId('')
+        setContacts([])
+        setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
+        return
+      }
+      setCompanyId(cid)
+      const { data, error } = await supabase.from('contacts').select('*')
+        .eq('company_id', cid).eq('contact_type','Supplier').eq('is_deleted',false).order('contact_name')
+      if (error) throw error
+      setContacts(data || [])
+    } catch (error) {
+      console.error('[Suppliers] load failed:', error)
+      setContacts([])
+      setLoadError('Supplier အချက်အလက် ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
+    } finally {
+      setLoading(false)
+    }
   }
   useEffect(() => { fetchAll() }, [])
 
   const handleSave = async () => {
-    if (!modal.contact_name) { setMsg('နာမည် ထည့်ပါ'); return }
-    setSaving(true); setMsg('')
-    const { data: profileData } = await supabase.from('profiles').select('company_id')
-    const companyId = profileData?.[0]?.company_id
-    if (!companyId) { setMsg('Company မရှိပါ'); setSaving(false); return }
-    const payload = {
-      contact_name: modal.contact_name, contact_type: 'Supplier',
-      phone: modal.phone || null, address: modal.address || null,
-      credit_limit: Number(modal.credit_limit || 0),
-      internal_remarks: modal.internal_remarks || null,
+    if (!String(modal?.contact_name || '').trim()) { setMsg('နာမည် ထည့်ပါ'); return }
+    setSaving(true)
+    setMsg('')
+    try {
+      const cid = await getCompanyId()
+      if (!cid) throw new Error('Missing company context')
+      const payload = {
+        contact_name: String(modal.contact_name).trim(), contact_type: 'Supplier',
+        phone: modal.phone || null, address: modal.address || null,
+        credit_limit: Number(modal.credit_limit || 0),
+        internal_remarks: modal.internal_remarks || null,
+      }
+      const result = modal.id
+        ? await supabase.from('contacts').update(payload).eq('id', modal.id).eq('company_id', cid)
+        : await supabase.from('contacts').insert({ ...payload, company_id: cid })
+      if (result.error) throw result.error
+      setMsg('✅ သိမ်းပြီး')
+      await fetchAll()
+      await new Promise<void>(resolve => window.setTimeout(resolve, 500))
+      setModal(null)
+      setMsg('')
+    } catch (error) {
+      console.error('[Suppliers] save failed:', error)
+      setMsg('Supplier အချက်အလက် သိမ်းဆည်း၍မရပါ။ ပြန်လည်ကြိုးစားပါ။')
+    } finally {
+      setSaving(false)
     }
-    if (modal.id) {
-      const { error } = await supabase.from('contacts').update(payload).eq('id', modal.id)
-      if (error) { setMsg('❌ ' + error.message); setSaving(false); return }
-    } else {
-      const { error } = await supabase.from('contacts').insert({ ...payload, company_id: companyId })
-      if (error) { setMsg('❌ ' + error.message); setSaving(false); return }
-    }
-    setMsg('✅ သိမ်းပြီး')
-    await fetchAll()
-    setTimeout(() => { setModal(null); setMsg('') }, 600)
-    setSaving(false)
   }
 
   const handleDelete = (id: string) => {
     showConfirm('Supplier ဖျက်မှာ သေချာလား?', async () => {
-      await supabase.from('contacts').update({ is_deleted: true }).eq('id', id)
-      await fetchAll()
+      try {
+        if (!companyId) throw new Error('Missing company context')
+        const { error } = await supabase.from('contacts').update({ is_deleted: true })
+          .eq('id', id).eq('company_id', companyId)
+        if (error) throw error
+        await fetchAll()
+      } catch (error) {
+        console.error('[Suppliers] delete failed:', error)
+        setLoadError('Supplier ကို ဖျက်၍မရပါ။ ပြန်ကြိုးစားပါ။')
+      }
     })
   }
 
@@ -79,11 +109,13 @@ export default function SuppliersPage() {
       <div className="px-3 py-4 md:p-6 max-w-5xl mx-auto">
         <div className="flex items-center justify-between gap-3 mb-4">
           <h1 className="text-xl md:text-2xl font-bold" style={{color:'var(--color-text)'}}>🏪 {t.page_suppliers}</h1>
-          <button onClick={() => setModal({...EMPTY})} 
+          <button onClick={() => { setMsg(''); setModal({...EMPTY}) }} 
             className="material-control min-h-[48px] px-4 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-700 transition-colors">
             {t.btn_add}
           </button>
         </div>
+
+        {loadError && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>}
 
         {/* Total Summary Card - Floating Style (Green for Suppliers) */}
         <div className="material-control rounded-xl p-4 mb-4" style={{
