@@ -180,7 +180,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         // Explicit sign-out must not be mistaken for an expired session.
         // Otherwise lockNow recreates the lock flag after Logout clears it.
         if (event === 'SIGNED_OUT' && localStorage.getItem('erp_manual_logout') === '1') {
-          localStorage.removeItem('erp_manual_logout')
+          // Sidebar owns this marker and clears it after signOut settles.
           return
         }
 
