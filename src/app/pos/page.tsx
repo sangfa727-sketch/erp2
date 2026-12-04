@@ -19,6 +19,7 @@ export default function POSPage() {
   }
   const [selectedCustomerName, setSelectedCustomerName] = useState<string|undefined>()
   const [showMobileCart, setShowMobileCart] = useState(false)
+  const [posPendingAttempted, setPosPendingAttempted] = useState(false)
 
   const handleAddToCart = (product: any) => {
     setCartItems(prev => {
@@ -115,6 +116,7 @@ export default function POSPage() {
     try {
       requestId = await getPendingRequestKey('erp2:pos:pending', idempotencyPayload)
       markPendingRequestAttempted('erp2:pos:pending', requestId)
+      setPosPendingAttempted(true)
       const { data: rpcResult, error } = await supabase.rpc('rpc_post_pos_sale_from_draft_v2', {
         p_request_id: requestId, p_idempotency_key: requestId + '-pos', p_draft: draft
       })
@@ -131,6 +133,7 @@ export default function POSPage() {
         try {
           const failedKey = await getPendingRequestKey('erp2:pos:pending', idempotencyPayload)
           clearPendingRequest('erp2:pos:pending', failedKey)
+          setPosPendingAttempted(false)
         } catch {}
         showToast(message.toLowerCase().includes('stock') ? 'ကုန်ပစ္စည်း မလုံလောက်ပါ' : 'အရောင်းအချက်အလက်ကို ပြန်စစ်ပါ', 'error')
       } else {
@@ -155,6 +158,7 @@ export default function POSPage() {
         createdAtMs: Date.now(),
       }))
       clearPendingRequest('erp2:pos:pending', requestId)
+      setPosPendingAttempted(false)
       setCartItems([])
       setShowPaymentModal(false)
       showToast('ငွေရှင်းပြီးပါပြီ ✅', 'success')
