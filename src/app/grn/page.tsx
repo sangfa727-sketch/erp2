@@ -175,12 +175,12 @@ export default function GRNPage() {
         p_items: items.map(item => ({ ...item, batch_no: item.batch_no || grnNo })),
       })
       if (error) {
-        setMsg('GRN သိမ်းမရပါ: ' + error.message)
+        setMsg('GRN သိမ်းဆည်း၍မရပါ။ အချက်အလက်များကို စစ်ဆေးပြီး ပြန်ကြိုးစားပါ။')
         setSaving(false)
         return
       }
     } catch (error) {
-      setMsg('GRN သိမ်းဆည်းမှု အတည်မပြုနိုင်ပါ: ' + (error instanceof Error ? error.message : 'Network error'))
+      setMsg('GRN သိမ်းဆည်းမှု အတည်မပြုနိုင်ပါ။ ထပ်မံမလုပ်ဆောင်မီ မှတ်တမ်းကို ပြန်စစ်ပါ။')
       setSaving(false)
       return
     }
@@ -195,12 +195,14 @@ export default function GRNPage() {
 
   const handleDelete = (id: string) => {
     showConfirm(t.grn_delete_confirm, async () => {
-      const { error } = await supabase.rpc('rpc_delete_grn_v2', { p_grn_id: id })
-      if (error) {
-        setMsg('GRN ကို ဖျက်မရပါ: ' + error.message)
-        return
+      try {
+        const { error } = await supabase.rpc('rpc_delete_grn_v2', { p_grn_id: id })
+        if (error) throw error
+        await fetchAll()
+      } catch (error) {
+        console.error('[GRN] delete failed:', error)
+        setLoadError('GRN မှတ်တမ်းကို ဖျက်၍မရပါ။ အခြေအနေကို စစ်ဆေးပြီး ပြန်ကြိုးစားပါ။')
       }
-      await fetchAll()
     })
   }
 
