@@ -7,6 +7,7 @@ import AppLayout from '@/components/layout/AppLayout'
 import ConfirmModal from '@/components/ui/ConfirmModal'
 import { useI18n } from '@/lib/i18n'
 import { getCompanyId } from '@/lib/getCompanyId'
+import { invalidateAuthProfileContext } from '@/lib/auth-profile-context'
 
 const ALL_PAGES = [
   { key: 'pos', label: '🛒 POS' },
@@ -246,6 +247,8 @@ export default function SettingsPage() {
         }
         setMsg('ဝန်ထမ်းအကောင့် ဖန်တီးပြီးပါပြီ။ Login မလုပ်မီ PIN သတ်မှတ်ပေးပါ။')
       }
+      invalidateAuthProfileContext()
+      window.dispatchEvent(new Event('permissions-updated'))
       setUserModal(null)
       await fetchAll()
     } catch (error) {
@@ -296,6 +299,8 @@ export default function SettingsPage() {
           return
         }
       }
+      invalidateAuthProfileContext()
+      window.dispatchEvent(new Event('permissions-updated'))
       setRoleModal(null)
       await fetchAll()
       setMsg('✅ Role Permission သိမ်းဆည်းပြီးပါပြီ။')
