@@ -49,10 +49,23 @@ const Cart: React.FC<CartProps> = ({ items, onRemove, onUpdateQuantity, onChecko
   }, [])
 
   const loadCustomers = async () => {
-    const { data } = await supabase.from('contacts')
-      .select('id,contact_name,phone').in('contact_type', ['Customer','Both'])
-      .eq('is_deleted', false).order('contact_name')
-    setCustomers(data || [])
+    try {
+      const companyId = await getCompanyId()
+      if (!companyId) {
+        setCustomers([])
+        alert(t.cart_err_no_company)
+        return
+      }
+      const { data, error } = await supabase.from('contacts')
+        .select('id,contact_name,phone').eq('company_id', companyId)
+        .in('contact_type', ['Customer','Both']).eq('is_deleted', false).order('contact_name')
+      if (error) throw error
+      setCustomers(data || [])
+    } catch (error) {
+      console.error('[POS Cart] customer load failed:', error)
+      setCustomers([])
+      alert('Customer စာရင်း ရယူ၍မရပါ။')
+    }
   }
 
   const openModal = () => {
@@ -60,14 +73,24 @@ const Cart: React.FC<CartProps> = ({ items, onRemove, onUpdateQuantity, onChecko
     loadCustomers(); setShowModal(true)
   }
   const selectCustomer = async (c: any) => {
-    setCustomerId(c.id); setCustomerName(c.contact_name); setShowModal(false)
-    // Check blacklist + credit limit
-    const { data } = await supabase.from('contacts')
-      .select('is_blacklisted,credit_limit,current_balance').eq('id', c.id).single()
-    if (data?.is_blacklisted) {
-      alert('⚠️ ' + c.contact_name + ' သည် Blacklist ဖြစ်နေသည်။\nကြွေးဖြင့် ရောင်းချမည် မဟုတ်ပါ။')
-    } else if (data && data.credit_limit > 0 && data.current_balance >= data.credit_limit) {
-      alert('⚠️ Credit Limit ကျော်နေသည်\n' + c.contact_name + ' ၏ ကြွေးကျန်: K ' + Number(data.current_balance).toLocaleString() + '\nLimit: K ' + Number(data.credit_limit).toLocaleString())
+    try {
+      const companyId = await getCompanyId()
+      if (!companyId) throw new Error('Missing company context')
+      const { data, error } = await supabase.from('contacts')
+        .select('is_blacklisted,credit_limit,current_balance')
+        .eq('id', c.id).eq('company_id', companyId).single()
+      if (error) throw error
+      setCustomerId(c.id)
+      setCustomerName(c.contact_name)
+      setShowModal(false)
+      if (data?.is_blacklisted) {
+        alert('⚠️ ' + c.contact_name + ' သည် Blacklist ဖြစ်နေသည်။\nကြွေးဖြင့် ရောင်းချမည် မဟုတ်ပါ။')
+      } else if (data && data.credit_limit > 0 && data.current_balance >= data.credit_limit) {
+        alert('⚠️ Credit Limit ကျော်နေသည်\n' + c.contact_name + ' ၏ ကြွေးကျန်: K ' + Number(data.current_balance).toLocaleString() + '\nLimit: K ' + Number(data.credit_limit).toLocaleString())
+      }
+    } catch (error) {
+      console.error('[POS Cart] customer validation failed:', error)
+      alert('Customer အချက်အလက်ကို အတည်မပြုနိုင်ပါ။')
     }
   }
   const clearCustomer = () => { setCustomerId(''); setCustomerName('') }
@@ -75,17 +98,26 @@ const Cart: React.FC<CartProps> = ({ items, onRemove, onUpdateQuantity, onChecko
     c.contact_name.toLowerCase().includes(search.toLowerCase()) || (c.phone || '').includes(search))
 
   const handleAddNew = async () => {
-    if (!newName.trim()) return
+    if (!newName.trim() || saving) return
     setSaving(true)
-    const { data: { user } } = await supabase.auth.getUser()
-    const { data: profile } = await supabase.from('profiles').select('company_id').eq('auth_user_id', user?.id).maybeSingle()
-    if (!profile?.company_id) { alert(t.cart_err_no_company); setSaving(false); return }
-    const { data: newC } = await supabase.from('contacts').insert({
-      company_id: profile.company_id, contact_name: newName.trim(),
-      phone: newPhone.trim() || null, contact_type: 'Customer',
-    }).select().single()
-    if (newC) { setCustomers(prev => [...prev, newC]); selectCustomer(newC) }
-    setSaving(false)
+    try {
+      const companyId = await getCompanyId()
+      if (!companyId) throw new Error('Missing company context')
+      const { data: newC, error } = await supabase.from('contacts').insert({
+        company_id: companyId, contact_name: newName.trim(),
+        phone: newPhone.trim() || null, contact_type: 'Customer',
+      }).select('id,contact_name,phone').single()
+      if (error) throw error
+      if (newC) {
+        setCustomers(prev => [...prev, newC])
+        await selectCustomer(newC)
+      }
+    } catch (error) {
+      console.error('[POS Cart] customer create failed:', error)
+      alert('Customer အသစ် ထည့်၍မရပါ။ ပြန်ကြိုးစားပါ။')
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
