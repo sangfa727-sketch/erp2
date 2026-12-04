@@ -452,18 +452,48 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             ref={mainRef}
             className="erp-page-content flex-1 overflow-auto"
             style={{ backgroundColor: 'var(--color-bg)' }}>
-            {isLoggingOut ? (
-              <div className="min-h-full flex items-center justify-center p-6" role="status" aria-live="polite">
-                <div className="rounded-2xl px-6 py-5 text-center shadow-sm" style={{background:'var(--color-card)',border:'1px solid var(--color-border)'}}>
-                  <div className="mx-auto mb-3 h-7 w-7 animate-spin rounded-full border-2 border-blue-500 border-t-transparent" />
-                  <p className="text-sm font-semibold" style={{color:'var(--color-text)'}}>အကောင့်မှ ထွက်နေသည်…</p>
-                </div>
-              </div>
-            ) : children}
+            {children}
           </main>
         </div>
 
       </div>
+
+      {/* Full-workspace sign-out transition: retain the shell, block interaction,
+          and mask account data until Supabase confirms sign-out and navigation starts. */}
+      {isLoggingOut && (
+        <div
+          className="fixed inset-0 z-[250] flex items-center justify-center p-6"
+          role="status"
+          aria-live="polite"
+          aria-label="Signing out"
+          style={{
+            background: 'rgba(10, 15, 28, 0.94)',
+            backdropFilter: 'blur(14px)',
+            WebkitBackdropFilter: 'blur(14px)',
+          }}
+        >
+          <div
+            className="w-full max-w-sm rounded-3xl px-8 py-9 text-center shadow-2xl"
+            style={{
+              background: 'linear-gradient(145deg, rgba(30,41,59,0.98), rgba(15,23,42,0.98))',
+              border: '1px solid rgba(148,163,184,0.2)',
+              boxShadow: '0 24px 80px rgba(0,0,0,0.38)',
+            }}
+          >
+            <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl"
+              style={{ background: 'linear-gradient(135deg, #2563eb, #4f46e5)', boxShadow: '0 8px 28px rgba(37,99,235,0.35)' }}>
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M10 17l5-5-5-5" />
+                <path d="M15 12H3" />
+                <path d="M12 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5" />
+              </svg>
+            </div>
+            <div className="mx-auto mb-4 h-6 w-6 animate-spin rounded-full border-2 border-blue-400/30 border-t-blue-400" />
+            <h2 className="text-base font-semibold tracking-wide text-white">အကောင့်မှ ထွက်နေသည်</h2>
+            <p className="mt-2 text-sm leading-6 text-slate-400">သင့်အကောင့်ကို လုံခြုံစွာ ပိတ်နေပါသည်။ ခဏစောင့်ပေးပါ။</p>
+          </div>
+        </div>
+      )}
     </>
   )
 }
