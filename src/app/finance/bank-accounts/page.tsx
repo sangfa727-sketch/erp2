@@ -244,8 +244,8 @@ export default function BankAccountsPage() {
                   {typeMsg && <p className="text-xs text-red-500">{typeMsg}</p>}
                   <div className="flex gap-2">
                     {typeModal.data.id && (
-                      <button onClick={() => setTypeModal({open:false, data:EMPTY_TYPE})}
-                        className="flex-1 py-2 border rounded-xl text-sm text-gray-600">
+                      <button onClick={() => !typeSaving && setTypeModal({open:false, data:EMPTY_TYPE})} disabled={typeSaving}
+                        className="flex-1 py-2 border rounded-xl text-sm text-gray-600 disabled:opacity-50">
                         Cancel
                       </button>
                     )}
@@ -369,7 +369,7 @@ export default function BankAccountsPage() {
             </div>
             {msg && <p className="mt-3 text-sm text-red-500">{msg}</p>}
             <div className="flex gap-2 mt-5">
-              <button onClick={closeModal} className="flex-1 py-2 border rounded-xl text-sm">{t.cancel}</button>
+              <button onClick={() => !saving && closeModal()} disabled={saving} className="flex-1 py-2 border rounded-xl text-sm disabled:opacity-50">{t.cancel}</button>
               <button onClick={handleSave} disabled={saving}
                 className="flex-1 py-2 bg-blue-600 text-white rounded-xl text-sm font-medium disabled:opacity-50">
                 {saving ? t.settings_saving : '💾 '+t.save}
