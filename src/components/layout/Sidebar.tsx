@@ -238,9 +238,14 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
   const logout = async () => {
     localStorage.removeItem('staff_session')
     localStorage.removeItem('pin_lock_active')
-    const { createClient: cc } = await import('@/lib/supabase')
-    await cc().auth.signOut()
-    window.location.replace('/login')
+    localStorage.setItem('erp_manual_logout', '1')
+    try {
+      const { createClient: cc } = await import('@/lib/supabase')
+      await cc().auth.signOut()
+    } finally {
+      localStorage.removeItem('erp_manual_logout')
+      window.location.replace('/login')
+    }
   }
 
   if (!isMounted) return null
