@@ -610,3 +610,75 @@ select:focus-visible {
   }
 }
 
+
+
+/* ── ERP2 motion and auth-entry polish ──────────────────────────────────────
+   Motion is limited to visual surfaces; route changes never remount page
+   components or interrupt form state, requests, or subscriptions.
+*/
+.erp-page-content {
+  min-width: 0;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.erp-sidebar .sidebar-item {
+  transition:
+    background-color 160ms ease,
+    color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
+}
+.erp-sidebar .sidebar-item:active {
+  transform: scale(.985);
+}
+.erp-topbar a,
+.erp-topbar button {
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .auth-entry {
+    animation: erp-auth-enter 260ms cubic-bezier(.2, .8, .2, 1) both;
+  }
+  .auth-card {
+    animation: erp-auth-card-enter 320ms cubic-bezier(.2, .8, .2, 1) 35ms both;
+  }
+  .auth-panel {
+    animation: erp-auth-panel-enter 200ms cubic-bezier(.2, .8, .2, 1) both;
+  }
+}
+
+@keyframes erp-auth-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes erp-auth-card-enter {
+  from { opacity: 0; transform: translateY(10px) scale(.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes erp-auth-panel-enter {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .erp-page-content,
+  .erp-sidebar .sidebar-item,
+  .erp-topbar a,
+  .erp-topbar button,
+  .auth-entry,
+  .auth-card,
+  .auth-panel {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+  }
+}
