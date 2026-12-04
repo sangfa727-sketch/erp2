@@ -115,12 +115,15 @@ export default function APPage() {
 
   const handleSave = async () => {
     if (!modal.purchase) return
-    if (!amount || Number(amount) <= 0) { setMsg(t.ap_err_amount); return }
-    setSaving(true); setMsg('')
-
+    if (!amount || !Number.isFinite(Number(amount)) || Number(amount) <= 0) { setMsg(t.ap_err_amount); return }
     const payAmt = Number(amount)
     const maxAmt = Number(modal.purchase.items_total) - Number(modal.purchase.amount_paid)
-    const actualAmt = Math.min(payAmt, maxAmt)
+    if (!Number.isFinite(maxAmt) || maxAmt <= 0 || payAmt > maxAmt) {
+      setMsg('ပေးချေမည့်ငွေသည် ကျန်ရှိသော အကြွေးပမာဏထက် မပိုရပါ')
+      return
+    }
+    const actualAmt = payAmt
+    setSaving(true); setMsg('')
 
     const storageKey = 'erp2:ap:pending:' + modal.purchase.id
     const requestPayload = {
@@ -141,16 +144,26 @@ export default function APPage() {
     }
     setRequestKey(idempotencyKey)
     markPendingRequestAttempted(storageKey, idempotencyKey)
-    const { error } = await supabase.rpc('rpc_record_ap_payment_v2', {
-      p_idempotency_key: idempotencyKey,
-      ...requestPayload,
-    })
-    if (error) { setMsg('Error: ' + error.message); setSaving(false); return }
-
-    setMsg('✅'); clearPendingRequest(storageKey, idempotencyKey)
-    await fetchAll()
-    setModal({ open: false, purchase: null }); setAmount(''); setNotes(''); setBankAccountId(''); setRequestKey(null)
-    setSaving(false)
+    try {
+      const { error } = await supabase.rpc('rpc_record_ap_payment_v2', {
+        p_idempotency_key: idempotencyKey,
+        ...requestPayload,
+      })
+      if (error) throw error
+      setMsg('✅')
+      clearPendingRequest(storageKey, idempotencyKey)
+      await fetchAll()
+      setModal({ open: false, purchase: null })
+      setAmount('')
+      setNotes('')
+      setBankAccountId('')
+      setRequestKey(null)
+    } catch (error) {
+      console.error('[AP] payment save failed:', error)
+      setMsg('ငွေပေးချေမှု အတည်မပြုနိုင်ပါ။ ထပ်မံမလုပ်ဆောင်မီ မှတ်တမ်းကို ပြန်စစ်ပါ။')
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
