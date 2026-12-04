@@ -13,7 +13,6 @@ const PUBLIC_PATHS = [
 ]
 
 const ROUTE_PERMISSIONS: Array<[string, string]> = [
-  ['/dashboard', 'dashboard'],
   ['/pos', 'pos'],
   ['/admin/products', 'products'],
   ['/inventory', 'inventory'],
