@@ -27,6 +27,7 @@ export default function BankAccountsPage() {
   const [accounts, setAccounts] = useState<BankAccount[]>([])
   const [types, setTypes] = useState<BankAccountType[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
   const [modal, setModal] = useState<{ open: boolean; mode: 'add'|'edit'; data: any }>({ open: false, mode: 'add', data: EMPTY })
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState('')
@@ -35,20 +36,40 @@ export default function BankAccountsPage() {
   const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
 
   // Account Type modal
-  const [typeModal, setTypeModal] = useState<{open:boolean;data:any}>({open:true,data:EMPTY_TYPE})
+  const [typeModal, setTypeModal] = useState<{open:boolean;data:any}>({open:false,data:EMPTY_TYPE})
   const [typeSaving, setTypeSaving] = useState(false)
   const [typeMsg, setTypeMsg] = useState('')
   const [showTypes, setShowTypes] = useState(false)
 
   const fetchAll = async () => {
     setLoading(true)
-    const [{ data: accs }, { data: tps }] = await Promise.all([
-      supabase.from('bank_accounts').select('*, account_type:account_type_id(id,name,icon)').eq('is_deleted', false).not('company_id', 'is', 'null').order('account_name'),
-      supabase.from('bank_account_types').select('*').eq('is_active', true).order('name'),
-    ])
-    setAccounts((accs as any) || [])
-    setTypes(tps || [])
-    setLoading(false)
+    setLoadError('')
+    try {
+      const companyId = await getCompanyId()
+      if (!companyId) {
+        setAccounts([])
+        setTypes([])
+        setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
+        return
+      }
+      const [{ data: accs, error: accountError }, { data: tps, error: typeError }] = await Promise.all([
+        supabase.from('bank_accounts').select('*, account_type:account_type_id(id,name,icon)')
+          .eq('company_id', companyId).eq('is_deleted', false).order('account_name'),
+        supabase.from('bank_account_types').select('*').eq('is_active', true)
+          .or(`company_id.is.null,company_id.eq.${companyId}`).order('name'),
+      ])
+      if (accountError) throw accountError
+      if (typeError) throw typeError
+      setAccounts((accs as any) || [])
+      setTypes(tps || [])
+    } catch (error) {
+      console.error('[Bank Accounts] load failed:', error)
+      setAccounts([])
+      setTypes([])
+      setLoadError('ဘဏ်စာရင်းအချက်အလက် ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
+    } finally {
+      setLoading(false)
+    }
   }
 
   useEffect(() => { fetchAll() }, [])
@@ -61,35 +82,49 @@ export default function BankAccountsPage() {
 
   const handleSave = async () => {
     const d = modal.data
-    if (!d.account_name.trim()) { setMsg((t as any).bank_err_name); return }
+    if (!String(d.account_name || '').trim()) { setMsg((t as any).bank_err_name); return }
     if (!d.account_type_id) { setMsg((t as any).bank_err_type); return }
-    setSaving(true); setMsg('')
-    // Resolve tenant from the authenticated Supabase identity.
-    const companyId = await getCompanyId()
-    if (!companyId) { setMsg('❌ Company ID မရပါ'); setSaving(false); return }
-
-    if (modal.mode === 'add') {
-      const ob = parseFloat(toEnglishNumber(d.opening_balance)) || 0
-      const { error } = await supabase.from('bank_accounts').insert({
-        company_id: companyId, account_name: d.account_name,
-        account_number: d.account_number || null, opening_balance: ob,
-        current_balance: ob, account_type_id: d.account_type_id, is_active: d.is_active,
-      })
-      if (error) { setMsg('❌ ' + error.message); setSaving(false); return }
-    } else {
-      const { error } = await supabase.from('bank_accounts').update({
-        account_name: d.account_name, account_number: d.account_number || null,
-        account_type_id: d.account_type_id, is_active: d.is_active,
-      }).eq('id', d.id)
-      if (error) { setMsg('❌ ' + error.message); setSaving(false); return }
+    setSaving(true)
+    setMsg('')
+    try {
+      const companyId = await getCompanyId()
+      if (!companyId) throw new Error('Missing company context')
+      const result = modal.mode === 'add'
+        ? await supabase.from('bank_accounts').insert({
+            company_id: companyId, account_name: String(d.account_name).trim(),
+            account_number: d.account_number || null,
+            opening_balance: parseFloat(toEnglishNumber(d.opening_balance)) || 0,
+            current_balance: parseFloat(toEnglishNumber(d.opening_balance)) || 0,
+            account_type_id: d.account_type_id, is_active: d.is_active,
+          })
+        : await supabase.from('bank_accounts').update({
+            account_name: String(d.account_name).trim(), account_number: d.account_number || null,
+            account_type_id: d.account_type_id, is_active: d.is_active,
+          }).eq('id', d.id).eq('company_id', companyId)
+      if (result.error) throw result.error
+      await fetchAll()
+      closeModal()
+    } catch (error) {
+      console.error('[Bank Accounts] save failed:', error)
+      setMsg('ဘဏ်စာရင်း သိမ်းဆည်း၍မရပါ။ အချက်အလက်များကို စစ်ဆေးပြီး ပြန်ကြိုးစားပါ။')
+    } finally {
+      setSaving(false)
     }
-    await fetchAll(); closeModal(); setSaving(false)
   }
 
   const handleDelete = (id: string) => {
     showConfirm(t.confirm_delete, async () => {
-      await supabase.from('bank_accounts').update({ is_deleted: true }).eq('id', id)
-      await fetchAll()
+      try {
+        const companyId = await getCompanyId()
+        if (!companyId) throw new Error('Missing company context')
+        const { error } = await supabase.from('bank_accounts').update({ is_deleted: true })
+          .eq('id', id).eq('company_id', companyId)
+        if (error) throw error
+        await fetchAll()
+      } catch (error) {
+        console.error('[Bank Accounts] delete failed:', error)
+        setLoadError('ဘဏ်စာရင်းကို ဖျက်၍မရပါ။ ပြန်ကြိုးစားပါ။')
+      }
     })
   }
 
@@ -105,20 +140,22 @@ export default function BankAccountsPage() {
       return
     }
 
-    // Global defaults are immutable. Editing one creates a company-owned copy.
-    const result = d.id && d.company_id === companyId2
-      ? await supabase.from('bank_account_types').update({ name: d.name, icon: d.icon }).eq('id', d.id)
-      : await supabase.from('bank_account_types').insert({ company_id: companyId2, name: d.name, icon: d.icon, is_active: true })
-
-    if (result.error) {
-      setTypeMsg('❌ ' + result.error.message)
+    try {
+      // Global defaults are immutable. Editing one creates a company-owned copy.
+      const result = d.id && d.company_id === companyId2
+        ? await supabase.from('bank_account_types').update({ name: d.name, icon: d.icon })
+            .eq('id', d.id).eq('company_id', companyId2)
+        : await supabase.from('bank_account_types').insert({ company_id: companyId2, name: d.name, icon: d.icon, is_active: true })
+      if (result.error) throw result.error
+      await fetchAll()
+      setTypeModal({ open: false, data: EMPTY_TYPE })
+      setTypeMsg('')
+    } catch (error) {
+      console.error('[Bank Accounts] type save failed:', error)
+      setTypeMsg('Account Type သိမ်းဆည်း၍မရပါ။ ပြန်ကြိုးစားပါ။')
+    } finally {
       setTypeSaving(false)
-      return
     }
-    await fetchAll()
-    setTypeModal({ open: false, data: EMPTY_TYPE })
-    setTypeSaving(false)
-    setTypeMsg('')
   }
 
   const deleteType = (id: string) => {
@@ -128,9 +165,17 @@ export default function BankAccountsPage() {
       return
     }
     showConfirm('ဒီ Account Type ကို ဖျက်မှာ သေချာပါသလား?', async () => {
-      const { error } = await supabase.from('bank_account_types').update({ is_active: false }).eq('id', id)
-      if (error) setTypeMsg('❌ ' + error.message)
-      await fetchAll()
+      try {
+        const companyId = await getCompanyId()
+        if (!companyId) throw new Error('Missing company context')
+        const { error } = await supabase.from('bank_account_types').update({ is_active: false })
+          .eq('id', id).eq('company_id', companyId)
+        if (error) throw error
+        await fetchAll()
+      } catch (error) {
+        console.error('[Bank Accounts] type delete failed:', error)
+        setTypeMsg('Account Type ကို ဖျက်၍မရပါ။ ပြန်ကြိုးစားပါ။')
+      }
     })
   }
 
@@ -142,7 +187,6 @@ export default function BankAccountsPage() {
         <div className="flex items-center justify-between mb-6">
           <div>
             <h1 className="text-2xl font-bold text-gray-800">{(t as any).bank_title}</h1>
-            <p className="text-sm text-gray-500 mt-1">{(t as any).bank_subtitle}</p>
           </div>
           <div className="flex gap-2">
             <button onClick={() => setShowTypes(!showTypes)}
