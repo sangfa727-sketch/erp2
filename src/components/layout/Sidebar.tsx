@@ -251,7 +251,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
 
   const getLabel = (item: any) => {
     if (isSupportMode) return item.label || item.key
-    return tAny[item.key] || item.key
+    return item.label || tAny[item.key] || item.key
   }
 
   const logout = async () => {
