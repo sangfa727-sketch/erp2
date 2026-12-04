@@ -134,7 +134,7 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
         {/* Title */}
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-bold">{t.payment_title}</h2>
-          <button onClick={onClose} className="material-control w-10 h-10 rounded-xl flex items-center justify-center text-sm"
+          <button onClick={() => !loading && onClose()} disabled={loading} className="material-control w-10 h-10 rounded-xl flex items-center justify-center text-sm disabled:opacity-50"
             style={{ backgroundColor: 'var(--color-bg, #f9fafb)', color: 'var(--color-text-sub, #6b7280)' }}>✕</button>
         </div>
 
