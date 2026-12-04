@@ -33,6 +33,7 @@ export default function ExpensesPage() {
   const [expenses, setExpenses] = useState<Expense[]>([])
   const [bankAccounts, setBankAccounts] = useState<{id:string;account_name:string;current_balance:number}[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
   const [modal, setModal] = useState<{ open: boolean; mode: 'add'|'edit'; data: any }>({ open: false, mode: 'add', data: EMPTY })
   const [saving, setSaving] = useState(false)
   const [requestKey, setRequestKey] = useState<string | null>(null)
@@ -50,20 +51,35 @@ export default function ExpensesPage() {
 
   const fetchAll = async () => {
     setLoading(true)
-    const cid = await getCompanyId()
-    const start = filterMonth + '-01'
-    const end = filterMonth + '-31'
-    let q = supabase.from('expenses').select('*')
-      .gte('expense_date', start).lte('expense_date', end)
-      .order('expense_date', { ascending: false })
-    if (cid) q = q.eq('company_id', cid)
-    const [{ data }, { data: banks }] = await Promise.all([
-      q,
-      supabase.from('bank_accounts').select('id,account_name,current_balance').eq('company_id', cid || '').eq('is_active', true).eq('is_deleted', false).order('account_name')
-    ])
-    setExpenses(data || [])
-    setBankAccounts(banks || [])
-    setLoading(false)
+    setLoadError('')
+    try {
+      const cid = await getCompanyId()
+      if (!cid) {
+        setExpenses([])
+        setBankAccounts([])
+        setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
+        return
+      }
+      const start = filterMonth + '-01'
+      const end = filterMonth + '-31'
+      const [{ data, error }, { data: banks, error: bankError }] = await Promise.all([
+        supabase.from('expenses').select('*').eq('company_id', cid)
+          .gte('expense_date', start).lte('expense_date', end)
+          .order('expense_date', { ascending: false }),
+        supabase.from('bank_accounts').select('id,account_name,current_balance').eq('company_id', cid).eq('is_active', true).eq('is_deleted', false).order('account_name')
+      ])
+      if (error) throw error
+      if (bankError) throw bankError
+      setExpenses(data || [])
+      setBankAccounts(banks || [])
+    } catch (error) {
+      console.error('[Expenses] load failed:', error)
+      setExpenses([])
+      setBankAccounts([])
+      setLoadError(error instanceof Error ? error.message : 'အသုံးစရိတ် အချက်အလက် ရယူ၍မရပါ။')
+    } finally {
+      setLoading(false)
+    }
   }
 
   useEffect(() => { fetchAll() }, [filterMonth])
@@ -261,7 +277,9 @@ export default function ExpensesPage() {
               </tr>
             </thead>
             <tbody>
-              {loading ? (
+              {loadError && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>}
+
+        {loading ? (
                 <tr><td colSpan={6} className="text-center p-8 text-gray-400">{t.loading}</td></tr>
               ) : filtered.length === 0 ? (
                 <tr><td colSpan={6} className="text-center p-8 text-gray-400">{t.exp_no_data}</td></tr>
