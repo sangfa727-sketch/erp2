@@ -102,7 +102,7 @@ export default function DashboardPage() {
     const canAR = canView('ar')
     const canAP = canView('ap')
     const canExpenses = canView('expenses')
-    const canBankAccounts = canView('bank_accounts')
+    const canBankAccounts = canView('bank_accounts') || canView('money_flow')
     let cancelled = false
 
     const withTimeout = <T,>(promise: Promise<T>, ms: number, message: string) =>
@@ -355,7 +355,7 @@ export default function DashboardPage() {
               </section>
             )}
 
-            {((canView('reports') || canView('expenses')) && (
+            {((canView('reports') || canView('expenses') || canView('ar') || canView('ap') || canView('products') || canView('inventory')) && (
               <section className="grid grid-cols-2 md:grid-cols-4 gap-2.5 md:gap-3 mb-5">
                 {[
                   { label: t.today_revenue, value: 'K ' + stats.todaySales.toLocaleString(), sub: stats.todayCount + ' ' + t.transactions, href: '/reports/sales', permission: 'reports' },
