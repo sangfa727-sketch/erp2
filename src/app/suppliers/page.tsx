@@ -117,24 +117,15 @@ export default function SuppliersPage() {
 
         {loadError && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>}
 
-        {/* Total Summary Card - Floating Style (Green for Suppliers) */}
-        <div className="material-control rounded-xl p-4 mb-4" style={{
-          background: 'linear-gradient(135deg, #f0fdf4, #dcfce7)',
-          border: '1px solid #bbf7d0',
-          boxShadow: '0 4px 20px rgba(34,197,94,0.1), 0 1px 4px rgba(0,0,0,0.05)'
-        }}>
-          <div className="flex items-center justify-between">
-            <div>
-              <div className="text-sm font-medium text-green-600 mb-1">🏪 {(t as any).supp_total_title || 'Total Suppliers'}</div>
-              <div className="text-3xl font-bold text-green-700">{filtered.length} {(t as any).supp_total_unit || 'suppliers'}</div>
-              <div className="text-xs text-green-500 mt-1">
-                {totalWithDebt > 0 && <span className="text-orange-600">{(t as any).supp_debt_count || 'Payable'} {totalWithDebt} {(t as any).supp_total_unit || 'suppliers'} · K {totalBalance.toLocaleString()}</span>}
-                {totalWithDebt === 0 && <span>{(t as any).supp_no_debt || 'No payables'}</span>}
-              </div>
+        <div className="rounded-xl border p-3 md:p-4 mb-4" style={{backgroundColor:'var(--color-card)',borderColor:'var(--color-border)'}}>
+          <div className="flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <div className="text-xs font-medium mb-1" style={{color:'var(--color-text-secondary)'}}>{(t as any).supp_total_title || 'Total Suppliers'}</div>
+              <div className="text-2xl font-semibold tabular-nums" style={{color:'var(--color-text)'}}>{filtered.length}</div>
             </div>
-            <div className="w-14 h-14 rounded-2xl flex items-center justify-center text-2xl"
-              style={{background:'rgba(34,197,94,0.15)'}}>
-              🏪
+            <div className="text-right min-w-0">
+              <div className="text-xs" style={{color:'var(--color-text-secondary)'}}>{totalWithDebt > 0 ? ((t as any).supp_debt_count || 'Payable') : ((t as any).supp_no_debt || 'No payables')}</div>
+              <div className="text-sm font-semibold tabular-nums" style={{color:totalWithDebt > 0 ? '#d97706' : 'var(--color-text)'}}>{totalWithDebt > 0 ? `${totalWithDebt} · K ${totalBalance.toLocaleString()}` : '—'}</div>
             </div>
           </div>
         </div>
