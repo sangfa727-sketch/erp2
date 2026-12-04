@@ -111,6 +111,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
     let activeAuthUserId: string | null = null
     let permissionRequest = 0
     let authReloadTimer: ReturnType<typeof setTimeout> | null = null
+    let reloadCompanyInfo: (() => Promise<void>) | null = null
     const loadPerms = async () => {
       const requestId = ++permissionRequest
       try {
@@ -197,7 +198,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
       if (authReloadTimer) clearTimeout(authReloadTimer)
       authReloadTimer = setTimeout(() => {
         void loadPerms()
-        void fetchCompany()
+        if (reloadCompanyInfo) void reloadCompanyInfo()
       }, 0)
     })
 
@@ -235,6 +236,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
         if (data) sessionStorage.setItem(cacheKey, JSON.stringify(data))
       } catch {}
     }
+    reloadCompanyInfo = fetchCompany
     fetchCompany()
 
     // ── Clear cache when settings updated ──
