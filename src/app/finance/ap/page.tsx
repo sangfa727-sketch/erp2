@@ -9,6 +9,11 @@ import { clearPendingRequest, discardUnsubmittedRequest, getPendingRequestKey, m
 import { toEnglishNumber } from '@/lib/utils'
 import { MoneyFlowMethodPicker, MoneyFlowImpact } from '@/components/finance/MoneyFlowUX'
 
+const getLocalDateInput = () => {
+  const now = new Date()
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+}
+
 interface CreditPurchase {
   id: string
   items_total: number
@@ -42,7 +47,7 @@ export default function APPage() {
   const [payMethod, setPayMethod] = useState('cash')
   const [bankAccountId, setBankAccountId] = useState('')
   const [notes, setNotes] = useState('')
-  const [payDate, setPayDate] = useState(new Date().toISOString().split('T')[0])
+  const [payDate, setPayDate] = useState(getLocalDateInput())
   const [filterSupplier, setFilterSupplier] = useState('')
 
   const fetchAll = async () => {
