@@ -216,8 +216,11 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
     return () => clearInterval(interval)
   }, [isSupportMode])
 
+  // Dashboard is the authenticated landing page for every role; module permissions
+  // control operational pages, not access to the workspace home screen.
   const can = (key: string) =>
-    (permissions === null || permissions.includes('all') || permissions.includes(key)) && !hiddenMenuKeys.includes(key)
+    key === 'dashboard' ||
+    ((permissions === null || permissions.includes('all') || permissions.includes(key)) && !hiddenMenuKeys.includes(key))
 
   const GROUP_LABELS: Record<string, string> = {
     stock:    tAny['inventory']  || 'Stock',
