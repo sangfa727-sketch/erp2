@@ -1,5 +1,6 @@
 'use client'
 import { useEffect, useState } from 'react'
+import { getCompanyId } from '@/lib/getCompanyId'
 import { createClient } from '@/lib/supabase'
 import { getDb } from '@/lib/db'
 import AppLayout from '@/components/layout/AppLayout'
@@ -7,9 +8,14 @@ import { useI18n } from '@/lib/i18n'
 import ConfirmModal from '@/components/ui/ConfirmModal'
 import { toEnglishNumber } from '@/lib/utils'
 
+const getLocalDateInput = () => {
+  const now = new Date()
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+}
+
 const EMPTY = {
   id: '', full_name: '', position: '', phone: '',
-  join_date: new Date().toISOString().split('T')[0],
+  join_date: getLocalDateInput(),
   base_salary: '', notes: '', is_active: true
 }
 
@@ -19,6 +25,8 @@ export default function EmployeesPage() {
   const tAny = t as any
   const [employees, setEmployees] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const [companyId, setCompanyId] = useState('')
   const [modal, setModal] = useState<any>(null)
   const [salaryModal, setSalaryModal] = useState<any>(null)
   const [saving, setSaving] = useState(false)
@@ -30,64 +38,112 @@ export default function EmployeesPage() {
 
   const fetchAll = async () => {
     setLoading(true)
-    const { data } = await supabase.from('employees').select('*').order('full_name')
-    setEmployees(data||[])
-    setLoading(false)
+    setLoadError('')
+    try {
+      const cid = await getCompanyId()
+      if (!cid) {
+        setCompanyId('')
+        setEmployees([])
+        setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
+        return
+      }
+      setCompanyId(cid)
+      const { data, error } = await supabase.from('employees').select('*')
+        .eq('company_id', cid).order('full_name')
+      if (error) throw error
+      setEmployees(data || [])
+    } catch (error) {
+      console.error('[Employees] load failed:', error)
+      setEmployees([])
+      setLoadError('ဝန်ထမ်းစာရင်း ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
+    } finally {
+      setLoading(false)
+    }
   }
   useEffect(()=>{fetchAll()},[])
 
   const handleSave = async () => {
-    if (!modal.full_name) { setMsg(tAny.emp_err_name); return }
-    setSaving(true); setMsg('')
-    const { data: prof } = await supabase.from('profiles').select('company_id').maybeSingle()
-    const payload = {
-      company_id: prof?.company_id,
-      full_name: modal.full_name,
-      position: modal.position||null,
-      phone: modal.phone||null,
-      join_date: modal.join_date||null,
-      base_salary: Number(modal.base_salary||0),
-      notes: modal.notes||null,
-      is_active: modal.is_active,
+    if (!String(modal?.full_name || '').trim()) { setMsg(tAny.emp_err_name); return }
+    const salary = Number(modal.base_salary || 0)
+    if (!Number.isFinite(salary) || salary < 0) { setMsg('အခြေခံလစာကို မှန်ကန်စွာ ထည့်ပါ'); return }
+    setSaving(true)
+    setMsg('')
+    try {
+      const cid = await getCompanyId()
+      if (!cid) throw new Error('Missing company context')
+      const payload = {
+        company_id: cid,
+        full_name: String(modal.full_name).trim(),
+        position: modal.position||null,
+        phone: modal.phone||null,
+        join_date: modal.join_date||null,
+        base_salary: salary,
+        notes: modal.notes||null,
+        is_active: modal.is_active,
+      }
+      const result = modal.id
+        ? await supabase.from('employees').update(payload).eq('id', modal.id).eq('company_id', cid)
+        : await supabase.from('employees').insert(payload)
+      if (result.error) throw result.error
+      setMsg('✅ ' + tAny.emp_saved)
+      await fetchAll()
+      await new Promise<void>(resolve => window.setTimeout(resolve, 500))
+      setModal(null)
+      setMsg('')
+    } catch (error) {
+      console.error('[Employees] save failed:', error)
+      setMsg('ဝန်ထမ်းအချက်အလက် သိမ်းဆည်း၍မရပါ။ ပြန်ကြိုးစားပါ။')
+    } finally {
+      setSaving(false)
     }
-    if (modal.id) {
-      await supabase.from('employees').update(payload).eq('id', modal.id)
-    } else {
-      await supabase.from('employees').insert(payload)
-    }
-    setMsg('✅ ' + tAny.emp_saved)
-    await fetchAll()
-    setTimeout(()=>{ setModal(null); setMsg('') }, 600)
-    setSaving(false)
   }
 
   const handleDelete = (id:string) => {
     showConfirm(tAny.emp_delete_confirm, async()=>{
-      await supabase.from('employees').delete().eq('id', id)
-      await fetchAll()
+      try {
+        const cid = await getCompanyId()
+        if (!cid) throw new Error('Missing company context')
+        const { error } = await supabase.from('employees').delete().eq('id', id).eq('company_id', cid)
+        if (error) throw error
+        await fetchAll()
+      } catch (error) {
+        console.error('[Employees] delete failed:', error)
+        setLoadError('ဝန်ထမ်းမှတ်တမ်းကို ဖျက်၍မရပါ။ ပြန်ကြိုးစားပါ။')
+      }
     })
   }
 
   const handlePaySalary = async () => {
     if (!salaryModal) return
     const amt = Number(salaryModal.amount||0)
-    if (amt <= 0) { setMsg(tAny.emp_err_amount); return }
-    setSaving(true); setMsg('')
-    const { data: prof } = await supabase.from('profiles').select('company_id').maybeSingle()
-    const desc = `${salaryModal.type==='salary'?tAny.emp_pay_salary:salaryModal.type==='bonus'?tAny.emp_pay_bonus:tAny.emp_pay_deduction} - ${salaryModal.emp_name}${salaryModal.note?' ('+salaryModal.note+')':''}`
-    const { error } = await supabase.from('expenses').insert({
-      company_id: prof?.company_id,
-      expense_date: salaryModal.date,
-      category: salaryModal.type==='salary' ? (tAny.exp_cat_salary||'လစာ') : salaryModal.type==='bonus' ? 'Bonus' : 'ဒဏ်ကြေး/နုတ်',
-      description: desc,
-      amount: amt,
-      paid_by: salaryModal.paid_by||'cash',
-      ref_type: 'employee',
-    })
-    if (error) { setMsg('❌ '+error.message); setSaving(false); return }
-    setMsg('✅ ' + tAny.emp_pay_confirm)
-    setTimeout(()=>{ setSalaryModal(null); setMsg('') }, 1000)
-    setSaving(false)
+    if (!Number.isFinite(amt) || amt <= 0) { setMsg(tAny.emp_err_amount); return }
+    setSaving(true)
+    setMsg('')
+    try {
+      const cid = await getCompanyId()
+      if (!cid) throw new Error('Missing company context')
+      const desc = `${salaryModal.type==='salary'?tAny.emp_pay_salary:salaryModal.type==='bonus'?tAny.emp_pay_bonus:tAny.emp_pay_deduction} - ${salaryModal.emp_name}${salaryModal.note?' ('+salaryModal.note+')':''}`
+      const { error } = await supabase.from('expenses').insert({
+        company_id: cid,
+        expense_date: salaryModal.date,
+        category: salaryModal.type==='salary' ? (tAny.exp_cat_salary||'လစာ') : salaryModal.type==='bonus' ? 'Bonus' : 'ဒဏ်ကြေး/နုတ်',
+        description: desc,
+        amount: amt,
+        paid_by: salaryModal.paid_by||'cash',
+        ref_type: 'employee',
+      })
+      if (error) throw error
+      setMsg('✅ ' + tAny.emp_pay_confirm)
+      await fetchAll()
+      await new Promise<void>(resolve => window.setTimeout(resolve, 700))
+      setSalaryModal(null)
+      setMsg('')
+    } catch (error) {
+      console.error('[Employees] salary expense failed:', error)
+      setMsg('လစာ/Bonus ငွေစာရင်း သိမ်းဆည်း၍မရပါ။ ပြန်ကြိုးစားပါ။')
+    } finally {
+      setSaving(false)
+    }
   }
 
   const filtered = employees.filter(e =>
