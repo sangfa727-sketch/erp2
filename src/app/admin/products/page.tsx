@@ -23,6 +23,8 @@ export default function AdminProductsPage() {
   const [categories, setCategories] = useState<Category[]>([])
   const [uoms, setUoms] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const [categorySaving, setCategorySaving] = useState(false)
   const [modal, setModal] = useState<{ open: boolean; mode: 'add' | 'edit'; data: any }>({ open: false, mode: 'add', data: EMPTY })
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState('')
@@ -35,17 +37,36 @@ export default function AdminProductsPage() {
   const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
 
   const fetchAll = async () => {
-    const cid = await getCompanyId()
     setLoading(true)
-    const [{ data: prods }, { data: cats }, { data: uomData }] = await Promise.all([
-      supabase.from('products').select('*').eq('is_deleted', false).eq('company_id', cid).order('name'),
-      supabase.from('product_categories').select('id,name').order('name'),
-      supabase.from('uom').select('name').order('name')
-    ])
-    setProducts(prods || [])
-    setCategories(cats || [])
-    setUoms(uomData ? uomData.map((u: any) => u.name) : ['ခု'])
-    setLoading(false)
+    setLoadError('')
+    try {
+      const cid = await getCompanyId()
+      if (!cid) {
+        setProducts([])
+        setCategories([])
+        setUoms(['ခု'])
+        setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
+        return
+      }
+      const [{ data: prods, error: productError }, { data: cats, error: categoryError }, { data: uomData, error: uomError }] = await Promise.all([
+        supabase.from('products').select('*').eq('company_id', cid).eq('is_deleted', false).order('name'),
+        supabase.from('product_categories').select('id,name').eq('company_id', cid).order('name'),
+        supabase.from('uom').select('name').order('name')
+      ])
+      if (productError) throw productError
+      if (categoryError) throw categoryError
+      if (uomError) throw uomError
+      setProducts(prods || [])
+      setCategories(cats || [])
+      setUoms(uomData?.length ? uomData.map((u: any) => u.name) : ['ခု'])
+    } catch (error) {
+      console.error('[Products] load failed:', error)
+      setProducts([])
+      setCategories([])
+      setLoadError('ကုန်ပစ္စည်းအချက်အလက် ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
+    } finally {
+      setLoading(false)
+    }
   }
 
   useEffect(() => { fetchAll() }, [])
@@ -56,44 +77,77 @@ export default function AdminProductsPage() {
 
   const handleSave = async () => {
     const d = modal.data
-    if (!d.name) { setMsg(t.prod_err_name); return }
-    if (!d.selling_price || Number(d.selling_price) <= 0) { setMsg(t.prod_err_price); return }
-    setSaving(true); setMsg('')
-    const { data: profileData } = await supabase.from('profiles').select('company_id')
-    const companyId = profileData?.[0]?.company_id
-    if (!companyId) { setMsg(t.prod_err_company); setSaving(false); return }
-    if (modal.mode === 'add') {
-      const { error } = await supabase.from('products').insert({
-        name: d.name, selling_price: Number(d.selling_price), base_cost: Number(d.base_cost || 0),
-        reorder_level: Number(d.reorder_level || 5), stock_qty: Number(d.stock_qty || 0),
-        category_id: d.category_id || null, unit: d.unit || 'ခု', company_id: companyId
-      })
-      if (error) setMsg('Error: ' + error.message)
-      else { setMsg('✅'); await fetchAll(); setTimeout(closeModal, 800) }
-    } else {
-      const { error } = await supabase.from('products').update({
-        name: d.name, selling_price: Number(d.selling_price), base_cost: Number(d.base_cost || 0),
-        reorder_level: Number(d.reorder_level || 5), category_id: d.category_id || null, unit: d.unit || 'ခု',
-      }).eq('id', d.id)
-      if (error) setMsg('Error: ' + error.message)
-      else { setMsg('✅'); await fetchAll(); setTimeout(closeModal, 800) }
+    if (!String(d.name || '').trim()) { setMsg(t.prod_err_name); return }
+    if (!Number.isFinite(Number(d.selling_price)) || Number(d.selling_price) <= 0) { setMsg(t.prod_err_price); return }
+    if (!Number.isFinite(Number(d.base_cost || 0)) || Number(d.base_cost || 0) < 0
+      || !Number.isFinite(Number(d.reorder_level ?? 5)) || Number(d.reorder_level ?? 5) < 0
+      || (modal.mode === 'add' && (!Number.isFinite(Number(d.stock_qty || 0)) || Number(d.stock_qty || 0) < 0))) {
+      setMsg('ဈေးနှုန်း၊ ကုန်လက်ကျန်နှင့် သတ်မှတ်ချက်များကို မှန်ကန်စွာ ဖြည့်ပါ')
+      return
     }
-    setSaving(false)
+    setSaving(true)
+    setMsg('')
+    try {
+      const companyId = await getCompanyId()
+      if (!companyId) { setMsg(t.prod_err_company); return }
+      const values = {
+        name: String(d.name).trim(),
+        selling_price: Number(d.selling_price),
+        base_cost: Number(d.base_cost || 0),
+        reorder_level: Number(d.reorder_level ?? 5),
+        category_id: d.category_id || null,
+        unit: d.unit || 'ခု',
+      }
+      const result = modal.mode === 'add'
+        ? await supabase.from('products').insert({ ...values, stock_qty: Number(d.stock_qty || 0), company_id: companyId })
+        : await supabase.from('products').update(values).eq('id', d.id).eq('company_id', companyId)
+      if (result.error) throw result.error
+      if (modal.mode === 'edit' && result.count === 0) throw new Error('Product update was not confirmed')
+      setMsg('✅')
+      await fetchAll()
+      window.setTimeout(closeModal, 500)
+    } catch (error) {
+      console.error('[Products] save failed:', error)
+      setMsg('သိမ်းဆည်း၍မရပါ။ အချက်အလက်များကို စစ်ဆေးပြီး ပြန်ကြိုးစားပါ။')
+    } finally {
+      setSaving(false)
+    }
   }
 
   const handleDelete = (id: string) => {
     showConfirm(t.prod_delete_confirm, async () => {
-      await supabase.from('products').update({ is_deleted: true }).eq('id', id)
-      await fetchAll()
+      try {
+        const companyId = await getCompanyId()
+        if (!companyId) throw new Error('Missing company context')
+        const { error } = await supabase.from('products').update({ is_deleted: true })
+          .eq('id', id).eq('company_id', companyId)
+        if (error) throw error
+        await fetchAll()
+      } catch (error) {
+        console.error('[Products] delete failed:', error)
+        setMsg('ကုန်ပစ္စည်းကို ဖျက်၍မရပါ။ ပြန်လည်ကြိုးစားပါ။')
+      }
     })
   }
 
   const handleAddCategory = async () => {
-    if (!newCatName.trim()) return
-    const { data: profileData } = await supabase.from('profiles').select('company_id')
-    const companyId = profileData?.[0]?.company_id
-    await supabase.from('product_categories').insert({ name: newCatName.trim(), company_id: companyId })
-    setNewCatName(''); await fetchAll()
+    const name = newCatName.trim()
+    if (!name || categorySaving) return
+    setCategorySaving(true)
+    setMsg('')
+    try {
+      const companyId = await getCompanyId()
+      if (!companyId) throw new Error('Missing company context')
+      const { error } = await supabase.from('product_categories').insert({ name, company_id: companyId })
+      if (error) throw error
+      setNewCatName('')
+      await fetchAll()
+    } catch (error) {
+      console.error('[Products] category create failed:', error)
+      setMsg('အမျိုးအစား အသစ်ထည့်၍မရပါ။ အမည်ထပ်နေခြင်းရှိမရှိ စစ်ဆေးပါ။')
+    } finally {
+      setCategorySaving(false)
+    }
   }
 
   const filtered = products.filter(p =>
@@ -126,6 +180,8 @@ export default function AdminProductsPage() {
             </button>
           </div>
         </div>
+
+        {loadError && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>}
 
         {/* Summary Cards - Floating Style */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
@@ -401,9 +457,9 @@ export default function AdminProductsPage() {
                 placeholder={t.prod_cat_placeholder}
                 className="pos-search flex-1 min-h-[48px] p-3 rounded-xl text-sm outline-none transition-all focus:ring-2 focus:ring-purple-500"
                 style={{backgroundColor:'var(--color-bg)', border:'1px solid var(--color-border)', color:'var(--color-text)'}} />
-              <button onClick={handleAddCategory}
+              <button onClick={handleAddCategory} disabled={categorySaving || !newCatName.trim()}
                 className="material-control min-h-[48px] px-4 py-2.5 rounded-xl text-sm font-medium text-white transition-colors hover:opacity-90"
-                style={{backgroundColor:'#9333ea'}}>{t.prod_cat_add_btn}</button>
+                style={{backgroundColor:'#9333ea'}}>{categorySaving ? t.loading : t.prod_cat_add_btn}</button>
             </div>
             <div className="space-y-2 max-h-48 overflow-y-auto">
               {categories.length === 0 ? (
