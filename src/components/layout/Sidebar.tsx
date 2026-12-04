@@ -108,15 +108,22 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
   useEffect(() => {
     const supabase = createClient()
 
+    let activeAuthUserId: string | null = null
+    let permissionRequest = 0
+    let authReloadTimer: ReturnType<typeof setTimeout> | null = null
     const loadPerms = async () => {
+      const requestId = ++permissionRequest
       try {
         const { data: { user }, error: authError } = await supabase.auth.getUser()
         if (authError || !user) {
+          activeAuthUserId = null
           setPermissions([])
           setIsAdmin(false)
           setStaffName('')
           return
         }
+        activeAuthUserId = user.id
+        if (requestId !== permissionRequest) return
 
         const { data: profile, error } = await supabase
           .from('profiles')
@@ -129,6 +136,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
           .limit(1)
           .maybeSingle()
 
+        if (requestId !== permissionRequest) return
         if (error || !profile) {
           setPermissions([])
           setIsAdmin(false)
@@ -167,10 +175,23 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
         setPermissions([])
         setIsAdmin(false)
       } finally {
-        setPermissionsReady(true)
+        if (requestId === permissionRequest) setPermissionsReady(true)
       }
     }
-    loadPerms()
+    void loadPerms()
+    const { data: { subscription: authSubscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event !== 'SIGNED_IN' && event !== 'SIGNED_OUT') return
+      const nextUserId = session?.user?.id || null
+      if (nextUserId === activeAuthUserId) return
+      activeAuthUserId = nextUserId
+      permissionRequest += 1
+      setPermissionsReady(false)
+      setPermissions([])
+      setIsAdmin(false)
+      setStaffName('')
+      if (authReloadTimer) clearTimeout(authReloadTimer)
+      authReloadTimer = setTimeout(() => { void loadPerms() }, 0)
+    })
 
     const loadHidden = () => {
       try {
@@ -215,6 +236,8 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
     return () => {
       window.removeEventListener('menu-updated', loadHidden)
       window.removeEventListener('company-updated', clearCompanyCache)
+      authSubscription.unsubscribe()
+      if (authReloadTimer) clearTimeout(authReloadTimer)
     }
   }, [])
 
