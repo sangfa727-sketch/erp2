@@ -102,7 +102,7 @@ export default function DashboardPage() {
     const canAR = canView('ar')
     const canAP = canView('ap')
     const canExpenses = canView('expenses')
-    const canBankAccounts = canView('bank_accounts') || canView('money_flow')
+    const canBankAccounts = canView('bank_accounts')
     let cancelled = false
 
     const withTimeout = <T,>(promise: Promise<T>, ms: number, message: string) =>
@@ -131,7 +131,7 @@ export default function DashboardPage() {
           canReports ? scoped('transactions').select('total_amount').eq('company_id', cid).gte('created_at', today) : empty,
           canReports ? scoped('transactions').select('total_amount').eq('company_id', cid).gte('created_at', monthStart) : empty,
           canReports ? scoped('transaction_items').select('product_id,quantity,unit_price,cost_at_sale,products(name),transactions!inner(company_id,created_at)').eq('transactions.company_id', cid).gte('transactions.created_at', monthStart) : empty,
-          canProducts ? scoped('products').select('stock_qty,reorder_level').eq('company_id', cid).eq('is_deleted', false) : empty,
+          (canProducts || canInventory) ? scoped('products').select('stock_qty,reorder_level').eq('company_id', cid).eq('is_deleted', false) : empty,
           canInventory ? scoped('products').select('id,name,stock_qty,reorder_level').eq('company_id', cid).eq('is_deleted', false).lt('stock_qty', 10).order('stock_qty').limit(5) : empty,
           canAR || canAP ? scoped('contacts').select('contact_type,current_balance').eq('company_id', cid).eq('is_deleted', false) : empty,
           canExpenses ? scoped('expenses').select('amount').eq('company_id', cid).gte('created_at', monthStart) : empty,
@@ -435,7 +435,7 @@ export default function DashboardPage() {
                     </div>
                   )}
                 </div>
-              </div>
+              </div>}
 
               {/* Stock Alerts - Floating Style */}
               {canView('inventory') && <div className="rounded-2xl overflow-hidden" style={{
