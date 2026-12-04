@@ -10,6 +10,11 @@ import { toEnglishNumber } from '@/lib/utils'
 import { clearPendingRequest, discardUnsubmittedRequest, getPendingRequestKey, markPendingRequestAttempted } from '@/lib/idempotency'
 import { MoneyFlowMethodPicker, MoneyFlowImpact } from '@/components/finance/MoneyFlowUX'
 
+const getLocalDateInput = () => {
+  const now = new Date()
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+}
+
 interface CreditSale {
   id: string
   total_amount: number
@@ -49,7 +54,7 @@ export default function ARPage() {
   const [receiveModal, setReceiveModal] = useState<{ open: boolean; txn: CreditSale | null }>({ open: false, txn: null })
   // Add manual AR modal
   const [addModal, setAddModal] = useState(false)
-  const [manualAR, setManualAR] = useState<ManualAR>({ customerId: '', amount: '', description: '', date: new Date().toISOString().split('T')[0] })
+  const [manualAR, setManualAR] = useState<ManualAR>({ customerId: '', amount: '', description: '', date: getLocalDateInput() })
 
   const [saving, setSaving] = useState(false)
   const [requestKey, setRequestKey] = useState<string | null>(null)
@@ -159,7 +164,7 @@ export default function ARPage() {
         setBatchSaving(false); return
       }
 
-      const date = new Date().toISOString().split('T')[0]
+      const date = getLocalDateInput()
       const requestFingerprintPayload = {
         date,
         method: batchPayMethod,
@@ -228,7 +233,7 @@ export default function ARPage() {
   const [payMethod, setPayMethod] = useState('cash')
   const [bankAccountId, setBankAccountId] = useState('')
   const [notes, setNotes] = useState('')
-  const [payDate, setPayDate] = useState(new Date().toISOString().split('T')[0])
+  const [payDate, setPayDate] = useState(getLocalDateInput())
   const searchParams = useSearchParams()
   const [filterCustomer, setFilterCustomer] = useState(searchParams.get('customer') || '')
 
@@ -327,12 +332,15 @@ export default function ARPage() {
   // Handle receive payment
   const handleReceive = async () => {
     if (!receiveModal.txn) return
-    if (!amount || Number(amount) <= 0) { setMsg(t.ar_err_amount); return }
-    setSaving(true); setMsg('')
-
+    if (!amount || !Number.isFinite(Number(amount)) || Number(amount) <= 0) { setMsg(t.ar_err_amount); return }
     const payAmt = Number(amount)
     const maxAmt = Number(receiveModal.txn.total_amount) - Number(receiveModal.txn.amount_received)
-    const actualAmt = Math.min(payAmt, maxAmt)
+    if (!Number.isFinite(maxAmt) || maxAmt <= 0 || payAmt > maxAmt) {
+      setMsg('လက်ခံမည့်ငွေသည် ကျန်ရှိသော ရရန်ရှိငွေထက် မပိုရပါ')
+      return
+    }
+    const actualAmt = payAmt
+    setSaving(true); setMsg('')
 
     const storageKey = 'erp2:ar:pending:' + receiveModal.txn.id
     const requestPayload = {
@@ -353,16 +361,26 @@ export default function ARPage() {
     }
     setRequestKey(idempotencyKey)
     markPendingRequestAttempted(storageKey, idempotencyKey)
-    const { error } = await supabase.rpc('rpc_record_ar_payment_v2', {
-      p_idempotency_key: idempotencyKey,
-      ...requestPayload,
-    })
-    if (error) { setMsg('Error: ' + error.message); setSaving(false); return }
-
-    setMsg('✅'); clearPendingRequest(storageKey, idempotencyKey)
-    await fetchAll()
-    setReceiveModal({ open: false, txn: null }); setAmount(''); setNotes(''); setBankAccountId(''); setRequestKey(null)
-    setSaving(false)
+    try {
+      const { error } = await supabase.rpc('rpc_record_ar_payment_v2', {
+        p_idempotency_key: idempotencyKey,
+        ...requestPayload,
+      })
+      if (error) throw error
+      setMsg('✅')
+      clearPendingRequest(storageKey, idempotencyKey)
+      await fetchAll()
+      setReceiveModal({ open: false, txn: null })
+      setAmount('')
+      setNotes('')
+      setBankAccountId('')
+      setRequestKey(null)
+    } catch (error) {
+      console.error('[AR] payment receive failed:', error)
+      setMsg('ငွေလက်ခံမှု အတည်မပြုနိုင်ပါ။ ထပ်မံမလုပ်ဆောင်မီ မှတ်တမ်းကို ပြန်စစ်ပါ။')
+    } finally {
+      setSaving(false)
+    }
   }
 
   // Handle manual AR add (ကြွေးထည့်)
@@ -388,18 +406,24 @@ export default function ARPage() {
     }
     setManualARRequestKey(idempotencyKey)
     markPendingRequestAttempted(storageKey, idempotencyKey)
-    const { error } = await supabase.rpc('rpc_create_manual_ar', {
-      p_idempotency_key: idempotencyKey,
-      ...requestPayload,
-    })
-    if (error) { setMsg('Error: ' + error.message); setSaving(false); return }
-
-    setMsg('✅'); await fetchAll()
-    setAddModal(false)
-    clearPendingRequest(storageKey, idempotencyKey)
-    setManualARRequestKey(null)
-    setManualAR({ customerId: '', amount: '', description: '', date: new Date().toISOString().split('T')[0] })
-    setSaving(false)
+    try {
+      const { error } = await supabase.rpc('rpc_create_manual_ar', {
+        p_idempotency_key: idempotencyKey,
+        ...requestPayload,
+      })
+      if (error) throw error
+      setMsg('✅')
+      await fetchAll()
+      setAddModal(false)
+      clearPendingRequest(storageKey, idempotencyKey)
+      setManualARRequestKey(null)
+      setManualAR({ customerId: '', amount: '', description: '', date: getLocalDateInput() })
+    } catch (error) {
+      console.error('[AR] manual receivable create failed:', error)
+      setMsg('ရရန်ရှိငွေ အသစ်ထည့်သွင်းမှု အတည်မပြုနိုင်ပါ။ ထပ်မံမလုပ်ဆောင်မီ စာရင်းကို ပြန်စစ်ပါ။')
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
