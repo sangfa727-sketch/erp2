@@ -76,7 +76,7 @@ export default function ExpensesPage() {
       console.error('[Expenses] load failed:', error)
       setExpenses([])
       setBankAccounts([])
-      setLoadError(error instanceof Error ? error.message : 'အသုံးစရိတ် အချက်အလက် ရယူ၍မရပါ။')
+      setLoadError('အသုံးစရိတ် အချက်အလက် ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
     } finally {
       setLoading(false)
     }
