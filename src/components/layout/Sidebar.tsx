@@ -13,6 +13,7 @@ const ERP_MENU_GROUPS = [
     items: [
       { href: '/dashboard',             icon: '📊', key: 'dashboard' },
       { href: '/pos',                   icon: '🛒', key: 'pos' },
+      { href: '/support/chat',          icon: '🎧', key: 'support_chat', label: 'Support' },
     ],
   },
   {
@@ -234,6 +235,8 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
   // A transient loading state must never render every Staff menu item.
   const can = (key: string) =>
     key === 'dashboard' ||
+    key === 'support_chat' ||
+    key === 'support_tickets' ||
     (permissionsReady &&
       (isAdmin || permissions.includes('all') || permissions.includes(key)) &&
       !hiddenMenuKeys.includes(key))
