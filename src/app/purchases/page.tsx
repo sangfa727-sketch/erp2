@@ -124,6 +124,11 @@ export default function PurchasesPage() {
     if(lines.some(l=>!l.product_id&&!(l.isNew&&l.newName?.trim()))){setMsg(t.pur_product_select);return}
     if(lines.some(l=>!l.qty||!Number.isFinite(Number(l.qty))||Number(l.qty)<=0)){setMsg(t.pur_err_qty);return}
     if(lines.some(l=>!Number.isFinite(Number(l.unit_price))||Number(l.unit_price)<0)){setMsg('ဈေးနှုန်း မှန်ကန်စွာ ထည့်ပါ');return}
+    if (!Number.isFinite(itemsTotal) || itemsTotal <= 0) { setMsg('ဝယ်ယူမှု စုစုပေါင်းတန်ဖိုး မှန်ကန်မှုမရှိပါ'); return }
+    if (payType === 'cash' && (!Number.isFinite(paidAmt) || paidAmt < 0 || paidAmt > itemsTotal)) {
+      setMsg('ပေးချေငွေသည် ဝယ်ယူမှု စုစုပေါင်းထက် မပိုရပါ')
+      return
+    }
 
     setSaving(true);setMsg('')
     const purchaseItems = lines.map(l=>({
@@ -373,7 +378,7 @@ export default function PurchasesPage() {
 
             {msg&&<p className={'text-sm mb-3 '+(msg.includes('✅')?'text-green-600':'text-red-500')}>{msg}</p>}
             <div className="flex gap-2">
-              <button onClick={()=>setModal(null)} className="material-control flex-1 min-h-[52px] rounded-xl text-sm">{t.btn_cancel}</button>
+              <button onClick={()=>!saving && setModal(null)} disabled={saving} className="material-control flex-1 min-h-[52px] rounded-xl text-sm disabled:opacity-50">{t.btn_cancel}</button>
               <button onClick={handleSave} disabled={saving}
                 className="material-control flex-1 min-h-[52px] bg-blue-600 text-white rounded-xl text-sm disabled:opacity-50">
                 {saving?t.settings_saving:'✅ ' + t.btn_save}
