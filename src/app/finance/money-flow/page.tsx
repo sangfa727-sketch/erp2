@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { getCompanyId } from '@/lib/getCompanyId'
 import AppLayout from '@/components/layout/AppLayout'
@@ -17,6 +17,12 @@ type Entry = {
 }
 
 const money = (n:number) => `K ${Number(n || 0).toLocaleString()}`
+const localDateISO = (date = new Date()) => {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
 
 export default function MoneyFlowLedgerPage() {
   const supabase = createClient()
@@ -24,8 +30,9 @@ export default function MoneyFlowLedgerPage() {
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState<'all'|'in'|'out'>('all')
   const [source, setSource] = useState('all')
-  const [from, setFrom] = useState(() => new Date().toISOString().slice(0,7) + '-01')
-  const [to, setTo] = useState(() => new Date().toISOString().slice(0,10))
+  const [from, setFrom] = useState(() => localDateISO().slice(0,7) + '-01')
+  const [to, setTo] = useState(() => localDateISO())
+  const loadSequence = useRef(0)
   const [openingBalances, setOpeningBalances] = useState<Record<string,number>>({})
   const [auditIssues, setAuditIssues] = useState<string[]>([])
   const [integritySummary, setIntegritySummary] = useState<any>(null)
@@ -37,9 +44,33 @@ export default function MoneyFlowLedgerPage() {
   const [bankReconciliation, setBankReconciliation] = useState<any[]>([])
 
   const load = async () => {
+    const requestId = ++loadSequence.current
     setLoading(true)
-    const companyId = await getCompanyId()
-    if (!companyId) { setEntries([]); setLoading(false); return }
+    let companyId: string | null = null
+    try {
+      companyId = await getCompanyId()
+    } catch {
+      if (requestId !== loadSequence.current) return
+      setEntries([])
+      setOpeningBalances({})
+      setBankReconciliation([])
+      setIntegritySummary(null)
+      setAuditIssues(['Company context could not be loaded. Money Flow data is hidden until access is restored.'])
+      setLastRefreshed(null)
+      setLoading(false)
+      return
+    }
+    if (requestId !== loadSequence.current) return
+    if (!companyId) {
+      setEntries([])
+      setOpeningBalances({})
+      setBankReconciliation([])
+      setIntegritySummary(null)
+      setAuditIssues(['Company context is unavailable. Money Flow data is hidden.'])
+      setLastRefreshed(null)
+      setLoading(false)
+      return
+    }
 
     const [sales, ar, ap, expenses, returns, banks, ledger] = await Promise.all([
       supabase.from('transactions').select('id,total_amount,amount_received,created_at,trans_no,is_posted,ledger_entry_group_id,payment_type,bank_account_id').eq('company_id', companyId).gte('created_at', from+'T00:00:00').lte('created_at', to+'T23:59:59'),
@@ -51,7 +82,9 @@ export default function MoneyFlowLedgerPage() {
       supabase.from('ledger').select('id,entry_group_id,debit,credit,ref_id,description,created_at,reversal_of_entry_group_id,bank_account_id').eq('company_id', companyId).gte('created_at', from+'T00:00:00').lte('created_at', to+'T23:59:59'),
     ])
 
-    const { data: bankLedger } = await supabase.from('ledger').select('bank_account_id,debit,credit').eq('company_id', companyId).not('bank_account_id','is',null)
+    if (requestId !== loadSequence.current) return
+    const bankLedgerResult = await supabase.from('ledger').select('bank_account_id,debit,credit').eq('company_id', companyId).not('bank_account_id','is',null)
+    const bankLedger = bankLedgerResult.data
     const bankFlow = new Map<string, number>()
     ;(bankLedger || []).forEach((x:any) => bankFlow.set(x.bank_account_id, (bankFlow.get(x.bank_account_id) || 0) + Number(x.debit || 0) - Number(x.credit || 0)))
     setBankReconciliation((banks.data || []).map((b:any) => {
@@ -61,10 +94,20 @@ export default function MoneyFlowLedgerPage() {
       const expected = opening + ledgerNet
       return { id:b.id, name:b.account_name, opening, current, ledgerNet, expected, difference:current-expected, status:Math.abs(current-expected) <= 0.005 ? 'reconciled' : 'legacy' }
     }))
-    const queryResults = [sales, ar, ap, expenses, returns, banks, ledger]
-    const queryNames = ['POS Sales','AR Payments','AP Payments','Expenses','Sales Returns','Bank Accounts','Ledger']
+    const queryResults = [sales, ar, ap, expenses, returns, banks, ledger, bankLedgerResult]
+    const queryNames = ['POS Sales','AR Payments','AP Payments','Expenses','Sales Returns','Bank Accounts','Ledger','Bank Ledger Reconciliation']
+    const failedQueries = queryResults.flatMap((result:any, i:number) => result.error ? [queryNames[i] + ' data could not be loaded: ' + (result.error.message || 'query error')] : [])
+    if (failedQueries.length) {
+      setEntries([])
+      setOpeningBalances({})
+      setBankReconciliation([])
+      setIntegritySummary(null)
+      setAuditIssues(failedQueries)
+      setLastRefreshed(null)
+      setLoading(false)
+      return
+    }
     const issues: string[] = []
-    queryResults.forEach((result:any, i:number) => { if (result.error) issues.push(queryNames[i] + ' data could not be loaded: ' + (result.error.message || 'query error')) })
     const bankMap = new Map((banks.data || []).map((b:any) => [b.id, b.account_name]))
     ;(ar.data || []).forEach((x:any) => { if (x.bank_account_id && !bankMap.has(x.bank_account_id)) issues.push('AR Payment ' + x.id.slice(0,8) + ' has a missing bank account mapping') })
     ;(ap.data || []).forEach((x:any) => { if (x.bank_account_id && !bankMap.has(x.bank_account_id)) issues.push('AP Payment ' + x.id.slice(0,8) + ' has a missing bank account mapping') })
@@ -127,8 +170,14 @@ export default function MoneyFlowLedgerPage() {
       if (seen.has(key)) issues.push('Potential duplicate ledger row for ' + x.source + ' ' + x.reference + ' — review matching date, amount and reference')
       seen.add(key)
     })
-    const { data: integrity } = await supabase.rpc('rpc_reconcile_company_money_flow')
-    if (integrity) setIntegritySummary(integrity)
+    const { data: integrity, error: integrityError } = await supabase.rpc('rpc_reconcile_company_money_flow')
+    if (requestId !== loadSequence.current) return
+    if (integrityError) {
+      setIntegritySummary(null)
+      issues.push('Accounting integrity summary could not be loaded: ' + (integrityError.message || 'RPC error'))
+    } else {
+      setIntegritySummary(integrity)
+    }
     if (integrity?.transactions_ledger_link_missing_but_source_ledger_exists) issues.push('Legacy Sales: ledger exists but source ledger link is missing — candidate for source-level repair')
     if (integrity?.purchases_ledger_link_missing_but_exact_single_group) issues.push('Legacy Purchases: exact single ledger group detected — safely linked historical records')
     if (integrity?.purchases_ledger_link_missing_but_source_ledger_exists) issues.push('Legacy Purchases: source ledger exists but requires manual reconciliation')
@@ -140,7 +189,10 @@ export default function MoneyFlowLedgerPage() {
     setLoading(false)
   }
 
-  useEffect(() => { load() }, [from, to])
+  useEffect(() => {
+    void load()
+    return () => { loadSequence.current += 1 }
+  }, [from, to])
 
   const filtered = useMemo(() => entries.filter(x => (filter === 'all' || x.direction === filter) && (source === 'all' || x.source === source) && (!issueFilter || auditIssues.some(i => i.toLowerCase().includes(x.source.toLowerCase()) || i.includes(x.reference) || i.includes(x.id.slice(0,8))))), [entries, filter, source, issueFilter, auditIssues])
   const totalIn = filtered.filter(x=>x.direction==='in').reduce((s,x)=>s+x.amount,0)
