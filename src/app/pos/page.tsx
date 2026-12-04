@@ -111,6 +111,7 @@ export default function POSPage() {
       bank_account_id: bankPayment?.bankAccountId || null,
     }
     let requestId: string
+    let postedTransactionId: string | null = null
     try {
       requestId = await getPendingRequestKey('erp2:pos:pending', idempotencyPayload)
       markPendingRequestAttempted('erp2:pos:pending', requestId)
@@ -121,6 +122,7 @@ export default function POSPage() {
       if (rpcResult?.status !== 'POSTED' || !rpcResult?.transaction_id) {
         throw new Error('POS posting was not confirmed by the database')
       }
+      postedTransactionId = rpcResult.transaction_id
       clearPendingRequest('erp2:pos:pending', requestId)
     } catch (error) {
       console.error('[POS] checkout result not confirmed:', error)
@@ -139,7 +141,7 @@ export default function POSPage() {
     }
     const { data: companyInfo } = await supabase.from('companies').select('name,address,phone').eq('id', posCompanyId).maybeSingle()
     localStorage.setItem('pos_last_receipt', JSON.stringify({
-      transactionId: rpcResult?.transaction_id || requestId,
+      transactionId: postedTransactionId || requestId,
       items: cartItems.map(i => ({ name: i.name, quantity: i.quantity, unit_price: i.selling_price, subtotal: i.selling_price * i.quantity })),
       totalAmount: cartItems.reduce((s,i) => s + i.selling_price * i.quantity, 0),
       amountPaid: amountPaid,
