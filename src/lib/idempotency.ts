@@ -69,12 +69,14 @@ export async function getPendingRequestKey(
 ): Promise<string> {
   const fingerprint = await fingerprintPayload(payload)
   const store = readStore(storageKey)
-  const existing = store.requests.find(request => request.fingerprint === fingerprint)
-  if (existing) return existing.key
-
-  if (options.blockDifferentAttempted && store.requests.some(request => request.attempted)) {
+  if (options.blockDifferentAttempted && store.requests.some(
+    request => request.attempted && request.fingerprint !== fingerprint
+  )) {
     throw new Error('An earlier request is unresolved; retry the exact same request before creating another.')
   }
+
+  const existing = store.requests.find(request => request.fingerprint === fingerprint)
+  if (existing) return existing.key
 
   const request: PendingRequest = {
     key: makeKey(),
