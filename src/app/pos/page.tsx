@@ -6,7 +6,7 @@ import Cart, { CartItem } from '@/components/pos/Cart'
 import PaymentModal from '@/components/pos/PaymentModal'
 import { createClient } from '@/lib/supabase'
 import { getDb } from '@/lib/db'
-import { getPendingRequestKey, markPendingRequestAttempted, clearPendingRequest } from '@/lib/idempotency'
+import { getPendingRequestKey, getPendingRequestCreatedAt, markPendingRequestAttempted, clearPendingRequest } from '@/lib/idempotency'
 
 export default function POSPage() {
   const [cartItems, setCartItems] = useState<CartItem[]>([])
@@ -115,6 +115,9 @@ export default function POSPage() {
     let postedTransactionId: string | null = null
     try {
       requestId = await getPendingRequestKey('erp2:pos:pending', idempotencyPayload, undefined, { blockDifferentAttempted: true })
+      const requestCreatedAt = getPendingRequestCreatedAt('erp2:pos:pending', requestId)
+      if (!requestCreatedAt) throw new Error('POS request timestamp could not be recovered')
+      draft.occurred_at = new Date(requestCreatedAt).toISOString()
       markPendingRequestAttempted('erp2:pos:pending', requestId)
       setPosPendingAttempted(true)
       const { data: rpcResult, error } = await supabase.rpc('rpc_post_pos_sale_from_draft_v2', {
