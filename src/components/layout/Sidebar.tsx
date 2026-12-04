@@ -93,7 +93,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
   const [isAdmin,        setIsAdmin]        = useState(false)
   const [permissionsReady, setPermissionsReady] = useState(false)
   const [staffName,      setStaffName]      = useState('')
-  const [companyName,    setCompanyName]    = useState('1Admin')
+  const [companyName,    setCompanyName]    = useState('ERP2')
   const [companyLogo,    setCompanyLogo]    = useState('')
   const [hiddenMenuKeys, setHiddenMenuKeys] = useState<string[]>([])
   const [pendingCount,   setPendingCount]   = useState(0)
@@ -192,8 +192,13 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
       setPermissions([])
       setIsAdmin(false)
       setStaffName('')
+      setCompanyName('ERP2')
+      setCompanyLogo('')
       if (authReloadTimer) clearTimeout(authReloadTimer)
-      authReloadTimer = setTimeout(() => { void loadPerms() }, 0)
+      authReloadTimer = setTimeout(() => {
+        void loadPerms()
+        void fetchCompany()
+      }, 0)
     })
 
     const loadHidden = () => {
