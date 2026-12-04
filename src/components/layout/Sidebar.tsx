@@ -144,6 +144,11 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
       }
     }
     void loadPerms()
+    const refreshPermissions = () => {
+      setPermissionsReady(false)
+      void loadPerms()
+    }
+    window.addEventListener('permissions-updated', refreshPermissions)
     const { data: { subscription: authSubscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (event !== 'SIGNED_IN' && event !== 'SIGNED_OUT') return
       const nextUserId = session?.user?.id || null
@@ -212,6 +217,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
 
     return () => {
       window.removeEventListener('menu-updated', loadHidden)
+      window.removeEventListener('permissions-updated', refreshPermissions)
       window.removeEventListener('company-updated', clearCompanyCache)
       authSubscription.unsubscribe()
       if (authReloadTimer) clearTimeout(authReloadTimer)
