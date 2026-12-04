@@ -280,7 +280,7 @@ export default function DashboardPage() {
           <div className="flex items-end justify-between gap-3">
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.16em]" style={{color:'var(--color-text-secondary)'}}>ERP2 • {dateStr}</p>
-              <h1 className="mt-1 text-2xl md:text-3xl font-bold tracking-tight" style={{color:'var(--color-text)'}}>ဒီနေ့ ဘာလုပ်မလဲ?</h1>
+              <h1 className="mt-1 text-2xl md:text-3xl font-bold tracking-tight" style={{color:'var(--color-text)'}}>Dashboard</h1>
             </div>
             <div className="hidden sm:flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold" style={{background:'var(--surface-1)',border:'1px solid var(--color-border)',color:'var(--color-text-secondary)'}}>
               <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />{t.live}
