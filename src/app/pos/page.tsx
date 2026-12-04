@@ -123,7 +123,6 @@ export default function POSPage() {
         throw new Error('POS posting was not confirmed by the database')
       }
       postedTransactionId = rpcResult.transaction_id
-      clearPendingRequest('erp2:pos:pending', requestId)
     } catch (error) {
       console.error('[POS] checkout result not confirmed:', error)
       const message = error instanceof Error ? error.message : ''
@@ -139,24 +138,31 @@ export default function POSPage() {
       }
       return
     }
-    const { data: companyInfo } = await supabase.from('companies').select('name,address,phone').eq('id', posCompanyId).maybeSingle()
-    localStorage.setItem('pos_last_receipt', JSON.stringify({
-      transactionId: postedTransactionId || requestId,
-      items: cartItems.map(i => ({ name: i.name, quantity: i.quantity, unit_price: i.selling_price, subtotal: i.selling_price * i.quantity })),
-      totalAmount: cartItems.reduce((s,i) => s + i.selling_price * i.quantity, 0),
-      amountPaid: amountPaid,
-      customerName: paymentData.customerName || selectedCustomerName || '',
-      paymentType: normalizedPaymentType === 'split' && bankPayment ? 'split-bank' : paymentData.paymentType,
-      companyName: companyInfo?.name || 'Shop',
-      companyAddress: companyInfo?.address || '',
-      companyPhone: companyInfo?.phone || '',
-      createdAt: new Date().toISOString(),
-      createdAtMs: Date.now(),
-    }))
-    setCartItems([])
-    setShowPaymentModal(false)
-    showToast('ငွေရှင်းပြီးပါပြီ ✅', 'success')
-    window.open('/pos/receipt', '_blank')
+    try {
+      const { data: companyInfo } = await supabase.from('companies')
+        .select('name,address,phone').eq('id', posCompanyId).maybeSingle()
+      localStorage.setItem('pos_last_receipt', JSON.stringify({
+        transactionId: postedTransactionId || requestId,
+        items: cartItems.map(i => ({ name: i.name, quantity: i.quantity, unit_price: i.selling_price, subtotal: i.selling_price * i.quantity })),
+        totalAmount: cartItems.reduce((s,i) => s + i.selling_price * i.quantity, 0),
+        amountPaid: amountPaid,
+        customerName: paymentData.customerName || selectedCustomerName || '',
+        paymentType: normalizedPaymentType === 'split' && bankPayment ? 'split-bank' : paymentData.paymentType,
+        companyName: companyInfo?.name || 'Shop',
+        companyAddress: companyInfo?.address || '',
+        companyPhone: companyInfo?.phone || '',
+        createdAt: new Date().toISOString(),
+        createdAtMs: Date.now(),
+      }))
+      clearPendingRequest('erp2:pos:pending', requestId)
+      setCartItems([])
+      setShowPaymentModal(false)
+      showToast('ငွေရှင်းပြီးပါပြီ ✅', 'success')
+      window.open('/pos/receipt', '_blank')
+    } catch (error) {
+      console.error('[POS] sale posted but receipt finalization failed:', error)
+      showToast('အရောင်းစာရင်း တင်ပြီးပါပြီ။ Receipt ပြင်ဆင်မှု မပြီးသေးပါ။ ထပ်မံမငွေရှင်းဘဲ ပြန်ကြိုးစားပါ။', 'error')
+    }
   }, [cartItems, selectedCustomerId, selectedCustomerName])
 
   const totalAmount = cartItems.reduce((acc, item) => acc + item.selling_price * item.quantity, 0)
