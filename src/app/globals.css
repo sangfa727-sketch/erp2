@@ -842,3 +842,15 @@ select:focus-visible {
     padding-inline: 12px !important;
   }
 }
+
+
+/* Subtle page entrance for persistent-shell navigation; no animation when reduced motion is preferred. */
+@keyframes erp-page-enter {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .erp-page-content > * {
+    animation: erp-page-enter 160ms ease-out both;
+  }
+}
