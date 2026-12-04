@@ -43,6 +43,7 @@ export default function ARPage() {
   const [payments, setPayments] = useState<ARPayment[]>([])
   const [allCustomers, setAllCustomers] = useState<{id:string;contact_name:string}[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
 
   // Receive payment modal
   const [receiveModal, setReceiveModal] = useState<{ open: boolean; txn: CreditSale | null }>({ open: false, txn: null })
@@ -232,25 +233,48 @@ export default function ARPage() {
   const [filterCustomer, setFilterCustomer] = useState(searchParams.get('customer') || '')
 
   const fetchAll = async () => {
-    const cid = await getCompanyId()
     setLoading(true)
-    const [{ data: txns }, { data: banks }, { data: pays }, { data: custs }] = await Promise.all([
-      supabase.from('transactions')
-        .select('id,total_amount,amount_received,created_at,customer_id,customer:customer_id(contact_name),items:transaction_items(quantity,unit_price,product:product_id(name,unit))')
-        .eq('is_posted', true)
-        .order('created_at', { ascending: false }),
-      supabase.from('bank_accounts').select('id,account_name,account_type:account_type_id(icon)').eq('is_active', true).eq('is_deleted', false),
-      supabase.from('ar_payments').select('*,contact:contact_id(contact_name),bank_account:bank_account_id(account_name)')
-        .order('created_at', { ascending: false }).limit(100),
-      supabase.from('contacts').select('id,contact_name').in('contact_type',['Customer','Both']).eq('company_id',cid).order('contact_name'),
-    ])
-    // credit sales: amount_received < total_amount
-    const credits = ((txns as any)||[]).filter((x:any) => Number(x.amount_received) < Number(x.total_amount))
-    setCreditSales(credits)
-    setBankAccounts((banks as any)||[])
-    setPayments((pays as any)||[])
-    setAllCustomers((custs as any)||[])
-    setLoading(false)
+    setLoadError('')
+    try {
+      const cid = await getCompanyId()
+      if (!cid) {
+        setCreditSales([])
+        setBankAccounts([])
+        setPayments([])
+        setAllCustomers([])
+        setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
+        return
+      }
+      const [{ data: txns, error: transactionError }, { data: banks, error: bankError }, { data: pays, error: paymentError }, { data: custs, error: customerError }] = await Promise.all([
+        supabase.from('transactions')
+          .select('id,total_amount,amount_received,created_at,customer_id,customer:customer_id(contact_name),items:transaction_items(quantity,unit_price,product:product_id(name,unit))')
+          .eq('company_id', cid).eq('is_posted', true)
+          .order('created_at', { ascending: false }),
+        supabase.from('bank_accounts').select('id,account_name,account_type:account_type_id(icon)')
+          .eq('company_id', cid).eq('is_active', true).eq('is_deleted', false),
+        supabase.from('ar_payments').select('*,contact:contact_id(contact_name),bank_account:bank_account_id(account_name)')
+          .eq('company_id', cid).order('created_at', { ascending: false }).limit(100),
+        supabase.from('contacts').select('id,contact_name').in('contact_type',['Customer','Both']).eq('company_id',cid).order('contact_name'),
+      ])
+      if (transactionError) throw transactionError
+      if (bankError) throw bankError
+      if (paymentError) throw paymentError
+      if (customerError) throw customerError
+      const credits = ((txns as any)||[]).filter((x:any) => Number(x.amount_received) < Number(x.total_amount))
+      setCreditSales(credits)
+      setBankAccounts((banks as any)||[])
+      setPayments((pays as any)||[])
+      setAllCustomers((custs as any)||[])
+    } catch (error) {
+      console.error('[AR] load failed:', error)
+      setCreditSales([])
+      setBankAccounts([])
+      setPayments([])
+      setAllCustomers([])
+      setLoadError('ရရန်ရှိငွေစာရင်း ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
+    } finally {
+      setLoading(false)
+    }
   }
 
   useEffect(() => {
