@@ -15,6 +15,7 @@ interface PaymentModalProps {
   customerId?: string
   customerName?: string
   onClose: () => void
+  lockPaymentDetails?: boolean
   onConfirm: (data: {
     totalAmount: number
     amountReceived: number
@@ -28,7 +29,7 @@ interface PaymentModalProps {
 
 type PayMode = 'cash' | 'credit' | 'split'
 
-export default function PaymentModal({ totalAmount, customerId: initCustomerId, customerName: initCustomerName, onClose, onConfirm }: PaymentModalProps) {
+export default function PaymentModal({ totalAmount, customerId: initCustomerId, customerName: initCustomerName, onClose, onConfirm, lockPaymentDetails = false }: PaymentModalProps) {
   const { t } = useI18n()
   const supabase = createClient() // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS
   const [mode, setMode] = useState<PayMode>('cash')
@@ -140,7 +141,7 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
         {/* Title */}
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-bold">{t.payment_title}</h2>
-          <button onClick={() => !loading && onClose()} disabled={loading} className="material-control w-10 h-10 rounded-xl flex items-center justify-center text-sm disabled:opacity-50"
+          <button onClick={() => !loading && onClose()} disabled={loading || lockPaymentDetails} className="material-control w-10 h-10 rounded-xl flex items-center justify-center text-sm disabled:opacity-50"
             style={{ backgroundColor: 'var(--color-bg, #f9fafb)', color: 'var(--color-text-sub, #6b7280)' }}>✕</button>
         </div>
 
@@ -154,6 +155,7 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
           {customerName && <p className="text-xs mt-1 font-medium" style={{color: '#16a34a'}}>👤 {customerName}</p>}
         </div>
 
+        <fieldset disabled={loading || lockPaymentDetails} className="contents">
         {/* Mode tabs */}
         <div className="grid grid-cols-3 gap-1 mb-4 p-1 rounded-xl"
           style={{backgroundColor: 'var(--color-bg, #f3f4f6)'}}>
@@ -432,8 +434,9 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
           </p>
         )}
 
+        </fieldset>
         <div className="flex gap-2">
-          <button onClick={onClose}
+          <button onClick={() => !loading && !lockPaymentDetails && onClose()} disabled={loading || lockPaymentDetails}
             className="material-control flex-1 min-h-[52px] py-3 rounded-xl text-sm font-medium"
             style={{border: '1px solid var(--color-border, #e5e7eb)', color: 'var(--color-text, #111827)'}}>
             {t.cancel}
