@@ -293,6 +293,9 @@ export default function DashboardPage() {
               ['/inventory','▣','Stock စစ်မယ်','လက်ကျန်နဲ့ reorder ကို တစ်ချက်ကြည့်ပါ','inventory'],
               ['/expenses','−','Expense မှတ်မယ်','အသုံးစရိတ်ကို အလွယ်တကူ မှတ်ပါ','expenses'],
               ['/finance/ar','₿','အကြွေးစစ်မယ်','Customer ရရန်ငွေကို စစ်ပါ','ar'],
+              ['/finance/ap','↘','ပေးရန်ရှိ စစ်မယ်','Supplier ပေးရန်ငွေကို စစ်ပါ','ap'],
+              ['/finance/bank-accounts','🏦','Bank Account','ငွေစာရင်းအကောင့်များကို ကြည့်ပါ','bank_accounts'],
+              ['/finance/money-flow','💰','Money Flow','ငွေဝင်ငွေထွက်ကို ကြည့်ပါ','money_flow'],
             ].filter(item => canView(item[4])).map(([href,icon,title,hint], i) => (
               <Link key={href} href={href} className="material-control group min-h-[104px] md:min-h-[116px] rounded-xl p-4 flex flex-col justify-between" style={{background:i===0?'var(--surface-1)':'var(--surface-2)',borderColor:i===0?'var(--color-primary)':'var(--color-border)'}}>
                 <div className="flex items-center justify-between">
@@ -341,6 +344,7 @@ export default function DashboardPage() {
                 )}
                 <div className="mt-2 flex flex-wrap gap-2 text-[11px]" style={{color:'var(--color-text-secondary)'}}>
                   {canView('bank_accounts') && <Link href="/finance/bank-accounts" className="material-control rounded-full px-3 py-1.5">🏦 Accounts</Link>}
+                  {canView('money_flow') && <Link href="/finance/money-flow" className="material-control rounded-full px-3 py-1.5">💰 Money Flow</Link>}
                   {canView('ar') && <Link href="/finance/ar" className="material-control rounded-full px-3 py-1.5">↗ AR Money In</Link>}
                   {canView('ap') && <Link href="/finance/ap" className="material-control rounded-full px-3 py-1.5">↘ AP Money Out</Link>}
                   {canView('expenses') && <Link href="/expenses" className="material-control rounded-full px-3 py-1.5">− Expenses</Link>}
@@ -355,6 +359,10 @@ export default function DashboardPage() {
                   { label: t.monthly_sales, value: 'K ' + stats.monthSales.toLocaleString(), sub: t.this_month, href: '/reports/sales', permission: 'reports' },
                   { label: t.gross_profit, value: 'K ' + stats.monthProfit.toLocaleString(), sub: 'After COGS', href: '/reports/sales', permission: 'reports' },
                   { label: t.expenses_label, value: 'K ' + stats.monthExpenses.toLocaleString(), sub: t.this_month, href: '/expenses', permission: 'expenses' },
+                  { label: t.receivables, value: 'K ' + stats.ar.toLocaleString(), sub: (t as any).dash_cust_owe || 'Customers owe', href: '/finance/ar', permission: 'ar' },
+                  { label: t.payables, value: 'K ' + stats.ap.toLocaleString(), sub: (t as any).dash_supp_owe || 'Owe suppliers', href: '/finance/ap', permission: 'ap' },
+                  { label: t.total_products, value: stats.totalProducts.toString(), sub: (t as any).dash_active_sku || 'Active SKUs', href: '/admin/products', permission: 'products' },
+                  { label: t.low_stock, value: stats.lowStock > 0 ? `${stats.lowStock} items` : (t as any).dash_all_clear || 'All clear', sub: (t as any).dash_needs_reorder || 'Needs reorder', href: '/inventory', permission: 'inventory' },
                 ].filter(item => canView(item.permission)).map(({label,value,sub,href}, index) => (
                   <Link key={`${href}-${index}`} href={href} className="material-control rounded-xl p-3.5 md:p-4" style={{background:'var(--surface-1)',borderColor:'var(--color-border)'}}>
                     <div className="text-[11px] font-semibold uppercase tracking-wide" style={{color:'var(--color-text-secondary)'}}>{label}</div>
