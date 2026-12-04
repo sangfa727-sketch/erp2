@@ -157,8 +157,8 @@ export default function EmployeesPage() {
       <div className="p-4 md:p-6 max-w-5xl mx-auto">
         <div className="flex items-center justify-between mb-4">
           <div>
-            <h1 className="text-xl md:text-2xl font-bold text-gray-800">👥 {tAny.page_employees}</h1>
-            <p className="text-xs text-gray-500 mt-1">{tAny.emp_subtitle} {activeCount} ဦး</p>
+            <h1 className="text-xl md:text-2xl font-bold text-gray-800">{tAny.page_employees}</h1>
+            <span className="inline-flex mt-1 rounded-full px-2 py-0.5 text-xs font-medium" style={{backgroundColor:'var(--color-bg)',color:'var(--color-text-secondary)'}}>{activeCount} ဦး</span>
           </div>
           <button onClick={()=>setModal({...EMPTY})}
             className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium">{tAny.emp_add_btn}</button>
