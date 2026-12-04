@@ -262,7 +262,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   // form state, pending work, and data subscriptions must survive navigation.
   useEffect(() => {
     const main = mainRef.current
-    if (!main || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (!main || typeof main.animate !== 'function' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
     const animation = main.animate(
       [
         { opacity: 0.88, transform: 'translateY(5px)' },
