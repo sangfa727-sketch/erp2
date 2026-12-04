@@ -312,6 +312,11 @@ export default function DashboardPage() {
               </Link>
             ))}
           </div>
+          {!isAdmin && permissionsReady && permissions.length === 0 && (
+            <p role="status" className="mt-3 rounded-xl px-4 py-3 text-sm" style={{background:'var(--surface-1)',border:'1px solid var(--color-border)',color:'var(--color-text-secondary)'}}>
+              Dashboard မှာ ကြည့်ရှုနိုင်တဲ့ Feature ခွင့်ပြုချက် မရရှိသေးပါ။ Admin ထံမှ လိုအပ်တဲ့ Permission ကို တောင်းခံပါ။
+            </p>
+          )}
           {isAdmin && <div className="mt-3 rounded-xl px-4 py-3 flex items-center gap-3" style={{background:'linear-gradient(135deg,rgba(59,130,246,.08),rgba(99,102,241,.04))',border:'1px solid var(--color-border)'}}>
             <span className="text-lg">✦</span>
             <div className="min-w-0 flex-1">
