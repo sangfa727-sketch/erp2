@@ -682,3 +682,131 @@ select:focus-visible {
     transform: none !important;
   }
 }
+
+
+/* ── ERP2 compact premium workspace density ─────────────────────────────────
+   Shared visual contract for operational pages. Keep controls compact on
+   desktop while preserving reliable touch targets on smaller screens.
+   POS task controls and payment amount fields retain their dedicated sizing.
+*/
+.erp-page-content {
+  --erp-control-height: 40px;
+  --erp-control-radius: 10px;
+  --erp-field-gap: 10px;
+  --erp-card-radius: 14px;
+  min-width: 0;
+}
+
+.erp-page-content input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not(.pos-search):not(.payment-amount),
+.erp-page-content select,
+.erp-page-content textarea {
+  border-radius: var(--erp-control-radius);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.erp-page-content input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not(.pos-search):not(.payment-amount),
+.erp-page-content select {
+  min-height: var(--erp-control-height);
+  height: var(--erp-control-height);
+  padding: 8px 10px;
+}
+
+.erp-page-content textarea {
+  min-height: 84px;
+  padding: 9px 10px;
+  resize: vertical;
+}
+
+.erp-page-content input::placeholder,
+.erp-page-content textarea::placeholder {
+  font-size: 12px;
+  opacity: .72;
+}
+
+.erp-page-content label {
+  display: inline-block;
+  margin-bottom: 4px;
+  font-size: 12px;
+  line-height: 1.45;
+  font-weight: 600;
+}
+
+.erp-page-content [class~="p-6"][class*="rounded"] {
+  padding: 16px !important;
+  border-radius: var(--erp-card-radius);
+}
+
+.erp-page-content [class~="p-8"][class*="rounded"] {
+  padding: 20px !important;
+  border-radius: var(--erp-card-radius);
+}
+
+.erp-page-content [class~="min-h-[48px]"] {
+  min-height: 40px !important;
+}
+
+.erp-page-content table th {
+  padding: 9px 12px;
+  font-size: 11px;
+  line-height: 1.4;
+  font-weight: 700;
+  letter-spacing: .015em;
+}
+
+.erp-page-content table td {
+  padding: 9px 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  vertical-align: middle;
+}
+
+.erp-page-content .rounded-xl,
+.erp-page-content .rounded-2xl {
+  scroll-margin-top: 16px;
+}
+
+.erp-page-content button,
+.erp-page-content a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.erp-page-content button:disabled {
+  cursor: not-allowed;
+}
+
+@media (max-width: 767px) {
+  .erp-page-content {
+    --erp-control-height: 44px;
+    --erp-control-radius: 10px;
+  }
+  .erp-page-content input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not(.pos-search):not(.payment-amount),
+  .erp-page-content select {
+    min-height: 44px;
+    height: 44px;
+    font-size: 14px;
+  }
+  .erp-page-content textarea {
+    font-size: 14px;
+  }
+  .erp-page-content [class~="p-6"][class*="rounded"] {
+    padding: 14px !important;
+  }
+  .erp-page-content [class~="p-8"][class*="rounded"] {
+    padding: 16px !important;
+  }
+  .erp-page-content [class~="min-h-[48px]"] {
+    min-height: 44px !important;
+  }
+  .erp-page-content table th,
+  .erp-page-content table td {
+    padding: 8px 9px;
+  }
+}
+
+/* Preserve the intentional high-visibility POS/payment interaction geometry. */
+.erp-page-content .pos-search,
+.erp-page-content .pos-scan,
+.erp-page-content .payment-task input {
+  min-height: 48px;
+}
