@@ -35,18 +35,27 @@ export default function DamagedStockPage() {
   const [resaleError, setResaleError] = useState('')
 
   const fetchAll = async () => {
-    const cid = await getCompanyId()
-    setLoading(true); setLoadError('')
-    if (!cid) { setItems([]); setLoading(false); setLoadError('Company context မရရှိပါ'); return }
-    const { data, error } = await supabase.from('damaged_stock')
-      .select('*,product:product_id(name,unit,selling_price),supplier:supplier_id(contact_name)')
-      .eq('company_id', cid).order('created_at',{ascending:false})
-    if (error) {
-      setItems([]); setLoadError(error.message)
-    } else {
+    setLoading(true)
+    setLoadError('')
+    try {
+      const cid = await getCompanyId()
+      if (!cid) {
+        setItems([])
+        setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
+        return
+      }
+      const { data, error } = await supabase.from('damaged_stock')
+        .select('*,product:product_id(name,unit,selling_price),supplier:supplier_id(contact_name)')
+        .eq('company_id', cid).order('created_at',{ascending:false})
+      if (error) throw error
       setItems(data || [])
+    } catch (error) {
+      console.error('[Damaged Stock] load failed:', error)
+      setItems([])
+      setLoadError('ပျက်စီးကုန်ပစ္စည်းအချက်အလက် ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
+    } finally {
+      setLoading(false)
     }
-    setLoading(false)
   }
   useEffect(()=>{fetchAll()},[])
 
@@ -93,15 +102,31 @@ export default function DamagedStockPage() {
       ? crypto.randomUUID()
       : `dmg-resale-${Date.now()}-${Math.random().toString(36).slice(2)}`)
     setResaleRequestKey(idempotencyKey)
-    const { data, error } = await supabase.rpc('rpc_resell_damaged_stock_v2', {
-      p_idempotency_key: idempotencyKey,
-      p_damaged_stock_id: resellingItem.id,
-      p_quantity: quantity,
-      p_unit_price: unitPrice,
-      p_customer_id: null,
-      p_note: resaleNote.trim() || null,
-    })
-    setReselling(false)
+    try {
+      const { data, error } = await supabase.rpc('rpc_resell_damaged_stock_v2', {
+        p_idempotency_key: idempotencyKey,
+        p_damaged_stock_id: resellingItem.id,
+        p_quantity: quantity,
+        p_unit_price: unitPrice,
+        p_customer_id: null,
+        p_note: resaleNote.trim() || null,
+      })
+      if (error) throw error
+      if (!data?.success) {
+        setResaleError('Discounted Resale မအောင်မြင်ပါ။ ပြန်လည်စစ်ဆေးပါ။')
+        return
+      }
+      setResellingItem(null)
+      setResaleRequestKey('')
+      setResaleAttempted(false)
+      await fetchAll()
+    } catch (error) {
+      console.error('[Damaged Stock] discounted resale failed:', error)
+      setResaleError('ပျက်စီးကုန်ပစ္စည်း ပြန်လည်ရောင်းချမှု မအောင်မြင်ပါ။ အခြေအနေကို ပြန်စစ်ပြီးမှ ထပ်ကြိုးစားပါ။')
+    } finally {
+      setReselling(false)
+    }
+    return
     if (error) {
       setResaleError(error.message)
       return
@@ -132,13 +157,29 @@ export default function DamagedStockPage() {
       ? crypto.randomUUID()
       : `dmg-return-${Date.now()}-${Math.random().toString(36).slice(2)}`)
     setReturnRequestKey(idempotencyKey)
-    const { data, error } = await supabase.rpc('rpc_return_damaged_stock_to_supplier', {
-      p_idempotency_key: idempotencyKey,
-      p_damaged_stock_id: returningItem.id,
-      p_quantity: quantity,
-      p_note: returnNote.trim() || null,
-    })
-    setReturning(false)
+    try {
+      const { data, error } = await supabase.rpc('rpc_return_damaged_stock_to_supplier', {
+        p_idempotency_key: idempotencyKey,
+        p_damaged_stock_id: returningItem.id,
+        p_quantity: quantity,
+        p_note: returnNote.trim() || null,
+      })
+      if (error) throw error
+      if (!data?.success) {
+        setReturnError('Supplier Return မအောင်မြင်ပါ။ ပြန်လည်စစ်ဆေးပါ။')
+        return
+      }
+      setReturningItem(null)
+      setReturnRequestKey('')
+      setReturnAttempted(false)
+      await fetchAll()
+    } catch (error) {
+      console.error('[Damaged Stock] supplier return failed:', error)
+      setReturnError('Supplier ထံ ပြန်ပို့ခြင်း မအောင်မြင်ပါ။ အခြေအနေကို ပြန်စစ်ပြီးမှ ထပ်ကြိုးစားပါ။')
+    } finally {
+      setReturning(false)
+    }
+    return
     if (error) {
       setReturnError(error.message)
       return
@@ -159,7 +200,6 @@ export default function DamagedStockPage() {
         <div className="flex items-center justify-between gap-3 mb-4">
           <div>
             <h1 className="text-xl md:text-2xl font-bold text-gray-800">{tAny.dmg_title}</h1>
-            <p className="text-xs text-gray-500 mt-1">{tAny.dmg_subtitle}</p>
           </div>
           <span className="text-xs px-3 py-2 rounded-lg bg-amber-50 text-amber-800 border border-amber-200">GRN မှ အလိုအလျောက်မှတ်တမ်းတင်သည်</span>
         </div>
