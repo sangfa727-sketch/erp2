@@ -69,7 +69,7 @@ export default function InventoryPage() {
       <main className="px-3 py-4 md:p-6 max-w-5xl mx-auto">
         <header className="mb-4 md:mb-5">
           <div className="flex items-center justify-between gap-3">
-            <div><p className="text-xs font-semibold uppercase tracking-[0.16em]" style={{color:'var(--color-text-secondary)'}}>ERP2 • STOCK</p><h1 className="mt-1 text-2xl font-bold tracking-tight" style={{color:'var(--color-text)'}}>ဘာပစ္စည်း? ဘယ်လောက်ကျန်?</h1></div>
+            <div><h1 className="text-xl md:text-2xl font-bold tracking-tight" style={{color:'var(--color-text)'}}>ကုန်လက်ကျန်</h1></div>
             <a href="/pos" className="material-control text-xs font-semibold px-3 py-2 rounded-lg" style={{color:'var(--color-primary)'}}>{t.inv_back_pos}</a>
           </div>
         </header>
