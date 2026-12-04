@@ -183,6 +183,8 @@ export default function APPage() {
           )}
         </div>
 
+        {loadError && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>}
+
         {/* Total AP */}
         <div className="material-control rounded-xl p-4 mb-4">
           <div className="text-sm text-red-600 mb-1">📤 {t.ap_total}</div>
