@@ -384,9 +384,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
         } as React.CSSProperties}
       >
         {MENU_GROUPS.map((group, gi) => {
-          const visibleItems = isSupportMode
-            ? group.items
-            : group.items.filter(item => can(item.key))
+          const visibleItems = group.items.filter(item => can(item.key))
           if (visibleItems.length === 0) return null
 
           return (
