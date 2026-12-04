@@ -90,9 +90,9 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
     setMsg('')
     if (mode === 'credit' && !customerId) { setMsg(t.payment_err_no_customer_credit); return }
     if (mode === 'split' && !customerId) { setMsg(t.payment_err_no_customer_split); return }
-    if (mode === 'cash' && !useBankTransfer && cashNum < totalAmount) { setMsg(t.payment_err_insufficient); return }
+    if (mode === 'cash' && !useBankTransfer && (!Number.isFinite(cashNum) || cashNum < totalAmount)) { setMsg(t.payment_err_insufficient); return }
     if (useBankTransfer && !selectedBankId) { setMsg('Bank account ရွေးပါ'); return }
-    if (mode === 'split' && splitCashNum <= 0) { setMsg(t.payment_err_no_cash); return }
+    if (mode === 'split' && (!Number.isFinite(splitCashNum) || splitCashNum <= 0)) { setMsg(t.payment_err_no_cash); return }
     if (mode === 'split' && splitCashNum >= totalAmount) { setMsg(t.payment_err_cash_too_high); return }
 
     setLoading(true)
@@ -120,8 +120,14 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
       amountReceived = splitCashNum
     }
 
-    await onConfirm({ totalAmount, amountReceived, customerId, customerName, paymentType, payments, bankAccountId: selectedBankId })
-    setLoading(false)
+    try {
+      await onConfirm({ totalAmount, amountReceived, customerId, customerName, paymentType, payments, bankAccountId: selectedBankId })
+    } catch (error) {
+      console.error('[POS Payment] checkout callback failed:', error)
+      setMsg('ငွေရှင်းမှု အခြေအနေကို အတည်မပြုနိုင်ပါ။ ထပ်မံမနှိပ်မီ အရောင်းမှတ်တမ်းကို စစ်ဆေးပါ။')
+    } finally {
+      setLoading(false)
+    }
   }
 
   const s = (light: string, dark: string) => light // use CSS vars instead
