@@ -272,8 +272,15 @@ export default function POSPage() {
             totalAmount={totalAmount}
             customerId={selectedCustomerId}
             customerName={selectedCustomerName}
+            lockPaymentDetails={posPendingAttempted}
             onConfirm={handleConfirmPayment}
-            onClose={() => setShowPaymentModal(false)}
+            onClose={() => {
+              if (posPendingAttempted) {
+                showToast('ယခင်ငွေရှင်းမှု အခြေအနေ မသေချာသေးပါ။ တူညီသော ငွေရှင်းမှုကိုသာ ပြန်အတည်ပြုပါ။', 'error')
+                return
+              }
+              setShowPaymentModal(false)
+            }}
           />
         )}
       </div>
