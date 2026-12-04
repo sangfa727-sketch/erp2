@@ -312,7 +312,7 @@ export default function DashboardPage() {
               </Link>
             ))}
           </div>
-          {!isAdmin && permissionsReady && permissions.length === 0 && (
+          {!isAdmin && permissionsReady && !permissions.includes('all') && !['pos', 'inventory', 'products', 'expenses', 'ar', 'ap', 'bank_accounts', 'money_flow', 'reports'].some(key => permissions.includes(key)) && (
             <p role="status" className="mt-3 rounded-xl px-4 py-3 text-sm" style={{background:'var(--surface-1)',border:'1px solid var(--color-border)',color:'var(--color-text-secondary)'}}>
               Dashboard မှာ ကြည့်ရှုနိုင်တဲ့ Feature ခွင့်ပြုချက် မရရှိသေးပါ။ Admin ထံမှ လိုအပ်တဲ့ Permission ကို တောင်းခံပါ။
             </p>
