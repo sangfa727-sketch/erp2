@@ -272,10 +272,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
     window.dispatchEvent(new CustomEvent('erp_manual_logout_started'))
     try {
       const { createClient: cc } = await import('@/lib/supabase')
-      await Promise.race([
-        cc().auth.signOut(),
-        new Promise(resolve => window.setTimeout(resolve, 1800)),
-      ])
+      await cc().auth.signOut()
     } catch (error) {
       console.error('[Sidebar] sign-out failed:', error)
     } finally {
