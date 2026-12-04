@@ -70,7 +70,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div style={{
+    <div className="auth-entry" style={{
       minHeight: '100vh',
       display: 'flex',
       alignItems: 'center',
@@ -78,7 +78,7 @@ export default function LoginPage() {
       background: 'linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%)',
       fontFamily: 'Inter, system-ui, sans-serif',
     }}>
-      <div style={{
+      <div className="auth-card" style={{
         backgroundColor: '#ffffff',
         padding: '2.5rem',
         borderRadius: '1.5rem',
