@@ -164,6 +164,8 @@ export default function EmployeesPage() {
             className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium">{tAny.emp_add_btn}</button>
         </div>
 
+        {loadError && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>}
+
         <div className="mb-4">
           <input type="text" placeholder={tAny.search_placeholder||'ရှာပါ...'} value={search}
             onChange={e=>setSearch(e.target.value)} className="w-full p-2 border rounded-lg text-sm" />
