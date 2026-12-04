@@ -55,7 +55,7 @@ export default function AdminProductsPage() {
       ])
       if (productError) throw productError
       if (categoryError) throw categoryError
-      if (uomError) throw uomError
+      if (uomError) console.warn('[Products] unit list unavailable; using default unit:', uomError)
       setProducts(prods || [])
       setCategories(cats || [])
       setUoms(uomData?.length ? uomData.map((u: any) => u.name) : ['ခု'])
@@ -124,7 +124,7 @@ export default function AdminProductsPage() {
         await fetchAll()
       } catch (error) {
         console.error('[Products] delete failed:', error)
-        setMsg('ကုန်ပစ္စည်းကို ဖျက်၍မရပါ။ ပြန်လည်ကြိုးစားပါ။')
+        setLoadError('ကုန်ပစ္စည်းကို ဖျက်၍မရပါ။ ပြန်လည်ကြိုးစားပါ။')
       }
     })
   }
