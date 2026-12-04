@@ -830,6 +830,20 @@ export default function SettingsPage() {
                     </button>
                   ))}
                 </div>
+                {userModal.role_id && userModal.permissions !== null && userModal.permissions !== undefined && (
+                  <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
+                    <p className="text-xs text-amber-900">
+                      ဤဝန်ထမ်းသည် Role Default Permission မဟုတ်ဘဲ သီးခြား Permission များကို အသုံးပြုနေသည်။ Role Permission ပြောင်းလဲမှုများသည် ဤဝန်ထမ်းထံ အလိုအလျောက် မသက်ရောက်ပါ။
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setUserModal({ ...userModal, permissions: null })}
+                      className="mt-2 rounded-md border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                    >
+                      Role Default Permission သို့ ပြန်ထားမည်
+                    </button>
+                  </div>
+                )}
                 <div className={'grid grid-cols-2 gap-2 ' + (String(userModal.role || '').trim().toLowerCase()==='admin' ? 'opacity-40 pointer-events-none' : '')}>
                   {ALL_PAGES.map((p:any) => {
                     const perms = getEffectiveUserPermissions()
