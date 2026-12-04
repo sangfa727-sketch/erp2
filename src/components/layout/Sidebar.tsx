@@ -200,8 +200,14 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
     reloadCompanyInfo = fetchCompany
     fetchCompany()
 
-    // ── Clear cache when settings updated ──
-    const clearCompanyCache = () => sessionStorage.removeItem('company_info')
+    // ── Refresh the exact per-company cache when settings are updated ──
+    const clearCompanyCache = () => {
+      for (let index = sessionStorage.length - 1; index >= 0; index -= 1) {
+        const key = sessionStorage.key(index)
+        if (key?.startsWith('company_info:')) sessionStorage.removeItem(key)
+      }
+      void fetchCompany()
+    }
     window.addEventListener('company-updated', clearCompanyCache)
 
     return () => {
