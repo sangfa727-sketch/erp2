@@ -191,7 +191,7 @@ export default function EmployeesPage() {
               {e.join_date&&<p className="text-xs text-gray-400 mb-2">📅 {e.join_date}</p>}
               {e.notes&&<p className="text-xs text-gray-500 mb-2">📝 {e.notes}</p>}
               <div className="flex gap-2">
-                <button onClick={()=>setSalaryModal({emp_id:e.id,emp_name:e.full_name,amount:String(e.base_salary||''),type:'salary',date:new Date().toISOString().split('T')[0],paid_by:'cash',note:''})}
+                <button onClick={()=>setSalaryModal({emp_id:e.id,emp_name:e.full_name,amount:String(e.base_salary||''),type:'salary',date:getLocalDateInput(),paid_by:'cash',note:''})}
                   className="flex-1 py-1.5 bg-green-500 text-white rounded-lg text-xs">{tAny.emp_pay_btn}</button>
                 <button onClick={()=>setModal({...e,base_salary:String(e.base_salary||'')})}
                   className="flex-1 py-1.5 bg-yellow-500 text-white rounded-lg text-xs">{t.btn_edit}</button>
@@ -238,7 +238,7 @@ export default function EmployeesPage() {
                   </td>
                   <td className="p-3 text-center">
                     <div className="flex gap-1 justify-center">
-                      <button onClick={()=>setSalaryModal({emp_id:e.id,emp_name:e.full_name,amount:String(e.base_salary||''),type:'salary',date:new Date().toISOString().split('T')[0],paid_by:'cash',note:''})}
+                      <button onClick={()=>setSalaryModal({emp_id:e.id,emp_name:e.full_name,amount:String(e.base_salary||''),type:'salary',date:getLocalDateInput(),paid_by:'cash',note:''})}
                         className="px-2 py-1 bg-green-500 text-white rounded text-xs">💰</button>
                       <button onClick={()=>setModal({...e,base_salary:String(e.base_salary||'')})}
                         className="px-2 py-1 bg-yellow-500 text-white rounded text-xs">{t.btn_edit}</button>
