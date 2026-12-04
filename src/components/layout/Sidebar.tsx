@@ -100,6 +100,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
   const [hiddenMenuKeys, setHiddenMenuKeys] = useState<string[]>([])
   const [pendingCount,   setPendingCount]   = useState(0)
   const [isMounted,      setIsMounted]      = useState(false)
+  const [isLoggingOut,   setIsLoggingOut]   = useState(false)
 
   const isSupportMode = pathname.startsWith('/support')
   const MENU_GROUPS   = isSupportMode ? SUPPORT_MENU_GROUPS : ERP_MENU_GROUPS
@@ -255,12 +256,28 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
   }
 
   const logout = async () => {
+    if (isLoggingOut) return
+    // Fail closed immediately before asynchronous Supabase sign-out begins.
+    setIsLoggingOut(true)
+    setPermissionsReady(false)
+    setPermissions([])
+    setIsAdmin(false)
+    setStaffName('')
+    setCompanyName('ERP2')
+    setCompanyLogo('')
+    setPendingCount(0)
     localStorage.removeItem('staff_session')
     localStorage.removeItem('pin_lock_active')
     localStorage.setItem('erp_manual_logout', '1')
+    window.dispatchEvent(new CustomEvent('erp_manual_logout_started'))
     try {
       const { createClient: cc } = await import('@/lib/supabase')
-      await cc().auth.signOut()
+      await Promise.race([
+        cc().auth.signOut(),
+        new Promise(resolve => window.setTimeout(resolve, 1800)),
+      ])
+    } catch (error) {
+      console.error('[Sidebar] sign-out failed:', error)
     } finally {
       localStorage.removeItem('erp_manual_logout')
       window.location.replace('/login')
@@ -268,6 +285,15 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
   }
 
   if (!isMounted) return null
+  if (isLoggingOut) {
+    return (
+      <div className="erp-sidebar h-[100dvh] w-56 flex items-center justify-center text-sm text-white"
+        style={{ backgroundColor: 'var(--color-sidebar, #111827)' }}
+        role="status" aria-live="polite">
+        ထွက်နေသည်…
+      </div>
+    )
+  }
 
   return (
     <div
@@ -453,6 +479,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
             </div>
             <button
               onClick={logout}
+              disabled={isLoggingOut}
               title={tAny['logout'] || 'Logout'}
               aria-label={tAny['logout'] || 'Logout'}
               className="h-9 px-2.5 rounded-lg flex items-center justify-center gap-2 transition-all duration-200 active:scale-[0.92] hover:shadow-lg flex-shrink-0"
@@ -480,6 +507,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
             </div>
             <button
               onClick={logout}
+              disabled={isLoggingOut}
               title={tAny['logout'] || 'Logout'}
               className="w-8 h-8 rounded-lg flex items-center justify-center transition-all duration-200 active:scale-[0.92] hover:shadow-lg"
               style={{
