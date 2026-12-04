@@ -131,9 +131,11 @@ export default function DashboardPage() {
           canReports ? scoped('transactions').select('total_amount').eq('company_id', cid).gte('created_at', today) : empty,
           canReports ? scoped('transactions').select('total_amount').eq('company_id', cid).gte('created_at', monthStart) : empty,
           canReports ? scoped('transaction_items').select('product_id,quantity,unit_price,cost_at_sale,products(name),transactions!inner(company_id,created_at)').eq('transactions.company_id', cid).gte('transactions.created_at', monthStart) : empty,
-          (canProducts || canInventory) ? scoped('products').select('stock_qty,reorder_level').eq('company_id', cid).eq('is_deleted', false) : empty,
+          canProducts ? scoped('products').select('id', { count: 'exact', head: true }).eq('company_id', cid).eq('is_deleted', false) : empty,
+          canInventory ? scoped('products').select('stock_qty,reorder_level').eq('company_id', cid).eq('is_deleted', false) : empty,
           canInventory ? scoped('products').select('id,name,stock_qty,reorder_level').eq('company_id', cid).eq('is_deleted', false).lt('stock_qty', 10).order('stock_qty').limit(5) : empty,
-          canAR || canAP ? scoped('contacts').select('contact_type,current_balance').eq('company_id', cid).eq('is_deleted', false) : empty,
+          canAR ? scoped('contacts').select('current_balance').eq('company_id', cid).eq('is_deleted', false).in('contact_type', ['Customer', 'Both']) : empty,
+          canAP ? scoped('contacts').select('current_balance').eq('company_id', cid).eq('is_deleted', false).in('contact_type', ['Supplier', 'Both']) : empty,
           canExpenses ? scoped('expenses').select('amount').eq('company_id', cid).gte('created_at', monthStart) : empty,
           canBankAccounts ? scoped('bank_accounts').select('current_balance,is_active,is_deleted').eq('company_id', cid) : empty,
         ]), 20000, 'Dashboard data request timed out')
@@ -143,7 +145,8 @@ export default function DashboardPage() {
 
         const [
           { data: todayTxns }, { data: monthTxns }, { data: monthItems },
-          { data: prods }, { data: lowProds }, { data: contacts }, { data: expenses }, { data: bankAccounts },
+          { count: productCount }, { data: inventoryProducts }, { data: lowProds },
+          { data: arContacts }, { data: apContacts }, { data: expenses }, { data: bankAccounts },
         ] = results
 
         const todaySales = canReports ? (todayTxns||[]).reduce((s:number,t:any)=>s+Number(t.total_amount),0) : 0
@@ -152,10 +155,10 @@ export default function DashboardPage() {
         const monthExpenses = canExpenses ? (expenses||[]).reduce((s:number,e:any)=>s+Number(e.amount),0) : 0
         const cogs = canReports ? (monthItems||[]).reduce((s:number,i:any)=>s+(Number(i.cost_at_sale)*Number(i.quantity)),0) : 0
         const monthProfit = canReports ? monthSales - cogs : 0
-        const totalProducts = canProducts ? (prods||[]).length : 0
-        const lowStock = canInventory ? (prods||[]).filter((p:any)=>Number(p.stock_qty)<=Number(p.reorder_level||5)).length : 0
-        const ar = canAR ? (contacts||[]).filter((c:any)=>['Customer','Both'].includes(c.contact_type)).reduce((s:number,c:any)=>s+Number(c.current_balance||0),0) : 0
-        const ap = canAP ? (contacts||[]).filter((c:any)=>['Supplier','Both'].includes(c.contact_type)).reduce((s:number,c:any)=>s+Number(c.current_balance||0),0) : 0
+        const totalProducts = canProducts ? Number(productCount || 0) : 0
+        const lowStock = canInventory ? (inventoryProducts||[]).filter((p:any)=>Number(p.stock_qty)<=Number(p.reorder_level||5)).length : 0
+        const ar = canAR ? (arContacts||[]).reduce((s:number,c:any)=>s+Number(c.current_balance||0),0) : 0
+        const ap = canAP ? (apContacts||[]).reduce((s:number,c:any)=>s+Number(c.current_balance||0),0) : 0
         const activeBankAccounts = canBankAccounts ? (bankAccounts||[]).filter((b:any)=>b.is_active !== false && b.is_deleted !== true) : []
         const bankBalance = activeBankAccounts.reduce((s:number,b:any)=>s+Number(b.current_balance||0),0)
         const prodMap: any = {}
