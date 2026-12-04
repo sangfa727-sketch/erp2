@@ -62,19 +62,30 @@ export default function InventoryPage() {
   const closeModal = () => setModal({ type: null, product: null })
 
   const handleSubmit = async () => {
-    if (!modal.product || !qty) return
-    setSaving(true); setMsg('')
-    const qtyNum = parseFloat(qty)
-    if (isNaN(qtyNum) || qtyNum === 0) { setMsg(t.inv_err_qty); setSaving(false); return }
-    const delta = modal.type === 'in' ? Math.abs(qtyNum) : qtyNum
-    const { error } = await supabase.rpc('rpc_adjust_product_stock_v2', {
-      p_product_id: modal.product.id,
-      p_delta: delta,
-      p_reason: modal.type === 'in' ? 'Manual stock intake' : 'Manual stock adjustment',
-    })
-    if (error) { setMsg('Error: ' + error.message) }
-    else { setMsg('✅'); await fetchProducts(); setTimeout(closeModal, 1000) }
-    setSaving(false)
+    if (!modal.product || !qty || saving) return
+    const qtyNum = Number(qty)
+    if (!Number.isFinite(qtyNum) || qtyNum === 0 || (modal.type === 'in' && qtyNum < 0)) {
+      setMsg(modal.type === 'in' ? 'ကုန်ဝင်အရေအတွက်ကို သုညထက်ကြီးသော အပေါင်းကိန်းဖြင့် ထည့်ပါ' : t.inv_err_qty)
+      return
+    }
+    setSaving(true)
+    setMsg('')
+    try {
+      const { error } = await supabase.rpc('rpc_adjust_product_stock_v2', {
+        p_product_id: modal.product.id,
+        p_delta: qtyNum,
+        p_reason: modal.type === 'in' ? 'Manual stock intake' : 'Manual stock adjustment',
+      })
+      if (error) throw error
+      setMsg('✅')
+      await fetchProducts()
+      window.setTimeout(closeModal, 600)
+    } catch (error) {
+      console.error('[Inventory] stock adjustment failed:', error)
+      setMsg('ကုန်လက်ကျန် ပြင်ဆင်၍မရပါ။ ပြန်လည်ကြိုးစားပါ။')
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -225,7 +236,7 @@ export default function InventoryPage() {
             </div>
             {msg && <p className={'text-sm mb-3 ' + (msg.includes('✅') ? 'text-green-600' : 'text-red-500')}>{msg}</p>}
             <div className="flex gap-2">
-              <button onClick={closeModal} className="material-control flex-1 min-h-[52px] py-2.5 rounded-lg text-sm"
+              <button onClick={() => !saving && closeModal()} disabled={saving} className="material-control flex-1 min-h-[52px] py-2.5 rounded-lg text-sm"
                 style={{border:'1px solid var(--color-border)', color:'var(--color-text)'}}>{t.btn_cancel}</button>
               <button onClick={handleSubmit} disabled={saving} className="material-control flex-1 min-h-[52px] py-2.5 rounded-lg text-sm font-semibold text-white disabled:opacity-50"
                 style={{backgroundColor:'var(--color-primary)'}}>
