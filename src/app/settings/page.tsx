@@ -145,7 +145,7 @@ export default function SettingsPage() {
     const [compRes, usrsRes, uomRes, rolesRes, printerRes, rcptRes] = await Promise.all([
       supabaseClient.from('companies').select('*').eq('id', cid).maybeSingle(),
       supabaseClient.from('profiles').select('id,full_name,username,role,role_id,permissions,auth_user_id,is_active,company_id').eq('company_id', cid).eq('is_deleted', false).order('full_name'),
-      supabaseClient.from('uom').select('*').order('name'),
+      supabaseClient.from('uom').select('*').or(`company_id.is.null,company_id.eq.${cid}`).order('name'),
       supabaseClient.from('roles').select('*').eq('company_id', cid).order('name'),
       supabaseClient.from('printer_settings').select('*').eq('company_id', cid).maybeSingle(),
       supabaseClient.from('receipt_settings').select('*').eq('company_id', cid).maybeSingle(),
@@ -375,23 +375,73 @@ export default function SettingsPage() {
 
   const addUom = async () => {
     setUomMsg('')
-    if (!newUom.trim()) { setUomMsg(t.uom_err_empty); return }
-    if (uoms.find(u => u.name === newUom.trim())) { setUomMsg(t.uom_err_exists); return }
+    const name = newUom.trim()
+    if (!name) { setUomMsg(t.uom_err_empty); return }
     const rcptCompId = await getCompanyId()
-    await supabase.from('uom').insert({ company_id: rcptCompId, name: newUom.trim() })
-    setNewUom(''); await fetchAll()
+    if (!rcptCompId) { setUomMsg('Company အချက်အလက် မရရှိပါ'); return }
+    if (uoms.some(u => u.name.toLowerCase() === name.toLowerCase() && u.company_id === rcptCompId)) {
+      setUomMsg(t.uom_err_exists)
+      return
+    }
+    const { error } = await supabase.from('uom').insert({ company_id: rcptCompId, name })
+    if (error) {
+      console.error('[Settings] UOM create failed:', error)
+      setUomMsg('ယူနစ်အသစ် ထည့်၍မရပါ။ ပြန်ကြိုးစားပါ။')
+      return
+    }
+    setNewUom('')
+    await fetchAll()
   }
 
   const deleteUom = (id: string) => {
+    const target = uoms.find(u => u.id === id)
     showConfirm(t.delete_uom_confirm, async () => {
-      await supabase.from('uom').delete().eq('id', id); await fetchAll()
+      try {
+        const companyId = await getCompanyId()
+        if (!companyId || !target || target.company_id !== companyId) {
+          setUomMsg('မူလ Default Unit ကို တိုက်ရိုက်ဖျက်၍မရပါ။')
+          return
+        }
+        const { error } = await supabase.from('uom').delete().eq('id', id).eq('company_id', companyId)
+        if (error) throw error
+        await fetchAll()
+      } catch (error) {
+        console.error('[Settings] UOM delete failed:', error)
+        setUomMsg('ယူနစ်ကို ဖျက်၍မရပါ။ အသုံးပြုနေခြင်းရှိမရှိ စစ်ဆေးပါ။')
+      }
     })
   }
 
   const setDefaultUom = async (id: string) => {
-    await supabase.from('uom').update({ is_default: false }).neq('id', id)
-    await supabase.from('uom').update({ is_default: true }).eq('id', id)
-    await fetchAll()
+    setUomMsg('')
+    try {
+      const companyId = await getCompanyId()
+      if (!companyId) throw new Error('Missing company context')
+      const target = uoms.find(u => u.id === id)
+      if (!target) throw new Error('Unit not found')
+      let targetId = id
+      if (target.company_id !== companyId) {
+        const existing = uoms.find(u => u.company_id === companyId && u.name.toLowerCase() === String(target.name).toLowerCase())
+        if (existing) {
+          targetId = existing.id
+        } else {
+          const { data, error } = await supabase.from('uom')
+            .insert({ company_id: companyId, name: target.name, is_default: false })
+            .select('id').single()
+          if (error) throw error
+          targetId = data.id
+        }
+      }
+      const { error: clearError } = await supabase.from('uom').update({ is_default: false }).eq('company_id', companyId)
+      if (clearError) throw clearError
+      const { error: setError } = await supabase.from('uom').update({ is_default: true })
+        .eq('id', targetId).eq('company_id', companyId)
+      if (setError) throw setError
+      await fetchAll()
+    } catch (error) {
+      console.error('[Settings] UOM default update failed:', error)
+      setUomMsg('မူလယူနစ် ပြောင်းလဲ၍မရပါ။ ပြန်ကြိုးစားပါ။')
+    }
   }
 
   return (
