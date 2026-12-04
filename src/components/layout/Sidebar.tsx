@@ -164,6 +164,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
             .eq('id', profile.role_id)
             .or(`company_id.eq.${profile.company_id},company_id.is.null`)
             .maybeSingle()
+          if (requestId !== permissionRequest) return
           if (!roleError && Array.isArray(rd?.permissions)) {
             setPermissions(rd.permissions.filter((value: unknown): value is string => typeof value === 'string'))
             return
@@ -302,6 +303,9 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
       className={`${collapsed && !isSupportMode ? 'w-16' : 'w-56'} erp-sidebar h-[100dvh] min-h-0 flex flex-col transition-all duration-300`}
       style={{
         backgroundColor: isSupportMode ? '#4C1D95' : 'var(--color-sidebar, #111827)',
+        boxSizing: 'border-box',
+        overflow: 'hidden',
+        paddingBottom: 0,
       }}
     >
       {/* ── Header ── */}
@@ -481,7 +485,8 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
             <button
               onClick={logout}
               title={tAny['logout'] || 'Logout'}
-              className="w-8 h-8 rounded-lg flex items-center justify-center transition-all duration-200 active:scale-[0.92] hover:shadow-lg flex-shrink-0"
+              aria-label={tAny['logout'] || 'Logout'}
+              className="h-9 px-2.5 rounded-lg flex items-center justify-center gap-2 transition-all duration-200 active:scale-[0.92] hover:shadow-lg flex-shrink-0"
               style={{
                 background: 'linear-gradient(135deg, #EF4444 0%, #DC2626 100%)',
                 boxShadow: '0 2px 8px rgba(239,68,68,0.25)',
@@ -491,6 +496,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
                 <polyline points="16 17 21 12 16 7" />
                 <line x1="21" y1="12" x2="9" y2="12" />
               </svg>
+              <span className="text-[11px] font-semibold text-white">{tAny['logout'] || 'Logout'}</span>
             </button>
           </div>
         ) : (
