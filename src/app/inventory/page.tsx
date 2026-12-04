@@ -79,7 +79,8 @@ export default function InventoryPage() {
       if (error) throw error
       setMsg('✅')
       await fetchProducts()
-      window.setTimeout(closeModal, 600)
+      await new Promise<void>(resolve => window.setTimeout(resolve, 600))
+      closeModal()
     } catch (error) {
       console.error('[Inventory] stock adjustment failed:', error)
       setMsg('ကုန်လက်ကျန် ပြင်ဆင်၍မရပါ။ ပြန်လည်ကြိုးစားပါ။')
