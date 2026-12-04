@@ -126,7 +126,7 @@ export default function DashboardPage() {
         // Never issue dashboard queries without an authenticated tenant scope.
         // Also avoid fetching data for modules this Staff account cannot view.
         const scoped = (table: string) => supabase.from(table)
-        const empty = Promise.resolve({ data: [], error: null })
+        const empty = Promise.resolve({ data: [], error: null, count: 0 })
         const results = await withTimeout(Promise.all([
           canReports ? scoped('transactions').select('total_amount').eq('company_id', cid).gte('created_at', today) : empty,
           canReports ? scoped('transactions').select('total_amount').eq('company_id', cid).gte('created_at', monthStart) : empty,
