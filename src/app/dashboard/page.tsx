@@ -2,7 +2,6 @@
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { getDb } from '@/lib/db'
-import { getCompanyId } from '@/lib/getCompanyId'
 import { getAuthProfileContext } from '@/lib/auth-profile-context'
 import AppLayout from '@/components/layout/AppLayout'
 import Link from 'next/link'
@@ -14,6 +13,7 @@ export default function DashboardPage() {
   const [loadError, setLoadError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
   const [permissions, setPermissions] = useState<string[]>([])
+  const [companyId, setCompanyId] = useState('')
   const [isAdmin, setIsAdmin] = useState(false)
   const [permissionsReady, setPermissionsReady] = useState(false)
   const [stats, setStats] = useState({
@@ -47,11 +47,13 @@ export default function DashboardPage() {
           activeAuthUserId = null
           setPermissions([])
           setIsAdmin(false)
+          setCompanyId('')
           return
         }
         activeAuthUserId = context.userId
         setPermissions(context.permissions)
         setIsAdmin(context.isAdmin)
+        setCompanyId(context.companyId)
       } catch (error) {
         if (!cancelled && requestId === permissionRequest) {
           console.error('[Dashboard] permission lookup failed:', error)
@@ -72,6 +74,7 @@ export default function DashboardPage() {
       permissionRequest += 1
       setPermissions([])
       setIsAdmin(false)
+      setCompanyId('')
       setPermissionsReady(false)
       setLoading(true)
       if (authReloadTimer) clearTimeout(authReloadTimer)
@@ -85,7 +88,7 @@ export default function DashboardPage() {
   }, [])
 
   useEffect(() => {
-    if (!permissionsReady) return
+    if (!permissionsReady || !companyId) return
     const canReports = canView('reports')
     const canProducts = canView('products')
     const canInventory = canView('inventory')
@@ -110,8 +113,9 @@ export default function DashboardPage() {
       try {
         const today = new Date().toISOString().split('T')[0]
         const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString()
-        const cid = await withTimeout(getCompanyId(), 15000, 'Company context lookup timed out')
-        if (!cid) throw new Error('Authenticated company context is unavailable')
+        // Reuse the already verified auth/profile context instead of performing
+        // another getSession/profile lookup before the dashboard queries.
+        const cid = companyId
 
         // Never issue dashboard queries without an authenticated tenant scope.
         // Also avoid fetching data for modules this Staff account cannot view.
@@ -174,7 +178,7 @@ export default function DashboardPage() {
 
     void load()
     return () => { cancelled = true }
-  }, [reloadKey, permissionsReady, isAdmin, permissions])
+  }, [reloadKey, permissionsReady, companyId, isAdmin, permissions])
 
   const now = new Date()
   const dateStr = now.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'})
