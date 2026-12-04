@@ -42,7 +42,7 @@ export default function InventoryPage() {
     } catch (error) {
       console.error('[Inventory] load failed:', error)
       setProducts([])
-      setLoadError(error instanceof Error ? error.message : 'ကုန်လက်ကျန် ရယူ၍မရပါ။')
+      setLoadError('ကုန်လက်ကျန် အချက်အလက် ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
     } finally {
       setLoading(false)
     }
