@@ -88,7 +88,12 @@ export default function DashboardPage() {
   }, [])
 
   useEffect(() => {
-    if (!permissionsReady || !companyId) return
+    if (!permissionsReady) return
+    if (!companyId) {
+      setLoading(false)
+      setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
+      return
+    }
     const canReports = canView('reports')
     const canProducts = canView('products')
     const canInventory = canView('inventory')
