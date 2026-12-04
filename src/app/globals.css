@@ -725,7 +725,6 @@ select:focus-visible {
 }
 
 .erp-page-content label {
-  display: inline-block;
   margin-bottom: 4px;
   font-size: 12px;
   line-height: 1.45;
