@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { getDb } from '@/lib/db'
 import { getCompanyId } from '@/lib/getCompanyId'
+import { getAuthProfileContext } from '@/lib/auth-profile-context'
 import AppLayout from '@/components/layout/AppLayout'
 import Link from 'next/link'
 import { useI18n } from '@/lib/i18n'
@@ -28,74 +29,29 @@ export default function DashboardPage() {
   const canView = (key: string) =>
     isAdmin || permissions.includes('all') || permissions.includes(key)
 
-  // Resolve the same company-scoped permission source used by route authorization.
+  // Sidebar and Dashboard share one verified, session-scoped profile lookup.
   useEffect(() => {
     let cancelled = false
     let activeAuthUserId: string | null = null
     let permissionRequest = 0
     let authReloadTimer: ReturnType<typeof setTimeout> | null = null
+
     const loadPermissions = async () => {
       const requestId = ++permissionRequest
       setPermissionsReady(false)
       setIsAdmin(false)
       try {
-        const { data: { user }, error: authError } = await supabase.auth.getUser()
-        if (authError || !user) {
+        const context = await getAuthProfileContext()
+        if (cancelled || requestId !== permissionRequest) return
+        if (!context) {
           activeAuthUserId = null
           setPermissions([])
           setIsAdmin(false)
           return
         }
-        activeAuthUserId = user.id
-        if (cancelled || requestId !== permissionRequest) return
-
-        const { data: profile, error } = await supabase
-          .from('profiles')
-          .select('company_id,role,role_id,permissions')
-          .eq('auth_user_id', user.id)
-          .eq('is_deleted', false)
-          .eq('is_active', true)
-          .order('created_at', { ascending: true })
-          .order('id', { ascending: true })
-          .limit(1)
-          .maybeSingle()
-
-        if (cancelled || requestId !== permissionRequest) return
-        if (error || !profile) {
-          setPermissions([])
-          setIsAdmin(false)
-          return
-        }
-
-        const role = String(profile.role || '').trim().toLowerCase()
-        if (role === 'admin' || role === 'owner') {
-          setIsAdmin(true)
-          setPermissions([])
-          return
-        }
-
-        setIsAdmin(false)
-        if (Array.isArray(profile.permissions)) {
-          setPermissions(profile.permissions.filter((value: unknown): value is string => typeof value === 'string'))
-          return
-        }
-
-        if (profile.role_id) {
-          const { data: assignedRole, error: roleError } = await supabase
-            .from('roles')
-            .select('permissions')
-            .eq('id', profile.role_id)
-            .or(`company_id.eq.${profile.company_id},company_id.is.null`)
-            .maybeSingle()
-
-          if (cancelled || requestId !== permissionRequest) return
-          if (!roleError && Array.isArray(assignedRole?.permissions)) {
-            setPermissions(assignedRole.permissions.filter((value: unknown): value is string => typeof value === 'string'))
-            return
-          }
-        }
-
-        setPermissions([])
+        activeAuthUserId = context.userId
+        setPermissions(context.permissions)
+        setIsAdmin(context.isAdmin)
       } catch (error) {
         if (!cancelled && requestId === permissionRequest) {
           console.error('[Dashboard] permission lookup failed:', error)
