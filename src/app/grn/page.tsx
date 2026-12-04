@@ -189,7 +189,8 @@ export default function GRNPage() {
     clearPendingRequest('erp2:grn:pending', grnNo)
     setPendingGrnNo(null)
     await fetchAll()
-    setTimeout(() => setModal(false), 1000)
+    await new Promise<void>(resolve => window.setTimeout(resolve, 600))
+    setModal(false)
     setSaving(false)
   }
 
