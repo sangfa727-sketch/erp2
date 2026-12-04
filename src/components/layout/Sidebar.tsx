@@ -466,7 +466,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
 
       {/* ── Footer: User & Logout ── */}
       <div
-        className="px-2 py-3 flex-shrink-0"
+        className="sidebar-footer px-2 py-3 flex-shrink-0"
         style={{
           borderTop: `1px solid ${isSupportMode ? 'rgba(255,255,255,0.15)' : 'var(--sidebar-border, #1f2937)'}`,
           paddingBottom: 'calc(12px + env(safe-area-inset-bottom))',
