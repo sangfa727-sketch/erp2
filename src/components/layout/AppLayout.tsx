@@ -19,6 +19,7 @@ function dispatchLockChange(locked: boolean) {
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [isLoggingOut, setIsLoggingOut] = useState(false)
   const mainRef = useRef<HTMLElement | null>(null)
   const [showPinLock, setShowPinLock] = useState(false)
   const [pinLoading, setPinLoading] = useState(false)
@@ -30,6 +31,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const INACTIVITY_MINUTES = 15
 
   const lockNow = useCallback(() => {
+    if (localStorage.getItem('erp_manual_logout') === '1') return
     localStorage.setItem('pin_lock_active', '1')
     setShowPinLock(true)
     dispatchLockChange(true)
@@ -145,6 +147,20 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     }
   }, [])
 
+  // ── Explicit logout transition ────────────────────────────────────────────
+  useEffect(() => {
+    const beginLogout = () => {
+      setIsLoggingOut(true)
+      setShowPinLock(false)
+      setPinInput('')
+      setPinError('')
+      if (inactivityTimer.current) clearTimeout(inactivityTimer.current)
+      dispatchLockChange(false)
+    }
+    window.addEventListener('erp_manual_logout_started', beginLogout)
+    return () => window.removeEventListener('erp_manual_logout_started', beginLogout)
+  }, [])
+
   // ── Defensive auth listener — JWT failure → PIN lock fallback ──────────────
   // Catches Supabase auth state changes (signed out, token refresh failed).
   // When admin auth fails, trigger PIN lock so user sees graceful re-entry UI
@@ -159,6 +175,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           event === 'SIGNED_OUT' ||
           (event === 'TOKEN_REFRESHED' && !session)
         if (!authFailed) return
+        if (localStorage.getItem('erp_manual_logout') === '1') return
 
         // Explicit sign-out must not be mistaken for an expired session.
         // Otherwise lockNow recreates the lock flag after Logout clears it.
@@ -185,7 +202,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     const HEALTH_CHECK_MS = 60_000
 
     const check = async () => {
-      // Skip if already locked
+      // Explicit logout takes precedence over lock recovery.
+      if (localStorage.getItem('erp_manual_logout') === '1') return
       if (localStorage.getItem('pin_lock_active') === '1') return
 
       try {
@@ -276,7 +294,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <>
       {/* ── PIN Lock Overlay ── */}
-      {showPinLock && (
+      {!isLoggingOut && showPinLock && (
         <div className="fixed inset-0 z-[200] flex items-center justify-center"
           style={{ backgroundColor: 'rgba(15,23,42,0.95)', backdropFilter: 'blur(8px)' }}>
           <div className="bg-white rounded-3xl p-8 w-full max-w-xs shadow-2xl text-center">
@@ -439,7 +457,14 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             ref={mainRef}
             className="erp-page-content flex-1 overflow-auto"
             style={{ backgroundColor: 'var(--color-bg)' }}>
-            {children}
+            {isLoggingOut ? (
+              <div className="min-h-full flex items-center justify-center p-6" role="status" aria-live="polite">
+                <div className="rounded-2xl px-6 py-5 text-center shadow-sm" style={{background:'var(--color-card)',border:'1px solid var(--color-border)'}}>
+                  <div className="mx-auto mb-3 h-7 w-7 animate-spin rounded-full border-2 border-blue-500 border-t-transparent" />
+                  <p className="text-sm font-semibold" style={{color:'var(--color-text)'}}>အကောင့်မှ ထွက်နေသည်…</p>
+                </div>
+              </div>
+            ) : children}
           </main>
         </div>
 
