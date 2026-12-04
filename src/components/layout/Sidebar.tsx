@@ -172,9 +172,11 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
         }
         setPermissions([])
       } catch (error) {
-        console.error('[Sidebar] permission lookup failed:', error)
-        setPermissions([])
-        setIsAdmin(false)
+        if (requestId === permissionRequest) {
+          console.error('[Sidebar] permission lookup failed:', error)
+          setPermissions([])
+          setIsAdmin(false)
+        }
       } finally {
         if (requestId === permissionRequest) setPermissionsReady(true)
       }
