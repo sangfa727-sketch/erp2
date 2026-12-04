@@ -97,8 +97,11 @@ export default function DashboardPage() {
 
         setPermissions([])
       } catch (error) {
-        console.error('[Dashboard] permission lookup failed:', error)
-        setPermissions([])
+        if (!cancelled && requestId === permissionRequest) {
+          console.error('[Dashboard] permission lookup failed:', error)
+          setPermissions([])
+          setIsAdmin(false)
+        }
       } finally {
         if (!cancelled && requestId === permissionRequest) setPermissionsReady(true)
       }
