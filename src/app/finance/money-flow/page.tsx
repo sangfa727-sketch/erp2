@@ -192,7 +192,7 @@ export default function MoneyFlowLedgerPage() {
         <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-6">
           <div>
             <p className="text-xs font-semibold uppercase tracking-widest text-blue-600">Finance • Audit</p>
-            <h1 className="text-2xl md:text-3xl font-bold" style={{color:'var(--color-text)'}}>💰 Money Flow Ledger</h1>
+            <h1 className="text-2xl md:text-3xl font-bold" style={{color:'var(--color-text)'}}>ငွေစီးဆင်းမှု</h1>
             <p className="text-sm mt-1" style={{color:'var(--color-text-secondary)'}}>ငွေဝင် / ငွေထွက်ကို source တစ်ခုတည်းကနေ audit လုပ်ရန်</p>
           </div>
           <button onClick={load} className="px-4 py-2.5 rounded-xl text-sm font-semibold bg-blue-600 text-white active:scale-95">↻ Refresh</button>
