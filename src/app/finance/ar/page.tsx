@@ -386,7 +386,7 @@ export default function ARPage() {
   // Handle manual AR add (ကြွေးထည့်)
   const handleAddManualAR = async () => {
     if (!manualAR.customerId) { setMsg('Customer ရွေးပါ'); return }
-    if (!manualAR.amount || Number(manualAR.amount) <= 0) { setMsg(t.ar_err_amount); return }
+    if (!manualAR.amount || !Number.isFinite(Number(manualAR.amount)) || Number(manualAR.amount) <= 0) { setMsg(t.ar_err_amount); return }
     setSaving(true); setMsg('')
     const amt = Number(manualAR.amount)
 
