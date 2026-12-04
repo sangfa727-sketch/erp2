@@ -99,23 +99,21 @@ export default function PurchasesPage() {
     const purchase = purchases.find(p=>p.id===id)
     if(purchase?.is_received){ setMsg('လက်ခံပြီးသား Purchase ကို ဖျက်မရပါ'); return }
     showConfirm('ဝယ်ယူမှု ဖျက်မှာ သေချာလား?', async()=>{
-      setSaving(true);setMsg('')
-      const {data,error} = await supabase.rpc('rpc_delete_purchase_draft_v2', {
-        p_purchase_id:id,
-      })
-      if(error){
-        setMsg('Error: '+error.message)
+      setSaving(true)
+      setLoadError('')
+      try {
+        const {data,error} = await supabase.rpc('rpc_delete_purchase_draft_v2', {
+          p_purchase_id:id,
+        })
+        if(error) throw error
+        if(!data?.success) throw new Error('Purchase deletion was not confirmed')
+        await fetchAll()
+      } catch (error) {
+        console.error('[Purchases] delete failed:', error)
+        setLoadError('ဝယ်ယူမှုကို ဖျက်၍မရပါ။ အခြေအနေကို စစ်ဆေးပြီး ပြန်ကြိုးစားပါ။')
+      } finally {
         setSaving(false)
-        return
       }
-      if(!data?.success){
-        setMsg('Error: Purchase ဖျက်သိမ်းမှု အတည်မပြုနိုင်ပါ')
-        setSaving(false)
-        return
-      }
-      await fetchAll()
-      setMsg('✅ ဝယ်ယူမှု ဖျက်ပြီးပါပြီ')
-      setSaving(false)
     })
   }
 
@@ -131,35 +129,33 @@ export default function PurchasesPage() {
     }
 
     setSaving(true);setMsg('')
-    const purchaseItems = lines.map(l=>({
-      ...(l.isNew && l.newName?.trim()
-        ? {new_name:l.newName.trim(),unit:l.unit||'ခု'}
-        : {product_id:l.product_id}),
-      qty:Number(l.qty),
-      unit_price:Number(l.unit_price),
-    }))
+    try {
+      const purchaseItems = lines.map(l=>({
+        ...(l.isNew && l.newName?.trim()
+          ? {new_name:l.newName.trim(),unit:l.unit||'ခု'}
+          : {product_id:l.product_id}),
+        qty:Number(l.qty),
+        unit_price:Number(l.unit_price),
+      }))
 
-    const {data,error} = await supabase.rpc('rpc_save_purchase_draft_v2', {
-      p_purchase_id:modal.mode==='add'?null:modal.id,
-      p_supplier_id:supplierId||null,
-      p_items:purchaseItems,
-      p_amount_paid:paidAmt,
-    })
-    if(error){
-      setMsg('Error: '+error.message)
-      setSaving(false)
-      return
-    }
-    if(!data?.success || !data?.purchase_id){
-      setMsg('Error: Purchase သိမ်းဆည်းမှု အတည်မပြုနိုင်ပါ')
-      setSaving(false)
-      return
-    }
+      const {data,error} = await supabase.rpc('rpc_save_purchase_draft_v2', {
+        p_purchase_id:modal.mode==='add'?null:modal.id,
+        p_supplier_id:supplierId||null,
+        p_items:purchaseItems,
+        p_amount_paid:paidAmt,
+      })
+      if(error) throw error
+      if(!data?.success || !data?.purchase_id) throw new Error('Purchase save was not confirmed')
 
-    setMsg('✅ ' + t.btn_save)
-    await fetchAll()
-    setTimeout(()=>setModal(null),800)
-    setSaving(false)
+      setMsg('✅ ' + t.btn_save)
+      await fetchAll()
+      window.setTimeout(()=>setModal(null),500)
+    } catch (error) {
+      console.error('[Purchases] save failed:', error)
+      setMsg('ဝယ်ယူမှု သိမ်းဆည်း၍မရပါ။ အချက်အလက်များကို စစ်ဆေးပြီး ပြန်ကြိုးစားပါ။')
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
