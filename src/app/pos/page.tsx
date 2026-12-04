@@ -114,7 +114,7 @@ export default function POSPage() {
     let requestId: string
     let postedTransactionId: string | null = null
     try {
-      requestId = await getPendingRequestKey('erp2:pos:pending', idempotencyPayload)
+      requestId = await getPendingRequestKey('erp2:pos:pending', idempotencyPayload, undefined, { blockDifferentAttempted: true })
       markPendingRequestAttempted('erp2:pos:pending', requestId)
       setPosPendingAttempted(true)
       const { data: rpcResult, error } = await supabase.rpc('rpc_post_pos_sale_from_draft_v2', {
@@ -128,7 +128,9 @@ export default function POSPage() {
     } catch (error) {
       console.error('[POS] checkout result not confirmed:', error)
       const message = error instanceof Error ? error.message : ''
-      if (/stock out|stock|product not found|price override|invalid sale line|customer not found/i.test(message)) {
+      if (/earlier request is unresolved/i.test(message)) {
+        showToast('ယခင် POS ငွေရှင်းမှု အခြေအနေ မသေချာသေးပါ။ တူညီသော ကုန်ပစ္စည်း၊ Customer နှင့် Payment ပုံစံဖြင့်သာ ပြန်ကြိုးစားပါ။ အခြား Checkout အသစ် မစတင်ပါနှင့်။', 'error')
+      } else if (/stock out|stock|product not found|price override|invalid sale line|customer not found/i.test(message)) {
         // Deterministic validation failures did not post a sale; allow a corrected draft.
         try {
           const failedKey = await getPendingRequestKey('erp2:pos:pending', idempotencyPayload)
