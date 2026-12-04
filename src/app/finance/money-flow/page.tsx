@@ -224,8 +224,27 @@ export default function MoneyFlowLedgerPage() {
 
   const openLedgerGroup = async (group: string) => {
     if (!group) return
-    const { data } = await supabase.from('ledger').select('id,entry_group_id,account_code,debit,credit,ref_id,description,created_at,reversal_of_entry_group_id,bank_account_id').eq('entry_group_id', group).order('created_at')
-    setLedgerDetails(data || []); setDetailGroup(group)
+    const companyId = await getCompanyId()
+    if (!companyId) {
+      setLedgerDetails([])
+      setDetailGroup(null)
+      setAuditIssues(prev => [...prev, 'Company context is unavailable; ledger detail was not opened.'])
+      return
+    }
+    const { data, error } = await supabase
+      .from('ledger')
+      .select('id,entry_group_id,account_code,debit,credit,ref_id,description,created_at,reversal_of_entry_group_id,bank_account_id')
+      .eq('company_id', companyId)
+      .eq('entry_group_id', group)
+      .order('created_at')
+    if (error) {
+      setLedgerDetails([])
+      setDetailGroup(null)
+      setAuditIssues(prev => [...prev, 'Ledger group detail could not be loaded: ' + (error.message || 'query error')])
+      return
+    }
+    setLedgerDetails(data || [])
+    setDetailGroup(group)
   }
 
   const openEntry = (x: Entry) => {
