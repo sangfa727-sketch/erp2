@@ -187,8 +187,8 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
         const cached = sessionStorage.getItem(cacheKey)
         if (cached) {
           const c = JSON.parse(cached)
-          if (c.name) setCompanyName(c.name)
-          if (c.logo_url) setCompanyLogo(c.logo_url)
+          setCompanyName(c.name || 'ERP2')
+          setCompanyLogo(c.logo_url || '')
           return
         }
 
@@ -197,8 +197,8 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
           .select('name,logo_url')
           .eq('id', companyId)
           .maybeSingle()
-        if (data?.name) setCompanyName(data.name)
-        if (data?.logo_url) setCompanyLogo(data.logo_url)
+        setCompanyName(data?.name || 'ERP2')
+        setCompanyLogo(data?.logo_url || '')
         if (data) sessionStorage.setItem(cacheKey, JSON.stringify(data))
       } catch {}
     }
