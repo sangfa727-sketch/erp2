@@ -33,6 +33,7 @@ export default function APPage() {
   const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([])
   const [payments, setPayments] = useState<APPayment[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
   const [modal, setModal] = useState<{ open: boolean; purchase: CreditPurchase | null }>({ open: false, purchase: null })
   const [saving, setSaving] = useState(false)
   const [requestKey, setRequestKey] = useState<string | null>(null)
@@ -46,20 +47,41 @@ export default function APPage() {
 
   const fetchAll = async () => {
     setLoading(true)
-    const [{ data: purch }, { data: banks }, { data: pays }] = await Promise.all([
-      supabase.from('purchases')
-        .select('id,items_total,amount_paid,created_at,supplier_id,supplier:supplier_id(contact_name),items:purchase_items(qty,unit_price,product:product_id(name,unit))')
-        .order('created_at', { ascending: false }),
-      supabase.from('bank_accounts').select('id,account_name,account_type:account_type_id(icon)').eq('is_active', true).eq('is_deleted', false),
-      supabase.from('ap_payments').select('*,contact:contact_id(contact_name),bank_account:bank_account_id(account_name)')
-        .order('created_at', { ascending: false }).limit(100),
-    ])
-    // credit purchases: amount_paid < items_total
-    const credits = ((purch as any) || []).filter((x: any) => Number(x.amount_paid) < Number(x.items_total))
-    setCreditPurchases(credits)
-    setBankAccounts((banks as any) || [])
-    setPayments((pays as any) || [])
-    setLoading(false)
+    setLoadError('')
+    try {
+      const cid = await getCompanyId()
+      if (!cid) {
+        setCreditPurchases([])
+        setBankAccounts([])
+        setPayments([])
+        setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
+        return
+      }
+      const [{ data: purch, error: purchaseError }, { data: banks, error: bankError }, { data: pays, error: paymentError }] = await Promise.all([
+        supabase.from('purchases')
+          .select('id,items_total,amount_paid,created_at,supplier_id,supplier:supplier_id(contact_name),items:purchase_items(qty,unit_price,product:product_id(name,unit))')
+          .eq('company_id', cid).order('created_at', { ascending: false }),
+        supabase.from('bank_accounts').select('id,account_name,account_type:account_type_id(icon)')
+          .eq('company_id', cid).eq('is_active', true).eq('is_deleted', false),
+        supabase.from('ap_payments').select('*,contact:contact_id(contact_name),bank_account:bank_account_id(account_name)')
+          .eq('company_id', cid).order('created_at', { ascending: false }).limit(100),
+      ])
+      if (purchaseError) throw purchaseError
+      if (bankError) throw bankError
+      if (paymentError) throw paymentError
+      const credits = ((purch as any) || []).filter((x: any) => Number(x.amount_paid) < Number(x.items_total))
+      setCreditPurchases(credits)
+      setBankAccounts((banks as any) || [])
+      setPayments((pays as any) || [])
+    } catch (error) {
+      console.error('[AP] load failed:', error)
+      setCreditPurchases([])
+      setBankAccounts([])
+      setPayments([])
+      setLoadError('ပေးရန်ရှိငွေစာရင်း ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
+    } finally {
+      setLoading(false)
+    }
   }
 
   useEffect(() => { fetchAll() }, [])
