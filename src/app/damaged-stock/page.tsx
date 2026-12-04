@@ -127,18 +127,6 @@ export default function DamagedStockPage() {
       setReselling(false)
     }
     return
-    if (error) {
-      setResaleError(error.message)
-      return
-    }
-    if (!data?.success) {
-      setResaleError('Discounted Resale မအောင်မြင်ပါ။ ပြန်လည်စစ်ဆေးပါ။')
-      return
-    }
-    setResellingItem(null)
-    setResaleRequestKey('')
-    setResaleAttempted(false)
-    await fetchAll()
   }
 
   const submitSupplierReturn = async (event: FormEvent) => {
@@ -180,18 +168,6 @@ export default function DamagedStockPage() {
       setReturning(false)
     }
     return
-    if (error) {
-      setReturnError(error.message)
-      return
-    }
-    if (!data?.success) {
-      setReturnError('Supplier Return မအောင်မြင်ပါ။ ပြန်လည်စစ်ဆေးပါ။')
-      return
-    }
-    setReturningItem(null)
-    setReturnRequestKey('')
-    setReturnAttempted(false)
-    await fetchAll()
   }
 
   return (
