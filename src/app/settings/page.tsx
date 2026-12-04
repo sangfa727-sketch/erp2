@@ -198,6 +198,12 @@ export default function SettingsPage() {
     setMsg('')
     const u = userModal
     const normalizedUsername = String(u.username || '').trim().toLowerCase()
+    const isStaffRole = !['admin', 'owner'].includes(String(u.role || '').trim().toLowerCase())
+    if (isStaffRole && !normalizedUsername) {
+      setMsg('❌ Staff Login ဝင်ရန် Username မဖြစ်မနေ ထည့်ပေးပါ။')
+      setUserSaving(false)
+      return
+    }
     if (normalizedUsername && !/^[a-z0-9][a-z0-9._-]{0,49}$/.test(normalizedUsername)) {
       setMsg('❌ Username သည် အင်္ဂလိပ်အက္ခရာ၊ ဂဏန်း၊ dot, underscore, hyphen များဖြင့် ၁ မှ ၅၀ လုံး ဖြစ်ရမည်။')
       setUserSaving(false)
@@ -536,12 +542,12 @@ export default function SettingsPage() {
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-gray-700 mb-1">{t.settings_pin_new}</label>
-                    <input type="password" maxLength={4} value={newPin}
-                      onChange={e => { const v = toEnglishNumber(e.target.value); if(/^\d{0,4}$/.test(v)) setNewPin(v) }}
-                      className="w-full p-2 border rounded-lg text-sm tracking-widest text-center text-xl" placeholder="••••" />
+                    <input type="password" inputMode="numeric" pattern="[0-9]{4}" autoComplete="new-password" maxLength={4} value={newPin}
+                      onChange={e => setNewPin(toEnglishNumber(e.target.value).replace(/\D/g, '').slice(0, 4))}
+                      className="w-full p-2 border rounded-lg text-sm tracking-widest text-center text-xl" placeholder="ဂဏန်း ၄ လုံးသာ" />
                   </div>
                   {pinMsg && <p className={'text-sm ' + (pinMsg.includes('✅') ? 'text-green-600' : 'text-red-500')}>{pinMsg}</p>}
-                  <button onClick={savePin} disabled={pinSaving} className="w-full py-2.5 bg-blue-600 text-white rounded-xl text-sm font-medium disabled:opacity-50">{pinSaving ? t.settings_saving : t.settings_pin_btn}</button>
+                  <button onClick={savePin} disabled={pinSaving || newPin.length !== 4} className="w-full py-2.5 bg-blue-600 text-white rounded-xl text-sm font-medium disabled:opacity-50">{pinSaving ? t.settings_saving : t.settings_pin_btn}</button>
                 </div>
               )}
 
@@ -812,9 +818,9 @@ export default function SettingsPage() {
                 <input type="text" value={userModal.full_name} onChange={e => setUserModal({...userModal, full_name: e.target.value})} className="w-full p-2 border rounded-lg text-sm" />
               </div>
               <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">Staff Username</label>
-                <input type="text" value={userModal.username || ''} onChange={e => setUserModal({...userModal, username: e.target.value})} className="w-full p-2 border rounded-lg text-sm" placeholder="ဥပမာ - m, q, staff01" autoCapitalize="none" autoCorrect="off" />
-                <p className="text-xs text-gray-400 mt-1">မဖြည့်ထားပါက Staff Name ဖြင့် Login ဝင်နိုင်သည်။ Username သည် Company တစ်ခုအတွင်း မတူညီရပါ။</p>
+                <label className="block text-xs font-medium text-gray-700 mb-1">Login ဝင်ရန် Username{!['admin', 'owner'].includes(String(userModal.role || '').trim().toLowerCase()) ? ' *' : ''}</label>
+                <input type="text" value={userModal.username || ''} onChange={e => setUserModal({...userModal, username: e.target.value})} className="w-full p-2 border rounded-lg text-sm" placeholder="ဥပမာ - staff, staff0001" autoCapitalize="none" autoCorrect="off" />
+                <p className="text-xs text-gray-500 mt-1">ဒီ Username ကို Staff Login ဝင်ရာတွင် အသုံးပြုပါ။ Staff Name သည် စာရင်းနှင့် Accounting History တွင် လုပ်ဆောင်သူကို ဖော်ပြရန်သာ ဖြစ်ပြီး Name ဖြင့် Login ဝင်၍မရပါ။ Username သည် Company တစ်ခုအတွင်း မတူညီရပါ။</p>
               </div>
               {!userModal.id && (
                 <p className="text-xs text-gray-500">
