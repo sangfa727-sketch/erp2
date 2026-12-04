@@ -94,6 +94,11 @@ export async function getPendingRequestKey(
   return request.key
 }
 
+export function getPendingRequestCreatedAt(storageKey: string, key: string): number | null {
+  const request = readStore(storageKey).requests.find(item => item.key === key)
+  return request?.createdAt ?? null
+}
+
 export function markPendingRequestAttempted(storageKey: string, key: string) {
   const store = readStore(storageKey)
   const request = store.requests.find(item => item.key === key)
