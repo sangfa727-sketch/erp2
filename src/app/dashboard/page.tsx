@@ -88,6 +88,7 @@ export default function DashboardPage() {
             .or(`company_id.eq.${profile.company_id},company_id.is.null`)
             .maybeSingle()
 
+          if (cancelled || requestId !== permissionRequest) return
           if (!roleError && Array.isArray(assignedRole?.permissions)) {
             setPermissions(assignedRole.permissions.filter((value: unknown): value is string => typeof value === 'string'))
             return
