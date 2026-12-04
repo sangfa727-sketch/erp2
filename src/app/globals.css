@@ -697,7 +697,7 @@ select:focus-visible {
   min-width: 0;
 }
 
-.erp-page-content input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not(.pos-search):not(.payment-amount),
+.erp-page-content input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not(.pos-search):not(.payment-amount):not(.payment-task input),
 .erp-page-content select,
 .erp-page-content textarea {
   border-radius: var(--erp-control-radius);
@@ -705,7 +705,7 @@ select:focus-visible {
   line-height: 1.4;
 }
 
-.erp-page-content input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not(.pos-search):not(.payment-amount),
+.erp-page-content input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not(.pos-search):not(.payment-amount):not(.payment-task input),
 .erp-page-content select {
   min-height: var(--erp-control-height);
   height: var(--erp-control-height);
@@ -742,7 +742,7 @@ select:focus-visible {
   border-radius: var(--erp-card-radius);
 }
 
-.erp-page-content [class~="min-h-[48px]"] {
+:where(.erp-page-content:not(:has(.pos-mobile-shell)):not(:has(.pos-task-bar))) [class~="min-h-[48px]"] {
   min-height: 40px !important;
 }
 
@@ -780,7 +780,7 @@ select:focus-visible {
     --erp-control-height: 44px;
     --erp-control-radius: 10px;
   }
-  .erp-page-content input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not(.pos-search):not(.payment-amount),
+  .erp-page-content input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not(.pos-search):not(.payment-amount):not(.payment-task input),
   .erp-page-content select {
     min-height: 44px;
     height: 44px;
@@ -795,7 +795,7 @@ select:focus-visible {
   .erp-page-content [class~="p-8"][class*="rounded"] {
     padding: 16px !important;
   }
-  .erp-page-content [class~="min-h-[48px]"] {
+  :where(.erp-page-content:not(:has(.pos-mobile-shell)):not(:has(.pos-task-bar))) [class~="min-h-[48px]"] {
     min-height: 44px !important;
   }
   .erp-page-content table th,
@@ -809,4 +809,37 @@ select:focus-visible {
 .erp-page-content .pos-scan,
 .erp-page-content .payment-task input {
   min-height: 48px;
+}
+
+/* Consistent page canvas width and gutters across operational modules. */
+.erp-page-content :is([class*="max-w-5xl"], [class*="max-w-6xl"]) {
+  width: 100%;
+  max-width: 1280px !important;
+  margin-inline: auto;
+  padding-inline: 22px !important;
+}
+.erp-page-content h1 {
+  font-size: clamp(1.2rem, 1.55vw, 1.45rem);
+  line-height: 1.35;
+  letter-spacing: -.02em;
+}
+.erp-page-content h2 {
+  line-height: 1.4;
+  letter-spacing: -.01em;
+}
+.erp-page-content input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not(.pos-search):not(.payment-amount):not(.payment-task input),
+.erp-page-content select,
+.erp-page-content textarea {
+  transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+}
+.erp-page-content input:focus,
+.erp-page-content select:focus,
+.erp-page-content textarea:focus {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+@media (max-width: 767px) {
+  .erp-page-content :is([class*="max-w-5xl"], [class*="max-w-6xl"]) {
+    padding-inline: 12px !important;
+  }
 }
