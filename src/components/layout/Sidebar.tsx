@@ -247,7 +247,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
 
   return (
     <div
-      className={`${collapsed && !isSupportMode ? 'w-16' : 'w-56'} erp-sidebar h-screen flex flex-col transition-all duration-300`}
+      className={`${collapsed && !isSupportMode ? 'w-16' : 'w-56'} erp-sidebar h-[100dvh] min-h-0 flex flex-col transition-all duration-300`}
       style={{
         backgroundColor: isSupportMode ? '#4C1D95' : 'var(--color-sidebar, #111827)',
       }}
@@ -318,7 +318,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
 
       {/* ── Navigation ── */}
       <nav
-        className="flex-1 py-3 overflow-y-auto px-2"
+        className="flex-1 min-h-0 py-3 overflow-y-auto px-2"
         style={{
           scrollbarWidth: 'thin',
           scrollbarColor: isSupportMode ? 'rgba(255,255,255,0.2) transparent' : 'var(--sidebar-border) transparent',
@@ -404,7 +404,10 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
       {/* ── Footer: User & Logout ── */}
       <div
         className="px-2 py-3 flex-shrink-0"
-        style={{ borderTop: `1px solid ${isSupportMode ? 'rgba(255,255,255,0.15)' : 'var(--sidebar-border, #1f2937)'}` }}
+        style={{
+          borderTop: `1px solid ${isSupportMode ? 'rgba(255,255,255,0.15)' : 'var(--sidebar-border, #1f2937)'}`,
+          paddingBottom: 'calc(12px + env(safe-area-inset-bottom))',
+        }}
       >
         {!collapsed || isSupportMode ? (
           <div className="flex items-center justify-between px-2 py-1.5 rounded-xl"
