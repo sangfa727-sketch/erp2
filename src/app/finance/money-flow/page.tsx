@@ -84,6 +84,7 @@ export default function MoneyFlowLedgerPage() {
 
     if (requestId !== loadSequence.current) return
     const bankLedgerResult = await supabase.from('ledger').select('bank_account_id,debit,credit').eq('company_id', companyId).not('bank_account_id','is',null)
+    if (requestId !== loadSequence.current) return
     const bankLedger = bankLedgerResult.data
     const bankFlow = new Map<string, number>()
     ;(bankLedger || []).forEach((x:any) => bankFlow.set(x.bank_account_id, (bankFlow.get(x.bank_account_id) || 0) + Number(x.debit || 0) - Number(x.credit || 0)))
