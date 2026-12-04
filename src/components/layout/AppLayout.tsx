@@ -175,14 +175,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           event === 'SIGNED_OUT' ||
           (event === 'TOKEN_REFRESHED' && !session)
         if (!authFailed) return
+        // Sidebar owns this marker until Supabase sign-out settles. Never turn
+        // an explicit logout into a PIN-lock transition.
         if (localStorage.getItem('erp_manual_logout') === '1') return
-
-        // Explicit sign-out must not be mistaken for an expired session.
-        // Otherwise lockNow recreates the lock flag after Logout clears it.
-        if (event === 'SIGNED_OUT' && localStorage.getItem('erp_manual_logout') === '1') {
-          // Sidebar owns this marker and clears it after signOut settles.
-          return
-        }
 
         // Every ERP user, including PIN-login staff, now has a real Auth session.
         lockNow()
