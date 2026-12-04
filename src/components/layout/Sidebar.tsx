@@ -89,7 +89,9 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
   const tAny      = t as any
 
   const [collapsed,      setCollapsed]      = useState(false)
-  const [permissions,    setPermissions]    = useState<string[] | null>(null)
+  const [permissions,    setPermissions]    = useState<string[]>([])
+  const [isAdmin,        setIsAdmin]        = useState(false)
+  const [permissionsReady, setPermissionsReady] = useState(false)
   const [staffName,      setStaffName]      = useState('')
   const [companyName,    setCompanyName]    = useState('1Admin')
   const [companyLogo,    setCompanyLogo]    = useState('')
@@ -107,48 +109,65 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
     const supabase = createClient()
 
     const loadPerms = async () => {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (!user) {
-        setPermissions([])
-        setStaffName('')
-        return
-      }
-
-      const { data: profile, error } = await supabase
-        .from('profiles')
-        .select('company_id,full_name,role,role_id,permissions')
-        .eq('auth_user_id', user.id)
-        .eq('is_deleted', false)
-        .eq('is_active', true)
-        .order('created_at', { ascending: true })
-        .order('id', { ascending: true })
-        .limit(1)
-        .maybeSingle()
-
-      if (error || !profile) {
-        setPermissions([])
-        setStaffName('')
-        return
-      }
-
-      setStaffName(profile.full_name || '')
-      const role = String(profile.role || '').trim().toLowerCase()
-      if (role === 'admin' || role === 'owner') {
-        setPermissions(null)
-        return
-      }
-      if (profile.permissions !== null && profile.permissions !== undefined) {
-        setPermissions(profile.permissions as string[])
-        return
-      }
-      if (profile.role_id) {
-        const { data: rd } = await supabase.from('roles').select('permissions').eq('id', profile.role_id).or(`company_id.eq.${profile.company_id},company_id.is.null`).maybeSingle()
-        if (rd?.permissions) {
-          setPermissions(rd.permissions as string[])
+      try {
+        const { data: { user }, error: authError } = await supabase.auth.getUser()
+        if (authError || !user) {
+          setPermissions([])
+          setIsAdmin(false)
           return
         }
+
+        const { data: profile, error } = await supabase
+          .from('profiles')
+          .select('company_id,full_name,role,role_id,permissions')
+          .eq('auth_user_id', user.id)
+          .eq('is_deleted', false)
+          .eq('is_active', true)
+          .order('created_at', { ascending: true })
+          .order('id', { ascending: true })
+          .limit(1)
+          .maybeSingle()
+
+        if (error || !profile) {
+          setPermissions([])
+          setIsAdmin(false)
+          setStaffName('')
+          return
+        }
+
+        setStaffName(profile.full_name || '')
+        const role = String(profile.role || '').trim().toLowerCase()
+        if (role === 'admin' || role === 'owner') {
+          setIsAdmin(true)
+          setPermissions([])
+          return
+        }
+
+        setIsAdmin(false)
+        if (Array.isArray(profile.permissions)) {
+          setPermissions(profile.permissions.filter((value: unknown): value is string => typeof value === 'string'))
+          return
+        }
+        if (profile.role_id) {
+          const { data: rd, error: roleError } = await supabase
+            .from('roles')
+            .select('permissions')
+            .eq('id', profile.role_id)
+            .or(`company_id.eq.${profile.company_id},company_id.is.null`)
+            .maybeSingle()
+          if (!roleError && Array.isArray(rd?.permissions)) {
+            setPermissions(rd.permissions.filter((value: unknown): value is string => typeof value === 'string'))
+            return
+          }
+        }
+        setPermissions([])
+      } catch (error) {
+        console.error('[Sidebar] permission lookup failed:', error)
+        setPermissions([])
+        setIsAdmin(false)
+      } finally {
+        setPermissionsReady(true)
       }
-      setPermissions([])
     }
     loadPerms()
 
@@ -218,9 +237,13 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
 
   // Dashboard is the authenticated landing page for every role; module permissions
   // control operational pages, not access to the workspace home screen.
+  // Fail closed while the authenticated role and permissions are loading.
+  // A transient loading state must never render every Staff menu item.
   const can = (key: string) =>
     key === 'dashboard' ||
-    ((permissions === null || permissions.includes('all') || permissions.includes(key)) && !hiddenMenuKeys.includes(key))
+    (permissionsReady &&
+      (isAdmin || permissions.includes('all') || permissions.includes(key)) &&
+      !hiddenMenuKeys.includes(key))
 
   const GROUP_LABELS: Record<string, string> = {
     stock:    tAny['inventory']  || 'Stock',
