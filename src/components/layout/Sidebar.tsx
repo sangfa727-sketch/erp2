@@ -114,6 +114,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
         if (authError || !user) {
           setPermissions([])
           setIsAdmin(false)
+          setStaffName('')
           return
         }
 
@@ -451,7 +452,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
               </div>
               <span className="text-xs font-medium truncate"
                 style={{ color: isSupportMode ? '#FFFFFF' : 'var(--sidebar-title, #FFFFFF)' }}>
-                {staffName || 'Admin'}
+                {staffName || (permissionsReady ? 'Account unavailable' : 'Loading account…')}
               </span>
             </div>
             <button
