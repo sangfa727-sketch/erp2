@@ -524,7 +524,8 @@ select:focus-visible {
     width: min(84vw, 320px) !important;
     max-width: 320px;
     min-width: 272px;
-    padding-bottom: env(safe-area-inset-bottom);
+    /* Safe-area spacing belongs to the fixed footer, not the whole flex shell. */
+    padding-bottom: 0;
     box-shadow: 16px 0 40px rgba(15, 23, 42, .22);
   }
   .erp-sidebar .sidebar-header {
