@@ -182,48 +182,23 @@ export default function AdminProductsPage() {
 
         {loadError && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>}
 
-        {/* Summary Cards - Floating Style */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
-          {/* Total Products */}
-          <div className="material-control rounded-xl p-4" style={{
-            background: 'linear-gradient(135deg, #eff6ff, #dbeafe)',
-            border: '1px solid #bfdbfe',
-            boxShadow: '0 4px 20px rgba(59,130,246,0.1), 0 1px 4px rgba(0,0,0,0.05)'
-          }}>
-            <div className="text-xs font-medium text-blue-600 mb-1">🛒 {(t as any).prod_total || 'Products'}</div>
-            <div className="text-2xl font-bold text-blue-700">{filtered.length}</div>
+        {/* Compact operational summary */}
+        <div className="grid grid-cols-2 xl:grid-cols-4 gap-2.5 md:gap-3 mb-4">
+          <div className="min-w-0 rounded-xl border p-3 md:p-4" style={{backgroundColor:'var(--color-card)',borderColor:'var(--color-border)'}}>
+            <div className="text-xs font-medium mb-1 truncate" style={{color:'var(--color-text-sub)'}}>{(t as any).prod_total || 'Products'}</div>
+            <div className="text-xl md:text-2xl font-semibold tabular-nums" style={{color:'var(--color-text)'}}>{filtered.length}</div>
           </div>
-
-          {/* Total Stock */}
-          <div className="rounded-2xl p-4" style={{
-            background: 'linear-gradient(135deg, #f0fdf4, #dcfce7)',
-            border: '1px solid #bbf7d0',
-            boxShadow: '0 4px 20px rgba(34,197,94,0.1), 0 1px 4px rgba(0,0,0,0.05)'
-          }}>
-            <div className="text-xs font-medium text-green-600 mb-1">📦 {(t as any).prod_total_stock || 'Total Stock'}</div>
-            <div className="text-2xl font-bold text-green-700">{totalStock.toLocaleString()}</div>
+          <div className="min-w-0 rounded-xl border p-3 md:p-4" style={{backgroundColor:'var(--color-card)',borderColor:'var(--color-border)'}}>
+            <div className="text-xs font-medium mb-1 truncate" style={{color:'var(--color-text-sub)'}}>{(t as any).prod_total_stock || 'Total Stock'}</div>
+            <div className="text-xl md:text-2xl font-semibold tabular-nums" style={{color:'var(--color-text)'}}>{totalStock.toLocaleString()}</div>
           </div>
-
-          {/* Stock Value */}
-          <div className="rounded-2xl p-4" style={{
-            background: 'linear-gradient(135deg, #faf5ff, #f3e8ff)',
-            border: '1px solid #e9d5ff',
-            boxShadow: '0 4px 20px rgba(147,51,234,0.1), 0 1px 4px rgba(0,0,0,0.05)'
-          }}>
-            <div className="text-xs font-medium text-purple-600 mb-1">💰 {(t as any).prod_stock_value || 'Stock Value'}</div>
-            <div className="text-xl font-bold text-purple-700">K {totalValue.toLocaleString()}</div>
+          <div className="min-w-0 rounded-xl border p-3 md:p-4" style={{backgroundColor:'var(--color-card)',borderColor:'var(--color-border)'}}>
+            <div className="text-xs font-medium mb-1 truncate" style={{color:'var(--color-text-sub)'}}>{(t as any).prod_stock_value || 'Stock Value'}</div>
+            <div className="text-lg md:text-xl font-semibold tabular-nums truncate" style={{color:'var(--color-text)'}}>K {totalValue.toLocaleString()}</div>
           </div>
-
-          {/* Low Stock */}
-          <div className="rounded-2xl p-4" style={{
-            background: lowStockCount > 0 ? 'linear-gradient(135deg, #fef2f2, #fee2e2)' : 'linear-gradient(135deg, #f0fdf4, #dcfce7)',
-            border: lowStockCount > 0 ? '1px solid #fecaca' : '1px solid #bbf7d0',
-            boxShadow: lowStockCount > 0 ? '0 4px 20px rgba(239,68,68,0.1), 0 1px 4px rgba(0,0,0,0.05)' : '0 4px 20px rgba(34,197,94,0.1), 0 1px 4px rgba(0,0,0,0.05)'
-          }}>
-            <div className={`text-xs font-medium mb-1 ${lowStockCount > 0 ? 'text-red-600' : 'text-green-600'}`}>
-              ⚠️ {(t as any).prod_low_stock || 'Low Stock'}
-            </div>
-            <div className={`text-2xl font-bold ${lowStockCount > 0 ? 'text-red-700' : 'text-green-700'}`}>{lowStockCount}</div>
+          <div className="min-w-0 rounded-xl border p-3 md:p-4" style={{backgroundColor:'var(--color-card)',borderColor:lowStockCount > 0 ? '#fecaca' : 'var(--color-border)'}}>
+            <div className="text-xs font-medium mb-1 truncate" style={{color:lowStockCount > 0 ? '#dc2626' : 'var(--color-text-sub)'}}>{(t as any).prod_low_stock || 'Low Stock'}</div>
+            <div className="text-xl md:text-2xl font-semibold tabular-nums" style={{color:lowStockCount > 0 ? '#dc2626' : 'var(--color-text)'}}>{lowStockCount}</div>
           </div>
         </div>
 
