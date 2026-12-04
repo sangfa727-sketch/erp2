@@ -247,7 +247,7 @@ export default function SalesReturnPage() {
           <div className="bg-white rounded-t-2xl md:rounded-2xl p-5 md:p-6 w-full md:max-w-2xl shadow-2xl max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-5">
               <h2 className="font-bold text-lg">↩️ {tAny.sr_modal_title}</h2>
-              <button onClick={() => setModal(null)} className="text-gray-400 hover:text-gray-600 text-xl">✕</button>
+              <button onClick={() => !saving && setModal(null)} disabled={saving} className="text-gray-400 disabled:opacity-50 hover:text-gray-600 text-xl">✕</button>
             </div>
 
             <div className="mb-4 p-4 bg-blue-50 rounded-xl">
