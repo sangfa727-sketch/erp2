@@ -61,7 +61,9 @@ export default function ExpensesPage() {
         return
       }
       const start = filterMonth + '-01'
-      const end = filterMonth + '-31'
+      const [year, month] = filterMonth.split('-').map(Number)
+      const lastDay = new Date(year, month, 0).getDate()
+      const end = `${filterMonth}-${String(lastDay).padStart(2, '0')}`
       const [{ data, error }, { data: banks, error: bankError }] = await Promise.all([
         supabase.from('expenses').select('*').eq('company_id', cid)
           .gte('expense_date', start).lte('expense_date', end)
@@ -115,56 +117,57 @@ export default function ExpensesPage() {
 
   const handleSave = async () => {
     const d = modal.data
-    if (!d.amount || Number(d.amount) <= 0) { setMsg(t.exp_err_amount); return }
+    const amount = Number(d.amount)
+    if (!d.amount || !Number.isFinite(amount) || amount <= 0) { setMsg(t.exp_err_amount); return }
     if (d.paid_by === 'bank' && !d.bank_account_id) { setMsg('Bank account ရွေးပါ'); return }
-    setSaving(true); setMsg('')
-    const companyId = await getCompanyId()
-    if (!companyId) { setMsg(t.exp_err_company); setSaving(false); return }
-
+    setSaving(true)
+    setMsg('')
     let savedRequestKey: string | null = null
-    if (modal.mode === 'add') {
-      const requestPayload = {
-        p_expense_date: d.expense_date,
-        p_category: d.category,
-        p_description: d.description || null,
-        p_amount: Number(d.amount),
-        p_paid_by: d.paid_by,
-        p_bank_account_id: d.paid_by === 'bank' ? d.bank_account_id : null,
-        p_ref_type: d.ref_type,
-        p_ref_id: null,
+    try {
+      const companyId = await getCompanyId()
+      if (!companyId) throw new Error('Missing company context')
+      if (modal.mode === 'add') {
+        const requestPayload = {
+          p_expense_date: d.expense_date,
+          p_category: d.category,
+          p_description: d.description || null,
+          p_amount: amount,
+          p_paid_by: d.paid_by,
+          p_bank_account_id: d.paid_by === 'bank' ? d.bank_account_id : null,
+          p_ref_type: d.ref_type,
+          p_ref_id: null,
+        }
+        const idempotencyKey = await getPendingRequestKey('erp2:expense:pending', requestPayload)
+        savedRequestKey = idempotencyKey
+        setRequestKey(idempotencyKey)
+        markPendingRequestAttempted('erp2:expense:pending', idempotencyKey)
+        const { error } = await supabase.rpc('rpc_record_expense_v2', {
+          p_idempotency_key: idempotencyKey,
+          ...requestPayload,
+        })
+        if (error) throw error
+      } else {
+        if (d.ledger_entry_group_id) throw new Error('Posted expense cannot be edited')
+        const payload = {
+          company_id: companyId, expense_date: d.expense_date, category: d.category,
+          description: d.description || null, amount,
+          paid_by: d.paid_by, bank_account_id: d.paid_by === 'bank' ? (d.bank_account_id || null) : null, ref_type: d.ref_type,
+        }
+        const { error } = await supabase.from('expenses').update(payload)
+          .eq('id', d.id).eq('company_id', companyId)
+        if (error) throw error
       }
-      let idempotencyKey: string
-      try {
-        idempotencyKey = await getPendingRequestKey('erp2:expense:pending', requestPayload)
-      } catch (error) {
-        setMsg(error instanceof Error ? error.message : 'Secure request key unavailable')
-        setSaving(false); return
-      }
-      savedRequestKey = idempotencyKey
-      setRequestKey(idempotencyKey)
-      markPendingRequestAttempted('erp2:expense:pending', idempotencyKey)
-      const { error } = await supabase.rpc('rpc_record_expense_v2', {
-        p_idempotency_key: idempotencyKey,
-        ...requestPayload,
-      })
-      if (error) { setMsg('Error: ' + error.message); setSaving(false); return }
-    } else {
-      if (d.ledger_entry_group_id) {
-        setMsg('Posted expense ကို edit မလုပ်နိုင်ပါ။'); setSaving(false); return
-      }
-      const payload = {
-        company_id: companyId, expense_date: d.expense_date, category: d.category,
-        description: d.description || null, amount: Number(d.amount),
-        paid_by: d.paid_by, bank_account_id: d.paid_by === 'bank' ? (d.bank_account_id || null) : null, ref_type: d.ref_type,
-      }
-      const { error } = await supabase.from('expenses').update(payload).eq('id', d.id)
-      if (error) { setMsg('Error: ' + error.message); setSaving(false); return }
+      setMsg('✅')
+      if (modal.mode === 'add' && savedRequestKey) clearPendingRequest('erp2:expense:pending', savedRequestKey)
+      await fetchAll()
+      await new Promise<void>(resolve => window.setTimeout(resolve, 600))
+      closeModal()
+    } catch (error) {
+      console.error('[Expenses] save failed:', error)
+      setMsg('အသုံးစရိတ် သိမ်းဆည်း၍မရပါ။ ထပ်မံမလုပ်ဆောင်မီ စာရင်းကို ပြန်စစ်ပါ။')
+    } finally {
+      setSaving(false)
     }
-    setMsg('✅')
-    if (modal.mode === 'add' && savedRequestKey) clearPendingRequest('erp2:expense:pending', savedRequestKey)
-    await fetchAll()
-    setTimeout(closeModal, 700)
-    setSaving(false)
   }
 
   const handleDelete = (id: string) => {
@@ -174,8 +177,17 @@ export default function ExpensesPage() {
       return
     }
     showConfirm(t.exp_delete_confirm, async () => {
-      await supabase.from('expenses').delete().eq('id', id)
-      await fetchAll()
+      try {
+        const companyId = await getCompanyId()
+        if (!companyId) throw new Error('Missing company context')
+        const { error } = await supabase.from('expenses').delete()
+          .eq('id', id).eq('company_id', companyId)
+        if (error) throw error
+        await fetchAll()
+      } catch (error) {
+        console.error('[Expenses] delete failed:', error)
+        setLoadError('အသုံးစရိတ်မှတ်တမ်းကို ဖျက်၍မရပါ။ ပြန်ကြိုးစားပါ။')
+      }
     })
   }
 
