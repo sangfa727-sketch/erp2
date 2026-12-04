@@ -415,7 +415,7 @@ export default function CustomersPage() {
             </div>
             {msg && <p className={'text-sm mt-3 ' + (msg.includes('✅') ? 'text-green-600' : 'text-red-500')}>{msg}</p>}
             <div className="flex gap-2 mt-4">
-              <button onClick={() => { setModal(null); setMsg('') }} 
+              <button onClick={() => !saving && (setModal(null), setMsg(''))} disabled={saving} 
                 className="material-control flex-1 min-h-[52px] rounded-xl text-sm font-medium transition-colors"
                 style={{border:'1px solid var(--color-border)', color:'var(--color-text)'}}>
                 {t.btn_cancel}
