@@ -257,15 +257,10 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
 
   const logout = async () => {
     if (isLoggingOut) return
-    // Fail closed immediately before asynchronous Supabase sign-out begins.
+    // Lock the whole workspace with AppLayout's sign-out overlay.
+    // Keep the existing shell stable until navigation completes; the overlay
+    // prevents interaction and masks account-specific content during sign-out.
     setIsLoggingOut(true)
-    setPermissionsReady(false)
-    setPermissions([])
-    setIsAdmin(false)
-    setStaffName('')
-    setCompanyName('ERP2')
-    setCompanyLogo('')
-    setPendingCount(0)
     localStorage.removeItem('staff_session')
     localStorage.removeItem('pin_lock_active')
     localStorage.setItem('erp_manual_logout', '1')
@@ -282,16 +277,6 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
   }
 
   if (!isMounted) return null
-  if (isLoggingOut) {
-    return (
-      <div className="erp-sidebar h-[100dvh] w-56 flex items-center justify-center text-sm text-white"
-        style={{ backgroundColor: 'var(--color-sidebar, #111827)' }}
-        role="status" aria-live="polite">
-        ထွက်နေသည်…
-      </div>
-    )
-  }
-
   return (
     <div
       className={`${collapsed && !isSupportMode ? 'w-16' : 'w-56'} erp-sidebar h-[100dvh] min-h-0 flex flex-col transition-all duration-300`}
