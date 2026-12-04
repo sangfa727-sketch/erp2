@@ -22,17 +22,27 @@ export default function ProductGrid({ onAddToCart }: { onAddToCart: (p: any) => 
 
   useEffect(() => {
     const fetchProducts = async () => {
-      const cid = await getCompanyId()
-      console.log('[ProductGrid] company_id:', cid)
-      let q = supabase.from('products')
-        .select('id,name,stock_qty,selling_price,base_cost,sku')
-        .eq('is_deleted', false)
-      if (cid) q = q.eq('company_id', cid)
-      const { data, error } = await q
-      console.log('[ProductGrid] data count:', data?.length, 'error:', error?.message)
-      if (error) setError(error.message)
-      else setProducts(data || [])
-      setLoading(false)
+      setLoading(true)
+      setError('')
+      try {
+        const cid = await getCompanyId()
+        if (!cid) {
+          setProducts([])
+          setError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပါ။')
+          return
+        }
+        const { data, error } = await supabase.from('products')
+          .select('id,name,stock_qty,selling_price,base_cost,sku')
+          .eq('company_id', cid).eq('is_deleted', false).order('name')
+        if (error) throw error
+        setProducts(data || [])
+      } catch (error) {
+        console.error('[POS ProductGrid] load failed:', error)
+        setProducts([])
+        setError('ကုန်ပစ္စည်းစာရင်း ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
+      } finally {
+        setLoading(false)
+      }
     }
     fetchProducts()
   }, [])
