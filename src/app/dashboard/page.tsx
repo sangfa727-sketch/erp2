@@ -49,7 +49,7 @@ export default function DashboardPage() {
         const results = await withTimeout(Promise.all([
           scoped('transactions').select('total_amount').eq('company_id', cid).gte('created_at', today),
           scoped('transactions').select('total_amount').eq('company_id', cid).gte('created_at', monthStart),
-          scoped('transaction_items').select('product_id,quantity,unit_price,cost_at_sale,products(name)').eq('company_id', cid).gte('created_at', monthStart),
+          scoped('transaction_items').select('product_id,quantity,unit_price,cost_at_sale,products(name),transactions!inner(company_id,created_at)').eq('transactions.company_id', cid).gte('transactions.created_at', monthStart),
           scoped('products').select('stock_qty,reorder_level').eq('company_id', cid).eq('is_deleted', false),
           scoped('products').select('id,name,stock_qty,reorder_level').eq('company_id', cid).eq('is_deleted', false).lt('stock_qty', 10).order('stock_qty').limit(5),
           scoped('contacts').select('contact_type,current_balance').eq('company_id', cid).eq('is_deleted', false),
