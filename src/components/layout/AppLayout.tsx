@@ -19,6 +19,7 @@ function dispatchLockChange(locked: boolean) {
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const mainRef = useRef<HTMLElement | null>(null)
   const [showPinLock, setShowPinLock] = useState(false)
   const [pinLoading, setPinLoading] = useState(false)
   const [pinUnlocking, setPinUnlocking] = useState(false)
@@ -257,6 +258,21 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     window.dispatchEvent(new CustomEvent("routeChange"))
   }, [pathname])
 
+  // Animate only the content surface. Do not key/remount page children: their
+  // form state, pending work, and data subscriptions must survive navigation.
+  useEffect(() => {
+    const main = mainRef.current
+    if (!main || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const animation = main.animate(
+      [
+        { opacity: 0.88, transform: 'translateY(5px)' },
+        { opacity: 1, transform: 'translateY(0)' },
+      ],
+      { duration: 180, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
+    )
+    return () => animation.cancel()
+  }, [pathname])
+
   return (
     <>
       {/* ── PIN Lock Overlay ── */}
@@ -420,7 +436,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
           {/* Page content */}
           <main
-            className="flex-1 overflow-auto"
+            ref={mainRef}
+            className="erp-page-content flex-1 overflow-auto"
             style={{ backgroundColor: 'var(--color-bg)' }}>
             {children}
           </main>
