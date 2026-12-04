@@ -30,6 +30,7 @@ export default function CustomersPage() {
   const [contacts, setContacts] = useState<Contact[]>([])
   const [companyId, setCompanyId] = useState<string>('')
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
   const [search, setSearch] = useState('')
   const [showBlacklist, setShowBlacklist] = useState(false)
   const [modal, setModal] = useState<any>(null)
@@ -40,63 +41,101 @@ export default function CustomersPage() {
   const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
 
   const fetchAll = async (force = false) => {
-    if (!force) {
-      const cached = getCache('customers')
-      if (cached) { setContacts(cached); setLoading(false) }
+    setLoadError('')
+    try {
+      const cid = await getCompanyId()
+      if (!cid) {
+        setCompanyId('')
+        setContacts([])
+        setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
+        return
+      }
+      setCompanyId(cid)
+      const cacheKey = `customers:${cid}`
+      const cached = !force ? getCache(cacheKey) : null
+      if (cached) {
+        setContacts(cached)
+        setLoading(false)
+      } else {
+        setLoading(true)
+      }
+      const { data, error } = await supabase.from('contacts').select('*')
+        .eq('company_id', cid).eq('contact_type','Customer').eq('is_deleted',false).order('contact_name')
+      if (error) throw error
+      setContacts(data || [])
+      setCache(cacheKey, data || [])
+    } catch (error) {
+      console.error('[Customers] load failed:', error)
+      setLoadError('Customer အချက်အလက် ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
+    } finally {
+      setLoading(false)
     }
-    setLoading(true)
-    const cid = await getCompanyId()
-    const query = supabase.from('contacts').select('*').eq('contact_type','Customer').eq('is_deleted',false).order('contact_name')
-    const { data } = cid ? await query.eq('company_id', cid) : await query
-    setContacts(data || [])
-    setCache('customers', data)
-    setCache('contacts_list', data || [])
-    setLoading(false)
   }
   useEffect(() => { fetchAll() }, [])
 
   const handleSave = async () => {
-    if (!modal.contact_name) { setMsg('နာမည် ထည့်ပါ'); return }
-    setSaving(true); setMsg('')
-    const { data: profileData } = await supabase.from('profiles').select('company_id')
-    const companyId = profileData?.[0]?.company_id
-    if (!companyId) { setMsg('Company မရှိပါ'); setSaving(false); return }
-    const payload = {
-      contact_name: modal.contact_name, contact_type: 'Customer',
-      phone: modal.phone || null, address: modal.address || null,
-      credit_limit: Number(modal.credit_limit || 0),
-      credit_days: Number(modal.credit_days || 0),
-      internal_remarks: modal.internal_remarks || null,
-      is_blacklisted: modal.is_blacklisted || false,
+    if (!String(modal?.contact_name || '').trim()) { setMsg('နာမည် ထည့်ပါ'); return }
+    setSaving(true)
+    setMsg('')
+    try {
+      const cid = await getCompanyId()
+      if (!cid) throw new Error('Missing company context')
+      const payload = {
+        contact_name: String(modal.contact_name).trim(), contact_type: 'Customer',
+        phone: modal.phone || null, address: modal.address || null,
+        credit_limit: Number(modal.credit_limit || 0),
+        credit_days: Number(modal.credit_days || 0),
+        internal_remarks: modal.internal_remarks || null,
+        is_blacklisted: modal.is_blacklisted || false,
+      }
+      const result = modal.id
+        ? await supabase.from('contacts').update(payload).eq('id', modal.id).eq('company_id', cid)
+        : await supabase.from('contacts').insert({ ...payload, company_id: cid })
+      if (result.error) throw result.error
+      clearCache(`customers:${cid}`)
+      setMsg('✅ ' + ((t as any).saved || 'သိမ်းပြီး'))
+      await fetchAll(true)
+      await new Promise<void>(resolve => window.setTimeout(resolve, 500))
+      setModal(null)
+      setMsg('')
+    } catch (error) {
+      console.error('[Customers] save failed:', error)
+      setMsg('Customer အချက်အလက် သိမ်းဆည်း၍မရပါ။ ပြန်လည်ကြိုးစားပါ။')
+    } finally {
+      setSaving(false)
     }
-    if (modal.id) {
-      const { error } = await supabase.from('contacts').update(payload).eq('id', modal.id)
-      if (error) { setMsg('❌ ' + error.message); setSaving(false); return }
-    } else {
-      const { error } = await supabase.from('contacts').insert({ ...payload, company_id: companyId })
-      if (error) { setMsg('❌ ' + error.message); setSaving(false); return }
-    }
-    setMsg('✅ ' + (t as any).saved || '✅ သိမ်းပြီး')
-    clearCache('customers')
-    await fetchAll(true)
-    setTimeout(() => { setModal(null); setMsg('') }, 600)
-    setSaving(false)
   }
 
   const toggleBlacklist = (c: Contact) => {
     const action = c.is_blacklisted ? 'Blacklist ဖြုတ်' : 'Blacklist ထည့်'
     showConfirm(c.contact_name + ' ကို ' + action + ' မှာ သေချာလား?', async () => {
-      await supabase.from('contacts').update({ is_blacklisted: !c.is_blacklisted }).eq('id', c.id)
-      clearCache('customers')
-      await fetchAll(true)
+      try {
+        if (!companyId) throw new Error('Missing company context')
+        const { error } = await supabase.from('contacts').update({ is_blacklisted: !c.is_blacklisted })
+          .eq('id', c.id).eq('company_id', companyId)
+        if (error) throw error
+        clearCache(`customers:${companyId}`)
+        await fetchAll(true)
+      } catch (error) {
+        console.error('[Customers] blacklist update failed:', error)
+        setLoadError('Blacklist အခြေအနေ ပြောင်းလဲ၍မရပါ။ ပြန်ကြိုးစားပါ။')
+      }
     })
   }
 
   const handleDelete = (id: string) => {
     showConfirm((t as any).cust_delete_confirm || 'Customer ဖျက်မှာ သေချာလား?', async () => {
-      await supabase.from('contacts').update({ is_deleted: true }).eq('id', id)
-      clearCache('customers')
-      await fetchAll(true)
+      try {
+        if (!companyId) throw new Error('Missing company context')
+        const { error } = await supabase.from('contacts').update({ is_deleted: true })
+          .eq('id', id).eq('company_id', companyId)
+        if (error) throw error
+        clearCache(`customers:${companyId}`)
+        await fetchAll(true)
+      } catch (error) {
+        console.error('[Customers] delete failed:', error)
+        setLoadError('Customer ကို ဖျက်၍မရပါ။ ပြန်ကြိုးစားပါ။')
+      }
     })
   }
 
@@ -113,11 +152,13 @@ export default function CustomersPage() {
       <div className="px-3 py-4 md:p-6 max-w-5xl mx-auto">
         <div className="flex items-center justify-between gap-3 mb-4">
           <h1 className="text-xl md:text-2xl font-bold" style={{color:'var(--color-text)'}}>👤 {t.page_customers}</h1>
-          <button onClick={() => setModal({...EMPTY})}
+          <button onClick={() => { setMsg(''); setModal({...EMPTY}) }}
             className="material-control min-h-[48px] px-4 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-700 transition-colors">
             {t.btn_add}
           </button>
         </div>
+
+        {loadError && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>}
 
         {/* Total Summary Card - Floating Style */}
         <div className="material-control rounded-xl p-4 mb-4" style={{
