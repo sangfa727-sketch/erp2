@@ -12,6 +12,9 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
+  const [permissions, setPermissions] = useState<string[]>([])
+  const [isAdmin, setIsAdmin] = useState(false)
+  const [permissionsReady, setPermissionsReady] = useState(false)
   const [stats, setStats] = useState({
     todaySales: 0, todayCount: 0,
     monthSales: 0, monthProfit: 0,
@@ -22,8 +25,84 @@ export default function DashboardPage() {
   const [lowStockItems, setLowStockItems] = useState<any[]>([])
   const supabase = createClient()
   const { t } = useI18n()
+  const canView = (key: string) =>
+    isAdmin || permissions.includes('all') || permissions.includes(key)
+
+  // Resolve the same company-scoped permission source used by route authorization.
+  useEffect(() => {
+    let cancelled = false
+    const loadPermissions = async () => {
+      try {
+        const { data: { user }, error: authError } = await supabase.auth.getUser()
+        if (authError || !user) {
+          setPermissions([])
+          return
+        }
+
+        const { data: profile, error } = await supabase
+          .from('profiles')
+          .select('company_id,role,role_id,permissions')
+          .eq('auth_user_id', user.id)
+          .eq('is_deleted', false)
+          .eq('is_active', true)
+          .order('created_at', { ascending: true })
+          .order('id', { ascending: true })
+          .limit(1)
+          .maybeSingle()
+
+        if (error || !profile) {
+          setPermissions([])
+          return
+        }
+
+        const role = String(profile.role || '').trim().toLowerCase()
+        if (role === 'admin' || role === 'owner') {
+          setIsAdmin(true)
+          setPermissions([])
+          return
+        }
+
+        if (Array.isArray(profile.permissions)) {
+          setPermissions(profile.permissions.filter((value: unknown): value is string => typeof value === 'string'))
+          return
+        }
+
+        if (profile.role_id) {
+          const { data: assignedRole, error: roleError } = await supabase
+            .from('roles')
+            .select('permissions')
+            .eq('id', profile.role_id)
+            .or(`company_id.eq.${profile.company_id},company_id.is.null`)
+            .maybeSingle()
+
+          if (!roleError && Array.isArray(assignedRole?.permissions)) {
+            setPermissions(assignedRole.permissions.filter((value: unknown): value is string => typeof value === 'string'))
+            return
+          }
+        }
+
+        setPermissions([])
+      } catch (error) {
+        console.error('[Dashboard] permission lookup failed:', error)
+        setPermissions([])
+      } finally {
+        if (!cancelled) setPermissionsReady(true)
+      }
+    }
+
+    void loadPermissions()
+    return () => { cancelled = true }
+  }, [])
 
   useEffect(() => {
+    if (!permissionsReady) return
+    const canReports = canView('reports')
+    const canProducts = canView('products')
+    const canInventory = canView('inventory')
+    const canAR = canView('ar')
+    const canAP = canView('ap')
+    const canExpenses = canView('expenses')
+    const canBankAccounts = canView('bank_accounts') || canView('money_flow')
     let cancelled = false
 
     const withTimeout = <T,>(promise: Promise<T>, ms: number, message: string) =>
@@ -45,16 +124,18 @@ export default function DashboardPage() {
         if (!cid) throw new Error('Authenticated company context is unavailable')
 
         // Never issue dashboard queries without an authenticated tenant scope.
+        // Also avoid fetching data for modules this Staff account cannot view.
         const scoped = (table: string) => supabase.from(table)
+        const empty = Promise.resolve({ data: [], error: null })
         const results = await withTimeout(Promise.all([
-          scoped('transactions').select('total_amount').eq('company_id', cid).gte('created_at', today),
-          scoped('transactions').select('total_amount').eq('company_id', cid).gte('created_at', monthStart),
-          scoped('transaction_items').select('product_id,quantity,unit_price,cost_at_sale,products(name),transactions!inner(company_id,created_at)').eq('transactions.company_id', cid).gte('transactions.created_at', monthStart),
-          scoped('products').select('stock_qty,reorder_level').eq('company_id', cid).eq('is_deleted', false),
-          scoped('products').select('id,name,stock_qty,reorder_level').eq('company_id', cid).eq('is_deleted', false).lt('stock_qty', 10).order('stock_qty').limit(5),
-          scoped('contacts').select('contact_type,current_balance').eq('company_id', cid).eq('is_deleted', false),
-          scoped('expenses').select('amount').eq('company_id', cid).gte('created_at', monthStart),
-          scoped('bank_accounts').select('current_balance,is_active,is_deleted').eq('company_id', cid),
+          canReports ? scoped('transactions').select('total_amount').eq('company_id', cid).gte('created_at', today) : empty,
+          canReports ? scoped('transactions').select('total_amount').eq('company_id', cid).gte('created_at', monthStart) : empty,
+          canReports ? scoped('transaction_items').select('product_id,quantity,unit_price,cost_at_sale,products(name),transactions!inner(company_id,created_at)').eq('transactions.company_id', cid).gte('transactions.created_at', monthStart) : empty,
+          canProducts ? scoped('products').select('stock_qty,reorder_level').eq('company_id', cid).eq('is_deleted', false) : empty,
+          canInventory ? scoped('products').select('id,name,stock_qty,reorder_level').eq('company_id', cid).eq('is_deleted', false).lt('stock_qty', 10).order('stock_qty').limit(5) : empty,
+          canAR || canAP ? scoped('contacts').select('contact_type,current_balance').eq('company_id', cid).eq('is_deleted', false) : empty,
+          canExpenses ? scoped('expenses').select('amount').eq('company_id', cid).gte('created_at', monthStart) : empty,
+          canBankAccounts ? scoped('bank_accounts').select('current_balance,is_active,is_deleted').eq('company_id', cid) : empty,
         ]), 20000, 'Dashboard data request timed out')
 
         const failed = results.find((result: any) => result.error)
@@ -65,17 +146,17 @@ export default function DashboardPage() {
           { data: prods }, { data: lowProds }, { data: contacts }, { data: expenses }, { data: bankAccounts },
         ] = results
 
-        const todaySales = (todayTxns||[]).reduce((s:number,t:any)=>s+Number(t.total_amount),0)
-        const todayCount = (todayTxns||[]).length
-        const monthSales = (monthTxns||[]).reduce((s:number,t:any)=>s+Number(t.total_amount),0)
-        const monthExpenses = (expenses||[]).reduce((s:number,e:any)=>s+Number(e.amount),0)
-        const cogs = (monthItems||[]).reduce((s:number,i:any)=>s+(Number(i.cost_at_sale)*Number(i.quantity)),0)
-        const monthProfit = monthSales - cogs
-        const totalProducts = (prods||[]).length
-        const lowStock = (prods||[]).filter((p:any)=>Number(p.stock_qty)<=Number(p.reorder_level||5)).length
-        const ar = (contacts||[]).filter((c:any)=>['Customer','Both'].includes(c.contact_type)).reduce((s:number,c:any)=>s+Number(c.current_balance||0),0)
-        const ap = (contacts||[]).filter((c:any)=>['Supplier','Both'].includes(c.contact_type)).reduce((s:number,c:any)=>s+Number(c.current_balance||0),0)
-        const activeBankAccounts = (bankAccounts||[]).filter((b:any)=>b.is_active !== false && b.is_deleted !== true)
+        const todaySales = canReports ? (todayTxns||[]).reduce((s:number,t:any)=>s+Number(t.total_amount),0) : 0
+        const todayCount = canReports ? (todayTxns||[]).length : 0
+        const monthSales = canReports ? (monthTxns||[]).reduce((s:number,t:any)=>s+Number(t.total_amount),0) : 0
+        const monthExpenses = canExpenses ? (expenses||[]).reduce((s:number,e:any)=>s+Number(e.amount),0) : 0
+        const cogs = canReports ? (monthItems||[]).reduce((s:number,i:any)=>s+(Number(i.cost_at_sale)*Number(i.quantity)),0) : 0
+        const monthProfit = canReports ? monthSales - cogs : 0
+        const totalProducts = canProducts ? (prods||[]).length : 0
+        const lowStock = canInventory ? (prods||[]).filter((p:any)=>Number(p.stock_qty)<=Number(p.reorder_level||5)).length : 0
+        const ar = canAR ? (contacts||[]).filter((c:any)=>['Customer','Both'].includes(c.contact_type)).reduce((s:number,c:any)=>s+Number(c.current_balance||0),0) : 0
+        const ap = canAP ? (contacts||[]).filter((c:any)=>['Supplier','Both'].includes(c.contact_type)).reduce((s:number,c:any)=>s+Number(c.current_balance||0),0) : 0
+        const activeBankAccounts = canBankAccounts ? (bankAccounts||[]).filter((b:any)=>b.is_active !== false && b.is_deleted !== true) : []
         const bankBalance = activeBankAccounts.reduce((s:number,b:any)=>s+Number(b.current_balance||0),0)
         const prodMap: any = {}
         ;(monthItems||[]).forEach((i:any)=>{
@@ -88,8 +169,8 @@ export default function DashboardPage() {
 
         if (cancelled) return
         setStats({todaySales,todayCount,monthSales,monthProfit,totalProducts,lowStock,ar,ap,monthExpenses,bankBalance,activeAccounts:activeBankAccounts.length})
-        setTopProducts(top5)
-        setLowStockItems(lowProds||[])
+        setTopProducts(canReports ? top5 : [])
+        setLowStockItems(canInventory ? lowProds||[] : [])
       } catch (error) {
         console.error('[Dashboard] data load failed:', error)
         if (!cancelled) setLoadError('Dashboard အချက်အလက်များကို မရယူနိုင်သေးပါ။ အင်တာနက်၊ Login Session နှင့် Company အချက်အလက်များကို စစ်ဆေးပြီး ပြန်ကြိုးစားပါ။')
@@ -100,7 +181,7 @@ export default function DashboardPage() {
 
     void load()
     return () => { cancelled = true }
-  }, [reloadKey])
+  }, [reloadKey, permissionsReady, isAdmin, permissions])
 
   const now = new Date()
   const dateStr = now.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'})
@@ -208,11 +289,11 @@ export default function DashboardPage() {
         <section aria-label="Quick actions" className="mb-5">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 md:gap-3">
             {[
-              ['/pos','＋','ရောင်းချမယ်','POS ကို တန်းဖွင့်ပြီး စရောင်းပါ'],
-              ['/inventory','▣','Stock စစ်မယ်','လက်ကျန်နဲ့ reorder ကို တစ်ချက်ကြည့်ပါ'],
-              ['/expenses','−','Expense မှတ်မယ်','အသုံးစရိတ်ကို အလွယ်တကူ မှတ်ပါ'],
-              ['/finance/ar','₿','အကြွေးစစ်မယ်','Customer ရရန်ငွေကို စစ်ပါ'],
-            ].map(([href,icon,title,hint], i) => (
+              ['/pos','＋','ရောင်းချမယ်','POS ကို တန်းဖွင့်ပြီး စရောင်းပါ','pos'],
+              ['/inventory','▣','Stock စစ်မယ်','လက်ကျန်နဲ့ reorder ကို တစ်ချက်ကြည့်ပါ','inventory'],
+              ['/expenses','−','Expense မှတ်မယ်','အသုံးစရိတ်ကို အလွယ်တကူ မှတ်ပါ','expenses'],
+              ['/finance/ar','₿','အကြွေးစစ်မယ်','Customer ရရန်ငွေကို စစ်ပါ','ar'],
+            ].filter(item => canView(item[4])).map(([href,icon,title,hint], i) => (
               <Link key={href} href={href} className="material-control group min-h-[104px] md:min-h-[116px] rounded-xl p-4 flex flex-col justify-between" style={{background:i===0?'var(--surface-1)':'var(--surface-2)',borderColor:i===0?'var(--color-primary)':'var(--color-border)'}}>
                 <div className="flex items-center justify-between">
                   <span className="text-xl font-semibold" style={{color:i===0?'var(--color-primary)':'var(--color-text)'}}>{icon}</span>
@@ -225,14 +306,14 @@ export default function DashboardPage() {
               </Link>
             ))}
           </div>
-          <div className="mt-3 rounded-xl px-4 py-3 flex items-center gap-3" style={{background:'linear-gradient(135deg,rgba(59,130,246,.08),rgba(99,102,241,.04))',border:'1px solid var(--color-border)'}}>
+          {isAdmin && <div className="mt-3 rounded-xl px-4 py-3 flex items-center gap-3" style={{background:'linear-gradient(135deg,rgba(59,130,246,.08),rgba(99,102,241,.04))',border:'1px solid var(--color-border)'}}>
             <span className="text-lg">✦</span>
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold" style={{color:'var(--color-text)'}}>မသိတာရှိရင် AI ကို မေးပါ</p>
               <p className="text-xs truncate" style={{color:'var(--color-text-secondary)'}}>“ဒီနေ့ sales ဘယ်လောက်လဲ?” “Stock နည်းတာ ဘာတွေရှိလဲ?”</p>
             </div>
             <span className="text-xs font-semibold whitespace-nowrap" style={{color:'var(--color-primary)'}}>AI →</span>
-          </div>
+          </div>}
         </section>
 
         {loading ? (
@@ -250,39 +331,46 @@ export default function DashboardPage() {
           </div>
         ) : (
           <>
-            <section className="mb-5">
-              <MoneyFlowOverview
-                totalBalance={stats.bankBalance}
-                activeAccounts={stats.activeAccounts}
-              />
-              <div className="mt-2 flex flex-wrap gap-2 text-[11px]" style={{color:'var(--color-text-secondary)'}}>
-                <Link href="/finance/bank-accounts" className="material-control rounded-full px-3 py-1.5">🏦 Accounts</Link>
-                <Link href="/finance/ar" className="material-control rounded-full px-3 py-1.5">↗ AR Money In</Link>
-                <Link href="/finance/ap" className="material-control rounded-full px-3 py-1.5">↘ AP Money Out</Link>
-                <Link href="/expenses" className="material-control rounded-full px-3 py-1.5">− Expenses</Link>
-              </div>
-            </section>
+            {(canView('bank_accounts') || canView('money_flow') || canView('ar') || canView('ap') || canView('expenses')) && (
+              <section className="mb-5">
+                {(canView('bank_accounts') || canView('money_flow')) && (
+                  <MoneyFlowOverview
+                    totalBalance={stats.bankBalance}
+                    activeAccounts={stats.activeAccounts}
+                  />
+                )}
+                <div className="mt-2 flex flex-wrap gap-2 text-[11px]" style={{color:'var(--color-text-secondary)'}}>
+                  {canView('bank_accounts') && <Link href="/finance/bank-accounts" className="material-control rounded-full px-3 py-1.5">🏦 Accounts</Link>}
+                  {canView('ar') && <Link href="/finance/ar" className="material-control rounded-full px-3 py-1.5">↗ AR Money In</Link>}
+                  {canView('ap') && <Link href="/finance/ap" className="material-control rounded-full px-3 py-1.5">↘ AP Money Out</Link>}
+                  {canView('expenses') && <Link href="/expenses" className="material-control rounded-full px-3 py-1.5">− Expenses</Link>}
+                </div>
+              </section>
+            )}
 
-            <section className="grid grid-cols-2 md:grid-cols-4 gap-2.5 md:gap-3 mb-5">
-              {[
-                [t.today_revenue, 'K ' + stats.todaySales.toLocaleString(), stats.todayCount + ' ' + t.transactions, '/reports/sales'],
-                [t.monthly_sales, 'K ' + stats.monthSales.toLocaleString(), t.this_month, '/reports/sales'],
-                [t.gross_profit, 'K ' + stats.monthProfit.toLocaleString(), 'After COGS', '/reports/sales'],
-                [t.expenses_label, 'K ' + stats.monthExpenses.toLocaleString(), t.this_month, '/expenses'],
-              ].map(([label,value,sub,href]) => (
-                <Link key={href} href={href} className="material-control rounded-xl p-3.5 md:p-4" style={{background:'var(--surface-1)',borderColor:'var(--color-border)'}}>
-                  <div className="text-[11px] font-semibold uppercase tracking-wide" style={{color:'var(--color-text-secondary)'}}>{label}</div>
-                  <div className="mt-1 text-lg md:text-xl font-bold truncate" style={{color:'var(--color-text)'}}>{value}</div>
-                  <div className="mt-0.5 text-[11px]" style={{color:'var(--color-text-secondary)'}}>{sub}</div>
-                </Link>
-              ))}
-            </section>
+            {((canView('reports') || canView('expenses')) && (
+              <section className="grid grid-cols-2 md:grid-cols-4 gap-2.5 md:gap-3 mb-5">
+                {[
+                  { label: t.today_revenue, value: 'K ' + stats.todaySales.toLocaleString(), sub: stats.todayCount + ' ' + t.transactions, href: '/reports/sales', permission: 'reports' },
+                  { label: t.monthly_sales, value: 'K ' + stats.monthSales.toLocaleString(), sub: t.this_month, href: '/reports/sales', permission: 'reports' },
+                  { label: t.gross_profit, value: 'K ' + stats.monthProfit.toLocaleString(), sub: 'After COGS', href: '/reports/sales', permission: 'reports' },
+                  { label: t.expenses_label, value: 'K ' + stats.monthExpenses.toLocaleString(), sub: t.this_month, href: '/expenses', permission: 'expenses' },
+                ].filter(item => canView(item.permission)).map(({label,value,sub,href}, index) => (
+                  <Link key={`${href}-${index}`} href={href} className="material-control rounded-xl p-3.5 md:p-4" style={{background:'var(--surface-1)',borderColor:'var(--color-border)'}}>
+                    <div className="text-[11px] font-semibold uppercase tracking-wide" style={{color:'var(--color-text-secondary)'}}>{label}</div>
+                    <div className="mt-1 text-lg md:text-xl font-bold truncate" style={{color:'var(--color-text)'}}>{value}</div>
+                    <div className="mt-0.5 text-[11px]" style={{color:'var(--color-text-secondary)'}}>{sub}</div>
+                  </Link>
+                ))}
+              </section>
+            ))}
 
             {/* Bottom Panels */}
+            {(canView('reports') || canView('inventory')) && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
 
               {/* Top Products - Floating Style */}
-              <div className="rounded-2xl overflow-hidden" style={{
+              {canView('reports') && <div className="rounded-2xl overflow-hidden" style={{
                 background: 'var(--color-card)',
                 border: '1px solid var(--color-border)',
                 boxShadow: '0 4px 20px rgba(0,0,0,0.06)'
@@ -350,7 +438,7 @@ export default function DashboardPage() {
               </div>
 
               {/* Stock Alerts - Floating Style */}
-              <div className="rounded-2xl overflow-hidden" style={{
+              {canView('inventory') && <div className="rounded-2xl overflow-hidden" style={{
                 background: 'var(--color-card)',
                 border: '1px solid var(--color-border)',
                 boxShadow: '0 4px 20px rgba(0,0,0,0.06)'
@@ -411,9 +499,10 @@ export default function DashboardPage() {
                     </div>
                   )}
                 </div>
-              </div>
+              </div>}
 
             </div>
+            ) }
           </>
         )}
       </div>
