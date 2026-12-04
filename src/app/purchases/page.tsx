@@ -18,6 +18,7 @@ export default function PurchasesPage() {
   const [suppliers, setSuppliers] = useState<any[]>([])
   const [uoms, setUoms] = useState<string[]>(['ခု'])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
   const [modal, setModal] = useState<any>(null)
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState('')
@@ -31,19 +32,40 @@ export default function PurchasesPage() {
   const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
 
   const fetchAll = async () => {
-    const cid = await getCompanyId()
     setLoading(true)
-    const [{ data: purch },{ data: prods },{ data: sups },{ data: uomData }] = await Promise.all([
-      supabase.from('purchases').select('*, supplier:supplier_id(contact_name), items:purchase_items(id,product_id,qty,received_qty,unit_price,product:product_id(name,unit))').eq('company_id', cid).order('created_at',{ascending:false}),
-      supabase.from('products').select('id,name,selling_price,base_cost,stock_qty,unit').eq('is_deleted',false).eq('company_id', cid).order('name'),
-      supabase.from('contacts').select('id,contact_name,current_balance').eq('contact_type',t.pur_col_supplier).eq('company_id', cid).order('contact_name'),
-      supabase.from('uom').select('name').order('name'),
-    ])
-    setPurchases(purch||[])
-    setProducts(prods||[])
-    setSuppliers(sups||[])
-    setUoms(uomData ? uomData.map((u:any)=>u.name) : ['ခု'])
-    setLoading(false)
+    setLoadError('')
+    try {
+      const cid = await getCompanyId()
+      if (!cid) {
+        setPurchases([])
+        setProducts([])
+        setSuppliers([])
+        setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
+        return
+      }
+      const [{ data: purch, error: purchaseError },{ data: prods, error: productError },{ data: sups, error: supplierError },{ data: uomData, error: uomError }] = await Promise.all([
+        supabase.from('purchases').select('*, supplier:supplier_id(contact_name), items:purchase_items(id,product_id,qty,received_qty,unit_price,product:product_id(name,unit))').eq('company_id', cid).order('created_at',{ascending:false}),
+        supabase.from('products').select('id,name,selling_price,base_cost,stock_qty,unit').eq('is_deleted',false).eq('company_id', cid).order('name'),
+        supabase.from('contacts').select('id,contact_name,current_balance').eq('contact_type',t.pur_col_supplier).eq('company_id', cid).order('contact_name'),
+        supabase.from('uom').select('name').order('name'),
+      ])
+      if (purchaseError) throw purchaseError
+      if (productError) throw productError
+      if (supplierError) throw supplierError
+      if (uomError) throw uomError
+      setPurchases(purch || [])
+      setProducts(prods || [])
+      setSuppliers(sups || [])
+      setUoms(uomData?.length ? uomData.map((u:any)=>u.name) : ['ခု'])
+    } catch (error) {
+      console.error('[Purchases] load failed:', error)
+      setPurchases([])
+      setProducts([])
+      setSuppliers([])
+      setLoadError('ဝယ်ယူမှုအချက်အလက် ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
+    } finally {
+      setLoading(false)
+    }
   }
   useEffect(()=>{fetchAll()},[])
 
@@ -139,6 +161,8 @@ export default function PurchasesPage() {
     <AppLayout>
       <div className="px-3 py-4 md:p-6 max-w-6xl mx-auto">
         <header className="mb-4"><div className="flex items-center justify-between gap-3"><div><h1 className="text-xl md:text-2xl font-bold tracking-tight" style={{color:'var(--color-text)'}}>ဝယ်ယူမှု</h1></div><button onClick={openAdd} className="material-control min-h-[48px] px-4 rounded-xl text-sm font-semibold" style={{background:'var(--color-primary)',color:'#fff'}}>{t.pur_add_btn}</button></div></header>
+
+        {loadError && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>}
 
         {/* Mobile Card View */}
         <div className="md:hidden space-y-3">
