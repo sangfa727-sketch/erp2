@@ -277,9 +277,7 @@ export default function ExpensesPage() {
               </tr>
             </thead>
             <tbody>
-              {loadError && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>}
-
-        {loading ? (
+              {loading ? (
                 <tr><td colSpan={6} className="text-center p-8 text-gray-400">{t.loading}</td></tr>
               ) : filtered.length === 0 ? (
                 <tr><td colSpan={6} className="text-center p-8 text-gray-400">{t.exp_no_data}</td></tr>
