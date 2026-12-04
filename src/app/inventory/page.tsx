@@ -21,18 +21,31 @@ export default function InventoryPage() {
   const [qty, setQty] = useState('')
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState('')
+  const [loadError, setLoadError] = useState('')
   const supabase = createClient() // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS
 
   const fetchProducts = async () => {
     setLoading(true)
-    const cid = await getCompanyId()
-    let q = supabase.from('products')
-      .select('id,name,sku,stock_qty,reorder_level,selling_price,base_cost')
-      .eq('is_deleted', false).order('name')
-    if (cid) q = q.eq('company_id', cid)
-    const { data } = await q
-    setProducts(data || [])
-    setLoading(false)
+    setLoadError('')
+    try {
+      const cid = await getCompanyId()
+      if (!cid) {
+        setProducts([])
+        setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
+        return
+      }
+      const { data, error } = await supabase.from('products')
+        .select('id,name,sku,stock_qty,reorder_level,selling_price,base_cost')
+        .eq('is_deleted', false).eq('company_id', cid).order('name')
+      if (error) throw error
+      setProducts(data || [])
+    } catch (error) {
+      console.error('[Inventory] load failed:', error)
+      setProducts([])
+      setLoadError(error instanceof Error ? error.message : 'ကုန်လက်ကျန် ရယူ၍မရပါ။')
+    } finally {
+      setLoading(false)
+    }
   }
 
   useEffect(() => { fetchProducts() }, [])
@@ -73,6 +86,8 @@ export default function InventoryPage() {
             <a href="/pos" className="material-control text-xs font-semibold px-3 py-2 rounded-lg" style={{color:'var(--color-primary)'}}>{t.inv_back_pos}</a>
           </div>
         </header>
+
+        {loadError && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>}
 
         {/* Low stock alert */}
         {lowStock.length > 0 && (
