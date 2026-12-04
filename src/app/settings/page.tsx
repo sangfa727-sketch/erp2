@@ -182,14 +182,27 @@ export default function SettingsPage() {
   }, [])
 
   const saveCompany = async () => {
-    setCompSaving(true); setMsg('')
-    const { error } = await supabase.from('companies').update({
-      name: company.name, address: company.address, phone: company.phone,
-      email: company.email, allow_price_edit: company.allow_price_edit || false,
-      logo_url: company.logo_url || null,
-    }).eq('id', company.id)
-    setMsg(error ? '❌ ' + error.message : '✅ ' + t.save)
-    setCompSaving(false); setTimeout(() => setMsg(''), 2000)
+    if (compSaving || !company?.id) return
+    setCompSaving(true)
+    setMsg('')
+    try {
+      const { error } = await supabase.from('companies').update({
+        name: company.name, address: company.address, phone: company.phone,
+        email: company.email, allow_price_edit: company.allow_price_edit || false,
+        logo_url: company.logo_url || null,
+      }).eq('id', company.id)
+      if (error) throw error
+      // Sidebar caches the company profile by company ID. Notify the persistent
+      // shell only after the database confirms the update.
+      window.dispatchEvent(new CustomEvent('company-updated'))
+      setMsg('✅ ' + t.save)
+    } catch (error) {
+      console.error('[Settings] company update failed:', error)
+      setMsg('ကုမ္ပဏီအချက်အလက် သိမ်းဆည်း၍မရပါ။ ပြန်ကြိုးစားပါ။')
+    } finally {
+      setCompSaving(false)
+      window.setTimeout(() => setMsg(''), 2000)
+    }
   }
 
   const saveUser = async () => {
