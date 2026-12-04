@@ -200,6 +200,8 @@ export default function BankAccountsPage() {
           </div>
         </div>
 
+        {loadError && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>}
+
         {/* Money Flow Overview */}
         <div className="mb-6">
           <MoneyFlowOverview
