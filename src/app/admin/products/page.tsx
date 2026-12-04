@@ -104,7 +104,8 @@ export default function AdminProductsPage() {
       if (result.error) throw result.error
       setMsg('✅')
       await fetchAll()
-      window.setTimeout(closeModal, 500)
+      await new Promise<void>(resolve => window.setTimeout(resolve, 500))
+      closeModal()
     } catch (error) {
       console.error('[Products] save failed:', error)
       setMsg('သိမ်းဆည်း၍မရပါ။ အချက်အလက်များကို စစ်ဆေးပြီး ပြန်ကြိုးစားပါ။')
@@ -405,7 +406,7 @@ export default function AdminProductsPage() {
             </div>
             {msg && <p className={'text-sm mt-3 ' + (msg.includes('✅') ? 'text-green-600' : 'text-red-500')}>{msg}</p>}
             <div className="flex gap-2 mt-4">
-              <button onClick={closeModal} className="material-control flex-1 min-h-[52px] py-2.5 rounded-xl text-sm font-medium transition-colors"
+              <button onClick={() => !saving && closeModal()} disabled={saving} className="material-control flex-1 min-h-[52px] disabled:opacity-50 py-2.5 rounded-xl text-sm font-medium transition-colors"
                 style={{border:'1px solid var(--color-border)', color:'var(--color-text)'}}>{t.btn_cancel}</button>
               <button onClick={handleSave} disabled={saving} className="material-control flex-1 min-h-[52px] py-2.5 rounded-xl text-sm font-medium text-white disabled:opacity-50 transition-colors hover:opacity-90"
                 style={{backgroundColor:'var(--color-primary)'}}>
