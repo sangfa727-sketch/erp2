@@ -3,6 +3,7 @@ import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase'
+import { getAuthProfileContext } from '@/lib/auth-profile-context'
 import { useI18n } from '@/lib/i18n'
 
 // ─── ERP Menu Groups ───────────────────────────────────────────────────────────
@@ -115,68 +116,26 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
     const loadPerms = async () => {
       const requestId = ++permissionRequest
       try {
-        const { data: { user }, error: authError } = await supabase.auth.getUser()
-        if (authError || !user) {
+        const context = await getAuthProfileContext()
+        if (requestId !== permissionRequest) return
+        if (!context) {
           activeAuthUserId = null
           setPermissions([])
           setIsAdmin(false)
           setStaffName('')
           return
         }
-        activeAuthUserId = user.id
-        if (requestId !== permissionRequest) return
 
-        const { data: profile, error } = await supabase
-          .from('profiles')
-          .select('company_id,full_name,role,role_id,permissions')
-          .eq('auth_user_id', user.id)
-          .eq('is_deleted', false)
-          .eq('is_active', true)
-          .order('created_at', { ascending: true })
-          .order('id', { ascending: true })
-          .limit(1)
-          .maybeSingle()
-
-        if (requestId !== permissionRequest) return
-        if (error || !profile) {
-          setPermissions([])
-          setIsAdmin(false)
-          setStaffName('')
-          return
-        }
-
-        setStaffName(profile.full_name || '')
-        const role = String(profile.role || '').trim().toLowerCase()
-        if (role === 'admin' || role === 'owner') {
-          setIsAdmin(true)
-          setPermissions([])
-          return
-        }
-
-        setIsAdmin(false)
-        if (Array.isArray(profile.permissions)) {
-          setPermissions(profile.permissions.filter((value: unknown): value is string => typeof value === 'string'))
-          return
-        }
-        if (profile.role_id) {
-          const { data: rd, error: roleError } = await supabase
-            .from('roles')
-            .select('permissions')
-            .eq('id', profile.role_id)
-            .or(`company_id.eq.${profile.company_id},company_id.is.null`)
-            .maybeSingle()
-          if (requestId !== permissionRequest) return
-          if (!roleError && Array.isArray(rd?.permissions)) {
-            setPermissions(rd.permissions.filter((value: unknown): value is string => typeof value === 'string'))
-            return
-          }
-        }
-        setPermissions([])
+        activeAuthUserId = context.userId
+        setStaffName(context.fullName)
+        setPermissions(context.permissions)
+        setIsAdmin(context.isAdmin)
       } catch (error) {
         if (requestId === permissionRequest) {
           console.error('[Sidebar] permission lookup failed:', error)
           setPermissions([])
           setIsAdmin(false)
+          setStaffName('')
         }
       } finally {
         if (requestId === permissionRequest) setPermissionsReady(true)
