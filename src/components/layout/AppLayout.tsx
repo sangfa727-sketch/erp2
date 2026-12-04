@@ -270,6 +270,10 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
   // Also signal ChatBubble to stop voice
   useEffect(() => {
     setSidebarOpen(false)
+    if (mainRef.current) {
+      mainRef.current.scrollTop = 0
+      mainRef.current.scrollLeft = 0
+    }
     window.dispatchEvent(new CustomEvent("routeChange"))
   }, [pathname])
 
