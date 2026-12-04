@@ -31,13 +31,23 @@ export default function DashboardPage() {
   // Resolve the same company-scoped permission source used by route authorization.
   useEffect(() => {
     let cancelled = false
+    let activeAuthUserId: string | null = null
+    let permissionRequest = 0
+    let authReloadTimer: ReturnType<typeof setTimeout> | null = null
     const loadPermissions = async () => {
+      const requestId = ++permissionRequest
+      setPermissionsReady(false)
+      setIsAdmin(false)
       try {
         const { data: { user }, error: authError } = await supabase.auth.getUser()
         if (authError || !user) {
+          activeAuthUserId = null
           setPermissions([])
+          setIsAdmin(false)
           return
         }
+        activeAuthUserId = user.id
+        if (cancelled || requestId !== permissionRequest) return
 
         const { data: profile, error } = await supabase
           .from('profiles')
@@ -50,8 +60,10 @@ export default function DashboardPage() {
           .limit(1)
           .maybeSingle()
 
+        if (cancelled || requestId !== permissionRequest) return
         if (error || !profile) {
           setPermissions([])
+          setIsAdmin(false)
           return
         }
 
@@ -62,6 +74,7 @@ export default function DashboardPage() {
           return
         }
 
+        setIsAdmin(false)
         if (Array.isArray(profile.permissions)) {
           setPermissions(profile.permissions.filter((value: unknown): value is string => typeof value === 'string'))
           return
@@ -86,12 +99,29 @@ export default function DashboardPage() {
         console.error('[Dashboard] permission lookup failed:', error)
         setPermissions([])
       } finally {
-        if (!cancelled) setPermissionsReady(true)
+        if (!cancelled && requestId === permissionRequest) setPermissionsReady(true)
       }
     }
 
     void loadPermissions()
-    return () => { cancelled = true }
+    const { data: { subscription: authSubscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event !== 'SIGNED_IN' && event !== 'SIGNED_OUT') return
+      const nextUserId = session?.user?.id || null
+      if (nextUserId === activeAuthUserId) return
+      activeAuthUserId = nextUserId
+      permissionRequest += 1
+      setPermissions([])
+      setIsAdmin(false)
+      setPermissionsReady(false)
+      setLoading(true)
+      if (authReloadTimer) clearTimeout(authReloadTimer)
+      authReloadTimer = setTimeout(() => { void loadPermissions() }, 0)
+    })
+    return () => {
+      cancelled = true
+      authSubscription.unsubscribe()
+      if (authReloadTimer) clearTimeout(authReloadTimer)
+    }
   }, [])
 
   useEffect(() => {
