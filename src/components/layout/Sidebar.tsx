@@ -279,12 +279,21 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
     window.dispatchEvent(new CustomEvent('erp_manual_logout_started'))
     try {
       const { createClient: cc } = await import('@/lib/supabase')
-      await cc().auth.signOut()
-    } catch (error) {
-      console.error('[Sidebar] sign-out failed:', error)
-    } finally {
+      const client = cc()
+      const { error: globalSignOutError } = await client.auth.signOut()
+      if (globalSignOutError) {
+        // If remote revocation is unavailable, still clear this browser's session.
+        const { error: localSignOutError } = await client.auth.signOut({ scope: 'local' })
+        if (localSignOutError) throw localSignOutError
+      }
       localStorage.removeItem('erp_manual_logout')
       window.location.replace('/login')
+    } catch (error) {
+      console.error('[Sidebar] sign-out failed:', error)
+      localStorage.removeItem('erp_manual_logout')
+      setIsLoggingOut(false)
+      window.dispatchEvent(new CustomEvent('erp_manual_logout_failed'))
+      window.alert('အကောင့်ထွက်ခြင်း မအောင်မြင်ပါ။ အင်တာနက်ချိတ်ဆက်မှုကို စစ်ဆေးပြီး ထပ်မံကြိုးစားပါ။')
     }
   }
 
