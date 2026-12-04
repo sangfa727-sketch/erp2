@@ -169,7 +169,7 @@ export default function ExpensesPage() {
   return (
     <AppLayout>
       <div className="px-3 py-4 md:p-6 max-w-5xl mx-auto">
-        <header className="mb-4"><div className="flex items-center justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-[0.16em]" style={{color:'var(--color-text-secondary)'}}>ERP2 • EXPENSE</p><h1 className="mt-1 text-2xl font-bold tracking-tight" style={{color:'var(--color-text)'}}>ဘာအတွက်? ဘယ်လောက်? ဘယ်ကပေး?</h1></div>
+        <header className="mb-4"><div className="flex items-center justify-between gap-3"><div><h1 className="text-xl md:text-2xl font-bold tracking-tight" style={{color:'var(--color-text)'}}>အသုံးစရိတ်</h1></div>
           <div className="flex gap-2 flex-wrap">
             <input type="month" className="material-control min-h-[48px] px-3 rounded-xl text-sm p-2 border" value={filterMonth} onChange={e => { setFilterMonth(e.target.value); setFilterCategory('') }} />
             <button onClick={openAdd} className="material-control min-h-[48px] px-4 rounded-xl text-sm font-semibold bg-blue-600 text-white">
