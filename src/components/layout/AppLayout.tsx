@@ -159,6 +159,13 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           (event === 'TOKEN_REFRESHED' && !session)
         if (!authFailed) return
 
+        // Explicit sign-out must not be mistaken for an expired session.
+        // Otherwise lockNow recreates the lock flag after Logout clears it.
+        if (event === 'SIGNED_OUT' && localStorage.getItem('erp_manual_logout') === '1') {
+          localStorage.removeItem('erp_manual_logout')
+          return
+        }
+
         // Every ERP user, including PIN-login staff, now has a real Auth session.
         lockNow()
       }
@@ -320,8 +327,13 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 localStorage.removeItem('pin_lock_active')
                 dispatchLockChange(false)
                 const supabase = createClient()
-                await supabase.auth.signOut()
-                window.location.replace('/login')
+                localStorage.setItem('erp_manual_logout', '1')
+                try {
+                  await supabase.auth.signOut()
+                } finally {
+                  localStorage.removeItem('erp_manual_logout')
+                  window.location.replace('/login')
+                }
               }}
               className="text-xs text-gray-400 hover:text-gray-600 transition-colors">
               အကောင့်ပြောင်းမည်
