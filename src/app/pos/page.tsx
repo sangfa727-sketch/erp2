@@ -6,6 +6,7 @@ import Cart, { CartItem } from '@/components/pos/Cart'
 import PaymentModal from '@/components/pos/PaymentModal'
 import { createClient } from '@/lib/supabase'
 import { getDb } from '@/lib/db'
+import { getPendingRequestKey, markPendingRequestAttempted, clearPendingRequest } from '@/lib/idempotency'
 
 export default function POSPage() {
   const [cartItems, setCartItems] = useState<CartItem[]>([])
@@ -66,7 +67,6 @@ export default function POSPage() {
       return
     }
     const supabase = createClient() // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS
-    const requestId = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`
     const itemsToSend = cartItems.map(item => ({
       product_id: item.id, qty: item.quantity, unit_price: item.selling_price
     }))
@@ -93,18 +93,48 @@ export default function POSPage() {
         product_id: i.product_id, qty: i.qty, unit_price: i.unit_price
       })),
     }
-    // Set company context for RLS in RPC
+    // The RPC derives company context from the authenticated Supabase user.
     const { getCompanyId } = await import('@/lib/getCompanyId')
     const posCompanyId = await getCompanyId()
-    // RPC derives company context from the authenticated Supabase user.
+    if (!posCompanyId) {
+      showToast('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပါ။', 'error')
+      return
+    }
 
-    const { data: rpcResult, error } = await supabase.rpc('rpc_post_pos_sale_from_draft_v2', {
-      p_request_id: requestId, p_idempotency_key: requestId + '-pos', p_draft: draft
-    })
-    if (error) {
-      if (error.message.includes('Stock out') || error.message.includes('stock')) {
-        showToast('ကုန်ပစ္စည်း မလုံလောက်ပါ', 'error')
-      } else { showToast('ငွေရှင်းမှု မအောင်မြင်ပါ: ' + error.message, 'error') }
+    const idempotencyPayload = {
+      company_id: posCompanyId,
+      items: itemsToSend,
+      customer_id: finalCustomerId || null,
+      payment_type: normalizedPaymentType,
+      amount_paid: amountPaid,
+      payments: paymentData.payments || [],
+      bank_account_id: bankPayment?.bankAccountId || null,
+    }
+    let requestId: string
+    try {
+      requestId = await getPendingRequestKey('erp2:pos:pending', idempotencyPayload)
+      markPendingRequestAttempted('erp2:pos:pending', requestId)
+      const { data: rpcResult, error } = await supabase.rpc('rpc_post_pos_sale_from_draft_v2', {
+        p_request_id: requestId, p_idempotency_key: requestId + '-pos', p_draft: draft
+      })
+      if (error) throw error
+      if (rpcResult?.status !== 'POSTED' || !rpcResult?.transaction_id) {
+        throw new Error('POS posting was not confirmed by the database')
+      }
+      clearPendingRequest('erp2:pos:pending', requestId)
+    } catch (error) {
+      console.error('[POS] checkout result not confirmed:', error)
+      const message = error instanceof Error ? error.message : ''
+      if (/stock out|stock|product not found|price override|invalid sale line|customer not found/i.test(message)) {
+        // Deterministic validation failures did not post a sale; allow a corrected draft.
+        try {
+          const failedKey = await getPendingRequestKey('erp2:pos:pending', idempotencyPayload)
+          clearPendingRequest('erp2:pos:pending', failedKey)
+        } catch {}
+        showToast(message.toLowerCase().includes('stock') ? 'ကုန်ပစ္စည်း မလုံလောက်ပါ' : 'အရောင်းအချက်အလက်ကို ပြန်စစ်ပါ', 'error')
+      } else {
+        showToast('ငွေရှင်းမှု အခြေအနေ မသေချာပါ။ အရောင်းမှတ်တမ်းကို စစ်ဆေးပြီး တူညီသော အရောင်းကိုသာ ပြန်ကြိုးစားပါ။', 'error')
+      }
       return
     }
     const { data: companyInfo } = await supabase.from('companies').select('name,address,phone').eq('id', posCompanyId).maybeSingle()
