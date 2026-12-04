@@ -3,6 +3,7 @@ import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase'
+import { getAuthProfileContext } from '@/lib/auth-profile-context'
 import { useI18n } from '@/lib/i18n'
 
 // ─── ERP Menu Groups ───────────────────────────────────────────────────────────
@@ -12,6 +13,7 @@ const ERP_MENU_GROUPS = [
     items: [
       { href: '/dashboard',             icon: '📊', key: 'dashboard' },
       { href: '/pos',                   icon: '🛒', key: 'pos' },
+      { href: '/support/chat',          icon: '🎧', key: 'support_chat', label: 'Support' },
     ],
   },
   {
@@ -89,9 +91,11 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
   const tAny      = t as any
 
   const [collapsed,      setCollapsed]      = useState(false)
-  const [permissions,    setPermissions]    = useState<string[] | null>(null)
+  const [permissions,    setPermissions]    = useState<string[]>([])
+  const [isAdmin,        setIsAdmin]        = useState(false)
+  const [permissionsReady, setPermissionsReady] = useState(false)
   const [staffName,      setStaffName]      = useState('')
-  const [companyName,    setCompanyName]    = useState('1Admin')
+  const [companyName,    setCompanyName]    = useState('ERP2')
   const [companyLogo,    setCompanyLogo]    = useState('')
   const [hiddenMenuKeys, setHiddenMenuKeys] = useState<string[]>([])
   const [pendingCount,   setPendingCount]   = useState(0)
@@ -106,51 +110,57 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
   useEffect(() => {
     const supabase = createClient()
 
+    let activeAuthUserId: string | null = null
+    let permissionRequest = 0
+    let authReloadTimer: ReturnType<typeof setTimeout> | null = null
+    let reloadCompanyInfo: (() => Promise<void>) | null = null
     const loadPerms = async () => {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (!user) {
-        setPermissions([])
-        setStaffName('')
-        return
-      }
-
-      const { data: profile, error } = await supabase
-        .from('profiles')
-        .select('company_id,full_name,role,role_id,permissions')
-        .eq('auth_user_id', user.id)
-        .eq('is_deleted', false)
-        .eq('is_active', true)
-        .order('created_at', { ascending: true })
-        .order('id', { ascending: true })
-        .limit(1)
-        .maybeSingle()
-
-      if (error || !profile) {
-        setPermissions([])
-        setStaffName('')
-        return
-      }
-
-      setStaffName(profile.full_name || '')
-      const role = String(profile.role || '').trim().toLowerCase()
-      if (role === 'admin' || role === 'owner') {
-        setPermissions(null)
-        return
-      }
-      if (profile.permissions !== null && profile.permissions !== undefined) {
-        setPermissions(profile.permissions as string[])
-        return
-      }
-      if (profile.role_id) {
-        const { data: rd } = await supabase.from('roles').select('permissions').eq('id', profile.role_id).or(`company_id.eq.${profile.company_id},company_id.is.null`).maybeSingle()
-        if (rd?.permissions) {
-          setPermissions(rd.permissions as string[])
+      const requestId = ++permissionRequest
+      try {
+        const context = await getAuthProfileContext()
+        if (requestId !== permissionRequest) return
+        if (!context) {
+          activeAuthUserId = null
+          setPermissions([])
+          setIsAdmin(false)
+          setStaffName('')
           return
         }
+
+        activeAuthUserId = context.userId
+        setStaffName(context.fullName)
+        setPermissions(context.permissions)
+        setIsAdmin(context.isAdmin)
+      } catch (error) {
+        if (requestId === permissionRequest) {
+          console.error('[Sidebar] permission lookup failed:', error)
+          setPermissions([])
+          setIsAdmin(false)
+          setStaffName('')
+        }
+      } finally {
+        if (requestId === permissionRequest) setPermissionsReady(true)
       }
-      setPermissions([])
     }
-    loadPerms()
+    void loadPerms()
+    const { data: { subscription: authSubscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event !== 'SIGNED_IN' && event !== 'SIGNED_OUT') return
+      const nextUserId = session?.user?.id || null
+      if (nextUserId === activeAuthUserId) return
+      activeAuthUserId = nextUserId
+      permissionRequest += 1
+      setPermissionsReady(false)
+      setPermissions([])
+      setIsAdmin(false)
+      setStaffName('')
+      setCompanyName('ERP2')
+      setCompanyLogo('')
+      if (authReloadTimer) clearTimeout(authReloadTimer)
+      authReloadTimer = setTimeout(() => {
+        void loadPerms()
+        if (reloadCompanyInfo) void reloadCompanyInfo()
+      }, 0)
+    })
 
     const loadHidden = () => {
       try {
@@ -186,6 +196,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
         if (data) sessionStorage.setItem(cacheKey, JSON.stringify(data))
       } catch {}
     }
+    reloadCompanyInfo = fetchCompany
     fetchCompany()
 
     // ── Clear cache when settings updated ──
@@ -195,6 +206,8 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
     return () => {
       window.removeEventListener('menu-updated', loadHidden)
       window.removeEventListener('company-updated', clearCompanyCache)
+      authSubscription.unsubscribe()
+      if (authReloadTimer) clearTimeout(authReloadTimer)
     }
   }, [])
 
@@ -218,9 +231,15 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
 
   // Dashboard is the authenticated landing page for every role; module permissions
   // control operational pages, not access to the workspace home screen.
+  // Fail closed while the authenticated role and permissions are loading.
+  // A transient loading state must never render every Staff menu item.
   const can = (key: string) =>
     key === 'dashboard' ||
-    ((permissions === null || permissions.includes('all') || permissions.includes(key)) && !hiddenMenuKeys.includes(key))
+    key === 'support_chat' ||
+    key === 'support_tickets' ||
+    (permissionsReady &&
+      (isAdmin || permissions.includes('all') || permissions.includes(key)) &&
+      !hiddenMenuKeys.includes(key))
 
   const GROUP_LABELS: Record<string, string> = {
     stock:    tAny['inventory']  || 'Stock',
@@ -232,24 +251,32 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
 
   const getLabel = (item: any) => {
     if (isSupportMode) return item.label || item.key
-    return tAny[item.key] || item.key
+    return item.label || tAny[item.key] || item.key
   }
 
   const logout = async () => {
     localStorage.removeItem('staff_session')
     localStorage.removeItem('pin_lock_active')
-    const { createClient: cc } = await import('@/lib/supabase')
-    await cc().auth.signOut()
-    window.location.replace('/login')
+    localStorage.setItem('erp_manual_logout', '1')
+    try {
+      const { createClient: cc } = await import('@/lib/supabase')
+      await cc().auth.signOut()
+    } finally {
+      localStorage.removeItem('erp_manual_logout')
+      window.location.replace('/login')
+    }
   }
 
   if (!isMounted) return null
 
   return (
     <div
-      className={`${collapsed && !isSupportMode ? 'w-16' : 'w-56'} erp-sidebar h-screen flex flex-col transition-all duration-300`}
+      className={`${collapsed && !isSupportMode ? 'w-16' : 'w-56'} erp-sidebar h-[100dvh] min-h-0 flex flex-col transition-all duration-300`}
       style={{
         backgroundColor: isSupportMode ? '#4C1D95' : 'var(--color-sidebar, #111827)',
+        boxSizing: 'border-box',
+        overflow: 'hidden',
+        paddingBottom: 0,
       }}
     >
       {/* ── Header ── */}
@@ -318,7 +345,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
 
       {/* ── Navigation ── */}
       <nav
-        className="flex-1 py-3 overflow-y-auto px-2"
+        className="flex-1 min-h-0 py-3 overflow-y-auto px-2"
         style={{
           scrollbarWidth: 'thin',
           scrollbarColor: isSupportMode ? 'rgba(255,255,255,0.2) transparent' : 'var(--sidebar-border) transparent',
@@ -326,9 +353,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
         } as React.CSSProperties}
       >
         {MENU_GROUPS.map((group, gi) => {
-          const visibleItems = isSupportMode
-            ? group.items
-            : group.items.filter(item => can(item.key))
+          const visibleItems = group.items.filter(item => can(item.key))
           if (visibleItems.length === 0) return null
 
           return (
@@ -403,8 +428,11 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
 
       {/* ── Footer: User & Logout ── */}
       <div
-        className="px-2 py-3 flex-shrink-0"
-        style={{ borderTop: `1px solid ${isSupportMode ? 'rgba(255,255,255,0.15)' : 'var(--sidebar-border, #1f2937)'}` }}
+        className="sidebar-footer px-2 py-3 flex-shrink-0"
+        style={{
+          borderTop: `1px solid ${isSupportMode ? 'rgba(255,255,255,0.15)' : 'var(--sidebar-border, #1f2937)'}`,
+          paddingBottom: 'calc(12px + env(safe-area-inset-bottom))',
+        }}
       >
         {!collapsed || isSupportMode ? (
           <div className="flex items-center justify-between px-2 py-1.5 rounded-xl"
@@ -420,13 +448,14 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
               </div>
               <span className="text-xs font-medium truncate"
                 style={{ color: isSupportMode ? '#FFFFFF' : 'var(--sidebar-title, #FFFFFF)' }}>
-                {staffName || 'Admin'}
+                {staffName || (permissionsReady ? 'Account unavailable' : 'Loading account…')}
               </span>
             </div>
             <button
               onClick={logout}
               title={tAny['logout'] || 'Logout'}
-              className="w-8 h-8 rounded-lg flex items-center justify-center transition-all duration-200 active:scale-[0.92] hover:shadow-lg flex-shrink-0"
+              aria-label={tAny['logout'] || 'Logout'}
+              className="h-9 px-2.5 rounded-lg flex items-center justify-center gap-2 transition-all duration-200 active:scale-[0.92] hover:shadow-lg flex-shrink-0"
               style={{
                 background: 'linear-gradient(135deg, #EF4444 0%, #DC2626 100%)',
                 boxShadow: '0 2px 8px rgba(239,68,68,0.25)',
@@ -436,6 +465,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
                 <polyline points="16 17 21 12 16 7" />
                 <line x1="21" y1="12" x2="9" y2="12" />
               </svg>
+              <span className="text-[11px] font-semibold text-white">{tAny['logout'] || 'Logout'}</span>
             </button>
           </div>
         ) : (

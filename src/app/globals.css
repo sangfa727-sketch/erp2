@@ -524,7 +524,8 @@ select:focus-visible {
     width: min(84vw, 320px) !important;
     max-width: 320px;
     min-width: 272px;
-    padding-bottom: env(safe-area-inset-bottom);
+    /* Safe-area spacing belongs to the fixed footer, not the whole flex shell. */
+    padding-bottom: 0;
     box-shadow: 16px 0 40px rgba(15, 23, 42, .22);
   }
   .erp-sidebar .sidebar-header {
@@ -561,8 +562,43 @@ select:focus-visible {
     font-size: 10px;
     letter-spacing: .12em;
   }
-  .erp-sidebar > div:last-child {
-    padding: 12px 12px max(12px, env(safe-area-inset-bottom));
+  .erp-sidebar {
+    height: 100dvh !important;
+    min-height: 100dvh !important;
+    display: flex !important;
+    flex-direction: column !important;
+  }
+  .erp-sidebar > nav {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    overflow-y: auto !important;
+  }
+  .erp-sidebar > .sidebar-footer {
+    position: sticky !important;
+    bottom: 0 !important;
+    z-index: 5 !important;
+    display: block !important;
+    flex: 0 0 auto !important;
+    width: 100% !important;
+    margin-top: auto !important;
+    padding: 12px 12px max(16px, env(safe-area-inset-bottom)) !important;
+    background: var(--color-sidebar, #111827) !important;
+    box-shadow: 0 -8px 18px rgba(0, 0, 0, .18);
+  }
+  .erp-sidebar > .sidebar-footer > div {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 10px !important;
+  }
+  .erp-sidebar > .sidebar-footer button {
+    display: inline-flex !important;
+    width: 100% !important;
+    min-width: 100% !important;
+    min-height: 46px !important;
+    justify-content: center !important;
+    visibility: visible !important;
+    opacity: 1 !important;
   }
   .erp-sidebar .sidebar-header button {
     width: 40px;

@@ -7,9 +7,9 @@ import AppLayout from '@/components/layout/AppLayout'
 import ConfirmModal from '@/components/ui/ConfirmModal'
 import { useI18n } from '@/lib/i18n'
 import { getCompanyId } from '@/lib/getCompanyId'
+import { invalidateAuthProfileContext } from '@/lib/auth-profile-context'
 
 const ALL_PAGES = [
-  { key: 'dashboard', label: '📊 Dashboard' },
   { key: 'pos', label: '🛒 POS' },
   { key: 'products', label: '📦 Products' },
   { key: 'inventory', label: '🏭 Inventory' },
@@ -216,7 +216,7 @@ export default function SettingsPage() {
           username: normalizedUsername || null,
           role: u.role,
           role_id: u.role_id || null,
-          permissions: String(u.role || '').trim().toLowerCase() === 'admin' ? null : (u.permissions ?? null),
+          permissions: String(u.role || '').trim().toLowerCase() === 'admin' ? null : (Array.isArray(u.permissions) ? u.permissions.filter((permission: string) => permission !== 'dashboard') : (u.permissions ?? null)),
         }).eq('id', u.id).eq('company_id', companyId).select('id').maybeSingle()
         if (error) {
           setMsg('❌ Staff data မသိမ်းနိုင်ပါ: ' + error.message)
@@ -233,7 +233,7 @@ export default function SettingsPage() {
           username: normalizedUsername || null,
           role: u.role,
           role_id: u.role_id || null,
-          permissions: String(u.role || '').trim().toLowerCase() === 'admin' ? null : (u.permissions ?? null),
+          permissions: String(u.role || '').trim().toLowerCase() === 'admin' ? null : (Array.isArray(u.permissions) ? u.permissions.filter((permission: string) => permission !== 'dashboard') : (u.permissions ?? null)),
           // Auth identity is provisioned securely by the server on the staff member's first login.
           auth_user_id: null,
         }).select('id').single()
@@ -247,6 +247,8 @@ export default function SettingsPage() {
         }
         setMsg('ဝန်ထမ်းအကောင့် ဖန်တီးပြီးပါပြီ။ Login မလုပ်မီ PIN သတ်မှတ်ပေးပါ။')
       }
+      invalidateAuthProfileContext()
+      window.dispatchEvent(new Event('permissions-updated'))
       setUserModal(null)
       await fetchAll()
     } catch (error) {
@@ -274,7 +276,7 @@ export default function SettingsPage() {
       }
       if (r.id) {
         const { data, error } = await supabase.from('roles')
-          .update({ name: r.name.trim(), permissions: r.permissions || [] })
+          .update({ name: r.name.trim(), permissions: (r.permissions || []).filter((permission: string) => permission !== 'dashboard') })
           .eq('id', r.id).eq('company_id', companyId).select('id').maybeSingle()
         if (error) {
           setMsg('❌ Role Permission မသိမ်းနိုင်ပါ: ' + error.message)
@@ -286,7 +288,7 @@ export default function SettingsPage() {
         }
       } else {
         const { data, error } = await supabase.from('roles')
-          .insert({ company_id: companyId, name: r.name.trim(), permissions: r.permissions || [] })
+          .insert({ company_id: companyId, name: r.name.trim(), permissions: (r.permissions || []).filter((permission: string) => permission !== 'dashboard') })
           .select('id').single()
         if (error) {
           setMsg('❌ Role အသစ် မဖန်တီးနိုင်ပါ: ' + error.message)
@@ -297,6 +299,8 @@ export default function SettingsPage() {
           return
         }
       }
+      invalidateAuthProfileContext()
+      window.dispatchEvent(new Event('permissions-updated'))
       setRoleModal(null)
       await fetchAll()
       setMsg('✅ Role Permission သိမ်းဆည်းပြီးပါပြီ။')
@@ -315,10 +319,10 @@ export default function SettingsPage() {
 
   const getEffectiveUserPermissions = (): string[] => {
     if (userModal?.permissions !== null && userModal?.permissions !== undefined) {
-      return Array.isArray(userModal.permissions) ? userModal.permissions : []
+      return Array.isArray(userModal.permissions) ? userModal.permissions.filter((permission: string) => permission !== 'dashboard') : []
     }
     const inherited = roles.find((role: any) => role.id === userModal?.role_id)?.permissions
-    return Array.isArray(inherited) ? inherited : []
+    return Array.isArray(inherited) ? inherited.filter((permission: string) => permission !== 'dashboard') : []
   }
 
   const togglePerm = (key: string) => {
@@ -779,7 +783,7 @@ export default function SettingsPage() {
                       <div>
                         <p className="font-bold text-gray-800">{r.name}</p>
                         <div className="flex flex-wrap gap-1 mt-2">
-                          {(r.permissions || []).map((p: string) => (
+                          {(r.permissions || []).filter((p: string) => p !== 'dashboard').map((p: string) => (
                             <span key={p} className="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full">{ALL_PAGES.find(x => x.key === p)?.label || p}</span>
                           ))}
                         </div>
@@ -831,6 +835,20 @@ export default function SettingsPage() {
                     </button>
                   ))}
                 </div>
+                {userModal.role_id && userModal.permissions !== null && userModal.permissions !== undefined && (
+                  <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
+                    <p className="text-xs text-amber-900">
+                      ဤဝန်ထမ်းသည် Role Default Permission မဟုတ်ဘဲ သီးခြား Permission များကို အသုံးပြုနေသည်။ Role Permission ပြောင်းလဲမှုများသည် ဤဝန်ထမ်းထံ အလိုအလျောက် မသက်ရောက်ပါ။
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setUserModal({ ...userModal, permissions: null })}
+                      className="mt-2 rounded-md border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                    >
+                      Role Default Permission သို့ ပြန်ထားမည်
+                    </button>
+                  </div>
+                )}
                 <div className={'grid grid-cols-2 gap-2 ' + (String(userModal.role || '').trim().toLowerCase()==='admin' ? 'opacity-40 pointer-events-none' : '')}>
                   {ALL_PAGES.map((p:any) => {
                     const perms = getEffectiveUserPermissions()
