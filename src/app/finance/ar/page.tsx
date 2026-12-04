@@ -448,6 +448,8 @@ export default function ARPage() {
           </div>
         </div>
 
+        {loadError && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>}
+
         {/* Total AR */}
         <div className="material-control rounded-xl p-4 mb-4" style={{
           background:'linear-gradient(135deg,#fff7ed,#ffedd5)',
