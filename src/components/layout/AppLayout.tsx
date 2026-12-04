@@ -159,8 +159,17 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
       if (inactivityTimer.current) clearTimeout(inactivityTimer.current)
       dispatchLockChange(false)
     }
+    const cancelLogout = () => {
+      setIsLoggingOut(false)
+      setShowPinLock(false)
+      dispatchLockChange(false)
+    }
     window.addEventListener('erp_manual_logout_started', beginLogout)
-    return () => window.removeEventListener('erp_manual_logout_started', beginLogout)
+    window.addEventListener('erp_manual_logout_failed', cancelLogout)
+    return () => {
+      window.removeEventListener('erp_manual_logout_started', beginLogout)
+      window.removeEventListener('erp_manual_logout_failed', cancelLogout)
+    }
   }, [])
 
   // ── Defensive auth listener — JWT failure → PIN lock fallback ──────────────
