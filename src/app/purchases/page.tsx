@@ -149,7 +149,8 @@ export default function PurchasesPage() {
 
       setMsg('✅ ' + t.btn_save)
       await fetchAll()
-      window.setTimeout(()=>setModal(null),500)
+      await new Promise<void>(resolve => window.setTimeout(resolve, 500))
+      setModal(null)
     } catch (error) {
       console.error('[Purchases] save failed:', error)
       setMsg('ဝယ်ယူမှု သိမ်းဆည်း၍မရပါ။ အချက်အလက်များကို စစ်ဆေးပြီး ပြန်ကြိုးစားပါ။')
