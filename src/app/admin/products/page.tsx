@@ -102,7 +102,6 @@ export default function AdminProductsPage() {
         ? await supabase.from('products').insert({ ...values, stock_qty: Number(d.stock_qty || 0), company_id: companyId })
         : await supabase.from('products').update(values).eq('id', d.id).eq('company_id', companyId)
       if (result.error) throw result.error
-      if (modal.mode === 'edit' && result.count === 0) throw new Error('Product update was not confirmed')
       setMsg('✅')
       await fetchAll()
       window.setTimeout(closeModal, 500)
@@ -166,7 +165,7 @@ export default function AdminProductsPage() {
       <div className="px-3 py-4 md:p-6 max-w-5xl mx-auto">
         {/* Header */}
         <div className="flex items-center justify-between gap-3 mb-4">
-          <h1 className="text-xl md:text-2xl font-bold" style={{color:'var(--color-text)'}}>🛒 {t.prod_title}</h1>
+          <h1 className="text-xl md:text-2xl font-bold" style={{color:'var(--color-text)'}}>{t.prod_title}</h1>
           <div className="flex gap-2 items-center">
             <button onClick={() => setShowCatModal(true)}
               className="material-control min-h-[48px] text-xs px-3 py-2 rounded-xl font-medium transition-colors hover:opacity-80"
