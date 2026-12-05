@@ -220,7 +220,7 @@ export default function InventoryPage() {
       {/* Modal */}
       {modal.type && modal.product && (
         <div className="fixed inset-0 bg-black/50 flex items-end sm:items-center z-50 p-3 sm:p-4">
-          <div className="payment-task rounded-t-2xl sm:rounded-xl p-5 w-full max-w-sm shadow-xl"
+          <div className="payment-task erp-mobile-form-sheet rounded-t-2xl sm:rounded-xl p-5 w-full max-w-sm shadow-xl"
             style={{backgroundColor:'var(--color-card)', color:'var(--color-text)'}}>
             <h2 className="text-lg font-bold mb-1">
               {modal.type === 'in' ? t.inv_modal_stock_in : t.inv_modal_adjust}
