@@ -332,7 +332,7 @@ export default function ExpensesPage() {
 
       {modal.open && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-end md:items-center justify-center z-50 p-0 md:p-4">
-          <div className="payment-task rounded-t-2xl md:rounded-xl p-4 md:p-6 w-full md:max-w-md shadow-xl max-h-[90vh] overflow-y-auto">
+          <div className="payment-task erp-mobile-form-sheet rounded-t-2xl md:rounded-xl p-4 md:p-6 w-full md:max-w-md shadow-xl max-h-[90vh] overflow-y-auto">
             <h2 className="text-lg font-bold mb-4">{modal.mode === 'add' ? t.exp_modal_add : t.exp_modal_edit}</h2>
             <div className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
