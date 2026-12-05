@@ -17,6 +17,10 @@ type Entry = {
 }
 
 const money = (n:number) => `K ${Number(n || 0).toLocaleString()}`
+const nextDateISO = (value: string) => {
+  const [year, month, day] = value.split('-').map(Number)
+  return new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10)
+}
 const localDateISO = (date = new Date()) => {
   const year = date.getFullYear()
   const month = String(date.getMonth() + 1).padStart(2, '0')
@@ -46,6 +50,16 @@ export default function MoneyFlowLedgerPage() {
   const load = async () => {
     const requestId = ++loadSequence.current
     setLoading(true)
+    if (!from || !to || from > to) {
+      setEntries([])
+      setOpeningBalances({})
+      setBankReconciliation([])
+      setIntegritySummary(null)
+      setAuditIssues(['Date range is invalid. Select a valid start and end date.'])
+      setLastRefreshed(null)
+      setLoading(false)
+      return
+    }
     let companyId: string | null = null
     try {
       companyId = await getCompanyId()
@@ -73,13 +87,13 @@ export default function MoneyFlowLedgerPage() {
     }
 
     const [sales, ar, ap, expenses, returns, banks, ledger] = await Promise.all([
-      supabase.from('transactions').select('id,total_amount,amount_received,created_at,trans_no,is_posted,ledger_entry_group_id,payment_type,bank_account_id').eq('company_id', companyId).gte('created_at', from+'T00:00:00').lte('created_at', to+'T23:59:59'),
+      supabase.from('transactions').select('id,total_amount,amount_received,created_at,trans_no,is_posted,ledger_entry_group_id,payment_type,bank_account_id').eq('company_id', companyId).gte('created_at', from+'T00:00:00').lt('created_at', nextDateISO(to)+'T00:00:00'),
       supabase.from('ar_payments').select('id,amount,payment_date,payment_method,transaction_id,bank_account_id').eq('company_id', companyId).gte('payment_date', from).lte('payment_date', to),
       supabase.from('ap_payments').select('id,amount,payment_date,payment_method,purchase_id,bank_account_id').eq('company_id', companyId).gte('payment_date', from).lte('payment_date', to),
       supabase.from('expenses').select('id,amount,expense_date,category,paid_by,bank_account_id,ref_id').eq('company_id', companyId).gte('expense_date', from).lte('expense_date', to),
       supabase.from('sales_returns').select('id,total_amount,return_date,refund_method,bank_account_id,reason').eq('company_id', companyId).gte('return_date', from).lte('return_date', to),
       supabase.from('bank_accounts').select('id,account_name,opening_balance,current_balance').eq('company_id', companyId).eq('is_deleted', false),
-      supabase.from('ledger').select('id,entry_group_id,debit,credit,ref_id,description,created_at,reversal_of_entry_group_id,bank_account_id').eq('company_id', companyId).gte('created_at', from+'T00:00:00').lte('created_at', to+'T23:59:59'),
+      supabase.from('ledger').select('id,entry_group_id,debit,credit,ref_id,description,created_at,reversal_of_entry_group_id,bank_account_id').eq('company_id', companyId).gte('created_at', from+'T00:00:00').lt('created_at', nextDateISO(to)+'T00:00:00'),
     ])
 
     if (requestId !== loadSequence.current) return
