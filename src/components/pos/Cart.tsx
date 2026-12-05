@@ -19,7 +19,7 @@ interface CartProps {
   hideHeader?: boolean
 }
 
-const Cart: React.FC<CartProps> = ({ items, onRemove, onUpdateQuantity, onCheckout, onUpdatePrice }) => {
+const Cart: React.FC<CartProps> = ({ items, onRemove, onUpdateQuantity, onCheckout, onUpdatePrice, hideHeader = false }) => {
   const { t } = useI18n()
   const totalAmount = items.reduce((acc, item) => acc + item.selling_price * item.quantity, 0)
   const [customerId, setCustomerId] = useState('')
