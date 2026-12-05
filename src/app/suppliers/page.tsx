@@ -257,7 +257,7 @@ export default function SuppliersPage() {
       {/* Modal - Enhanced Style */}
       {modal && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-end md:items-center justify-center z-50 p-0 md:p-4">
-          <div className="payment-task w-full md:max-w-md max-h-[92vh] overflow-y-auto rounded-t-2xl md:rounded-2xl p-5"
+          <div className="payment-task erp-mobile-form-sheet w-full md:max-w-md max-h-[92vh] overflow-y-auto rounded-t-2xl md:rounded-2xl p-5"
             style={{
               background: 'var(--color-card)',
               boxShadow: '0 25px 50px -12px rgba(0,0,0,0.25)'
