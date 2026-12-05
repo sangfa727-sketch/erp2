@@ -266,6 +266,7 @@ export default function POSPage() {
                   onCheckout={handleCheckout}
                   onUpdateQuantity={handleUpdateQuantity}
                   onUpdatePrice={handleUpdatePrice}
+                  hideHeader
                 />
               </div>
             </div>
