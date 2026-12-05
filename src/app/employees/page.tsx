@@ -178,7 +178,7 @@ export default function EmployeesPage() {
           {loading ? <p className="text-center text-gray-400 py-8">{t.loading}</p>
           : filtered.length===0 ? <p className="text-center text-gray-400 py-8">{tAny.emp_no_data}</p>
           : filtered.map(e=>(
-            <div key={e.id} className={`bg-white rounded-xl shadow-sm p-4 border-l-4 ${e.is_active?'border-green-400':'border-gray-300'}`}>
+            <div key={e.id} className={`erp-mobile-record-card bg-white rounded-xl shadow-sm p-4 border-l-4 ${e.is_active?'border-green-400':'border-gray-300'}`}>
               <div className="flex justify-between items-start mb-2">
                 <div>
                   <p className="font-bold text-gray-800">{e.full_name}</p>
