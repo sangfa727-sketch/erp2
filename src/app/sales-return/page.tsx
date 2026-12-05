@@ -244,7 +244,7 @@ export default function SalesReturnPage() {
 
       {modal && (
         <div className="fixed inset-0 bg-black/50 flex items-end md:items-center justify-center z-50 p-0 md:p-4">
-          <div className="bg-white rounded-t-2xl md:rounded-2xl p-5 md:p-6 w-full md:max-w-2xl shadow-2xl max-h-[90vh] overflow-y-auto">
+          <div className="erp-mobile-form-sheet bg-white rounded-t-2xl md:rounded-2xl p-5 md:p-6 w-full md:max-w-2xl shadow-2xl max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-5">
               <h2 className="font-bold text-lg">↩️ {tAny.sr_modal_title}</h2>
               <button onClick={() => !saving && setModal(null)} disabled={saving} className="text-gray-400 disabled:opacity-50 hover:text-gray-600 text-xl">✕</button>
