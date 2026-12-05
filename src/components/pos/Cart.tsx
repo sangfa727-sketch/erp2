@@ -16,6 +16,7 @@ interface CartProps {
   onUpdateQuantity: (id: string, quantity: number) => void
   onCheckout: (customerId?: string, customerName?: string) => void
   onUpdatePrice: (id: string, price: number) => void
+  hideHeader?: boolean
 }
 
 const Cart: React.FC<CartProps> = ({ items, onRemove, onUpdateQuantity, onCheckout, onUpdatePrice }) => {
