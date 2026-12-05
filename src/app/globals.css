@@ -854,3 +854,78 @@ select:focus-visible {
     animation: erp-page-enter 160ms ease-out both;
   }
 }
+
+
+/* ── Mobile compact forms and cards ─────────────────────────────────────────
+   Tighten operational forms without shrinking POS/payment touch controls.
+   Keep the 44px minimum for primary interactive fields.
+*/
+@media (max-width: 767px) {
+  :where(.erp-page-content:not(:has(.pos-mobile-shell)):not(:has(.pos-task-bar))) {
+    --erp-control-height: 44px;
+    --erp-card-radius: 12px;
+  }
+
+  :where(.erp-page-content:not(:has(.pos-mobile-shell)):not(:has(.pos-task-bar)))
+    :is([class~="p-3"], [class~="p-4"], [class~="p-5"])[class*="rounded"] {
+    padding: 10px !important;
+    border-radius: 12px;
+  }
+
+  :where(.erp-page-content:not(:has(.pos-mobile-shell)):not(:has(.pos-task-bar)))
+    [class~="p-6"][class*="rounded"] {
+    padding: 12px !important;
+    border-radius: 12px;
+  }
+
+  :where(.erp-page-content:not(:has(.pos-mobile-shell)):not(:has(.pos-task-bar)))
+    [class~="p-8"][class*="rounded"] {
+    padding: 14px !important;
+    border-radius: 12px;
+  }
+
+  :where(.erp-page-content:not(:has(.pos-mobile-shell)):not(:has(.pos-task-bar)))
+    :is([class~="gap-6"], [class~="gap-8"]) {
+    gap: 12px !important;
+  }
+
+  :where(.erp-page-content:not(:has(.pos-mobile-shell)):not(:has(.pos-task-bar)))
+    [class~="gap-4"] {
+    gap: 10px !important;
+  }
+
+  :where(.erp-page-content:not(:has(.pos-mobile-shell)):not(:has(.pos-task-bar)))
+    [class~="space-y-6"] > :not([hidden]) ~ :not([hidden]) {
+    margin-top: 12px !important;
+  }
+
+  :where(.erp-page-content:not(:has(.pos-mobile-shell)):not(:has(.pos-task-bar)))
+    [class~="space-y-8"] > :not([hidden]) ~ :not([hidden]) {
+    margin-top: 14px !important;
+  }
+
+  :where(.erp-page-content:not(:has(.pos-mobile-shell)):not(:has(.pos-task-bar)))
+    [class~="space-y-4"] > :not([hidden]) ~ :not([hidden]) {
+    margin-top: 10px !important;
+  }
+
+  :where(.erp-page-content:not(:has(.pos-mobile-shell)):not(:has(.pos-task-bar))) label {
+    margin-bottom: 3px;
+    font-size: 11px;
+    line-height: 1.35;
+  }
+
+  :where(.erp-page-content:not(:has(.pos-mobile-shell)):not(:has(.pos-task-bar))) textarea {
+    min-height: 72px;
+    padding: 8px 10px;
+  }
+
+  :where(.erp-page-content:not(:has(.pos-mobile-shell)):not(:has(.pos-task-bar))) table th,
+  :where(.erp-page-content:not(:has(.pos-mobile-shell)):not(:has(.pos-task-bar))) table td {
+    padding: 7px 8px;
+  }
+
+  .erp-page-content :is([class*="max-w-5xl"], [class*="max-w-6xl"]) {
+    padding-inline: 10px !important;
+  }
+}
