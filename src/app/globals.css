@@ -966,7 +966,7 @@ select:focus-visible {
     line-height: 1.4;
     font-weight: 600;
   }
-  .erp-mobile-form-sheet input:not([type="checkbox"]):not([type="radio"]),
+  .erp-mobile-form-sheet input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="file"]):not([type="range"]):not([type="submit"]):not([type="reset"]):not([type="button"]):not([type="image"]),
   .erp-mobile-form-sheet select {
     width: 100%;
     min-width: 0;
