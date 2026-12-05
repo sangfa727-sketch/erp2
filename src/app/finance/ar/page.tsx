@@ -650,7 +650,7 @@ export default function ARPage() {
       {/* Receive Payment Modal */}
       {receiveModal.open && receiveModal.txn && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-end md:items-center justify-center z-50 p-0 md:p-4">
-          <div className="payment-task rounded-t-2xl md:rounded-xl p-4 md:p-6 w-full md:max-w-md shadow-xl max-h-[90vh] overflow-y-auto">
+          <div className="payment-task erp-mobile-form-sheet rounded-t-2xl md:rounded-xl p-4 md:p-6 w-full md:max-w-md shadow-xl max-h-[90vh] overflow-y-auto">
             <h2 className="text-lg font-bold mb-2">{t.ar_modal_title}</h2>
             <div className="bg-orange-50 rounded-lg p-3 mb-4 text-sm">
               <p className="font-medium text-gray-800">👤 {(receiveModal.txn.customer as any)?.contact_name}</p>
@@ -713,7 +713,7 @@ export default function ARPage() {
       {/* Add Manual AR Modal */}
       {addModal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-end md:items-center justify-center z-50 p-0 md:p-4">
-          <div className="payment-task rounded-t-2xl md:rounded-xl p-4 md:p-6 w-full md:max-w-md shadow-xl max-h-[90vh] overflow-y-auto">
+          <div className="payment-task erp-mobile-form-sheet rounded-t-2xl md:rounded-xl p-4 md:p-6 w-full md:max-w-md shadow-xl max-h-[90vh] overflow-y-auto">
             <h2 className="text-lg font-bold mb-4">{t.ar_add_debt_title}</h2>
             <div className="space-y-3">
               <div>
