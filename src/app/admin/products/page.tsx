@@ -341,7 +341,7 @@ export default function AdminProductsPage() {
       {/* Add/Edit Modal - Enhanced Style */}
       {modal.open && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-end md:items-center justify-center z-50 p-0 md:p-4">
-          <div className="payment-task w-full md:max-w-md max-h-[92vh] overflow-y-auto rounded-t-2xl md:rounded-2xl p-5"
+          <div className="payment-task erp-mobile-form-sheet w-full md:max-w-md max-h-[92vh] overflow-y-auto rounded-t-2xl md:rounded-2xl p-5"
             style={{
               backgroundColor:'var(--color-card)', 
               color:'var(--color-text)',
@@ -420,7 +420,7 @@ export default function AdminProductsPage() {
       {/* Category Modal - Enhanced Style */}
       {showCatModal && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="payment-task rounded-t-2xl sm:rounded-2xl p-5 w-full max-w-sm"
+          <div className="payment-task erp-mobile-form-sheet rounded-t-2xl sm:rounded-2xl p-5 w-full max-w-sm"
             style={{
               backgroundColor:'var(--color-card)', 
               color:'var(--color-text)',
