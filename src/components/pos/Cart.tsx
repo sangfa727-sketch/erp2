@@ -124,17 +124,18 @@ const Cart: React.FC<CartProps> = ({ items, onRemove, onUpdateQuantity, onChecko
   return (
     <div className="erp-pos-cart flex flex-col h-full" style={{backgroundColor: 'var(--surface-1)', color: 'var(--text-strong)'}}>
 
-      {/* Header */}
-      <div className="px-4 pt-3 pb-2 flex items-center justify-between"
-        style={{borderBottom: '1px solid var(--color-border, #e5e7eb)'}}>
-        <h2 className="font-bold text-base">🛒 {t.cart_title}</h2>
-        {items.length > 0 && (
-          <span className="text-xs px-2 py-0.5 rounded-full font-medium"
-            style={{backgroundColor: 'var(--color-primary, #2563eb)', color: '#fff'}}>
-            {items.length}
-          </span>
-        )}
-      </div>
+      {!hideHeader && (
+        <div className="px-4 pt-3 pb-2 flex items-center justify-between"
+          style={{borderBottom: '1px solid var(--color-border, #e5e7eb)'}}>
+          <h2 className="font-bold text-base">🛒 {t.cart_title}</h2>
+          {items.length > 0 && (
+            <span className="text-xs px-2 py-0.5 rounded-full font-medium"
+              style={{backgroundColor: 'var(--color-primary, #2563eb)', color: '#fff'}}>
+              {items.length}
+            </span>
+          )}
+        </div>
+      )}
 
       {/* Customer bar */}
       <div className="px-3 py-2">
