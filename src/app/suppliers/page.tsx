@@ -162,7 +162,7 @@ export default function SuppliersPage() {
             </div>
           ) : filtered.map(c => (
             <div key={c.id} 
-              className="material-control rounded-xl p-4 transition-all active:scale-[0.99]"
+              className="erp-mobile-record-card material-control rounded-xl p-4 transition-all active:scale-[0.99]"
               style={{
                 background: 'var(--color-card)',
                 border: '1px solid var(--color-border)',
