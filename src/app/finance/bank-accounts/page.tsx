@@ -195,7 +195,7 @@ export default function BankAccountsPage() {
             </button>
             <button onClick={openAdd}
               className="px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-medium hover:bg-blue-700">
-              + {(t as any).bank_add}
+              <span aria-hidden="true">+</span><span>{(t as any).bank_add}</span>
             </button>
           </div>
         </div>
