@@ -159,7 +159,7 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
         {/* Mode tabs */}
         <div className="grid grid-cols-3 gap-1 mb-4 p-1 rounded-xl"
           style={{backgroundColor: 'var(--color-bg, #f3f4f6)'}}>
-          {([['cash','💵',t.payment_cash],['credit','📒',t.payment_credit],['split','🔀',t.payment_split]] as Array<[PayMode, string, string]>).map(([m,icon,label]) => (
+          {([['cash',t.payment_cash],['credit',t.payment_credit],['split',t.payment_split]] as Array<[PayMode, string]>).map(([m,label]) => (
             <button key={m} onClick={() => { setMode(m); setMsg(''); setUseBankTransfer(false) }}
               className="material-control min-h-[52px] py-2 rounded-lg text-xs font-medium transition-all flex flex-col items-center gap-0.5"
               style={{
@@ -185,8 +185,8 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
               }}
               title="POS Payment Route"
               options={[
-                { value: 'cash', icon: '💵', label: 'Cash', description: 'လက်ငင်းငွေ' },
-                { value: 'bank', icon: '🏦', label: 'Bank Account', description: 'ရွေးထားသော account ထဲဝင်မည်' },
+                { value: 'cash', icon: '', label: 'Cash', description: 'လက်ငင်းငွေ' },
+                { value: 'bank', icon: '', label: 'Bank Account', description: 'ရွေးထားသော account ထဲဝင်မည်' },
               ]}
             />
 
@@ -202,7 +202,7 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
                   <button key={b.id} onClick={() => setSelectedBankId(b.id)}
                     className="w-full flex items-center gap-3 p-3 rounded-xl transition-all"
                     style={{ backgroundColor: selectedBankId === b.id ? '#f0fdf4' : 'var(--color-bg, #f9fafb)', border: selectedBankId === b.id ? '2px solid #16a34a' : '2px solid var(--color-border, #e5e7eb)' }}>
-                    <span className="text-xl">{(b.account_type as any)?.icon || '🏦'}</span>
+                    <span className="text-sm font-medium" style={{color:'var(--color-text-muted)'}}>BANK</span>
                     <div className="flex-1 text-left">
                       <p className="font-medium text-sm" style={{color: 'var(--color-text, #111827)'}}>{b.account_name}</p>
                       <p className="text-xs" style={{color: 'var(--color-text-sub, #6b7280)'}}>K {Number(b.current_balance).toLocaleString()}</p>
@@ -386,7 +386,7 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
                 className="w-full flex items-center justify-between p-3 text-sm"
                 style={{backgroundColor: 'var(--color-bg, #f9fafb)', color: 'var(--color-text, #111827)'}}>
                 <div className="flex items-center gap-2">
-                  <span>🏦</span>
+                  <span className="text-xs font-semibold">Bank</span>
                   <span className="font-medium">Bank Account (ရှေ့ပိုင်း Bank ဖြင့် ချေမည်ဆိုရင်)</span>
                 </div>
                 <span style={{color: 'var(--color-text-sub,#6b7280)'}}>{showSplitBank ? '▲' : '▼'}</span>
@@ -402,7 +402,7 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
                       border: splitBankId === '' ? '1px solid #bbf7d0' : '1px solid transparent',
                       color: 'var(--color-text, #111827)',
                     }}>
-                    <span>💵</span><span>ငွေသားဖြင့်သာ ရောနှောပေးမည်</span>
+                    <span>ငွေသားဖြင့်သာ ရောနှောပေးမည်</span>
                     {splitBankId === '' && <span className="ml-auto" style={{color:'#16a34a'}}>✓</span>}
                   </button>
                   {bankAccounts.map(b => (
@@ -413,7 +413,7 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
                         border: splitBankId === b.id ? '1px solid #bbf7d0' : '1px solid transparent',
                         color: 'var(--color-text, #111827)',
                       }}>
-                      <span>{(b.account_type as any)?.icon || '🏦'}</span>
+                      <span className="text-xs font-semibold" style={{color:'var(--color-text-muted)'}}>BANK</span>
                       <span className="font-medium">{b.account_name}</span>
                       <span className="text-xs ml-auto" style={{color:'var(--color-text-sub,#6b7280)'}}>
                         K {Number(b.current_balance).toLocaleString()}
