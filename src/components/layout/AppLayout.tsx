@@ -394,24 +394,19 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
       <div className="flex h-screen overflow-hidden">
 
         {/* Mobile overlay backdrop */}
-        {isMobile && sidebarOpen && (
+        {sidebarOpen && (
           <div
-            className="fixed inset-0 bg-black/50 z-[55]"
+            className="fixed inset-0 z-[55] bg-black/50 transition-opacity duration-200 md:hidden"
             onClick={() => setSidebarOpen(false)}
           />
         )}
 
-        {/* Sidebar — fixed on mobile, static on desktop */}
-        <div className={`
-          ${isMobile
-            ? `fixed inset-y-0 left-0 z-[60] transform transform-gpu will-change-transform transition-transform duration-200 ease-out ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`
-            : 'relative flex-shrink-0'
-          }
-        `}>
+        {/* CSS breakpoints keep the mobile drawer off-canvas before hydration. */}
+        <div className={`fixed inset-y-0 left-0 z-[60] transform-gpu will-change-transform transition-transform duration-200 ease-out ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'} md:relative md:inset-auto md:z-auto md:translate-x-0 md:transform-none md:will-change-auto md:transition-none md:flex-shrink-0`}>
           <Sidebar onClose={() => setSidebarOpen(false)} />
         </div>
 
-        {/* Main content area */}
+                {/* Main content area */}
         <div className="flex-1 flex flex-col overflow-hidden min-w-0">
 
           {/* Topbar */}
