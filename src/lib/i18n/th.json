@@ -725,5 +725,11 @@
   "exp_bank_account": "บัญชีธนาคาร",
   "exp_bank_helper": "รายการค่าใช้จ่ายนี้จะเชื่อมโยงกับบัญชีธนาคารที่เลือก",
   "exp_bank_select": "เลือกบัญชีธนาคาร",
-  "exp_cash_helper": "รายการนี้จะบันทึกเป็นเงินสดจ่ายออก"
+  "exp_cash_helper": "รายการนี้จะบันทึกเป็นเงินสดจ่ายออก",
+  "exp_money_out": "เงินออก",
+  "exp_account_impact": "ผลกระทบต่อยอดคงเหลือ",
+  "exp_payment_method": "วิธีชำระเงิน",
+  "exp_account_caption": "บัญชี",
+  "exp_payment_impact": "ผลกระทบต่อยอดเงินจากการชำระ",
+  "bank_types_btn": "ประเภทบัญชี"
 }
