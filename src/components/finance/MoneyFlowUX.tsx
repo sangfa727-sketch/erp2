@@ -27,7 +27,7 @@ export function MoneyFlowMethodPicker({
   return (
     <div>
       <div className="flex items-center justify-between mb-2">
-        <label className="text-xs font-semibold text-gray-600">{title}</label>
+        <label className="text-xs font-semibold" style={{color:'var(--color-text-muted)'}}>{title}</label>
         <span className="text-[10px] uppercase tracking-wider text-gray-400">Payment route</span>
       </div>
       <div className="grid grid-cols-2 gap-3">
@@ -52,9 +52,9 @@ export function MoneyFlowMethodPicker({
                 </span>
               )}
               <p className="text-xl mb-1">{opt.icon}</p>
-              <p className="text-sm font-semibold text-gray-800">{opt.label}</p>
+              <p className="text-sm font-semibold" style={{color:'var(--color-text)'}}>{opt.label}</p>
               {opt.description && (
-                <p className="text-[11px] leading-4 text-gray-500 mt-0.5">{opt.description}</p>
+                <p className="text-[11px] leading-4 mt-0.5" style={{color:'var(--color-text-muted)'}}>{opt.description}</p>
               )}
             </button>
           )
@@ -83,7 +83,7 @@ export function MoneyFlowImpact({
   const amountText = Number(amount || 0).toLocaleString()
 
   return (
-    <div className="rounded-2xl border border-gray-200 bg-white overflow-hidden">
+    <div className="rounded-2xl border overflow-hidden" style={{backgroundColor:'var(--color-card)',borderColor:'var(--color-border)'}}>
       <div className="px-4 py-3 flex items-center justify-between border-b border-gray-100">
         <div className="flex items-center gap-2">
           <span
@@ -95,10 +95,10 @@ export function MoneyFlowImpact({
             {isOut ? '↘️' : '↗️'}
           </span>
           <div>
-            <p className="text-xs font-semibold text-gray-800">
+            <p className="text-xs font-semibold" style={{color:'var(--color-text)'}}>
               {isOut ? 'Money Out' : 'Money In'}
             </p>
-            <p className="text-[10px] text-gray-400">Flow impact</p>
+            <p className="text-[10px]" style={{color:'var(--color-text-muted)'}}>Flow impact</p>
           </div>
         </div>
         <p className={['text-lg font-bold', isOut ? 'text-rose-600' : 'text-emerald-600'].join(' ')}>
@@ -108,17 +108,17 @@ export function MoneyFlowImpact({
 
       <div className="px-4 py-3 space-y-2 text-xs">
         <div className="flex items-center justify-between gap-4">
-          <span className="text-gray-500">Route</span>
-          <span className="font-medium text-gray-800 text-right">{routeLabel}</span>
+          <span className="" style={{color:'var(--color-text-muted)'}}>Route</span>
+          <span className="font-medium text-right" style={{color:'var(--color-text)'}}>{routeLabel}</span>
         </div>
         {accountLabel && (
           <div className="flex items-center justify-between gap-4">
-            <span className="text-gray-500">Account</span>
-            <span className="font-medium text-gray-800 text-right">{accountLabel}</span>
+            <span className="" style={{color:'var(--color-text-muted)'}}>Account</span>
+            <span className="font-medium text-right" style={{color:'var(--color-text)'}}>{accountLabel}</span>
           </div>
         )}
         {helper && (
-          <p className="pt-1 text-[11px] leading-4 text-gray-400">{helper}</p>
+          <p className="pt-1 text-[11px] leading-4" style={{color:'var(--color-text-muted)'}}>{helper}</p>
         )}
       </div>
     </div>
@@ -132,29 +132,29 @@ interface MoneyFlowOverviewProps {
 
 export function MoneyFlowOverview({ totalBalance, activeAccounts }: MoneyFlowOverviewProps) {
   return (
-    <div className="rounded-2xl border border-gray-200 bg-white shadow-sm overflow-hidden">
+    <div className="rounded-2xl border shadow-sm overflow-hidden" style={{backgroundColor:'var(--color-card)',borderColor:'var(--color-border)'}}>
       <div className="px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
             <span className="w-8 h-8 rounded-xl bg-blue-50 flex items-center justify-center">💸</span>
             <div>
-              <p className="text-sm font-bold text-gray-800">Money Flow</p>
-              <p className="text-[11px] text-gray-400">Accounts used for incoming and outgoing money</p>
+              <p className="text-sm font-bold" style={{color:'var(--color-text)'}}>Money Flow</p>
+              <p className="text-[11px]" style={{color:'var(--color-text-muted)'}}>Accounts used for incoming and outgoing money</p>
             </div>
           </div>
         </div>
         <div className="flex items-center gap-5 text-right">
           <div>
             <p className="text-[10px] uppercase tracking-wider text-gray-400">Available balance</p>
-            <p className="text-lg font-bold text-gray-800">{Number(totalBalance || 0).toLocaleString()} Ks</p>
+            <p className="text-lg font-bold" style={{color:'var(--color-text)'}}>{Number(totalBalance || 0).toLocaleString()} Ks</p>
           </div>
           <div>
             <p className="text-[10px] uppercase tracking-wider text-gray-400">Active</p>
-            <p className="text-lg font-bold text-gray-800">{activeAccounts}</p>
+            <p className="text-lg font-bold" style={{color:'var(--color-text)'}}>{activeAccounts}</p>
           </div>
         </div>
       </div>
-      <div className="px-5 py-2.5 bg-gray-50 border-t border-gray-100 text-[11px] text-gray-500">
+      <div className="px-5 py-2.5 border-t text-[11px]" style={{backgroundColor:'var(--surface-2)',borderColor:'var(--color-border)',color:'var(--color-text-muted)'}}>
         Sales, returns, AR/AP payments and expenses can use the same account route.
       </div>
     </div>
