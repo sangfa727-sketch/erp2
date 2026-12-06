@@ -2,6 +2,7 @@
 
 import { usePathname } from 'next/navigation'
 import { PersistentShellContext, WorkspaceShell } from './AppLayout'
+import StaillaTransitionGate from './StaillaTransitionGate'
 
 const STANDALONE_ROUTES = new Set([
   '/',
@@ -21,6 +22,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <PersistentShellContext.Provider value>
       {isStandalone ? children : <WorkspaceShell>{children}</WorkspaceShell>}
+      <StaillaTransitionGate />
     </PersistentShellContext.Provider>
   )
 }
