@@ -52,24 +52,26 @@ export default function StaillaLoadingScreen({ phase }: StaillaLoadingScreenProp
           <p className="stailla-wordmark-sub">ACCOUNTING CONTROL</p>
         </div>
 
-        <div className="mt-5">
-          <h1 className="text-[20px] font-semibold tracking-tight text-slate-800">
-            {isAuthenticating ? 'လုံခြုံစွာ ဝင်ရောက်နေသည်' : 'Workspace ကို ပြင်ဆင်နေသည်'}
-          </h1>
-          <p className="mx-auto mt-2 min-h-[44px] max-w-[310px] text-[13px] leading-6 text-slate-500" aria-live="off">
-            {isAuthenticating
-              ? 'သင့်အကောင့်ကို စစ်ဆေးနေပါသည်။ ခဏလေးစောင့်ပေးပါ။'
-              : 'Company Identity၊ User Permission နှင့် Dashboard Data များကို ရယူနေပါသည်။'}
-          </p>
-        </div>
+        {isAuthenticating && (
+          <div className="mt-5">
+            <h1 className="text-[20px] font-semibold tracking-tight text-slate-800">
+              လုံခြုံစွာ ဝင်ရောက်နေသည်
+            </h1>
+            <p className="mx-auto mt-2 min-h-[44px] max-w-[310px] text-[13px] leading-6 text-slate-500" aria-live="off">
+              သင့်အကောင့်ကို စစ်ဆေးနေပါသည်။ ခဏလေးစောင့်ပေးပါ။
+            </p>
+          </div>
+        )}
 
         <div className="stailla-loading-track mt-5" aria-hidden="true">
           <span className="stailla-loading-progress" />
         </div>
-        <div className="mt-4 flex items-center justify-center gap-2 text-[10px] font-semibold uppercase tracking-[.19em] text-slate-400">
-          <span className="stailla-status-dot" />
-          {isAuthenticating ? 'Secure authentication' : 'Synchronizing workspace'}
-        </div>
+        {isAuthenticating && (
+          <div className="mt-4 flex items-center justify-center gap-2 text-[10px] font-semibold uppercase tracking-[.19em] text-slate-400">
+            <span className="stailla-status-dot" />
+            Secure authentication
+          </div>
+        )}
       </section>
     </main>
   )
