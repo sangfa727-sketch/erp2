@@ -246,7 +246,7 @@ export default function BankAccountsPage() {
                     {typeModal.data.id && (
                       <button onClick={() => !typeSaving && setTypeModal({open:false, data:EMPTY_TYPE})} disabled={typeSaving}
                         className="flex-1 py-2 border rounded-xl text-sm text-gray-600 disabled:opacity-50">
-                        Cancel
+                        {t.cancel}
                       </button>
                     )}
                     <button onClick={saveType} disabled={typeSaving}
