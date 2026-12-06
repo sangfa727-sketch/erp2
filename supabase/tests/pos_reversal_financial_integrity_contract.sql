@@ -3,6 +3,7 @@
 do $pos_reversal_contract$
 declare
   v_definition text;
+  v_reconcile_definition text;
 begin
   if to_regprocedure('public.rpc_reverse_pos_sale(uuid,uuid,text)') is null then
     raise exception 'POS REVERSAL: RPC is missing';
@@ -28,6 +29,14 @@ begin
      or position('admin only reversal' in v_definition) = 0 then
     raise exception 'POS REVERSAL: locking, one-time reversal, or admin authorization contract is missing';
   end if;
+  v_reconcile_definition := lower(pg_get_functiondef(
+    'public.rpc_reconcile_company_money_flow()'::regprocedure
+  ));
+  if position('unbalanced_ledger_groups' in v_reconcile_definition) = 0
+     or position('not like ''reversal:%''' in v_reconcile_definition) > 0 then
+    raise exception 'POS REVERSAL: reconciliation must count unbalanced reversal journals, not exempt them by description';
+  end if;
+
   if not has_function_privilege('authenticated',
        'public.rpc_reverse_pos_sale(uuid,uuid,text)'::regprocedure,'EXECUTE')
      or has_function_privilege('anon',
