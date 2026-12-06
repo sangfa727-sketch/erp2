@@ -350,10 +350,10 @@ export default function SalesReturnPage() {
                 routeLabel={modal.refund_method==='credit' ? (tAny.sr_credit || 'Customer Credit') : (tAny.sr_cash || 'Cash')}
                 accountLabel={modal.refund_method==='cash'
                   ? (banks.find((b:any) => b.id === modal.bank_account_id)?.account_name || tAny.sr_select)
-                  : (modal.customer_id ? (customers.find((c:any) => c.id === modal.customer_id)?.contact_name || 'Customer') : undefined)}
+                  : (modal.customer_id ? (customers.find((c:any) => c.id === modal.customer_id)?.contact_name || tAny.customers) : undefined)}
                 helper={modal.refund_method==='cash'
-                  ? 'This refund reduces the selected account balance.'
-                  : 'This refund is recorded as customer credit.'}
+                  ? tAny.money_refund_cash_helper
+                  : tAny.money_refund_credit_helper}
               />
 
               <div>
