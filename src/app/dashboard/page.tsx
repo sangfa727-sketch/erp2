@@ -185,6 +185,14 @@ export default function DashboardPage() {
     return () => { cancelled = true }
   }, [reloadKey, permissionsReady, companyId, isAdmin, permissions])
 
+  useEffect(() => {
+    if (!permissionsReady || loading) return
+    // Finish the post-login gate only after the first dashboard request settles,
+    // including handled empty/error states, so users never see a partial shell.
+    const timer = window.setTimeout(() => window.dispatchEvent(new Event('stailla_dashboard_ready')), 0)
+    return () => window.clearTimeout(timer)
+  }, [permissionsReady, loading])
+
   const now = new Date()
   const dateStr = now.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'})
 
