@@ -22,14 +22,11 @@ export function MoneyFlowMethodPicker({
   value,
   onChange,
   options,
-  title = 'Money Flow',
+  title,
 }: MoneyFlowMethodPickerProps) {
   return (
     <fieldset className="min-w-0">
-      <div className="flex items-center justify-between gap-3 mb-2">
-        <legend className="text-xs font-semibold" style={{color:'var(--color-text-muted)'}}>{title}</legend>
-        <span className="text-[10px] uppercase tracking-wider" style={{color:'var(--color-text-muted)'}}>Payment route</span>
-      </div>
+      {title && <legend className="text-xs font-semibold mb-2" style={{color:'var(--color-text-muted)'}}>{title}</legend>}
       <div className="grid grid-cols-2 gap-2 sm:gap-3">
         {options.map(opt => {
           const active = value === opt.value
@@ -39,16 +36,16 @@ export function MoneyFlowMethodPicker({
               type="button"
               onClick={() => onChange(opt.value)}
               aria-pressed={active}
-              className="relative min-h-[76px] p-3 rounded-xl border text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+              className="relative min-h-[58px] px-3 py-2 rounded-xl border text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
               style={{
                 backgroundColor: active ? 'var(--surface-2)' : 'var(--color-card)',
                 color: 'var(--color-text)',
                 borderColor: active ? 'var(--color-primary)' : 'var(--color-border)',
               }}
             >
-              <span className="block text-sm font-semibold pr-6">{opt.label}</span>
+              <span className="flex items-center gap-2 text-sm font-semibold pr-5"><span aria-hidden="true">{opt.icon}</span><span>{opt.label}</span></span>
               {opt.description && (
-                <span className="block text-[11px] leading-4 mt-1" style={{color:'var(--color-text-muted)'}}>{opt.description}</span>
+                <span className="block text-[10px] leading-4 mt-0.5" style={{color:'var(--color-text-muted)'}}>{opt.description}</span>
               )}
               {active && (
                 <span aria-hidden="true" className="absolute top-3 right-3 w-2 h-2 rounded-full" style={{backgroundColor:'var(--color-primary)'}} />
