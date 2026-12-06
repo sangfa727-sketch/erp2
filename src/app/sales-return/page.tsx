@@ -1,4 +1,5 @@
 'use client'
+import ERPSelect from '@/components/ui/ERPSelect'
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { getCompanyId } from '@/lib/getCompanyId'
@@ -274,11 +275,11 @@ export default function SalesReturnPage() {
             <div className="space-y-4">
               <div>
                 <label className="text-xs font-medium text-gray-600 mb-1 block">{tAny.sr_customer} *</label>
-                <select value={modal.customer_id} onChange={e=>setModal({...modal,customer_id:e.target.value})}
+                <ERPSelect value={modal.customer_id} onChange={e=>setModal({...modal,customer_id:e.target.value})}
                   className="w-full p-2 border rounded-xl text-sm">
                   <option value="">{tAny.sr_select}</option>
                   {customers.map(c=><option key={c.id} value={c.id}>{c.contact_name}</option>)}
-                </select>
+                </ERPSelect>
               </div>
 
               {modal.items.length>0 && (
@@ -329,11 +330,11 @@ export default function SalesReturnPage() {
               {modal.refund_method==='cash' && (
                 <div className="space-y-2">
                   <label className="text-xs font-medium text-gray-600 block">Cash/Bank Account *</label>
-                  <select value={modal.bank_account_id} onChange={e=>setModal({...modal,bank_account_id:e.target.value})}
+                  <ERPSelect value={modal.bank_account_id} onChange={e=>setModal({...modal,bank_account_id:e.target.value})}
                     className="w-full min-h-11 p-2.5 border rounded-xl text-sm bg-white">
                     <option value="">{tAny.sr_select}</option>
                     {banks.map(b=><option key={b.id} value={b.id}>{b.account_name}</option>)}
-                  </select>
+                  </ERPSelect>
                   <p className="text-xs text-orange-500">⚠️ {tAny.sr_cash_warning}: {calcTotal(modal.items).toLocaleString()} Ks</p>
                 </div>
               )}

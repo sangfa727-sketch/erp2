@@ -1,4 +1,5 @@
 'use client'
+import ERPSelect from '@/components/ui/ERPSelect'
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { getCompanyId } from '@/lib/getCompanyId'
@@ -336,11 +337,11 @@ export default function BankAccountsPage() {
             <div className="space-y-3">
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1">{(t as any).bank_type}</label>
-                <select value={d.account_type_id} onChange={e => setModal(m => ({ ...m, data: { ...m.data, account_type_id: e.target.value } }))}
+                <ERPSelect value={d.account_type_id} onChange={e => setModal(m => ({ ...m, data: { ...m.data, account_type_id: e.target.value } }))}
                   className="w-full p-2 border rounded-xl text-sm">
                   <option value="">{t.ar_select}</option>
                   {types.map(tp => <option key={tp.id} value={tp.id}>{tp.icon} {tp.name}</option>)}
-                </select>
+                </ERPSelect>
               </div>
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1">{(t as any).bank_name} *</label>
