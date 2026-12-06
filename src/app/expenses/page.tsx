@@ -355,10 +355,10 @@ export default function ExpensesPage() {
 
               {d.paid_by === 'bank' && (
                 <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">Bank Account</label>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">{t.exp_bank_account}</label>
                   <select value={d.bank_account_id || ''} onChange={e => setModal(m => ({ ...m, data: { ...m.data, bank_account_id: e.target.value } }))}
                     className="pos-search min-h-[48px] w-full p-2 rounded-xl text-sm">
-                    <option value="">Bank account ရွေးပါ</option>
+                    <option value="">{t.exp_bank_select}</option>
                     {bankAccounts.map(b => <option key={b.id} value={b.id}>{b.account_name} · K {Number(b.current_balance || 0).toLocaleString()}</option>)}
                   </select>
                 </div>
