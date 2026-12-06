@@ -168,7 +168,7 @@ export default function SalesReturnPage() {
           </div>
           <button onClick={openNew}
             className="px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-medium hover:bg-blue-700">
-            + {tAny.sr_return}
+            {tAny.sr_return}
           </button>
         </div>
 
