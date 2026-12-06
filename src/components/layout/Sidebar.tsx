@@ -296,6 +296,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
 
   return (
     <div
+      id="erp-sidebar"
       className={`${collapsed && !isSupportMode ? 'w-16' : 'w-56'} erp-sidebar h-[100dvh] min-h-0 flex flex-col transition-all duration-300`}
       style={{
         backgroundColor: isSupportMode ? '#4C1D95' : 'var(--color-sidebar, #111827)',
@@ -349,6 +350,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
         {/* Mobile close button */}
         {onClose && (
           <button onClick={onClose}
+            aria-label="မီနူးပိတ်ရန်"
             className="material-control w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 ml-2 md:hidden transition-colors"
             style={{
               color: isSupportMode ? 'rgba(255,255,255,0.8)' : 'var(--sidebar-icon, #9CA3AF)',

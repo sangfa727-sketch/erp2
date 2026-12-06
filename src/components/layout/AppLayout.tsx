@@ -281,6 +281,21 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
     }
   }, [])
 
+  // Mobile drawer behavior: lock background scroll and support Escape dismissal.
+  useEffect(() => {
+    if (!sidebarOpen) return
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setSidebarOpen(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.body.style.overflow = previousOverflow
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [sidebarOpen])
+
   // Close sidebar on route change (mobile)
   // Also signal ChatBubble to stop voice
   useEffect(() => {
@@ -403,12 +418,11 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
       <div className="flex h-screen overflow-hidden">
 
         {/* Mobile overlay backdrop */}
-        {sidebarOpen && (
-          <div
-            className="fixed inset-0 z-[55] bg-black/50 transition-opacity duration-200 md:hidden"
-            onClick={() => setSidebarOpen(false)}
-          />
-        )}
+        <div
+          aria-hidden={!sidebarOpen}
+          className={'fixed inset-0 z-[55] bg-black/50 transition-opacity duration-200 md:hidden ' + (sidebarOpen ? 'opacity-100' : 'opacity-0 pointer-events-none')}
+          onClick={() => setSidebarOpen(false)}
+        />
 
         {/* CSS breakpoints keep the mobile drawer off-canvas before hydration. */}
         <div className={`fixed inset-y-0 left-0 z-[60] transform-gpu will-change-transform transition-transform duration-200 ease-out ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'} md:relative md:inset-auto md:z-auto md:translate-x-0 md:transform-none md:will-change-auto md:transition-none md:flex-shrink-0`}>
@@ -433,6 +447,8 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
               <button
                 onClick={() => setSidebarOpen(true)}
                 aria-label="မီနူးဖွင့်ရန်"
+                aria-expanded={sidebarOpen}
+                aria-controls="erp-sidebar"
                 className="material-control p-2 rounded-xl transition-colors md:hidden"
                 style={{ color: 'var(--color-text)' }}>
                 <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2">
