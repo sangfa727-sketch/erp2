@@ -196,7 +196,7 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
                 {bankAccounts.length === 0 ? (
                   <p className="text-xs text-center p-3 rounded-xl"
                     style={{backgroundColor: 'var(--color-bg, #f9fafb)', color: 'var(--color-text-sub, #6b7280)'}}>
-                    Bank account မရှိ — Settings မှာ ထည့်ပါ
+                    {t.payment_no_bank_accounts}
                   </p>
                 ) : bankAccounts.map(b => (
                   <button key={b.id} onClick={() => setSelectedBankId(b.id)}
@@ -216,7 +216,7 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
             <MoneyFlowImpact
               direction="in"
               amount={totalAmount}
-              routeLabel={useBankTransfer ? `${t.pos} → ${t.exp_paid_bank}` : `${t.pos} → ${t.payment_cash}`}
+              routeLabel={useBankTransfer ? t.exp_paid_bank : t.payment_cash}
               accountLabel={useBankTransfer ? (bankAccounts.find(b => b.id === selectedBankId)?.account_name || t.exp_bank_select)  : t.payment_cash}
               helper={useBankTransfer
                 ? t.money_bank_in_helper
