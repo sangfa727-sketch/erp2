@@ -738,5 +738,16 @@
   "bank_type_existing": "Existing types",
   "bank_type_placeholder": "e.g. Mobile Banking",
   "bank_name_placeholder": "e.g. KBZ Main Account",
-  "bank_number_placeholder": "e.g. 0912345678"
+  "bank_number_placeholder": "e.g. 0912345678",
+  "money_payment_impact": "Payment balance impact",
+  "money_out": "Money out",
+  "money_in": "Money in",
+  "money_account_impact": "Account balance impact",
+  "money_payment_method": "Payment method",
+  "money_account_caption": "Account",
+  "money_flow_title": "Money flow",
+  "money_flow_description": "Incoming and outgoing account movements",
+  "money_flow_available": "Available balance",
+  "money_flow_active": "Active accounts",
+  "money_flow_footer": "Sales, returns, receivables, payables and expenses use the selected account route."
 }
