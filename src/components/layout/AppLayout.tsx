@@ -6,7 +6,6 @@ import Sidebar from './Sidebar'
 import LangSwitcher from '@/components/ui/LangSwitcher'
 import { startSupabasePing } from '@/lib/keepalive'
 import { createClient } from '@/lib/supabase'
-import StaillaLoadingScreen from '@/components/ui/StaillaLoadingScreen'
 
 // Helper: notify ChatBubble (and anyone else) when lock state changes
 function dispatchLockChange(locked: boolean) {
@@ -22,7 +21,6 @@ export const PersistentShellContext = createContext(false)
 export function WorkspaceShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const [sidebarOpen, setSidebarOpen] = useState(false)
-  const [isWorkspaceBooting, setIsWorkspaceBooting] = useState(false)
   const [isLoggingOut, setIsLoggingOut] = useState(false)
   const [navigationPending, setNavigationPending] = useState(false)
   const navigationTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -283,32 +281,6 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
     }
   }, [])
 
-  // Hold a branded transition until the first sidebar and dashboard loads complete.
-  useEffect(() => {
-    if (sessionStorage.getItem('stailla_workspace_boot') !== '1') return
-    setIsWorkspaceBooting(true)
-    let sidebarReady = false
-    let dashboardReady = false
-    let finished = false
-    const startedAt = Date.now()
-    const finishIfReady = () => {
-      if (finished || !sidebarReady || !dashboardReady) return
-      finished = true
-      window.setTimeout(() => {
-        sessionStorage.removeItem('stailla_workspace_boot')
-        setIsWorkspaceBooting(false)
-      }, Math.max(0, 900 - (Date.now() - startedAt)))
-    }
-    const onSidebarReady = () => { sidebarReady = true; finishIfReady() }
-    const onDashboardReady = () => { dashboardReady = true; finishIfReady() }
-    window.addEventListener('stailla_sidebar_ready', onSidebarReady)
-    window.addEventListener('stailla_dashboard_ready', onDashboardReady)
-    return () => {
-      window.removeEventListener('stailla_sidebar_ready', onSidebarReady)
-      window.removeEventListener('stailla_dashboard_ready', onDashboardReady)
-    }
-  }, [])
-
   // Mobile drawer behavior: lock background scroll and support Escape dismissal.
   useEffect(() => {
     if (!sidebarOpen) return
@@ -540,8 +512,6 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
         </div>
 
       </div>
-
-      {isWorkspaceBooting && <StaillaLoadingScreen phase="workspace" />}
 
       {/* Full-workspace sign-out transition: retain the shell, block interaction,
           and mask account data until Supabase confirms sign-out and navigation starts. */}
