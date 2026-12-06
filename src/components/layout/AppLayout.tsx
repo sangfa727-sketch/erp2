@@ -421,18 +421,17 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
 
             {/* Left: hamburger (mobile only) */}
             <div className="flex items-center gap-3 w-10">
-              {isMobile && (
-                <button
-                  onClick={() => setSidebarOpen(true)}
-                  className="material-control p-2 rounded-xl transition-colors"
-                  style={{ color: 'var(--color-text)' }}>
-                  <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2">
-                    <line x1="2" y1="5" x2="18" y2="5" />
-                    <line x1="2" y1="10" x2="18" y2="10" />
-                    <line x1="2" y1="15" x2="18" y2="15" />
-                  </svg>
-                </button>
-              )}
+              <button
+                onClick={() => setSidebarOpen(true)}
+                aria-label="မီနူးဖွင့်ရန်"
+                className="material-control p-2 rounded-xl transition-colors md:hidden"
+                style={{ color: 'var(--color-text)' }}>
+                <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2">
+                  <line x1="2" y1="5" x2="18" y2="5" />
+                  <line x1="2" y1="10" x2="18" y2="10" />
+                  <line x1="2" y1="15" x2="18" y2="15" />
+                </svg>
+              </button>
             </div>
 
             {/* Center: ERP / Support mode switcher */}
