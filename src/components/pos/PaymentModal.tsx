@@ -385,8 +385,8 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
                 className="w-full flex items-center justify-between p-3 text-sm"
                 style={{backgroundColor: 'var(--color-bg, #f9fafb)', color: 'var(--color-text, #111827)'}}>
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-semibold">Bank</span>
-                  <span className="font-medium">Bank Account (ရှေ့ပိုင်း Bank ဖြင့် ချေမည်ဆိုရင်)</span>
+                  <span className="text-xs font-semibold">{t.exp_paid_bank}</span>
+                  <span className="font-medium">{t.payment_split_bank_hint}</span>
                 </div>
                 <span style={{color: 'var(--color-text-sub,#6b7280)'}}>{showSplitBank ? '▲' : '▼'}</span>
               </button>
