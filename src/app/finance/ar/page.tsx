@@ -801,7 +801,7 @@ export default function ARPage() {
       {showBatchModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-2xl">
-            <h3 className="font-bold text-lg mb-4">Batch Payment</h3>
+            <h3 className="font-bold text-lg mb-4">Batch payment</h3>
             <div className="mb-4 p-3 bg-orange-50 rounded-xl">
               <p className="text-sm text-gray-600">{selectedSales.length} ခု • စုစုပေါင်း</p>
               <p className="text-2xl font-bold text-orange-600">K {getSelectedTotal(selectedCustomerData).toLocaleString()}</p>
@@ -810,7 +810,6 @@ export default function ARPage() {
               {([['cash','Cash'],['bank','Bank'],['split','Split']] as [string,string][]).map(([val,label]) => (
                 <button key={val} onClick={() => setBatchPayMethod(val as any)} disabled={!!batchPlan}
                   className={"p-2 rounded-xl border-2 text-center text-xs font-medium transition-all " + (batchPayMethod===val ? "border-blue-500 bg-blue-50 text-blue-700" : "border-gray-200")}>
-                  <div className="text-lg">{icon}</div>
                   {label}
                 </button>
               ))}
