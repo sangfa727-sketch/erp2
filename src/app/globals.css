@@ -1364,7 +1364,7 @@ select:focus-visible {
   font-size: 10px;
   font-weight: 600;
   opacity: 0;
-  animation: stailla-fragment-morph 3.8s cubic-bezier(.2,.72,.24,1) infinite;
+  animation: stailla-fragment-morph 3.8s cubic-bezier(.2,.72,.24,1) 1 both;
 }
 .stailla-form-email { width: 146px; top: 28px; left: 50%; --tx: -50%; --ty: 18px; animation-delay: 0s; }
 .stailla-form-password { width: 132px; top: 72px; left: 50%; --tx: -50%; --ty: 0px; animation-delay: .13s; }
@@ -1398,7 +1398,7 @@ select:focus-visible {
   transform: translateY(12px) scale(.52) rotate(-18deg);
   background: linear-gradient(140deg,#3b82f6 0%,#4f63e8 48%,#8b5cf6 100%);
   box-shadow: 0 18px 42px rgba(79,70,229,.25), inset 0 1px 0 rgba(255,255,255,.4);
-  animation: stailla-mark-form 3.8s cubic-bezier(.18,.78,.2,1) infinite;
+  animation: stailla-mark-form 3.8s cubic-bezier(.18,.78,.2,1) 1 both, stailla-mark-rest 3.2s ease-in-out 3.8s infinite;
 }
 .stailla-brand-mark-letter {
   position: relative; z-index: 2;
@@ -1412,18 +1412,18 @@ select:focus-visible {
   width: 38%;
   transform: rotate(28deg);
   background: linear-gradient(90deg,transparent,rgba(255,255,255,.52),transparent);
-  animation: stailla-mark-sheen 3.8s ease-in-out infinite;
+  animation: stailla-mark-sheen 3.8s ease-in-out 1 both;
 }
 .stailla-brand-spark {
   position: absolute; z-index: 5;
   width: 5px; height: 5px; border-radius: 50%;
   background: #60a5fa; opacity: 0;
-  animation: stailla-spark 3.8s ease-out infinite;
+  animation: stailla-spark 3.8s ease-out 1 both;
 }
 .stailla-brand-spark-a { left: 25%; top: 38%; }
 .stailla-brand-spark-b { right: 23%; top: 32%; background: #a78bfa; animation-delay: .18s; }
 .stailla-brand-spark-c { right: 29%; bottom: 26%; background: #38bdf8; animation-delay: .32s; }
-.stailla-wordmark-wrap { animation: stailla-wordmark-reveal .8s ease-out .72s both; }
+.stailla-wordmark-wrap { animation: stailla-wordmark-reveal .8s ease-out .72s 1 both; }
 .stailla-wordmark {
   color: #172554;
   font-size: 18px;
@@ -1503,4 +1503,9 @@ select:focus-visible {
   .stailla-form-fragment { display: none; }
   .stailla-brand-mark { opacity: 1; transform: none; }
   .stailla-wordmark-wrap { opacity: 1; transform: none; }
+}
+
+@keyframes stailla-mark-rest {
+  0%,100% { box-shadow: 0 18px 42px rgba(79,70,229,.25), inset 0 1px 0 rgba(255,255,255,.4); }
+  50% { box-shadow: 0 22px 50px rgba(79,70,229,.32), inset 0 1px 0 rgba(255,255,255,.5); }
 }
