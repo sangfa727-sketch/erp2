@@ -1273,3 +1273,16 @@ select:focus-visible {
     transition-duration: .01ms !important;
   }
 }
+
+@keyframes stailla-screen-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.stailla-transition-motion {
+  animation: stailla-screen-in .28s ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stailla-transition-motion {
+    animation: none !important;
+  }
+}
