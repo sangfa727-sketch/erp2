@@ -195,7 +195,7 @@ export default function ERPDatePicker({
             role="dialog"
             aria-label={mode === 'month' ? labels.chooseMonth : 'Calendar'}
             className="erp-picker-panel"
-            style={{ top: anchor.top, left: anchor.left, width: Math.min(Math.max(anchor.width, 300), window.innerWidth - 24), maxHeight: 'min(430px, calc(100dvh - 24px))' }}
+            style={{ top: anchor.top, left: anchor.left, width: anchor.width, maxHeight: 'min(430px, calc(100dvh - 24px))' }}
             onMouseDown={event => event.stopPropagation()}
             onTouchStart={event => event.stopPropagation()}
           >
