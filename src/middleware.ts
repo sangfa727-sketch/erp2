@@ -12,6 +12,15 @@ const PUBLIC_PATHS = [
   '/unauthorized',
 ]
 
+// AI execution is intentionally paused while the manual ERP is finalized.
+// Block legacy service-role endpoints at the edge; these routes must not be
+// reachable merely because API paths bypass the normal page authorization.
+const DISABLED_AI_API_PATHS = new Set([
+  '/api/ai/execute',
+  '/api/ai/pos',
+  '/api/voice/parse',
+])
+
 const ROUTE_PERMISSIONS: Array<[string, string]> = [
   ['/pos', 'pos'],
   ['/admin/products', 'products'],
@@ -51,8 +60,16 @@ function copyCookies(from: NextResponse, to: NextResponse) {
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl
+  const normalizedPath = pathname.replace(/\/+$/, '') || '/'
 
-  // Static files and API routes use their own authorization boundaries.
+  if (DISABLED_AI_API_PATHS.has(normalizedPath)) {
+    return NextResponse.json(
+      { ok: false, error: 'AI features are currently disabled' },
+      { status: 404, headers: { 'Cache-Control': 'no-store' } }
+    )
+  }
+
+  // Static files and remaining API routes use their own authorization boundaries.
   if (pathname.startsWith('/_next') || pathname.startsWith('/api') || pathname.includes('.')) {
     return NextResponse.next()
   }
