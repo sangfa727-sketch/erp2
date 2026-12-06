@@ -34,6 +34,9 @@ jobs:
       - name: Dependency security audit
         run: npm audit --audit-level=low
 
+      - name: Financial integrity source contract
+        run: node scripts/financial-integrity-contract.mjs
+
       - name: Type check
         run: npx tsc --noEmit
 
