@@ -108,7 +108,10 @@ export default function MoneyFlowLedgerPage() {
       if (total >= 0 && received > total) issues.push('POS Sale ' + (x.trans_no || x.id.slice(0,8)) + ' received amount exceeds total amount')
       if (x.is_reversed) {
         const reversalDate = x.ledger_entry_group_id ? reversalDateByOriginalGroup.get(x.ledger_entry_group_id) : null
-        if (received > 0 && reversalDate) rows.push({ id:'sale-reversal-'+x.id, date:reversalDate, source:'POS Sale Reversal', direction:'out', amount:received, account:x.bank_account_id ? (bankMap.get(x.bank_account_id) || 'Bank Account') : 'Cash / POS', reference:x.trans_no || x.id.slice(0,8), note:'Reversed POS receipt' })
+        const originalDateInRange = String(x.created_at).slice(0,10) >= from && String(x.created_at).slice(0,10) <= to
+        const reversalDateInRange = Boolean(reversalDate && reversalDate.slice(0,10) >= from && reversalDate.slice(0,10) <= to)
+        if (received > 0 && originalDateInRange) rows.push({ id:'sale-'+x.id, date:x.created_at, source:'POS Sale', direction:'in', amount:received, account:x.bank_account_id ? (bankMap.get(x.bank_account_id) || 'Bank Account') : 'Cash / POS', reference:x.trans_no || x.id.slice(0,8), note:'Original sale receipt (later reversed)' })
+        if (received > 0 && reversalDateInRange) rows.push({ id:'sale-reversal-'+x.id, date:reversalDate!, source:'POS Sale Reversal', direction:'out', amount:received, account:x.bank_account_id ? (bankMap.get(x.bank_account_id) || 'Bank Account') : 'Cash / POS', reference:x.trans_no || x.id.slice(0,8), note:'Reversed POS receipt' })
         return
       }
       if (received > 0) rows.push({ id:'sale-'+x.id, date:x.created_at, source:'POS Sale', direction:'in', amount:received, account:x.bank_account_id ? (bankMap.get(x.bank_account_id) || 'Bank Account') : 'Cash / POS', reference:x.trans_no || x.id.slice(0,8), note:'Sale payment received' })
