@@ -1,5 +1,6 @@
 'use client'
 
+import ERPDatePicker from '@/components/ui/ERPDatePicker'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { getCompanyId } from '@/lib/getCompanyId'
@@ -287,11 +288,11 @@ export default function MoneyFlowLedgerPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
           <div className="material-control rounded-2xl p-4" style={{background:'var(--color-card)',border:'1px solid var(--color-border)'}}>
             <label className="text-xs font-semibold" style={{color:'var(--color-text-secondary)'}}>From</label>
-            <input type="date" value={from} onChange={e=>setFrom(e.target.value)} className="w-full mt-2 p-2.5 rounded-xl" style={{background:'var(--color-bg)',color:'var(--color-text)',border:'1px solid var(--color-border)'}}/>
+            <ERPDatePicker value={from} onChange={e=>setFrom(e.target.value)} className="w-full mt-2 p-2.5 rounded-xl" style={{background:'var(--color-bg)',color:'var(--color-text)',border:'1px solid var(--color-border)'}}/>
           </div>
           <div className="material-control rounded-2xl p-4" style={{background:'var(--color-card)',border:'1px solid var(--color-border)'}}>
             <label className="text-xs font-semibold" style={{color:'var(--color-text-secondary)'}}>To</label>
-            <input type="date" value={to} onChange={e=>setTo(e.target.value)} className="w-full mt-2 p-2.5 rounded-xl" style={{background:'var(--color-bg)',color:'var(--color-text)',border:'1px solid var(--color-border)'}}/>
+            <ERPDatePicker value={to} onChange={e=>setTo(e.target.value)} className="w-full mt-2 p-2.5 rounded-xl" style={{background:'var(--color-bg)',color:'var(--color-text)',border:'1px solid var(--color-border)'}}/>
           </div>
         </div>
 

@@ -1,4 +1,6 @@
 'use client'
+import ERPDatePicker from '@/components/ui/ERPDatePicker'
+import ERPSelect from '@/components/ui/ERPSelect'
 import { useSearchParams } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
@@ -668,7 +670,7 @@ export default function ARPage() {
             <div className="space-y-3">
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1">{t.col_date}</label>
-                <input type="date" value={payDate} onChange={e => setPayDate(e.target.value)} className="pos-search min-h-[48px] w-full p-2 rounded-xl text-sm" />
+                <ERPDatePicker value={payDate} onChange={e => setPayDate(e.target.value)} className="pos-search min-h-[48px] w-full p-2 rounded-xl text-sm" />
               </div>
               <MoneyFlowMethodPicker
                 value={payMethod}
@@ -682,10 +684,10 @@ export default function ARPage() {
               {payMethod==='bank' && (
                 <div>
                   <label className="block text-xs font-medium text-gray-700 mb-1">{t.ar_bank_account}</label>
-                  <select value={bankAccountId} onChange={e => setBankAccountId(e.target.value)} className="pos-search min-h-[48px] w-full p-2 rounded-xl text-sm">
+                  <ERPSelect value={bankAccountId} onChange={e => setBankAccountId(e.target.value)} className="pos-search min-h-[48px] w-full p-2 rounded-xl text-sm">
                     <option value="">{t.ar_select}</option>
                     {bankAccounts.map(b => <option key={b.id} value={b.id}>{(b.account_type as any)?.icon} {b.account_name}</option>)}
-                  </select>
+                  </ERPSelect>
                 </div>
               )}
               <div>
@@ -718,15 +720,15 @@ export default function ARPage() {
             <div className="space-y-3">
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1">Customer</label>
-                <select value={manualAR.customerId} onChange={e => setManualAR(m => ({...m, customerId: e.target.value}))}
+                <ERPSelect value={manualAR.customerId} onChange={e => setManualAR(m => ({...m, customerId: e.target.value}))}
                   className="pos-search min-h-[48px] w-full p-2 rounded-xl text-sm">
                   <option value="">{t.ar_select}</option>
                   {allCustomers.map(c => <option key={c.id} value={c.id}>{c.contact_name}</option>)}
-                </select>
+                </ERPSelect>
               </div>
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1">{t.col_date}</label>
-                <input type="date" value={manualAR.date} onChange={e => setManualAR(m => ({...m, date: e.target.value}))}
+                <ERPDatePicker value={manualAR.date} onChange={e => setManualAR(m => ({...m, date: e.target.value}))}
                   className="pos-search min-h-[48px] w-full p-2 rounded-xl text-sm" />
               </div>
               <div>
@@ -817,11 +819,11 @@ export default function ARPage() {
             {(batchPayMethod === 'bank' || batchPayMethod === 'split') && (
               <div className="mb-3">
                 <label className="block text-xs font-medium mb-1" style={{color:'var(--color-text-muted)'}}>Bank account</label>
-                <select value={batchBankId} onChange={e => setBatchBankId(e.target.value)} disabled={!!batchPlan}
+                <ERPSelect value={batchBankId} onChange={e => setBatchBankId(e.target.value)} disabled={!!batchPlan}
                   className="w-full p-2 border rounded-xl text-sm">
                   <option value="">ရွေးပါ</option>
                   {bankAccounts.map(b => <option key={b.id} value={b.id}>{b.account_name}</option>)}
-                </select>
+                </ERPSelect>
               </div>
             )}
             {batchPayMethod === 'split' && (

@@ -1,4 +1,6 @@
 'use client'
+import ERPDatePicker from '@/components/ui/ERPDatePicker'
+import ERPSelect from '@/components/ui/ERPSelect'
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { getCompanyId } from '@/lib/getCompanyId'
@@ -360,7 +362,7 @@ export default function APPage() {
             <div className="space-y-3">
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1">{t.col_date}</label>
-                <input type="date" value={payDate} onChange={e => setPayDate(e.target.value)} className="pos-search min-h-[48px] w-full p-2 rounded-xl text-sm" />
+                <ERPDatePicker value={payDate} onChange={e => setPayDate(e.target.value)} className="pos-search min-h-[48px] w-full p-2 rounded-xl text-sm" />
               </div>
               <MoneyFlowMethodPicker
                 value={payMethod}
@@ -386,10 +388,10 @@ export default function APPage() {
               {payMethod === 'bank' && (
                 <div>
                   <label className="block text-xs font-medium text-gray-700 mb-1">{t.ap_bank_account}</label>
-                  <select value={bankAccountId} onChange={e => setBankAccountId(e.target.value)} className="pos-search min-h-[48px] w-full p-2 rounded-xl text-sm">
+                  <ERPSelect value={bankAccountId} onChange={e => setBankAccountId(e.target.value)} className="pos-search min-h-[48px] w-full p-2 rounded-xl text-sm">
                     <option value="">{t.ap_select}</option>
                     {bankAccounts.map(b => <option key={b.id} value={b.id}>{(b.account_type as any)?.icon} {b.account_name}</option>)}
-                  </select>
+                  </ERPSelect>
                 </div>
               )}
               <div>
