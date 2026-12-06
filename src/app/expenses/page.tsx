@@ -203,10 +203,10 @@ export default function ExpensesPage() {
   return (
     <AppLayout>
       <div className="px-3 py-4 md:p-6 max-w-5xl mx-auto">
-        <header className="mb-4"><div className="flex items-center justify-between gap-3"><div><h1 className="text-xl md:text-2xl font-bold tracking-tight" style={{color:'var(--color-text)'}}>အသုံးစရိတ်</h1></div>
-          <div className="flex gap-2 flex-wrap">
-            <input type="month" className="material-control min-h-[48px] px-3 rounded-xl text-sm p-2 border" value={filterMonth} onChange={e => { setFilterMonth(e.target.value); setFilterCategory('') }} />
-            <button onClick={openAdd} className="material-control min-h-[48px] px-4 rounded-xl text-sm font-semibold bg-blue-600 text-white">
+        <header className="mb-4"><div className="flex items-center justify-between gap-2"><div className="min-w-0"><h1 className="text-xl md:text-2xl font-bold tracking-tight whitespace-nowrap" style={{color:'var(--color-text)'}}>အသုံးစရိတ်</h1></div>
+          <div className="flex items-center gap-2 flex-nowrap shrink-0">
+            <input type="month" aria-label={t.exp_field_date} className="material-control w-[112px] sm:w-auto min-h-[44px] px-2 sm:px-3 rounded-xl text-xs sm:text-sm p-2 border" value={filterMonth} onChange={e => { setFilterMonth(e.target.value); setFilterCategory('') }} />
+            <button onClick={openAdd} className="material-control min-h-[44px] px-3 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap bg-blue-600 text-white">
               {t.exp_add_btn}
             </button>
           </div>
@@ -372,7 +372,8 @@ export default function ExpensesPage() {
                     {allCategories.map(c => <option key={c} value={c}>{c}</option>)}
                   </select>
                   <button type="button" onClick={() => { setShowNewCat(!showNewCat); setNewCat('') }}
-                    className="material-control min-h-[48px] min-w-[48px] bg-green-500 text-white rounded-xl text-lg font-bold">+</button>
+                    aria-label={t.exp_new_cat_add}
+                    className="material-control min-h-[48px] px-3 bg-green-600 text-white rounded-xl text-xs font-semibold whitespace-nowrap">{t.exp_new_cat_add}</button>
                   {!CATEGORIES.includes(d.category) && customCats.includes(d.category) && (
                     <button type="button" onClick={() => {
                       setCustomCats(prev => prev.filter(c => c !== d.category))
