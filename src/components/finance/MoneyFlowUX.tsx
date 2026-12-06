@@ -36,7 +36,7 @@ export function MoneyFlowMethodPicker({
               type="button"
               onClick={() => onChange(opt.value)}
               aria-pressed={active}
-              className="relative min-h-[58px] px-3 py-2 rounded-xl border text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+              className="relative min-h-[48px] px-3 py-2 rounded-xl border text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
               style={{
                 backgroundColor: active ? 'var(--surface-2)' : 'var(--color-card)',
                 color: 'var(--color-text)',
@@ -68,6 +68,7 @@ interface MoneyFlowImpactProps {
   summarySubtitle?: string
   methodLabel?: string
   accountCaption?: string
+  ariaLabel?: string
 }
 
 export function MoneyFlowImpact({
@@ -80,12 +81,13 @@ export function MoneyFlowImpact({
   summarySubtitle,
   methodLabel,
   accountCaption,
+  ariaLabel,
 }: MoneyFlowImpactProps) {
   const isOut = direction === 'out'
   const amountText = Number(amount || 0).toLocaleString()
 
   return (
-    <section className="rounded-xl border overflow-hidden" style={{backgroundColor:'var(--color-card)',borderColor:'var(--color-border)'}} aria-label="Payment impact">
+    <section className="rounded-xl border overflow-hidden" style={{backgroundColor:'var(--color-card)',borderColor:'var(--color-border)'}} aria-label={ariaLabel || "Payment impact"}>
       <div className="px-4 py-3 flex items-center justify-between gap-3 border-b" style={{borderColor:'var(--color-border)'}}>
         <div className="min-w-0">
           <p className="text-xs font-semibold" style={{color:'var(--color-text)'}}>
