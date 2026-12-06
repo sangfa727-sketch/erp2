@@ -41,9 +41,8 @@ export default function MoneyFlowLedgerPage() {
     const companyId = await getCompanyId()
     if (!companyId) { setEntries([]); setLoading(false); return }
 
-    const [sales, reversedSales, ar, ap, expenses, returns, banks, ledger] = await Promise.all([
+    const [sales, ar, ap, expenses, returns, banks, ledger] = await Promise.all([
       supabase.from('transactions').select('id,total_amount,amount_received,created_at,trans_no,is_posted,is_reversed,ledger_entry_group_id,payment_type,bank_account_id').eq('company_id', companyId).gte('created_at', from+'T00:00:00').lte('created_at', to+'T23:59:59'),
-      supabase.from('transactions').select('id,total_amount,amount_received,created_at,trans_no,is_posted,is_reversed,ledger_entry_group_id,payment_type,bank_account_id').eq('company_id', companyId).eq('is_reversed', true),
       supabase.from('ar_payments').select('id,amount,payment_date,payment_method,transaction_id,bank_account_id').eq('company_id', companyId).gte('payment_date', from).lte('payment_date', to),
       supabase.from('ap_payments').select('id,amount,payment_date,payment_method,purchase_id,bank_account_id').eq('company_id', companyId).gte('payment_date', from).lte('payment_date', to),
       supabase.from('expenses').select('id,amount,expense_date,category,paid_by,bank_account_id,ref_id').eq('company_id', companyId).gte('expense_date', from).lte('expense_date', to),
@@ -51,6 +50,14 @@ export default function MoneyFlowLedgerPage() {
       supabase.from('bank_accounts').select('id,account_name,opening_balance,current_balance').eq('company_id', companyId).eq('is_deleted', false),
       supabase.from('ledger').select('id,entry_group_id,debit,credit,ref_id,description,created_at,reversal_of_entry_group_id,bank_account_id').eq('company_id', companyId).gte('created_at', from+'T00:00:00').lte('created_at', to+'T23:59:59'),
     ])
+    // Fetch only reversed source sales whose reversal journal is in the selected period.
+    // Avoid an unbounded company-wide is_reversed scan on every Money Flow refresh.
+    const reversalOriginalGroups = Array.from(new Set(
+      (ledger.data || []).map((x:any) => x.reversal_of_entry_group_id).filter(Boolean)
+    )) as string[]
+    const reversedSales = reversalOriginalGroups.length
+      ? await supabase.from('transactions').select('id,total_amount,amount_received,created_at,trans_no,is_posted,is_reversed,ledger_entry_group_id,payment_type,bank_account_id').eq('company_id', companyId).eq('is_reversed', true).in('ledger_entry_group_id', reversalOriginalGroups)
+      : { data: [] as any[], error: null }
 
     const { data: bankLedger } = await supabase.from('ledger').select('bank_account_id,debit,credit').eq('company_id', companyId).not('bank_account_id','is',null)
     const bankFlow = new Map<string, number>()
