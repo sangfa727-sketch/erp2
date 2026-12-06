@@ -652,7 +652,7 @@ export default function SettingsPage() {
                     <input type="text" value={newUom} onChange={e => setNewUom(e.target.value)}
                       className="flex-1 p-2 border rounded-lg text-sm" placeholder={t.settings_uom_placeholder}
                       onKeyDown={e => e.key === 'Enter' && addUom()} />
-                    <button onClick={addUom} className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm">+ {t.add}</button>
+                    <button onClick={addUom} className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm">{t.add}</button>
                   </div>
                   {uomMsg && <p className={'text-sm ' + (uomMsg.includes('✅') ? 'text-green-600' : 'text-red-500')}>{uomMsg}</p>}
                   <div className="grid grid-cols-2 gap-2">
