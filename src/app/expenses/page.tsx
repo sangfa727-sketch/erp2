@@ -346,8 +346,8 @@ export default function ExpensesPage() {
                     value={d.paid_by}
                     onChange={(value) => setModal(m => ({ ...m, data: { ...m.data, paid_by: value, bank_account_id: value === 'bank' ? m.data.bank_account_id : '' } }))}
                     options={[
-                      { value: 'cash', icon: '💵', label: t.exp_paid_cash, description: t.exp_cash_impact },
-                      { value: 'bank', icon: '🏦', label: t.exp_paid_bank, description: t.exp_bank_impact },
+                      { value: 'cash', icon: '💵', label: t.exp_paid_cash },
+                      { value: 'bank', icon: '🏦', label: t.exp_paid_bank },
                     ]}
                   />
                 </div>
@@ -417,6 +417,11 @@ export default function ExpensesPage() {
                 amount={Number(d.amount || 0)}
                 routeLabel={d.paid_by === 'bank' ? t.exp_route_bank : t.exp_route_cash}
                 accountLabel={d.paid_by === 'bank' ? (bankAccounts.find(b => b.id === d.bank_account_id)?.account_name || t.exp_bank_account) : t.exp_paid_cash}
+                summaryTitle={t.exp_money_out}
+                summarySubtitle={t.exp_account_impact}
+                methodLabel={t.exp_payment_method}
+                accountCaption={t.exp_account_caption}
+                ariaLabel={t.exp_payment_impact}
                 helper={d.paid_by === 'bank'
                   ? (d.bank_account_id ? t.exp_bank_helper : t.exp_bank_select)
                   : t.exp_cash_helper}
