@@ -430,7 +430,7 @@ export default function ARPage() {
     <AppLayout>
       <div className="px-3 py-4 md:p-6 max-w-5xl mx-auto">
         <div className="flex items-center justify-between gap-3 mb-4">
-          <h1 className="text-xl md:text-2xl font-bold text-gray-800">📨 {t.ar}</h1>
+          <h1 className="text-xl md:text-2xl font-bold" style={{color:'var(--color-text)'}}>{t.ar}</h1>
           <div className="flex gap-2">
             {filterCustomer && (
               <button onClick={() => setFilterCustomer('')}
@@ -543,7 +543,7 @@ export default function ARPage() {
               boxShadow:'0 4px 20px rgba(0,0,0,0.06)'
             }}>
               <div className="p-4 border-b" style={{background:'linear-gradient(135deg,#fff7ed,#ffedd5)',borderColor:'#fed7aa'}}>
-                <h2 className="font-bold text-gray-800 text-lg">👤 {selectedCustomerData?.name || 'Unknown Customer'}</h2>
+                <h2 className="font-bold text-lg" style={{color:'var(--color-text)'}}>{selectedCustomerData?.name || 'Unknown Customer'}</h2>
                 <p className="text-sm text-orange-600">{t.ar_col_debt}: <span className="font-bold">K {selectedCustomerData?.totalDebt.toLocaleString()}</span></p>
               </div>
               <div className="overflow-x-auto"><table className="w-full text-sm min-w-[600px]">
@@ -801,13 +801,13 @@ export default function ARPage() {
       {showBatchModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-2xl">
-            <h3 className="font-bold text-lg mb-4">💰 Batch ငွေချေမည်</h3>
+            <h3 className="font-bold text-lg mb-4">Batch Payment</h3>
             <div className="mb-4 p-3 bg-orange-50 rounded-xl">
               <p className="text-sm text-gray-600">{selectedSales.length} ခု • စုစုပေါင်း</p>
               <p className="text-2xl font-bold text-orange-600">K {getSelectedTotal(selectedCustomerData).toLocaleString()}</p>
             </div>
             <div className="grid grid-cols-3 gap-2 mb-4">
-              {([['cash','💵','Cash'],['bank','🏦','Bank'],['split','✂️','Split']] as [string,string,string][]).map(([val,icon,label]) => (
+              {([['cash','Cash'],['bank','Bank'],['split','Split']] as [string,string][]).map(([val,label]) => (
                 <button key={val} onClick={() => setBatchPayMethod(val as any)} disabled={!!batchPlan}
                   className={"p-2 rounded-xl border-2 text-center text-xs font-medium transition-all " + (batchPayMethod===val ? "border-blue-500 bg-blue-50 text-blue-700" : "border-gray-200")}>
                   <div className="text-lg">{icon}</div>
@@ -817,20 +817,20 @@ export default function ARPage() {
             </div>
             {(batchPayMethod === 'bank' || batchPayMethod === 'split') && (
               <div className="mb-3">
-                <label className="block text-xs font-medium text-gray-700 mb-1">🏦 Bank Account</label>
+                <label className="block text-xs font-medium mb-1" style={{color:'var(--color-text-muted)'}}>Bank account</label>
                 <select value={batchBankId} onChange={e => setBatchBankId(e.target.value)} disabled={!!batchPlan}
                   className="w-full p-2 border rounded-xl text-sm">
                   <option value="">ရွေးပါ</option>
-                  {bankAccounts.map(b => <option key={b.id} value={b.id}>{(b.account_type as any)?.icon||'🏦'} {b.account_name}</option>)}
+                  {bankAccounts.map(b => <option key={b.id} value={b.id}>{b.account_name}</option>)}
                 </select>
               </div>
             )}
             {batchPayMethod === 'split' && (
               <div className="mb-3">
-                <label className="block text-xs font-medium text-gray-700 mb-1">💵 Cash ပမာဏ</label>
+                <label className="block text-xs font-medium mb-1" style={{color:'var(--color-text-muted)'}}>Cash amount</label>
                 <input type="number" value={batchCash} onChange={e => setBatchCash(e.target.value)} disabled={!!batchPlan}
                   className="w-full p-2 border rounded-xl text-sm" placeholder="0" />
-                {batchCash && <p className="text-xs text-gray-500 mt-1">🏦 Bank: K {Math.max(0, getSelectedTotal(selectedCustomerData) - (parseFloat(batchCash)||0)).toLocaleString()}</p>}
+                {batchCash && <p className="text-xs text-gray-500 mt-1">Bank: K {Math.max(0, getSelectedTotal(selectedCustomerData) - (parseFloat(batchCash)||0)).toLocaleString()}</p>}
               </div>
             )}
             <div className="flex gap-2 mt-4">
