@@ -29,7 +29,6 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
   const [pinUnlocking, setPinUnlocking] = useState(false)
   const [pinInput, setPinInput] = useState('')
   const [pinError, setPinError] = useState('')
-  const [isMobile, setIsMobile] = useState(false)
   const inactivityTimer = useRef<NodeJS.Timeout | null>(null)
   const INACTIVITY_MINUTES = 15
 
@@ -267,14 +266,6 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
 
   // ── Keepalive ───────────────────────────────────────────────────────────────
   useEffect(() => { startSupabasePing() }, [])
-
-  // ── Mobile detection ────────────────────────────────────────────────────────
-  useEffect(() => {
-    const check = () => setIsMobile(window.innerWidth < 768)
-    check()
-    window.addEventListener('resize', check)
-    return () => window.removeEventListener('resize', check)
-  }, [])
 
   useEffect(() => {
     const startNavigation = () => setNavigationPending(true)
