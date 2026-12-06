@@ -1509,3 +1509,142 @@ select:focus-visible {
   0%,100% { box-shadow: 0 18px 42px rgba(79,70,229,.25), inset 0 1px 0 rgba(255,255,255,.4); }
   50% { box-shadow: 0 22px 50px rgba(79,70,229,.32), inset 0 1px 0 rgba(255,255,255,.5); }
 }
+
+
+/* ── Stailla ERP/POS identity: precise, stable, enterprise motion ─────────── */
+.stailla-pos-stage { perspective: 800px; }
+.stailla-pos-ring {
+  position: absolute;
+  width: 142px;
+  height: 142px;
+  border: 1px solid rgba(100,116,139,.15);
+  border-radius: 30px;
+  transform: rotate(45deg) scale(.72);
+  opacity: 0;
+  animation: stailla-pos-frame-in .75s ease-out .12s both;
+}
+.stailla-pos-tile {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 88px;
+  height: 51px;
+  padding: 8px;
+  border: 1px solid #dbe4f0;
+  border-radius: 11px;
+  background: linear-gradient(145deg,#fff,#f8faff);
+  box-shadow: 0 7px 18px rgba(30,58,95,.075), inset 0 1px 0 #fff;
+  opacity: 0;
+  animation: stailla-module-converge 2.55s cubic-bezier(.22,.72,.2,1) 1 both;
+}
+.stailla-pos-sales { left: calc(50% - 112px); top: 26px; --module-x: 112px; --module-y: 42px; animation-delay: .08s; }
+.stailla-pos-stock { right: calc(50% - 112px); top: 26px; --module-x: -112px; --module-y: 42px; animation-delay: .16s; }
+.stailla-pos-ledger { left: calc(50% - 112px); bottom: 26px; --module-x: 112px; --module-y: -42px; animation-delay: .24s; }
+.stailla-pos-analytics { right: calc(50% - 112px); bottom: 26px; --module-x: -112px; --module-y: -42px; animation-delay: .32s; }
+.stailla-tile-symbol {
+  display: grid; place-items: center;
+  width: 25px; height: 25px; border-radius: 7px;
+  color: #2563eb; background: #eaf2ff;
+  font-size: 17px; font-weight: 700;
+}
+.stailla-tile-lines { display: flex; flex-direction: column; gap: 5px; flex: 1; }
+.stailla-tile-lines i { display: block; height: 4px; border-radius: 5px; background: #cbd5e1; }
+.stailla-tile-lines i:first-child { width: 100%; }
+.stailla-tile-lines i:last-child { width: 65%; background: #e2e8f0; }
+.stailla-stock-cube {
+  position: relative; display: flex; align-items: center; gap: 2px;
+  width: 25px; height: 25px; padding: 4px;
+  border-radius: 7px; background: #eef4ff;
+}
+.stailla-stock-cube i { display: block; width: 4px; border-radius: 2px; background: #4f76c8; }
+.stailla-stock-cube i:nth-child(1) { height: 8px; }
+.stailla-stock-cube i:nth-child(2) { height: 14px; }
+.stailla-stock-cube i:nth-child(3) { height: 11px; }
+.stailla-ledger-mark {
+  display: grid; place-items: center;
+  width: 25px; height: 25px; border-radius: 7px;
+  color: #526b91; background: #edf2f8;
+  font-size: 20px; font-weight: 700; line-height: 1;
+}
+.stailla-bars { display: flex; align-items: end; gap: 2px; width: 25px; height: 25px; padding: 4px; border-radius: 7px; background: #edf5f2; }
+.stailla-bars i { flex: 1; border-radius: 2px 2px 1px 1px; background: #389b7b; }
+.stailla-bars i:nth-child(1) { height: 7px; }
+.stailla-bars i:nth-child(2) { height: 12px; }
+.stailla-bars i:nth-child(3) { height: 9px; }
+.stailla-bars i:nth-child(4) { height: 15px; }
+.stailla-brand-mark {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 84px;
+  height: 84px;
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,.82);
+  border-radius: 22px;
+  opacity: 0;
+  transform: translateY(5px) scale(.76);
+  background: linear-gradient(145deg,#315fba 0%,#3154a0 58%,#263f78 100%);
+  box-shadow: 0 12px 28px rgba(37,72,133,.19), inset 0 1px 0 rgba(255,255,255,.28);
+  animation: stailla-pos-mark-arrive 2.55s cubic-bezier(.2,.76,.22,1) .38s 1 both;
+}
+.stailla-brand-mark-letter {
+  position: relative; z-index: 2;
+  color: #fff; font-size: 46px; font-weight: 750;
+  letter-spacing: -5px; line-height: 1;
+  text-shadow: 0 2px 7px rgba(15,35,75,.18);
+}
+.stailla-brand-mark-cut {
+  position: absolute; inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(130deg,transparent 35%,rgba(255,255,255,.13) 50%,transparent 65%);
+  opacity: 0;
+  animation: stailla-pos-mark-sheen 1.1s ease-out 1.25s 1 both;
+}
+.stailla-brand-sweep {
+  position: absolute; z-index: 5;
+  width: 104px; height: 1px;
+  background: linear-gradient(90deg,transparent,rgba(96,165,250,.7),transparent);
+  opacity: 0;
+  transform: translateY(58px);
+  animation: stailla-pos-sweep 1.1s ease-out 1.18s 1 both;
+}
+.stailla-wordmark-wrap { animation: stailla-pos-wordmark .65s ease-out 1.05s 1 both; }
+.stailla-wordmark { color: #1e355d; }
+.stailla-wordmark-sub { color: #718096; }
+@keyframes stailla-module-converge {
+  0% { opacity: 0; transform: translate3d(var(--module-x),var(--module-y),0) scale(.72); filter: blur(2px); }
+  18%,42% { opacity: 1; transform: translate3d(0,0,0) scale(1); filter: blur(0); }
+  68%,100% { opacity: 0; transform: translate3d(calc(var(--module-x) * -.5),calc(var(--module-y) * -.5),0) scale(.68); filter: blur(1.5px); }
+}
+@keyframes stailla-pos-mark-arrive {
+  0%,28% { opacity: 0; transform: translateY(5px) scale(.76); filter: blur(3px); }
+  48%,100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+}
+@keyframes stailla-pos-mark-sheen {
+  0% { opacity: 0; transform: translateX(-120%); }
+  25% { opacity: 1; }
+  100% { opacity: 0; transform: translateX(120%); }
+}
+@keyframes stailla-pos-sweep {
+  0% { opacity: 0; transform: translateY(58px) scaleX(.3); }
+  35% { opacity: .8; }
+  100% { opacity: 0; transform: translateY(-58px) scaleX(1.1); }
+}
+@keyframes stailla-pos-frame-in {
+  from { opacity: 0; transform: rotate(45deg) scale(.58); }
+  to { opacity: 1; transform: rotate(45deg) scale(.72); }
+}
+@keyframes stailla-pos-wordmark {
+  from { opacity: 0; transform: translateY(7px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stailla-pos-tile { display: none; }
+  .stailla-pos-ring { opacity: 1; }
+  .stailla-brand-mark { opacity: 1; transform: none; }
+  .stailla-wordmark-wrap { opacity: 1; transform: none; }
+}
