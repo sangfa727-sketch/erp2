@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { useI18n } from '@/lib/i18n'
@@ -87,17 +87,45 @@ export default function ERPDatePicker({
   const openPicker = () => {
     if (disabled || !triggerRef.current) return
     const rect = triggerRef.current.getBoundingClientRect()
-    const mobile = window.innerWidth < 640
     const width = Math.min(340, window.innerWidth - 24)
-    const height = mode === 'month' ? 330 : 390
-    const left = mobile ? 12 : Math.max(12, Math.min(rect.left, window.innerWidth - width - 12))
-    const top = rect.bottom + 8 + height > window.innerHeight
-      ? Math.max(12, rect.top - height - 8)
-      : rect.bottom + 8
-    setAnchor({ top, left, width, mobile })
+    setAnchor({ top: Math.max(12, Math.min(rect.bottom + 8, window.innerHeight - 220)), left: Math.max(12, Math.min(rect.left, window.innerWidth - width - 12)), width, mobile: false })
     setViewMonth(selectedDate || new Date())
     setOpen(true)
   }
+
+  // Measure the actual calendar after render and keep it attached to its trigger.
+  useLayoutEffect(() => {
+    if (!open) return
+    const position = () => {
+      const trigger = triggerRef.current
+      const panel = panelRef.current
+      if (!trigger || !panel) return
+      const triggerRect = trigger.getBoundingClientRect()
+      const panelRect = panel.getBoundingClientRect()
+      const margin = 12
+      const gap = 8
+      const viewportHeight = document.documentElement.clientHeight
+      const viewportWidth = document.documentElement.clientWidth
+      const width = Math.min(340, viewportWidth - margin * 2)
+      const panelHeight = Math.min(panelRect.height, viewportHeight - margin * 2)
+      const below = viewportHeight - triggerRect.bottom - gap
+      const above = triggerRect.top - gap
+      const placeBelow = below >= Math.min(panelHeight, 300) || below >= above
+      const top = placeBelow
+        ? Math.min(triggerRect.bottom + gap, viewportHeight - margin - panelHeight)
+        : Math.max(margin, triggerRect.top - gap - panelHeight)
+      const left = Math.max(margin, Math.min(triggerRect.left, viewportWidth - width - margin))
+      setAnchor(current => current && current.top === top && current.left === left && current.width === width
+        ? current : { top, left, width, mobile: false })
+    }
+    position()
+    window.addEventListener('resize', position)
+    window.addEventListener('scroll', position, true)
+    return () => {
+      window.removeEventListener('resize', position)
+      window.removeEventListener('scroll', position, true)
+    }
+  }, [open, mode, viewMonth])
 
   useEffect(() => {
     if (!open) return
@@ -155,8 +183,7 @@ export default function ERPDatePicker({
         <div
           className="erp-picker-overlay"
           style={{
-            background: anchor.mobile ? 'rgba(15, 23, 42, .24)' : 'transparent',
-            backdropFilter: anchor.mobile ? 'blur(2px)' : 'none',
+            background: 'transparent',
           }}
           onMouseDown={() => setOpen(false)}
           onTouchStart={event => {
@@ -167,10 +194,8 @@ export default function ERPDatePicker({
             ref={panelRef}
             role="dialog"
             aria-label={mode === 'month' ? labels.chooseMonth : 'Calendar'}
-            className={'erp-picker-panel' + (anchor.mobile ? ' erp-picker-panel-mobile' : '')}
-            style={anchor.mobile
-              ? { left: 12, right: 12, bottom: 'max(12px, env(safe-area-inset-bottom))', width: 'auto' }
-              : { top: anchor.top, left: anchor.left, width: Math.max(anchor.width, 300) }}
+            className="erp-picker-panel"
+            style={{ top: anchor.top, left: anchor.left, width: Math.min(Math.max(anchor.width, 300), window.innerWidth - 24), maxHeight: 'min(430px, calc(100dvh - 24px))' }}
             onMouseDown={event => event.stopPropagation()}
             onTouchStart={event => event.stopPropagation()}
           >
