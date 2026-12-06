@@ -152,7 +152,7 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
           <p className="text-3xl font-bold" style={{color: 'var(--color-primary, #2563eb)'}}>
             K {totalAmount.toLocaleString()}
           </p>
-          {customerName && <p className="text-xs mt-1 font-medium" style={{color: '#16a34a'}}>👤 {customerName}</p>}
+          {customerName && <p className="text-xs mt-1 font-medium" style={{color: '#16a34a'}}>{customerName}</p>}
         </div>
 
         <fieldset disabled={loading || lockPaymentDetails} className="contents">
@@ -167,7 +167,7 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
                 color: mode === m ? 'var(--color-primary, #2563eb)' : 'var(--color-text-sub, #6b7280)',
                 boxShadow: mode === m ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
               }}>
-              <span>{icon}</span><span>{label}</span>
+              <span>{label}</span>
             </button>
           ))}
         </div>
@@ -202,7 +202,6 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
                   <button key={b.id} onClick={() => setSelectedBankId(b.id)}
                     className="w-full flex items-center gap-3 p-3 rounded-xl transition-all"
                     style={{ backgroundColor: selectedBankId === b.id ? '#f0fdf4' : 'var(--color-bg, #f9fafb)', border: selectedBankId === b.id ? '2px solid #16a34a' : '2px solid var(--color-border, #e5e7eb)' }}>
-                    <span className="text-sm font-medium" style={{color:'var(--color-text-muted)'}}>BANK</span>
                     <div className="flex-1 text-left">
                       <p className="font-medium text-sm" style={{color: 'var(--color-text, #111827)'}}>{b.account_name}</p>
                       <p className="text-xs" style={{color: 'var(--color-text-sub, #6b7280)'}}>K {Number(b.current_balance).toLocaleString()}</p>
@@ -413,7 +412,6 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
                         border: splitBankId === b.id ? '1px solid #bbf7d0' : '1px solid transparent',
                         color: 'var(--color-text, #111827)',
                       }}>
-                      <span className="text-xs font-semibold" style={{color:'var(--color-text-muted)'}}>BANK</span>
                       <span className="font-medium">{b.account_name}</span>
                       <span className="text-xs ml-auto" style={{color:'var(--color-text-sub,#6b7280)'}}>
                         K {Number(b.current_balance).toLocaleString()}
