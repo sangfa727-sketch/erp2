@@ -21,6 +21,7 @@ export const PersistentShellContext = createContext(false)
 export function WorkspaceShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [isWorkspaceBooting, setIsWorkspaceBooting] = useState(false)
   const [isLoggingOut, setIsLoggingOut] = useState(false)
   const [navigationPending, setNavigationPending] = useState(false)
   const navigationTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -281,6 +282,32 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
     }
   }, [])
 
+  // Hold a branded transition until the first sidebar and dashboard loads complete.
+  useEffect(() => {
+    if (sessionStorage.getItem('stailla_workspace_boot') !== '1') return
+    setIsWorkspaceBooting(true)
+    let sidebarReady = false
+    let dashboardReady = false
+    let finished = false
+    const startedAt = Date.now()
+    const finishIfReady = () => {
+      if (finished || !sidebarReady || !dashboardReady) return
+      finished = true
+      window.setTimeout(() => {
+        sessionStorage.removeItem('stailla_workspace_boot')
+        setIsWorkspaceBooting(false)
+      }, Math.max(0, 900 - (Date.now() - startedAt)))
+    }
+    const onSidebarReady = () => { sidebarReady = true; finishIfReady() }
+    const onDashboardReady = () => { dashboardReady = true; finishIfReady() }
+    window.addEventListener('stailla_sidebar_ready', onSidebarReady)
+    window.addEventListener('stailla_dashboard_ready', onDashboardReady)
+    return () => {
+      window.removeEventListener('stailla_sidebar_ready', onSidebarReady)
+      window.removeEventListener('stailla_dashboard_ready', onDashboardReady)
+    }
+  }, [])
+
   // Mobile drawer behavior: lock background scroll and support Escape dismissal.
   useEffect(() => {
     if (!sidebarOpen) return
@@ -425,7 +452,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
         />
 
         {/* CSS breakpoints keep the mobile drawer off-canvas before hydration. */}
-        <div className={`fixed inset-y-0 left-0 z-[230] isolate [backface-visibility:hidden] [transform:translate3d(0,0,0)] transition-transform duration-200 ease-out ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'} md:relative md:inset-auto md:z-auto md:translate-x-0 md:transform-none md:will-change-auto md:transition-none md:flex-shrink-0`}>
+        <div className={`fixed inset-y-0 left-0 z-[230] isolate [backface-visibility:hidden] transition-transform duration-200 ease-out ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'} md:relative md:inset-auto md:z-auto md:translate-x-0 md:transform-none md:will-change-auto md:transition-none md:flex-shrink-0`}>
           <Sidebar onClose={() => setSidebarOpen(false)} />
         </div>
 
@@ -512,6 +539,21 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
         </div>
 
       </div>
+
+      {isWorkspaceBooting && (
+        <div className="fixed inset-0 z-[400] flex items-center justify-center overflow-hidden px-6" role="status" aria-live="polite" aria-label="Workspace is loading" style={{ background: 'radial-gradient(circle at 50% 35%, #1e3a8a 0%, #111827 48%, #080d18 100%)' }}>
+          <div className="absolute inset-0 opacity-20" style={{ backgroundImage: 'linear-gradient(rgba(148,163,184,.16) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,.16) 1px, transparent 1px)', backgroundSize: '36px 36px' }} />
+          <div className="relative w-full max-w-sm rounded-[28px] border px-8 py-9 text-center shadow-2xl" style={{ background: 'rgba(15,23,42,.78)', borderColor: 'rgba(148,163,184,.22)', backdropFilter: 'blur(18px)', WebkitBackdropFilter: 'blur(18px)' }}>
+            <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl text-2xl font-black text-white shadow-xl" style={{ background: 'linear-gradient(135deg,#2563eb,#7c3aed)', boxShadow: '0 12px 36px rgba(59,130,246,.35)' }}>S</div>
+            <p className="text-xs font-semibold uppercase tracking-[.28em] text-blue-300">STAILLA ACCOUNTING CONTROL</p>
+            <h2 className="mt-3 text-xl font-semibold text-white">Workspace ပြင်ဆင်နေသည်</h2>
+            <p className="mt-2 text-sm text-slate-400">ကုမ္ပဏီအချက်အလက်နှင့် Dashboard ကို လုံခြုံစွာ ရယူနေပါသည်။</p>
+            <div className="mx-auto mt-7 h-1.5 w-full overflow-hidden rounded-full bg-slate-700/80"><div className="h-full w-2/5 rounded-full" style={{ background: 'linear-gradient(90deg,#60a5fa,#a78bfa)', animation: 'stailla-boot-progress 1.35s ease-in-out infinite alternate' }} /></div>
+            <div className="mt-4 flex items-center justify-center gap-2 text-xs text-slate-400"><span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" /> Securely loading your workspace</div>
+          </div>
+          <style jsx>{`@keyframes stailla-boot-progress { from { transform: translateX(-35%); } to { transform: translateX(190%); } } @media (prefers-reduced-motion: reduce) { .animate-pulse { animation: none !important; } }`}</style>
+        </div>
+      )}
 
       {/* Full-workspace sign-out transition: retain the shell, block interaction,
           and mask account data until Supabase confirms sign-out and navigation starts. */}
