@@ -67,7 +67,7 @@ jobs:
           CREATE SCHEMA IF NOT EXISTS extensions;
           CREATE EXTENSION IF NOT EXISTS "uuid-ossp" WITH SCHEMA extensions;
           CREATE OR REPLACE FUNCTION auth.uid()
-          RETURNS uuid LANGUAGE sql STABLE AS $ SELECT NULL::uuid $;
+          RETURNS uuid LANGUAGE sql STABLE AS 'SELECT NULL::uuid';
           SQL
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261207120000_fix_pos_reversal_bank_integrity.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/pos_reversal_financial_integrity_contract.sql
