@@ -1,7 +1,6 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import StaillaLoadingScreen from '@/components/ui/StaillaLoadingScreen'
 import { useI18n } from '@/lib/i18n'
 
 export default function LoginPage() {
@@ -34,6 +33,7 @@ export default function LoginPage() {
     e.preventDefault()
     setLoading(true)
     setError('')
+    window.dispatchEvent(new Event('stailla_auth_started'))
 
     const controller = new AbortController()
     const timeoutId = window.setTimeout(() => controller.abort(), 20000)
@@ -55,6 +55,7 @@ export default function LoginPage() {
       if (!response.ok || data?.success !== true) {
         setError(data?.error || 'Login မအောင်မြင်ပါ။ Email နှင့် Password ကို ပြန်စစ်ပါ။')
         setLoading(false)
+        window.dispatchEvent(new Event('stailla_auth_failed'))
         return
       }
 
@@ -62,6 +63,7 @@ export default function LoginPage() {
       localStorage.removeItem('pin_lock_active')
       localStorage.setItem('last_login_time', Date.now().toString())
       sessionStorage.setItem('stailla_workspace_boot', '1')
+      window.dispatchEvent(new Event('stailla_login_succeeded'))
       router.replace('/dashboard')
     } catch (error) {
       const timedOut = error instanceof Error && error.name === 'AbortError'
@@ -69,12 +71,11 @@ export default function LoginPage() {
         ? 'Login တုံ့ပြန်မှု ကြာမြင့်နေပါသည်။ ခဏစောင့်ပြီး ပြန်ကြိုးစားပါ။'
         : 'Login မအောင်မြင်ပါ။ အင်တာနက်ချိတ်ဆက်မှုကို စစ်ဆေးပြီး ပြန်ကြိုးစားပါ။')
       setLoading(false)
+      window.dispatchEvent(new Event('stailla_auth_failed'))
     } finally {
       window.clearTimeout(timeoutId)
     }
   }
-
-  if (loading) return <StaillaLoadingScreen phase="auth" />
 
   return (
     <div className="auth-entry" style={{
