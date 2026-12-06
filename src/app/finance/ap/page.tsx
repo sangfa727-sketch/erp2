@@ -175,7 +175,7 @@ export default function APPage() {
     <AppLayout>
       <div className="px-3 py-4 md:p-6 max-w-5xl mx-auto">
         <div className="flex items-center justify-between gap-3 mb-4">
-          <h1 className="text-xl md:text-2xl font-bold text-gray-800">📤 {t.ap}</h1>
+          <h1 className="text-xl md:text-2xl font-bold" style={{color:'var(--color-text)'}}>{t.ap}</h1>
           {filterSupplier && (
             <button onClick={() => setFilterSupplier('')} className="text-sm text-blue-600 hover:underline px-3 py-1 bg-blue-50 rounded-full border border-blue-200">
               ← {t.ap_show_all}
@@ -249,7 +249,7 @@ export default function APPage() {
             <div className="material-control rounded-xl overflow-hidden mb-6">
               <div className="p-4 border-b bg-red-50 flex justify-between items-center">
                 <div>
-                  <h2 className="font-bold text-gray-800 text-lg">🏪 {selectedSupplierData?.name}</h2>
+                  <h2 className="font-bold text-lg" style={{color:'var(--color-text)'}}>{selectedSupplierData?.name}</h2>
                   <p className="text-sm text-red-600">{t.ap_debt_label}: <span className="font-bold">K {selectedSupplierData?.totalDebt.toLocaleString()}</span></p>
                 </div>
               </div>
@@ -325,7 +325,7 @@ export default function APPage() {
                     <tr key={p.id} className="border-b hover:bg-gray-50">
                       <td className="p-3 text-xs text-gray-500">{p.payment_date}</td>
                       <td className="p-3 text-xs">
-                        {p.payment_method === 'cash' ? t.ap_cash : `🏦 ${(p.bank_account as any)?.account_name || p.payment_method}`}
+                        {p.payment_method === 'cash' ? t.ap_cash : (p.bank_account as any)?.account_name || p.payment_method}
                       </td>
                       <td className="p-3 text-xs text-gray-500">{p.notes || '-'}</td>
                       <td className="p-3 text-right font-bold text-red-600">K {Number(p.amount).toLocaleString()}</td>
