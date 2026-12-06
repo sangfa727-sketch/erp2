@@ -518,6 +518,30 @@ select:focus-visible {
 .payment-task{background:var(--surface-1);color:var(--text-strong)}
 @media(max-width:639px){.payment-task input{font-size:1.5rem}}
 
+/* Mobile drawer: animate its position instead of compositing a transformed layer.
+   This avoids the brief dark corner artifact seen on first open in Android browsers. */
+.erp-mobile-sidebar-drawer {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: -320px;
+  z-index: 230;
+  transition: left 200ms ease-out;
+}
+.erp-mobile-sidebar-drawer.is-open {
+  left: 0;
+}
+@media (min-width: 768px) {
+  .erp-mobile-sidebar-drawer {
+    position: relative;
+    inset: auto;
+    left: auto;
+    z-index: auto;
+    transition: none;
+    flex-shrink: 0;
+  }
+}
+
 /* Mobile navigation is a task-first drawer, not a compressed desktop rail. */
 @media (max-width: 767px) {
   .erp-sidebar {
