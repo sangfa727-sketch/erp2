@@ -420,12 +420,12 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
         {/* Mobile overlay backdrop */}
         <div
           aria-hidden={!sidebarOpen}
-          className={'fixed inset-0 z-[55] bg-black/50 transition-opacity duration-200 md:hidden ' + (sidebarOpen ? 'opacity-100' : 'opacity-0 pointer-events-none')}
+          className={'fixed inset-0 z-[229] bg-black/50 transition-opacity duration-200 md:hidden ' + (sidebarOpen ? 'opacity-100' : 'opacity-0 pointer-events-none')}
           onClick={() => setSidebarOpen(false)}
         />
 
         {/* CSS breakpoints keep the mobile drawer off-canvas before hydration. */}
-        <div className={`fixed inset-y-0 left-0 z-[60] transition-transform duration-200 ease-out ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'} md:relative md:inset-auto md:z-auto md:translate-x-0 md:transform-none md:will-change-auto md:transition-none md:flex-shrink-0`}>
+        <div className={`fixed inset-y-0 left-0 z-[230] isolate [backface-visibility:hidden] [transform:translate3d(0,0,0)] transition-transform duration-200 ease-out ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'} md:relative md:inset-auto md:z-auto md:translate-x-0 md:transform-none md:will-change-auto md:transition-none md:flex-shrink-0`}>
           <Sidebar onClose={() => setSidebarOpen(false)} />
         </div>
 
@@ -469,7 +469,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
                     ? 'bg-blue-600 text-white shadow-sm'
                     : 'text-gray-600 hover:bg-gray-200'
                 }`}>
-                📊 ERP
+                📊 Stailla
               </Link>
               <Link
                 href="/support/chat"
