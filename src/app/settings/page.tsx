@@ -1,4 +1,5 @@
 'use client'
+import ERPSelect from '@/components/ui/ERPSelect'
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { getDb } from '@/lib/db'
@@ -598,10 +599,10 @@ export default function SettingsPage() {
                 <div className="space-y-3">
                   <div>
                     <label className="block text-xs font-medium text-gray-700 mb-1">{t.settings_pin_select}</label>
-                    <select value={pinUser} onChange={e => setPinUser(e.target.value)} className="w-full p-2 border rounded-lg text-sm">
+                    <ERPSelect value={pinUser} onChange={e => setPinUser(e.target.value)} className="w-full p-2 border rounded-lg text-sm">
                       <option value="">{t.settings_pin_select_placeholder}</option>
                       {users.map(u => <option key={u.id} value={u.id}>{u.full_name} ({u.role})</option>)}
-                    </select>
+                    </ERPSelect>
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-gray-700 mb-1">{t.settings_pin_new}</label>
@@ -716,12 +717,12 @@ export default function SettingsPage() {
                   )}
                   <div>
                     <label className="block text-xs font-medium text-gray-700 mb-1">{t.settings_printer_size}</label>
-                    <select value={printer.paper_size || 'receipt'} onChange={e => setPrinter({...printer, paper_size: e.target.value})} className="w-full p-2 border rounded-lg text-sm">
+                    <ERPSelect value={printer.paper_size || 'receipt'} onChange={e => setPrinter({...printer, paper_size: e.target.value})} className="w-full p-2 border rounded-lg text-sm">
                       <option value="receipt">🧾 Receipt (80mm/58mm)</option>
                       <option value="a4">📄 A4</option>
                       <option value="letter">📄 Letter</option>
                       <option value="legal">📄 Legal</option>
-                    </select>
+                    </ERPSelect>
                   </div>
                   {printerMsg && <p className={'text-sm ' + (printerMsg.includes('✅') ? 'text-green-600' : 'text-red-500')}>{printerMsg}</p>}
                   <button onClick={savePrinter} disabled={printerSaving} className="w-full py-2.5 bg-blue-600 text-white rounded-xl text-sm font-medium disabled:opacity-50">
