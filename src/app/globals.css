@@ -1253,3 +1253,23 @@ select:focus-visible {
   .erp-navigation-skeleton-card,
   .erp-navigation-skeleton-row { animation: none; }
 }
+
+
+/* Stailla sign-in to workspace transition — one continuous, reduced-motion-aware animation. */
+@keyframes stailla-progress {
+  from { transform: translateX(-115%); }
+  to { transform: translateX(275%); }
+}
+@keyframes stailla-ring {
+  0% { transform: scale(.88); opacity: .7; }
+  100% { transform: scale(1.48); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stailla-transition-motion,
+  .stailla-transition-motion::before,
+  .stailla-transition-motion::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
