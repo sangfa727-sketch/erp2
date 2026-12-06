@@ -19,6 +19,7 @@ export default function StaillaTransitionGate() {
     let finishTimer: ReturnType<typeof setTimeout> | null = null
     let safetyTimer: ReturnType<typeof setTimeout> | null = null
     let active = false
+    let currentPhase: Phase = null
 
     const clearTimers = () => {
       if (finishTimer) clearTimeout(finishTimer)
@@ -33,20 +34,23 @@ export default function StaillaTransitionGate() {
       startedAt = Date.now()
       sidebarReady = false
       dashboardReady = false
+      currentPhase = nextPhase
       setPhase(nextPhase)
       safetyTimer = setTimeout(() => {
         if (!active) return
         active = false
+        currentPhase = null
         sessionStorage.removeItem('stailla_workspace_boot')
         setPhase(null)
       }, 60_000)
     }
 
     const maybeFinish = () => {
-      if (!active || phase !== 'workspace' || !sidebarReady || !dashboardReady || finishTimer) return
+      if (!active || currentPhase !== 'workspace' || !sidebarReady || !dashboardReady || finishTimer) return
       const remaining = Math.max(0, 900 - (Date.now() - startedAt))
       finishTimer = setTimeout(() => {
         active = false
+        currentPhase = null
         clearTimers()
         sessionStorage.removeItem('stailla_workspace_boot')
         setPhase(null)
@@ -56,13 +60,14 @@ export default function StaillaTransitionGate() {
     const onAuthStarted = () => begin('auth')
     const onAuthFailed = () => {
       active = false
+      currentPhase = null
       clearTimers()
       sessionStorage.removeItem('stailla_workspace_boot')
       setPhase(null)
     }
     const onLoginSucceeded = () => {
       if (!active) begin('workspace')
-      else setPhase('workspace')
+      else { currentPhase = 'workspace'; setPhase('workspace') }
       sessionStorage.setItem('stailla_workspace_boot', '1')
       maybeFinish()
     }
