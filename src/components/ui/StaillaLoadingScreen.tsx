@@ -5,9 +5,9 @@ type StaillaLoadingScreenProps = {
 }
 
 /**
- * One light-surface brand transition shared by authentication and workspace boot.
- * The decorative sign-in fragments are intentionally credential-free; actual
- * credentials are never copied into the animation layer or exposed in the DOM.
+ * Enterprise POS/accounting transition.
+ * Abstract product modules (sales, inventory, ledger, analytics) converge into
+ * a stable Stailla monogram. No user credentials are read or rendered here.
  */
 export default function StaillaLoadingScreen({ phase }: StaillaLoadingScreenProps) {
   const isAuthenticating = phase === 'auth'
@@ -20,35 +20,31 @@ export default function StaillaLoadingScreen({ phase }: StaillaLoadingScreenProp
       aria-label={isAuthenticating ? 'Authenticating securely' : 'Loading workspace'}
     >
       <div className="stailla-motion-grid pointer-events-none absolute inset-0" aria-hidden="true" />
-      <div className="stailla-motion-glow stailla-motion-glow-one pointer-events-none absolute" aria-hidden="true" />
-      <div className="stailla-motion-glow stailla-motion-glow-two pointer-events-none absolute" aria-hidden="true" />
-
-      <section className="stailla-transition-card relative w-full max-w-[410px] overflow-hidden rounded-[30px] border px-7 pb-8 pt-7 text-center sm:px-9">
-        <div className="stailla-brand-stage relative mx-auto mb-5 flex h-[178px] w-full max-w-[300px] items-center justify-center" aria-hidden="true">
-          <div className="stailla-orbit stailla-orbit-one" />
-          <div className="stailla-orbit stailla-orbit-two" />
-          <div className="stailla-orbit stailla-orbit-three" />
-
-          <div className="stailla-form-fragment stailla-form-email">
-            <span className="stailla-fragment-icon">✉</span>
-            <span className="stailla-fragment-line" />
+      <section className="stailla-transition-card relative w-full max-w-[410px] overflow-hidden rounded-[26px] border px-7 pb-8 pt-7 text-center sm:px-9">
+        <div className="stailla-pos-stage relative mx-auto mb-5 flex h-[178px] w-full max-w-[300px] items-center justify-center" aria-hidden="true">
+          <div className="stailla-pos-ring" />
+          <div className="stailla-pos-tile stailla-pos-sales">
+            <span className="stailla-tile-symbol">↗</span>
+            <span className="stailla-tile-lines"><i /><i /></span>
           </div>
-          <div className="stailla-form-fragment stailla-form-password">
-            <span className="stailla-fragment-icon stailla-lock-icon">●</span>
-            <span className="stailla-fragment-dots">••••••••</span>
+          <div className="stailla-pos-tile stailla-pos-stock">
+            <span className="stailla-stock-cube"><i /><i /><i /></span>
+            <span className="stailla-tile-lines"><i /><i /></span>
           </div>
-          <div className="stailla-form-fragment stailla-form-submit">
-            <span className="stailla-submit-arrow">↗</span>
-            <span>Sign in</span>
+          <div className="stailla-pos-tile stailla-pos-ledger">
+            <span className="stailla-ledger-mark">≡</span>
+            <span className="stailla-tile-lines"><i /><i /></span>
+          </div>
+          <div className="stailla-pos-tile stailla-pos-analytics">
+            <span className="stailla-bars"><i /><i /><i /><i /></span>
+            <span className="stailla-tile-lines"><i /></span>
           </div>
 
           <div className="stailla-brand-mark">
             <span className="stailla-brand-mark-letter">S</span>
-            <span className="stailla-brand-mark-sheen" />
+            <span className="stailla-brand-mark-cut" />
           </div>
-          <span className="stailla-brand-spark stailla-brand-spark-a" />
-          <span className="stailla-brand-spark stailla-brand-spark-b" />
-          <span className="stailla-brand-spark stailla-brand-spark-c" />
+          <span className="stailla-brand-sweep" />
         </div>
 
         <div className="stailla-wordmark-wrap">
