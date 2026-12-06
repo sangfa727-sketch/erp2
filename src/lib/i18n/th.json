@@ -738,5 +738,16 @@
   "bank_type_existing": "ประเภทบัญชีที่มีอยู่",
   "bank_type_placeholder": "เช่น Mobile Banking",
   "bank_name_placeholder": "เช่น KBZ Main Account",
-  "bank_number_placeholder": "เช่น 0912345678"
+  "bank_number_placeholder": "เช่น 0912345678",
+  "money_payment_impact": "ผลกระทบต่อยอดเงินจากการชำระ",
+  "money_out": "เงินออก",
+  "money_in": "เงินเข้า",
+  "money_account_impact": "ผลกระทบต่อยอดคงเหลือของบัญชี",
+  "money_payment_method": "วิธีชำระเงิน",
+  "money_account_caption": "บัญชี",
+  "money_flow_title": "กระแสเงิน",
+  "money_flow_description": "รายการเงินเข้าและเงินออกของบัญชี",
+  "money_flow_available": "ยอดเงินคงเหลือที่ใช้ได้",
+  "money_flow_active": "บัญชีที่ใช้งานอยู่",
+  "money_flow_footer": "การขาย การคืนสินค้า ลูกหนี้ เจ้าหนี้ และค่าใช้จ่ายจะใช้บัญชีที่เลือก"
 }
