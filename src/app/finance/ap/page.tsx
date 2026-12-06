@@ -367,8 +367,8 @@ export default function APPage() {
                 onChange={setPayMethod}
                 title={t.ap_payment_method}
                 options={[
-                  { value:'cash', icon:'💵', label:t.ap_cash, description:'Pay directly as cash.' },
-                  { value:'bank', icon:'🏦', label:t.ap_bank, description:'Pay from a bank account.' },
+                  { value:'cash', icon:'💵', label:t.ap_cash },
+                  { value:'bank', icon:'🏦', label:t.ap_bank },
                 ]}
               />
               <MoneyFlowImpact
@@ -379,8 +379,8 @@ export default function APPage() {
                   ? (bankAccounts.find(b => b.id === bankAccountId)?.account_name || t.ap_bank_account)
                   : undefined}
                 helper={payMethod === 'bank'
-                  ? 'This payment reduces the selected account balance.'
-                  : 'This payment is recorded as cash paid out.'}
+                  ? t.money_bank_out_helper
+                  : t.money_cash_out_helper}
               />
 
               {payMethod === 'bank' && (
