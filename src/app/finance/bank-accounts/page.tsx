@@ -191,7 +191,7 @@ export default function BankAccountsPage() {
           <div className="flex gap-2">
             <button onClick={() => setShowTypes(!showTypes)}
               className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-sm font-medium">
-              ⚙️ Account Types
+              ⚙️ {(t as any).bank_types_btn}
             </button>
             <button onClick={openAdd}
               className="px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-medium hover:bg-blue-700">
