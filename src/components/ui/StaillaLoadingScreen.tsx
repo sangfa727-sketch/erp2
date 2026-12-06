@@ -44,7 +44,7 @@ export default function StaillaLoadingScreen({ phase }: StaillaLoadingScreenProp
         </div>
       </section>
 
-      <style jsx>{'@keyframes stailla-progress { from { transform: translateX(-115%); } to { transform: translateX(275%); } } @keyframes stailla-ring { 0% { transform: scale(.88); opacity: .7; } 100% { transform: scale(1.48); opacity: 0; } } @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }'}</style>
+      
     </main>
   )
 }
