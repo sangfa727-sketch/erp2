@@ -749,5 +749,11 @@
   "money_flow_description": "Incoming and outgoing account movements",
   "money_flow_available": "Available balance",
   "money_flow_active": "Active accounts",
-  "money_flow_footer": "Sales, returns, receivables, payables and expenses use the selected account route."
+  "money_flow_footer": "Sales, returns, receivables, payables and expenses use the selected account route.",
+  "money_bank_out_helper": "This payment reduces the selected bank account balance.",
+  "money_cash_out_helper": "This is recorded as a cash outflow.",
+  "money_bank_in_helper": "This payment increases the selected bank account balance.",
+  "money_cash_in_helper": "The amount received is added to the cash balance.",
+  "money_refund_cash_helper": "The refund is deducted from the selected account.",
+  "money_refund_credit_helper": "The refund is recorded as customer credit."
 }
