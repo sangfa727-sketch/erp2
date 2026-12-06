@@ -149,7 +149,7 @@ export function MoneyFlowOverview({ totalBalance, activeAccounts }: MoneyFlowOve
         </div>
       </div>
       <div className="px-4 sm:px-5 py-2.5 border-t text-[11px] leading-5" style={{backgroundColor:'var(--surface-2)',borderColor:'var(--color-border)',color:'var(--color-text-muted)'}}>
-        Sales, returns, receivables, payables and expenses use the selected account route.
+        {tr.money_flow_footer}
       </div>
     </section>
   )
