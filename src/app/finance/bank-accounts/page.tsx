@@ -217,21 +217,21 @@ export default function BankAccountsPage() {
             <div className="w-full sm:max-w-sm bg-white shadow-2xl flex flex-col sm:h-full max-h-[85vh] sm:max-h-full overflow-hidden rounded-t-2xl sm:rounded-none">
               {/* Drawer Header */}
               <div className="flex items-center justify-between px-5 py-4 border-b">
-                <h2 className="font-bold text-gray-800 text-base">⚙️ Account Types</h2>
+                <h2 className="font-bold text-gray-800 text-base">⚙️ {(t as any).bank_types_btn}</h2>
                 <button onClick={() => setShowTypes(false)} className="text-gray-400 hover:text-gray-600 text-xl">✕</button>
               </div>
 
               {/* Type Form */}
               <div className="px-5 py-4 border-b bg-gray-50">
                 <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">
-                  {typeModal.data.id ? '✏️ Edit Type' : '➕ Add New Type'}
+                  {typeModal.data.id ? (t as any).bank_type_edit : (t as any).bank_type_add}
                 </p>
                 <div className="space-y-3">
                   <input
                     value={typeModal.data.name}
                     onChange={e => setTypeModal(m => ({ ...m, data: { ...m.data, name: e.target.value } }))}
                     className="w-full p-2 border rounded-xl text-sm"
-                    placeholder="e.g. Mobile Banking"/>
+                    placeholder={(t as any).bank_type_placeholder}/>
                   <div className="flex gap-1.5 flex-wrap">
                     {ICON_OPTIONS.map(icon => (
                       <button key={icon} onClick={() => setTypeModal(m => ({ ...m, data: { ...m.data, icon } }))}
@@ -251,7 +251,7 @@ export default function BankAccountsPage() {
                     )}
                     <button onClick={saveType} disabled={typeSaving}
                       className="flex-1 py-2 bg-blue-600 text-white rounded-xl text-sm font-medium disabled:opacity-50">
-                      {typeSaving ? 'Saving...' : typeModal.data.id ? '💾 Update' : '➕ Add'}
+                      {typeSaving ? t.loading : typeModal.data.id ? (t as any).bank_type_update : (t as any).bank_type_add}
                     </button>
                   </div>
                 </div>
@@ -260,11 +260,11 @@ export default function BankAccountsPage() {
               {/* Types List */}
               <div className="flex-1 overflow-y-auto px-5 py-4">
                 <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">
-                  Existing Types ({types.length})
+                  {(t as any).bank_type_existing} ({types.length})
                 </p>
                 <div className="space-y-2">
                   {types.length === 0 && (
-                    <p className="text-center text-gray-400 text-sm py-8">No types yet</p>
+                    <p className="text-center text-gray-400 text-sm py-8">{t.no_data}</p>
                   )}
                   {types.map(tp => (
                     <div key={tp.id}
@@ -290,7 +290,7 @@ export default function BankAccountsPage() {
 
         {/* Accounts List */}
         {loading ? (
-          <div className="text-center py-20 text-gray-400">Loading...</div>
+          <div className="text-center py-20 text-gray-400">{t.loading}</div>
         ) : (
           <div className="grid gap-4">
             {accounts.length === 0 && (
@@ -345,12 +345,12 @@ export default function BankAccountsPage() {
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1">{(t as any).bank_name} *</label>
                 <input type="text" value={d.account_name} onChange={e => setModal(m => ({ ...m, data: { ...m.data, account_name: e.target.value } }))}
-                  className="w-full p-2 border rounded-xl text-sm" placeholder="e.g. KBZ Main Account"/>
+                  className="w-full p-2 border rounded-xl text-sm" placeholder={(t as any).bank_name_placeholder}/>
               </div>
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1">{(t as any).bank_number}</label>
                 <input type="text" value={d.account_number} onChange={e => setModal(m => ({ ...m, data: { ...m.data, account_number: e.target.value } }))}
-                  className="w-full p-2 border rounded-xl text-sm" placeholder="e.g. 0912345678"/>
+                  className="w-full p-2 border rounded-xl text-sm" placeholder={(t as any).bank_number_placeholder}/>
               </div>
               {modal.mode === 'add' && (
                 <div>
