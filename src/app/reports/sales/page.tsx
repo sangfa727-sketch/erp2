@@ -1,4 +1,5 @@
 'use client'
+import ERPDatePicker from '@/components/ui/ERPDatePicker'
 import { getCompanyId } from '@/lib/getCompanyId'
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
@@ -117,7 +118,7 @@ export default function SalesReportPage() {
         }}>
           <div className="flex items-center gap-3">
             <span className="text-sm font-medium" style={{color:'var(--color-text-secondary)'}}>{t.rep_date_label}</span>
-            <input type="date" value={date}
+            <ERPDatePicker value={date}
               onChange={e => { setDate(e.target.value); setFilterMode('all') }}
               className="pos-search flex-1 min-h-[48px] p-2.5 rounded-xl text-sm outline-none transition-all"
               style={{

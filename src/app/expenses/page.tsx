@@ -1,4 +1,6 @@
 'use client'
+import ERPDatePicker from '@/components/ui/ERPDatePicker'
+import ERPSelect from '@/components/ui/ERPSelect'
 import { getCompanyId } from '@/lib/getCompanyId'
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
@@ -205,7 +207,7 @@ export default function ExpensesPage() {
       <div className="px-3 py-4 md:p-6 max-w-5xl mx-auto">
         <header className="mb-4"><div className="flex items-center justify-between gap-2"><div className="min-w-0"><h1 className="text-xl md:text-2xl font-bold tracking-tight whitespace-nowrap" style={{color:'var(--color-text)'}}>အသုံးစရိတ်</h1></div>
           <div className="flex items-center gap-2 flex-nowrap shrink-0">
-            <input type="month" aria-label={t.exp_field_date} className="material-control w-[112px] sm:w-auto min-h-[44px] px-2 sm:px-3 rounded-xl text-xs sm:text-sm p-2 border" value={filterMonth} onChange={e => { setFilterMonth(e.target.value); setFilterCategory('') }} />
+            <ERPDatePicker mode="month" aria-label={t.exp_field_date} className="material-control w-[112px] sm:w-auto min-h-[44px] px-2 sm:px-3 rounded-xl text-xs sm:text-sm p-2 border" value={filterMonth} onChange={e => { setFilterMonth(e.target.value); setFilterCategory('') }} />
             <button onClick={openAdd} className="material-control min-h-[44px] px-3 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap bg-blue-600 text-white">
               {t.exp_add_btn}
             </button>
@@ -338,7 +340,7 @@ export default function ExpensesPage() {
               <div className="grid grid-cols-1 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-gray-700 mb-1">{t.exp_field_date}</label>
-                  <input type="date" value={d.expense_date} onChange={e => setModal(m => ({ ...m, data: { ...m.data, expense_date: e.target.value } }))}
+                  <ERPDatePicker value={d.expense_date} onChange={e => setModal(m => ({ ...m, data: { ...m.data, expense_date: e.target.value } }))}
                     className="pos-search min-h-[48px] w-full p-2 rounded-xl text-sm" />
                 </div>
                 <div>
@@ -356,21 +358,21 @@ export default function ExpensesPage() {
               {d.paid_by === 'bank' && (
                 <div>
                   <label className="block text-xs font-medium text-gray-700 mb-1">{t.exp_bank_account}</label>
-                  <select value={d.bank_account_id || ''} onChange={e => setModal(m => ({ ...m, data: { ...m.data, bank_account_id: e.target.value } }))}
+                  <ERPSelect value={d.bank_account_id || ''} onChange={e => setModal(m => ({ ...m, data: { ...m.data, bank_account_id: e.target.value } }))}
                     className="pos-search min-h-[48px] w-full p-2 rounded-xl text-sm">
                     <option value="">{t.exp_bank_select}</option>
                     {bankAccounts.map(b => <option key={b.id} value={b.id}>{b.account_name} · K {Number(b.current_balance || 0).toLocaleString()}</option>)}
-                  </select>
+                  </ERPSelect>
                 </div>
               )}
 
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1">{t.exp_field_category}</label>
                 <div className="flex gap-1">
-                  <select value={d.category} onChange={e => setModal(m => ({ ...m, data: { ...m.data, category: e.target.value } }))}
+                  <ERPSelect value={d.category} onChange={e => setModal(m => ({ ...m, data: { ...m.data, category: e.target.value } }))}
                     className="pos-search min-h-[48px] flex-1 p-2 rounded-xl text-sm">
                     {allCategories.map(c => <option key={c} value={c}>{c}</option>)}
-                  </select>
+                  </ERPSelect>
                   <button type="button" onClick={() => { setShowNewCat(!showNewCat); setNewCat('') }}
                     aria-label={t.exp_new_cat_add}
                     className="material-control min-h-[48px] px-3 bg-green-600 text-white rounded-xl text-xs font-semibold whitespace-nowrap">{t.exp_new_cat_add}</button>

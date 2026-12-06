@@ -1,4 +1,5 @@
 'use client'
+import ERPDatePicker from '@/components/ui/ERPDatePicker'
 import { useEffect, useState } from 'react'
 import { getCompanyId } from '@/lib/getCompanyId'
 import { createClient } from '@/lib/supabase'
@@ -281,7 +282,7 @@ export default function EmployeesPage() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-gray-700 mb-1">{tAny.emp_join_date}</label>
-                  <input type="date" value={modal.join_date||''} onChange={e=>setModal({...modal,join_date:e.target.value})}
+                  <ERPDatePicker value={modal.join_date||''} onChange={e=>setModal({...modal,join_date:e.target.value})}
                     className="w-full p-2.5 border rounded-lg text-sm" />
                 </div>
                 <div>
@@ -333,7 +334,7 @@ export default function EmployeesPage() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-gray-700 mb-1">{t.col_date}</label>
-                  <input type="date" value={salaryModal.date} onChange={e=>setSalaryModal({...salaryModal,date:e.target.value})}
+                  <ERPDatePicker value={salaryModal.date} onChange={e=>setSalaryModal({...salaryModal,date:e.target.value})}
                     className="w-full p-2.5 border rounded-lg text-sm" />
                 </div>
                 <div>
