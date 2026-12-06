@@ -1666,6 +1666,57 @@ select:focus-visible {
   from { opacity: 0; transform: translateY(7px); }
   to { opacity: 1; transform: translateY(0); }
 }
+/* Studio wordmark: custom typographic treatment with restrained navy/silver/electric-blue motion. */
+.stailla-wordmark {
+  position: relative;
+  display: inline-block;
+  overflow: hidden;
+  padding: 0 .08em 0 .34em;
+  font-family: "Avenir Next", "Segoe UI", "Helvetica Neue", sans-serif;
+  font-size: clamp(21px, 5vw, 25px);
+  font-weight: 850;
+  letter-spacing: .34em;
+  line-height: 1.15;
+  background: linear-gradient(112deg, #142849 0%, #526987 22%, #e4edf8 34%, #2868c7 48%, #142849 62%, #8ba3c4 78%, #142849 100%);
+  background-size: 240% 100%;
+  background-position: 0% 50%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  text-shadow: 0 4px 18px rgba(37, 99, 235, .10);
+  animation: stailla-wordmark-chrome 6.5s ease-in-out infinite;
+}
+.stailla-wordmark::after {
+  content: "";
+  position: absolute;
+  top: -18%;
+  bottom: -18%;
+  left: -42%;
+  width: 24%;
+  pointer-events: none;
+  transform: skewX(-22deg);
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.92), rgba(96,165,250,.48), transparent);
+  filter: blur(1px);
+  animation: stailla-wordmark-sweep 4.8s ease-in-out 1.1s infinite;
+}
+.stailla-wordmark-wrap {
+  filter: drop-shadow(0 5px 13px rgba(37,99,235,.13));
+}
+@keyframes stailla-wordmark-chrome {
+  0%, 100% { background-position: 0% 50%; filter: brightness(1); }
+  50% { background-position: 100% 50%; filter: brightness(1.16); }
+}
+@keyframes stailla-wordmark-sweep {
+  0%, 16% { left: -42%; opacity: 0; }
+  26% { opacity: .95; }
+  58%, 100% { left: 125%; opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stailla-wordmark { animation: none; background-position: 50% 50%; }
+  .stailla-wordmark::after { animation: none; display: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .stailla-pos-tile { display: none; }
   .stailla-pos-ring { opacity: 1; }
