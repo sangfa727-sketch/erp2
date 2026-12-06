@@ -342,7 +342,7 @@ export default function PurchasesPage() {
               </div>
               <button onClick={()=>setLines([...lines,{product_id:'',product_name:'',qty:'',unit_price:'',unit:'ခု'}])}
                 className="material-control mt-2 w-full min-h-[48px] border-2 border-dashed rounded-xl text-sm">
-                + ကုန်ပစ္စည်း ထပ်ထည့်
+                ကုန်ပစ္စည်း ထပ်ထည့်
               </button>
             </div>
 
