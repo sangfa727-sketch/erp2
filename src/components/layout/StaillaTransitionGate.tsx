@@ -40,6 +40,7 @@ export default function StaillaTransitionGate() {
         if (!active) return
         active = false
         currentPhase = null
+        clearTimers()
         sessionStorage.removeItem('stailla_workspace_boot')
         setPhase(null)
       }, 60_000)
