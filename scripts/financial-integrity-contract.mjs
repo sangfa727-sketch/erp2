@@ -10,8 +10,9 @@ const checks = [
   ['database contract asserts bank accounting', contract.includes('update public.bank_accounts') && contract.includes('bank_account_id')],
   ['money flow selects reversal state', moneyFlow.includes('is_reversed')],
   ['money flow reports reversal separately', moneyFlow.includes('POS Sale Reversal') && moneyFlow.includes("direction:'out'")],
+  ['reconciliation no longer exempts reversal groups', migration.includes('unbalanced_ledger_groups') && !migration.includes("not like 'reversal:%'")],
   ['money flow audits every ledger group', moneyFlow.includes('Math.abs(g.debit - g.credit) > 0.005) issues.push')],
 ]
 const failed = checks.filter(([, ok]) => !ok)
-for (const [name, ok] of checks) process.stdout.write(`${ok ? 'PASS' : 'FAIL'} ${name}\\n`)
+for (const [name, ok] of checks) process.stdout.write(`${ok ? 'PASS' : 'FAIL'} ${name}\n`)
 if (failed.length) process.exit(1)
