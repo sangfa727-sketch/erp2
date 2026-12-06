@@ -335,7 +335,7 @@ export default function ExpensesPage() {
           <div className="payment-task erp-mobile-form-sheet rounded-t-2xl md:rounded-xl p-4 md:p-6 w-full md:max-w-md shadow-xl max-h-[90vh] overflow-y-auto">
             <h2 className="text-lg font-bold mb-4">{modal.mode === 'add' ? t.exp_modal_add : t.exp_modal_edit}</h2>
             <div className="space-y-3">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-gray-700 mb-1">{t.exp_field_date}</label>
                   <input type="date" value={d.expense_date} onChange={e => setModal(m => ({ ...m, data: { ...m.data, expense_date: e.target.value } }))}
@@ -345,10 +345,9 @@ export default function ExpensesPage() {
                   <MoneyFlowMethodPicker
                     value={d.paid_by}
                     onChange={(value) => setModal(m => ({ ...m, data: { ...m.data, paid_by: value, bank_account_id: value === 'bank' ? m.data.bank_account_id : '' } }))}
-                    title="Expense Payment Route"
                     options={[
-                      { value: 'cash', icon: '💵', label: t.exp_paid_cash, description: 'Cash balance လျော့မည်' },
-                      { value: 'bank', icon: '🏦', label: t.exp_paid_bank, description: 'Bank route ဖြင့် ပေးချေမည်' },
+                      { value: 'cash', icon: '💵', label: t.exp_paid_cash, description: t.exp_cash_impact },
+                      { value: 'bank', icon: '🏦', label: t.exp_paid_bank, description: t.exp_bank_impact },
                     ]}
                   />
                 </div>
@@ -416,11 +415,11 @@ export default function ExpensesPage() {
               <MoneyFlowImpact
                 direction="out"
                 amount={Number(d.amount || 0)}
-                routeLabel={d.paid_by === 'bank' ? 'Expense → Bank Account' : 'Expense → Cash'}
-                accountLabel={d.paid_by === 'bank' ? (bankAccounts.find(b => b.id === d.bank_account_id)?.account_name || 'Bank Account') : 'Cash'}
+                routeLabel={d.paid_by === 'bank' ? t.exp_route_bank : t.exp_route_cash}
+                accountLabel={d.paid_by === 'bank' ? (bankAccounts.find(b => b.id === d.bank_account_id)?.account_name || t.exp_bank_account) : t.exp_paid_cash}
                 helper={d.paid_by === 'bank'
-                  ? (d.bank_account_id ? 'ရွေးထားသော bank account ကို expense record နှင့် ချိတ်ဆက်မည်။' : 'Bank account ရွေးပါ။')
-                  : 'Expense သိမ်းသောအခါ cash expense အဖြစ် မှတ်တမ်းတင်မည်။'}
+                  ? (d.bank_account_id ? t.exp_bank_helper : t.exp_bank_select)
+                  : t.exp_cash_helper}
               />
             </div>
 
