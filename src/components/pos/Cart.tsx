@@ -127,7 +127,7 @@ const Cart: React.FC<CartProps> = ({ items, onRemove, onUpdateQuantity, onChecko
       {!hideHeader && (
         <div className="px-4 pt-3 pb-2 flex items-center justify-between"
           style={{borderBottom: '1px solid var(--color-border, #e5e7eb)'}}>
-          <h2 className="font-bold text-base">🛒 {t.cart_title}</h2>
+          <h2 className="font-bold text-base">{t.cart_title}</h2>
           {items.length > 0 && (
             <span className="text-xs px-2 py-0.5 rounded-full font-medium"
               style={{backgroundColor: 'var(--color-primary, #2563eb)', color: '#fff'}}>
@@ -260,7 +260,7 @@ const Cart: React.FC<CartProps> = ({ items, onRemove, onUpdateQuantity, onChecko
           <div className="rounded-2xl w-full max-w-sm shadow-2xl p-5"
             style={{backgroundColor: 'var(--color-card, #fff)', color: 'var(--color-text, #111827)'}}>
             <div className="flex justify-between items-center mb-4">
-              <h3 className="font-bold text-base">👤 {t.cart_customer_select}</h3>
+              <h3 className="font-bold text-base">{t.cart_customer_select}</h3>
               <button onClick={() => setShowModal(false)}
                 className="w-7 h-7 rounded-full flex items-center justify-center text-sm"
                 style={{backgroundColor: 'var(--color-bg, #f9fafb)', color: 'var(--color-text-sub, #6b7280)'}}>✕</button>
