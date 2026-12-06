@@ -23,7 +23,6 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [isLoggingOut, setIsLoggingOut] = useState(false)
   const [navigationPending, setNavigationPending] = useState(false)
-  const navigationTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const mainRef = useRef<HTMLElement | null>(null)
   const [showPinLock, setShowPinLock] = useState(false)
   const [pinLoading, setPinLoading] = useState(false)
@@ -269,16 +268,9 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
   useEffect(() => { startSupabasePing() }, [])
 
   useEffect(() => {
-    const startNavigation = () => {
-      setNavigationPending(true)
-      if (navigationTimer.current) clearTimeout(navigationTimer.current)
-      navigationTimer.current = setTimeout(() => setNavigationPending(false), 15000)
-    }
+    const startNavigation = () => setNavigationPending(true)
     window.addEventListener('erp_navigation_start', startNavigation)
-    return () => {
-      window.removeEventListener('erp_navigation_start', startNavigation)
-      if (navigationTimer.current) clearTimeout(navigationTimer.current)
-    }
+    return () => window.removeEventListener('erp_navigation_start', startNavigation)
   }, [])
 
   // Close sidebar on route change (mobile)
@@ -286,7 +278,6 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     setSidebarOpen(false)
     setNavigationPending(false)
-    if (navigationTimer.current) clearTimeout(navigationTimer.current)
     if (mainRef.current) {
       mainRef.current.scrollTop = 0
       mainRef.current.scrollLeft = 0
@@ -447,7 +438,6 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
             <div className="mode-switcher flex gap-2 p-1 rounded-lg">
               <Link
                 href="/dashboard"
-                onClick={() => { if (pathname !== '/dashboard') setNavigationPending(true) }}
                 className={`material-control px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
                   !pathname.startsWith('/support')
                     ? 'bg-blue-600 text-white shadow-sm'
@@ -457,7 +447,6 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
               </Link>
               <Link
                 href="/support/chat"
-                onClick={() => { if (pathname !== '/support/chat') setNavigationPending(true) }}
                 className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
                   pathname.startsWith('/support')
                     ? 'bg-purple-600 text-white shadow-sm'
@@ -474,23 +463,8 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
           {/* Page content */}
           <main
             ref={mainRef}
-            aria-busy={navigationPending}
-            className="erp-page-content relative flex-1 overflow-auto"
+            className="erp-page-content flex-1 overflow-auto"
             style={{ backgroundColor: 'var(--color-bg)' }}>
-            {navigationPending && (
-              <div className="erp-navigation-skeleton" role="status" aria-live="polite">
-                <div className="erp-navigation-skeleton-inner">
-                  <div className="erp-navigation-skeleton-title" />
-                  <div className="erp-navigation-skeleton-cards">
-                    {Array.from({ length: 4 }, (_, index) => <div key={index} className="erp-navigation-skeleton-card" />)}
-                  </div>
-                  <div className="erp-navigation-skeleton-row" />
-                  <div className="erp-navigation-skeleton-row" />
-                  <div className="erp-navigation-skeleton-row" />
-                  <span className="erp-navigation-skeleton-label">စာမျက်နှာဖွင့်နေသည်...</span>
-                </div>
-              </div>
-            )}
             {children}
           </main>
         </div>

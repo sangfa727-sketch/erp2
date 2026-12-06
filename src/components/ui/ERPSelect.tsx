@@ -112,8 +112,8 @@ export default function ERPSelect({
         className={className + ' erp-select-trigger'}
         style={style as CSSProperties}
       >
-        <span className={selected && selected.value !== '' ? 'erp-select-value' : 'erp-select-placeholder'}>
-          {selected?.label ?? placeholder}
+        <span className={selected ? 'erp-select-value' : 'erp-select-placeholder'}>
+          {selected ? selected.label : placeholder}
         </span>
         <svg aria-hidden="true" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8">
           <path d="m5 7 5 5 5-5" strokeLinecap="round" strokeLinejoin="round" />

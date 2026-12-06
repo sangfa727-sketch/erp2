@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import type { CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { useI18n } from '@/lib/i18n'
 
@@ -10,7 +11,7 @@ type Props = {
   onChange: (event: { target: { value: string } }) => void
   mode?: PickerMode
   className?: string
-  style?: React.CSSProperties
+  style?: CSSProperties
   placeholder?: string
   disabled?: boolean
   min?: string
