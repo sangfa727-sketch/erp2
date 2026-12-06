@@ -96,6 +96,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
   const [permissionsReady, setPermissionsReady] = useState(false)
   const [staffName,      setStaffName]      = useState('')
   const [companyName,    setCompanyName]    = useState('')
+  const [companyReady,   setCompanyReady]   = useState(false)
   const [companyLogo,    setCompanyLogo]    = useState('')
   const [hiddenMenuKeys, setHiddenMenuKeys] = useState<string[]>([])
   const [pendingCount,   setPendingCount]   = useState(0)
@@ -153,6 +154,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
       activeAuthUserId = nextUserId
       permissionRequest += 1
       setPermissionsReady(false)
+      setCompanyReady(false)
       setPermissions([])
       setIsAdmin(false)
       setStaffName('')
@@ -197,7 +199,11 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
         setCompanyName(data?.name || 'Workspace')
         setCompanyLogo(data?.logo_url || '')
         if (data) sessionStorage.setItem(cacheKey, JSON.stringify(data))
-      } catch {}
+      } catch (error) {
+        console.error('[Sidebar] company lookup failed:', error)
+      } finally {
+        setCompanyReady(true)
+      }
     }
     reloadCompanyInfo = fetchCompany
     fetchCompany()
@@ -220,6 +226,12 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
       if (authReloadTimer) clearTimeout(authReloadTimer)
     }
   }, [])
+
+  useEffect(() => {
+    if (!permissionsReady || !companyReady) return
+    const timer = window.setTimeout(() => window.dispatchEvent(new Event('stailla_sidebar_ready')), 0)
+    return () => window.clearTimeout(timer)
+  }, [permissionsReady, companyReady])
 
   // Support pending orders count
   useEffect(() => {
@@ -332,7 +344,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
                     style={{ backgroundColor: 'var(--sidebar-hover-bg, #374151)' }}>🏢</div>
                 )}
                 <span className="font-bold text-sm truncate sidebar-title" style={{ color: 'var(--sidebar-title, #FFFFFF)' }}>
-                  {companyName || 'Workspace'}
+                  {companyName || (companyReady ? 'Workspace unavailable' : 'Loading workspace…')}
                 </span>
               </div>
             ) : (
@@ -380,9 +392,13 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
         } as React.CSSProperties}
       >
         {!permissionsReady ? (
-          <div className="space-y-2 px-2 py-1" aria-hidden="true">
-            {Array.from({ length: 8 }, (_, index) => (
-              <div key={index} className="h-10 rounded-xl bg-white/5 animate-pulse" />
+          <div className="space-y-3 px-2 py-2" aria-hidden="true">
+            <div className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[.18em]" style={{ color: 'var(--sidebar-group-text, #94a3b8)' }}>Preparing workspace</div>
+            {Array.from({ length: 7 }, (_, index) => (
+              <div key={index} className="flex h-10 items-center gap-3 rounded-xl px-3" style={{ background: 'var(--sidebar-hover-bg, rgba(100,116,139,.10))' }}>
+                <span className="h-5 w-5 rounded-md animate-pulse" style={{ background: 'rgba(100,116,139,.28)' }} />
+                <span className="h-2.5 flex-1 rounded-full animate-pulse" style={{ background: 'rgba(100,116,139,.24)', maxWidth: `${48 + (index % 3) * 13}%` }} />
+              </div>
             ))}
           </div>
         ) : MENU_GROUPS.map((group, gi) => {
