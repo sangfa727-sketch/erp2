@@ -64,6 +64,10 @@ interface MoneyFlowImpactProps {
   routeLabel: string
   accountLabel?: string
   helper?: string
+  summaryTitle?: string
+  summarySubtitle?: string
+  methodLabel?: string
+  accountCaption?: string
 }
 
 export function MoneyFlowImpact({
@@ -72,6 +76,10 @@ export function MoneyFlowImpact({
   routeLabel,
   accountLabel,
   helper,
+  summaryTitle,
+  summarySubtitle,
+  methodLabel,
+  accountCaption,
 }: MoneyFlowImpactProps) {
   const isOut = direction === 'out'
   const amountText = Number(amount || 0).toLocaleString()
@@ -81,9 +89,9 @@ export function MoneyFlowImpact({
       <div className="px-4 py-3 flex items-center justify-between gap-3 border-b" style={{borderColor:'var(--color-border)'}}>
         <div className="min-w-0">
           <p className="text-xs font-semibold" style={{color:'var(--color-text)'}}>
-            {isOut ? 'Money out' : 'Money in'}
+            {summaryTitle || (isOut ? 'Money out' : 'Money in')}
           </p>
-          <p className="text-[10px]" style={{color:'var(--color-text-muted)'}}>Account impact</p>
+          <p className="text-[10px]" style={{color:'var(--color-text-muted)'}}>{summarySubtitle || 'Account impact'}</p>
         </div>
         <p className={['text-base sm:text-lg font-bold tabular-nums whitespace-nowrap', isOut ? 'text-rose-600' : 'text-emerald-600'].join(' ')}>
           {isOut ? '−' : '+'}{amountText} Ks
@@ -92,12 +100,12 @@ export function MoneyFlowImpact({
 
       <div className="px-4 py-3 space-y-2 text-xs">
         <div className="flex items-start justify-between gap-4">
-          <span style={{color:'var(--color-text-muted)'}}>Payment method</span>
+          <span style={{color:'var(--color-text-muted)'}}>{methodLabel || 'Payment method'}</span>
           <span className="font-medium text-right" style={{color:'var(--color-text)'}}>{routeLabel}</span>
         </div>
         {accountLabel && (
           <div className="flex items-start justify-between gap-4">
-            <span style={{color:'var(--color-text-muted)'}}>Account</span>
+            <span style={{color:'var(--color-text-muted)'}}>{accountCaption || 'Account'}</span>
             <span className="font-medium text-right break-words" style={{color:'var(--color-text)'}}>{accountLabel}</span>
           </div>
         )}
