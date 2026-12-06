@@ -844,18 +844,6 @@ select:focus-visible {
 }
 
 
-/* Subtle page entrance for persistent-shell navigation; no animation when reduced motion is preferred. */
-@keyframes erp-page-enter {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .erp-page-content > * {
-    animation: erp-page-enter 160ms ease-out both;
-  }
-}
-
-
 /* ── Mobile compact forms and cards ─────────────────────────────────────────
    Tighten operational forms without shrinking POS/payment touch controls.
    Keep the 44px minimum for primary interactive fields.
