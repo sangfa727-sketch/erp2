@@ -675,8 +675,8 @@ export default function ARPage() {
                 onChange={setPayMethod}
                 title={t.ar_payment_method}
                 options={[
-                  { value:'cash', icon:'💵', label:t.ar_cash, description:'Receive directly as cash.' },
-                  { value:'bank', icon:'🏦', label:t.ar_bank, description:'Receive into a bank account.' },
+                  { value:'cash', icon:'💵', label:t.ar_cash },
+                  { value:'bank', icon:'🏦', label:t.ar_bank },
                 ]}
               />
               {payMethod==='bank' && (
