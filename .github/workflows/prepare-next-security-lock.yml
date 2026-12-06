@@ -1,0 +1,45 @@
+name: Prepare hardened dependency lockfile
+
+on:
+  push:
+    branches:
+      - security/nextjs-15-5-29-hardening
+    paths:
+      - .github/workflows/prepare-next-security-lock.yml
+
+permissions:
+  contents: write
+
+jobs:
+  update-lockfile:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout security branch
+        uses: actions/checkout@v4
+        with:
+          ref: security/nextjs-15-5-29-hardening
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Regenerate and apply non-breaking security fixes
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm audit fix --no-fund || true
+      - name: Verify clean install and dependency tree
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm ls next react react-dom @supabase/ssr cookie postcss
+      - name: Report remaining vulnerabilities
+        run: |
+          npm audit --omit=dev || true
+          npm audit || true
+      - name: Commit lockfile and remove temporary updater
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add package-lock.json
+          git rm .github/workflows/prepare-next-security-lock.yml
+          git commit -m 'chore(security): patch vulnerable transitive dependencies'
+          git push origin HEAD:security/nextjs-15-5-29-hardening
