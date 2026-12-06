@@ -95,7 +95,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
   const [isAdmin,        setIsAdmin]        = useState(false)
   const [permissionsReady, setPermissionsReady] = useState(false)
   const [staffName,      setStaffName]      = useState('')
-  const [companyName,    setCompanyName]    = useState('ERP2')
+  const [companyName,    setCompanyName]    = useState('')
   const [companyLogo,    setCompanyLogo]    = useState('')
   const [hiddenMenuKeys, setHiddenMenuKeys] = useState<string[]>([])
   const [pendingCount,   setPendingCount]   = useState(0)
@@ -156,7 +156,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
       setPermissions([])
       setIsAdmin(false)
       setStaffName('')
-      setCompanyName('ERP2')
+      setCompanyName('')
       setCompanyLogo('')
       if (authReloadTimer) clearTimeout(authReloadTimer)
       authReloadTimer = setTimeout(() => {
@@ -184,7 +184,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
         const cached = sessionStorage.getItem(cacheKey)
         if (cached) {
           const c = JSON.parse(cached)
-          setCompanyName(c.name || 'ERP2')
+          setCompanyName(c.name || 'Workspace')
           setCompanyLogo(c.logo_url || '')
           return
         }
@@ -194,7 +194,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
           .select('name,logo_url')
           .eq('id', companyId)
           .maybeSingle()
-        setCompanyName(data?.name || 'ERP2')
+        setCompanyName(data?.name || 'Workspace')
         setCompanyLogo(data?.logo_url || '')
         if (data) sessionStorage.setItem(cacheKey, JSON.stringify(data))
       } catch {}
@@ -332,7 +332,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
                     style={{ backgroundColor: 'var(--sidebar-hover-bg, #374151)' }}>🏢</div>
                 )}
                 <span className="font-bold text-sm truncate sidebar-title" style={{ color: 'var(--sidebar-title, #FFFFFF)' }}>
-                  {companyName}
+                  {companyName || 'Workspace'}
                 </span>
               </div>
             ) : (
