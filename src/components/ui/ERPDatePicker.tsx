@@ -66,10 +66,10 @@ export default function ERPDatePicker({
     : ''
 
   const labels = lang === 'my'
-    ? { today: 'ယနေ့', clear: 'ဖျက်ရန်', previous: 'ယခင်လ', next: 'နောက်လ', chooseMonth: 'လ ရွေးရန်' }
+    ? { today: 'ယနေ့', clear: 'ဖျက်ရန်', previous: 'ယခင်လ', next: 'နောက်လ', chooseMonth: 'လ ရွေးရန်', selectDate: 'ရက်စွဲရွေးရန်', selectMonth: 'လ ရွေးရန်' }
     : lang === 'th'
-      ? { today: 'วันนี้', clear: 'ล้าง', previous: 'เดือนก่อน', next: 'เดือนถัดไป', chooseMonth: 'เลือกเดือน' }
-      : { today: 'Today', clear: 'Clear', previous: 'Previous month', next: 'Next month', chooseMonth: 'Choose month' }
+      ? { today: 'วันนี้', clear: 'ล้าง', previous: 'เดือนก่อน', next: 'เดือนถัดไป', chooseMonth: 'เลือกเดือน', selectDate: 'เลือกวันที่', selectMonth: 'เลือกเดือน' }
+      : { today: 'Today', clear: 'Clear', previous: 'Previous month', next: 'Next month', chooseMonth: 'Choose month', selectDate: 'Select date', selectMonth: 'Select month' }
 
   const weekdays = useMemo(() => Array.from({ length: 7 }, (_, index) =>
     new Intl.DateTimeFormat(locale, { weekday: 'short' }).format(new Date(2024, 0, index + 1))
@@ -142,7 +142,7 @@ export default function ERPDatePicker({
         style={style}
       >
         <span className={displayValue ? 'erp-date-value' : 'erp-date-placeholder'}>
-          {displayValue || placeholder || (mode === 'month' ? labels.chooseMonth : labels.today)}
+          {displayValue || placeholder || (mode === 'month' ? labels.selectMonth : labels.selectDate)}
         </span>
         <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8">
           {mode === 'month'

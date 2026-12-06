@@ -3,6 +3,7 @@
 import { Children, Fragment, isValidElement, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode, SelectHTMLAttributes } from 'react'
 import { createPortal } from 'react-dom'
+import { useI18n } from '@/lib/i18n'
 
 type ChangeEventLike = { target: { value: string } }
 type Props = Omit<SelectHTMLAttributes<HTMLSelectElement>, 'onChange' | 'children'> & {
@@ -53,11 +54,21 @@ export default function ERPSelect({
   className = '',
   style,
   disabled = false,
-  placeholder = 'ရွေးချယ်ပါ',
-  emptyMessage = 'မတွေ့ပါ',
+  placeholder,
+  emptyMessage,
   'aria-label': ariaLabel,
   required,
+  id,
+  name,
 }: Props) {
+  const { lang } = useI18n()
+  const labels = lang === 'my'
+    ? { placeholder: 'ရွေးချယ်ပါ', empty: 'မတွေ့ပါ', search: 'ရှာဖွေရန်', searchAria: 'ရွေးချယ်စရာများ ရှာဖွေရန်' }
+    : lang === 'th'
+      ? { placeholder: 'เลือก', empty: 'ไม่พบรายการ', search: 'ค้นหา', searchAria: 'ค้นหาตัวเลือก' }
+      : { placeholder: 'Select an option', empty: 'No options found', search: 'Search options', searchAria: 'Search options' }
+  const placeholderText = placeholder || labels.placeholder
+  const emptyText = emptyMessage || labels.empty
   const options = useMemo(() => readOptions(children), [children])
   const selected = options.find(option => option.value === String(value ?? ''))
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -98,7 +109,8 @@ export default function ERPSelect({
         ref={triggerRef}
         type="button"
         disabled={disabled}
-        aria-label={ariaLabel}
+        id={id}
+        aria-label={ariaLabel || placeholderText}
         aria-required={required}
         aria-haspopup="listbox"
         aria-expanded={open}
@@ -113,13 +125,14 @@ export default function ERPSelect({
         style={style as CSSProperties}
       >
         <span className={selected ? 'erp-select-value' : 'erp-select-placeholder'}>
-          {selected ? selected.label : placeholder}
+          {selected ? selected.label : placeholderText}
         </span>
         <svg aria-hidden="true" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8">
           <path d="m5 7 5 5 5-5" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </button>
 
+      {name && <input type="hidden" name={name} value={String(value ?? '')} disabled={disabled} />}
       {open && anchor && typeof document !== 'undefined' && createPortal(
         <div
           className="erp-picker-overlay"
@@ -134,7 +147,7 @@ export default function ERPSelect({
         >
           <div
             role="dialog"
-            aria-label={ariaLabel || placeholder}
+            aria-label={ariaLabel || placeholderText}
             className={'erp-picker-panel erp-select-panel' + (anchor.mobile ? ' erp-picker-panel-mobile' : '')}
             style={anchor.mobile
               ? { left: 12, right: 12, bottom: 'max(12px, env(safe-area-inset-bottom))', width: 'auto' }
@@ -149,14 +162,14 @@ export default function ERPSelect({
                   type="search"
                   value={query}
                   onChange={event => setQuery(event.target.value)}
-                  placeholder="ရှာဖွေရန်..."
-                  aria-label="ရွေးချယ်စရာများ ရှာဖွေရန်"
+                  placeholder={labels.search}
+                  aria-label={labels.searchAria}
                   className="erp-picker-search"
                 />
               </div>
             )}
             <div role="listbox" className="erp-select-options">
-              {filtered.length === 0 && <p className="erp-select-empty">{emptyMessage}</p>}
+              {filtered.length === 0 && <p className="erp-select-empty">{emptyText}</p>}
               {filtered.map((option, index) => (
                 <button
                   key={option.value + ':' + index}
