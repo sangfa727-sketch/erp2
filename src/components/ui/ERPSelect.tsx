@@ -1,6 +1,6 @@
 'use client'
 
-import { Children, Fragment, isValidElement, useMemo, useRef, useState } from 'react'
+import { Children, Fragment, isValidElement, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode, SelectHTMLAttributes } from 'react'
 import { createPortal } from 'react-dom'
 import { useI18n } from '@/lib/i18n'
@@ -72,6 +72,7 @@ export default function ERPSelect({
   const options = useMemo(() => readOptions(children), [children])
   const selected = options.find(option => option.value === String(value ?? ''))
   const triggerRef = useRef<HTMLButtonElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [anchor, setAnchor] = useState<{ top: number; left: number; width: number; mobile: boolean } | null>(null)
@@ -84,17 +85,47 @@ export default function ERPSelect({
   const openPicker = () => {
     if (disabled || !triggerRef.current) return
     const rect = triggerRef.current.getBoundingClientRect()
-    const mobile = window.innerWidth < 640
-    const width = Math.min(Math.max(rect.width, 280), Math.min(420, window.innerWidth - 24))
-    const height = Math.min(360, window.innerHeight - 32)
-    const left = mobile ? 12 : Math.max(12, Math.min(rect.left, window.innerWidth - width - 12))
-    const top = rect.bottom + 8 + height > window.innerHeight
-      ? Math.max(12, rect.top - height - 8)
-      : rect.bottom + 8
-    setAnchor({ top, left, width, mobile })
+    const width = Math.min(Math.max(rect.width, 280), window.innerWidth - 24, 420)
+    setAnchor({ top: Math.max(12, Math.min(rect.bottom + 8, window.innerHeight - 220)), left: Math.max(12, Math.min(rect.left, window.innerWidth - width - 12)), width, mobile: false })
     setQuery('')
     setOpen(true)
   }
+
+  // Reposition from the rendered panel's real dimensions, not an estimated height.
+  // Capture scroll events so nested page scroll containers cannot detach the popup.
+  useLayoutEffect(() => {
+    if (!open) return
+    const position = () => {
+      const trigger = triggerRef.current
+      const panel = panelRef.current
+      if (!trigger || !panel) return
+      const triggerRect = trigger.getBoundingClientRect()
+      const panelRect = panel.getBoundingClientRect()
+      const margin = 12
+      const gap = 8
+      const viewportHeight = document.documentElement.clientHeight
+      const viewportWidth = document.documentElement.clientWidth
+      const width = Math.min(Math.max(triggerRect.width, 280), 420, viewportWidth - margin * 2)
+      const maxHeight = Math.max(160, viewportHeight - margin * 2)
+      const below = viewportHeight - triggerRect.bottom - gap
+      const above = triggerRect.top - gap
+      const placeBelow = below >= Math.min(panelRect.height, 280) || below >= above
+      const available = Math.min(maxHeight, placeBelow ? below : above)
+      const top = placeBelow
+        ? Math.min(triggerRect.bottom + gap, viewportHeight - margin - Math.min(panelRect.height, available))
+        : Math.max(margin, triggerRect.top - gap - Math.min(panelRect.height, available))
+      const left = Math.max(margin, Math.min(triggerRect.left, viewportWidth - width - margin))
+      setAnchor(current => current && current.top === top && current.left === left && current.width === width
+        ? current : { top, left, width, mobile: false })
+    }
+    position()
+    window.addEventListener('resize', position)
+    window.addEventListener('scroll', position, true)
+    return () => {
+      window.removeEventListener('resize', position)
+      window.removeEventListener('scroll', position, true)
+    }
+  }, [open, filtered.length])
 
   const choose = (option: Option) => {
     if (option.disabled) return
@@ -137,8 +168,7 @@ export default function ERPSelect({
         <div
           className="erp-picker-overlay"
           style={{
-            background: anchor.mobile ? 'rgba(15, 23, 42, .24)' : 'transparent',
-            backdropFilter: anchor.mobile ? 'blur(2px)' : 'none',
+            background: 'transparent',
           }}
           onMouseDown={() => setOpen(false)}
           onTouchStart={event => {
@@ -146,12 +176,11 @@ export default function ERPSelect({
           }}
         >
           <div
+            ref={panelRef}
             role="dialog"
             aria-label={ariaLabel || placeholderText}
-            className={'erp-picker-panel erp-select-panel' + (anchor.mobile ? ' erp-picker-panel-mobile' : '')}
-            style={anchor.mobile
-              ? { left: 12, right: 12, bottom: 'max(12px, env(safe-area-inset-bottom))', width: 'auto' }
-              : { top: anchor.top, left: anchor.left, width: anchor.width }}
+            className="erp-picker-panel erp-select-panel"
+            style={{ top: anchor.top, left: anchor.left, width: anchor.width, maxHeight: 'min(430px, calc(100dvh - 24px))' }}
             onMouseDown={event => event.stopPropagation()}
             onTouchStart={event => event.stopPropagation()}
           >
