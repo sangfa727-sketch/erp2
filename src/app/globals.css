@@ -1286,3 +1286,221 @@ select:focus-visible {
     animation: none !important;
   }
 }
+
+
+/* ── Stailla light brand transformation ──────────────────────────────────── */
+.stailla-transition-motion {
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse at 50% 40%, rgba(219,234,254,.78) 0%, rgba(248,250,252,.96) 46%, #f8fafc 100%);
+  color-scheme: light;
+  animation: stailla-screen-in .24s ease-out both;
+}
+.stailla-motion-grid {
+  opacity: .48;
+  background-image:
+    linear-gradient(rgba(148,163,184,.11) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148,163,184,.11) 1px, transparent 1px);
+  background-size: 34px 34px;
+  mask-image: radial-gradient(ellipse at center, #000 10%, transparent 76%);
+}
+.stailla-motion-glow {
+  width: 270px;
+  height: 270px;
+  border-radius: 9999px;
+  filter: blur(54px);
+  opacity: .5;
+  background: rgba(96,165,250,.23);
+  animation: stailla-glow-drift 6s ease-in-out infinite alternate;
+}
+.stailla-motion-glow-one { left: calc(50% - 310px); top: 14%; }
+.stailla-motion-glow-two {
+  right: calc(50% - 310px);
+  bottom: 8%;
+  background: rgba(167,139,250,.19);
+  animation-delay: -2.5s;
+}
+.stailla-transition-card {
+  border-color: rgba(203,213,225,.78);
+  background: rgba(255,255,255,.82);
+  box-shadow: 0 28px 90px rgba(30,64,175,.10), 0 4px 18px rgba(15,23,42,.045);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+}
+.stailla-brand-stage { perspective: 700px; }
+.stailla-orbit {
+  position: absolute;
+  border: 1px solid rgba(99,102,241,.18);
+  border-radius: 9999px;
+  transform: rotate(-24deg);
+  animation: stailla-orbit-breathe 4.2s ease-in-out infinite;
+}
+.stailla-orbit-one { width: 150px; height: 150px; }
+.stailla-orbit-two {
+  width: 204px; height: 104px;
+  border-color: rgba(59,130,246,.2);
+  transform: rotate(38deg);
+  animation-delay: -.8s;
+}
+.stailla-orbit-three {
+  width: 252px; height: 68px;
+  border-color: rgba(168,85,247,.16);
+  transform: rotate(-48deg);
+  animation-delay: -1.6s;
+}
+.stailla-form-fragment {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 35px;
+  padding: 0 11px;
+  border: 1px solid rgba(203,213,225,.9);
+  border-radius: 10px;
+  background: rgba(255,255,255,.96);
+  color: #64748b;
+  box-shadow: 0 8px 20px rgba(30,64,175,.09);
+  font-size: 10px;
+  font-weight: 600;
+  opacity: 0;
+  animation: stailla-fragment-morph 3.8s cubic-bezier(.2,.72,.24,1) infinite;
+}
+.stailla-form-email { width: 146px; top: 28px; left: 50%; --tx: -50%; --ty: 18px; animation-delay: 0s; }
+.stailla-form-password { width: 132px; top: 72px; left: 50%; --tx: -50%; --ty: 0px; animation-delay: .13s; }
+.stailla-form-submit {
+  width: 112px; height: 31px; justify-content: center;
+  top: 117px; left: 50%; --tx: -50%; --ty: -18px;
+  color: #fff; border-color: transparent;
+  background: linear-gradient(110deg,#2563eb,#6366f1 58%,#8b5cf6);
+  animation-delay: .26s;
+}
+.stailla-fragment-icon { color: #3b82f6; font-size: 12px; }
+.stailla-lock-icon { font-size: 8px; }
+.stailla-fragment-line {
+  height: 5px; width: 78px; border-radius: 8px;
+  background: linear-gradient(90deg,#cbd5e1 0 72%,#e2e8f0 72%);
+}
+.stailla-fragment-dots { letter-spacing: 2px; color: #94a3b8; }
+.stailla-submit-arrow { font-size: 14px; }
+.stailla-brand-mark {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 82px;
+  height: 82px;
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,.72);
+  border-radius: 25px;
+  opacity: 0;
+  transform: translateY(12px) scale(.52) rotate(-18deg);
+  background: linear-gradient(140deg,#3b82f6 0%,#4f63e8 48%,#8b5cf6 100%);
+  box-shadow: 0 18px 42px rgba(79,70,229,.25), inset 0 1px 0 rgba(255,255,255,.4);
+  animation: stailla-mark-form 3.8s cubic-bezier(.18,.78,.2,1) infinite;
+}
+.stailla-brand-mark-letter {
+  position: relative; z-index: 2;
+  color: #fff; font-size: 43px; font-weight: 800;
+  letter-spacing: -4px; line-height: 1;
+  text-shadow: 0 3px 12px rgba(30,41,59,.16);
+}
+.stailla-brand-mark-sheen {
+  position: absolute;
+  inset: -60% auto -60% -45%;
+  width: 38%;
+  transform: rotate(28deg);
+  background: linear-gradient(90deg,transparent,rgba(255,255,255,.52),transparent);
+  animation: stailla-mark-sheen 3.8s ease-in-out infinite;
+}
+.stailla-brand-spark {
+  position: absolute; z-index: 5;
+  width: 5px; height: 5px; border-radius: 50%;
+  background: #60a5fa; opacity: 0;
+  animation: stailla-spark 3.8s ease-out infinite;
+}
+.stailla-brand-spark-a { left: 25%; top: 38%; }
+.stailla-brand-spark-b { right: 23%; top: 32%; background: #a78bfa; animation-delay: .18s; }
+.stailla-brand-spark-c { right: 29%; bottom: 26%; background: #38bdf8; animation-delay: .32s; }
+.stailla-wordmark-wrap { animation: stailla-wordmark-reveal .8s ease-out .72s both; }
+.stailla-wordmark {
+  color: #172554;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: .34em;
+  padding-left: .34em;
+}
+.stailla-wordmark-sub {
+  margin-top: 3px;
+  color: #64748b;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .25em;
+}
+.stailla-loading-track {
+  position: relative;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: #e8eef8;
+}
+.stailla-loading-progress {
+  position: absolute; inset: 0 auto 0 0;
+  width: 36%; border-radius: inherit;
+  background: linear-gradient(90deg,#3b82f6,#6366f1,#a78bfa);
+  animation: stailla-progress 1.65s cubic-bezier(.45,0,.55,1) infinite alternate;
+}
+.stailla-status-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 0 4px rgba(16,185,129,.12);
+  animation: stailla-status-pulse 1.8s ease-in-out infinite;
+}
+@keyframes stailla-fragment-morph {
+  0%, 8% { opacity: 0; transform: translate3d(var(--tx),calc(var(--ty) + 22px),0) scale(.78) rotateX(18deg); filter: blur(4px); }
+  18%, 35% { opacity: 1; transform: translate3d(var(--tx),var(--ty),0) scale(1) rotateX(0); filter: blur(0); }
+  55%, 100% { opacity: 0; transform: translate3d(0,0,0) scale(.22) rotate(18deg); filter: blur(5px); }
+}
+@keyframes stailla-mark-form {
+  0%, 26% { opacity: 0; transform: translateY(12px) scale(.52) rotate(-18deg); filter: blur(7px); }
+  42%, 66% { opacity: 1; transform: translateY(0) scale(1) rotate(0); filter: blur(0); }
+  84%, 100% { opacity: 1; transform: translateY(0) scale(1) rotate(0); filter: blur(0); }
+}
+@keyframes stailla-mark-sheen {
+  0%, 48% { transform: translateX(-180%) rotate(28deg); }
+  76%, 100% { transform: translateX(480%) rotate(28deg); }
+}
+@keyframes stailla-spark {
+  0%, 36% { opacity: 0; transform: scale(.2); }
+  48% { opacity: 1; transform: scale(1.7); }
+  68%, 100% { opacity: 0; transform: scale(.3) translateY(-12px); }
+}
+@keyframes stailla-orbit-breathe {
+  0%, 100% { opacity: .45; scale: .96; }
+  50% { opacity: .9; scale: 1.04; }
+}
+@keyframes stailla-wordmark-reveal {
+  from { opacity: 0; transform: translateY(9px); letter-spacing: .48em; }
+  to { opacity: 1; transform: translateY(0); letter-spacing: .34em; }
+}
+@keyframes stailla-glow-drift {
+  from { transform: translate3d(0,-12px,0) scale(.94); }
+  to { transform: translate3d(18px,18px,0) scale(1.08); }
+}
+@keyframes stailla-status-pulse {
+  0%,100% { box-shadow: 0 0 0 3px rgba(16,185,129,.1); }
+  50% { box-shadow: 0 0 0 6px rgba(16,185,129,.04); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stailla-transition-motion,
+  .stailla-transition-motion *,
+  .stailla-transition-motion *::before,
+  .stailla-transition-motion *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  .stailla-form-fragment { display: none; }
+  .stailla-brand-mark { opacity: 1; transform: none; }
+  .stailla-wordmark-wrap { opacity: 1; transform: none; }
+}
