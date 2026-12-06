@@ -347,7 +347,7 @@ export default function SalesReturnPage() {
               <MoneyFlowImpact
                 direction="out"
                 amount={calcTotal(modal.items)}
-                routeLabel={modal.refund_method==='credit' ? (tAny.sr_credit || 'Customer Credit') : (tAny.sr_cash || 'Cash')}
+                routeLabel={modal.refund_method==='credit' ? tAny.sr_credit : tAny.sr_cash}
                 accountLabel={modal.refund_method==='cash'
                   ? (banks.find((b:any) => b.id === modal.bank_account_id)?.account_name || tAny.sr_select)
                   : (modal.customer_id ? (customers.find((c:any) => c.id === modal.customer_id)?.contact_name || tAny.customers) : undefined)}
