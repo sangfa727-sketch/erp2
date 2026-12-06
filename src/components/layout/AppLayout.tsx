@@ -22,6 +22,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [isLoggingOut, setIsLoggingOut] = useState(false)
+  const [navigationPending, setNavigationPending] = useState(false)
   const mainRef = useRef<HTMLElement | null>(null)
   const [showPinLock, setShowPinLock] = useState(false)
   const [pinLoading, setPinLoading] = useState(false)
@@ -275,10 +276,17 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('resize', check)
   }, [])
 
+  useEffect(() => {
+    const startNavigation = () => setNavigationPending(true)
+    window.addEventListener('erp_navigation_start', startNavigation)
+    return () => window.removeEventListener('erp_navigation_start', startNavigation)
+  }, [])
+
   // Close sidebar on route change (mobile)
   // Also signal ChatBubble to stop voice
   useEffect(() => {
     setSidebarOpen(false)
+    setNavigationPending(false)
     if (mainRef.current) {
       mainRef.current.scrollTop = 0
       mainRef.current.scrollLeft = 0
@@ -303,6 +311,11 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
 
   return (
     <>
+      {navigationPending && (
+        <div className="fixed inset-x-0 top-0 z-[300] h-1 pointer-events-none" role="status" aria-label="စာမျက်နှာပြောင်းနေသည်">
+          <div className="h-full w-full bg-blue-500 animate-pulse" />
+        </div>
+      )}
       {/* ── PIN Lock Overlay ── */}
       {!isLoggingOut && showPinLock && (
         <div className="fixed inset-0 z-[200] flex items-center justify-center"
@@ -400,7 +413,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
         {/* Sidebar — fixed on mobile, static on desktop */}
         <div className={`
           ${isMobile
-            ? `fixed inset-y-0 left-0 z-[60] transform transition-transform duration-300 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`
+            ? `fixed inset-y-0 left-0 z-[60] transform transform-gpu will-change-transform transition-transform duration-200 ease-out ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`
             : 'relative flex-shrink-0'
           }
         `}>
