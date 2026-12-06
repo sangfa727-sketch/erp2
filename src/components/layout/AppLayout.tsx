@@ -6,6 +6,7 @@ import Sidebar from './Sidebar'
 import LangSwitcher from '@/components/ui/LangSwitcher'
 import { startSupabasePing } from '@/lib/keepalive'
 import { createClient } from '@/lib/supabase'
+import StaillaLoadingScreen from '@/components/ui/StaillaLoadingScreen'
 
 // Helper: notify ChatBubble (and anyone else) when lock state changes
 function dispatchLockChange(locked: boolean) {
@@ -540,20 +541,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
 
       </div>
 
-      {isWorkspaceBooting && (
-        <div className="fixed inset-0 z-[400] flex items-center justify-center overflow-hidden px-6" role="status" aria-live="polite" aria-label="Workspace is loading" style={{ background: 'radial-gradient(circle at 50% 35%, #1e3a8a 0%, #111827 48%, #080d18 100%)' }}>
-          <div className="absolute inset-0 opacity-20" style={{ backgroundImage: 'linear-gradient(rgba(148,163,184,.16) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,.16) 1px, transparent 1px)', backgroundSize: '36px 36px' }} />
-          <div className="relative w-full max-w-sm rounded-[28px] border px-8 py-9 text-center shadow-2xl" style={{ background: 'rgba(15,23,42,.78)', borderColor: 'rgba(148,163,184,.22)', backdropFilter: 'blur(18px)', WebkitBackdropFilter: 'blur(18px)' }}>
-            <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl text-2xl font-black text-white shadow-xl" style={{ background: 'linear-gradient(135deg,#2563eb,#7c3aed)', boxShadow: '0 12px 36px rgba(59,130,246,.35)' }}>S</div>
-            <p className="text-xs font-semibold uppercase tracking-[.28em] text-blue-300">STAILLA ACCOUNTING CONTROL</p>
-            <h2 className="mt-3 text-xl font-semibold text-white">Workspace ပြင်ဆင်နေသည်</h2>
-            <p className="mt-2 text-sm text-slate-400">ကုမ္ပဏီအချက်အလက်နှင့် Dashboard ကို လုံခြုံစွာ ရယူနေပါသည်။</p>
-            <div className="mx-auto mt-7 h-1.5 w-full overflow-hidden rounded-full bg-slate-700/80"><div className="h-full w-2/5 rounded-full" style={{ background: 'linear-gradient(90deg,#60a5fa,#a78bfa)', animation: 'stailla-boot-progress 1.35s ease-in-out infinite alternate' }} /></div>
-            <div className="mt-4 flex items-center justify-center gap-2 text-xs text-slate-400"><span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" /> Securely loading your workspace</div>
-          </div>
-          <style jsx>{`@keyframes stailla-boot-progress { from { transform: translateX(-35%); } to { transform: translateX(190%); } } @media (prefers-reduced-motion: reduce) { .animate-pulse { animation: none !important; } }`}</style>
-        </div>
-      )}
+      {isWorkspaceBooting && <StaillaLoadingScreen phase="workspace" />}
 
       {/* Full-workspace sign-out transition: retain the shell, block interaction,
           and mask account data until Supabase confirms sign-out and navigation starts. */}
