@@ -6,6 +6,7 @@ on:
       - security/nextjs-15-5-29-hardening
     paths:
       - .github/workflows/prepare-security-lockfile.yml
+      - package.json
 
 permissions:
   contents: write
