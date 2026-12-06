@@ -1,4 +1,6 @@
 'use client'
+import ERPDatePicker from '@/components/ui/ERPDatePicker'
+import ERPSelect from '@/components/ui/ERPSelect'
 import { getCompanyId } from '@/lib/getCompanyId'
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
@@ -321,22 +323,22 @@ export default function ShipmentsPage() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-gray-700 mb-1">{t.ship_field_type}</label>
-                  <select value={modal.ref_type} onChange={e=>setModal({...modal,ref_type:e.target.value,ref_id:null})}
+                  <ERPSelect value={modal.ref_type} onChange={e=>setModal({...modal,ref_type:e.target.value,ref_id:null})}
                     className="pos-search w-full min-h-[48px] p-3 border rounded-xl text-sm">
                     <option value="standalone">{t.ship_ref_standalone}</option>
                     <option value="purchase">ဝယ်ယူမှု</option>
                     <option value="sale">ရောင်းချမှု</option>
-                  </select>
+                  </ERPSelect>
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-gray-700 mb-1">{t.ship_carrier_label}</label>
-                  <select value={modal.carrier_type} onChange={e=>setModal({...modal,carrier_type:e.target.value})}
+                  <ERPSelect value={modal.carrier_type} onChange={e=>setModal({...modal,carrier_type:e.target.value})}
                     className="pos-search w-full min-h-[48px] p-3 border rounded-xl text-sm">
                     <option value="road">{t.ship_carrier_road}</option>
                     <option value="sea">{t.ship_carrier_sea}</option>
                     <option value="air">{t.ship_carrier_air}</option>
                     <option value="express">{t.ship_carrier_express}</option>
-                  </select>
+                  </ERPSelect>
                 </div>
               </div>
               {modal.ref_type !== 'standalone' && (
@@ -344,7 +346,7 @@ export default function ShipmentsPage() {
                   <label className="block text-xs font-medium text-gray-700 mb-1">
                     {modal.ref_type === 'purchase' ? 'Purchase Order' : 'Sales Transaction'} *
                   </label>
-                  <select value={modal.ref_id || ''} onChange={e=>setModal({...modal,ref_id:e.target.value})}
+                  <ERPSelect value={modal.ref_id || ''} onChange={e=>setModal({...modal,ref_id:e.target.value})}
                     className="pos-search w-full min-h-[48px] p-3 border rounded-xl text-sm">
                     <option value="">Reference ရွေးပါ</option>
                     {(modal.ref_type === 'purchase' ? purchaseOrders : sales).map((item:any)=>(
@@ -352,7 +354,7 @@ export default function ShipmentsPage() {
                         {modal.ref_type === 'purchase' ? item.po_no : item.trans_no}
                       </option>
                     ))}
-                  </select>
+                  </ERPSelect>
                   {modal.ref_type === 'purchase' && purchaseOrders.length === 0 && <p className="text-xs text-amber-600 mt-1">Purchase Order မရှိသေးပါ</p>}
                   {modal.ref_type === 'sale' && sales.length === 0 && <p className="text-xs text-amber-600 mt-1">Posted Sale မရှိသေးပါ</p>}
                 </div>
@@ -426,18 +428,18 @@ export default function ShipmentsPage() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-gray-700 mb-1">{t.col_date}</label>
-                  <input type="date" value={modal.shipment_date||''} onChange={e=>setModal({...modal,shipment_date:e.target.value})}
+                  <ERPDatePicker value={modal.shipment_date||''} onChange={e=>setModal({...modal,shipment_date:e.target.value})}
                     className="pos-search w-full min-h-[48px] p-3 border rounded-xl text-sm" />
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-gray-700 mb-1">{t.col_status}</label>
-                  <select value={modal.status} onChange={e=>setModal({...modal,status:e.target.value})}
+                  <ERPSelect value={modal.status} onChange={e=>setModal({...modal,status:e.target.value})}
                     className="pos-search w-full min-h-[48px] p-3 border rounded-xl text-sm">
                     <option value="pending">⏳ Pending</option>
                     <option value="in_transit">🚚 In Transit</option>
                     <option value="delivered">✅ Delivered</option>
                     <option value="cancelled">❌ Cancelled</option>
-                  </select>
+                  </ERPSelect>
                 </div>
               </div>
               {modal.ref_type === 'purchase' && (

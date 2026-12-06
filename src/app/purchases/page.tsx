@@ -1,4 +1,5 @@
 'use client'
+import ERPSelect from '@/components/ui/ERPSelect'
 import { getCompanyId } from '@/lib/getCompanyId'
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
@@ -271,11 +272,11 @@ export default function PurchasesPage() {
             {/* Supplier */}
             <div className="mb-3">
               <label className="block text-xs font-medium text-gray-700 mb-1">{t.pur_col_supplier}</label>
-              <select value={supplierId} onChange={e=>setSupplierId(e.target.value)}
+              <ERPSelect value={supplierId} onChange={e=>setSupplierId(e.target.value)}
                 className="material-control min-h-[48px] w-full p-2.5 rounded-xl text-sm">
                 <option value="">{t.pur_no_supplier}</option>
                 {suppliers.map(s=><option key={s.id} value={s.id}>{s.contact_name}</option>)}
-              </select>
+              </ERPSelect>
             </div>
 
             {/* Lines */}
@@ -285,7 +286,7 @@ export default function PurchasesPage() {
                 {lines.map((l,i)=>(
                   <div key={i} className="border rounded-lg p-3 bg-gray-50">
                     <div className="flex gap-2 mb-2">
-                      <select value={l.isNew?'__new__':l.product_id}
+                      <ERPSelect value={l.isNew?'__new__':l.product_id}
                         onChange={e=>{
                           if(e.target.value==='__new__'){
                             updateLine(i,'isNew',true);updateLine(i,'product_id','__new__')
@@ -302,7 +303,7 @@ export default function PurchasesPage() {
                         <option value="">{t.pur_product_select}</option>
                         {products.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
                         <option value="__new__">{t.pur_new_product}</option>
-                      </select>
+                      </ERPSelect>
                       {lines.length>1&&(
                         <button onClick={()=>setLines(lines.filter((_,idx)=>idx!==i))}
                           className="px-2 py-1 bg-red-500 text-white rounded text-xs">✕</button>
@@ -322,10 +323,10 @@ export default function PurchasesPage() {
                       </div>
                       <div>
                         <label className="text-xs text-gray-500">{t.pur_unit_label}</label>
-                        <select value={l.unit||'ခု'} onChange={e=>updateLine(i,'unit',e.target.value)}
+                        <ERPSelect value={l.unit||'ခု'} onChange={e=>updateLine(i,'unit',e.target.value)}
                           className="w-full p-2 border rounded text-sm">
                           {uoms.map(u=><option key={u} value={u}>{u}</option>)}
-                        </select>
+                        </ERPSelect>
                       </div>
                       <div>
                         <label className="text-xs text-gray-500">{t.pur_cost_label}</label>
