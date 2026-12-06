@@ -756,5 +756,6 @@
   "money_cash_in_helper": "The amount received is added to the cash balance.",
   "money_refund_cash_helper": "The refund is deducted from the selected account.",
   "money_refund_credit_helper": "The refund is recorded as customer credit.",
-  "payment_no_bank_accounts": "No bank accounts yet. Add an account in Settings."
+  "payment_no_bank_accounts": "No bank accounts yet. Add an account in Settings.",
+  "payment_split_bank_hint": "Bank account (use bank transfer)"
 }
