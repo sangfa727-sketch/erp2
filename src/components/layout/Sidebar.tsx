@@ -1,5 +1,5 @@
 'use client'
-import { usePathname, useRouter } from 'next/navigation'
+import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase'
@@ -87,7 +87,6 @@ const SUPPORT_MENU_GROUPS = [
 
 export default function Sidebar({ onClose }: { onClose?: () => void }) {
   const pathname  = usePathname()
-  const router = useRouter()
   const { t }     = useI18n()
   const tAny      = t as any
 
@@ -409,15 +408,11 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
                   <Link
                     key={item.href}
                     href={item.href}
-                    prefetch={false}
                     title={collapsed && !isSupportMode ? label : undefined}
                     onClick={() => {
                       if (pathname !== item.href) window.dispatchEvent(new Event('erp_navigation_start'))
                       onClose?.()
                     }}
-                    onPointerEnter={() => router.prefetch(item.href)}
-                    onFocus={() => router.prefetch(item.href)}
-                    onTouchStart={() => router.prefetch(item.href)}
                     className="sidebar-item material-control flex items-center rounded-xl mb-1 transition-all duration-150 active:scale-[0.98]"
                     style={{
                       padding:         collapsed && !isSupportMode ? '10px' : '10px 12px',
