@@ -415,7 +415,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
                       if (pathname !== item.href) window.dispatchEvent(new Event('erp_navigation_start'))
                       onClose?.()
                     }}
-                    onMouseEnter={() => router.prefetch(item.href)}
+                    onPointerEnter={() => router.prefetch(item.href)}
                     onFocus={() => router.prefetch(item.href)}
                     onTouchStart={() => router.prefetch(item.href)}
                     className="sidebar-item material-control flex items-center rounded-xl mb-1 transition-all duration-150 active:scale-[0.98]"
