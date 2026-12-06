@@ -345,7 +345,7 @@ export default function APPage() {
           <div className="payment-task erp-mobile-form-sheet rounded-t-2xl md:rounded-xl p-4 md:p-6 w-full md:max-w-md shadow-xl max-h-[90vh] overflow-y-auto">
             <h2 className="text-lg font-bold mb-2">{t.ap_modal_title}</h2>
             <div className="bg-red-50 rounded-lg p-3 mb-4 text-sm">
-              <p className="font-medium text-gray-800">🏪 {(modal.purchase.supplier as any)?.contact_name}</p>
+              <p className="font-medium text-gray-800">{(modal.purchase.supplier as any)?.contact_name}</p>
               <p className="text-red-600">{t.ap_debt_label}: <span className="font-bold">K {(Number(modal.purchase.items_total) - Number(modal.purchase.amount_paid)).toLocaleString()}</span></p>
               <div className="mt-2 space-y-0.5">
                 {(modal.purchase.items || []).map((item, i) => (
