@@ -12,14 +12,10 @@ const PUBLIC_PATHS = [
   '/unauthorized',
 ]
 
-// AI execution is intentionally paused while the manual ERP is finalized.
-// Block legacy service-role endpoints at the edge; these routes must not be
-// reachable merely because API paths bypass the normal page authorization.
-const DISABLED_AI_API_PATHS = new Set([
-  '/api/ai/execute',
-  '/api/ai/pos',
-  '/api/voice/parse',
-])
+// AI and voice automation are intentionally paused while the manual ERP is
+// finalized. Block every legacy AI/voice API route at the edge, including
+// service-role handlers, rather than relying on each handler's old auth code.
+const DISABLED_AI_API_PREFIXES = ['/api/ai', '/api/voice', '/api/stt']
 
 const ROUTE_PERMISSIONS: Array<[string, string]> = [
   ['/pos', 'pos'],
@@ -61,8 +57,11 @@ function copyCookies(from: NextResponse, to: NextResponse) {
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl
   const normalizedPath = pathname.replace(/\/+$/, '') || '/'
+  const isDisabledAiApi = DISABLED_AI_API_PREFIXES.some(prefix =>
+    normalizedPath === prefix || normalizedPath.startsWith(prefix + '/')
+  )
 
-  if (DISABLED_AI_API_PATHS.has(normalizedPath)) {
+  if (isDisabledAiApi) {
     return NextResponse.json(
       { ok: false, error: 'AI features are currently disabled' },
       { status: 404, headers: { 'Cache-Control': 'no-store' } }
