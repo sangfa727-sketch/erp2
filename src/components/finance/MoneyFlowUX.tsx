@@ -1,6 +1,7 @@
 'use client'
 
 import React from 'react'
+import { useI18n } from '@/lib/i18n'
 
 export type MoneyFlowDirection = 'in' | 'out'
 
@@ -83,17 +84,19 @@ export function MoneyFlowImpact({
   accountCaption,
   ariaLabel,
 }: MoneyFlowImpactProps) {
+  const { t } = useI18n()
+  const tr = t as any
   const isOut = direction === 'out'
   const amountText = Number(amount || 0).toLocaleString()
 
   return (
-    <section className="rounded-xl border overflow-hidden" style={{backgroundColor:'var(--color-card)',borderColor:'var(--color-border)'}} aria-label={ariaLabel || "Payment impact"}>
+    <section className="rounded-xl border overflow-hidden" style={{backgroundColor:'var(--color-card)',borderColor:'var(--color-border)'}} aria-label={ariaLabel || tr.money_payment_impact}>
       <div className="px-4 py-3 flex items-center justify-between gap-3 border-b" style={{borderColor:'var(--color-border)'}}>
         <div className="min-w-0">
           <p className="text-xs font-semibold" style={{color:'var(--color-text)'}}>
-            {summaryTitle || (isOut ? 'Money out' : 'Money in')}
+            {summaryTitle || (isOut ? tr.money_out : tr.money_in)}
           </p>
-          <p className="text-[10px]" style={{color:'var(--color-text-muted)'}}>{summarySubtitle || 'Account impact'}</p>
+          <p className="text-[10px]" style={{color:'var(--color-text-muted)'}}>{summarySubtitle || tr.money_account_impact}</p>
         </div>
         <p className={['text-base sm:text-lg font-bold tabular-nums whitespace-nowrap', isOut ? 'text-rose-600' : 'text-emerald-600'].join(' ')}>
           {isOut ? '−' : '+'}{amountText} Ks
@@ -102,12 +105,12 @@ export function MoneyFlowImpact({
 
       <div className="px-4 py-3 space-y-2 text-xs">
         <div className="flex items-start justify-between gap-4">
-          <span style={{color:'var(--color-text-muted)'}}>{methodLabel || 'Payment method'}</span>
+          <span style={{color:'var(--color-text-muted)'}}>{methodLabel || tr.money_payment_method}</span>
           <span className="font-medium text-right" style={{color:'var(--color-text)'}}>{routeLabel}</span>
         </div>
         {accountLabel && (
           <div className="flex items-start justify-between gap-4">
-            <span style={{color:'var(--color-text-muted)'}}>{accountCaption || 'Account'}</span>
+            <span style={{color:'var(--color-text-muted)'}}>{accountCaption || tr.money_account_caption}</span>
             <span className="font-medium text-right break-words" style={{color:'var(--color-text)'}}>{accountLabel}</span>
           </div>
         )}
@@ -125,20 +128,22 @@ interface MoneyFlowOverviewProps {
 }
 
 export function MoneyFlowOverview({ totalBalance, activeAccounts }: MoneyFlowOverviewProps) {
+  const { t } = useI18n()
+  const tr = t as any
   return (
     <section className="rounded-xl border shadow-sm overflow-hidden" style={{backgroundColor:'var(--color-card)',borderColor:'var(--color-border)'}}>
       <div className="px-4 sm:px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-sm font-bold" style={{color:'var(--color-text)'}}>Money Flow</p>
-          <p className="text-[11px] mt-1" style={{color:'var(--color-text-muted)'}}>Incoming and outgoing account movements</p>
+          <p className="text-sm font-bold" style={{color:'var(--color-text)'}}>{tr.money_flow_title}</p>
+          <p className="text-[11px] mt-1" style={{color:'var(--color-text-muted)'}}>{tr.money_flow_description}</p>
         </div>
         <div className="grid grid-cols-2 gap-4 sm:gap-5 text-left sm:text-right">
           <div>
-            <p className="text-[10px] uppercase tracking-wider" style={{color:'var(--color-text-muted)'}}>Available balance</p>
+            <p className="text-[10px] uppercase tracking-wider" style={{color:'var(--color-text-muted)'}}>{tr.money_flow_available}</p>
             <p className="text-base sm:text-lg font-bold tabular-nums" style={{color:'var(--color-text)'}}>{Number(totalBalance || 0).toLocaleString()} Ks</p>
           </div>
           <div>
-            <p className="text-[10px] uppercase tracking-wider" style={{color:'var(--color-text-muted)'}}>Active accounts</p>
+            <p className="text-[10px] uppercase tracking-wider" style={{color:'var(--color-text-muted)'}}>{tr.money_flow_active}</p>
             <p className="text-base sm:text-lg font-bold tabular-nums" style={{color:'var(--color-text)'}}>{activeAccounts}</p>
           </div>
         </div>
