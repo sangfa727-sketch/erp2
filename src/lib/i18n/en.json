@@ -725,5 +725,11 @@
   "exp_bank_account": "Bank account",
   "exp_bank_helper": "This expense will be linked to the selected bank account.",
   "exp_bank_select": "Select a bank account.",
-  "exp_cash_helper": "This will be recorded as a cash outflow."
+  "exp_cash_helper": "This will be recorded as a cash outflow.",
+  "exp_money_out": "Money out",
+  "exp_account_impact": "Account balance impact",
+  "exp_payment_method": "Payment method",
+  "exp_account_caption": "Account",
+  "exp_payment_impact": "Payment balance impact",
+  "bank_types_btn": "Account types"
 }
