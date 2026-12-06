@@ -183,10 +183,10 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
                 setMsg('')
                 if (!bank) setSelectedBankId('')
               }}
-              title="POS Payment Route"
+              title={t.money_payment_method}
               options={[
-                { value: 'cash', icon: '', label: 'Cash', description: 'လက်ငင်းငွေ' },
-                { value: 'bank', icon: '', label: 'Bank Account', description: 'ရွေးထားသော account ထဲဝင်မည်' },
+                { value: 'cash', icon: '', label: t.payment_cash },
+                { value: 'bank', icon: '', label: t.exp_paid_bank },
               ]}
             />
 
@@ -216,11 +216,11 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
             <MoneyFlowImpact
               direction="in"
               amount={totalAmount}
-              routeLabel={useBankTransfer ? 'POS Sale → Bank Account' : 'POS Sale → Cash'}
-              accountLabel={useBankTransfer ? (bankAccounts.find(b => b.id === selectedBankId)?.account_name || 'Bank Account ရွေးပါ') : 'Cash'}
+              routeLabel={useBankTransfer ? `${t.pos} → ${t.exp_paid_bank}` : `${t.pos} → ${t.payment_cash}`}
+              accountLabel={useBankTransfer ? (bankAccounts.find(b => b.id === selectedBankId)?.account_name || t.exp_bank_select)  : t.payment_cash}
               helper={useBankTransfer
-                ? 'ရွေးထားသော bank account balance တိုးမည်။'
-                : 'POS sale မှ cash ရရှိပြီး cash balance တိုးမည်။'}
+                ? t.money_bank_in_helper
+                : t.money_cash_in_helper}
             />
 
             {!useBankTransfer && (
