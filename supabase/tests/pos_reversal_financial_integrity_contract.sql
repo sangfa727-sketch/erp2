@@ -1,5 +1,5 @@
 -- Static database contract for POS reversal financial integrity.
--- Run after all migrations in a disposable PostgreSQL/Supabase database.
+-- Run after the POS reversal migration in a disposable PostgreSQL/Supabase-compatible database.
 do $pos_reversal_contract$
 declare
   v_definition text;
