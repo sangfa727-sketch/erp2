@@ -81,15 +81,20 @@ export default function PurchasesPage() {
   // A manually entered partial payment is an explicit override. If the field
   // is cleared, or still equals the previous calculated full total when line
   // items change, return to automatic mode and follow the live purchase total.
-  const updateLines = (nextLines: LineItem[]) => {
+  const resetAutoPaymentIfFull = () => {
     if (amountPaidTouched && Number(amountPaid) === itemsTotal) {
       setAmountPaidTouched(false)
       setAmountPaid('')
     }
+  }
+  const updateLines = (nextLines: LineItem[]) => {
+    resetAutoPaymentIfFull()
     setLines(nextLines)
   }
-  const updateLine = (i:number,field:string,value:any)=>
-    updateLines(lines.map((item,idx)=>idx===i?{...item,[field]:value}:item))
+  const updateLine = (i:number,field:string,value:any) => {
+    resetAutoPaymentIfFull()
+    setLines(prev=>prev.map((item,idx)=>idx===i?{...item,[field]:value}:item))
+  }
 
   const openAdd = ()=>{
     setEditingPurchaseId(null)
