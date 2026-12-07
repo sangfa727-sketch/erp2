@@ -41,7 +41,22 @@ export default function StaillaLoadingScreen({ phase }: StaillaLoadingScreenProp
           </div>
 
           <div className="stailla-brand-mark">
-            <span className="stailla-brand-mark-letter">S</span>
+            <svg className="stailla-brand-mark-symbol" viewBox="0 0 100 100" role="img" aria-label="Stailla">
+              <defs>
+                <linearGradient id="stailla-s-chrome" x1="12%" y1="8%" x2="88%" y2="92%">
+                  <stop offset="0%" stopColor="#ffffff" />
+                  <stop offset="28%" stopColor="#cbdcf3" />
+                  <stop offset="48%" stopColor="#ffffff" />
+                  <stop offset="72%" stopColor="#8db8f4" />
+                  <stop offset="100%" stopColor="#f8fbff" />
+                </linearGradient>
+              </defs>
+              <path
+                d="M78 17H39C23 17 14 26 14 41s9 24 25 24h22c6 0 9 3 9 8s-3 8-9 8H16v12h45c16 0 25-9 25-24S77 45 61 45H39c-6 0-9-3-9-8s3-8 9-8h39V17Z"
+                fill="url(#stailla-s-chrome)"
+              />
+              <path d="M39 17h39v12H39c-6 0-9 3-9 8 0 2 .5 3.8 1.6 5.2-4.7-2.3-7.6-6.4-7.6-12.2C24 22 29 17 39 17Z" fill="#fff" opacity=".28" />
+            </svg>
             <span className="stailla-brand-mark-cut" />
           </div>
           <span className="stailla-brand-sweep" />
