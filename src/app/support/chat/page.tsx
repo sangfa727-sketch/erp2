@@ -182,7 +182,7 @@ export default function SupportChatPage() {
         <button onClick={createConversation}
           className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-white"
           style={{ background: S.accent }}>
-          + New
+          New
         </button>
       </div>
 

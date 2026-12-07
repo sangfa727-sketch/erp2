@@ -1,4 +1,5 @@
 'use client'
+import ERPSelect from '@/components/ui/ERPSelect'
 import { getCompanyId } from '@/lib/getCompanyId'
 import { useEffect, useState } from 'react'
 import AppLayout from '@/components/layout/AppLayout'
@@ -23,6 +24,8 @@ export default function AdminProductsPage() {
   const [categories, setCategories] = useState<Category[]>([])
   const [uoms, setUoms] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const [categorySaving, setCategorySaving] = useState(false)
   const [modal, setModal] = useState<{ open: boolean; mode: 'add' | 'edit'; data: any }>({ open: false, mode: 'add', data: EMPTY })
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState('')
@@ -35,17 +38,36 @@ export default function AdminProductsPage() {
   const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
 
   const fetchAll = async () => {
-    const cid = await getCompanyId()
     setLoading(true)
-    const [{ data: prods }, { data: cats }, { data: uomData }] = await Promise.all([
-      supabase.from('products').select('*').eq('is_deleted', false).eq('company_id', cid).order('name'),
-      supabase.from('product_categories').select('id,name').order('name'),
-      supabase.from('uom').select('name').order('name')
-    ])
-    setProducts(prods || [])
-    setCategories(cats || [])
-    setUoms(uomData ? uomData.map((u: any) => u.name) : ['ခု'])
-    setLoading(false)
+    setLoadError('')
+    try {
+      const cid = await getCompanyId()
+      if (!cid) {
+        setProducts([])
+        setCategories([])
+        setUoms(['ခု'])
+        setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
+        return
+      }
+      const [{ data: prods, error: productError }, { data: cats, error: categoryError }, { data: uomData, error: uomError }] = await Promise.all([
+        supabase.from('products').select('*').eq('company_id', cid).eq('is_deleted', false).order('name'),
+        supabase.from('product_categories').select('id,name').eq('company_id', cid).order('name'),
+        supabase.from('uom').select('name').order('name')
+      ])
+      if (productError) throw productError
+      if (categoryError) throw categoryError
+      if (uomError) console.warn('[Products] unit list unavailable; using default unit:', uomError)
+      setProducts(prods || [])
+      setCategories(cats || [])
+      setUoms(uomData?.length ? uomData.map((u: any) => u.name) : ['ခု'])
+    } catch (error) {
+      console.error('[Products] load failed:', error)
+      setProducts([])
+      setCategories([])
+      setLoadError('ကုန်ပစ္စည်းအချက်အလက် ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
+    } finally {
+      setLoading(false)
+    }
   }
 
   useEffect(() => { fetchAll() }, [])
@@ -56,44 +78,77 @@ export default function AdminProductsPage() {
 
   const handleSave = async () => {
     const d = modal.data
-    if (!d.name) { setMsg(t.prod_err_name); return }
-    if (!d.selling_price || Number(d.selling_price) <= 0) { setMsg(t.prod_err_price); return }
-    setSaving(true); setMsg('')
-    const { data: profileData } = await supabase.from('profiles').select('company_id')
-    const companyId = profileData?.[0]?.company_id
-    if (!companyId) { setMsg(t.prod_err_company); setSaving(false); return }
-    if (modal.mode === 'add') {
-      const { error } = await supabase.from('products').insert({
-        name: d.name, selling_price: Number(d.selling_price), base_cost: Number(d.base_cost || 0),
-        reorder_level: Number(d.reorder_level || 5), stock_qty: Number(d.stock_qty || 0),
-        category_id: d.category_id || null, unit: d.unit || 'ခု', company_id: companyId
-      })
-      if (error) setMsg('Error: ' + error.message)
-      else { setMsg('✅'); await fetchAll(); setTimeout(closeModal, 800) }
-    } else {
-      const { error } = await supabase.from('products').update({
-        name: d.name, selling_price: Number(d.selling_price), base_cost: Number(d.base_cost || 0),
-        reorder_level: Number(d.reorder_level || 5), category_id: d.category_id || null, unit: d.unit || 'ခု',
-      }).eq('id', d.id)
-      if (error) setMsg('Error: ' + error.message)
-      else { setMsg('✅'); await fetchAll(); setTimeout(closeModal, 800) }
+    if (!String(d.name || '').trim()) { setMsg(t.prod_err_name); return }
+    if (!Number.isFinite(Number(d.selling_price)) || Number(d.selling_price) <= 0) { setMsg(t.prod_err_price); return }
+    if (!Number.isFinite(Number(d.base_cost || 0)) || Number(d.base_cost || 0) < 0
+      || !Number.isFinite(Number(d.reorder_level ?? 5)) || Number(d.reorder_level ?? 5) < 0
+      || (modal.mode === 'add' && (!Number.isFinite(Number(d.stock_qty || 0)) || Number(d.stock_qty || 0) < 0))) {
+      setMsg('ဈေးနှုန်း၊ ကုန်လက်ကျန်နှင့် သတ်မှတ်ချက်များကို မှန်ကန်စွာ ဖြည့်ပါ')
+      return
     }
-    setSaving(false)
+    setSaving(true)
+    setMsg('')
+    try {
+      const companyId = await getCompanyId()
+      if (!companyId) { setMsg(t.prod_err_company); return }
+      const values = {
+        name: String(d.name).trim(),
+        selling_price: Number(d.selling_price),
+        base_cost: Number(d.base_cost || 0),
+        reorder_level: Number(d.reorder_level ?? 5),
+        category_id: d.category_id || null,
+        unit: d.unit || 'ခု',
+      }
+      const result = modal.mode === 'add'
+        ? await supabase.from('products').insert({ ...values, stock_qty: Number(d.stock_qty || 0), company_id: companyId })
+        : await supabase.from('products').update(values).eq('id', d.id).eq('company_id', companyId)
+      if (result.error) throw result.error
+      setMsg('✅')
+      await fetchAll()
+      await new Promise<void>(resolve => window.setTimeout(resolve, 500))
+      closeModal()
+    } catch (error) {
+      console.error('[Products] save failed:', error)
+      setMsg('သိမ်းဆည်း၍မရပါ။ အချက်အလက်များကို စစ်ဆေးပြီး ပြန်ကြိုးစားပါ။')
+    } finally {
+      setSaving(false)
+    }
   }
 
   const handleDelete = (id: string) => {
     showConfirm(t.prod_delete_confirm, async () => {
-      await supabase.from('products').update({ is_deleted: true }).eq('id', id)
-      await fetchAll()
+      try {
+        const companyId = await getCompanyId()
+        if (!companyId) throw new Error('Missing company context')
+        const { error } = await supabase.from('products').update({ is_deleted: true })
+          .eq('id', id).eq('company_id', companyId)
+        if (error) throw error
+        await fetchAll()
+      } catch (error) {
+        console.error('[Products] delete failed:', error)
+        setLoadError('ကုန်ပစ္စည်းကို ဖျက်၍မရပါ။ ပြန်လည်ကြိုးစားပါ။')
+      }
     })
   }
 
   const handleAddCategory = async () => {
-    if (!newCatName.trim()) return
-    const { data: profileData } = await supabase.from('profiles').select('company_id')
-    const companyId = profileData?.[0]?.company_id
-    await supabase.from('product_categories').insert({ name: newCatName.trim(), company_id: companyId })
-    setNewCatName(''); await fetchAll()
+    const name = newCatName.trim()
+    if (!name || categorySaving) return
+    setCategorySaving(true)
+    setMsg('')
+    try {
+      const companyId = await getCompanyId()
+      if (!companyId) throw new Error('Missing company context')
+      const { error } = await supabase.from('product_categories').insert({ name, company_id: companyId })
+      if (error) throw error
+      setNewCatName('')
+      await fetchAll()
+    } catch (error) {
+      console.error('[Products] category create failed:', error)
+      setMsg('အမျိုးအစား အသစ်ထည့်၍မရပါ။ အမည်ထပ်နေခြင်းရှိမရှိ စစ်ဆေးပါ။')
+    } finally {
+      setCategorySaving(false)
+    }
   }
 
   const filtered = products.filter(p =>
@@ -112,7 +167,7 @@ export default function AdminProductsPage() {
       <div className="px-3 py-4 md:p-6 max-w-5xl mx-auto">
         {/* Header */}
         <div className="flex items-center justify-between gap-3 mb-4">
-          <h1 className="text-xl md:text-2xl font-bold" style={{color:'var(--color-text)'}}>🛒 {t.prod_title}</h1>
+          <h1 className="text-xl md:text-2xl font-bold" style={{color:'var(--color-text)'}}>{t.prod_title}</h1>
           <div className="flex gap-2 items-center">
             <button onClick={() => setShowCatModal(true)}
               className="material-control min-h-[48px] text-xs px-3 py-2 rounded-xl font-medium transition-colors hover:opacity-80"
@@ -127,48 +182,25 @@ export default function AdminProductsPage() {
           </div>
         </div>
 
-        {/* Summary Cards - Floating Style */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
-          {/* Total Products */}
-          <div className="material-control rounded-xl p-4" style={{
-            background: 'linear-gradient(135deg, #eff6ff, #dbeafe)',
-            border: '1px solid #bfdbfe',
-            boxShadow: '0 4px 20px rgba(59,130,246,0.1), 0 1px 4px rgba(0,0,0,0.05)'
-          }}>
-            <div className="text-xs font-medium text-blue-600 mb-1">🛒 {(t as any).prod_total || 'Products'}</div>
-            <div className="text-2xl font-bold text-blue-700">{filtered.length}</div>
-          </div>
+        {loadError && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>}
 
-          {/* Total Stock */}
-          <div className="rounded-2xl p-4" style={{
-            background: 'linear-gradient(135deg, #f0fdf4, #dcfce7)',
-            border: '1px solid #bbf7d0',
-            boxShadow: '0 4px 20px rgba(34,197,94,0.1), 0 1px 4px rgba(0,0,0,0.05)'
-          }}>
-            <div className="text-xs font-medium text-green-600 mb-1">📦 {(t as any).prod_total_stock || 'Total Stock'}</div>
-            <div className="text-2xl font-bold text-green-700">{totalStock.toLocaleString()}</div>
+        {/* Compact operational summary */}
+        <div className="grid grid-cols-2 xl:grid-cols-4 gap-2.5 md:gap-3 mb-4">
+          <div className="min-w-0 rounded-xl border p-3 md:p-4" style={{backgroundColor:'var(--color-card)',borderColor:'var(--color-border)'}}>
+            <div className="text-xs font-medium mb-1 truncate" style={{color:'var(--color-text-sub)'}}>{(t as any).prod_total || 'Products'}</div>
+            <div className="text-xl md:text-2xl font-semibold tabular-nums" style={{color:'var(--color-text)'}}>{filtered.length}</div>
           </div>
-
-          {/* Stock Value */}
-          <div className="rounded-2xl p-4" style={{
-            background: 'linear-gradient(135deg, #faf5ff, #f3e8ff)',
-            border: '1px solid #e9d5ff',
-            boxShadow: '0 4px 20px rgba(147,51,234,0.1), 0 1px 4px rgba(0,0,0,0.05)'
-          }}>
-            <div className="text-xs font-medium text-purple-600 mb-1">💰 {(t as any).prod_stock_value || 'Stock Value'}</div>
-            <div className="text-xl font-bold text-purple-700">K {totalValue.toLocaleString()}</div>
+          <div className="min-w-0 rounded-xl border p-3 md:p-4" style={{backgroundColor:'var(--color-card)',borderColor:'var(--color-border)'}}>
+            <div className="text-xs font-medium mb-1 truncate" style={{color:'var(--color-text-sub)'}}>{(t as any).prod_total_stock || 'Total Stock'}</div>
+            <div className="text-xl md:text-2xl font-semibold tabular-nums" style={{color:'var(--color-text)'}}>{totalStock.toLocaleString()}</div>
           </div>
-
-          {/* Low Stock */}
-          <div className="rounded-2xl p-4" style={{
-            background: lowStockCount > 0 ? 'linear-gradient(135deg, #fef2f2, #fee2e2)' : 'linear-gradient(135deg, #f0fdf4, #dcfce7)',
-            border: lowStockCount > 0 ? '1px solid #fecaca' : '1px solid #bbf7d0',
-            boxShadow: lowStockCount > 0 ? '0 4px 20px rgba(239,68,68,0.1), 0 1px 4px rgba(0,0,0,0.05)' : '0 4px 20px rgba(34,197,94,0.1), 0 1px 4px rgba(0,0,0,0.05)'
-          }}>
-            <div className={`text-xs font-medium mb-1 ${lowStockCount > 0 ? 'text-red-600' : 'text-green-600'}`}>
-              ⚠️ {(t as any).prod_low_stock || 'Low Stock'}
-            </div>
-            <div className={`text-2xl font-bold ${lowStockCount > 0 ? 'text-red-700' : 'text-green-700'}`}>{lowStockCount}</div>
+          <div className="min-w-0 rounded-xl border p-3 md:p-4" style={{backgroundColor:'var(--color-card)',borderColor:'var(--color-border)'}}>
+            <div className="text-xs font-medium mb-1 truncate" style={{color:'var(--color-text-sub)'}}>{(t as any).prod_stock_value || 'Stock Value'}</div>
+            <div className="text-lg md:text-xl font-semibold tabular-nums truncate" style={{color:'var(--color-text)'}}>K {totalValue.toLocaleString()}</div>
+          </div>
+          <div className="min-w-0 rounded-xl border p-3 md:p-4" style={{backgroundColor:'var(--color-card)',borderColor:lowStockCount > 0 ? '#fecaca' : 'var(--color-border)'}}>
+            <div className="text-xs font-medium mb-1 truncate" style={{color:lowStockCount > 0 ? '#dc2626' : 'var(--color-text-sub)'}}>{(t as any).prod_low_stock || 'Low Stock'}</div>
+            <div className="text-xl md:text-2xl font-semibold tabular-nums" style={{color:lowStockCount > 0 ? '#dc2626' : 'var(--color-text)'}}>{lowStockCount}</div>
           </div>
         </div>
 
@@ -310,7 +342,7 @@ export default function AdminProductsPage() {
       {/* Add/Edit Modal - Enhanced Style */}
       {modal.open && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-end md:items-center justify-center z-50 p-0 md:p-4">
-          <div className="payment-task w-full md:max-w-md max-h-[92vh] overflow-y-auto rounded-t-2xl md:rounded-2xl p-5"
+          <div className="payment-task erp-mobile-form-sheet w-full md:max-w-md max-h-[92vh] overflow-y-auto rounded-t-2xl md:rounded-2xl p-5"
             style={{
               backgroundColor:'var(--color-card)', 
               color:'var(--color-text)',
@@ -327,12 +359,12 @@ export default function AdminProductsPage() {
               </div>
               <div>
                 <label className="block text-xs font-medium mb-1" style={{color:'var(--color-text-sub)'}}>{t.prod_field_category}</label>
-                <select value={modal.data.category_id || ''} onChange={e => setModal(m => ({ ...m, data: { ...m.data, category_id: e.target.value || null } }))}
+                <ERPSelect value={modal.data.category_id || ''} onChange={e => setModal(m => ({ ...m, data: { ...m.data, category_id: e.target.value || null } }))}
                   className="pos-search w-full min-h-[48px] p-3 rounded-xl text-sm outline-none transition-all"
                   style={{backgroundColor:'var(--color-bg)', border:'1px solid var(--color-border)', color:'var(--color-text)'}}>
                   <option value="">{t.prod_no_category}</option>
                   {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
+                </ERPSelect>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -365,17 +397,17 @@ export default function AdminProductsPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-medium mb-1" style={{color:'var(--color-text-sub)'}}>{t.prod_field_unit}</label>
-                  <select value={modal.data.unit || 'ခု'} onChange={e => setModal(m => ({ ...m, data: { ...m.data, unit: e.target.value } }))}
+                  <ERPSelect value={modal.data.unit || 'ခု'} onChange={e => setModal(m => ({ ...m, data: { ...m.data, unit: e.target.value } }))}
                     className="w-full p-2.5 rounded-xl text-sm outline-none transition-all"
                     style={{backgroundColor:'var(--color-bg)', border:'1px solid var(--color-border)', color:'var(--color-text)'}}>
                     {uoms.map(u => <option key={u} value={u}>{u}</option>)}
-                  </select>
+                  </ERPSelect>
                 </div>
               </div>
             </div>
             {msg && <p className={'text-sm mt-3 ' + (msg.includes('✅') ? 'text-green-600' : 'text-red-500')}>{msg}</p>}
             <div className="flex gap-2 mt-4">
-              <button onClick={closeModal} className="material-control flex-1 min-h-[52px] py-2.5 rounded-xl text-sm font-medium transition-colors"
+              <button onClick={() => !saving && closeModal()} disabled={saving} className="material-control flex-1 min-h-[52px] disabled:opacity-50 py-2.5 rounded-xl text-sm font-medium transition-colors"
                 style={{border:'1px solid var(--color-border)', color:'var(--color-text)'}}>{t.btn_cancel}</button>
               <button onClick={handleSave} disabled={saving} className="material-control flex-1 min-h-[52px] py-2.5 rounded-xl text-sm font-medium text-white disabled:opacity-50 transition-colors hover:opacity-90"
                 style={{backgroundColor:'var(--color-primary)'}}>
@@ -389,7 +421,7 @@ export default function AdminProductsPage() {
       {/* Category Modal - Enhanced Style */}
       {showCatModal && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="payment-task rounded-t-2xl sm:rounded-2xl p-5 w-full max-w-sm"
+          <div className="payment-task erp-mobile-form-sheet rounded-t-2xl sm:rounded-2xl p-5 w-full max-w-sm"
             style={{
               backgroundColor:'var(--color-card)', 
               color:'var(--color-text)',
@@ -401,9 +433,9 @@ export default function AdminProductsPage() {
                 placeholder={t.prod_cat_placeholder}
                 className="pos-search flex-1 min-h-[48px] p-3 rounded-xl text-sm outline-none transition-all focus:ring-2 focus:ring-purple-500"
                 style={{backgroundColor:'var(--color-bg)', border:'1px solid var(--color-border)', color:'var(--color-text)'}} />
-              <button onClick={handleAddCategory}
+              <button onClick={handleAddCategory} disabled={categorySaving || !newCatName.trim()}
                 className="material-control min-h-[48px] px-4 py-2.5 rounded-xl text-sm font-medium text-white transition-colors hover:opacity-90"
-                style={{backgroundColor:'#9333ea'}}>{t.prod_cat_add_btn}</button>
+                style={{backgroundColor:'#9333ea'}}>{categorySaving ? t.loading : t.prod_cat_add_btn}</button>
             </div>
             <div className="space-y-2 max-h-48 overflow-y-auto">
               {categories.length === 0 ? (

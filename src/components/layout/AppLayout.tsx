@@ -1,5 +1,5 @@
 'use client'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import Link from 'next/link'
 import Sidebar from './Sidebar'
@@ -16,19 +16,25 @@ function dispatchLockChange(locked: boolean) {
   } catch {}
 }
 
-export default function AppLayout({ children }: { children: React.ReactNode }) {
+export const PersistentShellContext = createContext(false)
+
+export function WorkspaceShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [isLoggingOut, setIsLoggingOut] = useState(false)
+  const [navigationPending, setNavigationPending] = useState(false)
+  const navigationTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const mainRef = useRef<HTMLElement | null>(null)
   const [showPinLock, setShowPinLock] = useState(false)
   const [pinLoading, setPinLoading] = useState(false)
   const [pinUnlocking, setPinUnlocking] = useState(false)
   const [pinInput, setPinInput] = useState('')
   const [pinError, setPinError] = useState('')
-  const [isMobile, setIsMobile] = useState(false)
   const inactivityTimer = useRef<NodeJS.Timeout | null>(null)
   const INACTIVITY_MINUTES = 15
 
   const lockNow = useCallback(() => {
+    if (localStorage.getItem('erp_manual_logout') === '1') return
     localStorage.setItem('pin_lock_active', '1')
     setShowPinLock(true)
     dispatchLockChange(true)
@@ -144,6 +150,29 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     }
   }, [])
 
+  // ── Explicit logout transition ────────────────────────────────────────────
+  useEffect(() => {
+    const beginLogout = () => {
+      setIsLoggingOut(true)
+      setShowPinLock(false)
+      setPinInput('')
+      setPinError('')
+      if (inactivityTimer.current) clearTimeout(inactivityTimer.current)
+      dispatchLockChange(false)
+    }
+    const cancelLogout = () => {
+      setIsLoggingOut(false)
+      setShowPinLock(false)
+      dispatchLockChange(false)
+    }
+    window.addEventListener('erp_manual_logout_started', beginLogout)
+    window.addEventListener('erp_manual_logout_failed', cancelLogout)
+    return () => {
+      window.removeEventListener('erp_manual_logout_started', beginLogout)
+      window.removeEventListener('erp_manual_logout_failed', cancelLogout)
+    }
+  }, [])
+
   // ── Defensive auth listener — JWT failure → PIN lock fallback ──────────────
   // Catches Supabase auth state changes (signed out, token refresh failed).
   // When admin auth fails, trigger PIN lock so user sees graceful re-entry UI
@@ -158,13 +187,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           event === 'SIGNED_OUT' ||
           (event === 'TOKEN_REFRESHED' && !session)
         if (!authFailed) return
-
-        // Explicit sign-out must not be mistaken for an expired session.
-        // Otherwise lockNow recreates the lock flag after Logout clears it.
-        if (event === 'SIGNED_OUT' && localStorage.getItem('erp_manual_logout') === '1') {
-          localStorage.removeItem('erp_manual_logout')
-          return
-        }
+        // Sidebar owns this marker until Supabase sign-out settles. Never turn
+        // an explicit logout into a PIN-lock transition.
+        if (localStorage.getItem('erp_manual_logout') === '1') return
 
         // Every ERP user, including PIN-login staff, now has a real Auth session.
         lockNow()
@@ -184,7 +209,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     const HEALTH_CHECK_MS = 60_000
 
     const check = async () => {
-      // Skip if already locked
+      // Explicit logout takes precedence over lock recovery.
+      if (localStorage.getItem('erp_manual_logout') === '1') return
       if (localStorage.getItem('pin_lock_active') === '1') return
 
       try {
@@ -242,25 +268,71 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   // ── Keepalive ───────────────────────────────────────────────────────────────
   useEffect(() => { startSupabasePing() }, [])
 
-  // ── Mobile detection ────────────────────────────────────────────────────────
   useEffect(() => {
-    const check = () => setIsMobile(window.innerWidth < 768)
-    check()
-    window.addEventListener('resize', check)
-    return () => window.removeEventListener('resize', check)
+    const startNavigation = () => {
+      setNavigationPending(true)
+      if (navigationTimer.current) clearTimeout(navigationTimer.current)
+      navigationTimer.current = setTimeout(() => setNavigationPending(false), 15000)
+    }
+    window.addEventListener('erp_navigation_start', startNavigation)
+    return () => {
+      window.removeEventListener('erp_navigation_start', startNavigation)
+      if (navigationTimer.current) clearTimeout(navigationTimer.current)
+    }
   }, [])
+
+  // Mobile drawer behavior: lock background scroll and support Escape dismissal.
+  useEffect(() => {
+    if (!sidebarOpen) return
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setSidebarOpen(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.body.style.overflow = previousOverflow
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [sidebarOpen])
 
   // Close sidebar on route change (mobile)
   // Also signal ChatBubble to stop voice
   useEffect(() => {
     setSidebarOpen(false)
+    setNavigationPending(false)
+    if (navigationTimer.current) clearTimeout(navigationTimer.current)
+    if (mainRef.current) {
+      mainRef.current.scrollTop = 0
+      mainRef.current.scrollLeft = 0
+    }
     window.dispatchEvent(new CustomEvent("routeChange"))
+  }, [pathname])
+
+  // Animate only the content surface. Do not key/remount page children: their
+  // form state, pending work, and data subscriptions must survive navigation.
+  useEffect(() => {
+    const main = mainRef.current
+    if (!main || typeof main.animate !== 'function' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const animation = main.animate(
+      [
+        { opacity: 0.88, transform: 'translateY(5px)' },
+        { opacity: 1, transform: 'translateY(0)' },
+      ],
+      { duration: 180, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
+    )
+    return () => animation.cancel()
   }, [pathname])
 
   return (
     <>
+      {navigationPending && (
+        <div className="fixed inset-x-0 top-0 z-[300] h-1 pointer-events-none" role="status" aria-label="စာမျက်နှာပြောင်းနေသည်">
+          <div className="h-full w-full bg-blue-500 animate-pulse" />
+        </div>
+      )}
       {/* ── PIN Lock Overlay ── */}
-      {showPinLock && (
+      {!isLoggingOut && showPinLock && (
         <div className="fixed inset-0 z-[200] flex items-center justify-center"
           style={{ backgroundColor: 'rgba(15,23,42,0.95)', backdropFilter: 'blur(8px)' }}>
           <div className="bg-white rounded-3xl p-8 w-full max-w-xs shadow-2xl text-center">
@@ -346,24 +418,18 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <div className="flex h-screen overflow-hidden">
 
         {/* Mobile overlay backdrop */}
-        {isMobile && sidebarOpen && (
-          <div
-            className="fixed inset-0 bg-black/50 z-[55]"
-            onClick={() => setSidebarOpen(false)}
-          />
-        )}
+        <div
+          aria-hidden={!sidebarOpen}
+          className={'fixed inset-0 z-[229] bg-black/50 transition-opacity duration-200 md:hidden ' + (sidebarOpen ? 'opacity-100' : 'opacity-0 pointer-events-none')}
+          onClick={() => setSidebarOpen(false)}
+        />
 
-        {/* Sidebar — fixed on mobile, static on desktop */}
-        <div className={`
-          ${isMobile
-            ? `fixed inset-y-0 left-0 z-[60] transform transition-transform duration-300 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`
-            : 'relative flex-shrink-0'
-          }
-        `}>
+        {/* CSS breakpoints keep the mobile drawer off-canvas before hydration. */}
+        <div className={`erp-mobile-sidebar-drawer ${sidebarOpen ? 'is-open' : ''}`}>
           <Sidebar onClose={() => setSidebarOpen(false)} />
         </div>
 
-        {/* Main content area */}
+                {/* Main content area */}
         <div className="flex-1 flex flex-col overflow-hidden min-w-0">
 
           {/* Topbar */}
@@ -378,33 +444,36 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
             {/* Left: hamburger (mobile only) */}
             <div className="flex items-center gap-3 w-10">
-              {isMobile && (
-                <button
-                  onClick={() => setSidebarOpen(true)}
-                  className="material-control p-2 rounded-xl transition-colors"
-                  style={{ color: 'var(--color-text)' }}>
-                  <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2">
-                    <line x1="2" y1="5" x2="18" y2="5" />
-                    <line x1="2" y1="10" x2="18" y2="10" />
-                    <line x1="2" y1="15" x2="18" y2="15" />
-                  </svg>
-                </button>
-              )}
+              <button
+                onClick={() => setSidebarOpen(true)}
+                aria-label="မီနူးဖွင့်ရန်"
+                aria-expanded={sidebarOpen}
+                aria-controls="erp-sidebar"
+                className="material-control p-2 rounded-xl transition-colors md:hidden"
+                style={{ color: 'var(--color-text)' }}>
+                <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2">
+                  <line x1="2" y1="5" x2="18" y2="5" />
+                  <line x1="2" y1="10" x2="18" y2="10" />
+                  <line x1="2" y1="15" x2="18" y2="15" />
+                </svg>
+              </button>
             </div>
 
             {/* Center: ERP / Support mode switcher */}
             <div className="mode-switcher flex gap-2 p-1 rounded-lg">
               <Link
                 href="/dashboard"
+                onClick={() => { if (pathname !== '/dashboard') window.dispatchEvent(new Event('erp_navigation_start')) }}
                 className={`material-control px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
                   !pathname.startsWith('/support')
                     ? 'bg-blue-600 text-white shadow-sm'
                     : 'text-gray-600 hover:bg-gray-200'
                 }`}>
-                📊 ERP
+                📊 Stailla
               </Link>
               <Link
                 href="/support/chat"
+                onClick={() => { if (pathname !== '/support/chat') window.dispatchEvent(new Event('erp_navigation_start')) }}
                 className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
                   pathname.startsWith('/support')
                     ? 'bg-purple-600 text-white shadow-sm'
@@ -420,13 +489,74 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
           {/* Page content */}
           <main
-            className="flex-1 overflow-auto"
+            ref={mainRef}
+            aria-busy={navigationPending}
+            className="erp-page-content relative flex-1 overflow-auto"
             style={{ backgroundColor: 'var(--color-bg)' }}>
+            {navigationPending && (
+              <div className="erp-navigation-skeleton" role="status" aria-live="polite">
+                <div className="erp-navigation-skeleton-inner">
+                  <div className="erp-navigation-skeleton-title" />
+                  <div className="erp-navigation-skeleton-cards">
+                    {Array.from({ length: 4 }, (_, index) => <div key={index} className="erp-navigation-skeleton-card" />)}
+                  </div>
+                  <div className="erp-navigation-skeleton-row" />
+                  <div className="erp-navigation-skeleton-row" />
+                  <div className="erp-navigation-skeleton-row" />
+                  <span className="erp-navigation-skeleton-label">စာမျက်နှာဖွင့်နေသည်...</span>
+                </div>
+              </div>
+            )}
             {children}
           </main>
         </div>
 
       </div>
+
+      {/* Full-workspace sign-out transition: retain the shell, block interaction,
+          and mask account data until Supabase confirms sign-out and navigation starts. */}
+      {isLoggingOut && (
+        <div
+          className="fixed inset-0 z-[250] flex items-center justify-center p-6"
+          role="status"
+          aria-live="polite"
+          aria-label="Signing out"
+          style={{
+            background: 'rgba(10, 15, 28, 0.94)',
+            backdropFilter: 'blur(14px)',
+            WebkitBackdropFilter: 'blur(14px)',
+          }}
+        >
+          <div
+            className="w-full max-w-sm rounded-3xl px-8 py-9 text-center shadow-2xl"
+            style={{
+              background: 'linear-gradient(145deg, rgba(30,41,59,0.98), rgba(15,23,42,0.98))',
+              border: '1px solid rgba(148,163,184,0.2)',
+              boxShadow: '0 24px 80px rgba(0,0,0,0.38)',
+            }}
+          >
+            <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl"
+              style={{ background: 'linear-gradient(135deg, #2563eb, #4f46e5)', boxShadow: '0 8px 28px rgba(37,99,235,0.35)' }}>
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M10 17l5-5-5-5" />
+                <path d="M15 12H3" />
+                <path d="M12 3h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5" />
+              </svg>
+            </div>
+            <div className="mx-auto mb-4 h-6 w-6 animate-spin rounded-full border-2 border-blue-400/30 border-t-blue-400" />
+            <h2 className="text-base font-semibold tracking-wide text-white">အကောင့်မှ ထွက်နေသည်</h2>
+            <p className="mt-2 text-sm leading-6 text-slate-400">သင့်အကောင့်ကို လုံခြုံစွာ ပိတ်နေပါသည်။ ခဏစောင့်ပေးပါ။</p>
+          </div>
+        </div>
+      )}
     </>
   )
+}
+
+// Page-level wrappers remain backward-compatible, while the real workspace shell
+// is mounted once by the root layout and survives App Router page transitions.
+export default function AppLayout({ children }: { children: React.ReactNode }) {
+  const isInsidePersistentShell = useContext(PersistentShellContext)
+  if (isInsidePersistentShell) return <>{children}</>
+  return <WorkspaceShell>{children}</WorkspaceShell>
 }

@@ -1,4 +1,6 @@
 'use client'
+import ERPDatePicker from '@/components/ui/ERPDatePicker'
+import ERPSelect from '@/components/ui/ERPSelect'
 import { getCompanyId } from '@/lib/getCompanyId'
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
@@ -9,13 +11,18 @@ import ConfirmModal from '@/components/ui/ConfirmModal'
 import { toEnglishNumber } from '@/lib/utils'
 import { getPendingRequestKey, markPendingRequestAttempted, clearPendingRequest } from '@/lib/idempotency'
 
+const getLocalDateInput = () => {
+  const now = new Date()
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+}
+
 const EMPTY = {
   id: '', ref_type: 'standalone', carrier_type: 'road',
   carrier_name: '', vehicle_number: '', tracking_number: '',
   origin: '', destination: '', charge_type: 'fixed',
   charge_rate: 0, quantity: 0, weight_kg: 0,
   total_charge: 0, notes: '', status: 'pending',
-  shipment_date: new Date().toISOString().split('T')[0]
+  shipment_date: getLocalDateInput()
 }
 const STATUS_COLORS: Record<string,string> = {
   pending: 'bg-yellow-100 text-yellow-700',
@@ -45,6 +52,7 @@ export default function ShipmentsPage() {
   const [purchaseOrders, setPurchaseOrders] = useState<any[]>([])
   const [sales, setSales] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
   const [search, setSearch] = useState('')
   const [filterStatus, setFilterStatus] = useState('')
   const [modal, setModal] = useState<any>(null)
@@ -57,21 +65,38 @@ export default function ShipmentsPage() {
 
   const fetchAll = async () => {
     setLoading(true)
-    const cid = await getCompanyId()
-    if (!cid) {
-      setShipments([]); setPurchaseOrders([]); setSales([]); setLoading(false); return
+    setLoadError('')
+    try {
+      const cid = await getCompanyId()
+      if (!cid) {
+        setShipments([])
+        setPurchaseOrders([])
+        setSales([])
+        setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
+        return
+      }
+      let q = supabase.from('shipments').select('*').eq('company_id', cid).order('shipment_date',{ascending:false})
+      if (filterStatus) q = q.eq('status', filterStatus)
+      const [{ data, error }, { data: poData, error: poError }, { data: salesData, error: salesError }] = await Promise.all([
+        q,
+        supabase.from('purchases').select('id,po_no').eq('company_id',cid).eq('is_received',false).order('created_at',{ascending:false}).limit(200),
+        supabase.from('transactions').select('id,trans_no').eq('company_id',cid).eq('is_posted',true).order('created_at',{ascending:false}).limit(200),
+      ])
+      if (error) throw error
+      if (poError) throw poError
+      if (salesError) throw salesError
+      setShipments(data || [])
+      setPurchaseOrders(poData || [])
+      setSales(salesData || [])
+    } catch (error) {
+      console.error('[Shipments] load failed:', error)
+      setShipments([])
+      setPurchaseOrders([])
+      setSales([])
+      setLoadError('ပို့ဆောင်မှုစာရင်း ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
+    } finally {
+      setLoading(false)
     }
-    let q = supabase.from('shipments').select('*').eq('company_id', cid).order('shipment_date',{ascending:false})
-    if (filterStatus) q = q.eq('status', filterStatus)
-    const [{ data }, { data: poData }, { data: salesData }] = await Promise.all([
-      q,
-      supabase.from('purchases').select('id,po_no').eq('company_id',cid).eq('is_received',false).order('created_at',{ascending:false}).limit(200),
-      supabase.from('transactions').select('id,trans_no').eq('company_id',cid).eq('is_posted',true).order('created_at',{ascending:false}).limit(200),
-    ])
-    setShipments(data || [])
-    setPurchaseOrders(poData || [])
-    setSales(salesData || [])
-    setLoading(false)
   }
   useEffect(()=>{fetchAll()},[filterStatus])
 
@@ -135,7 +160,8 @@ export default function ShipmentsPage() {
       clearPendingRequest('erp2:shipment:v2', key)
       setMsg('✅ သိမ်းပြီး')
       await fetchAll()
-      setTimeout(() => setModal(null), 800)
+      await new Promise<void>(resolve => window.setTimeout(resolve, 600))
+      setModal(null)
     } catch (error: any) {
       setMsg('❌ ' + (error?.message || 'Shipment သိမ်းဆည်းမှု မအောင်မြင်ပါ'))
     } finally {
@@ -145,9 +171,14 @@ export default function ShipmentsPage() {
 
   const handleDelete = (id:string) => {
     showConfirm('Shipment ဖျက်မှာ သေချာလား?', async()=>{
-      const { error } = await supabase.rpc('rpc_delete_shipment_v2', { p_id: id })
-      if (error) setMsg('❌ ' + error.message)
-      await fetchAll()
+      try {
+        const { error } = await supabase.rpc('rpc_delete_shipment_v2', { p_id: id })
+        if (error) throw error
+        await fetchAll()
+      } catch (error) {
+        console.error('[Shipments] delete failed:', error)
+        setLoadError('Shipment မှတ်တမ်းကို ဖျက်၍မရပါ။ ပြန်ကြိုးစားပါ။')
+      }
     })
   }
 
@@ -284,28 +315,30 @@ export default function ShipmentsPage() {
       {/* Modal */}
       {modal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-end md:items-center justify-center z-50">
-          <div className="payment-task rounded-t-2xl md:rounded-xl p-5 w-full md:max-w-lg shadow-xl max-h-[92vh] overflow-y-auto">
+          <div className="payment-task erp-mobile-form-sheet rounded-t-2xl md:rounded-xl p-5 w-full md:max-w-lg shadow-xl max-h-[92vh] overflow-y-auto">
             <h2 className="text-lg font-bold mb-4">{modal.id ? t.ship_modal_title_edit : t.ship_modal_title_add}</h2>
-            <div className="space-y-3">
+            {loadError && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>}
+
+        <div className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-gray-700 mb-1">{t.ship_field_type}</label>
-                  <select value={modal.ref_type} onChange={e=>setModal({...modal,ref_type:e.target.value,ref_id:null})}
+                  <ERPSelect value={modal.ref_type} onChange={e=>setModal({...modal,ref_type:e.target.value,ref_id:null})}
                     className="pos-search w-full min-h-[48px] p-3 border rounded-xl text-sm">
                     <option value="standalone">{t.ship_ref_standalone}</option>
                     <option value="purchase">ဝယ်ယူမှု</option>
                     <option value="sale">ရောင်းချမှု</option>
-                  </select>
+                  </ERPSelect>
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-gray-700 mb-1">{t.ship_carrier_label}</label>
-                  <select value={modal.carrier_type} onChange={e=>setModal({...modal,carrier_type:e.target.value})}
+                  <ERPSelect value={modal.carrier_type} onChange={e=>setModal({...modal,carrier_type:e.target.value})}
                     className="pos-search w-full min-h-[48px] p-3 border rounded-xl text-sm">
                     <option value="road">{t.ship_carrier_road}</option>
                     <option value="sea">{t.ship_carrier_sea}</option>
                     <option value="air">{t.ship_carrier_air}</option>
                     <option value="express">{t.ship_carrier_express}</option>
-                  </select>
+                  </ERPSelect>
                 </div>
               </div>
               {modal.ref_type !== 'standalone' && (
@@ -313,7 +346,7 @@ export default function ShipmentsPage() {
                   <label className="block text-xs font-medium text-gray-700 mb-1">
                     {modal.ref_type === 'purchase' ? 'Purchase Order' : 'Sales Transaction'} *
                   </label>
-                  <select value={modal.ref_id || ''} onChange={e=>setModal({...modal,ref_id:e.target.value})}
+                  <ERPSelect value={modal.ref_id || ''} onChange={e=>setModal({...modal,ref_id:e.target.value})}
                     className="pos-search w-full min-h-[48px] p-3 border rounded-xl text-sm">
                     <option value="">Reference ရွေးပါ</option>
                     {(modal.ref_type === 'purchase' ? purchaseOrders : sales).map((item:any)=>(
@@ -321,7 +354,7 @@ export default function ShipmentsPage() {
                         {modal.ref_type === 'purchase' ? item.po_no : item.trans_no}
                       </option>
                     ))}
-                  </select>
+                  </ERPSelect>
                   {modal.ref_type === 'purchase' && purchaseOrders.length === 0 && <p className="text-xs text-amber-600 mt-1">Purchase Order မရှိသေးပါ</p>}
                   {modal.ref_type === 'sale' && sales.length === 0 && <p className="text-xs text-amber-600 mt-1">Posted Sale မရှိသေးပါ</p>}
                 </div>
@@ -395,18 +428,18 @@ export default function ShipmentsPage() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-gray-700 mb-1">{t.col_date}</label>
-                  <input type="date" value={modal.shipment_date||''} onChange={e=>setModal({...modal,shipment_date:e.target.value})}
+                  <ERPDatePicker value={modal.shipment_date||''} onChange={e=>setModal({...modal,shipment_date:e.target.value})}
                     className="pos-search w-full min-h-[48px] p-3 border rounded-xl text-sm" />
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-gray-700 mb-1">{t.col_status}</label>
-                  <select value={modal.status} onChange={e=>setModal({...modal,status:e.target.value})}
+                  <ERPSelect value={modal.status} onChange={e=>setModal({...modal,status:e.target.value})}
                     className="pos-search w-full min-h-[48px] p-3 border rounded-xl text-sm">
                     <option value="pending">⏳ Pending</option>
                     <option value="in_transit">🚚 In Transit</option>
                     <option value="delivered">✅ Delivered</option>
                     <option value="cancelled">❌ Cancelled</option>
-                  </select>
+                  </ERPSelect>
                 </div>
               </div>
               {modal.ref_type === 'purchase' && (
@@ -422,7 +455,7 @@ export default function ShipmentsPage() {
             </div>
             {msg&&<p className={'text-sm mt-3 '+(msg.includes('✅')?'text-green-600':'text-red-500')}>{msg}</p>}
             <div className="flex gap-2 mt-4">
-              <button onClick={()=>setModal(null)} className="material-control flex-1 min-h-[52px] py-2.5 border rounded-xl text-sm">{t.btn_cancel}</button>
+              <button onClick={()=>!saving && setModal(null)} disabled={saving} className="material-control flex-1 min-h-[52px] py-2.5 border rounded-xl text-sm disabled:opacity-50">{t.btn_cancel}</button>
               <button onClick={handleSave} disabled={saving} className="material-control flex-1 min-h-[52px] bg-blue-600 text-white rounded-xl text-sm disabled:opacity-50">
                 {saving ? t.settings_saving : '✅ ' + t.btn_save}
               </button>

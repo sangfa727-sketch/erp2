@@ -15,6 +15,7 @@ interface PaymentModalProps {
   customerId?: string
   customerName?: string
   onClose: () => void
+  lockPaymentDetails?: boolean
   onConfirm: (data: {
     totalAmount: number
     amountReceived: number
@@ -28,7 +29,7 @@ interface PaymentModalProps {
 
 type PayMode = 'cash' | 'credit' | 'split'
 
-export default function PaymentModal({ totalAmount, customerId: initCustomerId, customerName: initCustomerName, onClose, onConfirm }: PaymentModalProps) {
+export default function PaymentModal({ totalAmount, customerId: initCustomerId, customerName: initCustomerName, onClose, onConfirm, lockPaymentDetails = false }: PaymentModalProps) {
   const { t } = useI18n()
   const supabase = createClient() // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS
   const [mode, setMode] = useState<PayMode>('cash')
@@ -90,9 +91,9 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
     setMsg('')
     if (mode === 'credit' && !customerId) { setMsg(t.payment_err_no_customer_credit); return }
     if (mode === 'split' && !customerId) { setMsg(t.payment_err_no_customer_split); return }
-    if (mode === 'cash' && !useBankTransfer && cashNum < totalAmount) { setMsg(t.payment_err_insufficient); return }
+    if (mode === 'cash' && !useBankTransfer && (!Number.isFinite(cashNum) || cashNum < totalAmount)) { setMsg(t.payment_err_insufficient); return }
     if (useBankTransfer && !selectedBankId) { setMsg('Bank account ရွေးပါ'); return }
-    if (mode === 'split' && splitCashNum <= 0) { setMsg(t.payment_err_no_cash); return }
+    if (mode === 'split' && (!Number.isFinite(splitCashNum) || splitCashNum <= 0)) { setMsg(t.payment_err_no_cash); return }
     if (mode === 'split' && splitCashNum >= totalAmount) { setMsg(t.payment_err_cash_too_high); return }
 
     setLoading(true)
@@ -120,8 +121,14 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
       amountReceived = splitCashNum
     }
 
-    await onConfirm({ totalAmount, amountReceived, customerId, customerName, paymentType, payments, bankAccountId: selectedBankId })
-    setLoading(false)
+    try {
+      await onConfirm({ totalAmount, amountReceived, customerId, customerName, paymentType, payments, bankAccountId: selectedBankId })
+    } catch (error) {
+      console.error('[POS Payment] checkout callback failed:', error)
+      setMsg('ငွေရှင်းမှု အခြေအနေကို အတည်မပြုနိုင်ပါ။ ထပ်မံမနှိပ်မီ အရောင်းမှတ်တမ်းကို စစ်ဆေးပါ။')
+    } finally {
+      setLoading(false)
+    }
   }
 
   const s = (light: string, dark: string) => light // use CSS vars instead
@@ -134,7 +141,7 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
         {/* Title */}
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-bold">{t.payment_title}</h2>
-          <button onClick={onClose} className="material-control w-10 h-10 rounded-xl flex items-center justify-center text-sm"
+          <button onClick={() => !loading && onClose()} disabled={loading || lockPaymentDetails} className="material-control w-10 h-10 rounded-xl flex items-center justify-center text-sm disabled:opacity-50"
             style={{ backgroundColor: 'var(--color-bg, #f9fafb)', color: 'var(--color-text-sub, #6b7280)' }}>✕</button>
         </div>
 
@@ -145,13 +152,14 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
           <p className="text-3xl font-bold" style={{color: 'var(--color-primary, #2563eb)'}}>
             K {totalAmount.toLocaleString()}
           </p>
-          {customerName && <p className="text-xs mt-1 font-medium" style={{color: '#16a34a'}}>👤 {customerName}</p>}
+          {customerName && <p className="text-xs mt-1 font-medium" style={{color: '#16a34a'}}>{customerName}</p>}
         </div>
 
+        <fieldset disabled={loading || lockPaymentDetails} className="contents">
         {/* Mode tabs */}
         <div className="grid grid-cols-3 gap-1 mb-4 p-1 rounded-xl"
           style={{backgroundColor: 'var(--color-bg, #f3f4f6)'}}>
-          {([['cash','💵',t.payment_cash],['credit','📒',t.payment_credit],['split','🔀',t.payment_split]] as Array<[PayMode, string, string]>).map(([m,icon,label]) => (
+          {([['cash',t.payment_cash],['credit',t.payment_credit],['split',t.payment_split]] as Array<[PayMode, string]>).map(([m,label]) => (
             <button key={m} onClick={() => { setMode(m); setMsg(''); setUseBankTransfer(false) }}
               className="material-control min-h-[52px] py-2 rounded-lg text-xs font-medium transition-all flex flex-col items-center gap-0.5"
               style={{
@@ -159,7 +167,7 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
                 color: mode === m ? 'var(--color-primary, #2563eb)' : 'var(--color-text-sub, #6b7280)',
                 boxShadow: mode === m ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
               }}>
-              <span>{icon}</span><span>{label}</span>
+              <span>{label}</span>
             </button>
           ))}
         </div>
@@ -175,10 +183,10 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
                 setMsg('')
                 if (!bank) setSelectedBankId('')
               }}
-              title="POS Payment Route"
+              title={t.money_payment_method}
               options={[
-                { value: 'cash', icon: '💵', label: 'Cash', description: 'လက်ငင်းငွေ' },
-                { value: 'bank', icon: '🏦', label: 'Bank Account', description: 'ရွေးထားသော account ထဲဝင်မည်' },
+                { value: 'cash', icon: '', label: t.payment_cash },
+                { value: 'bank', icon: '', label: t.exp_paid_bank },
               ]}
             />
 
@@ -188,13 +196,12 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
                 {bankAccounts.length === 0 ? (
                   <p className="text-xs text-center p-3 rounded-xl"
                     style={{backgroundColor: 'var(--color-bg, #f9fafb)', color: 'var(--color-text-sub, #6b7280)'}}>
-                    Bank account မရှိ — Settings မှာ ထည့်ပါ
+                    {t.payment_no_bank_accounts}
                   </p>
                 ) : bankAccounts.map(b => (
                   <button key={b.id} onClick={() => setSelectedBankId(b.id)}
                     className="w-full flex items-center gap-3 p-3 rounded-xl transition-all"
                     style={{ backgroundColor: selectedBankId === b.id ? '#f0fdf4' : 'var(--color-bg, #f9fafb)', border: selectedBankId === b.id ? '2px solid #16a34a' : '2px solid var(--color-border, #e5e7eb)' }}>
-                    <span className="text-xl">{(b.account_type as any)?.icon || '🏦'}</span>
                     <div className="flex-1 text-left">
                       <p className="font-medium text-sm" style={{color: 'var(--color-text, #111827)'}}>{b.account_name}</p>
                       <p className="text-xs" style={{color: 'var(--color-text-sub, #6b7280)'}}>K {Number(b.current_balance).toLocaleString()}</p>
@@ -209,11 +216,11 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
             <MoneyFlowImpact
               direction="in"
               amount={totalAmount}
-              routeLabel={useBankTransfer ? 'POS Sale → Bank Account' : 'POS Sale → Cash'}
-              accountLabel={useBankTransfer ? (bankAccounts.find(b => b.id === selectedBankId)?.account_name || 'Bank Account ရွေးပါ') : 'Cash'}
+              routeLabel={useBankTransfer ? t.exp_paid_bank : t.payment_cash}
+              accountLabel={useBankTransfer ? (bankAccounts.find(b => b.id === selectedBankId)?.account_name || t.exp_bank_select)  : t.payment_cash}
               helper={useBankTransfer
-                ? 'ရွေးထားသော bank account balance တိုးမည်။'
-                : 'POS sale မှ cash ရရှိပြီး cash balance တိုးမည်။'}
+                ? t.money_bank_in_helper
+                : t.money_cash_in_helper}
             />
 
             {!useBankTransfer && (
@@ -378,8 +385,8 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
                 className="w-full flex items-center justify-between p-3 text-sm"
                 style={{backgroundColor: 'var(--color-bg, #f9fafb)', color: 'var(--color-text, #111827)'}}>
                 <div className="flex items-center gap-2">
-                  <span>🏦</span>
-                  <span className="font-medium">Bank Account (ရှေ့ပိုင်း Bank ဖြင့် ချေမည်ဆိုရင်)</span>
+                  <span className="text-xs font-semibold">{t.exp_paid_bank}</span>
+                  <span className="font-medium">{t.payment_split_bank_hint}</span>
                 </div>
                 <span style={{color: 'var(--color-text-sub,#6b7280)'}}>{showSplitBank ? '▲' : '▼'}</span>
               </button>
@@ -394,7 +401,7 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
                       border: splitBankId === '' ? '1px solid #bbf7d0' : '1px solid transparent',
                       color: 'var(--color-text, #111827)',
                     }}>
-                    <span>💵</span><span>ငွေသားဖြင့်သာ ရောနှောပေးမည်</span>
+                    <span>ငွေသားဖြင့်သာ ရောနှောပေးမည်</span>
                     {splitBankId === '' && <span className="ml-auto" style={{color:'#16a34a'}}>✓</span>}
                   </button>
                   {bankAccounts.map(b => (
@@ -405,7 +412,6 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
                         border: splitBankId === b.id ? '1px solid #bbf7d0' : '1px solid transparent',
                         color: 'var(--color-text, #111827)',
                       }}>
-                      <span>{(b.account_type as any)?.icon || '🏦'}</span>
                       <span className="font-medium">{b.account_name}</span>
                       <span className="text-xs ml-auto" style={{color:'var(--color-text-sub,#6b7280)'}}>
                         K {Number(b.current_balance).toLocaleString()}
@@ -426,8 +432,9 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
           </p>
         )}
 
+        </fieldset>
         <div className="flex gap-2">
-          <button onClick={onClose}
+          <button onClick={() => !loading && !lockPaymentDetails && onClose()} disabled={loading || lockPaymentDetails}
             className="material-control flex-1 min-h-[52px] py-3 rounded-xl text-sm font-medium"
             style={{border: '1px solid var(--color-border, #e5e7eb)', color: 'var(--color-text, #111827)'}}>
             {t.cancel}

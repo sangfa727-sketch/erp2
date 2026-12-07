@@ -6,6 +6,7 @@ import Cart, { CartItem } from '@/components/pos/Cart'
 import PaymentModal from '@/components/pos/PaymentModal'
 import { createClient } from '@/lib/supabase'
 import { getDb } from '@/lib/db'
+import { getPendingRequestKey, getPendingRequestCreatedAt, markPendingRequestAttempted, clearPendingRequest } from '@/lib/idempotency'
 
 export default function POSPage() {
   const [cartItems, setCartItems] = useState<CartItem[]>([])
@@ -18,6 +19,7 @@ export default function POSPage() {
   }
   const [selectedCustomerName, setSelectedCustomerName] = useState<string|undefined>()
   const [showMobileCart, setShowMobileCart] = useState(false)
+  const [posPendingAttempted, setPosPendingAttempted] = useState(false)
 
   const handleAddToCart = (product: any) => {
     setCartItems(prev => {
@@ -66,7 +68,6 @@ export default function POSPage() {
       return
     }
     const supabase = createClient() // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS
-    const requestId = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`
     const itemsToSend = cartItems.map(item => ({
       product_id: item.id, qty: item.quantity, unit_price: item.selling_price
     }))
@@ -93,38 +94,84 @@ export default function POSPage() {
         product_id: i.product_id, qty: i.qty, unit_price: i.unit_price
       })),
     }
-    // Set company context for RLS in RPC
+    // The RPC derives company context from the authenticated Supabase user.
     const { getCompanyId } = await import('@/lib/getCompanyId')
     const posCompanyId = await getCompanyId()
-    // RPC derives company context from the authenticated Supabase user.
-
-    const { data: rpcResult, error } = await supabase.rpc('rpc_post_pos_sale_from_draft_v2', {
-      p_request_id: requestId, p_idempotency_key: requestId + '-pos', p_draft: draft
-    })
-    if (error) {
-      if (error.message.includes('Stock out') || error.message.includes('stock')) {
-        showToast('ကုန်ပစ္စည်း မလုံလောက်ပါ', 'error')
-      } else { showToast('ငွေရှင်းမှု မအောင်မြင်ပါ: ' + error.message, 'error') }
+    if (!posCompanyId) {
+      showToast('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပါ။', 'error')
       return
     }
-    const { data: companyInfo } = await supabase.from('companies').select('name,address,phone').eq('id', posCompanyId).maybeSingle()
-    localStorage.setItem('pos_last_receipt', JSON.stringify({
-      transactionId: rpcResult?.transaction_id || requestId,
-      items: cartItems.map(i => ({ name: i.name, quantity: i.quantity, unit_price: i.selling_price, subtotal: i.selling_price * i.quantity })),
-      totalAmount: cartItems.reduce((s,i) => s + i.selling_price * i.quantity, 0),
-      amountPaid: amountPaid,
-      customerName: paymentData.customerName || selectedCustomerName || '',
-      paymentType: normalizedPaymentType === 'split' && bankPayment ? 'split-bank' : paymentData.paymentType,
-      companyName: companyInfo?.name || 'Shop',
-      companyAddress: companyInfo?.address || '',
-      companyPhone: companyInfo?.phone || '',
-      createdAt: new Date().toISOString(),
-      createdAtMs: Date.now(),
-    }))
-    setCartItems([])
-    setShowPaymentModal(false)
-    showToast('ငွေရှင်းပြီးပါပြီ ✅', 'success')
-    window.open('/pos/receipt', '_blank')
+
+    const idempotencyPayload = {
+      company_id: posCompanyId,
+      items: itemsToSend,
+      customer_id: finalCustomerId || null,
+      payment_type: normalizedPaymentType,
+      amount_paid: amountPaid,
+      payments: paymentData.payments || [],
+      bank_account_id: bankPayment?.bankAccountId || null,
+    }
+    let requestId: string
+    let postedTransactionId: string | null = null
+    try {
+      requestId = await getPendingRequestKey('erp2:pos:pending', idempotencyPayload, undefined, { blockDifferentAttempted: true })
+      const requestCreatedAt = getPendingRequestCreatedAt('erp2:pos:pending', requestId)
+      if (!requestCreatedAt) throw new Error('POS request timestamp could not be recovered')
+      draft.occurred_at = new Date(requestCreatedAt).toISOString()
+      markPendingRequestAttempted('erp2:pos:pending', requestId)
+      setPosPendingAttempted(true)
+      const { data: rpcResult, error } = await supabase.rpc('rpc_post_pos_sale_from_draft_v2', {
+        p_request_id: requestId, p_idempotency_key: requestId + '-pos', p_draft: draft
+      })
+      if (error) throw error
+      if (rpcResult?.status !== 'POSTED' || !rpcResult?.transaction_id) {
+        throw new Error('POS posting was not confirmed by the database')
+      }
+      postedTransactionId = rpcResult.transaction_id
+    } catch (error) {
+      console.error('[POS] checkout result not confirmed:', error)
+      const message = error instanceof Error ? error.message : ''
+      if (/earlier request is unresolved/i.test(message)) {
+        showToast('ယခင် POS ငွေရှင်းမှု အခြေအနေ မသေချာသေးပါ။ တူညီသော ကုန်ပစ္စည်း၊ Customer နှင့် Payment ပုံစံဖြင့်သာ ပြန်ကြိုးစားပါ။ အခြား Checkout အသစ် မစတင်ပါနှင့်။', 'error')
+      } else if (/stock out|stock|product not found|price override|invalid sale line|customer not found/i.test(message)) {
+        // Deterministic validation failures did not post a sale; allow a corrected draft.
+        try {
+          const failedKey = await getPendingRequestKey('erp2:pos:pending', idempotencyPayload)
+          clearPendingRequest('erp2:pos:pending', failedKey)
+          setPosPendingAttempted(false)
+        } catch {}
+        showToast(message.toLowerCase().includes('stock') ? 'ကုန်ပစ္စည်း မလုံလောက်ပါ' : 'အရောင်းအချက်အလက်ကို ပြန်စစ်ပါ', 'error')
+      } else {
+        showToast('ငွေရှင်းမှု အခြေအနေ မသေချာပါ။ အရောင်းမှတ်တမ်းကို စစ်ဆေးပြီး တူညီသော အရောင်းကိုသာ ပြန်ကြိုးစားပါ။', 'error')
+      }
+      return
+    }
+    try {
+      const { data: companyInfo } = await supabase.from('companies')
+        .select('name,address,phone').eq('id', posCompanyId).maybeSingle()
+      localStorage.setItem('pos_last_receipt', JSON.stringify({
+        transactionId: postedTransactionId || requestId,
+        items: cartItems.map(i => ({ name: i.name, quantity: i.quantity, unit_price: i.selling_price, subtotal: i.selling_price * i.quantity })),
+        totalAmount: cartItems.reduce((s,i) => s + i.selling_price * i.quantity, 0),
+        amountPaid: amountPaid,
+        customerName: paymentData.customerName || selectedCustomerName || '',
+        paymentType: normalizedPaymentType === 'split' && bankPayment ? 'split-bank' : paymentData.paymentType,
+        companyName: companyInfo?.name || 'Shop',
+        companyAddress: companyInfo?.address || '',
+        companyPhone: companyInfo?.phone || '',
+        createdAt: new Date().toISOString(),
+        createdAtMs: Date.now(),
+      }))
+      clearPendingRequest('erp2:pos:pending', requestId)
+      setPosPendingAttempted(false)
+      setCartItems([])
+      setShowPaymentModal(false)
+      showToast('ငွေရှင်းပြီးပါပြီ ✅', 'success')
+      window.open('/pos/receipt', '_blank')
+    } catch (error) {
+      console.error('[POS] sale posted but receipt finalization failed:', error)
+      showToast('အရောင်းစာရင်း တင်ပြီးပါပြီ။ Receipt ပြင်ဆင်မှု မပြီးသေးပါ။ ထပ်မံမငွေရှင်းဘဲ ပြန်ကြိုးစားပါ။', 'error')
+    }
   }, [cartItems, selectedCustomerId, selectedCustomerName])
 
   const totalAmount = cartItems.reduce((acc, item) => acc + item.selling_price * item.quantity, 0)
@@ -219,6 +266,7 @@ export default function POSPage() {
                   onCheckout={handleCheckout}
                   onUpdateQuantity={handleUpdateQuantity}
                   onUpdatePrice={handleUpdatePrice}
+                  hideHeader
                 />
               </div>
             </div>
@@ -230,8 +278,15 @@ export default function POSPage() {
             totalAmount={totalAmount}
             customerId={selectedCustomerId}
             customerName={selectedCustomerName}
+            lockPaymentDetails={posPendingAttempted}
             onConfirm={handleConfirmPayment}
-            onClose={() => setShowPaymentModal(false)}
+            onClose={() => {
+              if (posPendingAttempted) {
+                showToast('ယခင်ငွေရှင်းမှု အခြေအနေ မသေချာသေးပါ။ တူညီသော ငွေရှင်းမှုကိုသာ ပြန်အတည်ပြုပါ။', 'error')
+                return
+              }
+              setShowPaymentModal(false)
+            }}
           />
         )}
       </div>

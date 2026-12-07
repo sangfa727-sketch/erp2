@@ -65,9 +65,16 @@ export async function getPendingRequestKey(
   storageKey: string,
   payload: unknown,
   makeKey: () => string = () => crypto.randomUUID(),
+  options: { blockDifferentAttempted?: boolean } = {},
 ): Promise<string> {
   const fingerprint = await fingerprintPayload(payload)
   const store = readStore(storageKey)
+  if (options.blockDifferentAttempted && store.requests.some(
+    request => request.attempted && request.fingerprint !== fingerprint
+  )) {
+    throw new Error('An earlier request is unresolved; retry the exact same request before creating another.')
+  }
+
   const existing = store.requests.find(request => request.fingerprint === fingerprint)
   if (existing) return existing.key
 
@@ -85,6 +92,11 @@ export async function getPendingRequestKey(
   }
   writeStore(storageKey, { version: 1, requests })
   return request.key
+}
+
+export function getPendingRequestCreatedAt(storageKey: string, key: string): number | null {
+  const request = readStore(storageKey).requests.find(item => item.key === key)
+  return request?.createdAt ?? null
 }
 
 export function markPendingRequestAttempted(storageKey: string, key: string) {

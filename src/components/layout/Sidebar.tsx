@@ -95,16 +95,15 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
   const [isAdmin,        setIsAdmin]        = useState(false)
   const [permissionsReady, setPermissionsReady] = useState(false)
   const [staffName,      setStaffName]      = useState('')
-  const [companyName,    setCompanyName]    = useState('ERP2')
+  const [companyName,    setCompanyName]    = useState('')
+  const [companyReady,   setCompanyReady]   = useState(false)
   const [companyLogo,    setCompanyLogo]    = useState('')
   const [hiddenMenuKeys, setHiddenMenuKeys] = useState<string[]>([])
   const [pendingCount,   setPendingCount]   = useState(0)
-  const [isMounted,      setIsMounted]      = useState(false)
+  const [isLoggingOut,   setIsLoggingOut]   = useState(false)
 
   const isSupportMode = pathname.startsWith('/support')
   const MENU_GROUPS   = isSupportMode ? SUPPORT_MENU_GROUPS : ERP_MENU_GROUPS
-
-  useEffect(() => { setIsMounted(true) }, [])
 
   // Load permissions, hidden menus, company info
   useEffect(() => {
@@ -143,6 +142,11 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
       }
     }
     void loadPerms()
+    const refreshPermissions = () => {
+      setPermissionsReady(false)
+      void loadPerms()
+    }
+    window.addEventListener('permissions-updated', refreshPermissions)
     const { data: { subscription: authSubscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (event !== 'SIGNED_IN' && event !== 'SIGNED_OUT') return
       const nextUserId = session?.user?.id || null
@@ -150,10 +154,11 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
       activeAuthUserId = nextUserId
       permissionRequest += 1
       setPermissionsReady(false)
+      setCompanyReady(false)
       setPermissions([])
       setIsAdmin(false)
       setStaffName('')
-      setCompanyName('ERP2')
+      setCompanyName('')
       setCompanyLogo('')
       if (authReloadTimer) clearTimeout(authReloadTimer)
       authReloadTimer = setTimeout(() => {
@@ -181,8 +186,8 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
         const cached = sessionStorage.getItem(cacheKey)
         if (cached) {
           const c = JSON.parse(cached)
-          if (c.name) setCompanyName(c.name)
-          if (c.logo_url) setCompanyLogo(c.logo_url)
+          setCompanyName(c.name || 'Workspace')
+          setCompanyLogo(c.logo_url || '')
           return
         }
 
@@ -191,25 +196,42 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
           .select('name,logo_url')
           .eq('id', companyId)
           .maybeSingle()
-        if (data?.name) setCompanyName(data.name)
-        if (data?.logo_url) setCompanyLogo(data.logo_url)
+        setCompanyName(data?.name || 'Workspace')
+        setCompanyLogo(data?.logo_url || '')
         if (data) sessionStorage.setItem(cacheKey, JSON.stringify(data))
-      } catch {}
+      } catch (error) {
+        console.error('[Sidebar] company lookup failed:', error)
+      } finally {
+        setCompanyReady(true)
+      }
     }
     reloadCompanyInfo = fetchCompany
     fetchCompany()
 
-    // ── Clear cache when settings updated ──
-    const clearCompanyCache = () => sessionStorage.removeItem('company_info')
+    // ── Refresh the exact per-company cache when settings are updated ──
+    const clearCompanyCache = () => {
+      for (let index = sessionStorage.length - 1; index >= 0; index -= 1) {
+        const key = sessionStorage.key(index)
+        if (key?.startsWith('company_info:')) sessionStorage.removeItem(key)
+      }
+      void fetchCompany()
+    }
     window.addEventListener('company-updated', clearCompanyCache)
 
     return () => {
       window.removeEventListener('menu-updated', loadHidden)
+      window.removeEventListener('permissions-updated', refreshPermissions)
       window.removeEventListener('company-updated', clearCompanyCache)
       authSubscription.unsubscribe()
       if (authReloadTimer) clearTimeout(authReloadTimer)
     }
   }, [])
+
+  useEffect(() => {
+    if (!permissionsReady || !companyReady) return
+    const timer = window.setTimeout(() => window.dispatchEvent(new Event('stailla_sidebar_ready')), 0)
+    return () => window.clearTimeout(timer)
+  }, [permissionsReady, companyReady])
 
   // Support pending orders count
   useEffect(() => {
@@ -255,22 +277,38 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
   }
 
   const logout = async () => {
+    if (isLoggingOut) return
+    // Lock the whole workspace with AppLayout's sign-out overlay.
+    // Keep the existing shell stable until navigation completes; the overlay
+    // prevents interaction and masks account-specific content during sign-out.
+    setIsLoggingOut(true)
     localStorage.removeItem('staff_session')
     localStorage.removeItem('pin_lock_active')
     localStorage.setItem('erp_manual_logout', '1')
+    window.dispatchEvent(new CustomEvent('erp_manual_logout_started'))
     try {
       const { createClient: cc } = await import('@/lib/supabase')
-      await cc().auth.signOut()
-    } finally {
+      const client = cc()
+      const { error: globalSignOutError } = await client.auth.signOut()
+      if (globalSignOutError) {
+        // If remote revocation is unavailable, still clear this browser's session.
+        const { error: localSignOutError } = await client.auth.signOut({ scope: 'local' })
+        if (localSignOutError) throw localSignOutError
+      }
       localStorage.removeItem('erp_manual_logout')
       window.location.replace('/login')
+    } catch (error) {
+      console.error('[Sidebar] sign-out failed:', error)
+      localStorage.removeItem('erp_manual_logout')
+      setIsLoggingOut(false)
+      window.dispatchEvent(new CustomEvent('erp_manual_logout_failed'))
+      window.alert('အကောင့်ထွက်ခြင်း မအောင်မြင်ပါ။ အင်တာနက်ချိတ်ဆက်မှုကို စစ်ဆေးပြီး ထပ်မံကြိုးစားပါ။')
     }
   }
 
-  if (!isMounted) return null
-
   return (
     <div
+      id="erp-sidebar"
       className={`${collapsed && !isSupportMode ? 'w-16' : 'w-56'} erp-sidebar h-[100dvh] min-h-0 flex flex-col transition-all duration-300`}
       style={{
         backgroundColor: isSupportMode ? '#4C1D95' : 'var(--color-sidebar, #111827)',
@@ -306,7 +344,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
                     style={{ backgroundColor: 'var(--sidebar-hover-bg, #374151)' }}>🏢</div>
                 )}
                 <span className="font-bold text-sm truncate sidebar-title" style={{ color: 'var(--sidebar-title, #FFFFFF)' }}>
-                  {companyName}
+                  {companyName || (companyReady ? 'Workspace unavailable' : 'Loading workspace…')}
                 </span>
               </div>
             ) : (
@@ -324,6 +362,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
         {/* Mobile close button */}
         {onClose && (
           <button onClick={onClose}
+            aria-label="မီနူးပိတ်ရန်"
             className="material-control w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 ml-2 md:hidden transition-colors"
             style={{
               color: isSupportMode ? 'rgba(255,255,255,0.8)' : 'var(--sidebar-icon, #9CA3AF)',
@@ -352,7 +391,17 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
           WebkitOverflowScrolling: 'touch',
         } as React.CSSProperties}
       >
-        {MENU_GROUPS.map((group, gi) => {
+        {!permissionsReady ? (
+          <div className="space-y-3 px-2 py-2" aria-hidden="true">
+            <div className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[.18em]" style={{ color: 'var(--sidebar-group-text, #94a3b8)' }}>Preparing workspace</div>
+            {Array.from({ length: 7 }, (_, index) => (
+              <div key={index} className="flex h-10 items-center gap-3 rounded-xl px-3" style={{ background: 'var(--sidebar-hover-bg, rgba(100,116,139,.10))' }}>
+                <span className="h-5 w-5 rounded-md animate-pulse" style={{ background: 'rgba(100,116,139,.28)' }} />
+                <span className="h-2.5 flex-1 rounded-full animate-pulse" style={{ background: 'rgba(100,116,139,.24)', maxWidth: `${48 + (index % 3) * 13}%` }} />
+              </div>
+            ))}
+          </div>
+        ) : MENU_GROUPS.map((group, gi) => {
           const visibleItems = group.items.filter(item => can(item.key))
           if (visibleItems.length === 0) return null
 
@@ -378,7 +427,10 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
                     key={item.href}
                     href={item.href}
                     title={collapsed && !isSupportMode ? label : undefined}
-                    onClick={onClose}
+                    onClick={() => {
+                      if (pathname !== item.href) window.dispatchEvent(new Event('erp_navigation_start'))
+                      onClose?.()
+                    }}
                     className="sidebar-item material-control flex items-center rounded-xl mb-1 transition-all duration-150 active:scale-[0.98]"
                     style={{
                       padding:         collapsed && !isSupportMode ? '10px' : '10px 12px',
@@ -453,6 +505,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
             </div>
             <button
               onClick={logout}
+              disabled={isLoggingOut}
               title={tAny['logout'] || 'Logout'}
               aria-label={tAny['logout'] || 'Logout'}
               className="h-9 px-2.5 rounded-lg flex items-center justify-center gap-2 transition-all duration-200 active:scale-[0.92] hover:shadow-lg flex-shrink-0"
@@ -480,6 +533,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
             </div>
             <button
               onClick={logout}
+              disabled={isLoggingOut}
               title={tAny['logout'] || 'Logout'}
               className="w-8 h-8 rounded-lg flex items-center justify-center transition-all duration-200 active:scale-[0.92] hover:shadow-lg"
               style={{

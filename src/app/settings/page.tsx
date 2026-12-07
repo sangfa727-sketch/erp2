@@ -1,4 +1,5 @@
 'use client'
+import ERPSelect from '@/components/ui/ERPSelect'
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { getDb } from '@/lib/db'
@@ -145,7 +146,7 @@ export default function SettingsPage() {
     const [compRes, usrsRes, uomRes, rolesRes, printerRes, rcptRes] = await Promise.all([
       supabaseClient.from('companies').select('*').eq('id', cid).maybeSingle(),
       supabaseClient.from('profiles').select('id,full_name,username,role,role_id,permissions,auth_user_id,is_active,company_id').eq('company_id', cid).eq('is_deleted', false).order('full_name'),
-      supabaseClient.from('uom').select('*').order('name'),
+      supabaseClient.from('uom').select('*').or(`company_id.is.null,company_id.eq.${cid}`).order('name'),
       supabaseClient.from('roles').select('*').eq('company_id', cid).order('name'),
       supabaseClient.from('printer_settings').select('*').eq('company_id', cid).maybeSingle(),
       supabaseClient.from('receipt_settings').select('*').eq('company_id', cid).maybeSingle(),
@@ -182,14 +183,27 @@ export default function SettingsPage() {
   }, [])
 
   const saveCompany = async () => {
-    setCompSaving(true); setMsg('')
-    const { error } = await supabase.from('companies').update({
-      name: company.name, address: company.address, phone: company.phone,
-      email: company.email, allow_price_edit: company.allow_price_edit || false,
-      logo_url: company.logo_url || null,
-    }).eq('id', company.id)
-    setMsg(error ? '❌ ' + error.message : '✅ ' + t.save)
-    setCompSaving(false); setTimeout(() => setMsg(''), 2000)
+    if (compSaving || !company?.id) return
+    setCompSaving(true)
+    setMsg('')
+    try {
+      const { error } = await supabase.from('companies').update({
+        name: company.name, address: company.address, phone: company.phone,
+        email: company.email, allow_price_edit: company.allow_price_edit || false,
+        logo_url: company.logo_url || null,
+      }).eq('id', company.id)
+      if (error) throw error
+      // Sidebar caches the company profile by company ID. Notify the persistent
+      // shell only after the database confirms the update.
+      window.dispatchEvent(new CustomEvent('company-updated'))
+      setMsg('✅ ' + t.save)
+    } catch (error) {
+      console.error('[Settings] company update failed:', error)
+      setMsg('ကုမ္ပဏီအချက်အလက် သိမ်းဆည်း၍မရပါ။ ပြန်ကြိုးစားပါ။')
+    } finally {
+      setCompSaving(false)
+      window.setTimeout(() => setMsg(''), 2000)
+    }
   }
 
   const saveUser = async () => {
@@ -362,23 +376,73 @@ export default function SettingsPage() {
 
   const addUom = async () => {
     setUomMsg('')
-    if (!newUom.trim()) { setUomMsg(t.uom_err_empty); return }
-    if (uoms.find(u => u.name === newUom.trim())) { setUomMsg(t.uom_err_exists); return }
+    const name = newUom.trim()
+    if (!name) { setUomMsg(t.uom_err_empty); return }
     const rcptCompId = await getCompanyId()
-    await supabase.from('uom').insert({ company_id: rcptCompId, name: newUom.trim() })
-    setNewUom(''); await fetchAll()
+    if (!rcptCompId) { setUomMsg('Company အချက်အလက် မရရှိပါ'); return }
+    if (uoms.some(u => u.name.toLowerCase() === name.toLowerCase() && u.company_id === rcptCompId)) {
+      setUomMsg(t.uom_err_exists)
+      return
+    }
+    const { error } = await supabase.from('uom').insert({ company_id: rcptCompId, name })
+    if (error) {
+      console.error('[Settings] UOM create failed:', error)
+      setUomMsg('ယူနစ်အသစ် ထည့်၍မရပါ။ ပြန်ကြိုးစားပါ။')
+      return
+    }
+    setNewUom('')
+    await fetchAll()
   }
 
   const deleteUom = (id: string) => {
+    const target = uoms.find(u => u.id === id)
     showConfirm(t.delete_uom_confirm, async () => {
-      await supabase.from('uom').delete().eq('id', id); await fetchAll()
+      try {
+        const companyId = await getCompanyId()
+        if (!companyId || !target || target.company_id !== companyId) {
+          setUomMsg('မူလ Default Unit ကို တိုက်ရိုက်ဖျက်၍မရပါ။')
+          return
+        }
+        const { error } = await supabase.from('uom').delete().eq('id', id).eq('company_id', companyId)
+        if (error) throw error
+        await fetchAll()
+      } catch (error) {
+        console.error('[Settings] UOM delete failed:', error)
+        setUomMsg('ယူနစ်ကို ဖျက်၍မရပါ။ အသုံးပြုနေခြင်းရှိမရှိ စစ်ဆေးပါ။')
+      }
     })
   }
 
   const setDefaultUom = async (id: string) => {
-    await supabase.from('uom').update({ is_default: false }).neq('id', id)
-    await supabase.from('uom').update({ is_default: true }).eq('id', id)
-    await fetchAll()
+    setUomMsg('')
+    try {
+      const companyId = await getCompanyId()
+      if (!companyId) throw new Error('Missing company context')
+      const target = uoms.find(u => u.id === id)
+      if (!target) throw new Error('Unit not found')
+      let targetId = id
+      if (target.company_id !== companyId) {
+        const existing = uoms.find(u => u.company_id === companyId && u.name.toLowerCase() === String(target.name).toLowerCase())
+        if (existing) {
+          targetId = existing.id
+        } else {
+          const { data, error } = await supabase.from('uom')
+            .insert({ company_id: companyId, name: target.name, is_default: false })
+            .select('id').single()
+          if (error) throw error
+          targetId = data.id
+        }
+      }
+      const { error: clearError } = await supabase.from('uom').update({ is_default: false }).eq('company_id', companyId)
+      if (clearError) throw clearError
+      const { error: setError } = await supabase.from('uom').update({ is_default: true })
+        .eq('id', targetId).eq('company_id', companyId)
+      if (setError) throw setError
+      await fetchAll()
+    } catch (error) {
+      console.error('[Settings] UOM default update failed:', error)
+      setUomMsg('မူလယူနစ် ပြောင်းလဲ၍မရပါ။ ပြန်ကြိုးစားပါ။')
+    }
   }
 
   return (
@@ -535,10 +599,10 @@ export default function SettingsPage() {
                 <div className="space-y-3">
                   <div>
                     <label className="block text-xs font-medium text-gray-700 mb-1">{t.settings_pin_select}</label>
-                    <select value={pinUser} onChange={e => setPinUser(e.target.value)} className="w-full p-2 border rounded-lg text-sm">
+                    <ERPSelect value={pinUser} onChange={e => setPinUser(e.target.value)} className="w-full p-2 border rounded-lg text-sm">
                       <option value="">{t.settings_pin_select_placeholder}</option>
                       {users.map(u => <option key={u.id} value={u.id}>{u.full_name} ({u.role})</option>)}
-                    </select>
+                    </ERPSelect>
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-gray-700 mb-1">{t.settings_pin_new}</label>
@@ -589,7 +653,7 @@ export default function SettingsPage() {
                     <input type="text" value={newUom} onChange={e => setNewUom(e.target.value)}
                       className="flex-1 p-2 border rounded-lg text-sm" placeholder={t.settings_uom_placeholder}
                       onKeyDown={e => e.key === 'Enter' && addUom()} />
-                    <button onClick={addUom} className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm">+ {t.add}</button>
+                    <button onClick={addUom} className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm">{t.add}</button>
                   </div>
                   {uomMsg && <p className={'text-sm ' + (uomMsg.includes('✅') ? 'text-green-600' : 'text-red-500')}>{uomMsg}</p>}
                   <div className="grid grid-cols-2 gap-2">
@@ -653,12 +717,12 @@ export default function SettingsPage() {
                   )}
                   <div>
                     <label className="block text-xs font-medium text-gray-700 mb-1">{t.settings_printer_size}</label>
-                    <select value={printer.paper_size || 'receipt'} onChange={e => setPrinter({...printer, paper_size: e.target.value})} className="w-full p-2 border rounded-lg text-sm">
+                    <ERPSelect value={printer.paper_size || 'receipt'} onChange={e => setPrinter({...printer, paper_size: e.target.value})} className="w-full p-2 border rounded-lg text-sm">
                       <option value="receipt">🧾 Receipt (80mm/58mm)</option>
                       <option value="a4">📄 A4</option>
                       <option value="letter">📄 Letter</option>
                       <option value="legal">📄 Legal</option>
-                    </select>
+                    </ERPSelect>
                   </div>
                   {printerMsg && <p className={'text-sm ' + (printerMsg.includes('✅') ? 'text-green-600' : 'text-red-500')}>{printerMsg}</p>}
                   <button onClick={savePrinter} disabled={printerSaving} className="w-full py-2.5 bg-blue-600 text-white rounded-xl text-sm font-medium disabled:opacity-50">

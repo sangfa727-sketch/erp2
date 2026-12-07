@@ -1,4 +1,6 @@
 'use client'
+import ERPDatePicker from '@/components/ui/ERPDatePicker'
+import ERPSelect from '@/components/ui/ERPSelect'
 import { getCompanyId } from '@/lib/getCompanyId'
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
@@ -16,8 +18,14 @@ interface Expense {
   ref_type: string; bank_account_id: string | null; ledger_entry_group_id: string | null; is_voided: boolean; created_at: string
 }
 
+const getLocalDateInput = () => {
+  const now = new Date()
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+}
+const getLocalMonthInput = () => getLocalDateInput().slice(0, 7)
+
 const EMPTY = {
-  id: '', expense_date: new Date().toISOString().split('T')[0],
+  id: '', expense_date: getLocalDateInput(),
   category: '', description: '', amount: '', paid_by: 'cash', bank_account_id: '', ref_type: 'general'
 }
 
@@ -33,11 +41,12 @@ export default function ExpensesPage() {
   const [expenses, setExpenses] = useState<Expense[]>([])
   const [bankAccounts, setBankAccounts] = useState<{id:string;account_name:string;current_balance:number}[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
   const [modal, setModal] = useState<{ open: boolean; mode: 'add'|'edit'; data: any }>({ open: false, mode: 'add', data: EMPTY })
   const [saving, setSaving] = useState(false)
   const [requestKey, setRequestKey] = useState<string | null>(null)
   const [msg, setMsg] = useState('')
-  const [filterMonth, setFilterMonth] = useState(new Date().toISOString().slice(0, 7))
+  const [filterMonth, setFilterMonth] = useState(getLocalMonthInput())
   const [filterCategory, setFilterCategory] = useState('')
   const [customCats, setCustomCats] = useState<string[]>([])
   const [newCat, setNewCat] = useState('')
@@ -50,20 +59,37 @@ export default function ExpensesPage() {
 
   const fetchAll = async () => {
     setLoading(true)
-    const cid = await getCompanyId()
-    const start = filterMonth + '-01'
-    const end = filterMonth + '-31'
-    let q = supabase.from('expenses').select('*')
-      .gte('expense_date', start).lte('expense_date', end)
-      .order('expense_date', { ascending: false })
-    if (cid) q = q.eq('company_id', cid)
-    const [{ data }, { data: banks }] = await Promise.all([
-      q,
-      supabase.from('bank_accounts').select('id,account_name,current_balance').eq('company_id', cid || '').eq('is_active', true).eq('is_deleted', false).order('account_name')
-    ])
-    setExpenses(data || [])
-    setBankAccounts(banks || [])
-    setLoading(false)
+    setLoadError('')
+    try {
+      const cid = await getCompanyId()
+      if (!cid) {
+        setExpenses([])
+        setBankAccounts([])
+        setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
+        return
+      }
+      const start = filterMonth + '-01'
+      const [year, month] = filterMonth.split('-').map(Number)
+      const lastDay = new Date(year, month, 0).getDate()
+      const end = `${filterMonth}-${String(lastDay).padStart(2, '0')}`
+      const [{ data, error }, { data: banks, error: bankError }] = await Promise.all([
+        supabase.from('expenses').select('*').eq('company_id', cid)
+          .gte('expense_date', start).lte('expense_date', end)
+          .order('expense_date', { ascending: false }),
+        supabase.from('bank_accounts').select('id,account_name,current_balance').eq('company_id', cid).eq('is_active', true).eq('is_deleted', false).order('account_name')
+      ])
+      if (error) throw error
+      if (bankError) throw bankError
+      setExpenses(data || [])
+      setBankAccounts(banks || [])
+    } catch (error) {
+      console.error('[Expenses] load failed:', error)
+      setExpenses([])
+      setBankAccounts([])
+      setLoadError('အသုံးစရိတ် အချက်အလက် ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
+    } finally {
+      setLoading(false)
+    }
   }
 
   useEffect(() => { fetchAll() }, [filterMonth])
@@ -99,56 +125,57 @@ export default function ExpensesPage() {
 
   const handleSave = async () => {
     const d = modal.data
-    if (!d.amount || Number(d.amount) <= 0) { setMsg(t.exp_err_amount); return }
+    const amount = Number(d.amount)
+    if (!d.amount || !Number.isFinite(amount) || amount <= 0) { setMsg(t.exp_err_amount); return }
     if (d.paid_by === 'bank' && !d.bank_account_id) { setMsg('Bank account ရွေးပါ'); return }
-    setSaving(true); setMsg('')
-    const companyId = await getCompanyId()
-    if (!companyId) { setMsg(t.exp_err_company); setSaving(false); return }
-
+    setSaving(true)
+    setMsg('')
     let savedRequestKey: string | null = null
-    if (modal.mode === 'add') {
-      const requestPayload = {
-        p_expense_date: d.expense_date,
-        p_category: d.category,
-        p_description: d.description || null,
-        p_amount: Number(d.amount),
-        p_paid_by: d.paid_by,
-        p_bank_account_id: d.paid_by === 'bank' ? d.bank_account_id : null,
-        p_ref_type: d.ref_type,
-        p_ref_id: null,
+    try {
+      const companyId = await getCompanyId()
+      if (!companyId) throw new Error('Missing company context')
+      if (modal.mode === 'add') {
+        const requestPayload = {
+          p_expense_date: d.expense_date,
+          p_category: d.category,
+          p_description: d.description || null,
+          p_amount: amount,
+          p_paid_by: d.paid_by,
+          p_bank_account_id: d.paid_by === 'bank' ? d.bank_account_id : null,
+          p_ref_type: d.ref_type,
+          p_ref_id: null,
+        }
+        const idempotencyKey = await getPendingRequestKey('erp2:expense:pending', requestPayload)
+        savedRequestKey = idempotencyKey
+        setRequestKey(idempotencyKey)
+        markPendingRequestAttempted('erp2:expense:pending', idempotencyKey)
+        const { error } = await supabase.rpc('rpc_record_expense_v2', {
+          p_idempotency_key: idempotencyKey,
+          ...requestPayload,
+        })
+        if (error) throw error
+      } else {
+        if (d.ledger_entry_group_id) throw new Error('Posted expense cannot be edited')
+        const payload = {
+          company_id: companyId, expense_date: d.expense_date, category: d.category,
+          description: d.description || null, amount,
+          paid_by: d.paid_by, bank_account_id: d.paid_by === 'bank' ? (d.bank_account_id || null) : null, ref_type: d.ref_type,
+        }
+        const { error } = await supabase.from('expenses').update(payload)
+          .eq('id', d.id).eq('company_id', companyId)
+        if (error) throw error
       }
-      let idempotencyKey: string
-      try {
-        idempotencyKey = await getPendingRequestKey('erp2:expense:pending', requestPayload)
-      } catch (error) {
-        setMsg(error instanceof Error ? error.message : 'Secure request key unavailable')
-        setSaving(false); return
-      }
-      savedRequestKey = idempotencyKey
-      setRequestKey(idempotencyKey)
-      markPendingRequestAttempted('erp2:expense:pending', idempotencyKey)
-      const { error } = await supabase.rpc('rpc_record_expense_v2', {
-        p_idempotency_key: idempotencyKey,
-        ...requestPayload,
-      })
-      if (error) { setMsg('Error: ' + error.message); setSaving(false); return }
-    } else {
-      if (d.ledger_entry_group_id) {
-        setMsg('Posted expense ကို edit မလုပ်နိုင်ပါ။'); setSaving(false); return
-      }
-      const payload = {
-        company_id: companyId, expense_date: d.expense_date, category: d.category,
-        description: d.description || null, amount: Number(d.amount),
-        paid_by: d.paid_by, bank_account_id: d.paid_by === 'bank' ? (d.bank_account_id || null) : null, ref_type: d.ref_type,
-      }
-      const { error } = await supabase.from('expenses').update(payload).eq('id', d.id)
-      if (error) { setMsg('Error: ' + error.message); setSaving(false); return }
+      setMsg('✅')
+      if (modal.mode === 'add' && savedRequestKey) clearPendingRequest('erp2:expense:pending', savedRequestKey)
+      await fetchAll()
+      await new Promise<void>(resolve => window.setTimeout(resolve, 600))
+      closeModal()
+    } catch (error) {
+      console.error('[Expenses] save failed:', error)
+      setMsg('အသုံးစရိတ် သိမ်းဆည်း၍မရပါ။ ထပ်မံမလုပ်ဆောင်မီ စာရင်းကို ပြန်စစ်ပါ။')
+    } finally {
+      setSaving(false)
     }
-    setMsg('✅')
-    if (modal.mode === 'add' && savedRequestKey) clearPendingRequest('erp2:expense:pending', savedRequestKey)
-    await fetchAll()
-    setTimeout(closeModal, 700)
-    setSaving(false)
   }
 
   const handleDelete = (id: string) => {
@@ -158,8 +185,17 @@ export default function ExpensesPage() {
       return
     }
     showConfirm(t.exp_delete_confirm, async () => {
-      await supabase.from('expenses').delete().eq('id', id)
-      await fetchAll()
+      try {
+        const companyId = await getCompanyId()
+        if (!companyId) throw new Error('Missing company context')
+        const { error } = await supabase.from('expenses').delete()
+          .eq('id', id).eq('company_id', companyId)
+        if (error) throw error
+        await fetchAll()
+      } catch (error) {
+        console.error('[Expenses] delete failed:', error)
+        setLoadError('အသုံးစရိတ်မှတ်တမ်းကို ဖျက်၍မရပါ။ ပြန်ကြိုးစားပါ။')
+      }
     })
   }
 
@@ -169,15 +205,17 @@ export default function ExpensesPage() {
   return (
     <AppLayout>
       <div className="px-3 py-4 md:p-6 max-w-5xl mx-auto">
-        <header className="mb-4"><div className="flex items-center justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-[0.16em]" style={{color:'var(--color-text-secondary)'}}>ERP2 • EXPENSE</p><h1 className="mt-1 text-2xl font-bold tracking-tight" style={{color:'var(--color-text)'}}>ဘာအတွက်? ဘယ်လောက်? ဘယ်ကပေး?</h1></div>
-          <div className="flex gap-2 flex-wrap">
-            <input type="month" className="material-control min-h-[48px] px-3 rounded-xl text-sm p-2 border" value={filterMonth} onChange={e => { setFilterMonth(e.target.value); setFilterCategory('') }} />
-            <button onClick={openAdd} className="material-control min-h-[48px] px-4 rounded-xl text-sm font-semibold bg-blue-600 text-white">
+        <header className="mb-4"><div className="flex items-center justify-between gap-2"><div className="min-w-0"><h1 className="text-xl md:text-2xl font-bold tracking-tight whitespace-nowrap" style={{color:'var(--color-text)'}}>အသုံးစရိတ်</h1></div>
+          <div className="flex items-center gap-2 flex-nowrap shrink-0">
+            <ERPDatePicker mode="month" aria-label={t.exp_field_date} className="material-control w-[112px] sm:w-auto min-h-[44px] px-2 sm:px-3 rounded-xl text-xs sm:text-sm p-2 border" value={filterMonth} onChange={e => { setFilterMonth(e.target.value); setFilterCategory('') }} />
+            <button onClick={openAdd} className="material-control min-h-[44px] px-3 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap bg-blue-600 text-white">
               {t.exp_add_btn}
             </button>
           </div>
         </div>
         </header>
+
+        {loadError && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>}
 
         {/* Summary Cards */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
@@ -296,23 +334,22 @@ export default function ExpensesPage() {
 
       {modal.open && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-end md:items-center justify-center z-50 p-0 md:p-4">
-          <div className="payment-task rounded-t-2xl md:rounded-xl p-4 md:p-6 w-full md:max-w-md shadow-xl max-h-[90vh] overflow-y-auto">
+          <div className="payment-task erp-mobile-form-sheet rounded-t-2xl md:rounded-xl p-4 md:p-6 w-full md:max-w-md shadow-xl max-h-[90vh] overflow-y-auto">
             <h2 className="text-lg font-bold mb-4">{modal.mode === 'add' ? t.exp_modal_add : t.exp_modal_edit}</h2>
             <div className="space-y-3">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-gray-700 mb-1">{t.exp_field_date}</label>
-                  <input type="date" value={d.expense_date} onChange={e => setModal(m => ({ ...m, data: { ...m.data, expense_date: e.target.value } }))}
+                  <ERPDatePicker value={d.expense_date} onChange={e => setModal(m => ({ ...m, data: { ...m.data, expense_date: e.target.value } }))}
                     className="pos-search min-h-[48px] w-full p-2 rounded-xl text-sm" />
                 </div>
                 <div>
                   <MoneyFlowMethodPicker
                     value={d.paid_by}
                     onChange={(value) => setModal(m => ({ ...m, data: { ...m.data, paid_by: value, bank_account_id: value === 'bank' ? m.data.bank_account_id : '' } }))}
-                    title="Expense Payment Route"
                     options={[
-                      { value: 'cash', icon: '💵', label: t.exp_paid_cash, description: 'Cash balance လျော့မည်' },
-                      { value: 'bank', icon: '🏦', label: t.exp_paid_bank, description: 'Bank route ဖြင့် ပေးချေမည်' },
+                      { value: 'cash', icon: '💵', label: t.exp_paid_cash },
+                      { value: 'bank', icon: '🏦', label: t.exp_paid_bank },
                     ]}
                   />
                 </div>
@@ -320,24 +357,25 @@ export default function ExpensesPage() {
 
               {d.paid_by === 'bank' && (
                 <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">Bank Account</label>
-                  <select value={d.bank_account_id || ''} onChange={e => setModal(m => ({ ...m, data: { ...m.data, bank_account_id: e.target.value } }))}
+                  <label className="block text-xs font-medium text-gray-700 mb-1">{t.exp_bank_account}</label>
+                  <ERPSelect value={d.bank_account_id || ''} onChange={e => setModal(m => ({ ...m, data: { ...m.data, bank_account_id: e.target.value } }))}
                     className="pos-search min-h-[48px] w-full p-2 rounded-xl text-sm">
-                    <option value="">Bank account ရွေးပါ</option>
+                    <option value="">{t.exp_bank_select}</option>
                     {bankAccounts.map(b => <option key={b.id} value={b.id}>{b.account_name} · K {Number(b.current_balance || 0).toLocaleString()}</option>)}
-                  </select>
+                  </ERPSelect>
                 </div>
               )}
 
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1">{t.exp_field_category}</label>
                 <div className="flex gap-1">
-                  <select value={d.category} onChange={e => setModal(m => ({ ...m, data: { ...m.data, category: e.target.value } }))}
+                  <ERPSelect value={d.category} onChange={e => setModal(m => ({ ...m, data: { ...m.data, category: e.target.value } }))}
                     className="pos-search min-h-[48px] flex-1 p-2 rounded-xl text-sm">
                     {allCategories.map(c => <option key={c} value={c}>{c}</option>)}
-                  </select>
+                  </ERPSelect>
                   <button type="button" onClick={() => { setShowNewCat(!showNewCat); setNewCat('') }}
-                    className="material-control min-h-[48px] min-w-[48px] bg-green-500 text-white rounded-xl text-lg font-bold">+</button>
+                    aria-label={t.exp_new_cat_add}
+                    className="material-control min-h-[48px] px-3 bg-green-600 text-white rounded-xl text-xs font-semibold whitespace-nowrap">{t.exp_new_cat_add}</button>
                   {!CATEGORIES.includes(d.category) && customCats.includes(d.category) && (
                     <button type="button" onClick={() => {
                       setCustomCats(prev => prev.filter(c => c !== d.category))
@@ -380,11 +418,16 @@ export default function ExpensesPage() {
               <MoneyFlowImpact
                 direction="out"
                 amount={Number(d.amount || 0)}
-                routeLabel={d.paid_by === 'bank' ? 'Expense → Bank Account' : 'Expense → Cash'}
-                accountLabel={d.paid_by === 'bank' ? (bankAccounts.find(b => b.id === d.bank_account_id)?.account_name || 'Bank Account') : 'Cash'}
+                routeLabel={d.paid_by === 'bank' ? t.exp_route_bank : t.exp_route_cash}
+                accountLabel={d.paid_by === 'bank' ? (bankAccounts.find(b => b.id === d.bank_account_id)?.account_name || t.exp_bank_account) : t.exp_paid_cash}
+                summaryTitle={t.exp_money_out}
+                summarySubtitle={t.exp_account_impact}
+                methodLabel={t.exp_payment_method}
+                accountCaption={t.exp_account_caption}
+                ariaLabel={t.exp_payment_impact}
                 helper={d.paid_by === 'bank'
-                  ? (d.bank_account_id ? 'ရွေးထားသော bank account ကို expense record နှင့် ချိတ်ဆက်မည်။' : 'Bank account ရွေးပါ။')
-                  : 'Expense သိမ်းသောအခါ cash expense အဖြစ် မှတ်တမ်းတင်မည်။'}
+                  ? (d.bank_account_id ? t.exp_bank_helper : t.exp_bank_select)
+                  : t.exp_cash_helper}
               />
             </div>
 

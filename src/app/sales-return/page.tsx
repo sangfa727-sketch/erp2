@@ -1,4 +1,5 @@
 'use client'
+import ERPSelect from '@/components/ui/ERPSelect'
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { getCompanyId } from '@/lib/getCompanyId'
@@ -16,6 +17,7 @@ export default function SalesReturnPage() {
   const [customers, setCustomers] = useState<any[]>([])
   const [banks, setBanks] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
   const [modal, setModal] = useState<any>(null)
   const [saving, setSaving] = useState(false)
   const [requestKey, setRequestKey] = useState<string | null>(null)
@@ -25,48 +27,82 @@ export default function SalesReturnPage() {
   const [txnLoading, setTxnLoading] = useState(false)
 
   const fetchAll = async () => {
-    const cid = await getCompanyId()
     setLoading(true)
-    const [{ data: rets },{ data: custs },{ data: bks }] = await Promise.all([
-      supabase.from('sales_returns')
-        .select('*,customer:customer_id(contact_name),bank_account:bank_account_id(account_name)')
-        .order('created_at',{ascending:false}),
-      supabase.from('contacts').select('id,contact_name').in('contact_type',['Customer','Both']).eq('company_id',cid).order('contact_name'),
-      supabase.from('bank_accounts').select('id,account_name').eq('is_active',true).eq('is_deleted',false),
-    ])
-    setReturns(rets||[])
-    setCustomers(custs||[])
-    setBanks(bks||[])
-    setLoading(false)
+    setLoadError('')
+    try {
+      const cid = await getCompanyId()
+      if (!cid) {
+        setReturns([])
+        setCustomers([])
+        setBanks([])
+        setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
+        return
+      }
+      const [{ data: rets, error: returnError },{ data: custs, error: customerError },{ data: bks, error: bankError }] = await Promise.all([
+        supabase.from('sales_returns')
+          .select('*,customer:customer_id(contact_name),bank_account:bank_account_id(account_name)')
+          .eq('company_id', cid).order('created_at',{ascending:false}),
+        supabase.from('contacts').select('id,contact_name').in('contact_type',['Customer','Both']).eq('company_id',cid).order('contact_name'),
+        supabase.from('bank_accounts').select('id,account_name').eq('company_id',cid).eq('is_active',true).eq('is_deleted',false),
+      ])
+      if (returnError) throw returnError
+      if (customerError) throw customerError
+      if (bankError) throw bankError
+      setReturns(rets || [])
+      setCustomers(custs || [])
+      setBanks(bks || [])
+    } catch (error) {
+      console.error('[Sales Return] load failed:', error)
+      setReturns([])
+      setCustomers([])
+      setBanks([])
+      setLoadError('Sales Return အချက်အလက် ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
+    } finally {
+      setLoading(false)
+    }
   }
 
   useEffect(() => { fetchAll() }, [])
 
   const searchTxn = async () => {
-    if (!txnSearch.trim()) return
-    setTxnLoading(true); setTxnResult(null)
-    const { data } = await supabase
-      .from('transactions')
-      .select('id,total_amount,amount_received,created_at,customer_id,customer:customer_id(contact_name),items:transaction_items(product_id,quantity,unit_price,product:product_id(name,unit))')
-      .ilike('id', txnSearch.trim()+'%')
-      .maybeSingle()
-    setTxnResult(data)
-    setTxnLoading(false)
-    if (data) {
-      setModal((prev: any) => ({
-        ...prev,
-        original_transaction_id: data.id,
-        customer_id: data.customer_id||'',
-        items: (data.items||[]).map((i:any) => ({
-          product_id: i.product_id,
-          product_name: i.product?.name,
-          unit: i.product?.unit,
-          original_qty: i.quantity,
-          return_qty: i.quantity,
-          unit_price: i.unit_price,
-        })),
-        total_amount: data.total_amount,
-      }))
+    if (!txnSearch.trim() || txnLoading) return
+    setTxnLoading(true)
+    setTxnResult(null)
+    setMsg('')
+    try {
+      const cid = await getCompanyId()
+      if (!cid) throw new Error('Missing company context')
+      const { data, error } = await supabase
+        .from('transactions')
+        .select('id,total_amount,amount_received,created_at,customer_id,customer:customer_id(contact_name),items:transaction_items(product_id,quantity,unit_price,product:product_id(name,unit))')
+        .eq('company_id', cid)
+        .ilike('id', txnSearch.trim()+'%')
+        .maybeSingle()
+      if (error) throw error
+      setTxnResult(data)
+      if (data) {
+        setModal((prev: any) => ({
+          ...prev,
+          original_transaction_id: data.id,
+          customer_id: data.customer_id||'',
+          items: (data.items||[]).map((i:any) => ({
+            product_id: i.product_id,
+            product_name: i.product?.name,
+            unit: i.product?.unit,
+            original_qty: i.quantity,
+            return_qty: i.quantity,
+            unit_price: i.unit_price,
+          })),
+          total_amount: data.total_amount,
+        }))
+      } else {
+        setMsg('သက်ဆိုင်ရာ Sale မှတ်တမ်း မတွေ့ပါ')
+      }
+    } catch (error) {
+      console.error('[Sales Return] transaction lookup failed:', error)
+      setMsg('Sale မှတ်တမ်း ရှာမတွေ့ပါ။ နံပါတ်ကို စစ်ဆေးပြီး ပြန်ကြိုးစားပါ။')
+    } finally {
+      setTxnLoading(false)
     }
   }
 
@@ -104,16 +140,24 @@ export default function SalesReturnPage() {
     }
     setRequestKey(idempotencyKey)
     markPendingRequestAttempted(storageKey, idempotencyKey)
-    const { error } = await supabase.rpc('rpc_record_sales_return_v2', {
-      p_idempotency_key: idempotencyKey,
-      ...requestPayload,
-    })
-    if (error) { setMsg('❌ ' + error.message); setSaving(false); return }
-
-    setModal(null); setRequestKey(null)
-    clearPendingRequest(storageKey, idempotencyKey);
-    await fetchAll(); setSaving(false)
-    setMsg('✅ ' + tAny.sr_saved); setTimeout(() => setMsg(''), 3000)
+    try {
+      const { error } = await supabase.rpc('rpc_record_sales_return_v2', {
+        p_idempotency_key: idempotencyKey,
+        ...requestPayload,
+      })
+      if (error) throw error
+      setModal(null)
+      setRequestKey(null)
+      clearPendingRequest(storageKey, idempotencyKey)
+      await fetchAll()
+      setMsg('✅ ' + tAny.sr_saved)
+      window.setTimeout(() => setMsg(''), 3000)
+    } catch (error) {
+      console.error('[Sales Return] save failed:', error)
+      setMsg('❌ Sales Return သိမ်းဆည်းမှု အတည်မပြုနိုင်ပါ။ ထပ်မံမလုပ်ဆောင်မီ မှတ်တမ်းကို ပြန်စစ်ပါ။')
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -122,14 +166,14 @@ export default function SalesReturnPage() {
         <div className="flex items-center justify-between mb-6">
           <div>
             <h1 className="text-xl md:text-2xl font-bold text-gray-800">↩️ {tAny.page_sales_return}</h1>
-            <p className="text-sm text-gray-500 mt-1">{tAny.sr_return}</p>
           </div>
           <button onClick={openNew}
             className="px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-medium hover:bg-blue-700">
-            + {tAny.sr_return}
+            {tAny.sr_return}
           </button>
         </div>
 
+        {loadError && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>}
         {msg && <p className={'mb-4 text-sm '+(msg.includes('✅')?'text-green-600':'text-red-500')}>{msg}</p>}
 
         {loading ? (
@@ -201,10 +245,10 @@ export default function SalesReturnPage() {
 
       {modal && (
         <div className="fixed inset-0 bg-black/50 flex items-end md:items-center justify-center z-50 p-0 md:p-4">
-          <div className="bg-white rounded-t-2xl md:rounded-2xl p-5 md:p-6 w-full md:max-w-2xl shadow-2xl max-h-[90vh] overflow-y-auto">
+          <div className="erp-mobile-form-sheet bg-white rounded-t-2xl md:rounded-2xl p-5 md:p-6 w-full md:max-w-2xl shadow-2xl max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-5">
               <h2 className="font-bold text-lg">↩️ {tAny.sr_modal_title}</h2>
-              <button onClick={() => setModal(null)} className="text-gray-400 hover:text-gray-600 text-xl">✕</button>
+              <button onClick={() => !saving && setModal(null)} disabled={saving} className="text-gray-400 disabled:opacity-50 hover:text-gray-600 text-xl">✕</button>
             </div>
 
             <div className="mb-4 p-4 bg-blue-50 rounded-xl">
@@ -231,11 +275,11 @@ export default function SalesReturnPage() {
             <div className="space-y-4">
               <div>
                 <label className="text-xs font-medium text-gray-600 mb-1 block">{tAny.sr_customer} *</label>
-                <select value={modal.customer_id} onChange={e=>setModal({...modal,customer_id:e.target.value})}
+                <ERPSelect value={modal.customer_id} onChange={e=>setModal({...modal,customer_id:e.target.value})}
                   className="w-full p-2 border rounded-xl text-sm">
                   <option value="">{tAny.sr_select}</option>
                   {customers.map(c=><option key={c.id} value={c.id}>{c.contact_name}</option>)}
-                </select>
+                </ERPSelect>
               </div>
 
               {modal.items.length>0 && (
@@ -286,11 +330,11 @@ export default function SalesReturnPage() {
               {modal.refund_method==='cash' && (
                 <div className="space-y-2">
                   <label className="text-xs font-medium text-gray-600 block">Cash/Bank Account *</label>
-                  <select value={modal.bank_account_id} onChange={e=>setModal({...modal,bank_account_id:e.target.value})}
+                  <ERPSelect value={modal.bank_account_id} onChange={e=>setModal({...modal,bank_account_id:e.target.value})}
                     className="w-full min-h-11 p-2.5 border rounded-xl text-sm bg-white">
                     <option value="">{tAny.sr_select}</option>
                     {banks.map(b=><option key={b.id} value={b.id}>{b.account_name}</option>)}
-                  </select>
+                  </ERPSelect>
                   <p className="text-xs text-orange-500">⚠️ {tAny.sr_cash_warning}: {calcTotal(modal.items).toLocaleString()} Ks</p>
                 </div>
               )}
@@ -304,13 +348,13 @@ export default function SalesReturnPage() {
               <MoneyFlowImpact
                 direction="out"
                 amount={calcTotal(modal.items)}
-                routeLabel={modal.refund_method==='credit' ? (tAny.sr_credit || 'Customer Credit') : (tAny.sr_cash || 'Cash')}
+                routeLabel={modal.refund_method==='credit' ? tAny.sr_credit : tAny.sr_cash}
                 accountLabel={modal.refund_method==='cash'
                   ? (banks.find((b:any) => b.id === modal.bank_account_id)?.account_name || tAny.sr_select)
-                  : (modal.customer_id ? (customers.find((c:any) => c.id === modal.customer_id)?.contact_name || 'Customer') : undefined)}
+                  : (modal.customer_id ? (customers.find((c:any) => c.id === modal.customer_id)?.contact_name || tAny.customers) : undefined)}
                 helper={modal.refund_method==='cash'
-                  ? 'This refund reduces the selected account balance.'
-                  : 'This refund is recorded as customer credit.'}
+                  ? tAny.money_refund_cash_helper
+                  : tAny.money_refund_credit_helper}
               />
 
               <div>

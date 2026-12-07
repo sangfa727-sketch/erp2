@@ -1,4 +1,5 @@
 'use client'
+import ERPSelect from '@/components/ui/ERPSelect'
 import { getCompanyId } from '@/lib/getCompanyId'
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
@@ -18,6 +19,7 @@ export default function PurchasesPage() {
   const [suppliers, setSuppliers] = useState<any[]>([])
   const [uoms, setUoms] = useState<string[]>(['ခု'])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
   const [modal, setModal] = useState<any>(null)
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState('')
@@ -31,19 +33,40 @@ export default function PurchasesPage() {
   const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
 
   const fetchAll = async () => {
-    const cid = await getCompanyId()
     setLoading(true)
-    const [{ data: purch },{ data: prods },{ data: sups },{ data: uomData }] = await Promise.all([
-      supabase.from('purchases').select('*, supplier:supplier_id(contact_name), items:purchase_items(id,product_id,qty,received_qty,unit_price,product:product_id(name,unit))').eq('company_id', cid).order('created_at',{ascending:false}),
-      supabase.from('products').select('id,name,selling_price,base_cost,stock_qty,unit').eq('is_deleted',false).eq('company_id', cid).order('name'),
-      supabase.from('contacts').select('id,contact_name,current_balance').eq('contact_type',t.pur_col_supplier).eq('company_id', cid).order('contact_name'),
-      supabase.from('uom').select('name').order('name'),
-    ])
-    setPurchases(purch||[])
-    setProducts(prods||[])
-    setSuppliers(sups||[])
-    setUoms(uomData ? uomData.map((u:any)=>u.name) : ['ခု'])
-    setLoading(false)
+    setLoadError('')
+    try {
+      const cid = await getCompanyId()
+      if (!cid) {
+        setPurchases([])
+        setProducts([])
+        setSuppliers([])
+        setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
+        return
+      }
+      const [{ data: purch, error: purchaseError },{ data: prods, error: productError },{ data: sups, error: supplierError },{ data: uomData, error: uomError }] = await Promise.all([
+        supabase.from('purchases').select('*, supplier:supplier_id(contact_name), items:purchase_items(id,product_id,qty,received_qty,unit_price,product:product_id(name,unit))').eq('company_id', cid).order('created_at',{ascending:false}),
+        supabase.from('products').select('id,name,selling_price,base_cost,stock_qty,unit').eq('is_deleted',false).eq('company_id', cid).order('name'),
+        supabase.from('contacts').select('id,contact_name,current_balance').eq('contact_type',t.pur_col_supplier).eq('company_id', cid).order('contact_name'),
+        supabase.from('uom').select('name').order('name'),
+      ])
+      if (purchaseError) throw purchaseError
+      if (productError) throw productError
+      if (supplierError) throw supplierError
+      if (uomError) throw uomError
+      setPurchases(purch || [])
+      setProducts(prods || [])
+      setSuppliers(sups || [])
+      setUoms(uomData?.length ? uomData.map((u:any)=>u.name) : ['ခု'])
+    } catch (error) {
+      console.error('[Purchases] load failed:', error)
+      setPurchases([])
+      setProducts([])
+      setSuppliers([])
+      setLoadError('ဝယ်ယူမှုအချက်အလက် ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
+    } finally {
+      setLoading(false)
+    }
   }
   useEffect(()=>{fetchAll()},[])
 
@@ -77,23 +100,21 @@ export default function PurchasesPage() {
     const purchase = purchases.find(p=>p.id===id)
     if(purchase?.is_received){ setMsg('လက်ခံပြီးသား Purchase ကို ဖျက်မရပါ'); return }
     showConfirm('ဝယ်ယူမှု ဖျက်မှာ သေချာလား?', async()=>{
-      setSaving(true);setMsg('')
-      const {data,error} = await supabase.rpc('rpc_delete_purchase_draft_v2', {
-        p_purchase_id:id,
-      })
-      if(error){
-        setMsg('Error: '+error.message)
+      setSaving(true)
+      setLoadError('')
+      try {
+        const {data,error} = await supabase.rpc('rpc_delete_purchase_draft_v2', {
+          p_purchase_id:id,
+        })
+        if(error) throw error
+        if(!data?.success) throw new Error('Purchase deletion was not confirmed')
+        await fetchAll()
+      } catch (error) {
+        console.error('[Purchases] delete failed:', error)
+        setLoadError('ဝယ်ယူမှုကို ဖျက်၍မရပါ။ အခြေအနေကို စစ်ဆေးပြီး ပြန်ကြိုးစားပါ။')
+      } finally {
         setSaving(false)
-        return
       }
-      if(!data?.success){
-        setMsg('Error: Purchase ဖျက်သိမ်းမှု အတည်မပြုနိုင်ပါ')
-        setSaving(false)
-        return
-      }
-      await fetchAll()
-      setMsg('✅ ဝယ်ယူမှု ဖျက်ပြီးပါပြီ')
-      setSaving(false)
     })
   }
 
@@ -102,43 +123,49 @@ export default function PurchasesPage() {
     if(lines.some(l=>!l.product_id&&!(l.isNew&&l.newName?.trim()))){setMsg(t.pur_product_select);return}
     if(lines.some(l=>!l.qty||!Number.isFinite(Number(l.qty))||Number(l.qty)<=0)){setMsg(t.pur_err_qty);return}
     if(lines.some(l=>!Number.isFinite(Number(l.unit_price))||Number(l.unit_price)<0)){setMsg('ဈေးနှုန်း မှန်ကန်စွာ ထည့်ပါ');return}
+    if (!Number.isFinite(itemsTotal) || itemsTotal <= 0) { setMsg('ဝယ်ယူမှု စုစုပေါင်းတန်ဖိုး မှန်ကန်မှုမရှိပါ'); return }
+    if (payType === 'cash' && (!Number.isFinite(paidAmt) || paidAmt < 0 || paidAmt > itemsTotal)) {
+      setMsg('ပေးချေငွေသည် ဝယ်ယူမှု စုစုပေါင်းထက် မပိုရပါ')
+      return
+    }
 
     setSaving(true);setMsg('')
-    const purchaseItems = lines.map(l=>({
-      ...(l.isNew && l.newName?.trim()
-        ? {new_name:l.newName.trim(),unit:l.unit||'ခု'}
-        : {product_id:l.product_id}),
-      qty:Number(l.qty),
-      unit_price:Number(l.unit_price),
-    }))
+    try {
+      const purchaseItems = lines.map(l=>({
+        ...(l.isNew && l.newName?.trim()
+          ? {new_name:l.newName.trim(),unit:l.unit||'ခု'}
+          : {product_id:l.product_id}),
+        qty:Number(l.qty),
+        unit_price:Number(l.unit_price),
+      }))
 
-    const {data,error} = await supabase.rpc('rpc_save_purchase_draft_v2', {
-      p_purchase_id:modal.mode==='add'?null:modal.id,
-      p_supplier_id:supplierId||null,
-      p_items:purchaseItems,
-      p_amount_paid:paidAmt,
-    })
-    if(error){
-      setMsg('Error: '+error.message)
-      setSaving(false)
-      return
-    }
-    if(!data?.success || !data?.purchase_id){
-      setMsg('Error: Purchase သိမ်းဆည်းမှု အတည်မပြုနိုင်ပါ')
-      setSaving(false)
-      return
-    }
+      const {data,error} = await supabase.rpc('rpc_save_purchase_draft_v2', {
+        p_purchase_id:modal.mode==='add'?null:modal.id,
+        p_supplier_id:supplierId||null,
+        p_items:purchaseItems,
+        p_amount_paid:paidAmt,
+      })
+      if(error) throw error
+      if(!data?.success || !data?.purchase_id) throw new Error('Purchase save was not confirmed')
 
-    setMsg('✅ ' + t.btn_save)
-    await fetchAll()
-    setTimeout(()=>setModal(null),800)
-    setSaving(false)
+      setMsg('✅ ' + t.btn_save)
+      await fetchAll()
+      await new Promise<void>(resolve => window.setTimeout(resolve, 500))
+      setModal(null)
+    } catch (error) {
+      console.error('[Purchases] save failed:', error)
+      setMsg('ဝယ်ယူမှု သိမ်းဆည်း၍မရပါ။ အချက်အလက်များကို စစ်ဆေးပြီး ပြန်ကြိုးစားပါ။')
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
     <AppLayout>
       <div className="px-3 py-4 md:p-6 max-w-6xl mx-auto">
-        <header className="mb-4"><div className="flex items-center justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-[0.16em]" style={{color:'var(--color-text-secondary)'}}>ERP2 • PURCHASE</p><h1 className="mt-1 text-2xl font-bold tracking-tight" style={{color:'var(--color-text)'}}>ဘယ်သူ့ဆီက ဝယ်? ဘာဝယ်? လက်ခံပြီးပြီ?</h1></div><button onClick={openAdd} className="material-control min-h-[48px] px-4 rounded-xl text-sm font-semibold" style={{background:'var(--color-primary)',color:'#fff'}}>{t.pur_add_btn}</button></div></header>
+        <header className="mb-4"><div className="flex items-center justify-between gap-3"><div><h1 className="text-xl md:text-2xl font-bold tracking-tight" style={{color:'var(--color-text)'}}>ဝယ်ယူမှု</h1></div><button onClick={openAdd} className="material-control min-h-[48px] px-4 rounded-xl text-sm font-semibold" style={{background:'var(--color-primary)',color:'#fff'}}>{t.pur_add_btn}</button></div></header>
+
+        {loadError && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>}
 
         {/* Mobile Card View */}
         <div className="md:hidden space-y-3">
@@ -239,17 +266,17 @@ export default function PurchasesPage() {
       {/* Add/Edit Modal */}
       {modal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-end md:items-center justify-center z-50">
-          <div className="payment-task rounded-t-2xl md:rounded-xl p-4 md:p-5 w-full md:max-w-2xl shadow-xl max-h-[95vh] overflow-y-auto">
+          <div className="payment-task erp-mobile-form-sheet rounded-t-2xl md:rounded-xl p-4 md:p-5 w-full md:max-w-2xl shadow-xl max-h-[95vh] overflow-y-auto">
             <h2 className="text-lg font-bold mb-4">{modal.mode==='add'?t.pur_modal_add:t.pur_modal_edit}</h2>
 
             {/* Supplier */}
             <div className="mb-3">
               <label className="block text-xs font-medium text-gray-700 mb-1">{t.pur_col_supplier}</label>
-              <select value={supplierId} onChange={e=>setSupplierId(e.target.value)}
+              <ERPSelect value={supplierId} onChange={e=>setSupplierId(e.target.value)}
                 className="material-control min-h-[48px] w-full p-2.5 rounded-xl text-sm">
                 <option value="">{t.pur_no_supplier}</option>
                 {suppliers.map(s=><option key={s.id} value={s.id}>{s.contact_name}</option>)}
-              </select>
+              </ERPSelect>
             </div>
 
             {/* Lines */}
@@ -259,7 +286,7 @@ export default function PurchasesPage() {
                 {lines.map((l,i)=>(
                   <div key={i} className="border rounded-lg p-3 bg-gray-50">
                     <div className="flex gap-2 mb-2">
-                      <select value={l.isNew?'__new__':l.product_id}
+                      <ERPSelect value={l.isNew?'__new__':l.product_id}
                         onChange={e=>{
                           if(e.target.value==='__new__'){
                             updateLine(i,'isNew',true);updateLine(i,'product_id','__new__')
@@ -276,7 +303,7 @@ export default function PurchasesPage() {
                         <option value="">{t.pur_product_select}</option>
                         {products.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
                         <option value="__new__">{t.pur_new_product}</option>
-                      </select>
+                      </ERPSelect>
                       {lines.length>1&&(
                         <button onClick={()=>setLines(lines.filter((_,idx)=>idx!==i))}
                           className="px-2 py-1 bg-red-500 text-white rounded text-xs">✕</button>
@@ -296,10 +323,10 @@ export default function PurchasesPage() {
                       </div>
                       <div>
                         <label className="text-xs text-gray-500">{t.pur_unit_label}</label>
-                        <select value={l.unit||'ခု'} onChange={e=>updateLine(i,'unit',e.target.value)}
+                        <ERPSelect value={l.unit||'ခု'} onChange={e=>updateLine(i,'unit',e.target.value)}
                           className="w-full p-2 border rounded text-sm">
                           {uoms.map(u=><option key={u} value={u}>{u}</option>)}
-                        </select>
+                        </ERPSelect>
                       </div>
                       <div>
                         <label className="text-xs text-gray-500">{t.pur_cost_label}</label>
@@ -316,7 +343,7 @@ export default function PurchasesPage() {
               </div>
               <button onClick={()=>setLines([...lines,{product_id:'',product_name:'',qty:'',unit_price:'',unit:'ခု'}])}
                 className="material-control mt-2 w-full min-h-[48px] border-2 border-dashed rounded-xl text-sm">
-                + ကုန်ပစ္စည်း ထပ်ထည့်
+                ကုန်ပစ္စည်း ထပ်ထည့်
               </button>
             </div>
 
@@ -349,7 +376,7 @@ export default function PurchasesPage() {
 
             {msg&&<p className={'text-sm mb-3 '+(msg.includes('✅')?'text-green-600':'text-red-500')}>{msg}</p>}
             <div className="flex gap-2">
-              <button onClick={()=>setModal(null)} className="material-control flex-1 min-h-[52px] rounded-xl text-sm">{t.btn_cancel}</button>
+              <button onClick={()=>!saving && setModal(null)} disabled={saving} className="material-control flex-1 min-h-[52px] rounded-xl text-sm disabled:opacity-50">{t.btn_cancel}</button>
               <button onClick={handleSave} disabled={saving}
                 className="material-control flex-1 min-h-[52px] bg-blue-600 text-white rounded-xl text-sm disabled:opacity-50">
                 {saving?t.settings_saving:'✅ ' + t.btn_save}

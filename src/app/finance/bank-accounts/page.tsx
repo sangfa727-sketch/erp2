@@ -1,4 +1,5 @@
 'use client'
+import ERPSelect from '@/components/ui/ERPSelect'
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { getCompanyId } from '@/lib/getCompanyId'
@@ -27,6 +28,7 @@ export default function BankAccountsPage() {
   const [accounts, setAccounts] = useState<BankAccount[]>([])
   const [types, setTypes] = useState<BankAccountType[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
   const [modal, setModal] = useState<{ open: boolean; mode: 'add'|'edit'; data: any }>({ open: false, mode: 'add', data: EMPTY })
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState('')
@@ -35,20 +37,40 @@ export default function BankAccountsPage() {
   const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
 
   // Account Type modal
-  const [typeModal, setTypeModal] = useState<{open:boolean;data:any}>({open:true,data:EMPTY_TYPE})
+  const [typeModal, setTypeModal] = useState<{open:boolean;data:any}>({open:false,data:EMPTY_TYPE})
   const [typeSaving, setTypeSaving] = useState(false)
   const [typeMsg, setTypeMsg] = useState('')
   const [showTypes, setShowTypes] = useState(false)
 
   const fetchAll = async () => {
     setLoading(true)
-    const [{ data: accs }, { data: tps }] = await Promise.all([
-      supabase.from('bank_accounts').select('*, account_type:account_type_id(id,name,icon)').eq('is_deleted', false).not('company_id', 'is', 'null').order('account_name'),
-      supabase.from('bank_account_types').select('*').eq('is_active', true).order('name'),
-    ])
-    setAccounts((accs as any) || [])
-    setTypes(tps || [])
-    setLoading(false)
+    setLoadError('')
+    try {
+      const companyId = await getCompanyId()
+      if (!companyId) {
+        setAccounts([])
+        setTypes([])
+        setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
+        return
+      }
+      const [{ data: accs, error: accountError }, { data: tps, error: typeError }] = await Promise.all([
+        supabase.from('bank_accounts').select('*, account_type:account_type_id(id,name,icon)')
+          .eq('company_id', companyId).eq('is_deleted', false).order('account_name'),
+        supabase.from('bank_account_types').select('*').eq('is_active', true)
+          .or(`company_id.is.null,company_id.eq.${companyId}`).order('name'),
+      ])
+      if (accountError) throw accountError
+      if (typeError) throw typeError
+      setAccounts((accs as any) || [])
+      setTypes(tps || [])
+    } catch (error) {
+      console.error('[Bank Accounts] load failed:', error)
+      setAccounts([])
+      setTypes([])
+      setLoadError('ဘဏ်စာရင်းအချက်အလက် ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
+    } finally {
+      setLoading(false)
+    }
   }
 
   useEffect(() => { fetchAll() }, [])
@@ -61,35 +83,49 @@ export default function BankAccountsPage() {
 
   const handleSave = async () => {
     const d = modal.data
-    if (!d.account_name.trim()) { setMsg((t as any).bank_err_name); return }
+    if (!String(d.account_name || '').trim()) { setMsg((t as any).bank_err_name); return }
     if (!d.account_type_id) { setMsg((t as any).bank_err_type); return }
-    setSaving(true); setMsg('')
-    // Resolve tenant from the authenticated Supabase identity.
-    const companyId = await getCompanyId()
-    if (!companyId) { setMsg('❌ Company ID မရပါ'); setSaving(false); return }
-
-    if (modal.mode === 'add') {
-      const ob = parseFloat(toEnglishNumber(d.opening_balance)) || 0
-      const { error } = await supabase.from('bank_accounts').insert({
-        company_id: companyId, account_name: d.account_name,
-        account_number: d.account_number || null, opening_balance: ob,
-        current_balance: ob, account_type_id: d.account_type_id, is_active: d.is_active,
-      })
-      if (error) { setMsg('❌ ' + error.message); setSaving(false); return }
-    } else {
-      const { error } = await supabase.from('bank_accounts').update({
-        account_name: d.account_name, account_number: d.account_number || null,
-        account_type_id: d.account_type_id, is_active: d.is_active,
-      }).eq('id', d.id)
-      if (error) { setMsg('❌ ' + error.message); setSaving(false); return }
+    setSaving(true)
+    setMsg('')
+    try {
+      const companyId = await getCompanyId()
+      if (!companyId) throw new Error('Missing company context')
+      const result = modal.mode === 'add'
+        ? await supabase.from('bank_accounts').insert({
+            company_id: companyId, account_name: String(d.account_name).trim(),
+            account_number: d.account_number || null,
+            opening_balance: parseFloat(toEnglishNumber(d.opening_balance)) || 0,
+            current_balance: parseFloat(toEnglishNumber(d.opening_balance)) || 0,
+            account_type_id: d.account_type_id, is_active: d.is_active,
+          })
+        : await supabase.from('bank_accounts').update({
+            account_name: String(d.account_name).trim(), account_number: d.account_number || null,
+            account_type_id: d.account_type_id, is_active: d.is_active,
+          }).eq('id', d.id).eq('company_id', companyId)
+      if (result.error) throw result.error
+      await fetchAll()
+      closeModal()
+    } catch (error) {
+      console.error('[Bank Accounts] save failed:', error)
+      setMsg('ဘဏ်စာရင်း သိမ်းဆည်း၍မရပါ။ အချက်အလက်များကို စစ်ဆေးပြီး ပြန်ကြိုးစားပါ။')
+    } finally {
+      setSaving(false)
     }
-    await fetchAll(); closeModal(); setSaving(false)
   }
 
   const handleDelete = (id: string) => {
     showConfirm(t.confirm_delete, async () => {
-      await supabase.from('bank_accounts').update({ is_deleted: true }).eq('id', id)
-      await fetchAll()
+      try {
+        const companyId = await getCompanyId()
+        if (!companyId) throw new Error('Missing company context')
+        const { error } = await supabase.from('bank_accounts').update({ is_deleted: true })
+          .eq('id', id).eq('company_id', companyId)
+        if (error) throw error
+        await fetchAll()
+      } catch (error) {
+        console.error('[Bank Accounts] delete failed:', error)
+        setLoadError('ဘဏ်စာရင်းကို ဖျက်၍မရပါ။ ပြန်ကြိုးစားပါ။')
+      }
     })
   }
 
@@ -105,20 +141,22 @@ export default function BankAccountsPage() {
       return
     }
 
-    // Global defaults are immutable. Editing one creates a company-owned copy.
-    const result = d.id && d.company_id === companyId2
-      ? await supabase.from('bank_account_types').update({ name: d.name, icon: d.icon }).eq('id', d.id)
-      : await supabase.from('bank_account_types').insert({ company_id: companyId2, name: d.name, icon: d.icon, is_active: true })
-
-    if (result.error) {
-      setTypeMsg('❌ ' + result.error.message)
+    try {
+      // Global defaults are immutable. Editing one creates a company-owned copy.
+      const result = d.id && d.company_id === companyId2
+        ? await supabase.from('bank_account_types').update({ name: d.name, icon: d.icon })
+            .eq('id', d.id).eq('company_id', companyId2)
+        : await supabase.from('bank_account_types').insert({ company_id: companyId2, name: d.name, icon: d.icon, is_active: true })
+      if (result.error) throw result.error
+      await fetchAll()
+      setTypeModal({ open: false, data: EMPTY_TYPE })
+      setTypeMsg('')
+    } catch (error) {
+      console.error('[Bank Accounts] type save failed:', error)
+      setTypeMsg('Account Type သိမ်းဆည်း၍မရပါ။ ပြန်ကြိုးစားပါ။')
+    } finally {
       setTypeSaving(false)
-      return
     }
-    await fetchAll()
-    setTypeModal({ open: false, data: EMPTY_TYPE })
-    setTypeSaving(false)
-    setTypeMsg('')
   }
 
   const deleteType = (id: string) => {
@@ -128,9 +166,17 @@ export default function BankAccountsPage() {
       return
     }
     showConfirm('ဒီ Account Type ကို ဖျက်မှာ သေချာပါသလား?', async () => {
-      const { error } = await supabase.from('bank_account_types').update({ is_active: false }).eq('id', id)
-      if (error) setTypeMsg('❌ ' + error.message)
-      await fetchAll()
+      try {
+        const companyId = await getCompanyId()
+        if (!companyId) throw new Error('Missing company context')
+        const { error } = await supabase.from('bank_account_types').update({ is_active: false })
+          .eq('id', id).eq('company_id', companyId)
+        if (error) throw error
+        await fetchAll()
+      } catch (error) {
+        console.error('[Bank Accounts] type delete failed:', error)
+        setTypeMsg('Account Type ကို ဖျက်၍မရပါ။ ပြန်ကြိုးစားပါ။')
+      }
     })
   }
 
@@ -142,19 +188,20 @@ export default function BankAccountsPage() {
         <div className="flex items-center justify-between mb-6">
           <div>
             <h1 className="text-2xl font-bold text-gray-800">{(t as any).bank_title}</h1>
-            <p className="text-sm text-gray-500 mt-1">{(t as any).bank_subtitle}</p>
           </div>
           <div className="flex gap-2">
             <button onClick={() => setShowTypes(!showTypes)}
               className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-sm font-medium">
-              ⚙️ Account Types
+              ⚙️ {(t as any).bank_types_btn}
             </button>
             <button onClick={openAdd}
-              className="px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-medium hover:bg-blue-700">
-              + {(t as any).bank_add}
+              className="inline-flex items-center px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-medium hover:bg-blue-700">
+              {(t as any).bank_add}
             </button>
           </div>
         </div>
+
+        {loadError && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>}
 
         {/* Money Flow Overview */}
         <div className="mb-6">
@@ -171,21 +218,21 @@ export default function BankAccountsPage() {
             <div className="w-full sm:max-w-sm bg-white shadow-2xl flex flex-col sm:h-full max-h-[85vh] sm:max-h-full overflow-hidden rounded-t-2xl sm:rounded-none">
               {/* Drawer Header */}
               <div className="flex items-center justify-between px-5 py-4 border-b">
-                <h2 className="font-bold text-gray-800 text-base">⚙️ Account Types</h2>
+                <h2 className="font-bold text-gray-800 text-base">⚙️ {(t as any).bank_types_btn}</h2>
                 <button onClick={() => setShowTypes(false)} className="text-gray-400 hover:text-gray-600 text-xl">✕</button>
               </div>
 
               {/* Type Form */}
               <div className="px-5 py-4 border-b bg-gray-50">
                 <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">
-                  {typeModal.data.id ? '✏️ Edit Type' : '➕ Add New Type'}
+                  {typeModal.data.id ? (t as any).bank_type_edit : (t as any).bank_type_add}
                 </p>
                 <div className="space-y-3">
                   <input
                     value={typeModal.data.name}
                     onChange={e => setTypeModal(m => ({ ...m, data: { ...m.data, name: e.target.value } }))}
                     className="w-full p-2 border rounded-xl text-sm"
-                    placeholder="e.g. Mobile Banking"/>
+                    placeholder={(t as any).bank_type_placeholder}/>
                   <div className="flex gap-1.5 flex-wrap">
                     {ICON_OPTIONS.map(icon => (
                       <button key={icon} onClick={() => setTypeModal(m => ({ ...m, data: { ...m.data, icon } }))}
@@ -198,14 +245,14 @@ export default function BankAccountsPage() {
                   {typeMsg && <p className="text-xs text-red-500">{typeMsg}</p>}
                   <div className="flex gap-2">
                     {typeModal.data.id && (
-                      <button onClick={() => setTypeModal({open:false, data:EMPTY_TYPE})}
-                        className="flex-1 py-2 border rounded-xl text-sm text-gray-600">
-                        Cancel
+                      <button onClick={() => !typeSaving && setTypeModal({open:false, data:EMPTY_TYPE})} disabled={typeSaving}
+                        className="flex-1 py-2 border rounded-xl text-sm text-gray-600 disabled:opacity-50">
+                        {t.cancel}
                       </button>
                     )}
                     <button onClick={saveType} disabled={typeSaving}
                       className="flex-1 py-2 bg-blue-600 text-white rounded-xl text-sm font-medium disabled:opacity-50">
-                      {typeSaving ? 'Saving...' : typeModal.data.id ? '💾 Update' : '➕ Add'}
+                      {typeSaving ? t.loading : typeModal.data.id ? (t as any).bank_type_update : (t as any).bank_type_add}
                     </button>
                   </div>
                 </div>
@@ -214,11 +261,11 @@ export default function BankAccountsPage() {
               {/* Types List */}
               <div className="flex-1 overflow-y-auto px-5 py-4">
                 <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">
-                  Existing Types ({types.length})
+                  {(t as any).bank_type_existing} ({types.length})
                 </p>
                 <div className="space-y-2">
                   {types.length === 0 && (
-                    <p className="text-center text-gray-400 text-sm py-8">No types yet</p>
+                    <p className="text-center text-gray-400 text-sm py-8">{t.no_data}</p>
                   )}
                   {types.map(tp => (
                     <div key={tp.id}
@@ -244,7 +291,7 @@ export default function BankAccountsPage() {
 
         {/* Accounts List */}
         {loading ? (
-          <div className="text-center py-20 text-gray-400">Loading...</div>
+          <div className="text-center py-20 text-gray-400">{t.loading}</div>
         ) : (
           <div className="grid gap-4">
             {accounts.length === 0 && (
@@ -282,7 +329,7 @@ export default function BankAccountsPage() {
       {/* Bank Account Modal */}
       {modal.open && (
         <div className="fixed inset-0 bg-black/50 flex items-end sm:items-center justify-center z-50 sm:p-4">
-          <div className="bg-white rounded-t-2xl sm:rounded-2xl p-6 w-full sm:max-w-md shadow-2xl max-h-[90vh] overflow-y-auto">
+          <div className="erp-mobile-form-sheet bg-white rounded-t-2xl sm:rounded-2xl p-6 w-full sm:max-w-md shadow-2xl max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-5">
               <h2 className="text-lg font-bold">{modal.mode === 'add' ? t.bank_modal_add : t.bank_modal_edit}</h2>
               <button onClick={closeModal} className="text-gray-400 hover:text-gray-600 text-xl">✕</button>
@@ -290,21 +337,21 @@ export default function BankAccountsPage() {
             <div className="space-y-3">
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1">{(t as any).bank_type}</label>
-                <select value={d.account_type_id} onChange={e => setModal(m => ({ ...m, data: { ...m.data, account_type_id: e.target.value } }))}
+                <ERPSelect value={d.account_type_id} onChange={e => setModal(m => ({ ...m, data: { ...m.data, account_type_id: e.target.value } }))}
                   className="w-full p-2 border rounded-xl text-sm">
                   <option value="">{t.ar_select}</option>
                   {types.map(tp => <option key={tp.id} value={tp.id}>{tp.icon} {tp.name}</option>)}
-                </select>
+                </ERPSelect>
               </div>
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1">{(t as any).bank_name} *</label>
                 <input type="text" value={d.account_name} onChange={e => setModal(m => ({ ...m, data: { ...m.data, account_name: e.target.value } }))}
-                  className="w-full p-2 border rounded-xl text-sm" placeholder="e.g. KBZ Main Account"/>
+                  className="w-full p-2 border rounded-xl text-sm" placeholder={(t as any).bank_name_placeholder}/>
               </div>
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1">{(t as any).bank_number}</label>
                 <input type="text" value={d.account_number} onChange={e => setModal(m => ({ ...m, data: { ...m.data, account_number: e.target.value } }))}
-                  className="w-full p-2 border rounded-xl text-sm" placeholder="e.g. 0912345678"/>
+                  className="w-full p-2 border rounded-xl text-sm" placeholder={(t as any).bank_number_placeholder}/>
               </div>
               {modal.mode === 'add' && (
                 <div>
@@ -323,7 +370,7 @@ export default function BankAccountsPage() {
             </div>
             {msg && <p className="mt-3 text-sm text-red-500">{msg}</p>}
             <div className="flex gap-2 mt-5">
-              <button onClick={closeModal} className="flex-1 py-2 border rounded-xl text-sm">{t.cancel}</button>
+              <button onClick={() => !saving && closeModal()} disabled={saving} className="flex-1 py-2 border rounded-xl text-sm disabled:opacity-50">{t.cancel}</button>
               <button onClick={handleSave} disabled={saving}
                 className="flex-1 py-2 bg-blue-600 text-white rounded-xl text-sm font-medium disabled:opacity-50">
                 {saving ? t.settings_saving : '💾 '+t.save}

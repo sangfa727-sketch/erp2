@@ -16,6 +16,7 @@ export default function SuppliersPage() {
   const [contacts, setContacts] = useState<any[]>([])
   const [companyId, setCompanyId] = useState<string>('')
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
   const [search, setSearch] = useState('')
   const [modal, setModal] = useState<any>(null)
   const [saving, setSaving] = useState(false)
@@ -24,45 +25,74 @@ export default function SuppliersPage() {
   const showConfirm = (msg: string, cb: ()=>void) => setConfirmState({open:true,msg,cb})
   const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
 
-  const fetchAll = async (force = false) => {
+  const fetchAll = async () => {
     setLoading(true)
-    const cid = await getCompanyId()
-    const query = supabase.from('contacts').select('*').eq('contact_type','Supplier').eq('is_deleted',false).order('contact_name')
-    const { data } = cid ? await query.eq('company_id', cid) : await query
-    setContacts(data || [])
-    setLoading(false)
+    setLoadError('')
+    try {
+      const cid = await getCompanyId()
+      if (!cid) {
+        setCompanyId('')
+        setContacts([])
+        setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
+        return
+      }
+      setCompanyId(cid)
+      const { data, error } = await supabase.from('contacts').select('*')
+        .eq('company_id', cid).eq('contact_type','Supplier').eq('is_deleted',false).order('contact_name')
+      if (error) throw error
+      setContacts(data || [])
+    } catch (error) {
+      console.error('[Suppliers] load failed:', error)
+      setContacts([])
+      setLoadError('Supplier အချက်အလက် ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
+    } finally {
+      setLoading(false)
+    }
   }
   useEffect(() => { fetchAll() }, [])
 
   const handleSave = async () => {
-    if (!modal.contact_name) { setMsg('နာမည် ထည့်ပါ'); return }
-    setSaving(true); setMsg('')
-    const { data: profileData } = await supabase.from('profiles').select('company_id')
-    const companyId = profileData?.[0]?.company_id
-    if (!companyId) { setMsg('Company မရှိပါ'); setSaving(false); return }
-    const payload = {
-      contact_name: modal.contact_name, contact_type: 'Supplier',
-      phone: modal.phone || null, address: modal.address || null,
-      credit_limit: Number(modal.credit_limit || 0),
-      internal_remarks: modal.internal_remarks || null,
+    if (!String(modal?.contact_name || '').trim()) { setMsg('နာမည် ထည့်ပါ'); return }
+    setSaving(true)
+    setMsg('')
+    try {
+      const cid = await getCompanyId()
+      if (!cid) throw new Error('Missing company context')
+      const payload = {
+        contact_name: String(modal.contact_name).trim(), contact_type: 'Supplier',
+        phone: modal.phone || null, address: modal.address || null,
+        credit_limit: Number(modal.credit_limit || 0),
+        internal_remarks: modal.internal_remarks || null,
+      }
+      const result = modal.id
+        ? await supabase.from('contacts').update(payload).eq('id', modal.id).eq('company_id', cid)
+        : await supabase.from('contacts').insert({ ...payload, company_id: cid })
+      if (result.error) throw result.error
+      setMsg('✅ သိမ်းပြီး')
+      await fetchAll()
+      await new Promise<void>(resolve => window.setTimeout(resolve, 500))
+      setModal(null)
+      setMsg('')
+    } catch (error) {
+      console.error('[Suppliers] save failed:', error)
+      setMsg('Supplier အချက်အလက် သိမ်းဆည်း၍မရပါ။ ပြန်လည်ကြိုးစားပါ။')
+    } finally {
+      setSaving(false)
     }
-    if (modal.id) {
-      const { error } = await supabase.from('contacts').update(payload).eq('id', modal.id)
-      if (error) { setMsg('❌ ' + error.message); setSaving(false); return }
-    } else {
-      const { error } = await supabase.from('contacts').insert({ ...payload, company_id: companyId })
-      if (error) { setMsg('❌ ' + error.message); setSaving(false); return }
-    }
-    setMsg('✅ သိမ်းပြီး')
-    await fetchAll()
-    setTimeout(() => { setModal(null); setMsg('') }, 600)
-    setSaving(false)
   }
 
   const handleDelete = (id: string) => {
     showConfirm('Supplier ဖျက်မှာ သေချာလား?', async () => {
-      await supabase.from('contacts').update({ is_deleted: true }).eq('id', id)
-      await fetchAll()
+      try {
+        if (!companyId) throw new Error('Missing company context')
+        const { error } = await supabase.from('contacts').update({ is_deleted: true })
+          .eq('id', id).eq('company_id', companyId)
+        if (error) throw error
+        await fetchAll()
+      } catch (error) {
+        console.error('[Suppliers] delete failed:', error)
+        setLoadError('Supplier ကို ဖျက်၍မရပါ။ ပြန်ကြိုးစားပါ။')
+      }
     })
   }
 
@@ -79,30 +109,23 @@ export default function SuppliersPage() {
       <div className="px-3 py-4 md:p-6 max-w-5xl mx-auto">
         <div className="flex items-center justify-between gap-3 mb-4">
           <h1 className="text-xl md:text-2xl font-bold" style={{color:'var(--color-text)'}}>🏪 {t.page_suppliers}</h1>
-          <button onClick={() => setModal({...EMPTY})} 
+          <button onClick={() => { setMsg(''); setModal({...EMPTY}) }} 
             className="material-control min-h-[48px] px-4 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-700 transition-colors">
             {t.btn_add}
           </button>
         </div>
 
-        {/* Total Summary Card - Floating Style (Green for Suppliers) */}
-        <div className="material-control rounded-xl p-4 mb-4" style={{
-          background: 'linear-gradient(135deg, #f0fdf4, #dcfce7)',
-          border: '1px solid #bbf7d0',
-          boxShadow: '0 4px 20px rgba(34,197,94,0.1), 0 1px 4px rgba(0,0,0,0.05)'
-        }}>
-          <div className="flex items-center justify-between">
-            <div>
-              <div className="text-sm font-medium text-green-600 mb-1">🏪 {(t as any).supp_total_title || 'Total Suppliers'}</div>
-              <div className="text-3xl font-bold text-green-700">{filtered.length} {(t as any).supp_total_unit || 'suppliers'}</div>
-              <div className="text-xs text-green-500 mt-1">
-                {totalWithDebt > 0 && <span className="text-orange-600">{(t as any).supp_debt_count || 'Payable'} {totalWithDebt} {(t as any).supp_total_unit || 'suppliers'} · K {totalBalance.toLocaleString()}</span>}
-                {totalWithDebt === 0 && <span>{(t as any).supp_no_debt || 'No payables'}</span>}
-              </div>
+        {loadError && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>}
+
+        <div className="rounded-xl border p-3 md:p-4 mb-4" style={{backgroundColor:'var(--color-card)',borderColor:'var(--color-border)'}}>
+          <div className="flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <div className="text-xs font-medium mb-1" style={{color:'var(--color-text-secondary)'}}>{(t as any).supp_total_title || 'Total Suppliers'}</div>
+              <div className="text-2xl font-semibold tabular-nums" style={{color:'var(--color-text)'}}>{filtered.length}</div>
             </div>
-            <div className="w-14 h-14 rounded-2xl flex items-center justify-center text-2xl"
-              style={{background:'rgba(34,197,94,0.15)'}}>
-              🏪
+            <div className="text-right min-w-0">
+              <div className="text-xs" style={{color:'var(--color-text-secondary)'}}>{totalWithDebt > 0 ? ((t as any).supp_debt_count || 'Payable') : ((t as any).supp_no_debt || 'No payables')}</div>
+              <div className="text-sm font-semibold tabular-nums" style={{color:totalWithDebt > 0 ? '#d97706' : 'var(--color-text)'}}>{totalWithDebt > 0 ? `${totalWithDebt} · K ${totalBalance.toLocaleString()}` : '—'}</div>
             </div>
           </div>
         </div>
@@ -139,7 +162,7 @@ export default function SuppliersPage() {
             </div>
           ) : filtered.map(c => (
             <div key={c.id} 
-              className="material-control rounded-xl p-4 transition-all active:scale-[0.99]"
+              className="erp-mobile-record-card material-control rounded-xl p-4 transition-all active:scale-[0.99]"
               style={{
                 background: 'var(--color-card)',
                 border: '1px solid var(--color-border)',
@@ -234,7 +257,7 @@ export default function SuppliersPage() {
       {/* Modal - Enhanced Style */}
       {modal && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-end md:items-center justify-center z-50 p-0 md:p-4">
-          <div className="payment-task w-full md:max-w-md max-h-[92vh] overflow-y-auto rounded-t-2xl md:rounded-2xl p-5"
+          <div className="payment-task erp-mobile-form-sheet w-full md:max-w-md max-h-[92vh] overflow-y-auto rounded-t-2xl md:rounded-2xl p-5"
             style={{
               background: 'var(--color-card)',
               boxShadow: '0 25px 50px -12px rgba(0,0,0,0.25)'
@@ -276,7 +299,7 @@ export default function SuppliersPage() {
             </div>
             {msg && <p className={'text-sm mt-3 ' + (msg.includes('✅') ? 'text-green-600' : 'text-red-500')}>{msg}</p>}
             <div className="flex gap-2 mt-4">
-              <button onClick={() => { setModal(null); setMsg('') }} 
+              <button onClick={() => !saving && (setModal(null), setMsg(''))} disabled={saving} 
                 className="material-control flex-1 min-h-[52px] rounded-xl text-sm font-medium transition-colors"
                 style={{border:'1px solid var(--color-border)', color:'var(--color-text)'}}>
                 {t.btn_cancel}
