@@ -12,6 +12,7 @@ const arPage = readFileSync('src/app/finance/ar/page.tsx', 'utf8')
 const aiExecute = readFileSync('src/app/api/ai/execute/route.ts', 'utf8')
 const voiceCommitSale = readFileSync('src/app/api/voice/commit-sale/route.ts', 'utf8')
 const voiceGeminiSale = readFileSync('src/app/api/voice/gemini-sale/route.ts', 'utf8')
+const supportMessage = readFileSync('src/app/api/support/message/route.ts', 'utf8')
 const checks = [
   ['edit mode captures the existing purchase id', page.includes("const purchaseId = saveMode === 'edit' ? editingPurchaseId : null") && page.includes("setEditingPurchaseId(p.id)")],
   ['edit with missing id is blocked before RPC', page.includes("saveMode === 'edit' && !purchaseId") && page.indexOf("saveMode === 'edit' && !purchaseId") < page.indexOf("supabase.rpc('rpc_save_purchase_draft_v2'")],
@@ -33,6 +34,7 @@ const checks = [
   ['AI execution contact guard rejects deleted contacts', aiExecute.includes(".ilike('contact_type', guard.ctype)") && aiExecute.includes(".eq('is_deleted', false)")],
   ['Voice sale rejects deleted products and contacts', voiceCommitSale.includes(".eq('is_deleted', false)") && voiceCommitSale.includes(".in('contact_type', ['customer', 'both'])") && voiceCommitSale.includes(".eq('is_deleted', false)")],
   ['Voice catalog excludes deleted products and contacts', voiceGeminiSale.includes(".eq('is_deleted', false)") && voiceGeminiSale.includes(".in('contact_type', ['customer', 'both'])")],
+  ['Support sender lookup ignores deleted contacts', supportMessage.includes(".eq('is_deleted', false)") && supportMessage.includes(".ilike('contact_name', from_name)")],
   ['contacts SELECT RLS hides soft-deleted rows and preserves tenant boundary', ['contacts','products','bank_accounts'].every(table => contactsRlsMigration.includes(`create policy ${table}_select`) && contactsRlsMigration.includes('company_id = public.get_my_company_id()') && contactsRlsMigration.includes('not coalesce(is_deleted, false)'))],
   ['contacts RLS contract tests policy tenant and deletion predicates', contactsRlsTest.includes("['contacts','products','bank_accounts']") && contactsRlsTest.includes('get_my_company_id') && contactsRlsTest.includes('is_deleted')],
 ]
