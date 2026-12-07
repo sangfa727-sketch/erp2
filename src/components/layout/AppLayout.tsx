@@ -434,12 +434,13 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
 
           {/* Topbar */}
           <div
-            className="erp-topbar flex items-center justify-between px-4 py-2 border-b sticky top-0 flex-shrink-0"
+            className="erp-topbar flex items-center justify-between px-4 py-2 border-b flex-shrink-0"
             style={{
               backgroundColor: 'var(--color-card)',
               borderColor: 'var(--color-border)',
               minHeight: '48px',
-              zIndex: 30,
+              position: 'relative',
+              zIndex: 40,
             }}>
 
             {/* Left: hamburger (mobile only) */}
