@@ -49,7 +49,7 @@ export default function PurchasesPage() {
       const [{ data: purch, error: purchaseError },{ data: prods, error: productError },{ data: sups, error: supplierError },{ data: uomData, error: uomError }] = await Promise.all([
         supabase.from('purchases').select('*, supplier:supplier_id(contact_name), items:purchase_items(id,product_id,qty,received_qty,unit_price,product:product_id(name,unit))').eq('company_id', cid).order('created_at',{ascending:false}),
         supabase.from('products').select('id,name,selling_price,base_cost,stock_qty,unit').eq('is_deleted',false).eq('company_id', cid).order('name'),
-        supabase.from('contacts').select('id,contact_name,current_balance').eq('contact_type',t.pur_col_supplier).eq('company_id', cid).order('contact_name'),
+        supabase.from('contacts').select('id,contact_name,current_balance').eq('contact_type',t.pur_col_supplier).eq('company_id', cid).eq('is_deleted',false).order('contact_name'),
         supabase.from('uom').select('name').order('name'),
       ])
       if (purchaseError) throw purchaseError
@@ -192,6 +192,8 @@ export default function PurchasesPage() {
         setMsg('စာရင်းနံပါတ် ထပ်နေပါသည်။ ပြန်လည်ကြိုးစားပါ။ (23505)')
       } else if (errorCode === '23503') {
         setMsg('ရွေးချယ်ထားသော Supplier သို့မဟုတ် Product အချက်အလက် မမှန်ကန်ပါ။ (23503)')
+      } else if (errorCode === 'P0001' && /Supplier does not belong to the active company/i.test(dbError?.message || '')) {
+        setMsg('ရွေးချယ်ထားသော Supplier ကို ဖျက်ထားခြင်း သို့မဟုတ် လက်ရှိ Company နှင့် မသက်ဆိုင်ခြင်းကြောင့် ဝယ်ယူမှု သိမ်း၍မရပါ။ Supplier စာရင်းကို စစ်ဆေးပါ။')
       } else {
         setMsg('ဝယ်ယူမှု သိမ်းဆည်း၍မရပါ။ အမှားကုဒ်: ' + errorCode)
       }
