@@ -78,8 +78,18 @@ export default function PurchasesPage() {
   const paidAmt = payType==='cash' ? (amountPaidTouched ? Number(amountPaid||0) : itemsTotal) : 0
   const balance = itemsTotal - paidAmt
 
+  // A manually entered partial payment is an explicit override. If the field
+  // is cleared, or still equals the previous calculated full total when line
+  // items change, return to automatic mode and follow the live purchase total.
+  const updateLines = (nextLines: LineItem[]) => {
+    if (amountPaidTouched && Number(amountPaid) === itemsTotal) {
+      setAmountPaidTouched(false)
+      setAmountPaid('')
+    }
+    setLines(nextLines)
+  }
   const updateLine = (i:number,field:string,value:any)=>
-    setLines(prev=>prev.map((item,idx)=>idx===i?{...item,[field]:value}:item))
+    updateLines(lines.map((item,idx)=>idx===i?{...item,[field]:value}:item))
 
   const openAdd = ()=>{
     setEditingPurchaseId(null)
@@ -350,7 +360,7 @@ export default function PurchasesPage() {
                         <option value="__new__">{t.pur_new_product}</option>
                       </ERPSelect>
                       {lines.length>1&&(
-                        <button onClick={()=>setLines(lines.filter((_,idx)=>idx!==i))}
+                        <button onClick={()=>updateLines(lines.filter((_,idx)=>idx!==i))}
                           className="px-2 py-1 bg-red-500 text-white rounded text-xs">✕</button>
                       )}
                     </div>
@@ -386,7 +396,7 @@ export default function PurchasesPage() {
                   </div>
                 ))}
               </div>
-              <button onClick={()=>setLines([...lines,{product_id:'',product_name:'',qty:'',unit_price:'',unit:'ခု'}])}
+              <button onClick={()=>updateLines([...lines,{product_id:'',product_name:'',qty:'',unit_price:'',unit:'ခု'}])}
                 className="material-control mt-2 w-full min-h-[48px] border-2 border-dashed rounded-xl text-sm">
                 ကုန်ပစ္စည်း ထပ်ထည့်
               </button>
@@ -409,7 +419,7 @@ export default function PurchasesPage() {
                 <div>
                   <label className="text-xs text-gray-600">ပေးချေသောငွေ (K)</label>
                   <input type="text" inputMode="decimal" value={amountPaidTouched ? amountPaid : (itemsTotal > 0 ? String(itemsTotal) : '')}
-                    onChange={e=>{const v=toEnglishNumber(e.target.value);if(/^\d*\.?\d*$/.test(v)){setAmountPaidTouched(true);setAmountPaid(v)}}}
+                    onChange={e=>{const v=toEnglishNumber(e.target.value);if(/^\d*\.?\d*$/.test(v)){setAmountPaid(v);setAmountPaidTouched(v !== '' && Number(v) !== itemsTotal)}}}
                     className="w-full p-2 border rounded-lg text-sm mt-1" placeholder={t.pur_amount_ph} />
                   <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
                     <p className="text-green-700">လက်ငင်းပေးချေမည့်ငွေ: <strong>K {paidAmt.toLocaleString()}</strong></p>
