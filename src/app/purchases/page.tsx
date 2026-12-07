@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { getDb } from '@/lib/db'
 import ConfirmModal from '@/components/ui/ConfirmModal'
+import ERPModal from '@/components/ui/ERPModal'
 import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/lib/i18n'
 import { toEnglishNumber } from '@/lib/utils'
@@ -28,6 +29,7 @@ export default function PurchasesPage() {
   const [supplierId, setSupplierId] = useState('')
   const [payType, setPayType] = useState<'cash'|'credit'>('cash')
   const [amountPaid, setAmountPaid] = useState('')
+  const [amountPaidTouched, setAmountPaidTouched] = useState(false)
   const [lines, setLines] = useState<LineItem[]>([{product_id:'',product_name:'',qty:'',unit_price:'',unit:'ခု'}])
   const [expandedId, setExpandedId] = useState<string|null>(null)
   const [confirmState, setConfirmState] = useState<{open:boolean;msg:string;cb:()=>void}>({open:false,msg:'',cb:()=>{}})
@@ -73,7 +75,7 @@ export default function PurchasesPage() {
   useEffect(()=>{fetchAll()},[])
 
   const itemsTotal = lines.reduce((s,l)=>s+(Number(l.qty)*Number(l.unit_price)),0)
-  const paidAmt = payType==='cash' ? Number(amountPaid||0) : 0
+  const paidAmt = payType==='cash' ? (amountPaidTouched ? Number(amountPaid||0) : itemsTotal) : 0
   const balance = itemsTotal - paidAmt
 
   const updateLine = (i:number,field:string,value:any)=>
@@ -81,7 +83,7 @@ export default function PurchasesPage() {
 
   const openAdd = ()=>{
     setEditingPurchaseId(null)
-    setSupplierId('');setPayType('cash');setAmountPaid('')
+    setSupplierId('');setPayType('cash');setAmountPaid('');setAmountPaidTouched(false)
     setLines([{product_id:'',product_name:'',qty:'',unit_price:'',unit:'ခု'}])
     setMsg('');setModal({mode:'add'})
   }
@@ -94,7 +96,7 @@ export default function PurchasesPage() {
     setEditingPurchaseId(p.id)
     setSupplierId(p.supplier_id||'')
     setPayType(Number(p.amount_paid)>0?'cash':'credit')
-    setAmountPaid(String(p.amount_paid||''))
+    setAmountPaid(String(p.amount_paid||''));setAmountPaidTouched(Number(p.amount_paid||0)>0)
     const ls = (p.items||[]).map((it:any)=>({
       product_id: it.product_id, product_name: it.product?.name||'',
       qty: String(it.qty), unit_price: String(it.unit_price), unit: it.product?.unit||'ခု',
@@ -173,10 +175,9 @@ export default function PurchasesPage() {
         throw new Error('Purchase edit returned a different purchase id; refusing to report success')
       }
 
-      setMsg('✅ ' + t.btn_save)
-      await fetchAll()
-      await new Promise<void>(resolve => window.setTimeout(resolve, 500))
       setModal(null)
+      setMsg('')
+      void fetchAll()
     } catch (error) {
       const dbError = error as { code?: string; message?: string; details?: string; hint?: string }
       console.error('[Purchases] save failed:', {
@@ -307,6 +308,7 @@ export default function PurchasesPage() {
       </div>
 
       {/* Add/Edit Modal */}
+      <ERPModal open={!!modal}>
       {modal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-end md:items-center justify-center z-50">
           <div className="payment-task erp-mobile-form-sheet rounded-t-2xl md:rounded-xl p-4 md:p-5 w-full md:max-w-2xl shadow-xl max-h-[95vh] overflow-y-auto">
@@ -428,6 +430,7 @@ export default function PurchasesPage() {
           </div>
         </div>
       )}
+      </ERPModal>
       <ConfirmModal open={confirmState.open} message={confirmState.msg}
         onConfirm={()=>{hideConfirm();confirmState.cb()}} onCancel={hideConfirm} />
     </AppLayout>
