@@ -95,6 +95,10 @@ jobs:
           CREATE TABLE public.purchases (
             id uuid,
             company_id uuid,
+            supplier_id uuid,
+            items_total numeric,
+            amount_paid numeric,
+            prepaid_amount numeric,
             is_received boolean,
             transport_fee numeric,
             grand_total numeric,
