@@ -1814,3 +1814,23 @@ select:focus-visible {
     transform: rotate(45deg) scale(.72);
   }
 }
+
+
+/* Custom SVG monogram sizing and restrained chrome shimmer. */
+.stailla-brand-mark-symbol {
+  display: block;
+  width: 64px;
+  height: 64px;
+  overflow: visible;
+  filter: drop-shadow(0 2px 4px rgba(10, 30, 65, .24));
+  animation: stailla-s-symbol-glint 7s ease-in-out 2.9s infinite;
+}
+
+@keyframes stailla-s-symbol-glint {
+  0%, 100% { filter: brightness(1) drop-shadow(0 2px 4px rgba(10, 30, 65, .24)); }
+  50% { filter: brightness(1.16) drop-shadow(0 3px 7px rgba(147, 197, 253, .42)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stailla-brand-mark-symbol { animation: none !important; }
+}
