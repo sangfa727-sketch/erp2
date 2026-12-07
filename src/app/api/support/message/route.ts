@@ -38,6 +38,7 @@ export async function POST(req: Request) {
         .from('contacts')
         .select('id')
         .eq('company_id', COMPANY_ID)
+        .eq('is_deleted', false)
         .ilike('contact_name', from_name)
         .maybeSingle()
 
