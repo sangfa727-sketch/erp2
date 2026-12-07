@@ -28,14 +28,8 @@ export default function StaillaTransitionGate() {
       safetyTimer = null
     }
 
-    const begin = (nextPhase: Exclude<Phase, null>) => {
-      clearTimers()
-      active = true
-      startedAt = Date.now()
-      sidebarReady = false
-      dashboardReady = false
-      currentPhase = nextPhase
-      setPhase(nextPhase)
+    const scheduleSafetyTimeout = () => {
+      if (safetyTimer) clearTimeout(safetyTimer)
       safetyTimer = setTimeout(() => {
         if (!active) return
         active = false
@@ -44,6 +38,17 @@ export default function StaillaTransitionGate() {
         sessionStorage.removeItem('stailla_workspace_boot')
         setPhase(null)
       }, 60_000)
+    }
+
+    const begin = (nextPhase: Exclude<Phase, null>) => {
+      clearTimers()
+      active = true
+      startedAt = Date.now()
+      sidebarReady = false
+      dashboardReady = false
+      currentPhase = nextPhase
+      setPhase(nextPhase)
+      scheduleSafetyTimeout()
     }
 
     const maybeFinish = () => {
@@ -67,8 +72,18 @@ export default function StaillaTransitionGate() {
       setPhase(null)
     }
     const onLoginSucceeded = () => {
-      if (!active) begin('workspace')
-      else { currentPhase = 'workspace'; setPhase('workspace') }
+      if (!active) {
+        begin('workspace')
+      } else {
+        // Start the workspace minimum display duration only after authentication
+        // succeeds; slow login/network time must not consume the transition window.
+        clearTimers()
+        active = true
+        startedAt = Date.now()
+        currentPhase = 'workspace'
+        setPhase('workspace')
+        scheduleSafetyTimeout()
+      }
       sessionStorage.setItem('stailla_workspace_boot', '1')
       maybeFinish()
     }
