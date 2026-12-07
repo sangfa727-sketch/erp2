@@ -41,9 +41,13 @@ create table public.audit_events (
 );
 
 create or replace function public.current_company_id()
-returns uuid language sql stable as $$ select 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'::uuid $$;
+returns uuid language sql stable as $helper$
+  select coalesce(nullif(current_setting('test.company_id',true),''),'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')::uuid
+$helper$;
 create or replace function public.is_admin()
-returns boolean language sql stable as $$ select true $$;
+returns boolean language sql stable as $helper$
+  select coalesce(nullif(current_setting('test.is_admin',true),''),'true')::boolean
+$helper$;
 create or replace function public.current_user_role()
 returns text language sql stable as $$ select 'admin'::text $$;
 create or replace function auth.uid()
@@ -140,28 +144,24 @@ begin
   if exists(select 1 from public.ledger where reversal_of_entry_group_id=g_missing) then raise exception 'missing-bank failure left reversal ledger rows'; end if;
 
   -- Authorization guard: reject non-admin callers before reading or mutating a sale.
-  create or replace function public.is_admin()
-  returns boolean language sql stable as $ select false $;
+  perform set_config('test.is_admin','false',true);
   begin
     perform public.rpc_reverse_pos_sale(gen_random_uuid(),t_bank,'non-admin attempt');
     raise exception 'test failure: non-admin reversal was accepted';
   exception when others then
     if sqlerrm <> 'Admin only reversal' then raise; end if;
   end;
-  create or replace function public.is_admin()
-  returns boolean language sql stable as $ select true $;
+  perform set_config('test.is_admin','true',true);
 
   -- Tenant guard: a different company context cannot reverse this company's sale.
-  create or replace function public.current_company_id()
-  returns uuid language sql stable as $ select 'ffffffff-ffff-4fff-8fff-ffffffffffff'::uuid $;
+  perform set_config('test.company_id','ffffffff-ffff-4fff-8fff-ffffffffffff',true);
   begin
     perform public.rpc_reverse_pos_sale(gen_random_uuid(),t_bank,'cross-company attempt');
     raise exception 'test failure: cross-company reversal was accepted';
   exception when others then
     if sqlerrm <> 'Transaction not found or missing ledger group' then raise; end if;
   end;
-  create or replace function public.current_company_id()
-  returns uuid language sql stable as $ select 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'::uuid $;
+  perform set_config('test.company_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
 
   raise notice 'PASS: cash, bank, split, credit, duplicate, rollback, non-admin and cross-company guards';
 end;
