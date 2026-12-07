@@ -69,6 +69,7 @@ export async function POST(req: NextRequest) {
       .eq('id', product_id)
       .eq('company_id', profile.company_id)
       .eq('is_active', true)
+      .eq('is_deleted', false)
       .maybeSingle()
 
     if (productError || !product) {
@@ -85,6 +86,7 @@ export async function POST(req: NextRequest) {
         .eq('id', customer_id)
         .eq('company_id', profile.company_id)
         .in('contact_type', ['customer', 'both'])
+        .eq('is_deleted', false)
         .maybeSingle()
       if (customerError || !customer) {
         return NextResponse.json({ error: 'Customer not found for this company' }, { status: 400 })
@@ -114,7 +116,7 @@ export async function POST(req: NextRequest) {
     }
 
     const { data: customer } = customer_id
-      ? await sb.from('contacts').select('name').eq('id', customer_id).eq('company_id', profile.company_id).maybeSingle()
+      ? await sb.from('contacts').select('contact_name').eq('id', customer_id).eq('company_id', profile.company_id).eq('is_deleted', false).maybeSingle()
       : { data: null }
     const { data: company } = await sb
       .from('companies')
