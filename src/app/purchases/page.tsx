@@ -36,8 +36,8 @@ export default function PurchasesPage() {
   const showConfirm = (msg: string, cb: ()=>void) => setConfirmState({open:true,msg,cb})
   const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
 
-  const fetchAll = async () => {
-    setLoading(true)
+  const fetchAll = async (showLoading = true) => {
+    if (showLoading) setLoading(true)
     setLoadError('')
     try {
       const cid = await getCompanyId()
@@ -69,7 +69,7 @@ export default function PurchasesPage() {
       setSuppliers([])
       setLoadError('ဝယ်ယူမှုအချက်အလက် ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
     } finally {
-      setLoading(false)
+      if (showLoading) setLoading(false)
     }
   }
   useEffect(()=>{fetchAll()},[])
@@ -177,7 +177,7 @@ export default function PurchasesPage() {
 
       setModal(null)
       setMsg('')
-      void fetchAll()
+      void fetchAll(false)
     } catch (error) {
       const dbError = error as { code?: string; message?: string; details?: string; hint?: string }
       console.error('[Purchases] save failed:', {
