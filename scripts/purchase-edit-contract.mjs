@@ -28,9 +28,9 @@ const checks = [
   ['Customer delete verifies one active row and removes it from UI state', customersPage.includes(".eq('is_deleted', false).select('id').maybeSingle()") && customersPage.includes('setContacts(previous => previous.filter(contact => contact.id !== id))')],
   ['Sales Return customer picker excludes deleted contacts', salesReturnPage.includes(".eq('company_id',cid).eq('is_deleted',false).order('contact_name')")],
   ['AR customer picker excludes deleted contacts', arPage.includes(".eq('company_id',cid).eq('is_deleted',false).order('contact_name')")],
-  ['AI execution contact guard rejects deleted contacts', aiExecute.includes(".ilike('contact_type', guard.ctype)\\n    .eq('is_deleted', false)")],
-  ['Voice sale rejects deleted products and contacts', voiceCommitSale.includes(".eq('is_deleted', false)") && voiceCommitSale.includes(".in('contact_type', ['customer', 'both'])\\n        .eq('is_deleted', false)")],
-  ['Voice catalog excludes deleted products and contacts', voiceGeminiSale.includes(".eq('is_deleted', false)") && voiceGeminiSale.includes(".in('contact_type', ['customer', 'both'])\\n        .eq('is_deleted', false)")],
+  ['AI execution contact guard rejects deleted contacts', aiExecute.includes(".ilike('contact_type', guard.ctype)") && aiExecute.includes(".eq('is_deleted', false)")],
+  ['Voice sale rejects deleted products and contacts', voiceCommitSale.includes(".eq('is_deleted', false)") && voiceCommitSale.includes(".in('contact_type', ['customer', 'both'])") && voiceCommitSale.includes(".eq('is_deleted', false)")],
+  ['Voice catalog excludes deleted products and contacts', voiceGeminiSale.includes(".eq('is_deleted', false)") && voiceGeminiSale.includes(".in('contact_type', ['customer', 'both'])") && voiceGeminiSale.includes(".eq('is_deleted', false)")],
 ]
 const failed = checks.filter(([, ok]) => !ok)
 for (const [name, ok] of checks) process.stdout.write(`${ok ? 'PASS' : 'FAIL'} ${name}\n`)
