@@ -87,6 +87,9 @@ jobs:
       - name: Financial integrity source contract
         run: node scripts/financial-integrity-contract.mjs
 
+      - name: Purchase edit identity contract
+        run: node scripts/purchase-edit-contract.mjs
+
       - name: Type check
         run: npx tsc --noEmit
 
