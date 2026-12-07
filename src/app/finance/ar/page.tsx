@@ -1,4 +1,5 @@
 'use client'
+import ERPModal from '@/components/ui/ERPModal'
 import ERPDatePicker from '@/components/ui/ERPDatePicker'
 import ERPSelect from '@/components/ui/ERPSelect'
 import { useSearchParams } from 'next/navigation'
@@ -650,7 +651,7 @@ export default function ARPage() {
       </div>
 
       {/* Receive Payment Modal */}
-      {receiveModal.open && receiveModal.txn && (
+      <ERPModal open={!!receiveModal.open && !!receiveModal.txn}>{receiveModal.open && receiveModal.txn && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-end md:items-center justify-center z-50 p-0 md:p-4">
           <div className="payment-task erp-mobile-form-sheet rounded-t-2xl md:rounded-xl p-4 md:p-6 w-full md:max-w-md shadow-xl max-h-[90vh] overflow-y-auto">
             <h2 className="text-lg font-bold mb-2">{t.ar_modal_title}</h2>
@@ -710,10 +711,10 @@ export default function ARPage() {
             </div>
           </div>
         </div>
-      )}
+      )}</ERPModal>
 
       {/* Add Manual AR Modal */}
-      {addModal && (
+      <ERPModal open={!!addModal}>{addModal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-end md:items-center justify-center z-50 p-0 md:p-4">
           <div className="payment-task erp-mobile-form-sheet rounded-t-2xl md:rounded-xl p-4 md:p-6 w-full md:max-w-md shadow-xl max-h-[90vh] overflow-y-auto">
             <h2 className="text-lg font-bold mb-4">{t.ar_add_debt_title}</h2>
@@ -752,7 +753,7 @@ export default function ARPage() {
             </div>
           </div>
         </div>
-      )}
+      )}</ERPModal>
 
       {/* Batch Payment Floating Bar */}
       {selectedSales.length > 0 && (
@@ -800,7 +801,7 @@ export default function ARPage() {
       )}
 
       {/* Batch Payment Modal */}
-      {showBatchModal && (
+      <ERPModal open={showBatchModal}>{showBatchModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-2xl">
             <h3 className="font-bold text-lg mb-4">Batch payment</h3>
@@ -844,7 +845,7 @@ export default function ARPage() {
             </div>
           </div>
         </div>
-      )}
+      )}</ERPModal>
     </AppLayout>
   )
 }
