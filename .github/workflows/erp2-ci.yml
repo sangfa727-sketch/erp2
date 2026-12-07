@@ -113,7 +113,7 @@ jobs:
         run: |
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
           CREATE OR REPLACE FUNCTION public.get_my_company_id()
-          RETURNS uuid LANGUAGE sql STABLE AS $ SELECT nullif(current_setting('test.company_id', true), '')::uuid $;
+          RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('test.company_id', true), '')::uuid $$;
           CREATE TABLE IF NOT EXISTS public.contacts (
             id uuid PRIMARY KEY,
             company_id uuid NOT NULL,
