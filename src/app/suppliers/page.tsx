@@ -69,11 +69,9 @@ export default function SuppliersPage() {
         ? await supabase.from('contacts').update(payload).eq('id', modal.id).eq('company_id', cid)
         : await supabase.from('contacts').insert({ ...payload, company_id: cid })
       if (result.error) throw result.error
-      setMsg('✅ သိမ်းပြီး')
-      await fetchAll()
-      await new Promise<void>(resolve => window.setTimeout(resolve, 500))
       setModal(null)
       setMsg('')
+      void fetchAll()
     } catch (error) {
       console.error('[Suppliers] save failed:', error)
       setMsg('Supplier အချက်အလက် သိမ်းဆည်း၍မရပါ။ ပြန်လည်ကြိုးစားပါ။')
