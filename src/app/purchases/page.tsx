@@ -93,7 +93,7 @@ export default function PurchasesPage() {
     }
     setEditingPurchaseId(p.id)
     setSupplierId(p.supplier_id||'')
-    setPayType(Number(p.amount_paid)>=Number(p.grand_total)?'cash':'credit')
+    setPayType(Number(p.amount_paid)>0?'cash':'credit')
     setAmountPaid(String(p.amount_paid||''))
     const ls = (p.items||[]).map((it:any)=>({
       product_id: it.product_id, product_name: it.product?.name||'',
