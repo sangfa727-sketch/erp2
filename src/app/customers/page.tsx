@@ -124,11 +124,12 @@ export default function CustomersPage() {
     showConfirm((t as any).cust_delete_confirm || 'Customer ဖျက်မှာ သေချာလား?', async () => {
       try {
         if (!companyId) throw new Error('Missing company context')
-        const { error } = await supabase.from('contacts').update({ is_deleted: true })
-          .eq('id', id).eq('company_id', companyId)
+        const { data, error } = await supabase.from('contacts').update({ is_deleted: true })
+          .eq('id', id).eq('company_id', companyId).eq('is_deleted', false).select('id').maybeSingle()
         if (error) throw error
-        clearCache(`customers:${companyId}`)
-        await fetchAll(true)
+        if (!data) throw new Error('Customer record was not found or was already deleted')
+        setContacts(previous => previous.filter(contact => contact.id !== id))
+        await fetchAll()
       } catch (error) {
         console.error('[Customers] delete failed:', error)
         setLoadError('Customer ကို ဖျက်၍မရပါ။ ပြန်ကြိုးစားပါ။')
