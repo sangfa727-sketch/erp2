@@ -59,9 +59,9 @@ checks.push(
   ['shared modal host portals outside transformed page content', erpModal.includes('createPortal(') && erpModal.includes('document.body') && erpModal.includes('retainedChildren') && erpModal.includes('setRetainedChildren')],
   ['shared modal host retains content for a bounded exit transition', erpModal.includes("setPhase('closing')") && erpModal.includes('exitDuration = 150') && erpModal.includes('setMounted(false)')],
   ['shared modal host locks and restores background scroll', erpModal.includes("document.body.style.overflow = 'hidden'") && erpModal.includes('previousOverflow')],
-  ['modal entrance and exit transitions respect reduced-motion settings', modalCss.includes('.erp-modal-portal.is-opening { opacity: 0; }') && modalCss.includes('.erp-modal-portal.is-closing { opacity: 0; }') && modalCss.includes('prefers-reduced-motion: reduce')],
+  ['modal entrance and exit transitions respect reduced-motion settings', modalCss.includes('.erp-modal-portal.is-opening { opacity: 0; }') && modalCss.includes('.erp-modal-portal.is-closing { opacity: 0; }') && modalCss.includes('z-index: 150;') && modalCss.includes('prefers-reduced-motion: reduce')],
   ['confirmation dialogs use the shared portal host', confirmModal.includes('<ERPModal open={open}>')],
-  ['all operational Add/Edit forms use the shared portal host', crudModalSources.every(source => source.includes("import ERPModal from '@/components/ui/ERPModal'") && (source.match(/<ERPModal open=/g)||[]).length === (source.match(/<\\/ERPModal>/g)||[]).length)],
+  ['all operational Add/Edit forms use the shared portal host', crudModalSources.every(source => source.includes("import ERPModal from '@/components/ui/ERPModal'") && (source.split('<ERPModal open=').length - 1) === (source.split('</ERPModal>').length - 1))],
   ['CRUD save handlers no longer wait on artificial 500-700ms timers', crudModalSources.every(source => !['setTimeout(resolve, 500)','setTimeout(resolve, 600)','setTimeout(resolve, 700)'].some(delay => source.includes(delay)))],
 )
 const failed = checks.filter(([, ok]) => !ok)
