@@ -33,32 +33,45 @@ create table public.ledger (
  description text, reversal_of_entry_group_id uuid, reversal_reason text, bank_account_id uuid
 );
 create table public.profiles (
- id uuid primary key, auth_user_id text, company_id uuid, is_active boolean, is_deleted boolean, created_at timestamptz
+ id uuid primary key, auth_user_id text, company_id uuid, role text,
+ is_active boolean, is_deleted boolean, created_at timestamptz
 );
 create table public.audit_events (
  id bigint generated always as identity primary key, company_id uuid, user_id uuid, request_id uuid,
  event_name text, payload_json jsonb
 );
 
-create or replace function public.current_company_id()
+-- Mirror the Production profile-backed identity helpers using a session-local JWT subject.
+create or replace function auth.uid()
 returns uuid language sql stable as $helper$
-  select coalesce(nullif(current_setting('test.company_id',true),''),'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')::uuid
+  select nullif(current_setting('test.user_id',true),'')::uuid
 $helper$;
-create or replace function public.is_admin()
-returns boolean language sql stable as $helper$
-  select coalesce(nullif(current_setting('test.is_admin',true),''),'true')::boolean
+create or replace function public.current_company_id()
+returns uuid language sql stable security definer set search_path=pg_catalog,public,pg_temp as $helper$
+  select p.company_id from public.profiles p
+  where p.auth_user_id=auth.uid()::text
+    and coalesce(p.is_deleted,false)=false and coalesce(p.is_active,true)=true
+  order by p.created_at nulls last,p.id limit 1
 $helper$;
 create or replace function public.current_user_role()
-returns text language sql stable as $$ select 'admin'::text $$;
-create or replace function auth.uid()
-returns uuid language sql stable as $$ select 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'::uuid $$;
+returns text language sql stable security definer set search_path=pg_catalog,public,pg_temp as $helper$
+  select p.role from public.profiles p
+  where p.auth_user_id=auth.uid()::text
+    and coalesce(p.is_deleted,false)=false and coalesce(p.is_active,true)=true
+  order by p.created_at nulls last,p.id limit 1
+$helper$;
+create or replace function public.is_admin()
+returns boolean language sql stable set search_path=pg_catalog,public,pg_temp as $helper$
+  select public.current_user_role()='Admin'
+$helper$;
 
-insert into public.profiles(id,auth_user_id,company_id,is_active,is_deleted,created_at)
-values (
- 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
- 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
- 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true,false,now()
-);
+insert into public.profiles(id,auth_user_id,company_id,role,is_active,is_deleted,created_at)
+values
+ ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Admin',true,false,now()),
+ ('cccccccc-cccc-4ccc-8ccc-cccccccccccd','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Staff',true,false,now()),
+ ('cccccccc-cccc-4ccc-8ccc-ccccccccccce','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2','ffffffff-ffff-4fff-8fff-ffffffffffff','Admin',true,false,now());
+
+select set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false);
 
 do $test$
 declare
@@ -178,25 +191,25 @@ begin
   if (select is_reversed from public.transactions where id=t_missing) then raise exception 'missing-bank failure marked transaction reversed'; end if;
   if exists(select 1 from public.ledger where reversal_of_entry_group_id=g_missing) then raise exception 'missing-bank failure left reversal ledger rows'; end if;
 
-  -- Authorization guard: reject non-admin callers before reading or mutating a sale.
-  perform set_config('test.is_admin','false',true);
+  -- Authorization guard: a real profile role other than Admin cannot reverse a sale.
+  perform set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1',true);
   begin
     perform public.rpc_reverse_pos_sale(gen_random_uuid(),t_bank,'non-admin attempt');
     raise exception 'test failure: non-admin reversal was accepted';
   exception when others then
     if sqlerrm <> 'Admin only reversal' then raise; end if;
   end;
-  perform set_config('test.is_admin','true',true);
+  perform set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',true);
 
-  -- Tenant guard: a different company context cannot reverse this company's sale.
-  perform set_config('test.company_id','ffffffff-ffff-4fff-8fff-ffffffffffff',true);
+  -- A different authenticated company profile cannot reverse another company's sale.
+  perform set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2',true);
   begin
     perform public.rpc_reverse_pos_sale(gen_random_uuid(),t_bank,'cross-company attempt');
     raise exception 'test failure: cross-company reversal was accepted';
   exception when others then
     if sqlerrm <> 'Transaction not found or missing ledger group' then raise; end if;
   end;
-  perform set_config('test.company_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+  perform set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',true);
 
   raise notice 'PASS: cash, bank, split, credit, damaged-stock, active-return, duplicate, rollback, non-admin and cross-company guards';
 end;
