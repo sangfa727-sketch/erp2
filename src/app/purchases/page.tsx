@@ -1,7 +1,7 @@
 'use client'
 import ERPSelect from '@/components/ui/ERPSelect'
 import { getCompanyId } from '@/lib/getCompanyId'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { getDb } from '@/lib/db'
 import ConfirmModal from '@/components/ui/ConfirmModal'
@@ -21,6 +21,8 @@ export default function PurchasesPage() {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [modal, setModal] = useState<any>(null)
+  const [editingPurchaseId, setEditingPurchaseId] = useState<string|null>(null)
+  const saveInFlightRef = useRef(false)
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState('')
   const [supplierId, setSupplierId] = useState('')
@@ -78,12 +80,18 @@ export default function PurchasesPage() {
     setLines(prev=>prev.map((item,idx)=>idx===i?{...item,[field]:value}:item))
 
   const openAdd = ()=>{
+    setEditingPurchaseId(null)
     setSupplierId('');setPayType('cash');setAmountPaid('')
     setLines([{product_id:'',product_name:'',qty:'',unit_price:'',unit:'ခု'}])
     setMsg('');setModal({mode:'add'})
   }
 
   const openEdit = (p: any)=>{
+    if (!p?.id || p.is_received || (p.items||[]).some((it:any)=>Number(it.received_qty||0)>0)) {
+      setMsg('လက်ခံမှုစတင်ပြီးသော Purchase ကို ပြင်ဆင်၍မရပါ')
+      return
+    }
+    setEditingPurchaseId(p.id)
     setSupplierId(p.supplier_id||'')
     setPayType(Number(p.amount_paid)>=Number(p.grand_total)?'cash':'credit')
     setAmountPaid(String(p.amount_paid||''))
@@ -119,6 +127,19 @@ export default function PurchasesPage() {
   }
 
   const handleSave = async()=>{
+    // Capture the operation identity before any asynchronous work. An edit must
+    // never fall through to the RPC's INSERT path with a null purchase id.
+    const saveMode = modal?.mode
+    const purchaseId = saveMode === 'edit' ? editingPurchaseId : null
+    if (saveMode !== 'add' && saveMode !== 'edit') {
+      setMsg('ဝယ်ယူမှုအမျိုးအစား မမှန်ကန်ပါ။ ပြန်ဖွင့်ပြီး ကြိုးစားပါ။')
+      return
+    }
+    if (saveMode === 'edit' && !purchaseId) {
+      setMsg('ပြင်ဆင်မည့် မူရင်းဝယ်ယူမှု ID မရှိပါ။ စာရင်းအသစ် မဖန်တီးဘဲ ပြန်ဖွင့်ပါ။')
+      return
+    }
+    if (saveInFlightRef.current) return
     if(lines.length === 0){setMsg(t.pur_product_select);return}
     if(lines.some(l=>!l.product_id&&!(l.isNew&&l.newName?.trim()))){setMsg(t.pur_product_select);return}
     if(lines.some(l=>!l.qty||!Number.isFinite(Number(l.qty))||Number(l.qty)<=0)){setMsg(t.pur_err_qty);return}
@@ -129,6 +150,7 @@ export default function PurchasesPage() {
       return
     }
 
+    saveInFlightRef.current = true
     setSaving(true);setMsg('')
     try {
       const purchaseItems = lines.map(l=>({
@@ -140,13 +162,16 @@ export default function PurchasesPage() {
       }))
 
       const {data,error} = await supabase.rpc('rpc_save_purchase_draft_v2', {
-        p_purchase_id:modal.mode==='add'?null:modal.id,
+        p_purchase_id:purchaseId,
         p_supplier_id:supplierId||null,
         p_items:purchaseItems,
         p_amount_paid:paidAmt,
       })
       if(error) throw error
       if(!data?.success || !data?.purchase_id) throw new Error('Purchase save was not confirmed')
+      if (saveMode === 'edit' && data.purchase_id !== purchaseId) {
+        throw new Error('Purchase edit returned a different purchase id; refusing to report success')
+      }
 
       setMsg('✅ ' + t.btn_save)
       await fetchAll()
@@ -156,6 +181,7 @@ export default function PurchasesPage() {
       console.error('[Purchases] save failed:', error)
       setMsg('ဝယ်ယူမှု သိမ်းဆည်း၍မရပါ။ အချက်အလက်များကို စစ်ဆေးပြီး ပြန်ကြိုးစားပါ။')
     } finally {
+      saveInFlightRef.current = false
       setSaving(false)
     }
   }
