@@ -11,6 +11,7 @@ const checks = [
   ['rapid duplicate submits are guarded', page.includes('saveInFlightRef.current') && page.includes('saveInFlightRef.current = false')],
   ['partial prepayment remains in cash mode on edit', page.includes("setPayType(Number(p.amount_paid)>0?'cash':'credit')")],
   ['database RPC updates the locked existing purchase on edit', migration.includes('where p.id = p_purchase_id and p.company_id = v_company_id') && migration.includes('update public.purchases') && migration.includes('if p_purchase_id is null then')],
+  ['new products in Purchase accept purchases permission consistently with RLS', migration.includes("fn_assert_manual_permission(array['products','purchases'])") && migration.includes("fn_assert_manual_permission(array['products'])") === false],
 ]
 const failed = checks.filter(([, ok]) => !ok)
 for (const [name, ok] of checks) process.stdout.write(`${ok ? 'PASS' : 'FAIL'} ${name}\n`)
