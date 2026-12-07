@@ -3,6 +3,13 @@ import { readFileSync } from 'node:fs'
 const page = readFileSync('src/app/purchases/page.tsx', 'utf8')
 const migration = readFileSync('supabase/migrations/20261202120000_link_purchase_orders_to_partial_grn.sql', 'utf8')
 const permissionMigration = readFileSync('supabase/migrations/20261207130000_allow_purchase_permission_for_inline_products.sql', 'utf8')
+const suppliersPage = readFileSync('src/app/suppliers/page.tsx', 'utf8')
+const customersPage = readFileSync('src/app/customers/page.tsx', 'utf8')
+const salesReturnPage = readFileSync('src/app/sales-return/page.tsx', 'utf8')
+const arPage = readFileSync('src/app/finance/ar/page.tsx', 'utf8')
+const aiExecute = readFileSync('src/app/api/ai/execute/route.ts', 'utf8')
+const voiceCommitSale = readFileSync('src/app/api/voice/commit-sale/route.ts', 'utf8')
+const voiceGeminiSale = readFileSync('src/app/api/voice/gemini-sale/route.ts', 'utf8')
 const checks = [
   ['edit mode captures the existing purchase id', page.includes("const purchaseId = saveMode === 'edit' ? editingPurchaseId : null") && page.includes("setEditingPurchaseId(p.id)")],
   ['edit with missing id is blocked before RPC', page.includes("saveMode === 'edit' && !purchaseId") && page.indexOf("saveMode === 'edit' && !purchaseId") < page.indexOf("supabase.rpc('rpc_save_purchase_draft_v2'")],
@@ -15,6 +22,15 @@ const checks = [
   ['new products in Purchase accept purchases permission consistently with RLS', permissionMigration.includes("fn_assert_manual_permission(array['products','purchases'])") && !permissionMigration.includes("fn_assert_manual_permission(array['products'])")],
   ['deleted suppliers are excluded from Purchase selector', page.includes(".eq('is_deleted',false).order('contact_name')")],
   ['deleted or cross-company Supplier P0001 error is actionable', page.includes("errorCode === 'P0001'") && page.includes('Supplier does not belong to the active company')],
+  ['Supplier master list excludes deleted contacts', suppliersPage.includes(".eq('contact_type','Supplier').eq('is_deleted',false)")],
+  ['Supplier delete verifies one active row and removes it from UI state', suppliersPage.includes(".eq('is_deleted', false).select('id').maybeSingle()") && suppliersPage.includes('setContacts(previous => previous.filter(contact => contact.id !== id))')],
+  ['Customer master list bypasses stale cache and excludes deleted contacts', !customersPage.includes('getCache') && !customersPage.includes('setCache') && customersPage.includes(".eq('contact_type','Customer').eq('is_deleted',false)")],
+  ['Customer delete verifies one active row and removes it from UI state', customersPage.includes(".eq('is_deleted', false).select('id').maybeSingle()") && customersPage.includes('setContacts(previous => previous.filter(contact => contact.id !== id))')],
+  ['Sales Return customer picker excludes deleted contacts', salesReturnPage.includes(".eq('company_id',cid).eq('is_deleted',false).order('contact_name')")],
+  ['AR customer picker excludes deleted contacts', arPage.includes(".eq('company_id',cid).eq('is_deleted',false).order('contact_name')")],
+  ['AI execution contact guard rejects deleted contacts', aiExecute.includes(".ilike('contact_type', guard.ctype)\\n    .eq('is_deleted', false)")],
+  ['Voice sale rejects deleted products and contacts', voiceCommitSale.includes(".eq('is_deleted', false)") && voiceCommitSale.includes(".in('contact_type', ['customer', 'both'])\\n        .eq('is_deleted', false)")],
+  ['Voice catalog excludes deleted products and contacts', voiceGeminiSale.includes(".eq('is_deleted', false)") && voiceGeminiSale.includes(".in('contact_type', ['customer', 'both'])\\n        .eq('is_deleted', false)")],
 ]
 const failed = checks.filter(([, ok]) => !ok)
 for (const [name, ok] of checks) process.stdout.write(`${ok ? 'PASS' : 'FAIL'} ${name}\n`)
