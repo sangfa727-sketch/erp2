@@ -1,4 +1,5 @@
 'use client'
+import ERPModal from '@/components/ui/ERPModal'
 import ERPDatePicker from '@/components/ui/ERPDatePicker'
 import ERPSelect from '@/components/ui/ERPSelect'
 import { getCompanyId } from '@/lib/getCompanyId'
@@ -260,7 +261,7 @@ export default function GRNPage() {
         </div>
       </div>
 
-      {modal && (
+      <ERPModal open={!!modal}>{modal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
           <div className="payment-task erp-mobile-form-sheet rounded-t-2xl md:rounded-xl p-5 w-full max-w-2xl shadow-xl max-h-[92vh] overflow-y-auto" style={{backgroundColor:'var(--color-card)', color:'var(--color-text)'}}>
             <h2 className="text-lg font-bold mb-4">{t.grn_modal_title}</h2>
@@ -382,7 +383,7 @@ export default function GRNPage() {
             </div>
           </div>
         </div>
-      )}
+      )}</ERPModal>
 
       <ConfirmModal open={confirmState.open} message={confirmState.msg}
         onConfirm={()=>{hideConfirm();confirmState.cb()}} onCancel={hideConfirm} />
