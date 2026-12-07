@@ -104,10 +104,9 @@ export default function AdminProductsPage() {
         ? await supabase.from('products').insert({ ...values, stock_qty: Number(d.stock_qty || 0), company_id: companyId })
         : await supabase.from('products').update(values).eq('id', d.id).eq('company_id', companyId)
       if (result.error) throw result.error
-      setMsg('✅')
-      await fetchAll()
-      await new Promise<void>(resolve => window.setTimeout(resolve, 500))
       closeModal()
+      setMsg('')
+      void fetchAll()
     } catch (error) {
       console.error('[Products] save failed:', error)
       setMsg('သိမ်းဆည်း၍မရပါ။ အချက်အလက်များကို စစ်ဆေးပြီး ပြန်ကြိုးစားပါ။')
