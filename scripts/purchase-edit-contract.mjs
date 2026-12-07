@@ -13,6 +13,8 @@ const aiExecute = readFileSync('src/app/api/ai/execute/route.ts', 'utf8')
 const voiceCommitSale = readFileSync('src/app/api/voice/commit-sale/route.ts', 'utf8')
 const voiceGeminiSale = readFileSync('src/app/api/voice/gemini-sale/route.ts', 'utf8')
 const supportMessage = readFileSync('src/app/api/support/message/route.ts', 'utf8')
+const appShell = readFileSync('src/components/layout/AppShell.tsx', 'utf8')
+const workspaceLayout = readFileSync('src/components/layout/AppLayout.tsx', 'utf8')
 const checks = [
   ['edit mode captures the existing purchase id', page.includes("const purchaseId = saveMode === 'edit' ? editingPurchaseId : null") && page.includes("setEditingPurchaseId(p.id)")],
   ['edit with missing id is blocked before RPC', page.includes("saveMode === 'edit' && !purchaseId") && page.indexOf("saveMode === 'edit' && !purchaseId") < page.indexOf("supabase.rpc('rpc_save_purchase_draft_v2'")],
@@ -35,8 +37,12 @@ const checks = [
   ['Voice sale rejects deleted products and contacts', voiceCommitSale.includes(".eq('is_deleted', false)") && voiceCommitSale.includes(".in('contact_type', ['customer', 'both'])") && voiceCommitSale.includes(".eq('is_deleted', false)")],
   ['Voice catalog excludes deleted products and contacts', voiceGeminiSale.includes(".eq('is_deleted', false)") && voiceGeminiSale.includes(".in('contact_type', ['customer', 'both'])")],
   ['Support sender lookup ignores deleted contacts', supportMessage.includes(".eq('is_deleted', false)") && supportMessage.includes(".ilike('contact_name', from_name)")],
-  ['contacts SELECT RLS hides soft-deleted rows and preserves tenant boundary', ['contacts','products','bank_accounts'].every(table => contactsRlsMigration.includes(`create policy ${table}_select`) && contactsRlsMigration.includes('company_id = public.get_my_company_id()') && contactsRlsMigration.includes('not coalesce(is_deleted, false)'))],
-  ['contacts RLS contract tests policy tenant and deletion predicates', contactsRlsTest.includes("['contacts','products','bank_accounts']") && contactsRlsTest.includes('get_my_company_id') && contactsRlsTest.includes('is_deleted')],
+  ['contacts SELECT RLS replaces overlapping permissive policies and preserves tenant boundary', contactsRlsMigration.includes('from pg_policies') && contactsRlsMigration.includes("cmd = 'SELECT'") && ['contacts','products','bank_accounts'].every(table => contactsRlsMigration.includes(`create policy ${table}_select`) && contactsRlsMigration.includes('company_id = public.get_my_company_id()') && contactsRlsMigration.includes('not coalesce(is_deleted, false)'))],
+  ['contacts RLS contract tests isolated tenant and deletion predicates', contactsRlsTest.includes("['contacts','products','bank_accounts']") && contactsRlsTest.includes('f0f0f0f0-f0f0-40f0-80f0-f0f0f0f0f0f0') && contactsRlsTest.includes('where company_id = %L') && contactsRlsTest.includes('is_deleted')],
+  ['mobile Purchase record card does not animate when its child action is pressed', !page.includes('className="material-control rounded-xl overflow-hidden"') && page.includes('onClick={e=>e.stopPropagation()} className="material-control inline-flex items-center justify-center min-h-9')],
+  ['desktop GRN action owns its own press feedback', page.includes('href="/grn" className="material-control inline-flex items-center justify-center min-h-8')],
+  ['global workspace shell remains mounted around route children', appShell.includes('<PersistentShellContext.Provider value>') && appShell.includes('<WorkspaceShell>{children}</WorkspaceShell>')],
+  ['workspace topbar is a non-scrolling sibling of page content', workspaceLayout.includes('className="erp-topbar flex items-center justify-between px-4 py-2 border-b flex-shrink-0"') && workspaceLayout.includes("position: 'relative'") && workspaceLayout.indexOf('{/* Topbar */}') < workspaceLayout.indexOf('{/* Page content */}') && workspaceLayout.includes('className="erp-page-content relative flex-1 overflow-auto"')],
 ]
 const failed = checks.filter(([, ok]) => !ok)
 for (const [name, ok] of checks) process.stdout.write(`${ok ? 'PASS' : 'FAIL'} ${name}\n`)
