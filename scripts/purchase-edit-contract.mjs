@@ -13,6 +13,8 @@ const checks = [
   ['partial prepayment remains in cash mode on edit', page.includes("setPayType(Number(p.amount_paid)>0?'cash':'credit')")],
   ['database RPC updates the locked existing purchase on edit', migration.includes('where p.id = p_purchase_id and p.company_id = v_company_id') && migration.includes('update public.purchases') && migration.includes('if p_purchase_id is null then')],
   ['new products in Purchase accept purchases permission consistently with RLS', permissionMigration.includes("fn_assert_manual_permission(array['products','purchases'])") && !permissionMigration.includes("fn_assert_manual_permission(array['products'])")],
+  ['deleted suppliers are excluded from Purchase selector', page.includes(".eq('is_deleted',false).order('contact_name')")],
+  ['deleted or cross-company Supplier P0001 error is actionable', page.includes("errorCode === 'P0001'") && page.includes('Supplier does not belong to the active company')],
 ]
 const failed = checks.filter(([, ok]) => !ok)
 for (const [name, ok] of checks) process.stdout.write(`${ok ? 'PASS' : 'FAIL'} ${name}\n`)
