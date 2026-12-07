@@ -52,7 +52,10 @@ const checks = [
 ]
 checks.push(
   ['cash payment defaults to the full live purchase total', page.includes("const paidAmt = payType==='cash' ? (amountPaidTouched ? Number(amountPaid||0) : itemsTotal) : 0") && page.includes("value={amountPaidTouched ? amountPaid : (itemsTotal > 0 ? String(itemsTotal) : '')}")],
-  ['cash amount becomes user-editable only after an explicit change', page.includes('setAmountPaidTouched(true)') && page.includes('setAmountPaidTouched(false)')],
+  ['cash amount becomes a manual override only when a non-empty value differs from the calculated full total', page.includes("setAmountPaidTouched(v !== '' && Number(v) !== itemsTotal)")],
+  ['clearing the cash amount restores automatic full-total calculation', page.includes("setAmountPaid(v);setAmountPaidTouched(v !== '' && Number(v) !== itemsTotal)") && page.includes("value={amountPaidTouched ? amountPaid : (itemsTotal > 0 ? String(itemsTotal) : '')}")],
+  ['line item quantity, price, add and remove changes restore auto mode when payment still equals the previous full total', page.includes('const updateLines = (nextLines: LineItem[])') && page.includes('Number(amountPaid) === itemsTotal') && page.includes('updateLines(lines.map(') && page.includes('updateLines(lines.filter(') && page.includes('updateLines([...lines,')],
+  ['partial payment override is preserved while line totals change', page.includes('if (amountPaidTouched && Number(amountPaid) === itemsTotal)') && page.includes('setLines(nextLines)')],
   ['cash payment cannot exceed the calculated purchase total', page.includes('paidAmt > itemsTotal')],
   ['cash and remaining credit are displayed separately', page.includes('လက်ငင်းပေးချေမည့်ငွေ:') && page.includes('t.pur_balance_label')],
   ['purchase save closes immediately and refreshes in the background', page.includes('setModal(null)') && page.includes('void fetchAll(false)') && !page.includes('setTimeout(resolve, 500)')],
