@@ -142,3 +142,31 @@ begin
   raise notice 'PASS: cash, bank, split, credit, duplicate reversal, missing-bank rollback';
 end;
 $test$;
+
+-- Seed one extra bank sale for a two-session row-lock/idempotency test.
+insert into public.bank_accounts(id,company_id,current_balance)
+values ('dddddddd-dddd-4ddd-8ddd-ddddddddddde','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',500);
+insert into public.products(id,company_id,stock_qty)
+values ('20000000-0000-4000-8000-000000000006','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',5);
+insert into public.transactions(id,company_id,ledger_entry_group_id,total_amount,amount_received,customer_id,is_posted,is_reversed,payment_type,bank_account_id)
+values ('10000000-0000-4000-8000-000000000006','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','40000000-0000-4000-8000-000000000006',100,100,null,true,false,'bank','dddddddd-dddd-4ddd-8ddd-ddddddddddde');
+insert into public.transaction_items(id,transaction_id,product_id,quantity,unit_price)
+values ('50000000-0000-4000-8000-000000000006','10000000-0000-4000-8000-000000000006','20000000-0000-4000-8000-000000000006',1,100);
+insert into public.ledger(company_id,account_code,debit,credit,entry_group_id,ref_id,description,bank_account_id)
+values
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','1001',100,0,'40000000-0000-4000-8000-000000000006','10000000-0000-4000-8000-000000000006','concurrent bank sale','dddddddd-dddd-4ddd-8ddd-ddddddddddde'),
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','4000',0,100,'40000000-0000-4000-8000-000000000006','10000000-0000-4000-8000-000000000006','concurrent bank sale',null);
+
+create or replace function public.test_delay_pos_reversal_update()
+returns trigger language plpgsql as $trigger$
+begin
+  if new.is_reversed is true and old.is_reversed is false then
+    perform pg_sleep(3);
+  end if;
+  return new;
+end;
+$trigger$;
+
+create trigger test_delay_pos_reversal_update
+before update of is_reversed on public.transactions
+for each row execute function public.test_delay_pos_reversal_update();
