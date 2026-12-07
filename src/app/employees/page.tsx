@@ -87,11 +87,9 @@ export default function EmployeesPage() {
         ? await supabase.from('employees').update(payload).eq('id', modal.id).eq('company_id', cid)
         : await supabase.from('employees').insert(payload)
       if (result.error) throw result.error
-      setMsg('✅ ' + tAny.emp_saved)
-      await fetchAll()
-      await new Promise<void>(resolve => window.setTimeout(resolve, 500))
       setModal(null)
       setMsg('')
+      void fetchAll()
     } catch (error) {
       console.error('[Employees] save failed:', error)
       setMsg('ဝန်ထမ်းအချက်အလက် သိမ်းဆည်း၍မရပါ။ ပြန်ကြိုးစားပါ။')
