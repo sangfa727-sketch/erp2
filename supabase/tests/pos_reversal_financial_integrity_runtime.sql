@@ -89,6 +89,7 @@ declare
   t_unbalanced uuid := '10000000-0000-4000-8000-000000000010';
   t_no_items uuid := '10000000-0000-4000-8000-000000000011';
   t_no_customer uuid := '10000000-0000-4000-8000-000000000012';
+  t_invalid_items uuid := '10000000-0000-4000-8000-000000000013';
   p_cash uuid := '20000000-0000-4000-8000-000000000001';
   p_bank uuid := '20000000-0000-4000-8000-000000000002';
   p_split uuid := '20000000-0000-4000-8000-000000000003';
@@ -100,6 +101,7 @@ declare
   p_unbalanced uuid := '20000000-0000-4000-8000-000000000010';
   p_no_items uuid := '20000000-0000-4000-8000-000000000011';
   p_no_customer uuid := '20000000-0000-4000-8000-000000000012';
+  p_invalid_items uuid := '20000000-0000-4000-8000-000000000013';
   ds_damaged uuid := '70000000-0000-4000-8000-000000000007';
   cust_split uuid := '30000000-0000-4000-8000-000000000003';
   cust_credit uuid := '30000000-0000-4000-8000-000000000004';
@@ -114,6 +116,7 @@ declare
   g_unbalanced uuid := '40000000-0000-4000-8000-000000000010';
   g_no_items uuid := '40000000-0000-4000-8000-000000000011';
   g_no_customer uuid := '40000000-0000-4000-8000-000000000012';
+  g_invalid_items uuid := '40000000-0000-4000-8000-000000000013';
 begin
   insert into public.bank_accounts(id,company_id,current_balance)
   values(bank1,c,500),(bank2,c,500);
@@ -121,7 +124,7 @@ begin
   values(cust_split,c,60),(cust_credit,c,100);
   insert into public.products(id,company_id,stock_qty)
   values(p_cash,c,5),(p_bank,c,5),(p_split,c,5),(p_credit,c,5),(p_missing,c,5),(p_damaged,c,0),(p_return,c,5),
-        (p_no_ledger,c,5),(p_unbalanced,c,5),(p_no_items,c,5),(p_no_customer,c,5);
+        (p_no_ledger,c,5),(p_unbalanced,c,5),(p_no_items,c,5),(p_no_customer,c,5),(p_invalid_items,c,5);
 
   insert into public.transactions(id,company_id,ledger_entry_group_id,total_amount,amount_received,customer_id,is_posted,is_reversed,payment_type,bank_account_id) values
   (t_cash,c,g_cash,100,100,null,true,false,'cash',null),
@@ -134,7 +137,8 @@ begin
   (t_no_ledger,c,g_no_ledger,100,100,null,true,false,'cash',null),
   (t_unbalanced,c,g_unbalanced,100,100,null,true,false,'cash',null),
   (t_no_items,c,g_no_items,100,100,null,true,false,'cash',null),
-  (t_no_customer,c,g_no_customer,100,50,'30000000-0000-4000-8000-000000000005',true,false,'cash',null);
+  (t_no_customer,c,g_no_customer,100,50,'30000000-0000-4000-8000-000000000005',true,false,'cash',null),
+  (t_invalid_items,c,g_invalid_items,100,100,null,true,false,'cash',null);
 
   insert into public.transaction_items(id,transaction_id,product_id,quantity,unit_price) values
   ('50000000-0000-4000-8000-000000000001',t_cash,p_cash,1,100),
@@ -146,7 +150,8 @@ begin
   ('50000000-0000-4000-8000-000000000008',t_return,p_return,1,100),
   ('50000000-0000-4000-8000-000000000009',t_no_ledger,p_no_ledger,1,100),
   ('50000000-0000-4000-8000-000000000010',t_unbalanced,p_unbalanced,1,100),
-  ('50000000-0000-4000-8000-000000000012',t_no_customer,p_no_customer,1,100);
+  ('50000000-0000-4000-8000-000000000012',t_no_customer,p_no_customer,1,100),
+  ('50000000-0000-4000-8000-000000000013',t_invalid_items,p_invalid_items,0,100);
 
   insert into public.ledger(company_id,account_code,debit,credit,entry_group_id,ref_id,description,bank_account_id) values
   (c,'1000',100,0,g_cash,t_cash,'cash sale',null),(c,'4000',0,100,g_cash,t_cash,'cash sale',null),
@@ -158,7 +163,8 @@ begin
   (c,'1000',100,0,g_return,t_return,'sale with active return',null),(c,'4000',0,100,g_return,t_return,'sale with active return',null),
   (c,'1000',100,0,g_unbalanced,t_unbalanced,'unbalanced source sale',null),(c,'4000',0,90,g_unbalanced,t_unbalanced,'unbalanced source sale',null),
   (c,'1000',100,0,g_no_items,t_no_items,'sale missing items',null),(c,'4000',0,100,g_no_items,t_no_items,'sale missing items',null),
-  (c,'1000',50,0,g_no_customer,t_no_customer,'sale missing customer',null),(c,'4000',0,50,g_no_customer,t_no_customer,'sale missing customer',null);
+  (c,'1000',50,0,g_no_customer,t_no_customer,'sale missing customer',null),(c,'4000',0,50,g_no_customer,t_no_customer,'sale missing customer',null),
+  (c,'1000',100,0,g_invalid_items,t_invalid_items,'sale with invalid items',null),(c,'4000',0,100,g_invalid_items,t_invalid_items,'sale with invalid items',null);
 
   insert into public.damaged_stock(id,company_id,product_id,qty,qty_remaining,disposition)
   values(ds_damaged,c,p_damaged,5,2,'partially_disposed');
@@ -251,6 +257,19 @@ begin
   if (select is_reversed from public.transactions where id=t_no_items)
      or exists(select 1 from public.ledger where reversal_of_entry_group_id=g_no_items) then
     raise exception 'missing transaction items rejection was not atomic';
+  end if;
+
+  -- Zero/negative/null stock quantities must not be used to mutate inventory.
+  begin
+    perform public.rpc_reverse_pos_sale(gen_random_uuid(),t_invalid_items,'invalid item quantity');
+    raise exception 'test failure: invalid transaction item quantity was accepted';
+  exception when others then
+    if sqlerrm <> 'POS sale contains invalid stock item rows; reconcile before reversal' then raise; end if;
+  end;
+  if (select stock_qty from public.products where id=p_invalid_items)<>5
+     or (select is_reversed from public.transactions where id=t_invalid_items)
+     or exists(select 1 from public.ledger where reversal_of_entry_group_id=g_invalid_items) then
+    raise exception 'invalid transaction item rejection was not atomic';
   end if;
 
   -- A missing AR customer must abort the complete reversal, including stock.
