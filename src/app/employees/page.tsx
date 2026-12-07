@@ -133,11 +133,9 @@ export default function EmployeesPage() {
         ref_type: 'employee',
       })
       if (error) throw error
-      setMsg('✅ ' + tAny.emp_pay_confirm)
-      await fetchAll()
-      await new Promise<void>(resolve => window.setTimeout(resolve, 700))
       setSalaryModal(null)
       setMsg('')
+      void fetchAll()
     } catch (error) {
       console.error('[Employees] salary expense failed:', error)
       setMsg('လစာ/Bonus ငွေစာရင်း သိမ်းဆည်း၍မရပါ။ ပြန်ကြိုးစားပါ။')
