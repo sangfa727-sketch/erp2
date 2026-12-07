@@ -1,4 +1,5 @@
 'use client'
+import ERPModal from '@/components/ui/ERPModal'
 import { getCompanyId } from '@/lib/getCompanyId'
 import { useEffect, useState } from 'react'
 import AppLayout from '@/components/layout/AppLayout'
@@ -218,7 +219,7 @@ export default function InventoryPage() {
       </main>
 
       {/* Modal */}
-      {modal.type && modal.product && (
+      <ERPModal open={!!modal.type && !!modal.product}>{modal.type && modal.product && (
         <div className="fixed inset-0 bg-black/50 flex items-end sm:items-center z-50 p-3 sm:p-4">
           <div className="payment-task erp-mobile-form-sheet rounded-t-2xl sm:rounded-xl p-5 w-full max-w-sm shadow-xl"
             style={{backgroundColor:'var(--color-card)', color:'var(--color-text)'}}>
@@ -246,7 +247,7 @@ export default function InventoryPage() {
             </div>
           </div>
         </div>
-      )}
+      )}</ERPModal>
     </AppLayout>
   )
 }
