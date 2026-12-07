@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 interface ERPModalProps {
@@ -19,9 +19,11 @@ interface ERPModalProps {
 export default function ERPModal({ open, children, exitDuration = 150 }: ERPModalProps) {
   const [mounted, setMounted] = useState(false)
   const [phase, setPhase] = useState<'opening' | 'open' | 'closing'>('opening')
-  const lastChildren = useRef<React.ReactNode>(children)
+  const [retainedChildren, setRetainedChildren] = useState<React.ReactNode>(children)
 
-  if (children) lastChildren.current = children
+  useEffect(() => {
+    if (open && children) setRetainedChildren(children)
+  }, [open, children])
 
   useEffect(() => {
     if (open) {
@@ -53,7 +55,7 @@ export default function ERPModal({ open, children, exitDuration = 150 }: ERPModa
 
   return createPortal(
     <div className={`erp-modal-portal is-${phase}`} data-modal-phase={phase}>
-      {lastChildren.current}
+      {retainedChildren}
     </div>,
     document.body,
   )
