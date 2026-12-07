@@ -221,7 +221,7 @@ export default function PurchasesPage() {
             const orderedQty = (p.items||[]).reduce((sum:number,it:any)=>sum+Number(it.qty||0),0)
             const hasReceipt = receivedQty > 0
             return (
-              <div key={p.id} className="material-control rounded-xl overflow-hidden">
+              <div key={p.id} className="rounded-xl overflow-hidden border border-gray-100 bg-white">
                 <div className="p-4" onClick={()=>setExpandedId(expanded?null:p.id)}>
                   <div className="flex justify-between items-start">
                     <div>
@@ -236,7 +236,7 @@ export default function PurchasesPage() {
                   <div className="flex justify-between items-center mt-2">
                     <span className="text-xs text-gray-400">{p.is_received ? '✅ လက်ခံပြီး' : hasReceipt ? `🟡 တစ်စိတ်တစ်ပိုင်း လက်ခံပြီး (${receivedQty}/${orderedQty})` : '⏳ မလက်ခံရသေး'} · {(p.items||[]).length} မျိုး {expanded?'▲':'▼'}</span>
                     <div className="flex gap-2">
-                      {!p.is_received && <a href="/grn" onClick={e=>e.stopPropagation()} className="px-3 py-1 bg-green-600 text-white rounded text-xs">GRN ဖြင့်လက်ခံ</a>}
+                      {!p.is_received && <a href="/grn" onClick={e=>e.stopPropagation()} className="material-control inline-flex items-center justify-center min-h-9 px-3 py-1 bg-green-600 text-white rounded-lg text-xs font-medium transition-transform active:scale-95">GRN ဖြင့်လက်ခံ</a>}
                       {!p.is_received && !hasReceipt && <button onClick={e=>{e.stopPropagation();openEdit(p)}} className="px-3 py-1 bg-yellow-500 text-white rounded text-xs">ပြင်</button>}
                       {!p.is_received && !hasReceipt && <button onClick={e=>{e.stopPropagation();handleDelete(p.id)}} className="px-3 py-1 bg-red-500 text-white rounded text-xs">ဖျက်</button>}
                     </div>
@@ -295,7 +295,7 @@ export default function PurchasesPage() {
                       <div className="flex gap-1 justify-center">
                         {!p.is_received && !(p.items||[]).some((it:any)=>Number(it.received_qty||0)>0) && <button onClick={()=>openEdit(p)} className="px-2 py-1 bg-yellow-500 text-white rounded text-xs">ပြင်</button>}
                         {!p.is_received && !(p.items||[]).some((it:any)=>Number(it.received_qty||0)>0) && <button onClick={()=>handleDelete(p.id)} className="px-2 py-1 bg-red-500 text-white rounded text-xs">ဖျက်</button>}
-                        {!p.is_received && <a href="/grn" className="px-2 py-1 bg-green-600 text-white rounded text-xs">GRN လက်ခံ</a>}
+                        {!p.is_received && <a href="/grn" className="material-control inline-flex items-center justify-center min-h-8 px-3 py-1 bg-green-600 text-white rounded-lg text-xs font-medium transition-transform active:scale-95">GRN လက်ခံ</a>}
                       </div>
                     </td>
                   </tr>
