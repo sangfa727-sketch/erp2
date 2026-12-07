@@ -411,7 +411,11 @@ export default function PurchasesPage() {
                   <input type="text" inputMode="decimal" value={amountPaidTouched ? amountPaid : (itemsTotal > 0 ? String(itemsTotal) : '')}
                     onChange={e=>{const v=toEnglishNumber(e.target.value);if(/^\d*\.?\d*$/.test(v)){setAmountPaidTouched(true);setAmountPaid(v)}}}
                     className="w-full p-2 border rounded-lg text-sm mt-1" placeholder={t.pur_amount_ph} />
-                  {balance>0&&<p className="text-xs text-orange-600 mt-1">{t.pur_balance_label}: K {balance.toLocaleString()}</p>}
+                  <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
+                    <p className="text-green-700">လက်ငင်းပေးချေမည့်ငွေ: <strong>K {paidAmt.toLocaleString()}</strong></p>
+                    <p className="text-orange-700">{t.pur_balance_label}: <strong>K {balance.toLocaleString()}</strong></p>
+                  </div>
+                  {balance < 0 && <p role="alert" className="text-xs text-red-600 mt-1">ပေးချေငွေသည် စုစုပေါင်းထက် မပိုရပါ။</p>}
                 </div>
               )}
               {payType==='credit'&&(
