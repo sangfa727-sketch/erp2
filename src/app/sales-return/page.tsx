@@ -42,7 +42,7 @@ export default function SalesReturnPage() {
         supabase.from('sales_returns')
           .select('*,customer:customer_id(contact_name),bank_account:bank_account_id(account_name)')
           .eq('company_id', cid).order('created_at',{ascending:false}),
-        supabase.from('contacts').select('id,contact_name').in('contact_type',['Customer','Both']).eq('company_id',cid).order('contact_name'),
+        supabase.from('contacts').select('id,contact_name').in('contact_type',['Customer','Both']).eq('company_id',cid).eq('is_deleted',false).order('contact_name'),
         supabase.from('bank_accounts').select('id,account_name').eq('company_id',cid).eq('is_active',true).eq('is_deleted',false),
       ])
       if (returnError) throw returnError
