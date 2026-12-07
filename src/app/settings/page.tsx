@@ -1,4 +1,5 @@
 'use client'
+import ERPModal from '@/components/ui/ERPModal'
 import ERPSelect from '@/components/ui/ERPSelect'
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
@@ -872,7 +873,7 @@ export default function SettingsPage() {
         </div>
       )}
 
-      {userModal && (
+      <ERPModal open={!!userModal}>{userModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[60] p-4">
           <div className="bg-white rounded-xl p-6 w-full max-w-md shadow-xl max-h-[90vh] overflow-y-auto">
             <h2 className="text-lg font-bold mb-4">{userModal.id ? t.settings_user_modal_edit : t.settings_user_modal_add}</h2>
@@ -946,9 +947,9 @@ export default function SettingsPage() {
             </div>
           </div>
         </div>
-      )}
+      )}</ERPModal>
 
-      {roleModal && (
+      <ERPModal open={!!roleModal}>{roleModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[60] p-4">
           <div className="bg-white rounded-xl p-6 w-full max-w-md shadow-xl max-h-[90vh] overflow-y-auto">
             <h3 className="font-bold text-lg mb-4">🔐 {roleModal.id ? t.settings_role_modal_edit : t.settings_role_modal_add}</h3>
@@ -975,7 +976,7 @@ export default function SettingsPage() {
             </div>
           </div>
         </div>
-      )}
+      )}</ERPModal>
 
       {/* Logout Confirm */}
       {showLogout && (
