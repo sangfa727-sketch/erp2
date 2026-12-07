@@ -85,9 +85,11 @@ export default function SuppliersPage() {
     showConfirm('Supplier ဖျက်မှာ သေချာလား?', async () => {
       try {
         if (!companyId) throw new Error('Missing company context')
-        const { error } = await supabase.from('contacts').update({ is_deleted: true })
-          .eq('id', id).eq('company_id', companyId)
+        const { data, error } = await supabase.from('contacts').update({ is_deleted: true })
+          .eq('id', id).eq('company_id', companyId).eq('is_deleted', false).select('id').maybeSingle()
         if (error) throw error
+        if (!data) throw new Error('Supplier record was not found or was already deleted')
+        setContacts(previous => previous.filter(contact => contact.id !== id))
         await fetchAll()
       } catch (error) {
         console.error('[Suppliers] delete failed:', error)
