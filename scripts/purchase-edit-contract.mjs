@@ -15,6 +15,12 @@ const voiceGeminiSale = readFileSync('src/app/api/voice/gemini-sale/route.ts', '
 const supportMessage = readFileSync('src/app/api/support/message/route.ts', 'utf8')
 const appShell = readFileSync('src/components/layout/AppShell.tsx', 'utf8')
 const workspaceLayout = readFileSync('src/components/layout/AppLayout.tsx', 'utf8')
+const erpModal = readFileSync('src/components/ui/ERPModal.tsx', 'utf8')
+const modalCss = readFileSync('src/app/globals.css', 'utf8')
+const confirmModal = readFileSync('src/components/ui/ConfirmModal.tsx', 'utf8')
+const crudModalPaths = ['src/app/purchases/page.tsx','src/app/suppliers/page.tsx','src/app/customers/page.tsx','src/app/employees/page.tsx','src/app/shipments/page.tsx','src/app/inventory/page.tsx','src/app/grn/page.tsx','src/app/expenses/page.tsx','src/app/finance/ar/page.tsx','src/app/finance/ap/page.tsx','src/app/sales-return/page.tsx','src/app/finance/bank-accounts/page.tsx','src/app/admin/products/page.tsx','src/app/settings/page.tsx']
+const crudModalSources = crudModalPaths.map(path => readFileSync(path, 'utf8'))
+
 const checks = [
   ['edit mode captures the existing purchase id', page.includes("const purchaseId = saveMode === 'edit' ? editingPurchaseId : null") && page.includes("setEditingPurchaseId(p.id)")],
   ['edit with missing id is blocked before RPC', page.includes("saveMode === 'edit' && !purchaseId") && page.indexOf("saveMode === 'edit' && !purchaseId") < page.indexOf("supabase.rpc('rpc_save_purchase_draft_v2'")],
@@ -44,6 +50,20 @@ const checks = [
   ['global workspace shell remains mounted around route children', appShell.includes('<PersistentShellContext.Provider value>') && appShell.includes('<WorkspaceShell>{children}</WorkspaceShell>')],
   ['workspace topbar is a non-scrolling sibling of page content', workspaceLayout.includes('className="erp-topbar flex items-center justify-between px-4 py-2 border-b flex-shrink-0"') && workspaceLayout.includes("position: 'relative'") && workspaceLayout.indexOf('{/* Topbar */}') < workspaceLayout.indexOf('{/* Page content */}') && workspaceLayout.includes('className="erp-page-content relative flex-1 overflow-auto"')],
 ]
+checks.push(
+  ['cash payment defaults to the full live purchase total', page.includes("const paidAmt = payType==='cash' ? (amountPaidTouched ? Number(amountPaid||0) : itemsTotal) : 0") && page.includes("value={amountPaidTouched ? amountPaid : (itemsTotal > 0 ? String(itemsTotal) : '')}")],
+  ['cash amount becomes user-editable only after an explicit change', page.includes('setAmountPaidTouched(true)') && page.includes('setAmountPaidTouched(false)')],
+  ['cash payment cannot exceed the calculated purchase total', page.includes('paidAmt > itemsTotal')],
+  ['cash and remaining credit are displayed separately', page.includes('လက်ငင်းပေးချေမည့်ငွေ:') && page.includes('t.pur_balance_label')],
+  ['purchase save closes immediately and refreshes in the background', page.includes('setModal(null)') && page.includes('void fetchAll()') && !page.includes('setTimeout(resolve, 500)')],
+  ['shared modal host portals outside transformed page content', erpModal.includes('createPortal(') && erpModal.includes('document.body') && erpModal.includes('lastChildren.current')],
+  ['shared modal host retains content for a bounded exit transition', erpModal.includes("setPhase('closing')") && erpModal.includes('exitDuration = 150') && erpModal.includes('setMounted(false)')],
+  ['shared modal host locks and restores background scroll', erpModal.includes("document.body.style.overflow = 'hidden'") && erpModal.includes('previousOverflow')],
+  ['modal entrance and exit transitions respect reduced-motion settings', modalCss.includes('.erp-modal-portal.is-opening { opacity: 0; }') && modalCss.includes('.erp-modal-portal.is-closing { opacity: 0; }') && modalCss.includes('prefers-reduced-motion: reduce')],
+  ['confirmation dialogs use the shared portal host', confirmModal.includes('<ERPModal open={open}>')],
+  ['all operational Add/Edit forms use the shared portal host', crudModalSources.every(source => source.includes("import ERPModal from '@/components/ui/ERPModal'") && (source.match(/<ERPModal open=/g)||[]).length === (source.match(/<\\/ERPModal>/g)||[]).length)],
+  ['CRUD save handlers no longer wait on artificial 500-700ms timers', crudModalSources.every(source => !new RegExp('setTimeout\\\\(resolve,\\\\s*(500|600|700)\\\\)').test(source))],
+)
 const failed = checks.filter(([, ok]) => !ok)
 for (const [name, ok] of checks) process.stdout.write(`${ok ? 'PASS' : 'FAIL'} ${name}\n`)
 if (failed.length) process.exit(1)
