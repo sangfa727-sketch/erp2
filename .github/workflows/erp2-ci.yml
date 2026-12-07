@@ -84,6 +84,26 @@ jobs:
           grep -q "POS sale has already been reversed" /tmp/pos-reversal-second.log
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/pos_reversal_concurrency_assert.sql
 
+      - name: Purchase permission migration contract
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/stailla_test
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE SCHEMA IF NOT EXISTS auth;
+          CREATE OR REPLACE FUNCTION auth.uid()
+          RETURNS uuid LANGUAGE sql STABLE AS 'SELECT NULL::uuid';
+          CREATE TABLE public.purchases (
+            id uuid,
+            company_id uuid,
+            is_received boolean,
+            transport_fee numeric,
+            grand_total numeric,
+            po_no text
+          );
+          SQL
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261207130000_allow_purchase_permission_for_inline_products.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/purchase_inline_product_permission_contract.sql
+
       - name: Financial integrity source contract
         run: node scripts/financial-integrity-contract.mjs
 
