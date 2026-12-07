@@ -261,7 +261,7 @@ export default function ARPage() {
           .eq('company_id', cid).eq('is_active', true).eq('is_deleted', false),
         supabase.from('ar_payments').select('*,contact:contact_id(contact_name),bank_account:bank_account_id(account_name)')
           .eq('company_id', cid).order('created_at', { ascending: false }).limit(100),
-        supabase.from('contacts').select('id,contact_name').in('contact_type',['Customer','Both']).eq('company_id',cid).order('contact_name'),
+        supabase.from('contacts').select('id,contact_name').in('contact_type',['Customer','Both']).eq('company_id',cid).eq('is_deleted',false).order('contact_name'),
       ])
       if (transactionError) throw transactionError
       if (bankError) throw bankError
