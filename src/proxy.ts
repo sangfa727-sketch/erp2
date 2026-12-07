@@ -54,7 +54,7 @@ function copyCookies(from: NextResponse, to: NextResponse) {
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
-  const normalizedPath = pathname.replace(/\\/+$/, '') || '/'
+  const normalizedPath = pathname.replace(/\/+$/, '') || '/'
   if (DISABLED_AI_API_PREFIXES.some(prefix => normalizedPath === prefix || normalizedPath.startsWith(prefix + '/'))) {
     return NextResponse.json(
       { ok: false, error: 'AI features are currently disabled' },
