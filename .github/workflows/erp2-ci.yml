@@ -119,8 +119,20 @@ jobs:
             company_id uuid NOT NULL,
             is_deleted boolean DEFAULT false
           );
+          CREATE TABLE IF NOT EXISTS public.products (
+            id uuid PRIMARY KEY,
+            company_id uuid NOT NULL,
+            is_deleted boolean DEFAULT false
+          );
+          CREATE TABLE IF NOT EXISTS public.bank_accounts (
+            id uuid PRIMARY KEY,
+            company_id uuid NOT NULL,
+            is_deleted boolean DEFAULT false
+          );
           ALTER TABLE public.contacts ENABLE ROW LEVEL SECURITY;
-          GRANT SELECT ON public.contacts TO authenticated;
+          ALTER TABLE public.products ENABLE ROW LEVEL SECURITY;
+          ALTER TABLE public.bank_accounts ENABLE ROW LEVEL SECURITY;
+          GRANT SELECT ON public.contacts, public.products, public.bank_accounts TO authenticated;
           SQL
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261207150000_hide_soft_deleted_contacts_from_authenticated_reads.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/contacts_soft_delete_rls_contract.sql
