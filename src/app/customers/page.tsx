@@ -1,8 +1,7 @@
 'use client'
 import { getCompanyId } from '@/lib/getCompanyId'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { getCache, setCache, clearCache } from '@/lib/cache'
 import { createClient } from '@/lib/supabase'
 import { getDb } from '@/lib/db'
 import { toEnglishNumber } from '@/lib/utils'
@@ -37,13 +36,17 @@ export default function CustomersPage() {
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState('')
   const [confirmState, setConfirmState] = useState<{open:boolean;msg:string;cb:()=>void}>({open:false,msg:'',cb:()=>{}})
+  const fetchRequestRef = useRef(0)
   const showConfirm = (msg: string, cb: ()=>void) => setConfirmState({open:true,msg,cb})
   const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
 
-  const fetchAll = async (force = false) => {
+  const fetchAll = async () => {
+    const requestId = ++fetchRequestRef.current
     setLoadError('')
+    setLoading(true)
     try {
       const cid = await getCompanyId()
+      if (requestId !== fetchRequestRef.current) return
       if (!cid) {
         setCompanyId('')
         setContacts([])
@@ -51,27 +54,23 @@ export default function CustomersPage() {
         return
       }
       setCompanyId(cid)
-      const cacheKey = `customers:${cid}`
-      const cached = !force ? getCache(cacheKey) : null
-      if (cached) {
-        setContacts(cached)
-        setLoading(false)
-      } else {
-        setLoading(true)
-      }
       const { data, error } = await supabase.from('contacts').select('*')
         .eq('company_id', cid).eq('contact_type','Customer').eq('is_deleted',false).order('contact_name')
       if (error) throw error
+      if (requestId !== fetchRequestRef.current) return
       setContacts(data || [])
-      setCache(cacheKey, data || [])
     } catch (error) {
+      if (requestId !== fetchRequestRef.current) return
       console.error('[Customers] load failed:', error)
       setLoadError('Customer အချက်အလက် ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
     } finally {
-      setLoading(false)
+      if (requestId === fetchRequestRef.current) setLoading(false)
     }
   }
-  useEffect(() => { fetchAll() }, [])
+  useEffect(() => {
+    void fetchAll()
+    return () => { fetchRequestRef.current += 1 }
+  }, [])
 
   const handleSave = async () => {
     if (!String(modal?.contact_name || '').trim()) { setMsg('နာမည် ထည့်ပါ'); return }
@@ -92,9 +91,8 @@ export default function CustomersPage() {
         ? await supabase.from('contacts').update(payload).eq('id', modal.id).eq('company_id', cid)
         : await supabase.from('contacts').insert({ ...payload, company_id: cid })
       if (result.error) throw result.error
-      clearCache(`customers:${cid}`)
       setMsg('✅ ' + ((t as any).saved || 'သိမ်းပြီး'))
-      await fetchAll(true)
+      await fetchAll()
       await new Promise<void>(resolve => window.setTimeout(resolve, 500))
       setModal(null)
       setMsg('')
@@ -114,8 +112,7 @@ export default function CustomersPage() {
         const { error } = await supabase.from('contacts').update({ is_blacklisted: !c.is_blacklisted })
           .eq('id', c.id).eq('company_id', companyId)
         if (error) throw error
-        clearCache(`customers:${companyId}`)
-        await fetchAll(true)
+        await fetchAll()
       } catch (error) {
         console.error('[Customers] blacklist update failed:', error)
         setLoadError('Blacklist အခြေအနေ ပြောင်းလဲ၍မရပါ။ ပြန်ကြိုးစားပါ။')
