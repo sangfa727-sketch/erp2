@@ -18,7 +18,7 @@ const workspaceLayout = readFileSync('src/components/layout/AppLayout.tsx', 'utf
 const erpModal = readFileSync('src/components/ui/ERPModal.tsx', 'utf8')
 const modalCss = readFileSync('src/app/globals.css', 'utf8')
 const confirmModal = readFileSync('src/components/ui/ConfirmModal.tsx', 'utf8')
-const crudModalPaths = ['src/app/purchases/page.tsx','src/app/suppliers/page.tsx','src/app/customers/page.tsx','src/app/employees/page.tsx','src/app/shipments/page.tsx','src/app/inventory/page.tsx','src/app/grn/page.tsx','src/app/expenses/page.tsx','src/app/finance/ar/page.tsx','src/app/finance/ap/page.tsx','src/app/sales-return/page.tsx','src/app/finance/bank-accounts/page.tsx','src/app/admin/products/page.tsx','src/app/settings/page.tsx']
+const crudModalPaths = ['src/app/purchases/page.tsx','src/app/damaged-stock/page.tsx','src/app/suppliers/page.tsx','src/app/customers/page.tsx','src/app/employees/page.tsx','src/app/shipments/page.tsx','src/app/inventory/page.tsx','src/app/grn/page.tsx','src/app/expenses/page.tsx','src/app/finance/ar/page.tsx','src/app/finance/ap/page.tsx','src/app/sales-return/page.tsx','src/app/finance/bank-accounts/page.tsx','src/app/admin/products/page.tsx','src/app/settings/page.tsx']
 const crudModalSources = crudModalPaths.map(path => readFileSync(path, 'utf8'))
 
 const checks = [
@@ -56,7 +56,7 @@ checks.push(
   ['cash payment cannot exceed the calculated purchase total', page.includes('paidAmt > itemsTotal')],
   ['cash and remaining credit are displayed separately', page.includes('လက်ငင်းပေးချေမည့်ငွေ:') && page.includes('t.pur_balance_label')],
   ['purchase save closes immediately and refreshes in the background', page.includes('setModal(null)') && page.includes('void fetchAll()') && !page.includes('setTimeout(resolve, 500)')],
-  ['shared modal host portals outside transformed page content', erpModal.includes('createPortal(') && erpModal.includes('document.body') && erpModal.includes('lastChildren.current')],
+  ['shared modal host portals outside transformed page content', erpModal.includes('createPortal(') && erpModal.includes('document.body') && erpModal.includes('retainedChildren') && erpModal.includes('setRetainedChildren')],
   ['shared modal host retains content for a bounded exit transition', erpModal.includes("setPhase('closing')") && erpModal.includes('exitDuration = 150') && erpModal.includes('setMounted(false)')],
   ['shared modal host locks and restores background scroll', erpModal.includes("document.body.style.overflow = 'hidden'") && erpModal.includes('previousOverflow')],
   ['modal entrance and exit transitions respect reduced-motion settings', modalCss.includes('.erp-modal-portal.is-opening { opacity: 0; }') && modalCss.includes('.erp-modal-portal.is-closing { opacity: 0; }') && modalCss.includes('prefers-reduced-motion: reduce')],
