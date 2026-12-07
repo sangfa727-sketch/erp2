@@ -13,5 +13,5 @@ const checks = [
   ['database RPC updates the locked existing purchase on edit', migration.includes('where p.id = p_purchase_id and p.company_id = v_company_id') && migration.includes('update public.purchases') && migration.includes('if p_purchase_id is null then')],
 ]
 const failed = checks.filter(([, ok]) => !ok)
-for (const [name, ok] of checks) process.stdout.write(`${ok ? 'PASS' : 'FAIL'} ${name}\\n`)
+for (const [name, ok] of checks) process.stdout.write(`${ok ? 'PASS' : 'FAIL'} ${name}\n`)
 if (failed.length) process.exit(1)
