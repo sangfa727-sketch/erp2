@@ -1847,7 +1847,7 @@ select:focus-visible {
   opacity: 0;
   transition: opacity 150ms cubic-bezier(.2,.8,.2,1);
 }
-.erp-modal-portal.is-opening,
+.erp-modal-portal.is-opening { opacity: 0; }
 .erp-modal-portal.is-open { opacity: 1; }
 .erp-modal-portal.is-closing { opacity: 0; }
 .erp-modal-portal > * { pointer-events: auto; }
