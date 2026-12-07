@@ -133,7 +133,7 @@ export async function POST(req: NextRequest) {
       amountPaid: received,
       changeDue: data.change_due || 0,
       paymentType: payment_type,
-      customerName: customer?.name || '',
+      customerName: customer?.contact_name || '',
       createdAt: new Date().toISOString(),
       createdAtMs: Date.now(),
     }
