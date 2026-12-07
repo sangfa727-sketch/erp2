@@ -178,8 +178,23 @@ export default function PurchasesPage() {
       await new Promise<void>(resolve => window.setTimeout(resolve, 500))
       setModal(null)
     } catch (error) {
-      console.error('[Purchases] save failed:', error)
-      setMsg('ဝယ်ယူမှု သိမ်းဆည်း၍မရပါ။ အချက်အလက်များကို စစ်ဆေးပြီး ပြန်ကြိုးစားပါ။')
+      const dbError = error as { code?: string; message?: string; details?: string; hint?: string }
+      console.error('[Purchases] save failed:', {
+        code: dbError?.code || 'UNKNOWN',
+        message: dbError?.message || 'Unknown Supabase error',
+        details: dbError?.details,
+        hint: dbError?.hint,
+      })
+      const errorCode = dbError?.code || 'UNKNOWN'
+      if (errorCode === '42501') {
+        setMsg('သိမ်းဆည်းရန် လုပ်ပိုင်ခွင့် မရှိပါ။ Purchase / Product Permission ကို စစ်ဆေးပါ။')
+      } else if (errorCode === '23505') {
+        setMsg('စာရင်းနံပါတ် ထပ်နေပါသည်။ ပြန်လည်ကြိုးစားပါ။ (23505)')
+      } else if (errorCode === '23503') {
+        setMsg('ရွေးချယ်ထားသော Supplier သို့မဟုတ် Product အချက်အလက် မမှန်ကန်ပါ။ (23503)')
+      } else {
+        setMsg('ဝယ်ယူမှု သိမ်းဆည်း၍မရပါ။ အမှားကုဒ်: ' + errorCode)
+      }
     } finally {
       saveInFlightRef.current = false
       setSaving(false)
