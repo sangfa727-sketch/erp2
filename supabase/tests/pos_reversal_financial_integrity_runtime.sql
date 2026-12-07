@@ -139,7 +139,31 @@ begin
   if (select is_reversed from public.transactions where id=t_missing) then raise exception 'missing-bank failure marked transaction reversed'; end if;
   if exists(select 1 from public.ledger where reversal_of_entry_group_id=g_missing) then raise exception 'missing-bank failure left reversal ledger rows'; end if;
 
-  raise notice 'PASS: cash, bank, split, credit, duplicate reversal, missing-bank rollback';
+  -- Authorization guard: reject non-admin callers before reading or mutating a sale.
+  create or replace function public.is_admin()
+  returns boolean language sql stable as $ select false $;
+  begin
+    perform public.rpc_reverse_pos_sale(gen_random_uuid(),t_bank,'non-admin attempt');
+    raise exception 'test failure: non-admin reversal was accepted';
+  exception when others then
+    if sqlerrm <> 'Admin only reversal' then raise; end if;
+  end;
+  create or replace function public.is_admin()
+  returns boolean language sql stable as $ select true $;
+
+  -- Tenant guard: a different company context cannot reverse this company's sale.
+  create or replace function public.current_company_id()
+  returns uuid language sql stable as $ select 'ffffffff-ffff-4fff-8fff-ffffffffffff'::uuid $;
+  begin
+    perform public.rpc_reverse_pos_sale(gen_random_uuid(),t_bank,'cross-company attempt');
+    raise exception 'test failure: cross-company reversal was accepted';
+  exception when others then
+    if sqlerrm <> 'Transaction not found or missing ledger group' then raise; end if;
+  end;
+  create or replace function public.current_company_id()
+  returns uuid language sql stable as $ select 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'::uuid $;
+
+  raise notice 'PASS: cash, bank, split, credit, duplicate, rollback, non-admin and cross-company guards';
 end;
 $test$;
 
