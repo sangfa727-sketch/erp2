@@ -130,6 +130,10 @@ jobs:
             company_id uuid NOT NULL,
             is_deleted boolean DEFAULT false
           );
+          -- Earlier migration fixtures may have created these tables without soft-delete columns.
+          ALTER TABLE public.contacts ADD COLUMN IF NOT EXISTS is_deleted boolean DEFAULT false;
+          ALTER TABLE public.products ADD COLUMN IF NOT EXISTS is_deleted boolean DEFAULT false;
+          ALTER TABLE public.bank_accounts ADD COLUMN IF NOT EXISTS is_deleted boolean DEFAULT false;
           ALTER TABLE public.contacts ENABLE ROW LEVEL SECURITY;
           ALTER TABLE public.products ENABLE ROW LEVEL SECURITY;
           ALTER TABLE public.bank_accounts ENABLE ROW LEVEL SECURITY;
