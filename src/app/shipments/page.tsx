@@ -159,10 +159,9 @@ export default function ShipmentsPage() {
       })
       if (error) throw error
       clearPendingRequest('erp2:shipment:v2', key)
-      setMsg('✅ သိမ်းပြီး')
-      await fetchAll()
-      await new Promise<void>(resolve => window.setTimeout(resolve, 600))
       setModal(null)
+      setMsg('')
+      void fetchAll()
     } catch (error: any) {
       setMsg('❌ ' + (error?.message || 'Shipment သိမ်းဆည်းမှု မအောင်မြင်ပါ'))
     } finally {
