@@ -42,7 +42,7 @@ export default function MoneyFlowLedgerPage() {
     if (!companyId) { setEntries([]); setLoading(false); return }
 
     const [sales, ar, ap, expenses, returns, banks, ledger] = await Promise.all([
-      supabase.from('transactions').select('id,total_amount,amount_received,created_at,trans_no,is_posted,ledger_entry_group_id,payment_type,bank_account_id').eq('company_id', companyId).gte('created_at', from+'T00:00:00').lte('created_at', to+'T23:59:59'),
+      supabase.from('transactions').select('id,total_amount,amount_received,created_at,trans_no,is_posted,is_reversed,ledger_entry_group_id,payment_type,bank_account_id').eq('company_id', companyId).gte('created_at', from+'T00:00:00').lte('created_at', to+'T23:59:59'),
       supabase.from('ar_payments').select('id,amount,payment_date,payment_method,transaction_id,bank_account_id').eq('company_id', companyId).gte('payment_date', from).lte('payment_date', to),
       supabase.from('ap_payments').select('id,amount,payment_date,payment_method,purchase_id,bank_account_id').eq('company_id', companyId).gte('payment_date', from).lte('payment_date', to),
       supabase.from('expenses').select('id,amount,expense_date,category,paid_by,bank_account_id,ref_id').eq('company_id', companyId).gte('expense_date', from).lte('expense_date', to),
@@ -50,6 +50,14 @@ export default function MoneyFlowLedgerPage() {
       supabase.from('bank_accounts').select('id,account_name,opening_balance,current_balance').eq('company_id', companyId).eq('is_deleted', false),
       supabase.from('ledger').select('id,entry_group_id,debit,credit,ref_id,description,created_at,reversal_of_entry_group_id,bank_account_id').eq('company_id', companyId).gte('created_at', from+'T00:00:00').lte('created_at', to+'T23:59:59'),
     ])
+    // Fetch only reversed source sales whose reversal journal is in the selected period.
+    // Avoid an unbounded company-wide is_reversed scan on every Money Flow refresh.
+    const reversalOriginalGroups = Array.from(new Set(
+      (ledger.data || []).map((x:any) => x.reversal_of_entry_group_id).filter(Boolean)
+    )) as string[]
+    const reversedSales = reversalOriginalGroups.length
+      ? await supabase.from('transactions').select('id,total_amount,amount_received,created_at,trans_no,is_posted,is_reversed,ledger_entry_group_id,payment_type,bank_account_id').eq('company_id', companyId).eq('is_reversed', true).in('ledger_entry_group_id', reversalOriginalGroups)
+      : { data: [] as any[], error: null }
 
     const { data: bankLedger } = await supabase.from('ledger').select('bank_account_id,debit,credit').eq('company_id', companyId).not('bank_account_id','is',null)
     const bankFlow = new Map<string, number>()
@@ -61,17 +69,29 @@ export default function MoneyFlowLedgerPage() {
       const expected = opening + ledgerNet
       return { id:b.id, name:b.account_name, opening, current, ledgerNet, expected, difference:current-expected, status:Math.abs(current-expected) <= 0.005 ? 'reconciled' : 'legacy' }
     }))
-    const queryResults = [sales, ar, ap, expenses, returns, banks, ledger]
-    const queryNames = ['POS Sales','AR Payments','AP Payments','Expenses','Sales Returns','Bank Accounts','Ledger']
+    const queryResults = [sales, reversedSales, ar, ap, expenses, returns, banks, ledger]
+    const queryNames = ['POS Sales','Reversed POS Sales','AR Payments','AP Payments','Expenses','Sales Returns','Bank Accounts','Ledger']
     const issues: string[] = []
     queryResults.forEach((result:any, i:number) => { if (result.error) issues.push(queryNames[i] + ' data could not be loaded: ' + (result.error.message || 'query error')) })
     const bankMap = new Map((banks.data || []).map((b:any) => [b.id, b.account_name]))
+    const reversalDateByOriginalGroup = new Map<string,string>()
+    ;(ledger.data || []).forEach((x:any) => {
+      if (!x.reversal_of_entry_group_id) return
+      const prior = reversalDateByOriginalGroup.get(x.reversal_of_entry_group_id)
+      if (!prior || new Date(x.created_at).getTime() < new Date(prior).getTime()) reversalDateByOriginalGroup.set(x.reversal_of_entry_group_id, x.created_at)
+    })
+    const salesById = new Map<string,any>((sales.data || []).map((x:any) => [x.id,x]))
+    ;(reversedSales.data || []).forEach((x:any) => {
+      const reversalDate = x.ledger_entry_group_id ? reversalDateByOriginalGroup.get(x.ledger_entry_group_id) : null
+      if (reversalDate && reversalDate.slice(0,10) >= from && reversalDate.slice(0,10) <= to) salesById.set(x.id,x)
+    })
+    const salesRows = Array.from(salesById.values())
     ;(ar.data || []).forEach((x:any) => { if (x.bank_account_id && !bankMap.has(x.bank_account_id)) issues.push('AR Payment ' + x.id.slice(0,8) + ' has a missing bank account mapping') })
     ;(ap.data || []).forEach((x:any) => { if (x.bank_account_id && !bankMap.has(x.bank_account_id)) issues.push('AP Payment ' + x.id.slice(0,8) + ' has a missing bank account mapping') })
     ;(returns.data || []).forEach((x:any) => { if (x.refund_method !== 'credit' && x.bank_account_id && !bankMap.has(x.bank_account_id)) issues.push('Sales Return ' + x.id.slice(0,8) + ' has a missing bank account mapping') })
-    ;(sales.data || []).forEach((x:any) => { if (x.payment_type === 'bank' && !x.bank_account_id) issues.push('POS Sale ' + (x.trans_no || x.id.slice(0,8)) + ' uses Bank payment but has no bank account mapping') })
+    ;salesRows.forEach((x:any) => { if (x.payment_type === 'bank' && !x.bank_account_id) issues.push('POS Sale ' + (x.trans_no || x.id.slice(0,8)) + ' uses Bank payment but has no bank account mapping') })
     ;(expenses.data || []).forEach((x:any) => { if (x.paid_by === 'bank' && !x.bank_account_id) issues.push('Expense ' + x.id.slice(0,8) + ' is marked Bank but has no bank account mapping') })
-    const postedWithoutLedger = (sales.data || []).filter((x:any) => x.is_posted === true && !x.ledger_entry_group_id)
+    const postedWithoutLedger = salesRows.filter((x:any) => x.is_posted === true && !x.ledger_entry_group_id)
     postedWithoutLedger.slice(0,20).forEach((x:any) => issues.push('POS Sale ' + (x.trans_no || x.id.slice(0,8)) + ' is posted but has no ledger entry group'))
 
     const ledgerGroups = new Map<string,{debit:number,credit:number,rows:number,ref_id:string|null,reversal:boolean}>()
@@ -82,17 +102,25 @@ export default function MoneyFlowLedgerPage() {
       ledgerGroups.set(x.entry_group_id, g)
     })
     Array.from(ledgerGroups.entries()).forEach(([group,g]) => {
-      if (Math.abs(g.debit - g.credit) > 0.005 && !g.reversal) issues.push('Ledger group ' + group + ' is unbalanced: debit ' + money(g.debit) + ' vs credit ' + money(g.credit))
+      if (Math.abs(g.debit - g.credit) > 0.005) issues.push('Ledger group ' + group + ' is unbalanced: debit ' + money(g.debit) + ' vs credit ' + money(g.credit))
     })
 
     setOpeningBalances(Object.fromEntries((banks.data || []).map((b:any) => [b.account_name, Number(b.current_balance || 0)])))
     const rows: Entry[] = []
 
-    ;(sales.data || []).forEach((x:any) => {
+    ;salesRows.forEach((x:any) => {
       const received = Number(x.amount_received || 0)
       const total = Number(x.total_amount || 0)
       if (received < 0) issues.push('POS Sale ' + (x.trans_no || x.id.slice(0,8)) + ' has a negative received amount')
       if (total >= 0 && received > total) issues.push('POS Sale ' + (x.trans_no || x.id.slice(0,8)) + ' received amount exceeds total amount')
+      if (x.is_reversed) {
+        const reversalDate = x.ledger_entry_group_id ? reversalDateByOriginalGroup.get(x.ledger_entry_group_id) : null
+        const originalDateInRange = String(x.created_at).slice(0,10) >= from && String(x.created_at).slice(0,10) <= to
+        const reversalDateInRange = Boolean(reversalDate && reversalDate.slice(0,10) >= from && reversalDate.slice(0,10) <= to)
+        if (received > 0 && originalDateInRange) rows.push({ id:'sale-'+x.id, date:x.created_at, source:'POS Sale', direction:'in', amount:received, account:x.bank_account_id ? (bankMap.get(x.bank_account_id) || 'Bank Account') : 'Cash / POS', reference:x.trans_no || x.id.slice(0,8), note:'Original sale receipt (later reversed)' })
+        if (received > 0 && reversalDateInRange) rows.push({ id:'sale-reversal-'+x.id, date:reversalDate!, source:'POS Sale Reversal', direction:'out', amount:received, account:x.bank_account_id ? (bankMap.get(x.bank_account_id) || 'Bank Account') : 'Cash / POS', reference:x.trans_no || x.id.slice(0,8), note:'Reversed POS receipt' })
+        return
+      }
       if (received > 0) rows.push({ id:'sale-'+x.id, date:x.created_at, source:'POS Sale', direction:'in', amount:received, account:x.bank_account_id ? (bankMap.get(x.bank_account_id) || 'Bank Account') : 'Cash / POS', reference:x.trans_no || x.id.slice(0,8), note:'Sale payment received' })
     })
     ;(ar.data || []).forEach((x:any) => {
