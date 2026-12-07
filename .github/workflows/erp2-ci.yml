@@ -72,10 +72,10 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261207120000_fix_pos_reversal_bank_integrity.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/pos_reversal_financial_integrity_contract.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/pos_reversal_financial_integrity_runtime.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "BEGIN; SELECT public.rpc_reverse_pos_sale('60000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000006','first concurrent request'); SELECT pg_sleep(3); COMMIT;" >/tmp/pos-reversal-first.log 2>&1 &
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false); BEGIN; SELECT public.rpc_reverse_pos_sale('60000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000006','first concurrent request'); SELECT pg_sleep(3); COMMIT;" >/tmp/pos-reversal-first.log 2>&1 &
           first_pid=$!
           sleep 1
-          if psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT public.rpc_reverse_pos_sale('60000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000006','second concurrent request');" >/tmp/pos-reversal-second.log 2>&1; then
+          if psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false); SELECT public.rpc_reverse_pos_sale('60000000-0000-4000-8000-000000000006','10000000-0000-4000-8000-000000000006','second concurrent request');" >/tmp/pos-reversal-second.log 2>&1; then
             wait "$first_pid"
             echo "Second concurrent reversal unexpectedly succeeded"
             exit 1
