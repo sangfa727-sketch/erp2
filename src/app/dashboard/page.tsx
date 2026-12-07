@@ -2,7 +2,6 @@
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { getDb } from '@/lib/db'
-import { getCompanyId } from '@/lib/getCompanyId'
 import { getAuthProfileContext } from '@/lib/auth-profile-context'
 import AppLayout from '@/components/layout/AppLayout'
 import Link from 'next/link'
@@ -14,6 +13,7 @@ export default function DashboardPage() {
   const [loadError, setLoadError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
   const [permissions, setPermissions] = useState<string[]>([])
+  const [companyId, setCompanyId] = useState('')
   const [isAdmin, setIsAdmin] = useState(false)
   const [permissionsReady, setPermissionsReady] = useState(false)
   const [stats, setStats] = useState({
@@ -47,11 +47,13 @@ export default function DashboardPage() {
           activeAuthUserId = null
           setPermissions([])
           setIsAdmin(false)
+          setCompanyId('')
           return
         }
         activeAuthUserId = context.userId
         setPermissions(context.permissions)
         setIsAdmin(context.isAdmin)
+        setCompanyId(context.companyId)
       } catch (error) {
         if (!cancelled && requestId === permissionRequest) {
           console.error('[Dashboard] permission lookup failed:', error)
@@ -72,6 +74,7 @@ export default function DashboardPage() {
       permissionRequest += 1
       setPermissions([])
       setIsAdmin(false)
+      setCompanyId('')
       setPermissionsReady(false)
       setLoading(true)
       if (authReloadTimer) clearTimeout(authReloadTimer)
@@ -86,6 +89,11 @@ export default function DashboardPage() {
 
   useEffect(() => {
     if (!permissionsReady) return
+    if (!companyId) {
+      setLoading(false)
+      setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
+      return
+    }
     const canReports = canView('reports')
     const canProducts = canView('products')
     const canInventory = canView('inventory')
@@ -110,8 +118,9 @@ export default function DashboardPage() {
       try {
         const today = new Date().toISOString().split('T')[0]
         const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString()
-        const cid = await withTimeout(getCompanyId(), 15000, 'Company context lookup timed out')
-        if (!cid) throw new Error('Authenticated company context is unavailable')
+        // Reuse the already verified auth/profile context instead of performing
+        // another getSession/profile lookup before the dashboard queries.
+        const cid = companyId
 
         // Never issue dashboard queries without an authenticated tenant scope.
         // Also avoid fetching data for modules this Staff account cannot view.
@@ -174,7 +183,15 @@ export default function DashboardPage() {
 
     void load()
     return () => { cancelled = true }
-  }, [reloadKey, permissionsReady, isAdmin, permissions])
+  }, [reloadKey, permissionsReady, companyId, isAdmin, permissions])
+
+  useEffect(() => {
+    if (!permissionsReady || loading) return
+    // Finish the post-login gate only after the first dashboard request settles,
+    // including handled empty/error states, so users never see a partial shell.
+    const timer = window.setTimeout(() => window.dispatchEvent(new Event('stailla_dashboard_ready')), 0)
+    return () => window.clearTimeout(timer)
+  }, [permissionsReady, loading])
 
   const now = new Date()
   const dateStr = now.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'})
@@ -270,8 +287,8 @@ export default function DashboardPage() {
         <header className="mb-4 md:mb-5">
           <div className="flex items-end justify-between gap-3">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.16em]" style={{color:'var(--color-text-secondary)'}}>ERP2 • {dateStr}</p>
-              <h1 className="mt-1 text-2xl md:text-3xl font-bold tracking-tight" style={{color:'var(--color-text)'}}>ဒီနေ့ ဘာလုပ်မလဲ?</h1>
+              <p className="text-xs font-semibold uppercase tracking-[0.16em]" style={{color:'var(--color-text-secondary)'}}>Stailla • {dateStr}</p>
+              <h1 className="mt-1 text-2xl md:text-3xl font-bold tracking-tight" style={{color:'var(--color-text)'}}>Dashboard</h1>
             </div>
             <div className="hidden sm:flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold" style={{background:'var(--surface-1)',border:'1px solid var(--color-border)',color:'var(--color-text-secondary)'}}>
               <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />{t.live}

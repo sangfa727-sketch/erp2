@@ -21,18 +21,31 @@ export default function InventoryPage() {
   const [qty, setQty] = useState('')
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState('')
+  const [loadError, setLoadError] = useState('')
   const supabase = createClient() // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS
 
   const fetchProducts = async () => {
     setLoading(true)
-    const cid = await getCompanyId()
-    let q = supabase.from('products')
-      .select('id,name,sku,stock_qty,reorder_level,selling_price,base_cost')
-      .eq('is_deleted', false).order('name')
-    if (cid) q = q.eq('company_id', cid)
-    const { data } = await q
-    setProducts(data || [])
-    setLoading(false)
+    setLoadError('')
+    try {
+      const cid = await getCompanyId()
+      if (!cid) {
+        setProducts([])
+        setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
+        return
+      }
+      const { data, error } = await supabase.from('products')
+        .select('id,name,sku,stock_qty,reorder_level,selling_price,base_cost')
+        .eq('is_deleted', false).eq('company_id', cid).order('name')
+      if (error) throw error
+      setProducts(data || [])
+    } catch (error) {
+      console.error('[Inventory] load failed:', error)
+      setProducts([])
+      setLoadError('ကုန်လက်ကျန် အချက်အလက် ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
+    } finally {
+      setLoading(false)
+    }
   }
 
   useEffect(() => { fetchProducts() }, [])
@@ -49,19 +62,31 @@ export default function InventoryPage() {
   const closeModal = () => setModal({ type: null, product: null })
 
   const handleSubmit = async () => {
-    if (!modal.product || !qty) return
-    setSaving(true); setMsg('')
-    const qtyNum = parseFloat(qty)
-    if (isNaN(qtyNum) || qtyNum === 0) { setMsg(t.inv_err_qty); setSaving(false); return }
-    const delta = modal.type === 'in' ? Math.abs(qtyNum) : qtyNum
-    const { error } = await supabase.rpc('rpc_adjust_product_stock_v2', {
-      p_product_id: modal.product.id,
-      p_delta: delta,
-      p_reason: modal.type === 'in' ? 'Manual stock intake' : 'Manual stock adjustment',
-    })
-    if (error) { setMsg('Error: ' + error.message) }
-    else { setMsg('✅'); await fetchProducts(); setTimeout(closeModal, 1000) }
-    setSaving(false)
+    if (!modal.product || !qty || saving) return
+    const qtyNum = Number(qty)
+    if (!Number.isFinite(qtyNum) || qtyNum === 0 || (modal.type === 'in' && qtyNum < 0)) {
+      setMsg(modal.type === 'in' ? 'ကုန်ဝင်အရေအတွက်ကို သုညထက်ကြီးသော အပေါင်းကိန်းဖြင့် ထည့်ပါ' : t.inv_err_qty)
+      return
+    }
+    setSaving(true)
+    setMsg('')
+    try {
+      const { error } = await supabase.rpc('rpc_adjust_product_stock_v2', {
+        p_product_id: modal.product.id,
+        p_delta: qtyNum,
+        p_reason: modal.type === 'in' ? 'Manual stock intake' : 'Manual stock adjustment',
+      })
+      if (error) throw error
+      setMsg('✅')
+      await fetchProducts()
+      await new Promise<void>(resolve => window.setTimeout(resolve, 600))
+      closeModal()
+    } catch (error) {
+      console.error('[Inventory] stock adjustment failed:', error)
+      setMsg('ကုန်လက်ကျန် ပြင်ဆင်၍မရပါ။ ပြန်လည်ကြိုးစားပါ။')
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -69,10 +94,12 @@ export default function InventoryPage() {
       <main className="px-3 py-4 md:p-6 max-w-5xl mx-auto">
         <header className="mb-4 md:mb-5">
           <div className="flex items-center justify-between gap-3">
-            <div><p className="text-xs font-semibold uppercase tracking-[0.16em]" style={{color:'var(--color-text-secondary)'}}>ERP2 • STOCK</p><h1 className="mt-1 text-2xl font-bold tracking-tight" style={{color:'var(--color-text)'}}>ဘာပစ္စည်း? ဘယ်လောက်ကျန်?</h1></div>
+            <div><h1 className="text-xl md:text-2xl font-bold tracking-tight" style={{color:'var(--color-text)'}}>ကုန်လက်ကျန်</h1></div>
             <a href="/pos" className="material-control text-xs font-semibold px-3 py-2 rounded-lg" style={{color:'var(--color-primary)'}}>{t.inv_back_pos}</a>
           </div>
         </header>
+
+        {loadError && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>}
 
         {/* Low stock alert */}
         {lowStock.length > 0 && (
@@ -193,7 +220,7 @@ export default function InventoryPage() {
       {/* Modal */}
       {modal.type && modal.product && (
         <div className="fixed inset-0 bg-black/50 flex items-end sm:items-center z-50 p-3 sm:p-4">
-          <div className="payment-task rounded-t-2xl sm:rounded-xl p-5 w-full max-w-sm shadow-xl"
+          <div className="payment-task erp-mobile-form-sheet rounded-t-2xl sm:rounded-xl p-5 w-full max-w-sm shadow-xl"
             style={{backgroundColor:'var(--color-card)', color:'var(--color-text)'}}>
             <h2 className="text-lg font-bold mb-1">
               {modal.type === 'in' ? t.inv_modal_stock_in : t.inv_modal_adjust}
@@ -210,7 +237,7 @@ export default function InventoryPage() {
             </div>
             {msg && <p className={'text-sm mb-3 ' + (msg.includes('✅') ? 'text-green-600' : 'text-red-500')}>{msg}</p>}
             <div className="flex gap-2">
-              <button onClick={closeModal} className="material-control flex-1 min-h-[52px] py-2.5 rounded-lg text-sm"
+              <button onClick={() => !saving && closeModal()} disabled={saving} className="material-control flex-1 min-h-[52px] py-2.5 rounded-lg text-sm"
                 style={{border:'1px solid var(--color-border)', color:'var(--color-text)'}}>{t.btn_cancel}</button>
               <button onClick={handleSubmit} disabled={saving} className="material-control flex-1 min-h-[52px] py-2.5 rounded-lg text-sm font-semibold text-white disabled:opacity-50"
                 style={{backgroundColor:'var(--color-primary)'}}>

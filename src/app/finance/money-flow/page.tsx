@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import ERPDatePicker from '@/components/ui/ERPDatePicker'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { getCompanyId } from '@/lib/getCompanyId'
 import AppLayout from '@/components/layout/AppLayout'
@@ -17,6 +18,16 @@ type Entry = {
 }
 
 const money = (n:number) => `K ${Number(n || 0).toLocaleString()}`
+const nextDateISO = (value: string) => {
+  const [year, month, day] = value.split('-').map(Number)
+  return new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10)
+}
+const localDateISO = (date = new Date()) => {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
 
 export default function MoneyFlowLedgerPage() {
   const supabase = createClient()
@@ -24,8 +35,9 @@ export default function MoneyFlowLedgerPage() {
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState<'all'|'in'|'out'>('all')
   const [source, setSource] = useState('all')
-  const [from, setFrom] = useState(() => new Date().toISOString().slice(0,7) + '-01')
-  const [to, setTo] = useState(() => new Date().toISOString().slice(0,10))
+  const [from, setFrom] = useState(() => localDateISO().slice(0,7) + '-01')
+  const [to, setTo] = useState(() => localDateISO())
+  const loadSequence = useRef(0)
   const [openingBalances, setOpeningBalances] = useState<Record<string,number>>({})
   const [auditIssues, setAuditIssues] = useState<string[]>([])
   const [integritySummary, setIntegritySummary] = useState<any>(null)
@@ -37,29 +49,71 @@ export default function MoneyFlowLedgerPage() {
   const [bankReconciliation, setBankReconciliation] = useState<any[]>([])
 
   const load = async () => {
+    const requestId = ++loadSequence.current
     setLoading(true)
-    const companyId = await getCompanyId()
-    if (!companyId) { setEntries([]); setLoading(false); return }
+    if (!from || !to || from > to) {
+      setEntries([])
+      setOpeningBalances({})
+      setBankReconciliation([])
+      setIntegritySummary(null)
+      setAuditIssues(['Date range is invalid. Select a valid start and end date.'])
+      setLastRefreshed(null)
+      setLoading(false)
+      return
+    }
+    let companyId: string | null = null
+    try {
+      companyId = await getCompanyId()
+    } catch {
+      if (requestId !== loadSequence.current) return
+      setEntries([])
+      setOpeningBalances({})
+      setBankReconciliation([])
+      setIntegritySummary(null)
+      setAuditIssues(['Company context could not be loaded. Money Flow data is hidden until access is restored.'])
+      setLastRefreshed(null)
+      setLoading(false)
+      return
+    }
+    if (requestId !== loadSequence.current) return
+    if (!companyId) {
+      setEntries([])
+      setOpeningBalances({})
+      setBankReconciliation([])
+      setIntegritySummary(null)
+      setAuditIssues(['Company context is unavailable. Money Flow data is hidden.'])
+      setLastRefreshed(null)
+      setLoading(false)
+      return
+    }
 
     const [sales, ar, ap, expenses, returns, banks, ledger] = await Promise.all([
-      supabase.from('transactions').select('id,total_amount,amount_received,created_at,trans_no,is_posted,is_reversed,ledger_entry_group_id,payment_type,bank_account_id').eq('company_id', companyId).gte('created_at', from+'T00:00:00').lte('created_at', to+'T23:59:59'),
+      supabase.from('transactions').select('id,total_amount,amount_received,created_at,trans_no,is_posted,is_reversed,ledger_entry_group_id,payment_type,bank_account_id').eq('company_id', companyId).eq('is_posted', true).gte('created_at', from+'T00:00:00').lt('created_at', nextDateISO(to)+'T00:00:00'),
       supabase.from('ar_payments').select('id,amount,payment_date,payment_method,transaction_id,bank_account_id').eq('company_id', companyId).gte('payment_date', from).lte('payment_date', to),
       supabase.from('ap_payments').select('id,amount,payment_date,payment_method,purchase_id,bank_account_id').eq('company_id', companyId).gte('payment_date', from).lte('payment_date', to),
-      supabase.from('expenses').select('id,amount,expense_date,category,paid_by,bank_account_id,ref_id').eq('company_id', companyId).gte('expense_date', from).lte('expense_date', to),
-      supabase.from('sales_returns').select('id,total_amount,return_date,refund_method,bank_account_id,reason').eq('company_id', companyId).gte('return_date', from).lte('return_date', to),
+      supabase.from('expenses').select('id,amount,expense_date,category,paid_by,bank_account_id,ref_id').eq('company_id', companyId).eq('is_voided', false).gte('expense_date', from).lte('expense_date', to),
+      supabase.from('sales_returns').select('id,total_amount,return_date,refund_method,bank_account_id,reason').eq('company_id', companyId).eq('is_voided', false).gte('return_date', from).lte('return_date', to),
       supabase.from('bank_accounts').select('id,account_name,opening_balance,current_balance').eq('company_id', companyId).eq('is_deleted', false),
-      supabase.from('ledger').select('id,entry_group_id,debit,credit,ref_id,description,created_at,reversal_of_entry_group_id,bank_account_id').eq('company_id', companyId).gte('created_at', from+'T00:00:00').lte('created_at', to+'T23:59:59'),
+      supabase.from('ledger').select('id,entry_group_id,debit,credit,ref_id,description,created_at,reversal_of_entry_group_id,bank_account_id').eq('company_id', companyId).gte('created_at', from+'T00:00:00').lt('created_at', nextDateISO(to)+'T00:00:00'),
     ])
-    // Fetch only reversed source sales whose reversal journal is in the selected period.
-    // Avoid an unbounded company-wide is_reversed scan on every Money Flow refresh.
+
+    // Include reversed POS sales only when their reversal journal is in the selected period.
+    // This preserves the original receipt date while showing the reversal as a separate outflow.
     const reversalOriginalGroups = Array.from(new Set(
       (ledger.data || []).map((x:any) => x.reversal_of_entry_group_id).filter(Boolean)
     )) as string[]
     const reversedSales = reversalOriginalGroups.length
-      ? await supabase.from('transactions').select('id,total_amount,amount_received,created_at,trans_no,is_posted,is_reversed,ledger_entry_group_id,payment_type,bank_account_id').eq('company_id', companyId).eq('is_reversed', true).in('ledger_entry_group_id', reversalOriginalGroups)
+      ? await supabase.from('transactions')
+        .select('id,total_amount,amount_received,created_at,trans_no,is_posted,is_reversed,ledger_entry_group_id,payment_type,bank_account_id')
+        .eq('company_id', companyId)
+        .eq('is_reversed', true)
+        .in('ledger_entry_group_id', reversalOriginalGroups)
       : { data: [] as any[], error: null }
 
-    const { data: bankLedger } = await supabase.from('ledger').select('bank_account_id,debit,credit').eq('company_id', companyId).not('bank_account_id','is',null)
+    if (requestId !== loadSequence.current) return
+    const bankLedgerResult = await supabase.from('ledger').select('bank_account_id,debit,credit').eq('company_id', companyId).not('bank_account_id','is',null)
+    if (requestId !== loadSequence.current) return
+    const bankLedger = bankLedgerResult.data
     const bankFlow = new Map<string, number>()
     ;(bankLedger || []).forEach((x:any) => bankFlow.set(x.bank_account_id, (bankFlow.get(x.bank_account_id) || 0) + Number(x.debit || 0) - Number(x.credit || 0)))
     setBankReconciliation((banks.data || []).map((b:any) => {
@@ -69,21 +123,35 @@ export default function MoneyFlowLedgerPage() {
       const expected = opening + ledgerNet
       return { id:b.id, name:b.account_name, opening, current, ledgerNet, expected, difference:current-expected, status:Math.abs(current-expected) <= 0.005 ? 'reconciled' : 'legacy' }
     }))
-    const queryResults = [sales, reversedSales, ar, ap, expenses, returns, banks, ledger]
-    const queryNames = ['POS Sales','Reversed POS Sales','AR Payments','AP Payments','Expenses','Sales Returns','Bank Accounts','Ledger']
+    const queryResults = [sales, reversedSales, ar, ap, expenses, returns, banks, ledger, bankLedgerResult]
+    const queryNames = ['POS Sales','Reversed POS Sales','AR Payments','AP Payments','Expenses','Sales Returns','Bank Accounts','Ledger','Bank Ledger Reconciliation']
+    const failedQueries = queryResults.flatMap((result:any, i:number) => result.error ? [queryNames[i] + ' data could not be loaded: ' + (result.error.message || 'query error')] : [])
+    if (failedQueries.length) {
+      setEntries([])
+      setOpeningBalances({})
+      setBankReconciliation([])
+      setIntegritySummary(null)
+      setAuditIssues(failedQueries)
+      setLastRefreshed(null)
+      setLoading(false)
+      return
+    }
     const issues: string[] = []
-    queryResults.forEach((result:any, i:number) => { if (result.error) issues.push(queryNames[i] + ' data could not be loaded: ' + (result.error.message || 'query error')) })
     const bankMap = new Map((banks.data || []).map((b:any) => [b.id, b.account_name]))
     const reversalDateByOriginalGroup = new Map<string,string>()
     ;(ledger.data || []).forEach((x:any) => {
       if (!x.reversal_of_entry_group_id) return
       const prior = reversalDateByOriginalGroup.get(x.reversal_of_entry_group_id)
-      if (!prior || new Date(x.created_at).getTime() < new Date(prior).getTime()) reversalDateByOriginalGroup.set(x.reversal_of_entry_group_id, x.created_at)
+      if (!prior || new Date(x.created_at).getTime() < new Date(prior).getTime()) {
+        reversalDateByOriginalGroup.set(x.reversal_of_entry_group_id, x.created_at)
+      }
     })
     const salesById = new Map<string,any>((sales.data || []).map((x:any) => [x.id,x]))
     ;(reversedSales.data || []).forEach((x:any) => {
       const reversalDate = x.ledger_entry_group_id ? reversalDateByOriginalGroup.get(x.ledger_entry_group_id) : null
-      if (reversalDate && reversalDate.slice(0,10) >= from && reversalDate.slice(0,10) <= to) salesById.set(x.id,x)
+      if (reversalDate && reversalDate.slice(0,10) >= from && reversalDate.slice(0,10) <= to) {
+        salesById.set(x.id,x)
+      }
     })
     const salesRows = Array.from(salesById.values())
     ;(ar.data || []).forEach((x:any) => { if (x.bank_account_id && !bankMap.has(x.bank_account_id)) issues.push('AR Payment ' + x.id.slice(0,8) + ' has a missing bank account mapping') })
@@ -155,8 +223,14 @@ export default function MoneyFlowLedgerPage() {
       if (seen.has(key)) issues.push('Potential duplicate ledger row for ' + x.source + ' ' + x.reference + ' — review matching date, amount and reference')
       seen.add(key)
     })
-    const { data: integrity } = await supabase.rpc('rpc_reconcile_company_money_flow')
-    if (integrity) setIntegritySummary(integrity)
+    const { data: integrity, error: integrityError } = await supabase.rpc('rpc_reconcile_company_money_flow')
+    if (requestId !== loadSequence.current) return
+    if (integrityError) {
+      setIntegritySummary(null)
+      issues.push('Accounting integrity summary could not be loaded: ' + (integrityError.message || 'RPC error'))
+    } else {
+      setIntegritySummary(integrity)
+    }
     if (integrity?.transactions_ledger_link_missing_but_source_ledger_exists) issues.push('Legacy Sales: ledger exists but source ledger link is missing — candidate for source-level repair')
     if (integrity?.purchases_ledger_link_missing_but_exact_single_group) issues.push('Legacy Purchases: exact single ledger group detected — safely linked historical records')
     if (integrity?.purchases_ledger_link_missing_but_source_ledger_exists) issues.push('Legacy Purchases: source ledger exists but requires manual reconciliation')
@@ -168,7 +242,10 @@ export default function MoneyFlowLedgerPage() {
     setLoading(false)
   }
 
-  useEffect(() => { load() }, [from, to])
+  useEffect(() => {
+    void load()
+    return () => { loadSequence.current += 1 }
+  }, [from, to])
 
   const filtered = useMemo(() => entries.filter(x => (filter === 'all' || x.direction === filter) && (source === 'all' || x.source === source) && (!issueFilter || auditIssues.some(i => i.toLowerCase().includes(x.source.toLowerCase()) || i.includes(x.reference) || i.includes(x.id.slice(0,8))))), [entries, filter, source, issueFilter, auditIssues])
   const totalIn = filtered.filter(x=>x.direction==='in').reduce((s,x)=>s+x.amount,0)
@@ -199,8 +276,27 @@ export default function MoneyFlowLedgerPage() {
 
   const openLedgerGroup = async (group: string) => {
     if (!group) return
-    const { data } = await supabase.from('ledger').select('id,entry_group_id,account_code,debit,credit,ref_id,description,created_at,reversal_of_entry_group_id,bank_account_id').eq('entry_group_id', group).order('created_at')
-    setLedgerDetails(data || []); setDetailGroup(group)
+    const companyId = await getCompanyId()
+    if (!companyId) {
+      setLedgerDetails([])
+      setDetailGroup(null)
+      setAuditIssues(prev => [...prev, 'Company context is unavailable; ledger detail was not opened.'])
+      return
+    }
+    const { data, error } = await supabase
+      .from('ledger')
+      .select('id,entry_group_id,account_code,debit,credit,ref_id,description,created_at,reversal_of_entry_group_id,bank_account_id')
+      .eq('company_id', companyId)
+      .eq('entry_group_id', group)
+      .order('created_at')
+    if (error) {
+      setLedgerDetails([])
+      setDetailGroup(null)
+      setAuditIssues(prev => [...prev, 'Ledger group detail could not be loaded: ' + (error.message || 'query error')])
+      return
+    }
+    setLedgerDetails(data || [])
+    setDetailGroup(group)
   }
 
   const openEntry = (x: Entry) => {
@@ -220,7 +316,7 @@ export default function MoneyFlowLedgerPage() {
         <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-6">
           <div>
             <p className="text-xs font-semibold uppercase tracking-widest text-blue-600">Finance • Audit</p>
-            <h1 className="text-2xl md:text-3xl font-bold" style={{color:'var(--color-text)'}}>💰 Money Flow Ledger</h1>
+            <h1 className="text-2xl md:text-3xl font-bold" style={{color:'var(--color-text)'}}>ငွေစီးဆင်းမှု</h1>
             <p className="text-sm mt-1" style={{color:'var(--color-text-secondary)'}}>ငွေဝင် / ငွေထွက်ကို source တစ်ခုတည်းကနေ audit လုပ်ရန်</p>
           </div>
           <button onClick={load} className="px-4 py-2.5 rounded-xl text-sm font-semibold bg-blue-600 text-white active:scale-95">↻ Refresh</button>
@@ -229,11 +325,11 @@ export default function MoneyFlowLedgerPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
           <div className="material-control rounded-2xl p-4" style={{background:'var(--color-card)',border:'1px solid var(--color-border)'}}>
             <label className="text-xs font-semibold" style={{color:'var(--color-text-secondary)'}}>From</label>
-            <input type="date" value={from} onChange={e=>setFrom(e.target.value)} className="w-full mt-2 p-2.5 rounded-xl" style={{background:'var(--color-bg)',color:'var(--color-text)',border:'1px solid var(--color-border)'}}/>
+            <ERPDatePicker value={from} onChange={e=>setFrom(e.target.value)} className="w-full mt-2 p-2.5 rounded-xl" style={{background:'var(--color-bg)',color:'var(--color-text)',border:'1px solid var(--color-border)'}}/>
           </div>
           <div className="material-control rounded-2xl p-4" style={{background:'var(--color-card)',border:'1px solid var(--color-border)'}}>
             <label className="text-xs font-semibold" style={{color:'var(--color-text-secondary)'}}>To</label>
-            <input type="date" value={to} onChange={e=>setTo(e.target.value)} className="w-full mt-2 p-2.5 rounded-xl" style={{background:'var(--color-bg)',color:'var(--color-text)',border:'1px solid var(--color-border)'}}/>
+            <ERPDatePicker value={to} onChange={e=>setTo(e.target.value)} className="w-full mt-2 p-2.5 rounded-xl" style={{background:'var(--color-bg)',color:'var(--color-text)',border:'1px solid var(--color-border)'}}/>
           </div>
         </div>
 

@@ -1,8 +1,10 @@
 'use client'
 import { useEffect, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { useI18n } from '@/lib/i18n'
 
 export default function LoginPage() {
+  const router = useRouter()
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', 'light')
     document.documentElement.style.colorScheme = 'light'
@@ -31,6 +33,7 @@ export default function LoginPage() {
     e.preventDefault()
     setLoading(true)
     setError('')
+    window.dispatchEvent(new Event('stailla_auth_started'))
 
     const controller = new AbortController()
     const timeoutId = window.setTimeout(() => controller.abort(), 20000)
@@ -51,26 +54,31 @@ export default function LoginPage() {
       const data = await response.json().catch(() => null)
       if (!response.ok || data?.success !== true) {
         setError(data?.error || 'Login မအောင်မြင်ပါ။ Email နှင့် Password ကို ပြန်စစ်ပါ။')
+        setLoading(false)
+        window.dispatchEvent(new Event('stailla_auth_failed'))
         return
       }
 
       setPassword('')
       localStorage.removeItem('pin_lock_active')
       localStorage.setItem('last_login_time', Date.now().toString())
-      window.location.assign('/dashboard')
+      sessionStorage.setItem('stailla_workspace_boot', '1')
+      window.dispatchEvent(new Event('stailla_login_succeeded'))
+      router.replace('/dashboard')
     } catch (error) {
       const timedOut = error instanceof Error && error.name === 'AbortError'
       setError(timedOut
         ? 'Login တုံ့ပြန်မှု ကြာမြင့်နေပါသည်။ ခဏစောင့်ပြီး ပြန်ကြိုးစားပါ။'
         : 'Login မအောင်မြင်ပါ။ အင်တာနက်ချိတ်ဆက်မှုကို စစ်ဆေးပြီး ပြန်ကြိုးစားပါ။')
+      setLoading(false)
+      window.dispatchEvent(new Event('stailla_auth_failed'))
     } finally {
       window.clearTimeout(timeoutId)
-      setLoading(false)
     }
   }
 
   return (
-    <div style={{
+    <div className="auth-entry" style={{
       minHeight: '100vh',
       display: 'flex',
       alignItems: 'center',
@@ -78,7 +86,7 @@ export default function LoginPage() {
       background: 'linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%)',
       fontFamily: 'Inter, system-ui, sans-serif',
     }}>
-      <div style={{
+      <div className="auth-card" style={{
         backgroundColor: '#ffffff',
         padding: '2.5rem',
         borderRadius: '1.5rem',
@@ -190,6 +198,7 @@ export default function LoginPage() {
           </a>
         </div>
       </div>
+
     </div>
   )
 }

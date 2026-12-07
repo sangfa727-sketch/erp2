@@ -16,9 +16,10 @@ interface CartProps {
   onUpdateQuantity: (id: string, quantity: number) => void
   onCheckout: (customerId?: string, customerName?: string) => void
   onUpdatePrice: (id: string, price: number) => void
+  hideHeader?: boolean
 }
 
-const Cart: React.FC<CartProps> = ({ items, onRemove, onUpdateQuantity, onCheckout, onUpdatePrice }) => {
+const Cart: React.FC<CartProps> = ({ items, onRemove, onUpdateQuantity, onCheckout, onUpdatePrice, hideHeader = false }) => {
   const { t } = useI18n()
   const totalAmount = items.reduce((acc, item) => acc + item.selling_price * item.quantity, 0)
   const [customerId, setCustomerId] = useState('')
@@ -49,10 +50,23 @@ const Cart: React.FC<CartProps> = ({ items, onRemove, onUpdateQuantity, onChecko
   }, [])
 
   const loadCustomers = async () => {
-    const { data } = await supabase.from('contacts')
-      .select('id,contact_name,phone').in('contact_type', ['Customer','Both'])
-      .eq('is_deleted', false).order('contact_name')
-    setCustomers(data || [])
+    try {
+      const companyId = await getCompanyId()
+      if (!companyId) {
+        setCustomers([])
+        alert(t.cart_err_no_company)
+        return
+      }
+      const { data, error } = await supabase.from('contacts')
+        .select('id,contact_name,phone').eq('company_id', companyId)
+        .in('contact_type', ['Customer','Both']).eq('is_deleted', false).order('contact_name')
+      if (error) throw error
+      setCustomers(data || [])
+    } catch (error) {
+      console.error('[POS Cart] customer load failed:', error)
+      setCustomers([])
+      alert('Customer စာရင်း ရယူ၍မရပါ။')
+    }
   }
 
   const openModal = () => {
@@ -60,14 +74,24 @@ const Cart: React.FC<CartProps> = ({ items, onRemove, onUpdateQuantity, onChecko
     loadCustomers(); setShowModal(true)
   }
   const selectCustomer = async (c: any) => {
-    setCustomerId(c.id); setCustomerName(c.contact_name); setShowModal(false)
-    // Check blacklist + credit limit
-    const { data } = await supabase.from('contacts')
-      .select('is_blacklisted,credit_limit,current_balance').eq('id', c.id).single()
-    if (data?.is_blacklisted) {
-      alert('⚠️ ' + c.contact_name + ' သည် Blacklist ဖြစ်နေသည်။\nကြွေးဖြင့် ရောင်းချမည် မဟုတ်ပါ။')
-    } else if (data && data.credit_limit > 0 && data.current_balance >= data.credit_limit) {
-      alert('⚠️ Credit Limit ကျော်နေသည်\n' + c.contact_name + ' ၏ ကြွေးကျန်: K ' + Number(data.current_balance).toLocaleString() + '\nLimit: K ' + Number(data.credit_limit).toLocaleString())
+    try {
+      const companyId = await getCompanyId()
+      if (!companyId) throw new Error('Missing company context')
+      const { data, error } = await supabase.from('contacts')
+        .select('is_blacklisted,credit_limit,current_balance')
+        .eq('id', c.id).eq('company_id', companyId).single()
+      if (error) throw error
+      setCustomerId(c.id)
+      setCustomerName(c.contact_name)
+      setShowModal(false)
+      if (data?.is_blacklisted) {
+        alert('⚠️ ' + c.contact_name + ' သည် Blacklist ဖြစ်နေသည်။\nကြွေးဖြင့် ရောင်းချမည် မဟုတ်ပါ။')
+      } else if (data && data.credit_limit > 0 && data.current_balance >= data.credit_limit) {
+        alert('⚠️ Credit Limit ကျော်နေသည်\n' + c.contact_name + ' ၏ ကြွေးကျန်: K ' + Number(data.current_balance).toLocaleString() + '\nLimit: K ' + Number(data.credit_limit).toLocaleString())
+      }
+    } catch (error) {
+      console.error('[POS Cart] customer validation failed:', error)
+      alert('Customer အချက်အလက်ကို အတည်မပြုနိုင်ပါ။')
     }
   }
   const clearCustomer = () => { setCustomerId(''); setCustomerName('') }
@@ -75,33 +99,43 @@ const Cart: React.FC<CartProps> = ({ items, onRemove, onUpdateQuantity, onChecko
     c.contact_name.toLowerCase().includes(search.toLowerCase()) || (c.phone || '').includes(search))
 
   const handleAddNew = async () => {
-    if (!newName.trim()) return
+    if (!newName.trim() || saving) return
     setSaving(true)
-    const { data: { user } } = await supabase.auth.getUser()
-    const { data: profile } = await supabase.from('profiles').select('company_id').eq('auth_user_id', user?.id).maybeSingle()
-    if (!profile?.company_id) { alert(t.cart_err_no_company); setSaving(false); return }
-    const { data: newC } = await supabase.from('contacts').insert({
-      company_id: profile.company_id, contact_name: newName.trim(),
-      phone: newPhone.trim() || null, contact_type: 'Customer',
-    }).select().single()
-    if (newC) { setCustomers(prev => [...prev, newC]); selectCustomer(newC) }
-    setSaving(false)
+    try {
+      const companyId = await getCompanyId()
+      if (!companyId) throw new Error('Missing company context')
+      const { data: newC, error } = await supabase.from('contacts').insert({
+        company_id: companyId, contact_name: newName.trim(),
+        phone: newPhone.trim() || null, contact_type: 'Customer',
+      }).select('id,contact_name,phone').single()
+      if (error) throw error
+      if (newC) {
+        setCustomers(prev => [...prev, newC])
+        await selectCustomer(newC)
+      }
+    } catch (error) {
+      console.error('[POS Cart] customer create failed:', error)
+      alert('Customer အသစ် ထည့်၍မရပါ။ ပြန်ကြိုးစားပါ။')
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
     <div className="erp-pos-cart flex flex-col h-full" style={{backgroundColor: 'var(--surface-1)', color: 'var(--text-strong)'}}>
 
-      {/* Header */}
-      <div className="px-4 pt-3 pb-2 flex items-center justify-between"
-        style={{borderBottom: '1px solid var(--color-border, #e5e7eb)'}}>
-        <h2 className="font-bold text-base">🛒 {t.cart_title}</h2>
-        {items.length > 0 && (
-          <span className="text-xs px-2 py-0.5 rounded-full font-medium"
-            style={{backgroundColor: 'var(--color-primary, #2563eb)', color: '#fff'}}>
-            {items.length}
-          </span>
-        )}
-      </div>
+      {!hideHeader && (
+        <div className="px-4 pt-3 pb-2 flex items-center justify-between"
+          style={{borderBottom: '1px solid var(--color-border, #e5e7eb)'}}>
+          <h2 className="font-bold text-base">{t.cart_title}</h2>
+          {items.length > 0 && (
+            <span className="text-xs px-2 py-0.5 rounded-full font-medium"
+              style={{backgroundColor: 'var(--color-primary, #2563eb)', color: '#fff'}}>
+              {items.length}
+            </span>
+          )}
+        </div>
+      )}
 
       {/* Customer bar */}
       <div className="px-3 py-2">
@@ -226,7 +260,7 @@ const Cart: React.FC<CartProps> = ({ items, onRemove, onUpdateQuantity, onChecko
           <div className="rounded-2xl w-full max-w-sm shadow-2xl p-5"
             style={{backgroundColor: 'var(--color-card, #fff)', color: 'var(--color-text, #111827)'}}>
             <div className="flex justify-between items-center mb-4">
-              <h3 className="font-bold text-base">👤 {t.cart_customer_select}</h3>
+              <h3 className="font-bold text-base">{t.cart_customer_select}</h3>
               <button onClick={() => setShowModal(false)}
                 className="w-7 h-7 rounded-full flex items-center justify-center text-sm"
                 style={{backgroundColor: 'var(--color-bg, #f9fafb)', color: 'var(--color-text-sub, #6b7280)'}}>✕</button>

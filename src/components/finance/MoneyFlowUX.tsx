@@ -1,6 +1,7 @@
 'use client'
 
 import React from 'react'
+import { useI18n } from '@/lib/i18n'
 
 export type MoneyFlowDirection = 'in' | 'out'
 
@@ -22,15 +23,12 @@ export function MoneyFlowMethodPicker({
   value,
   onChange,
   options,
-  title = 'Money Flow',
+  title,
 }: MoneyFlowMethodPickerProps) {
   return (
-    <div>
-      <div className="flex items-center justify-between mb-2">
-        <label className="text-xs font-semibold text-gray-600">{title}</label>
-        <span className="text-[10px] uppercase tracking-wider text-gray-400">Payment route</span>
-      </div>
-      <div className="grid grid-cols-2 gap-3">
+    <fieldset className="min-w-0">
+      {title && <legend className="text-xs font-semibold mb-2" style={{color:'var(--color-text-muted)'}}>{title}</legend>}
+      <div className="grid grid-cols-2 gap-2 sm:gap-3">
         {options.map(opt => {
           const active = value === opt.value
           return (
@@ -38,29 +36,26 @@ export function MoneyFlowMethodPicker({
               key={opt.value}
               type="button"
               onClick={() => onChange(opt.value)}
-              className={[
-                'relative min-h-[88px] p-3 rounded-2xl border-2 text-left transition-all',
-                'active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-blue-200',
-                active
-                  ? 'border-blue-500 bg-blue-50 shadow-sm'
-                  : 'border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50',
-              ].join(' ')}
+              aria-pressed={active}
+              className="relative min-h-[48px] px-3 py-2 rounded-xl border text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+              style={{
+                backgroundColor: active ? 'var(--surface-2)' : 'var(--color-card)',
+                color: 'var(--color-text)',
+                borderColor: active ? 'var(--color-primary)' : 'var(--color-border)',
+              }}
             >
-              {active && (
-                <span className="absolute top-2 right-2 w-5 h-5 rounded-full bg-blue-600 text-white text-[11px] flex items-center justify-center">
-                  ✓
-                </span>
-              )}
-              <p className="text-xl mb-1">{opt.icon}</p>
-              <p className="text-sm font-semibold text-gray-800">{opt.label}</p>
+              <span className="flex items-center gap-2 text-sm font-semibold pr-5"><span aria-hidden="true">{opt.icon}</span><span>{opt.label}</span></span>
               {opt.description && (
-                <p className="text-[11px] leading-4 text-gray-500 mt-0.5">{opt.description}</p>
+                <span className="block text-[10px] leading-4 mt-0.5" style={{color:'var(--color-text-muted)'}}>{opt.description}</span>
+              )}
+              {active && (
+                <span aria-hidden="true" className="absolute top-3 right-3 w-2 h-2 rounded-full" style={{backgroundColor:'var(--color-primary)'}} />
               )}
             </button>
           )
         })}
       </div>
-    </div>
+    </fieldset>
   )
 }
 
@@ -70,6 +65,11 @@ interface MoneyFlowImpactProps {
   routeLabel: string
   accountLabel?: string
   helper?: string
+  summaryTitle?: string
+  summarySubtitle?: string
+  methodLabel?: string
+  accountCaption?: string
+  ariaLabel?: string
 }
 
 export function MoneyFlowImpact({
@@ -78,50 +78,47 @@ export function MoneyFlowImpact({
   routeLabel,
   accountLabel,
   helper,
+  summaryTitle,
+  summarySubtitle,
+  methodLabel,
+  accountCaption,
+  ariaLabel,
 }: MoneyFlowImpactProps) {
+  const { t } = useI18n()
+  const tr = t as any
   const isOut = direction === 'out'
   const amountText = Number(amount || 0).toLocaleString()
 
   return (
-    <div className="rounded-2xl border border-gray-200 bg-white overflow-hidden">
-      <div className="px-4 py-3 flex items-center justify-between border-b border-gray-100">
-        <div className="flex items-center gap-2">
-          <span
-            className={[
-              'w-8 h-8 rounded-xl flex items-center justify-center text-base',
-              isOut ? 'bg-rose-50' : 'bg-emerald-50',
-            ].join(' ')}
-          >
-            {isOut ? '↘️' : '↗️'}
-          </span>
-          <div>
-            <p className="text-xs font-semibold text-gray-800">
-              {isOut ? 'Money Out' : 'Money In'}
-            </p>
-            <p className="text-[10px] text-gray-400">Flow impact</p>
-          </div>
+    <section className="rounded-xl border overflow-hidden" style={{backgroundColor:'var(--color-card)',borderColor:'var(--color-border)'}} aria-label={ariaLabel || tr.money_payment_impact}>
+      <div className="px-4 py-3 flex items-center justify-between gap-3 border-b" style={{borderColor:'var(--color-border)'}}>
+        <div className="min-w-0">
+          <p className="text-xs font-semibold" style={{color:'var(--color-text)'}}>
+            {summaryTitle || (isOut ? tr.money_out : tr.money_in)}
+          </p>
+          <p className="text-[10px]" style={{color:'var(--color-text-muted)'}}>{summarySubtitle || tr.money_account_impact}</p>
         </div>
-        <p className={['text-lg font-bold', isOut ? 'text-rose-600' : 'text-emerald-600'].join(' ')}>
-          {isOut ? '-' : '+'}{amountText} Ks
+        <p className={['text-base sm:text-lg font-bold tabular-nums whitespace-nowrap', isOut ? 'text-rose-600' : 'text-emerald-600'].join(' ')}>
+          {isOut ? '−' : '+'}{amountText} Ks
         </p>
       </div>
 
       <div className="px-4 py-3 space-y-2 text-xs">
-        <div className="flex items-center justify-between gap-4">
-          <span className="text-gray-500">Route</span>
-          <span className="font-medium text-gray-800 text-right">{routeLabel}</span>
+        <div className="flex items-start justify-between gap-4">
+          <span style={{color:'var(--color-text-muted)'}}>{methodLabel || tr.money_payment_method}</span>
+          <span className="font-medium text-right" style={{color:'var(--color-text)'}}>{routeLabel}</span>
         </div>
         {accountLabel && (
-          <div className="flex items-center justify-between gap-4">
-            <span className="text-gray-500">Account</span>
-            <span className="font-medium text-gray-800 text-right">{accountLabel}</span>
+          <div className="flex items-start justify-between gap-4">
+            <span style={{color:'var(--color-text-muted)'}}>{accountCaption || tr.money_account_caption}</span>
+            <span className="font-medium text-right break-words" style={{color:'var(--color-text)'}}>{accountLabel}</span>
           </div>
         )}
         {helper && (
-          <p className="pt-1 text-[11px] leading-4 text-gray-400">{helper}</p>
+          <p className="pt-1 text-[11px] leading-4" style={{color:'var(--color-text-muted)'}}>{helper}</p>
         )}
       </div>
-    </div>
+    </section>
   )
 }
 
@@ -131,32 +128,29 @@ interface MoneyFlowOverviewProps {
 }
 
 export function MoneyFlowOverview({ totalBalance, activeAccounts }: MoneyFlowOverviewProps) {
+  const { t } = useI18n()
+  const tr = t as any
   return (
-    <div className="rounded-2xl border border-gray-200 bg-white shadow-sm overflow-hidden">
-      <div className="px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="w-8 h-8 rounded-xl bg-blue-50 flex items-center justify-center">💸</span>
-            <div>
-              <p className="text-sm font-bold text-gray-800">Money Flow</p>
-              <p className="text-[11px] text-gray-400">Accounts used for incoming and outgoing money</p>
-            </div>
-          </div>
+    <section className="rounded-xl border shadow-sm overflow-hidden" style={{backgroundColor:'var(--color-card)',borderColor:'var(--color-border)'}}>
+      <div className="px-4 sm:px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-sm font-bold" style={{color:'var(--color-text)'}}>{tr.money_flow_title}</p>
+          <p className="text-[11px] mt-1" style={{color:'var(--color-text-muted)'}}>{tr.money_flow_description}</p>
         </div>
-        <div className="flex items-center gap-5 text-right">
+        <div className="grid grid-cols-2 gap-4 sm:gap-5 text-left sm:text-right">
           <div>
-            <p className="text-[10px] uppercase tracking-wider text-gray-400">Available balance</p>
-            <p className="text-lg font-bold text-gray-800">{Number(totalBalance || 0).toLocaleString()} Ks</p>
+            <p className="text-[10px] uppercase tracking-wider" style={{color:'var(--color-text-muted)'}}>{tr.money_flow_available}</p>
+            <p className="text-base sm:text-lg font-bold tabular-nums" style={{color:'var(--color-text)'}}>{Number(totalBalance || 0).toLocaleString()} Ks</p>
           </div>
           <div>
-            <p className="text-[10px] uppercase tracking-wider text-gray-400">Active</p>
-            <p className="text-lg font-bold text-gray-800">{activeAccounts}</p>
+            <p className="text-[10px] uppercase tracking-wider" style={{color:'var(--color-text-muted)'}}>{tr.money_flow_active}</p>
+            <p className="text-base sm:text-lg font-bold tabular-nums" style={{color:'var(--color-text)'}}>{activeAccounts}</p>
           </div>
         </div>
       </div>
-      <div className="px-5 py-2.5 bg-gray-50 border-t border-gray-100 text-[11px] text-gray-500">
-        Sales, returns, AR/AP payments and expenses can use the same account route.
+      <div className="px-4 sm:px-5 py-2.5 border-t text-[11px] leading-5" style={{backgroundColor:'var(--surface-2)',borderColor:'var(--color-border)',color:'var(--color-text-muted)'}}>
+        {tr.money_flow_footer}
       </div>
-    </div>
+    </section>
   )
 }

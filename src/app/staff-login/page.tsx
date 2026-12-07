@@ -149,13 +149,13 @@ export default function StaffLoginPage() {
   }
 
   if (pageLoading) return (
-    <div className="min-h-screen flex items-center justify-center" style={{background:'linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%)'}}>
+    <div className="auth-entry min-h-screen flex items-center justify-center" style={{background:'linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%)'}}>
       <div className="w-8 h-8 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"/>
     </div>
   )
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center px-4"
+    <div className="auth-entry min-h-screen flex flex-col items-center justify-center px-4"
       style={{background:'linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%)', fontFamily:'Inter, system-ui, sans-serif'}}>
 
       {/* Logo */}
@@ -175,11 +175,11 @@ export default function StaffLoginPage() {
         </p>
       </div>
 
-      <div className="bg-white rounded-3xl shadow-xl w-full max-w-sm overflow-hidden">
+      <div className="auth-card bg-white rounded-3xl shadow-xl w-full max-w-sm overflow-hidden">
 
         {/* Step 1: Email */}
         {step === 'email' && (
-          <div className="p-8">
+          <div className="auth-panel p-8">
             <div className="mb-6">
               <label className="block text-sm font-semibold text-slate-700 mb-2">Company Email or Name</label>
               <input
@@ -208,7 +208,7 @@ export default function StaffLoginPage() {
 
         {/* Step 2: Username + PIN */}
         {step === 'login' && (
-          <div className="p-6">
+          <div className="auth-panel p-6">
             {/* Company badge */}
             <div className="flex items-center justify-between mb-5 px-3 py-2 bg-blue-50 rounded-xl border border-blue-100">
               <div className="flex items-center gap-2">

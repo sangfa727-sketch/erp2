@@ -1,4 +1,6 @@
 'use client'
+import ERPDatePicker from '@/components/ui/ERPDatePicker'
+import ERPSelect from '@/components/ui/ERPSelect'
 import { useSearchParams } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
@@ -9,6 +11,11 @@ import { useI18n } from '@/lib/i18n'
 import { toEnglishNumber } from '@/lib/utils'
 import { clearPendingRequest, discardUnsubmittedRequest, getPendingRequestKey, markPendingRequestAttempted } from '@/lib/idempotency'
 import { MoneyFlowMethodPicker, MoneyFlowImpact } from '@/components/finance/MoneyFlowUX'
+
+const getLocalDateInput = () => {
+  const now = new Date()
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+}
 
 interface CreditSale {
   id: string
@@ -43,12 +50,13 @@ export default function ARPage() {
   const [payments, setPayments] = useState<ARPayment[]>([])
   const [allCustomers, setAllCustomers] = useState<{id:string;contact_name:string}[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
 
   // Receive payment modal
   const [receiveModal, setReceiveModal] = useState<{ open: boolean; txn: CreditSale | null }>({ open: false, txn: null })
   // Add manual AR modal
   const [addModal, setAddModal] = useState(false)
-  const [manualAR, setManualAR] = useState<ManualAR>({ customerId: '', amount: '', description: '', date: new Date().toISOString().split('T')[0] })
+  const [manualAR, setManualAR] = useState<ManualAR>({ customerId: '', amount: '', description: '', date: getLocalDateInput() })
 
   const [saving, setSaving] = useState(false)
   const [requestKey, setRequestKey] = useState<string | null>(null)
@@ -158,7 +166,7 @@ export default function ARPage() {
         setBatchSaving(false); return
       }
 
-      const date = new Date().toISOString().split('T')[0]
+      const date = getLocalDateInput()
       const requestFingerprintPayload = {
         date,
         method: batchPayMethod,
@@ -227,30 +235,53 @@ export default function ARPage() {
   const [payMethod, setPayMethod] = useState('cash')
   const [bankAccountId, setBankAccountId] = useState('')
   const [notes, setNotes] = useState('')
-  const [payDate, setPayDate] = useState(new Date().toISOString().split('T')[0])
+  const [payDate, setPayDate] = useState(getLocalDateInput())
   const searchParams = useSearchParams()
   const [filterCustomer, setFilterCustomer] = useState(searchParams.get('customer') || '')
 
   const fetchAll = async () => {
-    const cid = await getCompanyId()
     setLoading(true)
-    const [{ data: txns }, { data: banks }, { data: pays }, { data: custs }] = await Promise.all([
-      supabase.from('transactions')
-        .select('id,total_amount,amount_received,created_at,customer_id,customer:customer_id(contact_name),items:transaction_items(quantity,unit_price,product:product_id(name,unit))')
-        .eq('is_posted', true)
-        .order('created_at', { ascending: false }),
-      supabase.from('bank_accounts').select('id,account_name,account_type:account_type_id(icon)').eq('is_active', true).eq('is_deleted', false),
-      supabase.from('ar_payments').select('*,contact:contact_id(contact_name),bank_account:bank_account_id(account_name)')
-        .order('created_at', { ascending: false }).limit(100),
-      supabase.from('contacts').select('id,contact_name').in('contact_type',['Customer','Both']).eq('company_id',cid).order('contact_name'),
-    ])
-    // credit sales: amount_received < total_amount
-    const credits = ((txns as any)||[]).filter((x:any) => Number(x.amount_received) < Number(x.total_amount))
-    setCreditSales(credits)
-    setBankAccounts((banks as any)||[])
-    setPayments((pays as any)||[])
-    setAllCustomers((custs as any)||[])
-    setLoading(false)
+    setLoadError('')
+    try {
+      const cid = await getCompanyId()
+      if (!cid) {
+        setCreditSales([])
+        setBankAccounts([])
+        setPayments([])
+        setAllCustomers([])
+        setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
+        return
+      }
+      const [{ data: txns, error: transactionError }, { data: banks, error: bankError }, { data: pays, error: paymentError }, { data: custs, error: customerError }] = await Promise.all([
+        supabase.from('transactions')
+          .select('id,total_amount,amount_received,created_at,customer_id,customer:customer_id(contact_name),items:transaction_items(quantity,unit_price,product:product_id(name,unit))')
+          .eq('company_id', cid).eq('is_posted', true)
+          .order('created_at', { ascending: false }),
+        supabase.from('bank_accounts').select('id,account_name,account_type:account_type_id(icon)')
+          .eq('company_id', cid).eq('is_active', true).eq('is_deleted', false),
+        supabase.from('ar_payments').select('*,contact:contact_id(contact_name),bank_account:bank_account_id(account_name)')
+          .eq('company_id', cid).order('created_at', { ascending: false }).limit(100),
+        supabase.from('contacts').select('id,contact_name').in('contact_type',['Customer','Both']).eq('company_id',cid).order('contact_name'),
+      ])
+      if (transactionError) throw transactionError
+      if (bankError) throw bankError
+      if (paymentError) throw paymentError
+      if (customerError) throw customerError
+      const credits = ((txns as any)||[]).filter((x:any) => Number(x.amount_received) < Number(x.total_amount))
+      setCreditSales(credits)
+      setBankAccounts((banks as any)||[])
+      setPayments((pays as any)||[])
+      setAllCustomers((custs as any)||[])
+    } catch (error) {
+      console.error('[AR] load failed:', error)
+      setCreditSales([])
+      setBankAccounts([])
+      setPayments([])
+      setAllCustomers([])
+      setLoadError('ရရန်ရှိငွေစာရင်း ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
+    } finally {
+      setLoading(false)
+    }
   }
 
   useEffect(() => {
@@ -303,12 +334,15 @@ export default function ARPage() {
   // Handle receive payment
   const handleReceive = async () => {
     if (!receiveModal.txn) return
-    if (!amount || Number(amount) <= 0) { setMsg(t.ar_err_amount); return }
-    setSaving(true); setMsg('')
-
+    if (!amount || !Number.isFinite(Number(amount)) || Number(amount) <= 0) { setMsg(t.ar_err_amount); return }
     const payAmt = Number(amount)
     const maxAmt = Number(receiveModal.txn.total_amount) - Number(receiveModal.txn.amount_received)
-    const actualAmt = Math.min(payAmt, maxAmt)
+    if (!Number.isFinite(maxAmt) || maxAmt <= 0 || payAmt > maxAmt) {
+      setMsg('လက်ခံမည့်ငွေသည် ကျန်ရှိသော ရရန်ရှိငွေထက် မပိုရပါ')
+      return
+    }
+    const actualAmt = payAmt
+    setSaving(true); setMsg('')
 
     const storageKey = 'erp2:ar:pending:' + receiveModal.txn.id
     const requestPayload = {
@@ -329,22 +363,32 @@ export default function ARPage() {
     }
     setRequestKey(idempotencyKey)
     markPendingRequestAttempted(storageKey, idempotencyKey)
-    const { error } = await supabase.rpc('rpc_record_ar_payment_v2', {
-      p_idempotency_key: idempotencyKey,
-      ...requestPayload,
-    })
-    if (error) { setMsg('Error: ' + error.message); setSaving(false); return }
-
-    setMsg('✅'); clearPendingRequest(storageKey, idempotencyKey)
-    await fetchAll()
-    setReceiveModal({ open: false, txn: null }); setAmount(''); setNotes(''); setBankAccountId(''); setRequestKey(null)
-    setSaving(false)
+    try {
+      const { error } = await supabase.rpc('rpc_record_ar_payment_v2', {
+        p_idempotency_key: idempotencyKey,
+        ...requestPayload,
+      })
+      if (error) throw error
+      setMsg('✅')
+      clearPendingRequest(storageKey, idempotencyKey)
+      await fetchAll()
+      setReceiveModal({ open: false, txn: null })
+      setAmount('')
+      setNotes('')
+      setBankAccountId('')
+      setRequestKey(null)
+    } catch (error) {
+      console.error('[AR] payment receive failed:', error)
+      setMsg('ငွေလက်ခံမှု အတည်မပြုနိုင်ပါ။ ထပ်မံမလုပ်ဆောင်မီ မှတ်တမ်းကို ပြန်စစ်ပါ။')
+    } finally {
+      setSaving(false)
+    }
   }
 
   // Handle manual AR add (ကြွေးထည့်)
   const handleAddManualAR = async () => {
     if (!manualAR.customerId) { setMsg('Customer ရွေးပါ'); return }
-    if (!manualAR.amount || Number(manualAR.amount) <= 0) { setMsg(t.ar_err_amount); return }
+    if (!manualAR.amount || !Number.isFinite(Number(manualAR.amount)) || Number(manualAR.amount) <= 0) { setMsg(t.ar_err_amount); return }
     setSaving(true); setMsg('')
     const amt = Number(manualAR.amount)
 
@@ -364,25 +408,31 @@ export default function ARPage() {
     }
     setManualARRequestKey(idempotencyKey)
     markPendingRequestAttempted(storageKey, idempotencyKey)
-    const { error } = await supabase.rpc('rpc_create_manual_ar', {
-      p_idempotency_key: idempotencyKey,
-      ...requestPayload,
-    })
-    if (error) { setMsg('Error: ' + error.message); setSaving(false); return }
-
-    setMsg('✅'); await fetchAll()
-    setAddModal(false)
-    clearPendingRequest(storageKey, idempotencyKey)
-    setManualARRequestKey(null)
-    setManualAR({ customerId: '', amount: '', description: '', date: new Date().toISOString().split('T')[0] })
-    setSaving(false)
+    try {
+      const { error } = await supabase.rpc('rpc_create_manual_ar', {
+        p_idempotency_key: idempotencyKey,
+        ...requestPayload,
+      })
+      if (error) throw error
+      setMsg('✅')
+      await fetchAll()
+      setAddModal(false)
+      clearPendingRequest(storageKey, idempotencyKey)
+      setManualARRequestKey(null)
+      setManualAR({ customerId: '', amount: '', description: '', date: getLocalDateInput() })
+    } catch (error) {
+      console.error('[AR] manual receivable create failed:', error)
+      setMsg('ရရန်ရှိငွေ အသစ်ထည့်သွင်းမှု အတည်မပြုနိုင်ပါ။ ထပ်မံမလုပ်ဆောင်မီ စာရင်းကို ပြန်စစ်ပါ။')
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
     <AppLayout>
       <div className="px-3 py-4 md:p-6 max-w-5xl mx-auto">
         <div className="flex items-center justify-between gap-3 mb-4">
-          <h1 className="text-xl md:text-2xl font-bold text-gray-800">📨 {t.ar}</h1>
+          <h1 className="text-xl md:text-2xl font-bold" style={{color:'var(--color-text)'}}>{t.ar}</h1>
           <div className="flex gap-2">
             {filterCustomer && (
               <button onClick={() => setFilterCustomer('')}
@@ -399,6 +449,8 @@ export default function ARPage() {
             </button>
           </div>
         </div>
+
+        {loadError && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>}
 
         {/* Total AR */}
         <div className="material-control rounded-xl p-4 mb-4" style={{
@@ -493,7 +545,7 @@ export default function ARPage() {
               boxShadow:'0 4px 20px rgba(0,0,0,0.06)'
             }}>
               <div className="p-4 border-b" style={{background:'linear-gradient(135deg,#fff7ed,#ffedd5)',borderColor:'#fed7aa'}}>
-                <h2 className="font-bold text-gray-800 text-lg">👤 {selectedCustomerData?.name || 'Unknown Customer'}</h2>
+                <h2 className="font-bold text-lg" style={{color:'var(--color-text)'}}>{selectedCustomerData?.name || 'Unknown Customer'}</h2>
                 <p className="text-sm text-orange-600">{t.ar_col_debt}: <span className="font-bold">K {selectedCustomerData?.totalDebt.toLocaleString()}</span></p>
               </div>
               <div className="overflow-x-auto"><table className="w-full text-sm min-w-[600px]">
@@ -600,7 +652,7 @@ export default function ARPage() {
       {/* Receive Payment Modal */}
       {receiveModal.open && receiveModal.txn && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-end md:items-center justify-center z-50 p-0 md:p-4">
-          <div className="payment-task rounded-t-2xl md:rounded-xl p-4 md:p-6 w-full md:max-w-md shadow-xl max-h-[90vh] overflow-y-auto">
+          <div className="payment-task erp-mobile-form-sheet rounded-t-2xl md:rounded-xl p-4 md:p-6 w-full md:max-w-md shadow-xl max-h-[90vh] overflow-y-auto">
             <h2 className="text-lg font-bold mb-2">{t.ar_modal_title}</h2>
             <div className="bg-orange-50 rounded-lg p-3 mb-4 text-sm">
               <p className="font-medium text-gray-800">👤 {(receiveModal.txn.customer as any)?.contact_name}</p>
@@ -618,24 +670,24 @@ export default function ARPage() {
             <div className="space-y-3">
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1">{t.col_date}</label>
-                <input type="date" value={payDate} onChange={e => setPayDate(e.target.value)} className="pos-search min-h-[48px] w-full p-2 rounded-xl text-sm" />
+                <ERPDatePicker value={payDate} onChange={e => setPayDate(e.target.value)} className="pos-search min-h-[48px] w-full p-2 rounded-xl text-sm" />
               </div>
               <MoneyFlowMethodPicker
                 value={payMethod}
                 onChange={setPayMethod}
                 title={t.ar_payment_method}
                 options={[
-                  { value:'cash', icon:'💵', label:t.ar_cash, description:'Receive directly as cash.' },
-                  { value:'bank', icon:'🏦', label:t.ar_bank, description:'Receive into a bank account.' },
+                  { value:'cash', icon:'💵', label:t.ar_cash },
+                  { value:'bank', icon:'🏦', label:t.ar_bank },
                 ]}
               />
               {payMethod==='bank' && (
                 <div>
                   <label className="block text-xs font-medium text-gray-700 mb-1">{t.ar_bank_account}</label>
-                  <select value={bankAccountId} onChange={e => setBankAccountId(e.target.value)} className="pos-search min-h-[48px] w-full p-2 rounded-xl text-sm">
+                  <ERPSelect value={bankAccountId} onChange={e => setBankAccountId(e.target.value)} className="pos-search min-h-[48px] w-full p-2 rounded-xl text-sm">
                     <option value="">{t.ar_select}</option>
                     {bankAccounts.map(b => <option key={b.id} value={b.id}>{(b.account_type as any)?.icon} {b.account_name}</option>)}
-                  </select>
+                  </ERPSelect>
                 </div>
               )}
               <div>
@@ -663,20 +715,20 @@ export default function ARPage() {
       {/* Add Manual AR Modal */}
       {addModal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-end md:items-center justify-center z-50 p-0 md:p-4">
-          <div className="payment-task rounded-t-2xl md:rounded-xl p-4 md:p-6 w-full md:max-w-md shadow-xl max-h-[90vh] overflow-y-auto">
+          <div className="payment-task erp-mobile-form-sheet rounded-t-2xl md:rounded-xl p-4 md:p-6 w-full md:max-w-md shadow-xl max-h-[90vh] overflow-y-auto">
             <h2 className="text-lg font-bold mb-4">{t.ar_add_debt_title}</h2>
             <div className="space-y-3">
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1">Customer</label>
-                <select value={manualAR.customerId} onChange={e => setManualAR(m => ({...m, customerId: e.target.value}))}
+                <ERPSelect value={manualAR.customerId} onChange={e => setManualAR(m => ({...m, customerId: e.target.value}))}
                   className="pos-search min-h-[48px] w-full p-2 rounded-xl text-sm">
                   <option value="">{t.ar_select}</option>
                   {allCustomers.map(c => <option key={c.id} value={c.id}>{c.contact_name}</option>)}
-                </select>
+                </ERPSelect>
               </div>
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1">{t.col_date}</label>
-                <input type="date" value={manualAR.date} onChange={e => setManualAR(m => ({...m, date: e.target.value}))}
+                <ERPDatePicker value={manualAR.date} onChange={e => setManualAR(m => ({...m, date: e.target.value}))}
                   className="pos-search min-h-[48px] w-full p-2 rounded-xl text-sm" />
               </div>
               <div>
@@ -751,36 +803,35 @@ export default function ARPage() {
       {showBatchModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-2xl">
-            <h3 className="font-bold text-lg mb-4">💰 Batch ငွေချေမည်</h3>
+            <h3 className="font-bold text-lg mb-4">Batch payment</h3>
             <div className="mb-4 p-3 bg-orange-50 rounded-xl">
               <p className="text-sm text-gray-600">{selectedSales.length} ခု • စုစုပေါင်း</p>
               <p className="text-2xl font-bold text-orange-600">K {getSelectedTotal(selectedCustomerData).toLocaleString()}</p>
             </div>
             <div className="grid grid-cols-3 gap-2 mb-4">
-              {([['cash','💵','Cash'],['bank','🏦','Bank'],['split','✂️','Split']] as [string,string,string][]).map(([val,icon,label]) => (
+              {([['cash','Cash'],['bank','Bank'],['split','Split']] as [string,string][]).map(([val,label]) => (
                 <button key={val} onClick={() => setBatchPayMethod(val as any)} disabled={!!batchPlan}
                   className={"p-2 rounded-xl border-2 text-center text-xs font-medium transition-all " + (batchPayMethod===val ? "border-blue-500 bg-blue-50 text-blue-700" : "border-gray-200")}>
-                  <div className="text-lg">{icon}</div>
                   {label}
                 </button>
               ))}
             </div>
             {(batchPayMethod === 'bank' || batchPayMethod === 'split') && (
               <div className="mb-3">
-                <label className="block text-xs font-medium text-gray-700 mb-1">🏦 Bank Account</label>
-                <select value={batchBankId} onChange={e => setBatchBankId(e.target.value)} disabled={!!batchPlan}
+                <label className="block text-xs font-medium mb-1" style={{color:'var(--color-text-muted)'}}>Bank account</label>
+                <ERPSelect value={batchBankId} onChange={e => setBatchBankId(e.target.value)} disabled={!!batchPlan}
                   className="w-full p-2 border rounded-xl text-sm">
                   <option value="">ရွေးပါ</option>
-                  {bankAccounts.map(b => <option key={b.id} value={b.id}>{(b.account_type as any)?.icon||'🏦'} {b.account_name}</option>)}
-                </select>
+                  {bankAccounts.map(b => <option key={b.id} value={b.id}>{b.account_name}</option>)}
+                </ERPSelect>
               </div>
             )}
             {batchPayMethod === 'split' && (
               <div className="mb-3">
-                <label className="block text-xs font-medium text-gray-700 mb-1">💵 Cash ပမာဏ</label>
+                <label className="block text-xs font-medium mb-1" style={{color:'var(--color-text-muted)'}}>Cash amount</label>
                 <input type="number" value={batchCash} onChange={e => setBatchCash(e.target.value)} disabled={!!batchPlan}
                   className="w-full p-2 border rounded-xl text-sm" placeholder="0" />
-                {batchCash && <p className="text-xs text-gray-500 mt-1">🏦 Bank: K {Math.max(0, getSelectedTotal(selectedCustomerData) - (parseFloat(batchCash)||0)).toLocaleString()}</p>}
+                {batchCash && <p className="text-xs text-gray-500 mt-1">Bank: K {Math.max(0, getSelectedTotal(selectedCustomerData) - (parseFloat(batchCash)||0)).toLocaleString()}</p>}
               </div>
             )}
             <div className="flex gap-2 mt-4">

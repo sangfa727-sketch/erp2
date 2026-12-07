@@ -12,6 +12,9 @@ const PUBLIC_PATHS = [
   '/unauthorized',
 ]
 
+// AI and voice automation remain disabled while Stailla ships manual-first.
+const DISABLED_AI_API_PREFIXES = ['/api/ai', '/api/voice', '/api/stt']
+
 const ROUTE_PERMISSIONS: Array<[string, string]> = [
   ['/pos', 'pos'],
   ['/admin/products', 'products'],
@@ -51,6 +54,14 @@ function copyCookies(from: NextResponse, to: NextResponse) {
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
+  const normalizedPath = pathname.replace(/\/+$/, '') || '/'
+  if (DISABLED_AI_API_PREFIXES.some(prefix => normalizedPath === prefix || normalizedPath.startsWith(prefix + '/'))) {
+    return NextResponse.json(
+      { ok: false, error: 'AI features are currently disabled' },
+      { status: 404, headers: { 'Cache-Control': 'no-store' } },
+    )
+  }
+
 
   // Static files and API routes use their own authorization boundaries.
   if (pathname.startsWith('/_next') || pathname.startsWith('/api') || pathname.includes('.')) {

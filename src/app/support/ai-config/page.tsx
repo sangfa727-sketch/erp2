@@ -46,7 +46,7 @@ const T = {
     maxDiscount:'Max Discount',maxSurge:'Max Surge',pricingNote:'Extra note for AI',pricingNotePlaceholder:'e.g. After 4pm discount up to 15%',
     hours:'Business Hours',day:'Day',open:'Open',close:'Close',
     days:{mon:'Monday',tue:'Tuesday',wed:'Wednesday',thu:'Thursday',fri:'Friday',sat:'Saturday',sun:'Sunday'},
-    faq:'FAQ',faqSub:'Frequently asked questions',faqQ:'Q',faqA:'A',faqDel:'Remove',faqAdd:'+ Add FAQ',
+    faq:'FAQ',faqSub:'Frequently asked questions',faqQ:'Q',faqA:'A',faqDel:'Remove',faqAdd:'Add FAQ',
     faqQPlaceholder:'Question customers often ask...',faqAPlaceholder:'Answer the AI should give...',
     save:'💾 Save',saving:'Saving...',saved:'✅ Saved',
     lang:'Language',active:'Active',inactive:'Inactive',

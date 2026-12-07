@@ -1,4 +1,6 @@
 'use client'
+import ERPDatePicker from '@/components/ui/ERPDatePicker'
+import ERPSelect from '@/components/ui/ERPSelect'
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { getCompanyId } from '@/lib/getCompanyId'
@@ -8,6 +10,11 @@ import { useI18n } from '@/lib/i18n'
 import { clearPendingRequest, discardUnsubmittedRequest, getPendingRequestKey, markPendingRequestAttempted } from '@/lib/idempotency'
 import { toEnglishNumber } from '@/lib/utils'
 import { MoneyFlowMethodPicker, MoneyFlowImpact } from '@/components/finance/MoneyFlowUX'
+
+const getLocalDateInput = () => {
+  const now = new Date()
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+}
 
 interface CreditPurchase {
   id: string
@@ -33,6 +40,7 @@ export default function APPage() {
   const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([])
   const [payments, setPayments] = useState<APPayment[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
   const [modal, setModal] = useState<{ open: boolean; purchase: CreditPurchase | null }>({ open: false, purchase: null })
   const [saving, setSaving] = useState(false)
   const [requestKey, setRequestKey] = useState<string | null>(null)
@@ -41,25 +49,46 @@ export default function APPage() {
   const [payMethod, setPayMethod] = useState('cash')
   const [bankAccountId, setBankAccountId] = useState('')
   const [notes, setNotes] = useState('')
-  const [payDate, setPayDate] = useState(new Date().toISOString().split('T')[0])
+  const [payDate, setPayDate] = useState(getLocalDateInput())
   const [filterSupplier, setFilterSupplier] = useState('')
 
   const fetchAll = async () => {
     setLoading(true)
-    const [{ data: purch }, { data: banks }, { data: pays }] = await Promise.all([
-      supabase.from('purchases')
-        .select('id,items_total,amount_paid,created_at,supplier_id,supplier:supplier_id(contact_name),items:purchase_items(qty,unit_price,product:product_id(name,unit))')
-        .order('created_at', { ascending: false }),
-      supabase.from('bank_accounts').select('id,account_name,account_type:account_type_id(icon)').eq('is_active', true).eq('is_deleted', false),
-      supabase.from('ap_payments').select('*,contact:contact_id(contact_name),bank_account:bank_account_id(account_name)')
-        .order('created_at', { ascending: false }).limit(100),
-    ])
-    // credit purchases: amount_paid < items_total
-    const credits = ((purch as any) || []).filter((x: any) => Number(x.amount_paid) < Number(x.items_total))
-    setCreditPurchases(credits)
-    setBankAccounts((banks as any) || [])
-    setPayments((pays as any) || [])
-    setLoading(false)
+    setLoadError('')
+    try {
+      const cid = await getCompanyId()
+      if (!cid) {
+        setCreditPurchases([])
+        setBankAccounts([])
+        setPayments([])
+        setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
+        return
+      }
+      const [{ data: purch, error: purchaseError }, { data: banks, error: bankError }, { data: pays, error: paymentError }] = await Promise.all([
+        supabase.from('purchases')
+          .select('id,items_total,amount_paid,created_at,supplier_id,supplier:supplier_id(contact_name),items:purchase_items(qty,unit_price,product:product_id(name,unit))')
+          .eq('company_id', cid).order('created_at', { ascending: false }),
+        supabase.from('bank_accounts').select('id,account_name,account_type:account_type_id(icon)')
+          .eq('company_id', cid).eq('is_active', true).eq('is_deleted', false),
+        supabase.from('ap_payments').select('*,contact:contact_id(contact_name),bank_account:bank_account_id(account_name)')
+          .eq('company_id', cid).order('created_at', { ascending: false }).limit(100),
+      ])
+      if (purchaseError) throw purchaseError
+      if (bankError) throw bankError
+      if (paymentError) throw paymentError
+      const credits = ((purch as any) || []).filter((x: any) => Number(x.amount_paid) < Number(x.items_total))
+      setCreditPurchases(credits)
+      setBankAccounts((banks as any) || [])
+      setPayments((pays as any) || [])
+    } catch (error) {
+      console.error('[AP] load failed:', error)
+      setCreditPurchases([])
+      setBankAccounts([])
+      setPayments([])
+      setLoadError('ပေးရန်ရှိငွေစာရင်း ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
+    } finally {
+      setLoading(false)
+    }
   }
 
   useEffect(() => { fetchAll() }, [])
@@ -93,12 +122,15 @@ export default function APPage() {
 
   const handleSave = async () => {
     if (!modal.purchase) return
-    if (!amount || Number(amount) <= 0) { setMsg(t.ap_err_amount); return }
-    setSaving(true); setMsg('')
-
+    if (!amount || !Number.isFinite(Number(amount)) || Number(amount) <= 0) { setMsg(t.ap_err_amount); return }
     const payAmt = Number(amount)
     const maxAmt = Number(modal.purchase.items_total) - Number(modal.purchase.amount_paid)
-    const actualAmt = Math.min(payAmt, maxAmt)
+    if (!Number.isFinite(maxAmt) || maxAmt <= 0 || payAmt > maxAmt) {
+      setMsg('ပေးချေမည့်ငွေသည် ကျန်ရှိသော အကြွေးပမာဏထက် မပိုရပါ')
+      return
+    }
+    const actualAmt = payAmt
+    setSaving(true); setMsg('')
 
     const storageKey = 'erp2:ap:pending:' + modal.purchase.id
     const requestPayload = {
@@ -119,29 +151,41 @@ export default function APPage() {
     }
     setRequestKey(idempotencyKey)
     markPendingRequestAttempted(storageKey, idempotencyKey)
-    const { error } = await supabase.rpc('rpc_record_ap_payment_v2', {
-      p_idempotency_key: idempotencyKey,
-      ...requestPayload,
-    })
-    if (error) { setMsg('Error: ' + error.message); setSaving(false); return }
-
-    setMsg('✅'); clearPendingRequest(storageKey, idempotencyKey)
-    await fetchAll()
-    setModal({ open: false, purchase: null }); setAmount(''); setNotes(''); setBankAccountId(''); setRequestKey(null)
-    setSaving(false)
+    try {
+      const { error } = await supabase.rpc('rpc_record_ap_payment_v2', {
+        p_idempotency_key: idempotencyKey,
+        ...requestPayload,
+      })
+      if (error) throw error
+      setMsg('✅')
+      clearPendingRequest(storageKey, idempotencyKey)
+      await fetchAll()
+      setModal({ open: false, purchase: null })
+      setAmount('')
+      setNotes('')
+      setBankAccountId('')
+      setRequestKey(null)
+    } catch (error) {
+      console.error('[AP] payment save failed:', error)
+      setMsg('ငွေပေးချေမှု အတည်မပြုနိုင်ပါ။ ထပ်မံမလုပ်ဆောင်မီ မှတ်တမ်းကို ပြန်စစ်ပါ။')
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
     <AppLayout>
       <div className="px-3 py-4 md:p-6 max-w-5xl mx-auto">
         <div className="flex items-center justify-between gap-3 mb-4">
-          <h1 className="text-xl md:text-2xl font-bold text-gray-800">📤 {t.ap}</h1>
+          <h1 className="text-xl md:text-2xl font-bold" style={{color:'var(--color-text)'}}>{t.ap}</h1>
           {filterSupplier && (
             <button onClick={() => setFilterSupplier('')} className="text-sm text-blue-600 hover:underline px-3 py-1 bg-blue-50 rounded-full border border-blue-200">
               ← {t.ap_show_all}
             </button>
           )}
         </div>
+
+        {loadError && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>}
 
         {/* Total AP */}
         <div className="material-control rounded-xl p-4 mb-4">
@@ -207,7 +251,7 @@ export default function APPage() {
             <div className="material-control rounded-xl overflow-hidden mb-6">
               <div className="p-4 border-b bg-red-50 flex justify-between items-center">
                 <div>
-                  <h2 className="font-bold text-gray-800 text-lg">🏪 {selectedSupplierData?.name}</h2>
+                  <h2 className="font-bold text-lg" style={{color:'var(--color-text)'}}>{selectedSupplierData?.name}</h2>
                   <p className="text-sm text-red-600">{t.ap_debt_label}: <span className="font-bold">K {selectedSupplierData?.totalDebt.toLocaleString()}</span></p>
                 </div>
               </div>
@@ -283,7 +327,7 @@ export default function APPage() {
                     <tr key={p.id} className="border-b hover:bg-gray-50">
                       <td className="p-3 text-xs text-gray-500">{p.payment_date}</td>
                       <td className="p-3 text-xs">
-                        {p.payment_method === 'cash' ? t.ap_cash : `🏦 ${(p.bank_account as any)?.account_name || p.payment_method}`}
+                        {p.payment_method === 'cash' ? t.ap_cash : (p.bank_account as any)?.account_name || p.payment_method}
                       </td>
                       <td className="p-3 text-xs text-gray-500">{p.notes || '-'}</td>
                       <td className="p-3 text-right font-bold text-red-600">K {Number(p.amount).toLocaleString()}</td>
@@ -300,10 +344,10 @@ export default function APPage() {
       {/* Pay Modal */}
       {modal.open && modal.purchase && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-end md:items-center justify-center z-50 p-0 md:p-4">
-          <div className="payment-task rounded-t-2xl md:rounded-xl p-4 md:p-6 w-full md:max-w-md shadow-xl max-h-[90vh] overflow-y-auto">
+          <div className="payment-task erp-mobile-form-sheet rounded-t-2xl md:rounded-xl p-4 md:p-6 w-full md:max-w-md shadow-xl max-h-[90vh] overflow-y-auto">
             <h2 className="text-lg font-bold mb-2">{t.ap_modal_title}</h2>
             <div className="bg-red-50 rounded-lg p-3 mb-4 text-sm">
-              <p className="font-medium text-gray-800">🏪 {(modal.purchase.supplier as any)?.contact_name}</p>
+              <p className="font-medium text-gray-800">{(modal.purchase.supplier as any)?.contact_name}</p>
               <p className="text-red-600">{t.ap_debt_label}: <span className="font-bold">K {(Number(modal.purchase.items_total) - Number(modal.purchase.amount_paid)).toLocaleString()}</span></p>
               <div className="mt-2 space-y-0.5">
                 {(modal.purchase.items || []).map((item, i) => (
@@ -318,15 +362,15 @@ export default function APPage() {
             <div className="space-y-3">
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1">{t.col_date}</label>
-                <input type="date" value={payDate} onChange={e => setPayDate(e.target.value)} className="pos-search min-h-[48px] w-full p-2 rounded-xl text-sm" />
+                <ERPDatePicker value={payDate} onChange={e => setPayDate(e.target.value)} className="pos-search min-h-[48px] w-full p-2 rounded-xl text-sm" />
               </div>
               <MoneyFlowMethodPicker
                 value={payMethod}
                 onChange={setPayMethod}
                 title={t.ap_payment_method}
                 options={[
-                  { value:'cash', icon:'💵', label:t.ap_cash, description:'Pay directly as cash.' },
-                  { value:'bank', icon:'🏦', label:t.ap_bank, description:'Pay from a bank account.' },
+                  { value:'cash', icon:'💵', label:t.ap_cash },
+                  { value:'bank', icon:'🏦', label:t.ap_bank },
                 ]}
               />
               <MoneyFlowImpact
@@ -337,17 +381,17 @@ export default function APPage() {
                   ? (bankAccounts.find(b => b.id === bankAccountId)?.account_name || t.ap_bank_account)
                   : undefined}
                 helper={payMethod === 'bank'
-                  ? 'This payment reduces the selected account balance.'
-                  : 'This payment is recorded as cash paid out.'}
+                  ? t.money_bank_out_helper
+                  : t.money_cash_out_helper}
               />
 
               {payMethod === 'bank' && (
                 <div>
                   <label className="block text-xs font-medium text-gray-700 mb-1">{t.ap_bank_account}</label>
-                  <select value={bankAccountId} onChange={e => setBankAccountId(e.target.value)} className="pos-search min-h-[48px] w-full p-2 rounded-xl text-sm">
+                  <ERPSelect value={bankAccountId} onChange={e => setBankAccountId(e.target.value)} className="pos-search min-h-[48px] w-full p-2 rounded-xl text-sm">
                     <option value="">{t.ap_select}</option>
                     {bankAccounts.map(b => <option key={b.id} value={b.id}>{(b.account_type as any)?.icon} {b.account_name}</option>)}
-                  </select>
+                  </ERPSelect>
                 </div>
               )}
               <div>

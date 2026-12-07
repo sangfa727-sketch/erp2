@@ -1,4 +1,6 @@
 'use client'
+import ERPDatePicker from '@/components/ui/ERPDatePicker'
+import ERPSelect from '@/components/ui/ERPSelect'
 import { getCompanyId } from '@/lib/getCompanyId'
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
@@ -8,6 +10,11 @@ import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/lib/i18n'
 import ConfirmModal from '@/components/ui/ConfirmModal'
 import { clearPendingRequest, discardUnsubmittedRequest, getPendingRequestKey, markPendingRequestAttempted } from '@/lib/idempotency'
+
+const getLocalDateInput = () => {
+  const now = new Date()
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+}
 
 interface GRN {
   id: string; grn_no: string; received_date: string; received_by: string
@@ -27,6 +34,7 @@ export default function GRNPage() {
   const [purchases, setPurchases] = useState<Purchase[]>([])
   const [purchaseId, setPurchaseId] = useState('')
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
   const [modal, setModal] = useState(false)
   const [saving, setSaving] = useState(false)
   const [pendingGrnNo, setPendingGrnNo] = useState<string | null>(null)
@@ -36,22 +44,39 @@ export default function GRNPage() {
   const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
   const supabase = createClient() // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS
 
-  const [receivedDate, setReceivedDate] = useState(new Date().toISOString().split('T')[0])
+  const [receivedDate, setReceivedDate] = useState(getLocalDateInput())
   const [vehicleNo, setVehicleNo] = useState('')
   const [carrierName, setCarrierName] = useState('')
   const [notes, setNotes] = useState('')
   const [lines, setLines] = useState<LineItem[]>([{ product_id:'', product_name:'', qty_received:'', qty_good:'', qty_damaged:'0', unit_cost:'', batch_no:'', unit:'ခု' }])
 
   const fetchAll = async () => {
-    const cid = await getCompanyId()
     setLoading(true)
-    const [{ data: grnData }, { data: purchaseData }] = await Promise.all([
-      supabase.from('grn').select('*, supplier:supplier_id(contact_name), purchase:purchase_id(po_no,is_received), items:grn_items(id,qty_received,qty_good,qty_damaged,unit_cost,batch_no,product:product_id(name,unit))').eq('company_id', cid).order('received_date', { ascending: false }),
-      supabase.from('purchases').select('id,po_no,supplier_id,is_received,supplier:supplier_id(contact_name),items:purchase_items(id,product_id,qty,unit_price,received_qty,product:product_id(name,unit))').eq('company_id', cid).eq('is_received', false).order('created_at', { ascending: false }),
-    ])
-    setGrns((grnData as any) || [])
-    setPurchases(((purchaseData as any[]) || []).filter(p => !p.is_received && !!p.supplier_id && (p.items || []).some((item:any) => Number(item.received_qty || 0) < Number(item.qty))))
-    setLoading(false)
+    setLoadError('')
+    try {
+      const cid = await getCompanyId()
+      if (!cid) {
+        setGrns([])
+        setPurchases([])
+        setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
+        return
+      }
+      const [{ data: grnData, error: grnError }, { data: purchaseData, error: purchaseError }] = await Promise.all([
+        supabase.from('grn').select('*, supplier:supplier_id(contact_name), purchase:purchase_id(po_no,is_received), items:grn_items(id,qty_received,qty_good,qty_damaged,unit_cost,batch_no,product:product_id(name,unit))').eq('company_id', cid).order('received_date', { ascending: false }),
+        supabase.from('purchases').select('id,po_no,supplier_id,is_received,supplier:supplier_id(contact_name),items:purchase_items(id,product_id,qty,unit_price,received_qty,product:product_id(name,unit))').eq('company_id', cid).eq('is_received', false).order('created_at', { ascending: false }),
+      ])
+      if (grnError) throw grnError
+      if (purchaseError) throw purchaseError
+      setGrns((grnData as any) || [])
+      setPurchases(((purchaseData as any[]) || []).filter(p => !p.is_received && !!p.supplier_id && (p.items || []).some((item:any) => Number(item.received_qty || 0) < Number(item.qty))))
+    } catch (error) {
+      console.error('[GRN] load failed:', error)
+      setGrns([])
+      setPurchases([])
+      setLoadError('ကုန်ပစ္စည်းလက်ခံမှတ်တမ်း ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
+    } finally {
+      setLoading(false)
+    }
   }
 
   useEffect(() => { fetchAll() }, [])
@@ -76,7 +101,7 @@ export default function GRNPage() {
   const totalCost = lines.reduce((s, l) => s + (Number(l.qty_received || 0) * Number(l.unit_cost || 0)), 0)
 
   const openModal = () => {
-    setPurchaseId(''); setReceivedDate(new Date().toISOString().split('T')[0])
+    setPurchaseId(''); setReceivedDate(getLocalDateInput())
     setVehicleNo(''); setCarrierName(''); setNotes('')
     setLines([{ product_id:'', product_name:'', qty_received:'', qty_good:'', qty_damaged:'0', unit_cost:'', batch_no:'', unit:'ခု' }])
     setPendingGrnNo(null)
@@ -152,12 +177,12 @@ export default function GRNPage() {
         p_items: items.map(item => ({ ...item, batch_no: item.batch_no || grnNo })),
       })
       if (error) {
-        setMsg('GRN သိမ်းမရပါ: ' + error.message)
+        setMsg('GRN သိမ်းဆည်း၍မရပါ။ အချက်အလက်များကို စစ်ဆေးပြီး ပြန်ကြိုးစားပါ။')
         setSaving(false)
         return
       }
     } catch (error) {
-      setMsg('GRN သိမ်းဆည်းမှု အတည်မပြုနိုင်ပါ: ' + (error instanceof Error ? error.message : 'Network error'))
+      setMsg('GRN သိမ်းဆည်းမှု အတည်မပြုနိုင်ပါ။ ထပ်မံမလုပ်ဆောင်မီ မှတ်တမ်းကို ပြန်စစ်ပါ။')
       setSaving(false)
       return
     }
@@ -166,18 +191,21 @@ export default function GRNPage() {
     clearPendingRequest('erp2:grn:pending', grnNo)
     setPendingGrnNo(null)
     await fetchAll()
-    setTimeout(() => setModal(false), 1000)
+    await new Promise<void>(resolve => window.setTimeout(resolve, 600))
+    setModal(false)
     setSaving(false)
   }
 
   const handleDelete = (id: string) => {
     showConfirm(t.grn_delete_confirm, async () => {
-      const { error } = await supabase.rpc('rpc_delete_grn_v2', { p_grn_id: id })
-      if (error) {
-        setMsg('GRN ကို ဖျက်မရပါ: ' + error.message)
-        return
+      try {
+        const { error } = await supabase.rpc('rpc_delete_grn_v2', { p_grn_id: id })
+        if (error) throw error
+        await fetchAll()
+      } catch (error) {
+        console.error('[GRN] delete failed:', error)
+        setLoadError('GRN မှတ်တမ်းကို ဖျက်၍မရပါ။ အခြေအနေကို စစ်ဆေးပြီး ပြန်ကြိုးစားပါ။')
       }
-      await fetchAll()
     })
   }
 
@@ -188,6 +216,8 @@ export default function GRNPage() {
           <h1 className="text-xl font-bold" style={{color:'var(--color-text)'}}>📦 {t.page_grn}</h1>
           <button onClick={openModal} className="text-sm px-4 py-2 rounded-lg font-medium text-white" style={{backgroundColor:'var(--color-primary)'}}>{t.grn_add_btn}</button>
         </div>
+
+        {loadError && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>}
 
         <div className="space-y-3">
           {loading ? (
@@ -232,16 +262,16 @@ export default function GRNPage() {
 
       {modal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div className="payment-task rounded-t-2xl md:rounded-xl p-5 w-full max-w-2xl shadow-xl max-h-[92vh] overflow-y-auto" style={{backgroundColor:'var(--color-card)', color:'var(--color-text)'}}>
+          <div className="payment-task erp-mobile-form-sheet rounded-t-2xl md:rounded-xl p-5 w-full max-w-2xl shadow-xl max-h-[92vh] overflow-y-auto" style={{backgroundColor:'var(--color-card)', color:'var(--color-text)'}}>
             <h2 className="text-lg font-bold mb-4">{t.grn_modal_title}</h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
               <div className="sm:col-span-2">
                 <label className="block text-xs font-medium text-gray-700 mb-1">Purchase Order (PO) — မဖြစ်မနေ ရွေးချယ်ရန်</label>
-                <select value={purchaseId} onChange={e => selectPurchase(e.target.value)} className="pos-search w-full min-h-[48px] p-3 rounded-xl text-sm" style={{backgroundColor:'var(--color-bg)', border:'1px solid var(--color-border)', color:'var(--color-text)'}}>
+                <ERPSelect value={purchaseId} onChange={e => selectPurchase(e.target.value)} className="pos-search w-full min-h-[48px] p-3 rounded-xl text-sm" style={{backgroundColor:'var(--color-bg)', border:'1px solid var(--color-border)', color:'var(--color-text)'}}>
                   <option value="">Purchase Order ရွေးချယ်ပါ</option>
                   {purchases.map(p => <option key={p.id} value={p.id}>{p.po_no} — {p.supplier?.contact_name || 'Supplier မရှိ'}</option>)}
-                </select>
+                </ERPSelect>
               </div>
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1">{t.grn_supplier}</label>
@@ -251,7 +281,7 @@ export default function GRNPage() {
               </div>
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1">{t.grn_received_date}</label>
-                <input type="date" value={receivedDate} onChange={e => setReceivedDate(e.target.value)} className="pos-search w-full min-h-[48px] p-3 rounded-xl text-sm" style={{backgroundColor:'var(--color-bg)', border:'1px solid var(--color-border)', color:'var(--color-text)'}} />
+                <ERPDatePicker value={receivedDate} onChange={e => setReceivedDate(e.target.value)} className="pos-search w-full min-h-[48px] p-3 rounded-xl text-sm" style={{backgroundColor:'var(--color-bg)', border:'1px solid var(--color-border)', color:'var(--color-text)'}} />
               </div>
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1">{t.grn_carrier}</label>

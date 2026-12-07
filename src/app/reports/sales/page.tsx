@@ -1,4 +1,5 @@
 'use client'
+import ERPDatePicker from '@/components/ui/ERPDatePicker'
 import { getCompanyId } from '@/lib/getCompanyId'
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
@@ -28,22 +29,39 @@ export default function SalesReportPage() {
   const { t } = useI18n()
   const [txns, setTxns] = useState<Transaction[]>([])
   const [loading, setLoading] = useState(true)
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0])
+  const [loadError, setLoadError] = useState('')
+  const [date, setDate] = useState(() => { const now = new Date(); return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10) })
   const [filterMode, setFilterMode] = useState<FilterMode>('all')
   const supabase = createClient()
 
   const fetchSales = async (selectedDate: string) => {
     setLoading(true)
-    const start = selectedDate + 'T00:00:00'
-    const end = selectedDate + 'T23:59:59'
-    const { data } = await supabase
-      .from('transactions')
-      .select('id,total_amount,amount_received,created_at,customer_id,items:transaction_items(product_id,quantity,unit_price,product:product_id(name,unit))')
-      .gte('created_at', start)
-      .lte('created_at', end)
-      .order('created_at', { ascending: false })
-    setTxns((data as any) || [])
-    setLoading(false)
+    setLoadError('')
+    try {
+      const companyId = await getCompanyId()
+      if (!companyId) {
+        setTxns([])
+        setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
+        return
+      }
+      const start = selectedDate + 'T00:00:00'
+      const end = selectedDate + 'T23:59:59'
+      const { data, error } = await supabase
+        .from('transactions')
+        .select('id,total_amount,amount_received,created_at,customer_id,items:transaction_items(product_id,quantity,unit_price,product:product_id(name,unit))')
+        .eq('company_id', companyId)
+        .gte('created_at', start)
+        .lte('created_at', end)
+        .order('created_at', { ascending: false })
+      if (error) throw error
+      setTxns((data as any) || [])
+    } catch (error) {
+      console.error('[Sales Report] load failed:', error)
+      setTxns([])
+      setLoadError('အရောင်းစာရင်း ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
+    } finally {
+      setLoading(false)
+    }
   }
 
   useEffect(() => { fetchSales(date) }, [date])
@@ -77,7 +95,9 @@ export default function SalesReportPage() {
         {/* Header */}
         <div className="flex items-center justify-between mb-6">
           <h1 className="text-xl md:text-2xl font-bold" style={{color:'var(--color-text)'}}>📈 Sales</h1>
-          {filterMode !== 'all' && (
+          {loadError && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>}
+
+        {filterMode !== 'all' && (
             <button onClick={() => setFilterMode('all')}
               className="text-xs px-3 py-1.5 rounded-full transition-all active:scale-95"
               style={{
@@ -98,7 +118,7 @@ export default function SalesReportPage() {
         }}>
           <div className="flex items-center gap-3">
             <span className="text-sm font-medium" style={{color:'var(--color-text-secondary)'}}>{t.rep_date_label}</span>
-            <input type="date" value={date}
+            <ERPDatePicker value={date}
               onChange={e => { setDate(e.target.value); setFilterMode('all') }}
               className="pos-search flex-1 min-h-[48px] p-2.5 rounded-xl text-sm outline-none transition-all"
               style={{
