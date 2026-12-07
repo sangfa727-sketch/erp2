@@ -221,6 +221,7 @@ export async function POST(req: NextRequest) {
       .select('id, name, sale_price, current_stock, unit')
       .eq('company_id', companyId)
       .eq('is_active', true)
+      .eq('is_deleted', false)
 
     if (prodErr || !products) {
       return NextResponse.json(
@@ -247,6 +248,7 @@ export async function POST(req: NextRequest) {
         .select('id, name, phone, contact_type')
         .eq('company_id', companyId)
         .in('contact_type', ['customer', 'both'])
+        .eq('is_deleted', false)
       if (contacts && contacts.length > 0) {
         customerMatch = matchCustomer(parsed.customer_hint, contacts as any[], 0.65)
       }
