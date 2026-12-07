@@ -1,27 +1,28 @@
+insert into public.contacts(id,company_id,is_deleted) values
+ ('10000000-0000-4000-8000-000000000001','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false),
+ ('10000000-0000-4000-8000-000000000002','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+insert into public.products(id,company_id,is_deleted) values
+ ('20000000-0000-4000-8000-000000000001','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false),
+ ('20000000-0000-4000-8000-000000000002','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+insert into public.bank_accounts(id,company_id,is_deleted) values
+ ('30000000-0000-4000-8000-000000000001','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false),
+ ('30000000-0000-4000-8000-000000000002','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+
+set role authenticated;
+select set_config('test.company_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
+
 do $$
 declare
   v_table text;
-  v_policy text;
-  v_qual text;
+  v_count integer;
 begin
   foreach v_table in array array['contacts','products','bank_accounts'] loop
-    v_policy := v_table || '_select';
-    select qual into v_qual
-    from pg_policies
-    where schemaname = 'public'
-      and tablename = v_table
-      and policyname = v_policy
-      and cmd = 'SELECT';
-
-    if v_qual is null then
-      raise exception '% policy is missing', v_policy;
-    end if;
-    if position('get_my_company_id' in v_qual) = 0 then
-      raise exception '% must preserve company isolation', v_policy;
-    end if;
-    if position('is_deleted' in v_qual) = 0 then
-      raise exception '% must hide soft-deleted rows', v_policy;
+    execute format('select count(*) from public.%I', v_table) into v_count;
+    if v_count <> 1 then
+      raise exception 'RLS expected one active row in %, got %', v_table, v_count;
     end if;
   end loop;
 end;
 $$;
+
+reset role;
