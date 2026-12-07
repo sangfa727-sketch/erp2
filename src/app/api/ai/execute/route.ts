@@ -150,7 +150,6 @@ async function validateContactGuard(
     .select('id')
     .eq('id', id)
     .eq('company_id', COMPANY_ID)
-    .eq('is_deleted', false)
     .ilike('contact_type', guard.ctype)
     .eq('is_deleted', false)
     .maybeSingle()
