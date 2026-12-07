@@ -188,13 +188,11 @@ export default function GRNPage() {
       return
     }
 
-    setMsg('✅')
     clearPendingRequest('erp2:grn:pending', grnNo)
     setPendingGrnNo(null)
-    await fetchAll()
-    await new Promise<void>(resolve => window.setTimeout(resolve, 600))
     setModal(false)
     setSaving(false)
+    void fetchAll()
   }
 
   const handleDelete = (id: string) => {
