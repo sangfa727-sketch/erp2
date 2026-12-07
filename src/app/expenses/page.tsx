@@ -166,11 +166,10 @@ export default function ExpensesPage() {
           .eq('id', d.id).eq('company_id', companyId)
         if (error) throw error
       }
-      setMsg('✅')
       if (modal.mode === 'add' && savedRequestKey) clearPendingRequest('erp2:expense:pending', savedRequestKey)
-      await fetchAll()
-      await new Promise<void>(resolve => window.setTimeout(resolve, 600))
       closeModal()
+      setMsg('')
+      void fetchAll()
     } catch (error) {
       console.error('[Expenses] save failed:', error)
       setMsg('အသုံးစရိတ် သိမ်းဆည်း၍မရပါ။ ထပ်မံမလုပ်ဆောင်မီ စာရင်းကို ပြန်စစ်ပါ။')
