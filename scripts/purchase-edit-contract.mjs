@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs'
 const page = readFileSync('src/app/purchases/page.tsx', 'utf8')
 const migration = readFileSync('supabase/migrations/20261202120000_link_purchase_orders_to_partial_grn.sql', 'utf8')
 const permissionMigration = readFileSync('supabase/migrations/20261207130000_allow_purchase_permission_for_inline_products.sql', 'utf8')
+const contactsRlsMigration = readFileSync('supabase/migrations/20261207150000_hide_soft_deleted_contacts_from_authenticated_reads.sql', 'utf8')
+const contactsRlsTest = readFileSync('supabase/tests/contacts_soft_delete_rls_contract.sql', 'utf8')
 const suppliersPage = readFileSync('src/app/suppliers/page.tsx', 'utf8')
 const customersPage = readFileSync('src/app/customers/page.tsx', 'utf8')
 const salesReturnPage = readFileSync('src/app/sales-return/page.tsx', 'utf8')
@@ -30,7 +32,9 @@ const checks = [
   ['AR customer picker excludes deleted contacts', arPage.includes(".eq('company_id',cid).eq('is_deleted',false).order('contact_name')")],
   ['AI execution contact guard rejects deleted contacts', aiExecute.includes(".ilike('contact_type', guard.ctype)") && aiExecute.includes(".eq('is_deleted', false)")],
   ['Voice sale rejects deleted products and contacts', voiceCommitSale.includes(".eq('is_deleted', false)") && voiceCommitSale.includes(".in('contact_type', ['customer', 'both'])") && voiceCommitSale.includes(".eq('is_deleted', false)")],
-  ['Voice catalog excludes deleted products and contacts', voiceGeminiSale.includes(".eq('is_deleted', false)") && voiceGeminiSale.includes(".in('contact_type', ['customer', 'both'])") && voiceGeminiSale.includes(".eq('is_deleted', false)")],
+  ['Voice catalog excludes deleted products and contacts', voiceGeminiSale.includes(".eq('is_deleted', false)") && voiceGeminiSale.includes(".in('contact_type', ['customer', 'both'])")],
+  ['contacts SELECT RLS hides soft-deleted rows and preserves tenant boundary', contactsRlsMigration.includes('company_id = public.get_my_company_id()') && contactsRlsMigration.includes('not coalesce(is_deleted, false)')],
+  ['contacts RLS contract tests policy tenant and deletion predicates', contactsRlsTest.includes('contacts_select') && contactsRlsTest.includes('get_my_company_id') && contactsRlsTest.includes('is_deleted')],
 ]
 const failed = checks.filter(([, ok]) => !ok)
 for (const [name, ok] of checks) process.stdout.write(`${ok ? 'PASS' : 'FAIL'} ${name}\n`)
