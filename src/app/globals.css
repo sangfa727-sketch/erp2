@@ -1739,3 +1739,78 @@ select:focus-visible {
   .stailla-brand-mark { opacity: 1; transform: none; }
   .stailla-wordmark-wrap { opacity: 1; transform: none; }
 }
+
+
+/* Stailla monogram refinement: sculpted chrome S + slow clockwise pixel frame. */
+.stailla-brand-mark-letter {
+  display: inline-block;
+  font-family: "Arial Black", "Avenir Next", "Segoe UI", sans-serif;
+  font-size: 49px;
+  font-weight: 900;
+  letter-spacing: -0.085em;
+  line-height: .95;
+  padding-right: .085em;
+  transform: scaleX(.92) skewY(-3deg);
+  background: linear-gradient(
+    138deg,
+    #ffffff 0%,
+    #dbeafe 24%,
+    #ffffff 42%,
+    #93c5fd 62%,
+    #eff6ff 78%,
+    #ffffff 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 2px 3px rgba(10, 30, 65, .22));
+}
+
+.stailla-pos-ring {
+  border-color: rgba(59, 130, 246, .22);
+  border-radius: 22px;
+  opacity: .42;
+  animation:
+    stailla-pos-frame-in .75s ease-out .12s both,
+    stailla-pixel-frame-turn 26s linear .9s infinite;
+}
+
+.stailla-pos-ring::before,
+.stailla-pos-ring::after {
+  content: "";
+  position: absolute;
+  inset: 9px;
+  border: 1px solid rgba(96, 165, 250, .17);
+  border-radius: 17px;
+  pointer-events: none;
+}
+
+.stailla-pos-ring::after {
+  inset: -7px;
+  border: 0;
+  border-radius: 0;
+  background:
+    linear-gradient(#60a5fa, #60a5fa) left 18px top 0 / 5px 2px no-repeat,
+    linear-gradient(#60a5fa, #60a5fa) right 18px top 0 / 5px 2px no-repeat,
+    linear-gradient(#60a5fa, #60a5fa) left 18px bottom 0 / 5px 2px no-repeat,
+    linear-gradient(#60a5fa, #60a5fa) right 18px bottom 0 / 5px 2px no-repeat,
+    linear-gradient(#93c5fd, #93c5fd) left 0 top 18px / 2px 5px no-repeat,
+    linear-gradient(#93c5fd, #93c5fd) right 0 top 18px / 2px 5px no-repeat,
+    linear-gradient(#93c5fd, #93c5fd) left 0 bottom 18px / 2px 5px no-repeat,
+    linear-gradient(#93c5fd, #93c5fd) right 0 bottom 18px / 2px 5px no-repeat;
+  opacity: .68;
+}
+
+@keyframes stailla-pixel-frame-turn {
+  from { transform: rotate(45deg) scale(.72); }
+  to { transform: rotate(405deg) scale(.72); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stailla-pos-ring {
+    animation: none !important;
+    opacity: .42;
+    transform: rotate(45deg) scale(.72);
+  }
+}
