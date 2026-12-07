@@ -70,11 +70,16 @@ declare
   t_split uuid := '10000000-0000-4000-8000-000000000003';
   t_credit uuid := '10000000-0000-4000-8000-000000000004';
   t_missing uuid := '10000000-0000-4000-8000-000000000005';
+  t_damaged uuid := '10000000-0000-4000-8000-000000000007';
+  t_return uuid := '10000000-0000-4000-8000-000000000008';
   p_cash uuid := '20000000-0000-4000-8000-000000000001';
   p_bank uuid := '20000000-0000-4000-8000-000000000002';
   p_split uuid := '20000000-0000-4000-8000-000000000003';
   p_credit uuid := '20000000-0000-4000-8000-000000000004';
   p_missing uuid := '20000000-0000-4000-8000-000000000005';
+  p_damaged uuid := '20000000-0000-4000-8000-000000000007';
+  p_return uuid := '20000000-0000-4000-8000-000000000008';
+  ds_damaged uuid := '70000000-0000-4000-8000-000000000007';
   cust_split uuid := '30000000-0000-4000-8000-000000000003';
   cust_credit uuid := '30000000-0000-4000-8000-000000000004';
   g_cash uuid := '40000000-0000-4000-8000-000000000001';
@@ -82,34 +87,49 @@ declare
   g_split uuid := '40000000-0000-4000-8000-000000000003';
   g_credit uuid := '40000000-0000-4000-8000-000000000004';
   g_missing uuid := '40000000-0000-4000-8000-000000000005';
+  g_damaged uuid := '40000000-0000-4000-8000-000000000007';
+  g_return uuid := '40000000-0000-4000-8000-000000000008';
 begin
   insert into public.bank_accounts(id,company_id,current_balance)
   values(bank1,c,500),(bank2,c,500);
   insert into public.contacts(id,company_id,current_balance)
   values(cust_split,c,60),(cust_credit,c,100);
   insert into public.products(id,company_id,stock_qty)
-  values(p_cash,c,5),(p_bank,c,5),(p_split,c,5),(p_credit,c,5),(p_missing,c,5);
+  values(p_cash,c,5),(p_bank,c,5),(p_split,c,5),(p_credit,c,5),(p_missing,c,5),(p_damaged,c,0),(p_return,c,5);
 
   insert into public.transactions(id,company_id,ledger_entry_group_id,total_amount,amount_received,customer_id,is_posted,is_reversed,payment_type,bank_account_id) values
   (t_cash,c,g_cash,100,100,null,true,false,'cash',null),
   (t_bank,c,g_bank,100,100,null,true,false,'bank',bank1),
   (t_split,c,g_split,100,40,cust_split,true,false,'split',bank2),
   (t_credit,c,g_credit,100,0,cust_credit,true,false,'credit',null),
-  (t_missing,c,g_missing,100,100,null,true,false,'bank','ffffffff-ffff-4fff-8fff-ffffffffffff');
+  (t_missing,c,g_missing,100,100,null,true,false,'bank','ffffffff-ffff-4fff-8fff-ffffffffffff'),
+  (t_damaged,c,g_damaged,100,100,null,true,false,'cash',null),
+  (t_return,c,g_return,100,100,null,true,false,'cash',null);
 
   insert into public.transaction_items(id,transaction_id,product_id,quantity,unit_price) values
   ('50000000-0000-4000-8000-000000000001',t_cash,p_cash,1,100),
   ('50000000-0000-4000-8000-000000000002',t_bank,p_bank,1,100),
   ('50000000-0000-4000-8000-000000000003',t_split,p_split,1,100),
   ('50000000-0000-4000-8000-000000000004',t_credit,p_credit,1,100),
-  ('50000000-0000-4000-8000-000000000005',t_missing,p_missing,1,100);
+  ('50000000-0000-4000-8000-000000000005',t_missing,p_missing,1,100),
+  ('50000000-0000-4000-8000-000000000007',t_damaged,p_damaged,3,100),
+  ('50000000-0000-4000-8000-000000000008',t_return,p_return,1,100);
 
   insert into public.ledger(company_id,account_code,debit,credit,entry_group_id,ref_id,description,bank_account_id) values
   (c,'1000',100,0,g_cash,t_cash,'cash sale',null),(c,'4000',0,100,g_cash,t_cash,'cash sale',null),
   (c,'1001',100,0,g_bank,t_bank,'bank sale',bank1),(c,'4000',0,100,g_bank,t_bank,'bank sale',null),
   (c,'1001',40,0,g_split,t_split,'split bank part',bank2),(c,'1100',60,0,g_split,t_split,'split AR part',null),(c,'4000',0,100,g_split,t_split,'split sale',null),
   (c,'1100',100,0,g_credit,t_credit,'credit AR',null),(c,'4000',0,100,g_credit,t_credit,'credit sale',null),
-  (c,'1001',100,0,g_missing,t_missing,'missing bank sale','ffffffff-ffff-4fff-8fff-ffffffffffff'),(c,'4000',0,100,g_missing,t_missing,'missing bank sale',null);
+  (c,'1001',100,0,g_missing,t_missing,'missing bank sale','ffffffff-ffff-4fff-8fff-ffffffffffff'),(c,'4000',0,100,g_missing,t_missing,'missing bank sale',null),
+  (c,'1000',100,0,g_damaged,t_damaged,'damaged stock sale',null),(c,'4000',0,100,g_damaged,t_damaged,'damaged stock sale',null),
+  (c,'1000',100,0,g_return,t_return,'sale with active return',null),(c,'4000',0,100,g_return,t_return,'sale with active return',null);
+
+  insert into public.damaged_stock(id,company_id,product_id,qty,qty_remaining,disposition)
+  values(ds_damaged,c,p_damaged,5,2,'partially_disposed');
+  insert into public.damaged_stock_dispositions(id,company_id,damaged_stock_id,transaction_id,action)
+  values('80000000-0000-4000-8000-000000000007',c,ds_damaged,t_damaged,'discounted_resale');
+  insert into public.sales_returns(id,company_id,original_transaction_id,is_voided)
+  values('90000000-0000-4000-8000-000000000008',c,t_return,false);
 
   perform public.rpc_reverse_pos_sale(gen_random_uuid(),t_cash,'test cash');
   if (select stock_qty from public.products where id=p_cash)<>6 then raise exception 'cash stock restoration failed'; end if;
@@ -124,6 +144,21 @@ begin
 
   perform public.rpc_reverse_pos_sale(gen_random_uuid(),t_credit,'test credit');
   if (select current_balance from public.contacts where id=cust_credit)<>0 then raise exception 'credit AR reversal failed'; end if;
+
+  perform public.rpc_reverse_pos_sale(gen_random_uuid(),t_damaged,'test damaged stock');
+  if (select qty_remaining from public.damaged_stock where id=ds_damaged)<>5 then raise exception 'damaged-stock quarantine quantity was not restored'; end if;
+  if (select disposition from public.damaged_stock where id=ds_damaged)<>'quarantine' then raise exception 'damaged-stock disposition was not restored to quarantine'; end if;
+  if (select stock_qty from public.products where id=p_damaged)<>0 then raise exception 'damaged-stock reversal incorrectly increased normal stock'; end if;
+
+  begin
+    perform public.rpc_reverse_pos_sale(gen_random_uuid(),t_return,'sale with active return');
+    raise exception 'test failure: sale with active return was reversed';
+  exception when others then
+    if sqlerrm <> 'POS sale with an active sales return cannot be reversed; reverse the return first' then raise; end if;
+  end;
+  if (select is_reversed from public.transactions where id=t_return) then raise exception 'active-return rejection marked sale reversed'; end if;
+  if (select stock_qty from public.products where id=p_return)<>5 then raise exception 'active-return rejection changed product stock'; end if;
+  if exists(select 1 from public.ledger where reversal_of_entry_group_id=g_return) then raise exception 'active-return rejection wrote reversal ledger'; end if;
 
   begin
     perform public.rpc_reverse_pos_sale(gen_random_uuid(),t_bank,'repeat');
@@ -163,7 +198,7 @@ begin
   end;
   perform set_config('test.company_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
 
-  raise notice 'PASS: cash, bank, split, credit, duplicate, rollback, non-admin and cross-company guards';
+  raise notice 'PASS: cash, bank, split, credit, damaged-stock, active-return, duplicate, rollback, non-admin and cross-company guards';
 end;
 $test$;
 
