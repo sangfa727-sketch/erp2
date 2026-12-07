@@ -1,4 +1,5 @@
 'use client'
+import ERPModal from '@/components/ui/ERPModal'
 import { useEffect, useState, type FormEvent } from 'react'
 import { createClient } from '@/lib/supabase'
 import { getCompanyId } from '@/lib/getCompanyId'
@@ -266,7 +267,7 @@ export default function DamagedStockPage() {
         </div>
       </div>
 
-      {resellingItem && (
+      <ERPModal open={!!resellingItem}>{resellingItem && (
         <div className="fixed inset-0 z-[100] bg-black/50 flex items-center justify-center p-4">
           <form onSubmit={submitDiscountedResale} className="w-full max-w-md rounded-2xl bg-white shadow-xl p-5 space-y-4">
             <div>
@@ -311,9 +312,9 @@ export default function DamagedStockPage() {
             </div>
           </form>
         </div>
-      )}
+      )}</ERPModal>
 
-      {returningItem && (
+      <ERPModal open={!!returningItem}>{returningItem && (
         <div className="fixed inset-0 z-[100] bg-black/50 flex items-center justify-center p-4">
           <form onSubmit={submitSupplierReturn} className="w-full max-w-md rounded-2xl bg-white shadow-xl p-5 space-y-4">
             <div>
@@ -349,7 +350,7 @@ export default function DamagedStockPage() {
             </div>
           </form>
         </div>
-      )}
+      )}</ERPModal>
 
     </AppLayout>
   )
