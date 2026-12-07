@@ -407,9 +407,9 @@ export default function PurchasesPage() {
               </div>
               {payType==='cash'&&(
                 <div>
-                  <label className="text-xs text-gray-600">{t.pur_amount_paid_label}</label>
-                  <input type="text" value={amountPaid}
-                    onChange={e=>{const v=toEnglishNumber(e.target.value);if(/^\d*$/.test(v))setAmountPaid(v)}}
+                  <label className="text-xs text-gray-600">ပေးချေသောငွေ (K)</label>
+                  <input type="text" inputMode="decimal" value={amountPaidTouched ? amountPaid : (itemsTotal > 0 ? String(itemsTotal) : '')}
+                    onChange={e=>{const v=toEnglishNumber(e.target.value);if(/^\d*\.?\d*$/.test(v)){setAmountPaidTouched(true);setAmountPaid(v)}}}
                     className="w-full p-2 border rounded-lg text-sm mt-1" placeholder={t.pur_amount_ph} />
                   {balance>0&&<p className="text-xs text-orange-600 mt-1">{t.pur_balance_label}: K {balance.toLocaleString()}</p>}
                 </div>
