@@ -170,7 +170,7 @@ export default function MoneyFlowLedgerPage() {
       ledgerGroups.set(x.entry_group_id, g)
     })
     Array.from(ledgerGroups.entries()).forEach(([group,g]) => {
-      if (Math.abs(g.debit - g.credit) > 0.005 && !g.reversal) issues.push('Ledger group ' + group + ' is unbalanced: debit ' + money(g.debit) + ' vs credit ' + money(g.credit))
+      if (Math.abs(g.debit - g.credit) > 0.005) issues.push('Ledger group ' + group + ' is unbalanced: debit ' + money(g.debit) + ' vs credit ' + money(g.credit))
     })
 
     setOpeningBalances(Object.fromEntries((banks.data || []).map((b:any) => [b.account_name, Number(b.current_balance || 0)])))
