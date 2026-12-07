@@ -1,4 +1,5 @@
 'use client'
+import ERPModal from '@/components/ui/ERPModal'
 import { getCompanyId } from '@/lib/getCompanyId'
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
@@ -257,7 +258,7 @@ export default function SuppliersPage() {
       </div>
 
       {/* Modal - Enhanced Style */}
-      {modal && (
+      <ERPModal open={!!modal}>{modal && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-end md:items-center justify-center z-50 p-0 md:p-4">
           <div className="payment-task erp-mobile-form-sheet w-full md:max-w-md max-h-[92vh] overflow-y-auto rounded-t-2xl md:rounded-2xl p-5"
             style={{
@@ -313,7 +314,7 @@ export default function SuppliersPage() {
             </div>
           </div>
         </div>
-      )}
+      )}</ERPModal>
       <ConfirmModal open={confirmState.open} message={confirmState.msg}
         onConfirm={()=>{hideConfirm();confirmState.cb()}} onCancel={hideConfirm} />
     </AppLayout>
