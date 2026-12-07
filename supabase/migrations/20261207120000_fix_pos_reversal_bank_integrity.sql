@@ -29,6 +29,12 @@ declare
   v_damaged_qty numeric(18,2);
   v_damaged_remaining numeric(18,2);
   v_damaged_new_remaining numeric(18,2);
+  v_original_ledger_rows bigint;
+  v_original_debit numeric(18,2);
+  v_original_credit numeric(18,2);
+  v_transaction_item_rows bigint;
+  v_invalid_item_rows bigint;
+  v_reversal_rows bigint;
 begin
   if v_company_id is null then raise exception 'No company context'; end if;
   if p_request_id is null then raise exception 'request_id is required'; end if;
@@ -59,6 +65,36 @@ begin
      and coalesce(v_received,0) > 0
      and v_transaction_bank_id is null then
     raise exception 'Bank-paid POS sale has no linked bank account; reconcile the original posting before reversal';
+  end if;
+
+
+  -- Validate the complete source journal and stock lines before making any
+  -- reversal-side changes. A linked group ID alone is not proof of a journal.
+  select count(*),
+         coalesce(sum(coalesce(debit,0)),0),
+         coalesce(sum(coalesce(credit,0)),0)
+  into v_original_ledger_rows,v_original_debit,v_original_credit
+  from public.ledger
+  where company_id=v_company_id and entry_group_id=v_entry_group_id;
+
+  if v_original_ledger_rows=0 then
+    raise exception 'Original POS ledger group is missing; reconcile before reversal';
+  end if;
+  if abs(v_original_debit-v_original_credit)>0.01 then
+    raise exception 'Original POS ledger group is unbalanced; reconcile before reversal';
+  end if;
+
+  select count(*),
+         count(*) filter (where product_id is null or quantity is null or quantity<=0)
+  into v_transaction_item_rows,v_invalid_item_rows
+  from public.transaction_items
+  where transaction_id=p_transaction_id;
+
+  if v_transaction_item_rows=0 then
+    raise exception 'POS sale has no transaction items; stock cannot be restored safely';
+  end if;
+  if v_invalid_item_rows>0 then
+    raise exception 'POS sale contains invalid stock item rows; reconcile before reversal';
   end if;
 
   v_ar := coalesce(v_total,0)-coalesce(v_received,0);
@@ -120,6 +156,11 @@ begin
         then v_transaction_bank_id end)
   from public.ledger l
   where l.company_id=v_company_id and l.entry_group_id=v_entry_group_id;
+
+  get diagnostics v_reversal_rows = row_count;
+  if v_reversal_rows<>v_original_ledger_rows then
+    raise exception 'POS reversal journal row count does not match the original ledger group';
+  end if;
 
   -- Reverse the exact net amount originally posted to each bank account.
   -- The transaction row lock and deterministic account ordering serialize
