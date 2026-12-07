@@ -33,8 +33,8 @@ const checks = [
   ['AI execution contact guard rejects deleted contacts', aiExecute.includes(".ilike('contact_type', guard.ctype)") && aiExecute.includes(".eq('is_deleted', false)")],
   ['Voice sale rejects deleted products and contacts', voiceCommitSale.includes(".eq('is_deleted', false)") && voiceCommitSale.includes(".in('contact_type', ['customer', 'both'])") && voiceCommitSale.includes(".eq('is_deleted', false)")],
   ['Voice catalog excludes deleted products and contacts', voiceGeminiSale.includes(".eq('is_deleted', false)") && voiceGeminiSale.includes(".in('contact_type', ['customer', 'both'])")],
-  ['contacts SELECT RLS hides soft-deleted rows and preserves tenant boundary', contactsRlsMigration.includes('company_id = public.get_my_company_id()') && contactsRlsMigration.includes('not coalesce(is_deleted, false)')],
-  ['contacts RLS contract tests policy tenant and deletion predicates', contactsRlsTest.includes('contacts_select') && contactsRlsTest.includes('get_my_company_id') && contactsRlsTest.includes('is_deleted')],
+  ['contacts SELECT RLS hides soft-deleted rows and preserves tenant boundary', ['contacts','products','bank_accounts'].every(table => contactsRlsMigration.includes(`create policy ${table}_select`) && contactsRlsMigration.includes('company_id = public.get_my_company_id()') && contactsRlsMigration.includes('not coalesce(is_deleted, false)'))],
+  ['contacts RLS contract tests policy tenant and deletion predicates', contactsRlsTest.includes("['contacts','products','bank_accounts']") && contactsRlsTest.includes('get_my_company_id') && contactsRlsTest.includes('is_deleted')],
 ]
 const failed = checks.filter(([, ok]) => !ok)
 for (const [name, ok] of checks) process.stdout.write(`${ok ? 'PASS' : 'FAIL'} ${name}\n`)
