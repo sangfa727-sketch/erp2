@@ -193,6 +193,19 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261208130000_owner_only_company_deletion.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/owner_only_company_deletion_contract.sql
 
+      - name: New company Owner signup migration and runtime contract
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/owner_signup_test
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres owner_signup_test || true
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/owner_signup_fixture.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261208150000_create_new_companies_with_owner_role.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/owner_signup_contract.sql
+
+      - name: Owner signup source contract
+        run: node scripts/owner-signup-contract.mjs
+
       - name: Type check
         run: npx tsc --noEmit
 
