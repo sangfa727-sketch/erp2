@@ -182,6 +182,17 @@ jobs:
       - name: Purchase edit identity contract
         run: node scripts/purchase-edit-contract.mjs
 
+
+      - name: Owner-only company deletion migration and runtime contract
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/owner_delete_test
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres owner_delete_test || true
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/owner_only_company_deletion_fixture.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261208130000_owner_only_company_deletion.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/owner_only_company_deletion_contract.sql
+
       - name: Type check
         run: npx tsc --noEmit
 
