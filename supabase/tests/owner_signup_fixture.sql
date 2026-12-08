@@ -1,0 +1,82 @@
+DO $roles$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN CREATE ROLE anon NOLOGIN; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN CREATE ROLE service_role NOLOGIN; END IF;
+END
+$roles$;
+
+CREATE SCHEMA IF NOT EXISTS extensions;
+CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
+CREATE SCHEMA IF NOT EXISTS auth;
+
+CREATE TABLE public.companies (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name text NOT NULL,
+  created_at timestamptz DEFAULT now()
+);
+
+CREATE TABLE public.profiles (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  auth_user_id text NOT NULL,
+  company_id uuid NOT NULL REFERENCES public.companies(id),
+  full_name text NOT NULL,
+  role text NOT NULL,
+  login_pin text,
+  is_active boolean DEFAULT true,
+  is_deleted boolean DEFAULT false,
+  created_at timestamptz DEFAULT now()
+);
+
+CREATE TABLE auth.users (
+  id uuid PRIMARY KEY,
+  email text NOT NULL,
+  raw_user_meta_data jsonb DEFAULT '{}'::jsonb
+);
+
+-- Existing Admin data must survive this migration unchanged.
+INSERT INTO public.companies(id, name)
+VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'Existing Admin Company');
+INSERT INTO public.profiles(auth_user_id, company_id, full_name, role, login_pin)
+VALUES ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+        'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        'Existing Admin', 'Admin', 'existing-hash');
+
+-- Model the pre-migration function definitions so this test exercises replacement.
+CREATE OR REPLACE FUNCTION public.fn_signup_create_company(
+  p_auth_user_id text, p_company_name text, p_full_name text
+)
+RETURNS uuid
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, extensions, public, pg_temp
+AS $function$
+DECLARE v_company_id uuid;
+BEGIN
+  INSERT INTO public.companies(name) VALUES (p_company_name) RETURNING id INTO v_company_id;
+  INSERT INTO public.profiles(auth_user_id, company_id, full_name, role, login_pin, is_active)
+  VALUES (p_auth_user_id, v_company_id, p_full_name, 'Admin', extensions.crypt('0000', extensions.gen_salt('bf')), true);
+  RETURN v_company_id;
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.handle_new_user()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, extensions, public, pg_temp
+AS $function$
+DECLARE v_company_id uuid; v_company_name text;
+BEGIN
+  v_company_name := split_part(NEW.email, '@', 1) || '''s Company';
+  INSERT INTO public.companies(name, created_at) VALUES (v_company_name, now()) RETURNING id INTO v_company_id;
+  INSERT INTO public.profiles(auth_user_id, company_id, full_name, role, login_pin, is_active, is_deleted, created_at)
+  VALUES (NEW.id::text, v_company_id, coalesce(NEW.raw_user_meta_data->>'full_name', split_part(NEW.email, '@', 1)),
+          'Admin', extensions.crypt('0000', extensions.gen_salt('bf')), true, false, now());
+  RETURN NEW;
+END;
+$function$;
+
+CREATE TRIGGER on_auth_user_created
+AFTER INSERT ON auth.users
+FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
