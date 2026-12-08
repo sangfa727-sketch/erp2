@@ -30,6 +30,7 @@ export default function PurchasesPage() {
   const [payType, setPayType] = useState<'cash'|'credit'>('cash')
   const [amountPaid, setAmountPaid] = useState('')
   const [amountPaidTouched, setAmountPaidTouched] = useState(false)
+  const [amountPaidEditing, setAmountPaidEditing] = useState(false)
   const [lines, setLines] = useState<LineItem[]>([{product_id:'',product_name:'',qty:'',unit_price:'',unit:'ခု'}])
   const [expandedId, setExpandedId] = useState<string|null>(null)
   const [confirmState, setConfirmState] = useState<{open:boolean;msg:string;cb:()=>void}>({open:false,msg:'',cb:()=>{}})
@@ -75,7 +76,7 @@ export default function PurchasesPage() {
   useEffect(()=>{fetchAll()},[])
 
   const itemsTotal = lines.reduce((s,l)=>s+(Number(l.qty)*Number(l.unit_price)),0)
-  const paidAmt = payType==='cash' ? (amountPaidTouched ? Number(amountPaid||0) : itemsTotal) : 0
+  const paidAmt = payType==='cash' ? (amountPaidEditing || amountPaidTouched ? Number(amountPaid||0) : itemsTotal) : 0
   const balance = itemsTotal - paidAmt
 
   // A manually entered partial payment is an explicit override. If the field
@@ -98,7 +99,7 @@ export default function PurchasesPage() {
 
   const openAdd = ()=>{
     setEditingPurchaseId(null)
-    setSupplierId('');setPayType('cash');setAmountPaid('');setAmountPaidTouched(false)
+    setSupplierId('');setPayType('cash');setAmountPaid('');setAmountPaidTouched(false);setAmountPaidEditing(false)
     setLines([{product_id:'',product_name:'',qty:'',unit_price:'',unit:'ခု'}])
     setMsg('');setModal({mode:'add'})
   }
@@ -111,7 +112,7 @@ export default function PurchasesPage() {
     setEditingPurchaseId(p.id)
     setSupplierId(p.supplier_id||'')
     setPayType(Number(p.amount_paid)>0?'cash':'credit')
-    setAmountPaid(String(p.amount_paid||''));setAmountPaidTouched(Number(p.amount_paid||0)>0)
+    setAmountPaid(String(p.amount_paid||''));setAmountPaidTouched(Number(p.amount_paid||0)>0);setAmountPaidEditing(false)
     const ls = (p.items||[]).map((it:any)=>({
       product_id: it.product_id, product_name: it.product?.name||'',
       qty: String(it.qty), unit_price: String(it.unit_price), unit: it.product?.unit||'ခု',
@@ -423,8 +424,10 @@ export default function PurchasesPage() {
               {payType==='cash'&&(
                 <div>
                   <label className="text-xs text-gray-600">ပေးချေသောငွေ (K)</label>
-                  <input type="text" inputMode="decimal" value={amountPaidTouched ? amountPaid : (itemsTotal > 0 ? String(itemsTotal) : '')}
-                    onChange={e=>{const v=toEnglishNumber(e.target.value);if(/^\d*\.?\d*$/.test(v)){setAmountPaid(v);setAmountPaidTouched(v !== '' && Number(v) !== itemsTotal)}}}
+                  <input type="text" inputMode="decimal" value={amountPaidEditing || amountPaidTouched ? amountPaid : (itemsTotal > 0 ? String(itemsTotal) : '')}
+                    onFocus={()=>{setAmountPaidEditing(true);if(!amountPaidTouched)setAmountPaid(String(itemsTotal||''))}}
+                    onChange={e=>{const v=toEnglishNumber(e.target.value);if(/^\d*\.?\d*$/.test(v))setAmountPaid(v)}}
+                    onBlur={()=>{setAmountPaidEditing(false);if(amountPaid.trim()==='' || Number(amountPaid)===itemsTotal){setAmountPaid('');setAmountPaidTouched(false)}else{setAmountPaidTouched(true)}}}
                     className="w-full p-2 border rounded-lg text-sm mt-1" placeholder={t.pur_amount_ph} />
                   <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
                     <p className="text-green-700">လက်ငင်းပေးချေမည့်ငွေ: <strong>K {paidAmt.toLocaleString()}</strong></p>
