@@ -24,6 +24,7 @@ export default function PurchasesPage() {
   const [modal, setModal] = useState<any>(null)
   const [editingPurchaseId, setEditingPurchaseId] = useState<string|null>(null)
   const saveInFlightRef = useRef(false)
+  const amountPaidInputRef = useRef<HTMLInputElement|null>(null)
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState('')
   const [supplierId, setSupplierId] = useState('')
@@ -78,6 +79,18 @@ export default function PurchasesPage() {
   const itemsTotal = lines.reduce((s,l)=>s+(Number(l.qty)*Number(l.unit_price)),0)
   const paidAmt = payType==='cash' ? (amountPaidEditing || amountPaidTouched ? Number(amountPaid||0) : itemsTotal) : 0
   const balance = itemsTotal - paidAmt
+
+  // Commit only when the user deliberately leaves the payment field. On mobile,
+  // virtual-keyboard dismissal can emit a null-relatedTarget blur without a page tap.
+  const commitCashAmountEdit = () => {
+    setAmountPaidEditing(false)
+    if (amountPaid.trim() === '' || Number(amountPaid) === itemsTotal) {
+      setAmountPaid('')
+      setAmountPaidTouched(false)
+    } else {
+      setAmountPaidTouched(true)
+    }
+  }
 
   // A manually entered partial payment is an explicit override. If the field
   // is cleared, or still equals the previous calculated full total when line
@@ -326,7 +339,7 @@ export default function PurchasesPage() {
       {/* Add/Edit Modal */}
       <ERPModal open={!!modal}>
       {modal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-end md:items-center justify-center z-50">
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-end md:items-center justify-center z-50" onPointerDownCapture={e=>{if(e.target!==amountPaidInputRef.current)commitCashAmountEdit()}}>
           <div className="payment-task erp-mobile-form-sheet rounded-t-2xl md:rounded-xl p-4 md:p-5 w-full md:max-w-2xl shadow-xl max-h-[95vh] overflow-y-auto">
             <h2 className="text-lg font-bold mb-4">{modal.mode==='add'?t.pur_modal_add:t.pur_modal_edit}</h2>
 
@@ -424,10 +437,10 @@ export default function PurchasesPage() {
               {payType==='cash'&&(
                 <div>
                   <label className="text-xs text-gray-600">ပေးချေသောငွေ (K)</label>
-                  <input type="text" inputMode="decimal" value={amountPaidEditing || amountPaidTouched ? amountPaid : (itemsTotal > 0 ? String(itemsTotal) : '')}
+                  <input ref={amountPaidInputRef} data-purchase-amount="true" type="text" inputMode="decimal" value={amountPaidEditing || amountPaidTouched ? amountPaid : (itemsTotal > 0 ? String(itemsTotal) : '')}
                     onFocus={()=>{setAmountPaidEditing(true);if(!amountPaidTouched)setAmountPaid(String(itemsTotal||''))}}
                     onChange={e=>{const v=toEnglishNumber(e.target.value);if(/^\d*\.?\d*$/.test(v))setAmountPaid(v)}}
-                    onBlur={()=>{setAmountPaidEditing(false);if(amountPaid.trim()==='' || Number(amountPaid)===itemsTotal){setAmountPaid('');setAmountPaidTouched(false)}else{setAmountPaidTouched(true)}}}
+                    onBlur={e=>{if(e.relatedTarget)commitCashAmountEdit()}}
                     className="w-full p-2 border rounded-lg text-sm mt-1" placeholder={t.pur_amount_ph} />
                   <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
                     <p className="text-green-700">လက်ငင်းပေးချေမည့်ငွေ: <strong>K {paidAmt.toLocaleString()}</strong></p>
