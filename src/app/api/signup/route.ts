@@ -58,8 +58,8 @@ export async function POST(req: Request) {
       .insert({
         auth_user_id: authData.user.id,
         company_id: company.id,
-        full_name: companyName.trim() + ' Admin',
-        role: 'Admin',
+        full_name: companyName.trim() + ' Owner',
+        role: 'Owner',
         is_active: true,
         is_deleted: false,
       })
