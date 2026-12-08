@@ -142,6 +142,37 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261207150000_hide_soft_deleted_contacts_from_authenticated_reads.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/contacts_soft_delete_rls_contract.sql
 
+      - name: Legacy finance RPC privilege contract
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/stailla_test
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE OR REPLACE FUNCTION public.rpc_record_ar_payment_v2(
+            uuid,numeric,text,uuid,uuid,date,text
+          ) RETURNS jsonb LANGUAGE sql SECURITY DEFINER
+          SET search_path = pg_catalog, public, pg_temp AS $fn$ SELECT '{}'::jsonb $fn$;
+          CREATE OR REPLACE FUNCTION public.rpc_record_ar_payment_v2(
+            text,uuid,numeric,text,uuid,uuid,date,text
+          ) RETURNS jsonb LANGUAGE sql SECURITY DEFINER
+          SET search_path = pg_catalog, public, pg_temp AS $fn$ SELECT '{}'::jsonb $fn$;
+          CREATE OR REPLACE FUNCTION public.rpc_record_expense_v2(
+            date,text,text,numeric,text,uuid,text,uuid
+          ) RETURNS jsonb LANGUAGE sql SECURITY DEFINER
+          SET search_path = pg_catalog, public, pg_temp AS $fn$ SELECT '{}'::jsonb $fn$;
+          CREATE OR REPLACE FUNCTION public.rpc_record_expense_v2(
+            text,date,text,text,numeric,text,uuid,text,uuid
+          ) RETURNS jsonb LANGUAGE sql SECURITY DEFINER
+          SET search_path = pg_catalog, public, pg_temp AS $fn$ SELECT '{}'::jsonb $fn$;
+          GRANT EXECUTE ON FUNCTION public.rpc_record_ar_payment_v2(uuid,numeric,text,uuid,uuid,date,text) TO anon, authenticated;
+          GRANT EXECUTE ON FUNCTION public.rpc_record_expense_v2(date,text,text,numeric,text,uuid,text,uuid) TO anon, authenticated;
+          REVOKE ALL ON FUNCTION public.rpc_record_ar_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text) FROM PUBLIC, anon;
+          REVOKE ALL ON FUNCTION public.rpc_record_expense_v2(text,date,text,text,numeric,text,uuid,text,uuid) FROM PUBLIC, anon;
+          GRANT EXECUTE ON FUNCTION public.rpc_record_ar_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text) TO authenticated;
+          GRANT EXECUTE ON FUNCTION public.rpc_record_expense_v2(text,date,text,text,numeric,text,uuid,text,uuid) TO authenticated;
+          SQL
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261208110000_revoke_legacy_financial_rpc_overloads.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/legacy_financial_rpc_grants_contract.sql
+
       - name: Financial integrity source contract
         run: node scripts/financial-integrity-contract.mjs
 
