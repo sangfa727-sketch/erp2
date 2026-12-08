@@ -13,7 +13,8 @@ const PUBLIC_PATHS = [
 ]
 
 // AI and voice automation remain disabled while Stailla ships manual-first.
-const DISABLED_AI_API_PREFIXES = ['/api/ai', '/api/voice', '/api/stt']
+const DISABLED_AI_API_PREFIXES = ['/api/ai', '/api/voice', '/api/stt', '/api/support']
+const DISABLED_AI_PAGE_PREFIXES = ['/support/ai-config']
 
 const ROUTE_PERMISSIONS: Array<[string, string]> = [
   ['/pos', 'pos'],
@@ -36,7 +37,6 @@ const ROUTE_PERMISSIONS: Array<[string, string]> = [
   ['/support/chat', 'support_chat'],
   ['/support/tickets', 'support_tickets'],
   ['/support/pending-orders', 'support_orders'],
-  ['/support/ai-config', 'support_ai'],
   ['/support/contacts', 'support_contacts'],
   ['/settings', 'settings'],
 ]
@@ -57,9 +57,12 @@ export async function proxy(request: NextRequest) {
   const normalizedPath = pathname.replace(/\/+$/, '') || '/'
   if (DISABLED_AI_API_PREFIXES.some(prefix => normalizedPath === prefix || normalizedPath.startsWith(prefix + '/'))) {
     return NextResponse.json(
-      { ok: false, error: 'AI features are currently disabled' },
+      { ok: false, error: 'AI and support automation are currently disabled' },
       { status: 404, headers: { 'Cache-Control': 'no-store' } },
     )
+  }
+  if (DISABLED_AI_PAGE_PREFIXES.some(prefix => normalizedPath === prefix || normalizedPath.startsWith(prefix + '/'))) {
+    return new NextResponse('Not Found', { status: 404, headers: { 'Cache-Control': 'no-store' } })
   }
 
 
