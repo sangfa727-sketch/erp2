@@ -1,0 +1,39 @@
+name: Owner RBAC Security Contract
+
+on:
+  push:
+    branches:
+      - 'security/**'
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  owner-only-company-deletion:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: owner_delete_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d owner_delete_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Owner-only deletion migration and runtime contract
+        env:
+          PGPASSWORD: postgres
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/owner_delete_test
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/owner_only_company_deletion_fixture.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261208130000_owner_only_company_deletion.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/owner_only_company_deletion_contract.sql
