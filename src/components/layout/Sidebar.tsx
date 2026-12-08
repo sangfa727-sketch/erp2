@@ -73,7 +73,6 @@ const SUPPORT_MENU_GROUPS = [
   {
     groupKey: 'config',
     items: [
-      { href: '/support/ai-config',      icon: '🤖', key: 'support_ai',       label: 'AI ထိန်းချုပ်' },
       { href: '/support/contacts',       icon: '📋', key: 'support_contacts', label: 'Contacts' },
     ],
   },
