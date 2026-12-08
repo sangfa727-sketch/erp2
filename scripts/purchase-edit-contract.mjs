@@ -1,0 +1,73 @@
+import { readFileSync } from 'node:fs'
+
+const page = readFileSync('src/app/purchases/page.tsx', 'utf8')
+const migration = readFileSync('supabase/migrations/20261202120000_link_purchase_orders_to_partial_grn.sql', 'utf8')
+const permissionMigration = readFileSync('supabase/migrations/20261207130000_allow_purchase_permission_for_inline_products.sql', 'utf8')
+const contactsRlsMigration = readFileSync('supabase/migrations/20261207150000_hide_soft_deleted_contacts_from_authenticated_reads.sql', 'utf8')
+const contactsRlsTest = readFileSync('supabase/tests/contacts_soft_delete_rls_contract.sql', 'utf8')
+const suppliersPage = readFileSync('src/app/suppliers/page.tsx', 'utf8')
+const customersPage = readFileSync('src/app/customers/page.tsx', 'utf8')
+const salesReturnPage = readFileSync('src/app/sales-return/page.tsx', 'utf8')
+const arPage = readFileSync('src/app/finance/ar/page.tsx', 'utf8')
+const aiExecute = readFileSync('src/app/api/ai/execute/route.ts', 'utf8')
+const voiceCommitSale = readFileSync('src/app/api/voice/commit-sale/route.ts', 'utf8')
+const voiceGeminiSale = readFileSync('src/app/api/voice/gemini-sale/route.ts', 'utf8')
+const supportMessage = readFileSync('src/app/api/support/message/route.ts', 'utf8')
+const appShell = readFileSync('src/components/layout/AppShell.tsx', 'utf8')
+const workspaceLayout = readFileSync('src/components/layout/AppLayout.tsx', 'utf8')
+const erpModal = readFileSync('src/components/ui/ERPModal.tsx', 'utf8')
+const modalCss = readFileSync('src/app/globals.css', 'utf8')
+const confirmModal = readFileSync('src/components/ui/ConfirmModal.tsx', 'utf8')
+const crudModalPaths = ['src/app/purchases/page.tsx','src/app/damaged-stock/page.tsx','src/app/suppliers/page.tsx','src/app/customers/page.tsx','src/app/employees/page.tsx','src/app/shipments/page.tsx','src/app/inventory/page.tsx','src/app/grn/page.tsx','src/app/expenses/page.tsx','src/app/finance/ar/page.tsx','src/app/finance/ap/page.tsx','src/app/sales-return/page.tsx','src/app/finance/bank-accounts/page.tsx','src/app/admin/products/page.tsx','src/app/settings/page.tsx']
+const crudModalSources = crudModalPaths.map(path => readFileSync(path, 'utf8'))
+
+const checks = [
+  ['edit mode captures the existing purchase id', page.includes("const purchaseId = saveMode === 'edit' ? editingPurchaseId : null") && page.includes("setEditingPurchaseId(p.id)")],
+  ['edit with missing id is blocked before RPC', page.includes("saveMode === 'edit' && !purchaseId") && page.indexOf("saveMode === 'edit' && !purchaseId") < page.indexOf("supabase.rpc('rpc_save_purchase_draft_v2'")],
+  ['RPC receives captured id rather than modal fallback', page.includes('p_purchase_id:purchaseId')],
+  ['edit response must preserve original purchase id', page.includes("saveMode === 'edit' && data.purchase_id !== purchaseId")],
+  ['add flow clears stale edit identity', page.includes('setEditingPurchaseId(null)')],
+  ['rapid duplicate submits are guarded', page.includes('saveInFlightRef.current') && page.includes('saveInFlightRef.current = false')],
+  ['partial prepayment remains in cash mode on edit', page.includes("setPayType(Number(p.amount_paid)>0?'cash':'credit')")],
+  ['database RPC updates the locked existing purchase on edit', migration.includes('where p.id = p_purchase_id and p.company_id = v_company_id') && migration.includes('update public.purchases') && migration.includes('if p_purchase_id is null then')],
+  ['new products in Purchase accept purchases permission consistently with RLS', permissionMigration.includes("fn_assert_manual_permission(array['products','purchases'])") && !permissionMigration.includes("fn_assert_manual_permission(array['products'])")],
+  ['deleted suppliers are excluded from Purchase selector', page.includes(".eq('is_deleted',false).order('contact_name')")],
+  ['deleted or cross-company Supplier P0001 error is actionable', page.includes("errorCode === 'P0001'") && page.includes('Supplier does not belong to the active company')],
+  ['Supplier master list excludes deleted contacts', suppliersPage.includes(".eq('contact_type','Supplier').eq('is_deleted',false)")],
+  ['Supplier delete verifies one active row and removes it from UI state', suppliersPage.includes(".eq('is_deleted', false).select('id').maybeSingle()") && suppliersPage.includes('setContacts(previous => previous.filter(contact => contact.id !== id))')],
+  ['Customer master list bypasses stale cache and excludes deleted contacts', !customersPage.includes('getCache') && !customersPage.includes('setCache') && customersPage.includes(".eq('contact_type','Customer').eq('is_deleted',false)")],
+  ['Customer delete verifies one active row and removes it from UI state', customersPage.includes(".eq('is_deleted', false).select('id').maybeSingle()") && customersPage.includes('setContacts(previous => previous.filter(contact => contact.id !== id))')],
+  ['Sales Return customer picker excludes deleted contacts', salesReturnPage.includes(".eq('company_id',cid).eq('is_deleted',false).order('contact_name')")],
+  ['AR customer picker excludes deleted contacts', arPage.includes(".eq('company_id',cid).eq('is_deleted',false).order('contact_name')")],
+  ['AI execution contact guard rejects deleted contacts', aiExecute.includes(".ilike('contact_type', guard.ctype)") && aiExecute.includes(".eq('is_deleted', false)")],
+  ['Voice sale rejects deleted products and contacts', voiceCommitSale.includes(".eq('is_deleted', false)") && voiceCommitSale.includes(".in('contact_type', ['customer', 'both'])") && voiceCommitSale.includes(".eq('is_deleted', false)")],
+  ['Voice catalog excludes deleted products and contacts', voiceGeminiSale.includes(".eq('is_deleted', false)") && voiceGeminiSale.includes(".in('contact_type', ['customer', 'both'])")],
+  ['Support sender lookup ignores deleted contacts', supportMessage.includes(".eq('is_deleted', false)") && supportMessage.includes(".ilike('contact_name', from_name)")],
+  ['contacts SELECT RLS replaces overlapping permissive policies and preserves tenant boundary', contactsRlsMigration.includes('from pg_policies') && contactsRlsMigration.includes("cmd = 'SELECT'") && ['contacts','products','bank_accounts'].every(table => contactsRlsMigration.includes(`create policy ${table}_select`) && contactsRlsMigration.includes('company_id = public.get_my_company_id()') && contactsRlsMigration.includes('not coalesce(is_deleted, false)'))],
+  ['contacts RLS contract tests isolated tenant and deletion predicates', contactsRlsTest.includes("['contacts','products','bank_accounts']") && contactsRlsTest.includes('f0f0f0f0-f0f0-40f0-80f0-f0f0f0f0f0f0') && contactsRlsTest.includes('where company_id = %L') && contactsRlsTest.includes('is_deleted')],
+  ['mobile Purchase record card does not animate when its child action is pressed', !page.includes('className="material-control rounded-xl overflow-hidden"') && page.includes('onClick={e=>e.stopPropagation()} className="material-control inline-flex items-center justify-center min-h-9')],
+  ['desktop GRN action owns its own press feedback', page.includes('href="/grn" className="material-control inline-flex items-center justify-center min-h-8')],
+  ['global workspace shell remains mounted around route children', appShell.includes('<PersistentShellContext.Provider value>') && appShell.includes('<WorkspaceShell>{children}</WorkspaceShell>')],
+  ['workspace topbar is a non-scrolling sibling of page content', workspaceLayout.includes('className="erp-topbar flex items-center justify-between px-4 py-2 border-b flex-shrink-0"') && workspaceLayout.includes("position: 'relative'") && workspaceLayout.indexOf('{/* Topbar */}') < workspaceLayout.indexOf('{/* Page content */}') && workspaceLayout.includes('className="erp-page-content relative flex-1 overflow-auto"')],
+]
+checks.push(
+  ['cash payment defaults to the full live purchase total outside active field editing', page.includes("(amountPaidEditing || amountPaidTouched ? Number(amountPaid||0) : itemsTotal)") && page.includes("value={amountPaidEditing || amountPaidTouched ? amountPaid : (itemsTotal > 0 ? String(itemsTotal) : '')}")],
+  ['mobile virtual-keyboard blur with null relatedTarget does not prematurely restore auto amount', page.includes('onBlur={e=>{if(e.relatedTarget)commitCashAmountEdit()}}') && page.includes('onPointerDownCapture={e=>{if(e.target!==amountPaidInputRef.current)commitCashAmountEdit()}}')],
+  ['cash amount stays editable while blank and commits only on deliberate outside interaction', page.includes('const commitCashAmountEdit = () =>') && page.includes('setAmountPaidEditing(false)') && page.includes('setAmountPaidTouched(false)') && page.includes('setAmountPaidTouched(true)') && page.includes('ref={amountPaidInputRef}')],
+  ['cash payment manual override is committed on blur rather than each keystroke', page.includes('onChange={e=>{const v=toEnglishNumber(e.target.value);if(/^\\d*\\.?\\d*$/.test(v))setAmountPaid(v)}}') && page.includes('setAmountPaidTouched(true)')],
+  ['line item quantity, price, add and remove changes restore auto mode when payment still equals the previous full total', page.includes('const updateLines = (nextLines: LineItem[])') && page.includes('Number(amountPaid) === itemsTotal') && page.includes('setLines(prev=>prev.map(') && page.includes('updateLines(lines.filter(') && page.includes('updateLines([...lines,')],
+  ['partial payment override is preserved while line totals change', page.includes('if (amountPaidTouched && Number(amountPaid) === itemsTotal)') && page.includes('setLines(nextLines)')],
+  ['cash payment cannot exceed the calculated purchase total', page.includes('paidAmt > itemsTotal')],
+  ['cash and remaining credit are displayed separately', page.includes('လက်ငင်းပေးချေမည့်ငွေ:') && page.includes('t.pur_balance_label')],
+  ['purchase save closes immediately and refreshes in the background', page.includes('setModal(null)') && page.includes('void fetchAll(false)') && !page.includes('setTimeout(resolve, 500)')],
+  ['shared modal host portals outside transformed page content', erpModal.includes('createPortal(') && erpModal.includes('document.body') && erpModal.includes('retainedChildren') && erpModal.includes('setRetainedChildren')],
+  ['shared modal host retains content for a bounded exit transition', erpModal.includes("setPhase('closing')") && erpModal.includes('exitDuration = 150') && erpModal.includes('setMounted(false)')],
+  ['shared modal host locks and restores background scroll', erpModal.includes("document.body.style.overflow = 'hidden'") && erpModal.includes('previousOverflow')],
+  ['modal entrance and exit transitions respect reduced-motion settings', modalCss.includes('.erp-modal-portal.is-opening { opacity: 0; }') && modalCss.includes('.erp-modal-portal.is-closing { opacity: 0; }') && modalCss.includes('z-index: 150;') && modalCss.includes('prefers-reduced-motion: reduce')],
+  ['confirmation dialogs use the shared portal host', confirmModal.includes('<ERPModal open={open}>')],
+  ['all operational Add/Edit forms use the shared portal host', crudModalSources.every(source => source.includes("import ERPModal from '@/components/ui/ERPModal'") && (source.split('<ERPModal open=').length - 1) === (source.split('</ERPModal>').length - 1))],
+  ['CRUD save handlers no longer wait on artificial 500-700ms timers', crudModalSources.every(source => !['setTimeout(resolve, 500)','setTimeout(resolve, 600)','setTimeout(resolve, 700)'].some(delay => source.includes(delay)))],
+)
+const failed = checks.filter(([, ok]) => !ok)
+for (const [name, ok] of checks) process.stdout.write(`${ok ? 'PASS' : 'FAIL'} ${name}\n`)
+if (failed.length) process.exit(1)

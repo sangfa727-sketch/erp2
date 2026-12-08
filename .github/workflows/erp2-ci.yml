@@ -7,6 +7,7 @@ on:
       - 'feature/**'
       - 'security/**'
       - 'accounting/**'
+      - 'fix/**'
   pull_request:
     branches:
       - main
@@ -84,8 +85,68 @@ jobs:
           grep -q "POS sale has already been reversed" /tmp/pos-reversal-second.log
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/pos_reversal_concurrency_assert.sql
 
+      - name: Purchase permission migration contract
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/stailla_test
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE SCHEMA IF NOT EXISTS auth;
+          CREATE OR REPLACE FUNCTION auth.uid()
+          RETURNS uuid LANGUAGE sql STABLE AS 'SELECT NULL::uuid';
+          CREATE TABLE IF NOT EXISTS public.purchases (id uuid);
+          ALTER TABLE public.purchases
+            ADD COLUMN IF NOT EXISTS company_id uuid,
+            ADD COLUMN IF NOT EXISTS supplier_id uuid,
+            ADD COLUMN IF NOT EXISTS items_total numeric,
+            ADD COLUMN IF NOT EXISTS amount_paid numeric,
+            ADD COLUMN IF NOT EXISTS prepaid_amount numeric,
+            ADD COLUMN IF NOT EXISTS is_received boolean,
+            ADD COLUMN IF NOT EXISTS transport_fee numeric,
+            ADD COLUMN IF NOT EXISTS grand_total numeric,
+            ADD COLUMN IF NOT EXISTS po_no text;
+          SQL
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261207130000_allow_purchase_permission_for_inline_products.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/purchase_inline_product_permission_contract.sql
+
+      - name: Contacts soft-delete RLS contract
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/stailla_test
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE OR REPLACE FUNCTION public.get_my_company_id()
+          RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('test.company_id', true), '')::uuid $$;
+          CREATE TABLE IF NOT EXISTS public.contacts (
+            id uuid PRIMARY KEY,
+            company_id uuid NOT NULL,
+            is_deleted boolean DEFAULT false
+          );
+          CREATE TABLE IF NOT EXISTS public.products (
+            id uuid PRIMARY KEY,
+            company_id uuid NOT NULL,
+            is_deleted boolean DEFAULT false
+          );
+          CREATE TABLE IF NOT EXISTS public.bank_accounts (
+            id uuid PRIMARY KEY,
+            company_id uuid NOT NULL,
+            is_deleted boolean DEFAULT false
+          );
+          -- Earlier migration fixtures may have created these tables without soft-delete columns.
+          ALTER TABLE public.contacts ADD COLUMN IF NOT EXISTS is_deleted boolean DEFAULT false;
+          ALTER TABLE public.products ADD COLUMN IF NOT EXISTS is_deleted boolean DEFAULT false;
+          ALTER TABLE public.bank_accounts ADD COLUMN IF NOT EXISTS is_deleted boolean DEFAULT false;
+          ALTER TABLE public.contacts ENABLE ROW LEVEL SECURITY;
+          ALTER TABLE public.products ENABLE ROW LEVEL SECURITY;
+          ALTER TABLE public.bank_accounts ENABLE ROW LEVEL SECURITY;
+          GRANT SELECT ON public.contacts, public.products, public.bank_accounts TO authenticated;
+          SQL
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261207150000_hide_soft_deleted_contacts_from_authenticated_reads.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/contacts_soft_delete_rls_contract.sql
+
       - name: Financial integrity source contract
         run: node scripts/financial-integrity-contract.mjs
+
+      - name: Purchase edit identity contract
+        run: node scripts/purchase-edit-contract.mjs
 
       - name: Type check
         run: npx tsc --noEmit

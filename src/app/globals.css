@@ -1834,3 +1834,41 @@ select:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   .stailla-brand-mark-symbol { animation: none !important; }
 }
+
+
+/* Shared portal host for CRUD modals. Keeping the layer under document.body
+   prevents page scroll/transform containers from clipping fixed overlays or
+   obscuring the persistent workspace shell after a form closes. */
+.erp-modal-portal {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 150ms cubic-bezier(.2,.8,.2,1);
+}
+.erp-modal-portal.is-opening { opacity: 0; }
+.erp-modal-portal.is-open { opacity: 1; }
+.erp-modal-portal.is-closing { opacity: 0; }
+.erp-modal-portal > * { pointer-events: auto; }
+.erp-modal-portal > .fixed > :not(.fixed) {
+  transform: translateY(0) scale(1);
+  opacity: 1;
+  transition: transform 150ms cubic-bezier(.2,.8,.2,1), opacity 150ms ease;
+}
+.erp-modal-portal.is-opening > .fixed > :not(.fixed) {
+  transform: translateY(10px) scale(.99);
+  opacity: .98;
+}
+.erp-modal-portal.is-closing > .fixed > :not(.fixed) {
+  transform: translateY(12px) scale(.99);
+  opacity: 0;
+}
+@media (max-width: 767px) {
+  .erp-modal-portal.is-opening > .fixed > :not(.fixed) { transform: translateY(22px); }
+  .erp-modal-portal.is-closing > .fixed > :not(.fixed) { transform: translateY(28px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .erp-modal-portal,
+  .erp-modal-portal .erp-mobile-form-sheet { transition-duration: 1ms !important; }
+}

@@ -1,8 +1,8 @@
 'use client'
+import ERPModal from '@/components/ui/ERPModal'
 import { getCompanyId } from '@/lib/getCompanyId'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { getCache, setCache, clearCache } from '@/lib/cache'
 import { createClient } from '@/lib/supabase'
 import { getDb } from '@/lib/db'
 import { toEnglishNumber } from '@/lib/utils'
@@ -37,13 +37,17 @@ export default function CustomersPage() {
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState('')
   const [confirmState, setConfirmState] = useState<{open:boolean;msg:string;cb:()=>void}>({open:false,msg:'',cb:()=>{}})
+  const fetchRequestRef = useRef(0)
   const showConfirm = (msg: string, cb: ()=>void) => setConfirmState({open:true,msg,cb})
   const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
 
-  const fetchAll = async (force = false) => {
+  const fetchAll = async () => {
+    const requestId = ++fetchRequestRef.current
     setLoadError('')
+    setLoading(true)
     try {
       const cid = await getCompanyId()
+      if (requestId !== fetchRequestRef.current) return
       if (!cid) {
         setCompanyId('')
         setContacts([])
@@ -51,27 +55,23 @@ export default function CustomersPage() {
         return
       }
       setCompanyId(cid)
-      const cacheKey = `customers:${cid}`
-      const cached = !force ? getCache(cacheKey) : null
-      if (cached) {
-        setContacts(cached)
-        setLoading(false)
-      } else {
-        setLoading(true)
-      }
       const { data, error } = await supabase.from('contacts').select('*')
         .eq('company_id', cid).eq('contact_type','Customer').eq('is_deleted',false).order('contact_name')
       if (error) throw error
+      if (requestId !== fetchRequestRef.current) return
       setContacts(data || [])
-      setCache(cacheKey, data || [])
     } catch (error) {
+      if (requestId !== fetchRequestRef.current) return
       console.error('[Customers] load failed:', error)
       setLoadError('Customer အချက်အလက် ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
     } finally {
-      setLoading(false)
+      if (requestId === fetchRequestRef.current) setLoading(false)
     }
   }
-  useEffect(() => { fetchAll() }, [])
+  useEffect(() => {
+    void fetchAll()
+    return () => { fetchRequestRef.current += 1 }
+  }, [])
 
   const handleSave = async () => {
     if (!String(modal?.contact_name || '').trim()) { setMsg('နာမည် ထည့်ပါ'); return }
@@ -92,12 +92,9 @@ export default function CustomersPage() {
         ? await supabase.from('contacts').update(payload).eq('id', modal.id).eq('company_id', cid)
         : await supabase.from('contacts').insert({ ...payload, company_id: cid })
       if (result.error) throw result.error
-      clearCache(`customers:${cid}`)
-      setMsg('✅ ' + ((t as any).saved || 'သိမ်းပြီး'))
-      await fetchAll(true)
-      await new Promise<void>(resolve => window.setTimeout(resolve, 500))
       setModal(null)
       setMsg('')
+      void fetchAll()
     } catch (error) {
       console.error('[Customers] save failed:', error)
       setMsg('Customer အချက်အလက် သိမ်းဆည်း၍မရပါ။ ပြန်လည်ကြိုးစားပါ။')
@@ -114,8 +111,7 @@ export default function CustomersPage() {
         const { error } = await supabase.from('contacts').update({ is_blacklisted: !c.is_blacklisted })
           .eq('id', c.id).eq('company_id', companyId)
         if (error) throw error
-        clearCache(`customers:${companyId}`)
-        await fetchAll(true)
+        await fetchAll()
       } catch (error) {
         console.error('[Customers] blacklist update failed:', error)
         setLoadError('Blacklist အခြေအနေ ပြောင်းလဲ၍မရပါ။ ပြန်ကြိုးစားပါ။')
@@ -127,11 +123,12 @@ export default function CustomersPage() {
     showConfirm((t as any).cust_delete_confirm || 'Customer ဖျက်မှာ သေချာလား?', async () => {
       try {
         if (!companyId) throw new Error('Missing company context')
-        const { error } = await supabase.from('contacts').update({ is_deleted: true })
-          .eq('id', id).eq('company_id', companyId)
+        const { data, error } = await supabase.from('contacts').update({ is_deleted: true })
+          .eq('id', id).eq('company_id', companyId).eq('is_deleted', false).select('id').maybeSingle()
         if (error) throw error
-        clearCache(`customers:${companyId}`)
-        await fetchAll(true)
+        if (!data) throw new Error('Customer record was not found or was already deleted')
+        setContacts(previous => previous.filter(contact => contact.id !== id))
+        await fetchAll()
       } catch (error) {
         console.error('[Customers] delete failed:', error)
         setLoadError('Customer ကို ဖျက်၍မရပါ။ ပြန်ကြိုးစားပါ။')
@@ -348,7 +345,7 @@ export default function CustomersPage() {
       </div>
 
       {/* Modal - Enhanced Style */}
-      {modal && (
+      <ERPModal open={!!modal}>{modal && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-end md:items-center justify-center z-50 p-0 md:p-4">
           <div className="payment-task erp-mobile-form-sheet w-full md:max-w-md max-h-[92vh] overflow-y-auto rounded-t-2xl md:rounded-2xl p-5"
             style={{
@@ -418,7 +415,7 @@ export default function CustomersPage() {
             </div>
           </div>
         </div>
-      )}
+      )}</ERPModal>
       <ConfirmModal open={confirmState.open} message={confirmState.msg}
         onConfirm={()=>{hideConfirm();confirmState.cb()}} onCancel={hideConfirm} />
     </AppLayout>

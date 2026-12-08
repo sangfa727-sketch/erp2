@@ -1,4 +1,5 @@
 'use client'
+import ERPModal from '@/components/ui/ERPModal'
 import ERPDatePicker from '@/components/ui/ERPDatePicker'
 import { useEffect, useState } from 'react'
 import { getCompanyId } from '@/lib/getCompanyId'
@@ -86,11 +87,9 @@ export default function EmployeesPage() {
         ? await supabase.from('employees').update(payload).eq('id', modal.id).eq('company_id', cid)
         : await supabase.from('employees').insert(payload)
       if (result.error) throw result.error
-      setMsg('✅ ' + tAny.emp_saved)
-      await fetchAll()
-      await new Promise<void>(resolve => window.setTimeout(resolve, 500))
       setModal(null)
       setMsg('')
+      void fetchAll()
     } catch (error) {
       console.error('[Employees] save failed:', error)
       setMsg('ဝန်ထမ်းအချက်အလက် သိမ်းဆည်း၍မရပါ။ ပြန်ကြိုးစားပါ။')
@@ -134,11 +133,9 @@ export default function EmployeesPage() {
         ref_type: 'employee',
       })
       if (error) throw error
-      setMsg('✅ ' + tAny.emp_pay_confirm)
-      await fetchAll()
-      await new Promise<void>(resolve => window.setTimeout(resolve, 700))
       setSalaryModal(null)
       setMsg('')
+      void fetchAll()
     } catch (error) {
       console.error('[Employees] salary expense failed:', error)
       setMsg('လစာ/Bonus ငွေစာရင်း သိမ်းဆည်း၍မရပါ။ ပြန်ကြိုးစားပါ။')
@@ -257,7 +254,7 @@ export default function EmployeesPage() {
       </div>
 
       {/* Employee Modal */}
-      {modal&&(
+      <ERPModal open={!!modal}>{modal&&(
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-end md:items-center justify-center z-50">
           <div className="erp-mobile-form-sheet bg-white rounded-t-2xl md:rounded-xl p-5 w-full md:max-w-md shadow-xl max-h-[90vh] overflow-y-auto">
             <h2 className="text-lg font-bold mb-4">{modal.id?tAny.emp_edit_title:tAny.emp_add_title}</h2>
@@ -311,10 +308,10 @@ export default function EmployeesPage() {
             </div>
           </div>
         </div>
-      )}
+      )}</ERPModal>
 
       {/* Salary Modal */}
-      {salaryModal&&(
+      <ERPModal open={!!salaryModal}>{salaryModal&&(
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-end md:items-center justify-center z-50">
           <div className="bg-white rounded-t-2xl md:rounded-xl p-5 w-full md:max-w-md shadow-xl">
             <h2 className="text-lg font-bold mb-1">💰 {salaryModal.emp_name}</h2>
@@ -369,7 +366,7 @@ export default function EmployeesPage() {
             </div>
           </div>
         </div>
-      )}
+      )}</ERPModal>
 
       <ConfirmModal open={confirmState.open} message={confirmState.msg}
         onConfirm={()=>{hideConfirm();confirmState.cb()}} onCancel={hideConfirm} />

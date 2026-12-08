@@ -1,4 +1,5 @@
 'use client'
+import ERPModal from '@/components/ui/ERPModal'
 import ERPSelect from '@/components/ui/ERPSelect'
 import { getCompanyId } from '@/lib/getCompanyId'
 import { useEffect, useState } from 'react'
@@ -103,10 +104,9 @@ export default function AdminProductsPage() {
         ? await supabase.from('products').insert({ ...values, stock_qty: Number(d.stock_qty || 0), company_id: companyId })
         : await supabase.from('products').update(values).eq('id', d.id).eq('company_id', companyId)
       if (result.error) throw result.error
-      setMsg('✅')
-      await fetchAll()
-      await new Promise<void>(resolve => window.setTimeout(resolve, 500))
       closeModal()
+      setMsg('')
+      void fetchAll()
     } catch (error) {
       console.error('[Products] save failed:', error)
       setMsg('သိမ်းဆည်း၍မရပါ။ အချက်အလက်များကို စစ်ဆေးပြီး ပြန်ကြိုးစားပါ။')
@@ -340,7 +340,7 @@ export default function AdminProductsPage() {
       </div>
 
       {/* Add/Edit Modal - Enhanced Style */}
-      {modal.open && (
+      <ERPModal open={!!modal.open}>{modal.open && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-end md:items-center justify-center z-50 p-0 md:p-4">
           <div className="payment-task erp-mobile-form-sheet w-full md:max-w-md max-h-[92vh] overflow-y-auto rounded-t-2xl md:rounded-2xl p-5"
             style={{
@@ -416,10 +416,10 @@ export default function AdminProductsPage() {
             </div>
           </div>
         </div>
-      )}
+      )}</ERPModal>
 
       {/* Category Modal - Enhanced Style */}
-      {showCatModal && (
+      <ERPModal open={showCatModal}>{showCatModal && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
           <div className="payment-task erp-mobile-form-sheet rounded-t-2xl sm:rounded-2xl p-5 w-full max-w-sm"
             style={{
@@ -452,7 +452,7 @@ export default function AdminProductsPage() {
               style={{border:'1px solid var(--color-border)', color:'var(--color-text)'}}>{t.prod_cat_close}</button>
           </div>
         </div>
-      )}
+      )}</ERPModal>
       <ConfirmModal open={confirmState.open} message={confirmState.msg}
         onConfirm={()=>{hideConfirm();confirmState.cb()}} onCancel={hideConfirm} />
     </AppLayout>

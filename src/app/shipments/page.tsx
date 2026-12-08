@@ -1,4 +1,5 @@
 'use client'
+import ERPModal from '@/components/ui/ERPModal'
 import ERPDatePicker from '@/components/ui/ERPDatePicker'
 import ERPSelect from '@/components/ui/ERPSelect'
 import { getCompanyId } from '@/lib/getCompanyId'
@@ -158,10 +159,9 @@ export default function ShipmentsPage() {
       })
       if (error) throw error
       clearPendingRequest('erp2:shipment:v2', key)
-      setMsg('✅ သိမ်းပြီး')
-      await fetchAll()
-      await new Promise<void>(resolve => window.setTimeout(resolve, 600))
       setModal(null)
+      setMsg('')
+      void fetchAll()
     } catch (error: any) {
       setMsg('❌ ' + (error?.message || 'Shipment သိမ်းဆည်းမှု မအောင်မြင်ပါ'))
     } finally {
@@ -313,7 +313,7 @@ export default function ShipmentsPage() {
       </div>
 
       {/* Modal */}
-      {modal && (
+      <ERPModal open={!!modal}>{modal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-end md:items-center justify-center z-50">
           <div className="payment-task erp-mobile-form-sheet rounded-t-2xl md:rounded-xl p-5 w-full md:max-w-lg shadow-xl max-h-[92vh] overflow-y-auto">
             <h2 className="text-lg font-bold mb-4">{modal.id ? t.ship_modal_title_edit : t.ship_modal_title_add}</h2>
@@ -462,7 +462,7 @@ export default function ShipmentsPage() {
             </div>
           </div>
         </div>
-      )}
+      )}</ERPModal>
       <ConfirmModal open={confirmState.open} message={confirmState.msg}
         onConfirm={()=>{hideConfirm();confirmState.cb()}} onCancel={hideConfirm} />
     </AppLayout>

@@ -1,4 +1,5 @@
 'use client'
+import ERPModal from '@/components/ui/ERPModal'
 import ERPSelect from '@/components/ui/ERPSelect'
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
@@ -42,7 +43,7 @@ export default function SalesReturnPage() {
         supabase.from('sales_returns')
           .select('*,customer:customer_id(contact_name),bank_account:bank_account_id(account_name)')
           .eq('company_id', cid).order('created_at',{ascending:false}),
-        supabase.from('contacts').select('id,contact_name').in('contact_type',['Customer','Both']).eq('company_id',cid).order('contact_name'),
+        supabase.from('contacts').select('id,contact_name').in('contact_type',['Customer','Both']).eq('company_id',cid).eq('is_deleted',false).order('contact_name'),
         supabase.from('bank_accounts').select('id,account_name').eq('company_id',cid).eq('is_active',true).eq('is_deleted',false),
       ])
       if (returnError) throw returnError
@@ -243,7 +244,7 @@ export default function SalesReturnPage() {
         )}
       </div>
 
-      {modal && (
+      <ERPModal open={!!modal}>{modal && (
         <div className="fixed inset-0 bg-black/50 flex items-end md:items-center justify-center z-50 p-0 md:p-4">
           <div className="erp-mobile-form-sheet bg-white rounded-t-2xl md:rounded-2xl p-5 md:p-6 w-full md:max-w-2xl shadow-2xl max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-5">
@@ -373,7 +374,7 @@ export default function SalesReturnPage() {
             </div>
           </div>
         </div>
-      )}
+      )}</ERPModal>
     </AppLayout>
   )
 }

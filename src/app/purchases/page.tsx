@@ -1,10 +1,11 @@
 'use client'
 import ERPSelect from '@/components/ui/ERPSelect'
 import { getCompanyId } from '@/lib/getCompanyId'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { getDb } from '@/lib/db'
 import ConfirmModal from '@/components/ui/ConfirmModal'
+import ERPModal from '@/components/ui/ERPModal'
 import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/lib/i18n'
 import { toEnglishNumber } from '@/lib/utils'
@@ -21,19 +22,24 @@ export default function PurchasesPage() {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [modal, setModal] = useState<any>(null)
+  const [editingPurchaseId, setEditingPurchaseId] = useState<string|null>(null)
+  const saveInFlightRef = useRef(false)
+  const amountPaidInputRef = useRef<HTMLInputElement|null>(null)
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState('')
   const [supplierId, setSupplierId] = useState('')
   const [payType, setPayType] = useState<'cash'|'credit'>('cash')
   const [amountPaid, setAmountPaid] = useState('')
+  const [amountPaidTouched, setAmountPaidTouched] = useState(false)
+  const [amountPaidEditing, setAmountPaidEditing] = useState(false)
   const [lines, setLines] = useState<LineItem[]>([{product_id:'',product_name:'',qty:'',unit_price:'',unit:'ခု'}])
   const [expandedId, setExpandedId] = useState<string|null>(null)
   const [confirmState, setConfirmState] = useState<{open:boolean;msg:string;cb:()=>void}>({open:false,msg:'',cb:()=>{}})
   const showConfirm = (msg: string, cb: ()=>void) => setConfirmState({open:true,msg,cb})
   const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
 
-  const fetchAll = async () => {
-    setLoading(true)
+  const fetchAll = async (showLoading = true) => {
+    if (showLoading) setLoading(true)
     setLoadError('')
     try {
       const cid = await getCompanyId()
@@ -47,7 +53,7 @@ export default function PurchasesPage() {
       const [{ data: purch, error: purchaseError },{ data: prods, error: productError },{ data: sups, error: supplierError },{ data: uomData, error: uomError }] = await Promise.all([
         supabase.from('purchases').select('*, supplier:supplier_id(contact_name), items:purchase_items(id,product_id,qty,received_qty,unit_price,product:product_id(name,unit))').eq('company_id', cid).order('created_at',{ascending:false}),
         supabase.from('products').select('id,name,selling_price,base_cost,stock_qty,unit').eq('is_deleted',false).eq('company_id', cid).order('name'),
-        supabase.from('contacts').select('id,contact_name,current_balance').eq('contact_type',t.pur_col_supplier).eq('company_id', cid).order('contact_name'),
+        supabase.from('contacts').select('id,contact_name,current_balance').eq('contact_type',t.pur_col_supplier).eq('company_id', cid).eq('is_deleted',false).order('contact_name'),
         supabase.from('uom').select('name').order('name'),
       ])
       if (purchaseError) throw purchaseError
@@ -65,28 +71,61 @@ export default function PurchasesPage() {
       setSuppliers([])
       setLoadError('ဝယ်ယူမှုအချက်အလက် ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
     } finally {
-      setLoading(false)
+      if (showLoading) setLoading(false)
     }
   }
   useEffect(()=>{fetchAll()},[])
 
   const itemsTotal = lines.reduce((s,l)=>s+(Number(l.qty)*Number(l.unit_price)),0)
-  const paidAmt = payType==='cash' ? Number(amountPaid||0) : 0
+  const paidAmt = payType==='cash' ? (amountPaidEditing || amountPaidTouched ? Number(amountPaid||0) : itemsTotal) : 0
   const balance = itemsTotal - paidAmt
 
-  const updateLine = (i:number,field:string,value:any)=>
+  // Commit only when the user deliberately leaves the payment field. On mobile,
+  // virtual-keyboard dismissal can emit a null-relatedTarget blur without a page tap.
+  const commitCashAmountEdit = () => {
+    setAmountPaidEditing(false)
+    if (amountPaid.trim() === '' || Number(amountPaid) === itemsTotal) {
+      setAmountPaid('')
+      setAmountPaidTouched(false)
+    } else {
+      setAmountPaidTouched(true)
+    }
+  }
+
+  // A manually entered partial payment is an explicit override. If the field
+  // is cleared, or still equals the previous calculated full total when line
+  // items change, return to automatic mode and follow the live purchase total.
+  const resetAutoPaymentIfFull = () => {
+    if (amountPaidTouched && Number(amountPaid) === itemsTotal) {
+      setAmountPaidTouched(false)
+      setAmountPaid('')
+    }
+  }
+  const updateLines = (nextLines: LineItem[]) => {
+    resetAutoPaymentIfFull()
+    setLines(nextLines)
+  }
+  const updateLine = (i:number,field:string,value:any) => {
+    resetAutoPaymentIfFull()
     setLines(prev=>prev.map((item,idx)=>idx===i?{...item,[field]:value}:item))
+  }
 
   const openAdd = ()=>{
-    setSupplierId('');setPayType('cash');setAmountPaid('')
+    setEditingPurchaseId(null)
+    setSupplierId('');setPayType('cash');setAmountPaid('');setAmountPaidTouched(false);setAmountPaidEditing(false)
     setLines([{product_id:'',product_name:'',qty:'',unit_price:'',unit:'ခု'}])
     setMsg('');setModal({mode:'add'})
   }
 
   const openEdit = (p: any)=>{
+    if (!p?.id || p.is_received || (p.items||[]).some((it:any)=>Number(it.received_qty||0)>0)) {
+      setMsg('လက်ခံမှုစတင်ပြီးသော Purchase ကို ပြင်ဆင်၍မရပါ')
+      return
+    }
+    setEditingPurchaseId(p.id)
     setSupplierId(p.supplier_id||'')
-    setPayType(Number(p.amount_paid)>=Number(p.grand_total)?'cash':'credit')
-    setAmountPaid(String(p.amount_paid||''))
+    setPayType(Number(p.amount_paid)>0?'cash':'credit')
+    setAmountPaid(String(p.amount_paid||''));setAmountPaidTouched(Number(p.amount_paid||0)>0);setAmountPaidEditing(false)
     const ls = (p.items||[]).map((it:any)=>({
       product_id: it.product_id, product_name: it.product?.name||'',
       qty: String(it.qty), unit_price: String(it.unit_price), unit: it.product?.unit||'ခု',
@@ -119,6 +158,19 @@ export default function PurchasesPage() {
   }
 
   const handleSave = async()=>{
+    // Capture the operation identity before any asynchronous work. An edit must
+    // never fall through to the RPC's INSERT path with a null purchase id.
+    const saveMode = modal?.mode
+    const purchaseId = saveMode === 'edit' ? editingPurchaseId : null
+    if (saveMode !== 'add' && saveMode !== 'edit') {
+      setMsg('ဝယ်ယူမှုအမျိုးအစား မမှန်ကန်ပါ။ ပြန်ဖွင့်ပြီး ကြိုးစားပါ။')
+      return
+    }
+    if (saveMode === 'edit' && !purchaseId) {
+      setMsg('ပြင်ဆင်မည့် မူရင်းဝယ်ယူမှု ID မရှိပါ။ စာရင်းအသစ် မဖန်တီးဘဲ ပြန်ဖွင့်ပါ။')
+      return
+    }
+    if (saveInFlightRef.current) return
     if(lines.length === 0){setMsg(t.pur_product_select);return}
     if(lines.some(l=>!l.product_id&&!(l.isNew&&l.newName?.trim()))){setMsg(t.pur_product_select);return}
     if(lines.some(l=>!l.qty||!Number.isFinite(Number(l.qty))||Number(l.qty)<=0)){setMsg(t.pur_err_qty);return}
@@ -129,6 +181,7 @@ export default function PurchasesPage() {
       return
     }
 
+    saveInFlightRef.current = true
     setSaving(true);setMsg('')
     try {
       const purchaseItems = lines.map(l=>({
@@ -140,22 +193,42 @@ export default function PurchasesPage() {
       }))
 
       const {data,error} = await supabase.rpc('rpc_save_purchase_draft_v2', {
-        p_purchase_id:modal.mode==='add'?null:modal.id,
+        p_purchase_id:purchaseId,
         p_supplier_id:supplierId||null,
         p_items:purchaseItems,
         p_amount_paid:paidAmt,
       })
       if(error) throw error
       if(!data?.success || !data?.purchase_id) throw new Error('Purchase save was not confirmed')
+      if (saveMode === 'edit' && data.purchase_id !== purchaseId) {
+        throw new Error('Purchase edit returned a different purchase id; refusing to report success')
+      }
 
-      setMsg('✅ ' + t.btn_save)
-      await fetchAll()
-      await new Promise<void>(resolve => window.setTimeout(resolve, 500))
       setModal(null)
+      setMsg('')
+      void fetchAll(false)
     } catch (error) {
-      console.error('[Purchases] save failed:', error)
-      setMsg('ဝယ်ယူမှု သိမ်းဆည်း၍မရပါ။ အချက်အလက်များကို စစ်ဆေးပြီး ပြန်ကြိုးစားပါ။')
+      const dbError = error as { code?: string; message?: string; details?: string; hint?: string }
+      console.error('[Purchases] save failed:', {
+        code: dbError?.code || 'UNKNOWN',
+        message: dbError?.message || 'Unknown Supabase error',
+        details: dbError?.details,
+        hint: dbError?.hint,
+      })
+      const errorCode = dbError?.code || 'UNKNOWN'
+      if (errorCode === '42501') {
+        setMsg('သိမ်းဆည်းရန် လုပ်ပိုင်ခွင့် မရှိပါ။ Purchase / Product Permission ကို စစ်ဆေးပါ။')
+      } else if (errorCode === '23505') {
+        setMsg('စာရင်းနံပါတ် ထပ်နေပါသည်။ ပြန်လည်ကြိုးစားပါ။ (23505)')
+      } else if (errorCode === '23503') {
+        setMsg('ရွေးချယ်ထားသော Supplier သို့မဟုတ် Product အချက်အလက် မမှန်ကန်ပါ။ (23503)')
+      } else if (errorCode === 'P0001' && /Supplier does not belong to the active company/i.test(dbError?.message || '')) {
+        setMsg('ရွေးချယ်ထားသော Supplier ကို ဖျက်ထားခြင်း သို့မဟုတ် လက်ရှိ Company နှင့် မသက်ဆိုင်ခြင်းကြောင့် ဝယ်ယူမှု သိမ်း၍မရပါ။ Supplier စာရင်းကို စစ်ဆေးပါ။')
+      } else {
+        setMsg('ဝယ်ယူမှု သိမ်းဆည်း၍မရပါ။ အမှားကုဒ်: ' + errorCode)
+      }
     } finally {
+      saveInFlightRef.current = false
       setSaving(false)
     }
   }
@@ -178,7 +251,7 @@ export default function PurchasesPage() {
             const orderedQty = (p.items||[]).reduce((sum:number,it:any)=>sum+Number(it.qty||0),0)
             const hasReceipt = receivedQty > 0
             return (
-              <div key={p.id} className="material-control rounded-xl overflow-hidden">
+              <div key={p.id} className="rounded-xl overflow-hidden border border-gray-100 bg-white">
                 <div className="p-4" onClick={()=>setExpandedId(expanded?null:p.id)}>
                   <div className="flex justify-between items-start">
                     <div>
@@ -193,7 +266,7 @@ export default function PurchasesPage() {
                   <div className="flex justify-between items-center mt-2">
                     <span className="text-xs text-gray-400">{p.is_received ? '✅ လက်ခံပြီး' : hasReceipt ? `🟡 တစ်စိတ်တစ်ပိုင်း လက်ခံပြီး (${receivedQty}/${orderedQty})` : '⏳ မလက်ခံရသေး'} · {(p.items||[]).length} မျိုး {expanded?'▲':'▼'}</span>
                     <div className="flex gap-2">
-                      {!p.is_received && <a href="/grn" onClick={e=>e.stopPropagation()} className="px-3 py-1 bg-green-600 text-white rounded text-xs">GRN ဖြင့်လက်ခံ</a>}
+                      {!p.is_received && <a href="/grn" onClick={e=>e.stopPropagation()} className="material-control inline-flex items-center justify-center min-h-9 px-3 py-1 bg-green-600 text-white rounded-lg text-xs font-medium transition-transform active:scale-95">GRN ဖြင့်လက်ခံ</a>}
                       {!p.is_received && !hasReceipt && <button onClick={e=>{e.stopPropagation();openEdit(p)}} className="px-3 py-1 bg-yellow-500 text-white rounded text-xs">ပြင်</button>}
                       {!p.is_received && !hasReceipt && <button onClick={e=>{e.stopPropagation();handleDelete(p.id)}} className="px-3 py-1 bg-red-500 text-white rounded text-xs">ဖျက်</button>}
                     </div>
@@ -252,7 +325,7 @@ export default function PurchasesPage() {
                       <div className="flex gap-1 justify-center">
                         {!p.is_received && !(p.items||[]).some((it:any)=>Number(it.received_qty||0)>0) && <button onClick={()=>openEdit(p)} className="px-2 py-1 bg-yellow-500 text-white rounded text-xs">ပြင်</button>}
                         {!p.is_received && !(p.items||[]).some((it:any)=>Number(it.received_qty||0)>0) && <button onClick={()=>handleDelete(p.id)} className="px-2 py-1 bg-red-500 text-white rounded text-xs">ဖျက်</button>}
-                        {!p.is_received && <a href="/grn" className="px-2 py-1 bg-green-600 text-white rounded text-xs">GRN လက်ခံ</a>}
+                        {!p.is_received && <a href="/grn" className="material-control inline-flex items-center justify-center min-h-8 px-3 py-1 bg-green-600 text-white rounded-lg text-xs font-medium transition-transform active:scale-95">GRN လက်ခံ</a>}
                       </div>
                     </td>
                   </tr>
@@ -264,8 +337,9 @@ export default function PurchasesPage() {
       </div>
 
       {/* Add/Edit Modal */}
+      <ERPModal open={!!modal}>
       {modal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-end md:items-center justify-center z-50">
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-end md:items-center justify-center z-50" onPointerDownCapture={e=>{if(e.target!==amountPaidInputRef.current)commitCashAmountEdit()}}>
           <div className="payment-task erp-mobile-form-sheet rounded-t-2xl md:rounded-xl p-4 md:p-5 w-full md:max-w-2xl shadow-xl max-h-[95vh] overflow-y-auto">
             <h2 className="text-lg font-bold mb-4">{modal.mode==='add'?t.pur_modal_add:t.pur_modal_edit}</h2>
 
@@ -305,7 +379,7 @@ export default function PurchasesPage() {
                         <option value="__new__">{t.pur_new_product}</option>
                       </ERPSelect>
                       {lines.length>1&&(
-                        <button onClick={()=>setLines(lines.filter((_,idx)=>idx!==i))}
+                        <button onClick={()=>updateLines(lines.filter((_,idx)=>idx!==i))}
                           className="px-2 py-1 bg-red-500 text-white rounded text-xs">✕</button>
                       )}
                     </div>
@@ -341,7 +415,7 @@ export default function PurchasesPage() {
                   </div>
                 ))}
               </div>
-              <button onClick={()=>setLines([...lines,{product_id:'',product_name:'',qty:'',unit_price:'',unit:'ခု'}])}
+              <button onClick={()=>updateLines([...lines,{product_id:'',product_name:'',qty:'',unit_price:'',unit:'ခု'}])}
                 className="material-control mt-2 w-full min-h-[48px] border-2 border-dashed rounded-xl text-sm">
                 ကုန်ပစ္စည်း ထပ်ထည့်
               </button>
@@ -362,11 +436,17 @@ export default function PurchasesPage() {
               </div>
               {payType==='cash'&&(
                 <div>
-                  <label className="text-xs text-gray-600">{t.pur_amount_paid_label}</label>
-                  <input type="text" value={amountPaid}
-                    onChange={e=>{const v=toEnglishNumber(e.target.value);if(/^\d*$/.test(v))setAmountPaid(v)}}
+                  <label className="text-xs text-gray-600">ပေးချေသောငွေ (K)</label>
+                  <input ref={amountPaidInputRef} data-purchase-amount="true" type="text" inputMode="decimal" value={amountPaidEditing || amountPaidTouched ? amountPaid : (itemsTotal > 0 ? String(itemsTotal) : '')}
+                    onFocus={()=>{setAmountPaidEditing(true);if(!amountPaidTouched)setAmountPaid(String(itemsTotal||''))}}
+                    onChange={e=>{const v=toEnglishNumber(e.target.value);if(/^\d*\.?\d*$/.test(v))setAmountPaid(v)}}
+                    onBlur={e=>{if(e.relatedTarget)commitCashAmountEdit()}}
                     className="w-full p-2 border rounded-lg text-sm mt-1" placeholder={t.pur_amount_ph} />
-                  {balance>0&&<p className="text-xs text-orange-600 mt-1">{t.pur_balance_label}: K {balance.toLocaleString()}</p>}
+                  <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
+                    <p className="text-green-700">လက်ငင်းပေးချေမည့်ငွေ: <strong>K {paidAmt.toLocaleString()}</strong></p>
+                    <p className="text-orange-700">{t.pur_balance_label}: <strong>K {balance.toLocaleString()}</strong></p>
+                  </div>
+                  {balance < 0 && <p role="alert" className="text-xs text-red-600 mt-1">ပေးချေငွေသည် စုစုပေါင်းထက် မပိုရပါ။</p>}
                 </div>
               )}
               {payType==='credit'&&(
@@ -385,6 +465,7 @@ export default function PurchasesPage() {
           </div>
         </div>
       )}
+      </ERPModal>
       <ConfirmModal open={confirmState.open} message={confirmState.msg}
         onConfirm={()=>{hideConfirm();confirmState.cb()}} onCancel={hideConfirm} />
     </AppLayout>

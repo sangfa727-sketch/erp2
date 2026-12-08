@@ -1,4 +1,5 @@
 'use client'
+import ERPModal from '@/components/ui/ERPModal'
 import { getCompanyId } from '@/lib/getCompanyId'
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
@@ -68,11 +69,9 @@ export default function SuppliersPage() {
         ? await supabase.from('contacts').update(payload).eq('id', modal.id).eq('company_id', cid)
         : await supabase.from('contacts').insert({ ...payload, company_id: cid })
       if (result.error) throw result.error
-      setMsg('✅ သိမ်းပြီး')
-      await fetchAll()
-      await new Promise<void>(resolve => window.setTimeout(resolve, 500))
       setModal(null)
       setMsg('')
+      void fetchAll()
     } catch (error) {
       console.error('[Suppliers] save failed:', error)
       setMsg('Supplier အချက်အလက် သိမ်းဆည်း၍မရပါ။ ပြန်လည်ကြိုးစားပါ။')
@@ -85,9 +84,11 @@ export default function SuppliersPage() {
     showConfirm('Supplier ဖျက်မှာ သေချာလား?', async () => {
       try {
         if (!companyId) throw new Error('Missing company context')
-        const { error } = await supabase.from('contacts').update({ is_deleted: true })
-          .eq('id', id).eq('company_id', companyId)
+        const { data, error } = await supabase.from('contacts').update({ is_deleted: true })
+          .eq('id', id).eq('company_id', companyId).eq('is_deleted', false).select('id').maybeSingle()
         if (error) throw error
+        if (!data) throw new Error('Supplier record was not found or was already deleted')
+        setContacts(previous => previous.filter(contact => contact.id !== id))
         await fetchAll()
       } catch (error) {
         console.error('[Suppliers] delete failed:', error)
@@ -255,7 +256,7 @@ export default function SuppliersPage() {
       </div>
 
       {/* Modal - Enhanced Style */}
-      {modal && (
+      <ERPModal open={!!modal}>{modal && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-end md:items-center justify-center z-50 p-0 md:p-4">
           <div className="payment-task erp-mobile-form-sheet w-full md:max-w-md max-h-[92vh] overflow-y-auto rounded-t-2xl md:rounded-2xl p-5"
             style={{
@@ -311,7 +312,7 @@ export default function SuppliersPage() {
             </div>
           </div>
         </div>
-      )}
+      )}</ERPModal>
       <ConfirmModal open={confirmState.open} message={confirmState.msg}
         onConfirm={()=>{hideConfirm();confirmState.cb()}} onCancel={hideConfirm} />
     </AppLayout>

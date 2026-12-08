@@ -352,10 +352,10 @@ export async function POST(req: NextRequest) {
         const [companyRes, productsRes, customerRes] = await Promise.all([
           getSupabase().from('companies').select('name,address,phone').eq('id', COMPANY_ID).maybeSingle(),
           productIds.length > 0
-            ? getSupabase().from('products').select('id,name').in('id', productIds)
+            ? getSupabase().from('products').select('id,name').in('id', productIds).eq('company_id', COMPANY_ID).eq('is_deleted', false)
             : Promise.resolve({ data: [] as any[] }),
           (customerId && !isWalkin)
-            ? getSupabase().from('contacts').select('contact_name').eq('id', customerId).maybeSingle()
+            ? getSupabase().from('contacts').select('contact_name').eq('id', customerId).eq('company_id', COMPANY_ID).eq('is_deleted', false).maybeSingle()
             : Promise.resolve({ data: null as any }),
         ])
 

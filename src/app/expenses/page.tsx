@@ -1,4 +1,5 @@
 'use client'
+import ERPModal from '@/components/ui/ERPModal'
 import ERPDatePicker from '@/components/ui/ERPDatePicker'
 import ERPSelect from '@/components/ui/ERPSelect'
 import { getCompanyId } from '@/lib/getCompanyId'
@@ -165,11 +166,10 @@ export default function ExpensesPage() {
           .eq('id', d.id).eq('company_id', companyId)
         if (error) throw error
       }
-      setMsg('✅')
       if (modal.mode === 'add' && savedRequestKey) clearPendingRequest('erp2:expense:pending', savedRequestKey)
-      await fetchAll()
-      await new Promise<void>(resolve => window.setTimeout(resolve, 600))
       closeModal()
+      setMsg('')
+      void fetchAll()
     } catch (error) {
       console.error('[Expenses] save failed:', error)
       setMsg('အသုံးစရိတ် သိမ်းဆည်း၍မရပါ။ ထပ်မံမလုပ်ဆောင်မီ စာရင်းကို ပြန်စစ်ပါ။')
@@ -332,7 +332,7 @@ export default function ExpensesPage() {
         </div>
       </div>
 
-      {modal.open && (
+      <ERPModal open={!!modal.open}>{modal.open && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-end md:items-center justify-center z-50 p-0 md:p-4">
           <div className="payment-task erp-mobile-form-sheet rounded-t-2xl md:rounded-xl p-4 md:p-6 w-full md:max-w-md shadow-xl max-h-[90vh] overflow-y-auto">
             <h2 className="text-lg font-bold mb-4">{modal.mode === 'add' ? t.exp_modal_add : t.exp_modal_edit}</h2>
@@ -440,7 +440,7 @@ export default function ExpensesPage() {
             </div>
           </div>
         </div>
-      )}
+      )}</ERPModal>
       <ConfirmModal open={confirmState.open} message={confirmState.msg}
         onConfirm={()=>{hideConfirm();confirmState.cb()}} onCancel={hideConfirm} />
     </AppLayout>

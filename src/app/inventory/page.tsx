@@ -1,4 +1,5 @@
 'use client'
+import ERPModal from '@/components/ui/ERPModal'
 import { getCompanyId } from '@/lib/getCompanyId'
 import { useEffect, useState } from 'react'
 import AppLayout from '@/components/layout/AppLayout'
@@ -77,10 +78,9 @@ export default function InventoryPage() {
         p_reason: modal.type === 'in' ? 'Manual stock intake' : 'Manual stock adjustment',
       })
       if (error) throw error
-      setMsg('✅')
-      await fetchProducts()
-      await new Promise<void>(resolve => window.setTimeout(resolve, 600))
       closeModal()
+      setMsg('')
+      void fetchProducts()
     } catch (error) {
       console.error('[Inventory] stock adjustment failed:', error)
       setMsg('ကုန်လက်ကျန် ပြင်ဆင်၍မရပါ။ ပြန်လည်ကြိုးစားပါ။')
@@ -218,7 +218,7 @@ export default function InventoryPage() {
       </main>
 
       {/* Modal */}
-      {modal.type && modal.product && (
+      <ERPModal open={!!modal.type && !!modal.product}>{modal.type && modal.product && (
         <div className="fixed inset-0 bg-black/50 flex items-end sm:items-center z-50 p-3 sm:p-4">
           <div className="payment-task erp-mobile-form-sheet rounded-t-2xl sm:rounded-xl p-5 w-full max-w-sm shadow-xl"
             style={{backgroundColor:'var(--color-card)', color:'var(--color-text)'}}>
@@ -246,7 +246,7 @@ export default function InventoryPage() {
             </div>
           </div>
         </div>
-      )}
+      )}</ERPModal>
     </AppLayout>
   )
 }
