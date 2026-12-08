@@ -176,6 +176,9 @@ jobs:
       - name: Financial integrity source contract
         run: node scripts/financial-integrity-contract.mjs
 
+      - name: API security source contract
+        run: node scripts/api-security-contract.mjs
+
       - name: Purchase edit identity contract
         run: node scripts/purchase-edit-contract.mjs
 
