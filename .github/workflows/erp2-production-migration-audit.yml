@@ -14,7 +14,7 @@ jobs:
   inspect:
     name: Inspect Production migration history (read-only)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
@@ -43,9 +43,12 @@ jobs:
         run: npx --yes supabase@3.5.0 --version
 
       - name: Link to ERP2 Production project
-        env:
-          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-        run: npx --yes supabase@3.5.0 link --project-ref "$SUPABASE_PROJECT_ID" --password "$SUPABASE_DB_PASSWORD"
+        run: npx --yes supabase@3.5.0 link --project-ref "$SUPABASE_PROJECT_ID"
 
       - name: Compare local and remote migration history (read-only)
         run: npx --yes supabase@3.5.0 migration list --remote
+
+      - name: Preview pending Production migrations (dry-run only)
+        env:
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: npx --yes supabase@3.5.0 db push --dry-run --remote --password "$SUPABASE_DB_PASSWORD"
