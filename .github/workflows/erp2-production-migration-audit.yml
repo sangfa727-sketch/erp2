@@ -1,0 +1,51 @@
+name: ERP2 Production Migration Audit (Read-only)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: erp2-production-migration-audit
+  cancel-in-progress: false
+
+jobs:
+  inspect:
+    name: Inspect Production migration history (read-only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      SUPABASE_PROJECT_ID: ${{ secrets.SUPABASE_PROJECT_ID }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate required secrets without displaying values
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD SUPABASE_PROJECT_ID; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Required repository secret is missing: $name"
+              exit 1
+            fi
+          done
+          if [ "$SUPABASE_PROJECT_ID" != "cyxunjciqhwifogxvehy" ]; then
+            echo "::error::Project ID does not match the approved ERP2 Production project."
+            exit 1
+          fi
+          echo "Required secret names are present; values are not displayed."
+
+      - name: Set up Supabase CLI
+        run: npx --yes supabase@3.5.0 --version
+
+      - name: Link to ERP2 Production project
+        env:
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: npx --yes supabase@3.5.0 link --project-ref "$SUPABASE_PROJECT_ID" --password "$SUPABASE_DB_PASSWORD"
+
+      - name: Compare local and remote migration history (read-only)
+        run: npx --yes supabase@3.5.0 migration list --remote
