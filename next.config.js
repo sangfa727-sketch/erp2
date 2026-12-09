@@ -1,17 +1,14 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: 'standalone',
-  
-  // ✅ Force cache bust on every build
-  generateBuildId: async () => {
-    return `build-${Date.now()}`
-  },
-  
-  // ✅ Disable caching in production
+
+  // Only API routes are uncacheable (they carry live, tenant-scoped data).
+  // Static assets and pages keep Next's default caching, so repeat visits
+  // do not re-download the whole app on every build/navigation.
   async headers() {
     return [
       {
-        source: '/:path*',
+        source: '/api/:path*',
         headers: [
           {
             key: 'Cache-Control',

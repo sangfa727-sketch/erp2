@@ -39,7 +39,7 @@ export const THEMES: Record<ThemeMode, {
   light: {
     bg: '#F6F8FB', sidebar: '#F8FAFC', card: '#FFFFFF', border: '#D9E1EC',
     text: '#172033', textSub: '#526176', inputBg: '#FFFFFF', inputText: '#172033',
-    inputBorder: '#AAB7C8', navActive: '#0D9488', sidebarText: '#334155',
+    inputBorder: '#AAB7C8', navActive: '#2563eb', sidebarText: '#334155',
     sidebarHoverBg: '#E2E8F0', sidebarHoverText: '#0F172A', sidebarBorder: '#CBD5E1',
     sidebarGroupText: '#475569', sidebarTitle: '#0F172A', sidebarIcon: '#475569',
     surface2: '#EEF2F7', surface3: '#E2E8F0',
@@ -47,7 +47,7 @@ export const THEMES: Record<ThemeMode, {
   dark: {
     bg: '#0B1120', sidebar: '#070D19', card: '#111B2E', border: '#334155',
     text: '#F1F5F9', textSub: '#B6C2D2', inputBg: '#0F172A', inputText: '#F8FAFC',
-    inputBorder: '#64748B', navActive: '#0D9488', sidebarText: '#DCE6F2',
+    inputBorder: '#64748B', navActive: '#2563eb', sidebarText: '#DCE6F2',
     sidebarHoverBg: '#172033', sidebarHoverText: '#FFFFFF', sidebarBorder: '#263449',
     sidebarGroupText: '#B6C2D2', sidebarTitle: '#FFFFFF', sidebarIcon: '#B6C2D2',
     surface2: '#0F172A', surface3: '#172033',
@@ -59,6 +59,29 @@ export const THEMES: Record<ThemeMode, {
     sidebarHoverBg: '#5C4033', sidebarHoverText: '#FEFCF8', sidebarBorder: '#5C4033',
     sidebarGroupText: '#D0B59D', sidebarTitle: '#FEFCF8', sidebarIcon: '#D0B59D',
     surface2: '#EDE8DE', surface3: '#E4D8C8',
+  },
+}
+
+/* Status tones per mode — must stay in sync with globals.css :root /
+   [data-theme="dark"] / [data-theme="classic"]. */
+export const STATUS_TOKENS: Record<ThemeMode, Record<string, string>> = {
+  light: {
+    '--color-success': '#15803d', '--color-success-bg': '#dcfce7', '--color-success-border': '#86efac',
+    '--color-warning': '#b45309', '--color-warning-bg': '#fef3c7', '--color-warning-border': '#fcd34d',
+    '--color-danger': '#b91c1c', '--color-danger-bg': '#fee2e2', '--color-danger-border': '#fca5a5',
+    '--color-info': '#1d4ed8', '--color-info-bg': '#dbeafe', '--color-info-border': '#93c5fd',
+  },
+  dark: {
+    '--color-success': '#4ade80', '--color-success-bg': 'rgba(34,197,94,.16)', '--color-success-border': 'rgba(74,222,128,.35)',
+    '--color-warning': '#fbbf24', '--color-warning-bg': 'rgba(245,158,11,.16)', '--color-warning-border': 'rgba(251,191,36,.35)',
+    '--color-danger': '#f87171', '--color-danger-bg': 'rgba(239,68,68,.16)', '--color-danger-border': 'rgba(248,113,113,.35)',
+    '--color-info': '#60a5fa', '--color-info-bg': 'rgba(59,130,246,.16)', '--color-info-border': 'rgba(96,165,250,.35)',
+  },
+  classic: {
+    '--color-success': '#166534', '--color-success-bg': '#dcfce7', '--color-success-border': '#86efac',
+    '--color-warning': '#92400e', '--color-warning-bg': '#fef3c7', '--color-warning-border': '#fcd34d',
+    '--color-danger': '#991b1b', '--color-danger-bg': '#fee2e2', '--color-danger-border': '#fca5a5',
+    '--color-info': '#1e40af', '--color-info-bg': '#dbeafe', '--color-info-border': '#93c5fd',
   },
 }
 
@@ -76,6 +99,11 @@ export function applyTheme(theme: AppTheme) {
   root.style.setProperty('--color-text', t.text)
   root.style.setProperty('--color-text-muted', t.textSub)
   root.style.setProperty('--color-text-sub', t.textSub)
+  // --color-text-secondary is the canonical name used across src (~105 uses);
+  // it must always be defined, or muted text silently inherits the body color.
+  root.style.setProperty('--color-text-secondary', t.textSub)
+  Object.entries(STATUS_TOKENS[theme.mode]).forEach(([variable, value]) =>
+    root.style.setProperty(variable, value))
   root.style.setProperty('--color-input-bg', t.inputBg)
   root.style.setProperty('--color-input-text', t.inputText)
   root.style.setProperty('--color-input-border', t.inputBorder)

@@ -5,57 +5,62 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase'
 import { getAuthProfileContext } from '@/lib/auth-profile-context'
 import { useI18n } from '@/lib/i18n'
+import {
+  Banknote, Building2, ClipboardList, Headphones, Hourglass, Landmark, LayoutDashboard,
+  Mail, MessageCircle, Package, PackageCheck, Receipt, RotateCcw, Send, Settings,
+  ShoppingBag, ShoppingCart, Store, Ticket, Trash2, TrendingUp, Truck, User, Users, Warehouse, X,
+} from 'lucide-react'
 
 // ─── ERP Menu Groups ───────────────────────────────────────────────────────────
 const ERP_MENU_GROUPS = [
   {
     groupKey: null,
     items: [
-      { href: '/dashboard',             icon: '📊', key: 'dashboard' },
-      { href: '/pos',                   icon: '🛒', key: 'pos' },
-      { href: '/support/chat',          icon: '🎧', key: 'support_chat', label: 'Support' },
+      { href: '/dashboard',             icon: LayoutDashboard, key: 'dashboard' },
+      { href: '/pos',                   icon: ShoppingCart, key: 'pos' },
+      { href: '/support/chat',          icon: Headphones, key: 'support_chat', label: 'Support' },
     ],
   },
   {
     groupKey: 'stock',
     items: [
-      { href: '/admin/products',        icon: '📦', key: 'products' },
-      { href: '/inventory',             icon: '🏭', key: 'inventory' },
-      { href: '/grn',                   icon: '📥', key: 'grn' },
+      { href: '/admin/products',        icon: Package, key: 'products' },
+      { href: '/inventory',             icon: Warehouse, key: 'inventory' },
+      { href: '/grn',                   icon: PackageCheck, key: 'grn' },
     ],
   },
   {
     groupKey: 'contacts',
     items: [
-      { href: '/customers',             icon: '👤', key: 'customers' },
-      { href: '/suppliers',             icon: '🏪', key: 'suppliers' },
-      { href: '/employees',             icon: '👥', key: 'employees' },
+      { href: '/customers',             icon: User, key: 'customers' },
+      { href: '/suppliers',             icon: Store, key: 'suppliers' },
+      { href: '/employees',             icon: Users, key: 'employees' },
     ],
   },
   {
     groupKey: 'ops',
     items: [
-      { href: '/purchases',             icon: '🛍️', key: 'purchases' },
-      { href: '/shipments',             icon: '🚚', key: 'shipments' },
-      { href: '/damaged-stock',         icon: '🗑️', key: 'damaged_stock' },
+      { href: '/purchases',             icon: ShoppingBag, key: 'purchases' },
+      { href: '/shipments',             icon: Truck, key: 'shipments' },
+      { href: '/damaged-stock',         icon: Trash2, key: 'damaged_stock' },
     ],
   },
   {
     groupKey: 'finance',
     items: [
-      { href: '/finance/bank-accounts', icon: '🏦', key: 'bank_accounts' },
-      { href: '/finance/money-flow',    icon: '💰', key: 'money_flow' },
-      { href: '/finance/ar',            icon: '📨', key: 'ar' },
-      { href: '/finance/ap',            icon: '📤', key: 'ap' },
-      { href: '/expenses',              icon: '💸', key: 'expenses' },
+      { href: '/finance/bank-accounts', icon: Landmark, key: 'bank_accounts' },
+      { href: '/finance/money-flow',    icon: Banknote, key: 'money_flow' },
+      { href: '/finance/ar',            icon: Mail, key: 'ar' },
+      { href: '/finance/ap',            icon: Send, key: 'ap' },
+      { href: '/expenses',              icon: Receipt, key: 'expenses' },
     ],
   },
   {
     groupKey: null,
     items: [
-      { href: '/sales-return',          icon: '↩️', key: 'sales_return' },
-      { href: '/reports/sales',         icon: '📈', key: 'reports' },
-      { href: '/settings',              icon: '⚙️', key: 'settings' },
+      { href: '/sales-return',          icon: RotateCcw, key: 'sales_return' },
+      { href: '/reports/sales',         icon: TrendingUp, key: 'reports' },
+      { href: '/settings',              icon: Settings, key: 'settings' },
     ],
   },
 ]
@@ -65,21 +70,21 @@ const SUPPORT_MENU_GROUPS = [
   {
     groupKey: null,
     items: [
-      { href: '/support/chat',           icon: '💬', key: 'support_chat',     label: 'Live Chat' },
-      { href: '/support/tickets',        icon: '🎫', key: 'support_tickets',  label: 'Tickets' },
-      { href: '/support/pending-orders', icon: '⏳', key: 'support_orders',   label: 'Pending Orders' },
+      { href: '/support/chat',           icon: MessageCircle, key: 'support_chat',     label: 'Live Chat' },
+      { href: '/support/tickets',        icon: Ticket, key: 'support_tickets',  label: 'Tickets' },
+      { href: '/support/pending-orders', icon: Hourglass, key: 'support_orders',   label: 'Pending Orders' },
     ],
   },
   {
     groupKey: 'config',
     items: [
-      { href: '/support/contacts',       icon: '📋', key: 'support_contacts', label: 'Contacts' },
+      { href: '/support/contacts',       icon: ClipboardList, key: 'support_contacts', label: 'Contacts' },
     ],
   },
   {
     groupKey: null,
     items: [
-      { href: '/settings',               icon: '⚙️', key: 'settings',         label: 'Settings' },
+      { href: '/settings',               icon: Settings, key: 'settings',         label: 'Settings' },
     ],
   },
 ]
@@ -325,7 +330,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
           <div className="flex items-center gap-2 flex-1 min-w-0">
             <div className="w-8 h-8 rounded-lg flex items-center justify-center text-base flex-shrink-0"
               style={{ backgroundColor: 'rgba(255,255,255,0.15)' }}>
-              🎧
+              <Headphones size={16} aria-hidden="true" />
             </div>
             <div className="min-w-0">
               <div className="font-bold text-sm text-white truncate">SUPPORT HUB</div>
@@ -340,7 +345,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
                   <img src={companyLogo} alt="logo" className="w-8 h-8 rounded-lg object-contain bg-white p-0.5 shadow flex-shrink-0" />
                 ) : (
                   <div className="w-8 h-8 rounded-lg flex items-center justify-center text-base flex-shrink-0"
-                    style={{ backgroundColor: 'var(--sidebar-hover-bg, #374151)' }}>🏢</div>
+                    style={{ backgroundColor: 'var(--sidebar-hover-bg, #374151)' }}><Building2 size={16} aria-hidden="true" /></div>
                 )}
                 <span className="font-bold text-sm truncate sidebar-title" style={{ color: 'var(--sidebar-title, #FFFFFF)' }}>
                   {companyName || (companyReady ? 'Workspace unavailable' : 'Loading workspace…')}
@@ -351,7 +356,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
                 style={{ backgroundColor: 'var(--sidebar-hover-bg, #374151)' }}>
                 {companyLogo
                   ? <img src={companyLogo} alt="logo" className="w-6 h-6 object-contain rounded" />
-                  : <span className="text-sm">🏢</span>
+                  : <span className="flex items-center justify-center"><Building2 size={14} aria-hidden="true" /></span>
                 }
               </div>
             )}
@@ -367,7 +372,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
               color: isSupportMode ? 'rgba(255,255,255,0.8)' : 'var(--sidebar-icon, #9CA3AF)',
               backgroundColor: isSupportMode ? 'rgba(255,255,255,0.1)' : 'var(--sidebar-hover-bg, #1f2937)',
             }}>
-            <span className="text-base leading-none">✕</span>
+            <span className="flex items-center justify-center"><X size={16} aria-hidden="true" /></span>
           </button>
         )}
 
@@ -436,7 +441,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
                       justifyContent:  collapsed && !isSupportMode ? 'center' : 'flex-start',
                       gap:             collapsed && !isSupportMode ? '0' : '10px',
                       backgroundColor: active
-                        ? (isSupportMode ? 'rgba(255,255,255,0.2)' : 'var(--sidebar-active-bg, #0D9488)')
+                        ? (isSupportMode ? 'rgba(255,255,255,0.2)' : 'var(--sidebar-active-bg, #2563eb)')
                         : 'transparent',
                       color: active
                         ? (isSupportMode ? '#FFFFFF' : 'var(--sidebar-active-text, #FFFFFF)')
@@ -459,7 +464,9 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
                       }
                     }}
                   >
-                    <span style={{ fontSize: '16px', lineHeight: 1, flexShrink: 0 }}>{item.icon}</span>
+                    <span className="flex shrink-0 items-center justify-center" style={{ width: 16, height: 16 }}>
+                      {(() => { const ItemIcon = item.icon as any; return <ItemIcon size={16} aria-hidden="true" /> })()}
+                    </span>
                     {(!collapsed || isSupportMode) && (
                       <span className="truncate flex-1">{label}</span>
                     )}
