@@ -10,7 +10,7 @@ import {
   Banknote, Building2, ClipboardList, Headphones, Hourglass, Landmark, LayoutDashboard,
   Mail, MessageCircle, Package, PackageCheck, Receipt, RotateCcw, Send, Settings,
   ShoppingBag, ShoppingCart, Store, Ticket, Trash2, TrendingUp, Truck, User, Users, Warehouse, X,
-  Mic, Bot,
+  Bot,
 } from 'lucide-react'
 
 // ─── ERP Menu Groups ───────────────────────────────────────────────────────────
@@ -20,7 +20,6 @@ const ERP_MENU_GROUPS = [
     items: [
       { href: '/dashboard',             icon: LayoutDashboard, key: 'dashboard' },
       { href: '/pos',                   icon: ShoppingCart, key: 'pos' },
-      { href: '/voice-pos',             icon: Mic, key: 'voice_pos' },
       { href: '/support/chat',          icon: Headphones, key: 'support_chat', label: 'Support' },
     ],
   },
