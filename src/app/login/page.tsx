@@ -2,6 +2,8 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useI18n } from '@/lib/i18n'
+import Input from '@/components/ui/Input'
+import Button from '@/components/ui/Button'
 
 export default function LoginPage() {
   const router = useRouter()
@@ -119,60 +121,31 @@ export default function LoginPage() {
         )}
 
         <form onSubmit={handleLogin}>
-          <div style={{marginBottom:'1rem'}}>
-            <label style={{display:'block', fontSize:'0.8rem', fontWeight:'600', color:'#374151', marginBottom:'6px'}}>
-              {t.email}
-            </label>
-            <input
+          <div className="mb-4">
+            <Input
+              label={t.email}
               type="email"
               value={email}
               onChange={e => setEmail(e.target.value)}
               required
-              style={{
-                width:'100%', padding:'12px 16px', borderRadius:'12px',
-                border:'2px solid #e2e8f0', fontSize:'0.9rem',
-                color:'#0f172a', backgroundColor:'#f8fafc',
-                outline:'none', boxSizing:'border-box',
-              }}
-              onFocus={e => { e.target.style.borderColor='#2563eb'; e.target.style.backgroundColor='#ffffff'; e.target.style.color='#0f172a' }}
-              onBlur={e => { e.target.style.borderColor='#e2e8f0'; e.target.style.backgroundColor='#f8fafc'; e.target.style.color='#0f172a' }}
               placeholder="admin@company.com"
             />
           </div>
 
-          <div style={{marginBottom:'1.5rem'}}>
-            <label style={{display:'block', fontSize:'0.8rem', fontWeight:'600', color:'#374151', marginBottom:'6px'}}>
-              {t.password}
-            </label>
-            <input
+          <div className="mb-6">
+            <Input
+              label={t.password}
               type="password"
               value={password}
               onChange={e => setPassword(e.target.value)}
               required
-              style={{
-                width:'100%', padding:'12px 16px', borderRadius:'12px',
-                border:'2px solid #e2e8f0', fontSize:'0.9rem',
-                color:'#0f172a', backgroundColor:'#f8fafc',
-                outline:'none', boxSizing:'border-box',
-              }}
-              onFocus={e => { e.target.style.borderColor='#2563eb'; e.target.style.backgroundColor='#ffffff'; e.target.style.color='#0f172a' }}
-              onBlur={e => { e.target.style.borderColor='#e2e8f0'; e.target.style.backgroundColor='#f8fafc'; e.target.style.color='#0f172a' }}
               placeholder="••••••••"
             />
           </div>
 
-          <button
-            type="submit"
-            disabled={loading}
-            style={{
-              width:'100%', padding:'14px', borderRadius:'12px',
-              backgroundColor: loading ? '#93c5fd' : '#2563eb',
-              color:'#ffffff', fontWeight:'700', fontSize:'0.95rem',
-              border:'none', cursor: loading ? 'not-allowed' : 'pointer',
-              transition:'all 0.15s',
-            }}>
+          <Button type="submit" variant="primary" size="lg" disabled={loading} className="w-full">
             {loading ? '...' : t.login_btn}
-          </button>
+          </Button>
         </form>
 
         <div style={{marginTop:'1rem', textAlign:'center'}}>

@@ -1,6 +1,7 @@
 'use client'
 
 import ERPDatePicker from '@/components/ui/ERPDatePicker'
+import Button from '@/components/ui/Button'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { getCompanyId } from '@/lib/getCompanyId'
@@ -319,7 +320,7 @@ export default function MoneyFlowLedgerPage() {
             <h1 className="text-2xl md:text-3xl font-bold" style={{color:'var(--color-text)'}}>ငွေစီးဆင်းမှု</h1>
             <p className="text-sm mt-1" style={{color:'var(--color-text-secondary)'}}>ငွေဝင် / ငွေထွက်ကို source တစ်ခုတည်းကနေ audit လုပ်ရန်</p>
           </div>
-          <button onClick={load} className="px-4 py-2.5 rounded-xl text-sm font-semibold bg-blue-600 text-white active:scale-95">↻ Refresh</button>
+          <Button variant="primary" size="sm" onClick={load}>↻ Refresh</Button>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">

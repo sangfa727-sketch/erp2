@@ -8,6 +8,7 @@ import { createClient } from '@/lib/supabase'
 import { getDb } from '@/lib/db'
 import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/lib/i18n'
+import Button from '@/components/ui/Button'
 import ConfirmModal from '@/components/ui/ConfirmModal'
 import { toEnglishNumber } from '@/lib/utils'
 import { getPendingRequestKey, markPendingRequestAttempted, clearPendingRequest } from '@/lib/idempotency'
@@ -194,7 +195,7 @@ export default function ShipmentsPage() {
       <div className="px-3 py-4 md:p-6 max-w-6xl mx-auto">
         <div className="flex items-center justify-between gap-3 mb-4">
           <h1 className="text-xl md:text-2xl font-bold text-gray-800">🚚 {t.page_shipments}</h1>
-          <button onClick={()=>setModal({...EMPTY})} className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium">{t.ship_add_btn}</button>
+          <Button variant="primary" size="md" onClick={()=>setModal({...EMPTY})}>{t.ship_add_btn}</Button>
         </div>
 
         {/* Status filter */}
@@ -456,9 +457,9 @@ export default function ShipmentsPage() {
             {msg&&<p className={'text-sm mt-3 '+(msg.includes('✅')?'text-green-600':'text-red-500')}>{msg}</p>}
             <div className="flex gap-2 mt-4">
               <button onClick={()=>!saving && setModal(null)} disabled={saving} className="material-control flex-1 min-h-[52px] py-2.5 border rounded-xl text-sm disabled:opacity-50">{t.btn_cancel}</button>
-              <button onClick={handleSave} disabled={saving} className="material-control flex-1 min-h-[52px] bg-blue-600 text-white rounded-xl text-sm disabled:opacity-50">
+              <Button variant="primary" size="lg" onClick={handleSave} disabled={saving} className="flex-1">
                 {saving ? t.settings_saving : '✅ ' + t.btn_save}
-              </button>
+              </Button>
             </div>
           </div>
         </div>

@@ -1,6 +1,7 @@
 'use client'
 import { useState } from 'react'
 import { createClient } from '@/lib/supabase'
+import Button from '@/components/ui/Button'
 
 export default function ResetPasswordPage() {
   const [password, setPassword] = useState('')
@@ -81,9 +82,9 @@ export default function ResetPasswordPage() {
               className="w-full border rounded p-2 mb-4"
               required
             />
-            <button type="submit" disabled={loading} className="w-full bg-blue-600 disabled:opacity-60 text-white py-2 rounded">
+            <Button type="submit" variant="primary" size="md" disabled={loading} className="w-full">
               {loading ? 'Updating…' : 'Update password'}
-            </button>
+            </Button>
           </form>
         )}
         <a href="/login" className="block text-center mt-4 text-blue-600 text-sm">Back to login</a>

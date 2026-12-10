@@ -1,6 +1,8 @@
 'use client'
 import { useEffect, useState, useCallback, useRef } from 'react'
 import { useI18n } from '@/lib/i18n'
+import Image from 'next/image'
+import Button from '@/components/ui/Button'
 
 const COMPANY_EMAIL_KEY = 'staff_company_email'
 const COMPANY_NAME_KEY = 'staff_company_name'
@@ -161,7 +163,7 @@ export default function StaffLoginPage() {
       {/* Logo */}
       <div className="mb-8 text-center">
         {companyLogo ? (
-          <img src={companyLogo} alt="logo" className="w-16 h-16 rounded-2xl object-contain mx-auto mb-3 shadow-md"/>
+          <Image src={companyLogo} alt="logo" width={64} height={64} unoptimized className="w-16 h-16 rounded-2xl object-contain mx-auto mb-3 shadow-md"/>
         ) : (
           <div className="w-16 h-16 bg-blue-600 rounded-2xl flex items-center justify-center mx-auto mb-3 shadow-md">
             <span className="text-white font-bold text-2xl">
@@ -194,15 +196,14 @@ export default function StaffLoginPage() {
               {emailError && <p className="text-red-500 text-xs mt-2">{emailError}</p>}
               <p className="text-slate-400 text-xs mt-2">Company Email သို့မဟုတ် Company Name ကို ထည့်ပါ</p>
             </div>
-            <button onClick={handleEmailSubmit} disabled={emailLoading || !adminEmail.trim()}
-              className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl transition-all disabled:opacity-50">
+            <Button variant="primary" size="lg" onClick={handleEmailSubmit} disabled={emailLoading || !adminEmail.trim()} className="w-full">
               {emailLoading ? (
                 <span className="flex items-center justify-center gap-2">
                   <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"/>
                   စစ်ဆေးနေသည်...
                 </span>
               ) : 'ဆက်လက်ဆောင်ရွက်မည် →'}
-            </button>
+            </Button>
           </div>
         )}
 

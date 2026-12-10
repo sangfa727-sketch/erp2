@@ -1,0 +1,562 @@
+/* Stailla brand / login-transition motion. Extracted from globals.css
+   (P1 split) — visual brand keyframes only; no layout or theme rules. */
+/* ── Stailla light brand transformation ──────────────────────────────────── */
+.stailla-transition-motion {
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse at 50% 40%, rgba(219,234,254,.78) 0%, rgba(248,250,252,.96) 46%, #f8fafc 100%);
+  color-scheme: light;
+  animation: stailla-screen-in .24s ease-out both;
+}
+.stailla-motion-grid {
+  opacity: .48;
+  background-image:
+    linear-gradient(rgba(148,163,184,.11) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148,163,184,.11) 1px, transparent 1px);
+  background-size: 34px 34px;
+  mask-image: radial-gradient(ellipse at center, #000 10%, transparent 76%);
+}
+.stailla-motion-glow {
+  width: 270px;
+  height: 270px;
+  border-radius: 9999px;
+  filter: blur(54px);
+  opacity: .5;
+  background: rgba(96,165,250,.23);
+  animation: stailla-glow-drift 6s ease-in-out infinite alternate;
+}
+.stailla-motion-glow-one { left: calc(50% - 310px); top: 14%; }
+.stailla-motion-glow-two {
+  right: calc(50% - 310px);
+  bottom: 8%;
+  background: rgba(167,139,250,.19);
+  animation-delay: -2.5s;
+}
+.stailla-transition-card {
+  border-color: rgba(203,213,225,.78);
+  background: rgba(255,255,255,.82);
+  box-shadow: 0 28px 90px rgba(30,64,175,.10), 0 4px 18px rgba(15,23,42,.045);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+}
+.stailla-brand-stage { perspective: 700px; }
+.stailla-orbit {
+  position: absolute;
+  border: 1px solid rgba(99,102,241,.18);
+  border-radius: 9999px;
+  transform: rotate(-24deg);
+  animation: stailla-orbit-breathe 4.2s ease-in-out infinite;
+}
+.stailla-orbit-one { width: 150px; height: 150px; }
+.stailla-orbit-two {
+  width: 204px; height: 104px;
+  border-color: rgba(59,130,246,.2);
+  transform: rotate(38deg);
+  animation-delay: -.8s;
+}
+.stailla-orbit-three {
+  width: 252px; height: 68px;
+  border-color: rgba(168,85,247,.16);
+  transform: rotate(-48deg);
+  animation-delay: -1.6s;
+}
+.stailla-form-fragment {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 35px;
+  padding: 0 11px;
+  border: 1px solid rgba(203,213,225,.9);
+  border-radius: 10px;
+  background: rgba(255,255,255,.96);
+  color: #64748b;
+  box-shadow: 0 8px 20px rgba(30,64,175,.09);
+  font-size: 10px;
+  font-weight: 600;
+  opacity: 0;
+  animation: stailla-fragment-morph 3.8s cubic-bezier(.2,.72,.24,1) 1 both;
+}
+.stailla-form-email { width: 146px; top: 28px; left: 50%; --tx: -50%; --ty: 18px; animation-delay: 0s; }
+.stailla-form-password { width: 132px; top: 72px; left: 50%; --tx: -50%; --ty: 0px; animation-delay: .13s; }
+.stailla-form-submit {
+  width: 112px; height: 31px; justify-content: center;
+  top: 117px; left: 50%; --tx: -50%; --ty: -18px;
+  color: #fff; border-color: transparent;
+  background: linear-gradient(110deg,#2563eb,#6366f1 58%,#8b5cf6);
+  animation-delay: .26s;
+}
+.stailla-fragment-icon { color: #3b82f6; font-size: 12px; }
+.stailla-lock-icon { font-size: 8px; }
+.stailla-fragment-line {
+  height: 5px; width: 78px; border-radius: 8px;
+  background: linear-gradient(90deg,#cbd5e1 0 72%,#e2e8f0 72%);
+}
+.stailla-fragment-dots { letter-spacing: 2px; color: #94a3b8; }
+.stailla-submit-arrow { font-size: 14px; }
+.stailla-brand-mark {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 82px;
+  height: 82px;
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,.72);
+  border-radius: 25px;
+  opacity: 0;
+  transform: translateY(12px) scale(.52) rotate(-18deg);
+  background: linear-gradient(140deg,#3b82f6 0%,#4f63e8 48%,#8b5cf6 100%);
+  box-shadow: 0 18px 42px rgba(79,70,229,.25), inset 0 1px 0 rgba(255,255,255,.4);
+  animation: stailla-mark-form 3.8s cubic-bezier(.18,.78,.2,1) 1 both, stailla-mark-rest 3.2s ease-in-out 3.8s infinite;
+}
+.stailla-brand-mark-letter {
+  position: relative; z-index: 2;
+  color: #fff; font-size: 43px; font-weight: 800;
+  letter-spacing: -4px; line-height: 1;
+  text-shadow: 0 3px 12px rgba(30,41,59,.16);
+}
+.stailla-brand-mark-sheen {
+  position: absolute;
+  inset: -60% auto -60% -45%;
+  width: 38%;
+  transform: rotate(28deg);
+  background: linear-gradient(90deg,transparent,rgba(255,255,255,.52),transparent);
+  animation: stailla-mark-sheen 3.8s ease-in-out 1 both;
+}
+.stailla-brand-spark {
+  position: absolute; z-index: 5;
+  width: 5px; height: 5px; border-radius: 50%;
+  background: #60a5fa; opacity: 0;
+  animation: stailla-spark 3.8s ease-out 1 both;
+}
+.stailla-brand-spark-a { left: 25%; top: 38%; }
+.stailla-brand-spark-b { right: 23%; top: 32%; background: #a78bfa; animation-delay: .18s; }
+.stailla-brand-spark-c { right: 29%; bottom: 26%; background: #38bdf8; animation-delay: .32s; }
+.stailla-wordmark-wrap { animation: stailla-wordmark-reveal .8s ease-out .72s 1 both; }
+.stailla-wordmark {
+  color: #172554;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: .34em;
+  padding-left: .34em;
+}
+.stailla-wordmark-sub {
+  margin-top: 3px;
+  color: #64748b;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .25em;
+}
+.stailla-loading-track {
+  position: relative;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: #e8eef8;
+}
+.stailla-loading-progress {
+  position: absolute; inset: 0 auto 0 0;
+  width: 36%; border-radius: inherit;
+  background: linear-gradient(90deg,#3b82f6,#6366f1,#a78bfa);
+  animation: stailla-progress 1.65s cubic-bezier(.45,0,.55,1) infinite alternate;
+}
+.stailla-status-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 0 4px rgba(16,185,129,.12);
+  animation: stailla-status-pulse 1.8s ease-in-out infinite;
+}
+@keyframes stailla-fragment-morph {
+  0%, 8% { opacity: 0; transform: translate3d(var(--tx),calc(var(--ty) + 22px),0) scale(.78) rotateX(18deg); filter: blur(4px); }
+  18%, 35% { opacity: 1; transform: translate3d(var(--tx),var(--ty),0) scale(1) rotateX(0); filter: blur(0); }
+  55%, 100% { opacity: 0; transform: translate3d(0,0,0) scale(.22) rotate(18deg); filter: blur(5px); }
+}
+@keyframes stailla-mark-form {
+  0%, 26% { opacity: 0; transform: translateY(12px) scale(.52) rotate(-18deg); filter: blur(7px); }
+  42%, 66% { opacity: 1; transform: translateY(0) scale(1) rotate(0); filter: blur(0); }
+  84%, 100% { opacity: 1; transform: translateY(0) scale(1) rotate(0); filter: blur(0); }
+}
+@keyframes stailla-mark-sheen {
+  0%, 48% { transform: translateX(-180%) rotate(28deg); }
+  76%, 100% { transform: translateX(480%) rotate(28deg); }
+}
+@keyframes stailla-spark {
+  0%, 36% { opacity: 0; transform: scale(.2); }
+  48% { opacity: 1; transform: scale(1.7); }
+  68%, 100% { opacity: 0; transform: scale(.3) translateY(-12px); }
+}
+@keyframes stailla-orbit-breathe {
+  0%, 100% { opacity: .45; scale: .96; }
+  50% { opacity: .9; scale: 1.04; }
+}
+@keyframes stailla-wordmark-reveal {
+  from { opacity: 0; transform: translateY(9px); letter-spacing: .48em; }
+  to { opacity: 1; transform: translateY(0); letter-spacing: .34em; }
+}
+@keyframes stailla-glow-drift {
+  from { transform: translate3d(0,-12px,0) scale(.94); }
+  to { transform: translate3d(18px,18px,0) scale(1.08); }
+}
+@keyframes stailla-status-pulse {
+  0%,100% { box-shadow: 0 0 0 3px rgba(16,185,129,.1); }
+  50% { box-shadow: 0 0 0 6px rgba(16,185,129,.04); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stailla-transition-motion,
+  .stailla-transition-motion *,
+  .stailla-transition-motion *::before,
+  .stailla-transition-motion *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  .stailla-form-fragment { display: none; }
+  .stailla-brand-mark { opacity: 1; transform: none; }
+  .stailla-wordmark-wrap { opacity: 1; transform: none; }
+}
+
+@keyframes stailla-mark-rest {
+  0%,100% { box-shadow: 0 18px 42px rgba(79,70,229,.25), inset 0 1px 0 rgba(255,255,255,.4); }
+  50% { box-shadow: 0 22px 50px rgba(79,70,229,.32), inset 0 1px 0 rgba(255,255,255,.5); }
+}
+
+
+/* ── Stailla ERP/POS identity: precise, stable, enterprise motion ─────────── */
+.stailla-pos-stage { perspective: 800px; }
+.stailla-pos-ring {
+  position: absolute;
+  width: 142px;
+  height: 142px;
+  border: 1px solid rgba(100,116,139,.15);
+  border-radius: 30px;
+  transform: rotate(45deg) scale(.72);
+  opacity: 0;
+  animation: stailla-pos-frame-in .75s ease-out .12s both;
+}
+.stailla-pos-tile {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 88px;
+  height: 51px;
+  padding: 8px;
+  border: 1px solid #dbe4f0;
+  border-radius: 11px;
+  background: linear-gradient(145deg,#fff,#f8faff);
+  box-shadow: 0 7px 18px rgba(30,58,95,.075), inset 0 1px 0 #fff;
+  opacity: 0;
+  animation: stailla-module-converge 2.55s cubic-bezier(.22,.72,.2,1) 1 both;
+}
+.stailla-pos-sales { left: calc(50% - 112px); top: 26px; --module-x: 112px; --module-y: 42px; animation-delay: .08s; }
+.stailla-pos-stock { right: calc(50% - 112px); top: 26px; --module-x: -112px; --module-y: 42px; animation-delay: .16s; }
+.stailla-pos-ledger { left: calc(50% - 112px); bottom: 26px; --module-x: 112px; --module-y: -42px; animation-delay: .24s; }
+.stailla-pos-analytics { right: calc(50% - 112px); bottom: 26px; --module-x: -112px; --module-y: -42px; animation-delay: .32s; }
+.stailla-tile-symbol {
+  display: grid; place-items: center;
+  width: 25px; height: 25px; border-radius: 7px;
+  color: #2563eb; background: #eaf2ff;
+  font-size: 17px; font-weight: 700;
+}
+.stailla-tile-lines { display: flex; flex-direction: column; gap: 5px; flex: 1; }
+.stailla-tile-lines i { display: block; height: 4px; border-radius: 5px; background: #cbd5e1; }
+.stailla-tile-lines i:first-child { width: 100%; }
+.stailla-tile-lines i:last-child { width: 65%; background: #e2e8f0; }
+.stailla-stock-cube {
+  position: relative; display: flex; align-items: center; gap: 2px;
+  width: 25px; height: 25px; padding: 4px;
+  border-radius: 7px; background: #eef4ff;
+}
+.stailla-stock-cube i { display: block; width: 4px; border-radius: 2px; background: #4f76c8; }
+.stailla-stock-cube i:nth-child(1) { height: 8px; }
+.stailla-stock-cube i:nth-child(2) { height: 14px; }
+.stailla-stock-cube i:nth-child(3) { height: 11px; }
+.stailla-ledger-mark {
+  display: grid; place-items: center;
+  width: 25px; height: 25px; border-radius: 7px;
+  color: #526b91; background: #edf2f8;
+  font-size: 20px; font-weight: 700; line-height: 1;
+}
+.stailla-bars { display: flex; align-items: end; gap: 2px; width: 25px; height: 25px; padding: 4px; border-radius: 7px; background: #edf5f2; }
+.stailla-bars i { flex: 1; border-radius: 2px 2px 1px 1px; background: #389b7b; }
+.stailla-bars i:nth-child(1) { height: 7px; }
+.stailla-bars i:nth-child(2) { height: 12px; }
+.stailla-bars i:nth-child(3) { height: 9px; }
+.stailla-bars i:nth-child(4) { height: 15px; }
+.stailla-brand-mark {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 84px;
+  height: 84px;
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,.82);
+  border-radius: 22px;
+  opacity: 0;
+  transform: translateY(5px) scale(.76);
+  background: linear-gradient(145deg,#315fba 0%,#3154a0 58%,#263f78 100%);
+  box-shadow: 0 12px 28px rgba(37,72,133,.19), inset 0 1px 0 rgba(255,255,255,.28);
+  background-size: 220% 220%;
+  background-position: 0% 50%;
+  animation:
+    stailla-pos-mark-arrive 2.55s cubic-bezier(.2,.76,.22,1) .38s 1 both,
+    stailla-mark-chrome 7s ease-in-out 2.9s infinite;
+}
+.stailla-brand-mark-letter {
+  position: relative; z-index: 2;
+  color: #fff; font-size: 46px; font-weight: 750;
+  letter-spacing: -5px; line-height: 1;
+  text-shadow: 0 2px 7px rgba(15,35,75,.18);
+}
+.stailla-brand-mark-cut {
+  position: absolute; inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(130deg,transparent 35%,rgba(255,255,255,.13) 50%,transparent 65%);
+  opacity: 0;
+  animation: stailla-pos-mark-sheen 4.8s ease-in-out 2.7s infinite;
+}
+.stailla-brand-sweep {
+  position: absolute; z-index: 5;
+  width: 104px; height: 1px;
+  background: linear-gradient(90deg,transparent,rgba(96,165,250,.7),transparent);
+  opacity: 0;
+  transform: translateY(58px);
+  animation: stailla-pos-sweep 4.8s ease-in-out 2.5s infinite;
+}
+.stailla-wordmark-wrap { animation: stailla-pos-wordmark .65s ease-out 1.05s 1 both; }
+.stailla-wordmark { color: #1e355d; }
+.stailla-wordmark-sub { color: #718096; }
+@keyframes stailla-module-converge {
+  0% { opacity: 0; transform: translate3d(var(--module-x),var(--module-y),0) scale(.72); filter: blur(2px); }
+  18%,42% { opacity: 1; transform: translate3d(0,0,0) scale(1); filter: blur(0); }
+  68%,100% { opacity: 0; transform: translate3d(calc(var(--module-x) * -.5),calc(var(--module-y) * -.5),0) scale(.68); filter: blur(1.5px); }
+}
+@keyframes stailla-pos-mark-arrive {
+  0%,28% { opacity: 0; transform: translateY(5px) scale(.76); filter: blur(3px); }
+  48%,100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+}
+@keyframes stailla-mark-chrome {
+  0%, 100% {
+    background-position: 0% 50%;
+    filter: brightness(1);
+    box-shadow: 0 12px 28px rgba(37,72,133,.19), inset 0 1px 0 rgba(255,255,255,.28);
+  }
+  50% {
+    background-position: 100% 50%;
+    filter: brightness(1.16);
+    box-shadow: 0 18px 38px rgba(37,99,235,.30), 0 0 24px rgba(96,165,250,.20), inset 0 1px 0 rgba(255,255,255,.42);
+  }
+}
+@keyframes stailla-pos-mark-sheen {
+  0% { opacity: 0; transform: translateX(-120%); }
+  25% { opacity: 1; }
+  100% { opacity: 0; transform: translateX(120%); }
+}
+@keyframes stailla-pos-sweep {
+  0% { opacity: 0; transform: translateY(58px) scaleX(.3); }
+  35% { opacity: .8; }
+  100% { opacity: 0; transform: translateY(-58px) scaleX(1.1); }
+}
+@keyframes stailla-pos-frame-in {
+  from { opacity: 0; transform: rotate(45deg) scale(.58); }
+  to { opacity: 1; transform: rotate(45deg) scale(.72); }
+}
+@keyframes stailla-pos-wordmark {
+  from { opacity: 0; transform: translateY(7px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+/* Studio wordmark: custom typographic treatment with restrained navy/silver/electric-blue motion. */
+.stailla-wordmark {
+  position: relative;
+  display: inline-block;
+  overflow: hidden;
+  padding: 0 .08em 0 .34em;
+  font-family: "Avenir Next", "Segoe UI", "Helvetica Neue", sans-serif;
+  font-size: clamp(21px, 5vw, 25px);
+  font-weight: 850;
+  letter-spacing: .34em;
+  line-height: 1.15;
+  background: linear-gradient(112deg, #142849 0%, #526987 22%, #e4edf8 34%, #2868c7 48%, #142849 62%, #8ba3c4 78%, #142849 100%);
+  background-size: 240% 100%;
+  background-position: 0% 50%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  text-shadow: 0 4px 18px rgba(37, 99, 235, .10);
+  animation: stailla-wordmark-chrome 6.5s ease-in-out infinite;
+}
+.stailla-wordmark::after {
+  content: "";
+  position: absolute;
+  top: -18%;
+  bottom: -18%;
+  left: -42%;
+  width: 24%;
+  pointer-events: none;
+  transform: skewX(-22deg);
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.92), rgba(96,165,250,.48), transparent);
+  filter: blur(1px);
+  animation: stailla-wordmark-sweep 4.8s ease-in-out 1.1s infinite;
+}
+.stailla-wordmark-wrap {
+  filter: drop-shadow(0 5px 13px rgba(37,99,235,.13));
+}
+@keyframes stailla-wordmark-chrome {
+  0%, 100% { background-position: 0% 50%; filter: brightness(1); }
+  50% { background-position: 100% 50%; filter: brightness(1.16); }
+}
+@keyframes stailla-wordmark-sweep {
+  0%, 16% { left: -42%; opacity: 0; }
+  26% { opacity: .95; }
+  58%, 100% { left: 125%; opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stailla-wordmark { animation: none; background-position: 50% 50%; }
+  .stailla-wordmark::after { animation: none; display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stailla-pos-tile { display: none; }
+  .stailla-pos-ring { opacity: 1; }
+  .stailla-brand-mark { opacity: 1; transform: none; }
+  .stailla-wordmark-wrap { opacity: 1; transform: none; }
+}
+
+
+/* Stailla monogram refinement: sculpted chrome S + slow clockwise pixel frame. */
+.stailla-brand-mark-letter {
+  display: inline-block;
+  font-family: "Arial Black", "Avenir Next", "Segoe UI", sans-serif;
+  font-size: 49px;
+  font-weight: 900;
+  letter-spacing: -0.085em;
+  line-height: .95;
+  padding-right: .085em;
+  transform: scaleX(.92) skewY(-3deg);
+  background: linear-gradient(
+    138deg,
+    #ffffff 0%,
+    #dbeafe 24%,
+    #ffffff 42%,
+    #93c5fd 62%,
+    #eff6ff 78%,
+    #ffffff 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 2px 3px rgba(10, 30, 65, .22));
+}
+
+.stailla-pos-ring {
+  border-color: rgba(59, 130, 246, .22);
+  border-radius: 22px;
+  opacity: .42;
+  animation:
+    stailla-pos-frame-in .75s ease-out .12s both,
+    stailla-pixel-frame-turn 26s linear .9s infinite;
+}
+
+.stailla-pos-ring::before,
+.stailla-pos-ring::after {
+  content: "";
+  position: absolute;
+  inset: 9px;
+  border: 1px solid rgba(96, 165, 250, .17);
+  border-radius: 17px;
+  pointer-events: none;
+}
+
+.stailla-pos-ring::after {
+  inset: -7px;
+  border: 0;
+  border-radius: 0;
+  background:
+    linear-gradient(#60a5fa, #60a5fa) left 18px top 0 / 5px 2px no-repeat,
+    linear-gradient(#60a5fa, #60a5fa) right 18px top 0 / 5px 2px no-repeat,
+    linear-gradient(#60a5fa, #60a5fa) left 18px bottom 0 / 5px 2px no-repeat,
+    linear-gradient(#60a5fa, #60a5fa) right 18px bottom 0 / 5px 2px no-repeat,
+    linear-gradient(#93c5fd, #93c5fd) left 0 top 18px / 2px 5px no-repeat,
+    linear-gradient(#93c5fd, #93c5fd) right 0 top 18px / 2px 5px no-repeat,
+    linear-gradient(#93c5fd, #93c5fd) left 0 bottom 18px / 2px 5px no-repeat,
+    linear-gradient(#93c5fd, #93c5fd) right 0 bottom 18px / 2px 5px no-repeat;
+  opacity: .68;
+}
+
+@keyframes stailla-pixel-frame-turn {
+  from { transform: rotate(45deg) scale(.72); }
+  to { transform: rotate(405deg) scale(.72); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stailla-pos-ring {
+    animation: none !important;
+    opacity: .42;
+    transform: rotate(45deg) scale(.72);
+  }
+}
+
+
+/* Custom SVG monogram sizing and restrained chrome shimmer. */
+.stailla-brand-mark-symbol {
+  display: block;
+  width: 64px;
+  height: 64px;
+  overflow: visible;
+  filter: drop-shadow(0 2px 4px rgba(10, 30, 65, .24));
+  animation: stailla-s-symbol-glint 7s ease-in-out 2.9s infinite;
+}
+
+@keyframes stailla-s-symbol-glint {
+  0%, 100% { filter: brightness(1) drop-shadow(0 2px 4px rgba(10, 30, 65, .24)); }
+  50% { filter: brightness(1.16) drop-shadow(0 3px 7px rgba(147, 197, 253, .42)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stailla-brand-mark-symbol { animation: none !important; }
+}
+
+
+/* Shared portal host for CRUD modals. Keeping the layer under document.body
+   prevents page scroll/transform containers from clipping fixed overlays or
+   obscuring the persistent workspace shell after a form closes. */
+.erp-modal-portal {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 150ms cubic-bezier(.2,.8,.2,1);
+}
+.erp-modal-portal.is-opening { opacity: 0; }
+.erp-modal-portal.is-open { opacity: 1; }
+.erp-modal-portal.is-closing { opacity: 0; }
+.erp-modal-portal > * { pointer-events: auto; }
+.erp-modal-portal > .fixed > :not(.fixed) {
+  transform: translateY(0) scale(1);
+  opacity: 1;
+  transition: transform 150ms cubic-bezier(.2,.8,.2,1), opacity 150ms ease;
+}
+.erp-modal-portal.is-opening > .fixed > :not(.fixed) {
+  transform: translateY(10px) scale(.99);
+  opacity: .98;
+}
+.erp-modal-portal.is-closing > .fixed > :not(.fixed) {
+  transform: translateY(12px) scale(.99);
+  opacity: 0;
+}
+@media (max-width: 767px) {
+  .erp-modal-portal.is-opening > .fixed > :not(.fixed) { transform: translateY(22px); }
+  .erp-modal-portal.is-closing > .fixed > :not(.fixed) { transform: translateY(28px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .erp-modal-portal,
+  .erp-modal-portal .erp-mobile-form-sheet { transition-duration: 1ms !important; }
+}

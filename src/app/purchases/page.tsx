@@ -8,6 +8,7 @@ import ConfirmModal from '@/components/ui/ConfirmModal'
 import ERPModal from '@/components/ui/ERPModal'
 import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/lib/i18n'
+import Button from '@/components/ui/Button'
 import { toEnglishNumber } from '@/lib/utils'
 
 interface LineItem { product_id: string; product_name: string; qty: any; unit_price: any; isNew?: boolean; newName?: string; unit?: string }
@@ -457,10 +458,9 @@ export default function PurchasesPage() {
             {msg&&<p className={'text-sm mb-3 '+(msg.includes('✅')?'text-green-600':'text-red-500')}>{msg}</p>}
             <div className="flex gap-2">
               <button onClick={()=>!saving && setModal(null)} disabled={saving} className="material-control flex-1 min-h-[52px] rounded-xl text-sm disabled:opacity-50">{t.btn_cancel}</button>
-              <button onClick={handleSave} disabled={saving}
-                className="material-control flex-1 min-h-[52px] bg-blue-600 text-white rounded-xl text-sm disabled:opacity-50">
+              <Button variant="primary" size="lg" onClick={handleSave} disabled={saving} className="flex-1">
                 {saving?t.settings_saving:'✅ ' + t.btn_save}
-              </button>
+              </Button>
             </div>
           </div>
         </div>

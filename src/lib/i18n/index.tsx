@@ -10,9 +10,10 @@ type T = typeof en
 const translations: Record<Lang, T> = { en, my: my as T, th: th as T }
 
 const FONT_MAP: Record<Lang, string> = {
-  en: "'Noto Sans', system-ui, sans-serif",
-  my: "'Noto Sans Myanmar', 'Noto Sans', system-ui, sans-serif",
-  th: "'Noto Sans Thai', 'Noto Sans', system-ui, sans-serif",
+  // next/font CSS variables (defined on <html> in app/layout.tsx).
+  en: 'var(--font-noto-sans), system-ui, sans-serif',
+  my: 'var(--font-noto-sans-myanmar), var(--font-noto-sans), system-ui, sans-serif',
+  th: 'var(--font-noto-sans-thai), var(--font-noto-sans), system-ui, sans-serif',
 }
 
 function applyLang(l: Lang) {

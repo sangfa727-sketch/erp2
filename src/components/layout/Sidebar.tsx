@@ -2,6 +2,7 @@
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
+import Image from 'next/image'
 import { createClient } from '@/lib/supabase'
 import { getAuthProfileContext } from '@/lib/auth-profile-context'
 import { useI18n } from '@/lib/i18n'
@@ -342,7 +343,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
             {!collapsed ? (
               <div className="flex items-center gap-2 flex-1 min-w-0">
                 {companyLogo ? (
-                  <img src={companyLogo} alt="logo" className="w-8 h-8 rounded-lg object-contain bg-white p-0.5 shadow flex-shrink-0" />
+                  <Image src={companyLogo} alt="logo" width={32} height={32} unoptimized className="w-8 h-8 rounded-lg object-contain bg-white p-0.5 shadow flex-shrink-0" />
                 ) : (
                   <div className="w-8 h-8 rounded-lg flex items-center justify-center text-base flex-shrink-0"
                     style={{ backgroundColor: 'var(--sidebar-hover-bg, #374151)' }}><Building2 size={16} aria-hidden="true" /></div>
@@ -355,7 +356,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
               <div className="w-8 h-8 rounded-lg flex items-center justify-center mx-auto"
                 style={{ backgroundColor: 'var(--sidebar-hover-bg, #374151)' }}>
                 {companyLogo
-                  ? <img src={companyLogo} alt="logo" className="w-6 h-6 object-contain rounded" />
+                  ? <Image src={companyLogo} alt="logo" width={24} height={24} unoptimized className="w-6 h-6 object-contain rounded" />
                   : <span className="flex items-center justify-center"><Building2 size={14} aria-hidden="true" /></span>
                 }
               </div>

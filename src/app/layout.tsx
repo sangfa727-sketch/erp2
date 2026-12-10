@@ -1,9 +1,18 @@
 import type { Metadata } from 'next'
+import { JetBrains_Mono, Noto_Sans, Noto_Sans_Myanmar, Noto_Sans_Thai } from 'next/font/google'
 import './globals.css'
 import { I18nProvider } from '@/lib/i18n'
 import ThemeApplier from '@/components/ui/ThemeApplier'
 import ChatBubbleGate from '@/components/ai/ChatBubbleGate'
 import AppShell from '@/components/layout/AppShell'
+
+// Self-hosted fonts (P1): replaces the render-blocking Google Fonts @import
+// in globals.css. Variables are consumed by --font-noto in lib/i18n (per
+// language) and by the Tailwind mono stack.
+const notoSans = Noto_Sans({ subsets: ['latin'], weight: ['400', '500', '600', '700'], variable: '--font-noto-sans', display: 'swap' })
+const notoSansMyanmar = Noto_Sans_Myanmar({ subsets: ['myanmar'], weight: ['400', '500', '600', '700'], variable: '--font-noto-sans-myanmar', display: 'swap' })
+const notoSansThai = Noto_Sans_Thai({ subsets: ['thai'], weight: ['400', '500', '600', '700'], variable: '--font-noto-sans-thai', display: 'swap' })
+const jetbrainsMono = JetBrains_Mono({ subsets: ['latin'], weight: ['400', '500', '600'], variable: '--font-jetbrains-mono', display: 'swap' })
 
 export const metadata: Metadata = {
   title: 'Stillastock — Smart POS & ERP',
@@ -25,7 +34,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="my">
+    <html lang="my" className={`${notoSans.variable} ${notoSansMyanmar.variable} ${notoSansThai.variable} ${jetbrainsMono.variable}`}>
       <body>
         {/* Apply only the saved mode before hydration. ThemeApplier owns the palette. */}
         <script dangerouslySetInnerHTML={{__html: `

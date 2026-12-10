@@ -11,15 +11,12 @@
     "@google/genai": "^2.15.0",
     "@supabase/ssr": "^0.3.0",
     "@supabase/supabase-js": "^2.43.4",
-    "@types/nprogress": "^0.2.3",
     "@zxing/browser": "^0.1.5",
     "@zxing/library": "^0.21.3",
     "lucide-react": "^1.89.0",
     "next": "16.5.0",
-    "nprogress": "^0.2.0",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0",
-    "react-toastify": "^11.2.0"
+    "react-dom": "^19.2.0"
   },
   "devDependencies": {
     "@types/node": "^20",
