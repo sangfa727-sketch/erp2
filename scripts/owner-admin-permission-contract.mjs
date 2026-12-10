@@ -36,12 +36,12 @@ for (const required of [
   'fn_guard_profile_role_changes',
   'set_staff_pin',
   'fn_guard_company_critical_settings',
-]) assert.ok(migration.includes(required), `Base RBAC migration missing: ${required}`)
-assert.match(migration, /new\\.role,''\\)\\)+\\s*=\\s*'admin'/)
-assert.match(migration, /new\\.role_id is not null or new\\.permissions is not null/)
-assert.match(migration, /new\\.login_pin := null/)
+]) assert.ok(migration.includes(required), \`Base RBAC migration missing: \${required}\`)
+assert.match(migration, /new\.role,''\)\)+\s*=\s*'admin'/)
+assert.match(migration, /new\.role_id is not null or new\.permissions is not null/)
+assert.match(migration, /new\.login_pin := null/)
 assert.match(migration, /Admins may only set the initial PIN/)
-assert.match(shared, /admin_permission_ceiling text\\[\\]/)
+assert.match(shared, /admin_permission_ceiling text\[\]/)
 assert.match(shared, /Only the company Owner can change the shared Admin permission ceiling/)
 assert.match(shared, /verify_staff_pin_shared_ceiling/)
 assert.match(runtime, /Staff to Admin promotion/)
