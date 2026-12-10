@@ -1,9 +1,9 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'next/navigation'
 import { useRouter } from 'next/navigation'
 import { useI18n } from '@/lib/i18n'
 import Button from '@/components/ui/Button'
+import { Printer } from 'lucide-react'
 
 interface ReceiptItem { name: string; quantity: number; unit_price: number; subtotal: number }
 interface ReceiptData {
@@ -16,20 +16,36 @@ export default function ReceiptPage() {
   const [receipt, setReceipt] = useState<ReceiptData | null>(null)
   const [printSize, setPrintSize] = useState('receipt')
   const router = useRouter()
-  const searchParams = useSearchParams()
 
   useEffect(() => {
-    const data = localStorage.getItem('pos_last_receipt')
-    if (data) setReceipt(JSON.parse(data))
+    try {
+      const data = localStorage.getItem('pos_last_receipt')
+      if (data) {
+        const parsed = JSON.parse(data)
+        if (parsed && Array.isArray(parsed.items) && typeof parsed.totalAmount === 'number') {
+          setReceipt({
+            ...parsed,
+            items: parsed.items.filter((it: any) => it && typeof it.name === 'string').map((it: any) => ({
+              name: it.name,
+              quantity: Number(it.quantity) || 0,
+              unit_price: Number(it.unit_price) || 0,
+              subtotal: typeof it.subtotal === 'number' ? it.subtotal : undefined,
+            })),
+            totalAmount: Number(parsed.totalAmount) || 0,
+            amountPaid: Number(parsed.amountPaid) || 0,
+          })
+        }
+      }
+    } catch { /* corrupted receipt data: show the empty state */ }
     const size = localStorage.getItem('print_size') || 'receipt'
     setPrintSize(size)
-  }, [searchParams])
+  }, [])
 
   if (!receipt) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <p>{t.receipt_no_data}{' '}
-          <a href="/pos" className="text-blue-600">{t.receipt_back_pos}</a>
+          <a href="/pos" className="text-info">{t.receipt_back_pos}</a>
         </p>
       </div>
     )
@@ -50,12 +66,12 @@ export default function ReceiptPage() {
           @page { size: ${pageSize}; margin: ${isInvoice ? '15mm' : '0'}; }
         }
       `}} />
-      <div className="min-h-screen bg-gray-100 flex items-center justify-center p-4">
+      <div className="min-h-screen bg-surface-2 flex items-center justify-center p-4">
         <div className="fixed top-4 right-4 no-print flex gap-2 z-10">
           {['receipt','a4','letter','legal'].map(s => (
-            <button key={s} onClick={() => { setPrintSize(s); localStorage.setItem('print_size', s) }}
-              className={`px-3 py-1 rounded text-xs font-medium border ${printSize === s ? 'bg-[var(--color-primary)] text-white border-[var(--color-primary)]' : 'bg-white text-gray-600 border-gray-300'}`}>
-              {s === 'receipt' ? '🧾 Receipt' : s.toUpperCase()}
+            <button key={s} onClick={() => { setPrintSize(s); localStorage.setItem('print_size', s) }} aria-pressed={printSize===s}
+              className={`px-3 py-1 min-h-11 rounded text-xs font-medium border ${printSize === s ? 'bg-[var(--color-primary)] text-white border-[var(--color-primary)]' : 'bg-white text-gray-600 border-gray-300'}`}>
+              {s === 'receipt' ? 'Receipt' : s.toUpperCase()}
             </button>
           ))}
         </div>
@@ -98,7 +114,7 @@ export default function ReceiptPage() {
             <div className="border-t border-dashed border-gray-400 my-3" />
             <p className="text-center text-xs">{t.receipt_thank_you}</p>
             <div className="flex gap-2 mt-4 no-print">
-              <Button size="sm" onClick={() => window.print()} className="flex-1">🖨️ {t.receipt_print}</Button>
+              <Button size="sm" onClick={() => window.print()} className="flex-1"><Printer className="inline w-4 h-4 mr-1" />{t.receipt_print}</Button>
               <button onClick={() => router.push('/pos')} className="flex-1 bg-gray-600 text-white py-2 rounded text-xs min-h-11">{t.receipt_new_sale}</button>
             </div>
           </div>
@@ -122,7 +138,8 @@ export default function ReceiptPage() {
               <p className="text-xs font-semibold text-gray-500 uppercase mb-1">{t.receipt_bill_to}</p>
               <p className="font-medium text-gray-800">{receipt.customerName || t.receipt_walkin}</p>
             </div>
-            <table className="w-full mb-6">
+            <div className="overflow-x-auto mb-6">
+            <table className="w-full min-w-[560px]">
               <thead>
                 <tr className="bg-blue-600 text-white">
                   <th className="text-left p-3 text-sm">{t.receipt_item}</th>
@@ -142,6 +159,7 @@ export default function ReceiptPage() {
                 ))}
               </tbody>
             </table>
+            </div>
             <div className="flex justify-end mb-8">
               <div className="w-64">
                 <div className="flex justify-between py-2 border-b">
@@ -166,7 +184,7 @@ export default function ReceiptPage() {
               <p>{t.receipt_thank_you}</p>
             </div>
             <div className="flex gap-3 mt-6 no-print">
-              <Button size="sm" onClick={() => window.print()} className="flex-1">🖨️ {t.receipt_print_invoice}</Button>
+              <Button size="sm" onClick={() => window.print()} className="flex-1"><Printer className="inline w-4 h-4 mr-1" />{t.receipt_print_invoice}</Button>
               <button onClick={() => router.push('/pos')} className="flex-1 bg-gray-600 text-white py-2 rounded-lg text-sm min-h-11">{t.receipt_new_sale}</button>
             </div>
           </div>

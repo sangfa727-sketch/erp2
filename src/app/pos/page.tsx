@@ -1,6 +1,8 @@
 'use client'
 import { useState, useCallback } from 'react'
 import AppLayout from '@/components/layout/AppLayout'
+import ERPModal from '@/components/ui/ERPModal'
+import { ShoppingCart, CheckCircle2, XCircle, Info } from 'lucide-react'
 import ProductGrid from '@/components/pos/ProductGrid'
 import Cart, { CartItem } from '@/components/pos/Cart'
 import dynamic from 'next/dynamic'
@@ -167,7 +169,7 @@ export default function POSPage() {
       setPosPendingAttempted(false)
       setCartItems([])
       setShowPaymentModal(false)
-      showToast('ငွေရှင်းပြီးပါပြီ ✅', 'success')
+      showToast('ငွေရှင်းပြီးပါပြီ ✓', 'success')
       window.open('/pos/receipt', '_blank')
     } catch (error) {
       console.error('[POS] sale posted but receipt finalization failed:', error)
@@ -180,13 +182,13 @@ export default function POSPage() {
 
   return (
     <AppLayout>
-      <div className="flex flex-col md:flex-row min-h-screen">
+      <div className="flex flex-col lg:flex-row min-h-screen">
 
         {/* Desktop layout */}
-        <div className="hidden md:block w-2/3 p-4 overflow-y-auto">
+        <div className="hidden lg:block w-2/3 p-4 overflow-y-auto">
           <ProductGrid onAddToCart={handleAddToCart} />
         </div>
-        <div className="hidden md:block w-1/3 p-4 border-l border-line">
+        <div className="hidden lg:block w-1/3 p-4 border-l border-line">
           <Cart
             items={cartItems}
             onRemove={handleRemoveFromCart}
@@ -197,15 +199,15 @@ export default function POSPage() {
         </div>
 
         {/* Mobile layout */}
-        <div className="md:hidden flex flex-col w-full pos-mobile-shell">
+        <div className="lg:hidden flex flex-col w-full pos-mobile-shell">
           {/* Mobile header with cart icon */}
           <div className="pos-mobile-bar flex items-center justify-between px-4 py-3 sticky top-0 z-30 border-b"
             style={{backgroundColor:'var(--color-card)', borderColor:'var(--color-border)', zIndex: 20}}>
-            <h1 className="font-bold text-lg text-[var(--color-text)]">🛒 POS</h1>
+            <h1 className="font-bold text-lg text-[var(--color-text)]"><ShoppingCart className="inline w-5 h-5 mr-1.5 align-[-2px]" />POS</h1>
             <button onClick={() => setShowMobileCart(true)}
-              className="material-control relative p-2 rounded-xl bg-surface-2 min-h-11 min-w-11"
+              className="material-control relative p-2 rounded-xl bg-surface-2 min-h-11 min-w-11 hover:bg-surface-3 active:scale-95"
              >
-              <span className="text-2xl">🛒</span>
+              <ShoppingCart className="w-8 h-8 text-ink-muted" />
               {cartCount > 0 && (
                 <span className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 text-white text-xs font-bold rounded-full flex items-center justify-center">
                   {cartCount > 9 ? '9+' : cartCount}
@@ -233,8 +235,8 @@ export default function POSPage() {
             <div className="p-4 border-t sticky bottom-0 bg-surface-1 border-line z-20"
              >
               <button onClick={() => setShowMobileCart(true)}
-                className="material-control w-full py-4 bg-[var(--color-primary)] text-white font-bold rounded-2xl text-base flex items-center justify-between px-5 shadow-lg">
-                <span>🛒 Cart ကြည့်မည်</span>
+                className="material-control w-full py-4 min-h-[52px] bg-[var(--color-primary)] text-white font-bold rounded-2xl text-base flex items-center justify-between px-5 shadow-lg">
+                <span><ShoppingCart className="inline w-4 h-4 mr-1" />Cart ကြည့်မည်</span>
                 <span className="bg-white text-[var(--color-primary)] px-3 py-1 rounded-xl text-sm font-bold">
                   K {totalAmount.toLocaleString()}
                 </span>
@@ -245,19 +247,20 @@ export default function POSPage() {
 
         {/* Mobile Cart Drawer */}
         {showMobileCart && (
-          <div className="md:hidden fixed inset-0 z-50 flex flex-col justify-end">
+        <ERPModal open={showMobileCart} onClose={() => setShowMobileCart(false)} ariaLabel="Cart">
+          <div className="lg:hidden fixed inset-0 z-50 flex flex-col justify-end">
             <div className="absolute inset-0 bg-black/50" onClick={() => setShowMobileCart(false)}/>
             <div className="relative rounded-t-3xl shadow-2xl max-h-[85vh] flex flex-col bg-surface-1"
              >
               {/* Drawer handle */}
               <div className="flex justify-center pt-3 pb-1">
-                <div className="w-10 h-1 rounded-full bg-gray-300"/>
+                <div className="w-10 h-1 rounded-full bg-surface-3"/>
               </div>
               <div className="flex items-center justify-between px-5 py-2 border-b border-line"
                >
-                <h2 className="font-bold text-lg text-[var(--color-text)]">🛒 Cart</h2>
+                <h2 className="font-bold text-lg text-[var(--color-text)]"><ShoppingCart className="inline w-5 h-5 mr-1.5 align-[-2px]" />Cart</h2>
                 <button onClick={() => setShowMobileCart(false)}
-                  className="w-8 h-8 rounded-full flex items-center justify-center text-ink-muted hover:text-ink-muted bg-canvas"
+                  className="min-h-11 min-w-11 rounded-full flex items-center justify-center text-ink-muted hover:bg-surface-2 hover:text-ink bg-canvas active:scale-95" aria-label="Close"
                  >✕</button>
               </div>
               <div className="flex-1 overflow-y-auto">
@@ -272,6 +275,7 @@ export default function POSPage() {
               </div>
             </div>
           </div>
+        </ERPModal>
         )}
 
         {showPaymentModal && (
@@ -302,7 +306,7 @@ export default function POSPage() {
           display: 'flex', alignItems: 'center', gap: '8px',
           animation: 'slideDown 0.2s ease',
         }}>
-          {notification.type === 'success' ? '✅' : notification.type === 'error' ? '❌' : 'ℹ️'}
+          {notification.type === 'success' ? <CheckCircle2 className="w-5 h-5 text-success" /> : notification.type === 'error' ? <XCircle className="w-5 h-5 text-danger" /> : <Info className="w-5 h-5 text-info" />}
           {notification.msg}
         </div>
       )}

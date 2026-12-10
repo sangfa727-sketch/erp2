@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase'
 import { getDb } from '@/lib/db'
 import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/lib/i18n'
+import { TrendingUp, Banknote, CheckCircle2, ClipboardList, Sparkles, Search, Inbox, Check } from 'lucide-react'
 
 interface TxnItem {
   product_id: string
@@ -94,8 +95,7 @@ export default function SalesReportPage() {
       <div className="px-3 py-4 md:p-6 max-w-5xl mx-auto">
         {/* Header */}
         <div className="flex items-center justify-between mb-6">
-          <h1 className="text-xl md:text-2xl font-bold text-[var(--color-text)]">📈 Sales</h1>
-          {loadError && <div role="alert" className="mb-4 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger">{loadError}</div>}
+          <h1 className="text-xl md:text-2xl font-bold text-[var(--color-text)]"><TrendingUp className="inline w-5 h-5 mr-1.5 align-[-3px]" />Sales</h1>
 
         {filterMode !== 'all' && (
             <button onClick={() => setFilterMode('all')}
@@ -105,9 +105,11 @@ export default function SalesReportPage() {
             </button>
           )}
         </div>
+        {loadError && <div role="alert" className="mb-4 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger">{loadError}</div>}
+        {loadError && <div role="alert" className="mb-4 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger">{loadError}</div>}
 
         {/* Date Picker - Floating Style */}
-        <div className="material-control rounded-xl p-3 mb-4 bg-surface-1 border border-line shadow-md">
+        <div className="rounded-xl p-3 mb-4 bg-surface-1 border border-line shadow-md">
           <div className="flex items-center gap-3">
             <span className="text-sm font-medium text-[var(--color-text-secondary)]">{t.rep_date_label}</span>
             <ERPDatePicker value={date}
@@ -121,15 +123,10 @@ export default function SalesReportPage() {
           {/* Total Sales */}
           <button onClick={() => handleCardClick('all')}
             className={`material-control rounded-xl p-3 md:p-4 text-left transition-all duration-200 active:scale-[0.98] bg-[var(--tint-info-gradient)] border border-info-border ${
-              filterMode === 'all' ? 'ring-2 ring-blue-400 ring-offset-2' : ''
-            }`}
-            style={{
-              boxShadow: filterMode === 'all' 
-                ? '0 8px 30px rgba(59,130,246,0.25)' 
-                : '0 4px 20px rgba(59,130,246,0.1)'
-            }}>
+              filterMode === 'all' ? 'ring-2 ring-blue-400 ring-offset-2 shadow-lg' : 'shadow-md'
+            }`}>
             <div className="flex items-center gap-1 mb-1">
-              <span className="text-base md:text-lg">💰</span>
+              <Banknote className="w-5 h-5" />
               <span className="text-xs font-medium text-[var(--color-info)]">{t.rep_total_sales}</span>
             </div>
             <div className="text-lg md:text-2xl font-bold text-[var(--color-info)]">K {totalSales.toLocaleString()}</div>
@@ -139,15 +136,10 @@ export default function SalesReportPage() {
           {/* Cash Received */}
           <button onClick={() => handleCardClick('cash')}
             className={`rounded-2xl p-3 md:p-5 text-left transition-all duration-200 active:scale-[0.98] bg-[var(--tint-success-gradient)] border border-success-border ${
-              filterMode === 'cash' ? 'ring-2 ring-green-400 ring-offset-2' : ''
-            }`}
-            style={{
-              boxShadow: filterMode === 'cash' 
-                ? '0 8px 30px rgba(34,197,94,0.25)' 
-                : '0 4px 20px rgba(34,197,94,0.1)'
-            }}>
+              filterMode === 'cash' ? 'ring-2 ring-green-400 ring-offset-2 shadow-lg' : 'shadow-md'
+            }`}>
             <div className="flex items-center gap-1 mb-1">
-              <span className="text-base md:text-lg">✅</span>
+              <CheckCircle2 className="w-5 h-5" />
               <span className="text-xs font-medium text-[var(--color-success)]">{t.rep_received}</span>
             </div>
             <div className="text-lg md:text-2xl font-bold text-[var(--color-success)]">K {totalReceived.toLocaleString()}</div>
@@ -157,15 +149,10 @@ export default function SalesReportPage() {
           {/* Credit Balance */}
           <button onClick={() => handleCardClick('credit')}
             className={`rounded-2xl p-3 md:p-5 text-left transition-all duration-200 active:scale-[0.98] border ${totalCreditBalance > 0 ? 'bg-[var(--tint-warning-gradient)] border-warning-border' : 'bg-[var(--tint-success-gradient)] border-success-border'} ${
-              filterMode === 'credit' ? 'ring-2 ring-orange-400 ring-offset-2' : ''
-            }`}
-            style={{
-              boxShadow: filterMode === 'credit' 
-                ? '0 8px 30px rgba(249,115,22,0.25)' 
-                : '0 4px 20px rgba(249,115,22,0.1)'
-            }}>
+              filterMode === 'credit' ? 'ring-2 ring-orange-400 ring-offset-2 shadow-lg' : 'shadow-md'
+            }`}>
             <div className="flex items-center gap-1 mb-1">
-              <span className="text-base md:text-lg">{totalCreditBalance > 0 ? '📋' : '✨'}</span>
+              <span className="text-base md:text-lg">{totalCreditBalance > 0 ? <ClipboardList className="w-5 h-5" /> : <Sparkles className="w-5 h-5" />}</span>
               <span className={`text-xs font-medium ${totalCreditBalance > 0 ? 'text-warning' : 'text-success'}`}>
                 {t.rep_credit}
               </span>
@@ -183,7 +170,7 @@ export default function SalesReportPage() {
         {filterMode !== 'all' && (
           <div className="mb-4">
             <span className={`inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full border ${filterMode === 'cash' ? 'bg-[var(--tint-success-gradient)] border-success-border text-success' : 'bg-[var(--tint-warning-gradient)] border-warning-border text-warning'}`}>
-              🔍 {filterMode === 'cash' ? t.rep_cash_tag : t.rep_credit_tag} ({filtered.length})
+              <Search className="inline w-3.5 h-3.5" /> {filterMode === 'cash' ?  t.rep_cash_tag : t.rep_credit_tag} ({filtered.length})
             </span>
           </div>
         )}
@@ -196,7 +183,7 @@ export default function SalesReportPage() {
             </div>
           ) : filtered.length === 0 ? (
             <div className="rounded-2xl p-8 text-center bg-surface-1 border border-line shadow-md">
-              <span className="text-3xl mb-2 block">📭</span>
+              <Inbox className="w-8 h-8 mx-auto mb-2 block text-ink-muted" />
               <p className="text-ink-secondary">{t.rep_no_data}</p>
             </div>
           ) : (
@@ -206,16 +193,16 @@ export default function SalesReportPage() {
                 const balance = Number(txn.total_amount) - Number(txn.amount_received)
                 return (
                   <div key={txn.id} 
-                    className={`material-control rounded-xl p-4 transition-all bg-surface-1 border border-line border-l-4 shadow-md ${isCash ? 'border-l-success' : 'border-l-warning'}`}>
+                    className={`rounded-xl p-4 transition-all bg-surface-1 border border-line border-l-4 shadow-md ${isCash ? 'border-l-success' : 'border-l-warning'}`}>
                     {/* Header */}
                     <div className="flex justify-between items-start mb-3">
                       <div className="flex items-center gap-2">
                         <span className={`text-xs px-2 py-1 rounded-lg font-medium ${
                           isCash 
                             ? 'bg-success-bg text-success'
-                            : 'bg-orange-100 text-orange-700'
+                            : 'bg-warning-bg text-warning'
                         }`}>
-                          {isCash ? '✅ ' + t.rep_cash_tag : '📋 ' + t.rep_credit_tag}
+                          {isCash ? <><Check className="inline w-3.5 h-3.5" /> {t.rep_cash_tag}</> : <><ClipboardList className="inline w-3.5 h-3.5" /> {t.rep_credit_tag}</>}
                         </span>
                         <span className="text-xs text-[var(--color-text-secondary)]">
                           {new Date(txn.created_at).toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'})}
@@ -234,7 +221,7 @@ export default function SalesReportPage() {
                             {(item.product as any)?.name||'-'}
                           </span>
                           <div className="flex items-center gap-1">
-                            <span className="font-bold text-blue-600">{item.quantity}</span>
+                            <span className="font-bold text-info">{item.quantity}</span>
                             <span className="text-ink-secondary">× K {Number(item.unit_price).toLocaleString()}</span>
                           </div>
                         </div>
@@ -244,10 +231,10 @@ export default function SalesReportPage() {
                     {/* Footer */}
                     <div className="flex justify-between text-xs">
                       <div className="flex items-center gap-1">
-                        <span className="text-success font-medium">✅ K {Number(txn.amount_received).toLocaleString()}</span>
+                        <span className="text-success font-medium"><Check className="inline w-3.5 h-3.5" /> K {Number(txn.amount_received).toLocaleString()}</span>
                       </div>
                       {balance > 0 && (
-                        <span className="text-warning font-medium">📋 K {balance.toLocaleString()}</span>
+                        <span className="text-warning font-medium"><ClipboardList className="inline w-3.5 h-3.5" /> K {balance.toLocaleString()}</span>
                       )}
                     </div>
                   </div>
@@ -265,9 +252,9 @@ export default function SalesReportPage() {
                   </span>
                 </div>
                 <div className="flex justify-between text-xs">
-                  <span className="text-success font-medium">✅ {t.rep_col_received}: K {filteredReceived.toLocaleString()}</span>
+                  <span className="text-success font-medium"><Check className="inline w-3.5 h-3.5" /> {t.rep_col_received}: K {filteredReceived.toLocaleString()}</span>
                   {filteredBalance > 0 && (
-                    <span className="text-warning font-medium">📋 K {filteredBalance.toLocaleString()}</span>
+                    <span className="text-warning font-medium"><ClipboardList className="inline w-3.5 h-3.5" /> K {filteredBalance.toLocaleString()}</span>
                   )}
                 </div>
               </div>
@@ -278,10 +265,10 @@ export default function SalesReportPage() {
         {/* Desktop Table - Floating Style */}
         <div className="hidden md:block rounded-2xl overflow-hidden bg-surface-1 border border-line shadow-md">
           <div className="p-4 border-b bg-canvas border-line">
-            <h2 className="font-bold text-[var(--color-text)]">📋 {(t as any).rep_list_title || 'Sales List'}</h2>
+            <h2 className="font-bold text-[var(--color-text)]"><ClipboardList className="inline w-5 h-5 mr-1.5 align-[-2px]" />{(t as any).rep_list_title || 'Sales List'}</h2>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full text-sm min-w-[600px]">
               <thead className="bg-canvas border-b border-line">
                 <tr>
                   <th className="text-left p-3 font-semibold text-[var(--color-text-secondary)]">{t.rep_col_time}</th>
@@ -301,16 +288,13 @@ export default function SalesReportPage() {
                   const balance = Number(txn.total_amount) - Number(txn.amount_received)
                   return (
                     <tr key={txn.id} 
-                      className="transition-colors border-b border-line"
-
-                      onMouseEnter={e => e.currentTarget.style.background = 'var(--color-bg)'}
-                      onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
+                      className="transition-colors border-b border-line hover:bg-surface-2">
                       <td className="p-3">
                         <div className="text-xs mb-1 text-[var(--color-text-secondary)]">
                           {new Date(txn.created_at).toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'})}
                         </div>
                         <span className={`text-xs px-2 py-0.5 rounded-lg font-medium ${
-                          isCash ? 'bg-success-bg text-success' : 'bg-orange-100 text-orange-700'
+                          isCash ? 'bg-success-bg text-success' : 'bg-warning-bg text-warning'
                         }`}>
                           {isCash ? t.rep_cash_tag : t.rep_credit_tag}
                         </span>
@@ -320,7 +304,7 @@ export default function SalesReportPage() {
                           {(txn.items||[]).map((item,i) => (
                             <div key={i} className="flex items-center gap-2 text-xs">
                               <span className="font-medium text-[var(--color-text)]">{(item.product as any)?.name||'-'}</span>
-                              <span className="text-blue-600 font-bold">×{item.quantity}</span>
+                              <span className="text-info font-bold">×{item.quantity}</span>
                               <span className="text-ink-secondary">@ K {Number(item.unit_price).toLocaleString()}</span>
                             </div>
                           ))}

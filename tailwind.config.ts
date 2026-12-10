@@ -90,10 +90,6 @@ const config: Config = {
           to: { opacity: '1', transform: 'translateY(0)' },
         },
       },
-      animation: {
-        'fade-in': 'erp-fade-in var(--motion-page) var(--motion-ease) both',
-        rise: 'erp-rise var(--motion-page) var(--motion-ease) both',
-      },
     },
   },
   plugins: [],

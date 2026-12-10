@@ -2,6 +2,7 @@
 import { useState, useEffect } from 'react'
 import { toEnglishNumber } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
+import { User } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { getDb } from '@/lib/db'
 import { getCompanyId } from '@/lib/getCompanyId'
@@ -131,6 +132,12 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
     }
   }
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !loading) onClose() }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [loading, onClose])
+
   const s = (light: string, dark: string) => light // use CSS vars instead
 
   return (
@@ -141,7 +148,7 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
         {/* Title */}
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-bold">{t.payment_title}</h2>
-          <button onClick={() => !loading && onClose()} disabled={loading || lockPaymentDetails} className="material-control w-10 h-10 rounded-xl flex items-center justify-center text-sm disabled:opacity-50 bg-canvas text-ink-secondary"
+          <button onClick={() => !loading && onClose()} disabled={loading || lockPaymentDetails} aria-label="Close" className="material-control min-h-11 min-w-11 rounded-xl flex items-center justify-center text-sm disabled:opacity-50 bg-canvas text-ink-secondary"
            >✕</button>
         </div>
 
@@ -160,7 +167,7 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
         <div className="grid grid-cols-3 gap-1 mb-4 p-1 rounded-xl bg-canvas"
          >
           {([['cash',t.payment_cash],['credit',t.payment_credit],['split',t.payment_split]] as Array<[PayMode, string]>).map(([m,label]) => (
-            <button key={m} onClick={() => { setMode(m); setMsg(''); setUseBankTransfer(false) }}
+            <button key={m} onClick={() => { setMode(m); setMsg(''); setUseBankTransfer(false) }} aria-pressed={mode === m}
               className={`material-control min-h-[52px] py-2 rounded-lg text-xs font-medium transition-all flex flex-col items-center gap-0.5 ${mode === m ? 'bg-surface-1 text-primary shadow-[0_1px_3px_rgba(0,0,0,0.1)]' : 'bg-transparent text-ink-secondary'}`}>
               <span>{label}</span>
             </button>
@@ -251,7 +258,7 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
                   <button onClick={() => setShowCustPicker(true)}
                     className="material-control w-full min-h-[52px] p-3 rounded-xl text-sm font-medium flex items-center gap-2 border-2 border-dashed border-[var(--color-primary)] text-[var(--color-primary)]"
                    >
-                    <span>👤</span><span>Customer ရွေးရန် နှိပ်ပါ</span>
+                    <User className="w-4 h-4 shrink-0" /><span>Customer ရွေးရန် နှိပ်ပါ</span>
                   </button>
                 ) : (
                   <div className="rounded-xl overflow-hidden border border-line"
@@ -263,10 +270,7 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
                     <div className="max-h-40 overflow-y-auto">
                       {filteredCusts.map(c => (
                         <button key={c.id} onClick={() => { setCustomerId(c.id); setCustomerName(c.contact_name); setShowCustPicker(false) }}
-                          className="material-control w-full min-h-[48px] flex justify-between px-3 py-2 text-sm transition-all text-ink"
-
-                          onMouseEnter={e => (e.currentTarget.style.backgroundColor = 'var(--color-bg, #f9fafb)')}
-                          onMouseLeave={e => (e.currentTarget.style.backgroundColor = 'transparent')}>
+                          className="material-control w-full min-h-[48px] flex justify-between px-3 py-2 text-sm transition-all text-ink hover:bg-surface-2">
                           <span className="font-medium">{c.contact_name}</span>
                           {c.phone && <span className="text-ink-secondary">{c.phone}</span>}
                         </button>
@@ -278,7 +282,7 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
             ) : (
               <div className="flex items-center gap-2 p-3 rounded-xl bg-success-bg border border-success-border"
                >
-                <span>👤</span>
+                <User className="w-4 h-4 shrink-0" />
                 <span className="flex-1 font-medium text-sm text-success">{customerName}</span>
                 <button onClick={() => { setCustomerId(''); setCustomerName(''); setShowCustPicker(false) }}
                   className="text-xs text-danger">✕</button>
@@ -304,7 +308,7 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
                   <button onClick={() => setShowCustPicker(true)}
                     className="w-full p-3 rounded-xl text-sm font-medium flex items-center gap-2 border-2 border-dashed border-[var(--color-primary)] text-[var(--color-primary)]"
                    >
-                    <span>👤</span><span>Customer ရွေးရန် နှိပ်ပါ</span>
+                    <User className="w-4 h-4 shrink-0" /><span>Customer ရွေးရန် နှိပ်ပါ</span>
                   </button>
                 ) : (
                   <div className="rounded-xl overflow-hidden border border-line"
@@ -316,10 +320,7 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
                     <div className="max-h-40 overflow-y-auto">
                       {filteredCusts.map(c => (
                         <button key={c.id} onClick={() => { setCustomerId(c.id); setCustomerName(c.contact_name); setShowCustPicker(false) }}
-                          className="material-control w-full min-h-[48px] flex justify-between px-3 py-2 text-sm text-ink"
-
-                          onMouseEnter={e => (e.currentTarget.style.backgroundColor = 'var(--color-bg, #f9fafb)')}
-                          onMouseLeave={e => (e.currentTarget.style.backgroundColor = 'transparent')}>
+                          className="material-control w-full min-h-[48px] flex justify-between px-3 py-2 text-sm text-ink hover:bg-surface-2">
                           <span className="font-medium">{c.contact_name}</span>
                           {c.phone && <span className="text-ink-secondary">{c.phone}</span>}
                         </button>
@@ -331,7 +332,7 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
             ) : (
               <div className="flex items-center gap-2 p-3 rounded-xl bg-success-bg border border-success-border"
                >
-                <span>👤</span>
+                <User className="w-4 h-4 shrink-0" />
                 <span className="flex-1 font-medium text-sm text-success">{customerName}</span>
                 <button onClick={() => { setCustomerId(''); setCustomerName(''); setShowCustPicker(false) }}
                   className="text-xs text-danger">✕</button>

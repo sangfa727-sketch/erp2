@@ -1,6 +1,7 @@
 'use client'
 import React, { useEffect, useState } from 'react'
 import AppLayout from '@/components/layout/AppLayout'
+import { Settings, Bot, Smartphone, Store, ClipboardList, Banknote, Clock, Lightbulb, Lock, ArrowDown, ArrowUpDown, MessageCircle, Send, MessagesSquare } from 'lucide-react'
 
 const DAYS = ['mon','tue','wed','thu','fri','sat','sun']
 
@@ -24,7 +25,7 @@ const T = {
     days:{mon:'တနင်္လာ',tue:'အင်္ဂါ',wed:'ဗုဒ္ဓဟူး',thu:'ကြာသပတေး',fri:'သောကြာ',sat:'စနေ',sun:'တနင်္ဂနွေ'},
     faq:'FAQ',faqSub:'မေးလေ့ရှိသောမေးခွန်းများ',faqQ:'မေး',faqA:'ဖြေ',faqDel:'ဖျက်',faqAdd:'+ FAQ ထပ်ထည့်မည်',
     faqQPlaceholder:'Customer မေးလေ့ရှိသော မေးခွန်း...',faqAPlaceholder:'AI ပြန်ဖြေမည့် အဖြေ...',
-    save:'💾 သိမ်းမည်',saving:'သိမ်းနေသည်...',saved:'✅ သိမ်းပြီး',
+    save:'သိမ်းမည်',saving:'သိမ်းနေသည်...',saved:'✓ သိမ်းပြီး',saveFail:'သိမ်းဆည်း၍မရပါ။ ပြန်ကြိုးစားပါ။',
     lang:'ဘာသာစကား',active:'Active',inactive:'Inactive',
     tgConnect:'ချိတ်ဆက်မည်',tgConnecting:'ချိတ်ဆက်နေသည်...',tgConnected:'ချိတ်ဆက်ပြီး',tgFail:'ချိတ်ဆက်မရ',tgNot:'မချိတ်ဆက်ရသေး',
     comingSoon:'မကြာမီ ရနိုင်မည်',paymentSoon:'Account ထည့်ရန် (Coming Soon)',
@@ -48,7 +49,7 @@ const T = {
     days:{mon:'Monday',tue:'Tuesday',wed:'Wednesday',thu:'Thursday',fri:'Friday',sat:'Saturday',sun:'Sunday'},
     faq:'FAQ',faqSub:'Frequently asked questions',faqQ:'Q',faqA:'A',faqDel:'Remove',faqAdd:'Add FAQ',
     faqQPlaceholder:'Question customers often ask...',faqAPlaceholder:'Answer the AI should give...',
-    save:'💾 Save',saving:'Saving...',saved:'✅ Saved',
+    save:'Save',saving:'Saving...',saved:'✓ Saved',saveFail:'Save failed. Please try again.',
     lang:'Language',active:'Active',inactive:'Inactive',
     tgConnect:'Connect',tgConnecting:'Connecting...',tgConnected:'Connected',tgFail:'Connection failed',tgNot:'Not connected',
     comingSoon:'Coming Soon',paymentSoon:'+ Add Account (Coming Soon)',
@@ -72,7 +73,7 @@ const T = {
     days:{mon:'จันทร์',tue:'อังคาร',wed:'พุธ',thu:'พฤหัส',fri:'ศุกร์',sat:'เสาร์',sun:'อาทิตย์'},
     faq:'FAQ',faqSub:'คำถามที่พบบ่อย',faqQ:'ถาม',faqA:'ตอบ',faqDel:'ลบ',faqAdd:'+ เพิ่ม FAQ',
     faqQPlaceholder:'คำถามที่ลูกค้ามักถาม...',faqAPlaceholder:'คำตอบที่ AI ควรให้...',
-    save:'💾 บันทึก',saving:'กำลังบันทึก...',saved:'✅ บันทึกแล้ว',
+    save:'บันทึก',saving:'กำลังบันทึก...',saved:'✓ บันทึกแล้ว',saveFail:'บันทึกไม่สำเร็จ กรุณาลองอีกครั้ง',
     lang:'ภาษา',active:'ใช้งาน',inactive:'ปิดใช้งาน',
     tgConnect:'เชื่อมต่อ',tgConnecting:'กำลังเชื่อมต่อ...',tgConnected:'เชื่อมต่อแล้ว',tgFail:'เชื่อมต่อล้มเหลว',tgNot:'ยังไม่ได้เชื่อมต่อ',
     comingSoon:'เร็วๆ นี้',paymentSoon:'+ เพิ่มบัญชี (เร็วๆ นี้)',
@@ -96,6 +97,7 @@ export default function AIConfigPage() {
   const [tab, setTab] = useState<'ai'|'channel'>('ai')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState('')
   const [saved, setSaved] = useState(false)
   const [tgConnecting, setTgConnecting] = useState(false)
   const [tgStatus, setTgStatus] = useState<'idle'|'ok'|'fail'>('idle')
@@ -127,7 +129,8 @@ export default function AIConfigPage() {
     fetch('/api/support/ai-config').then(r=>r.json()).then(d => {
       if (d.config) {
         const c = d.config
-        const kb = typeof c.knowledge_base==='string' ? JSON.parse(c.knowledge_base) : c.knowledge_base||{}
+        let kb: any = {}
+        try { kb = typeof c.knowledge_base==='string' ? JSON.parse(c.knowledge_base) : c.knowledge_base||{} } catch { kb = {} }
         setForm(f=>({...f,...c,knowledge_base:{shop:kb.shop||'',policy:kb.policy||'',faq:kb.faq||''}}))
         if (kb.policy && kb.policy.includes('|')) {
           const parts = kb.policy.split('|')
@@ -138,7 +141,7 @@ export default function AIConfigPage() {
         }
       }
       setLoading(false)
-    })
+    }).catch(() => setLoading(false))
   }, [])
 
   const syncPolicy = (next:{ret:string,mdy:string,reg:string,pay:string}) => {
@@ -156,9 +159,13 @@ export default function AIConfigPage() {
   const removeFaq = (i:number) => { const next=faqs.filter((_,idx)=>idx!==i); setFaqs(next); setKb('faq',JSON.stringify(next)) }
 
   const save = async () => {
-    setSaving(true)
-    await fetch('/api/support/ai-config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(form)})
-    setSaving(false); setSaved(true); setTimeout(()=>setSaved(false),2500)
+    setSaving(true); setSaveError('')
+    try {
+      const r = await fetch('/api/support/ai-config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(form)})
+      if (!r.ok) throw new Error('save failed')
+      setSaved(true); setTimeout(()=>setSaved(false),2500)
+    } catch { setSaveError(t.saveFail) }
+    setSaving(false)
   }
 
   const connectTelegram = async () => {
@@ -181,7 +188,7 @@ export default function AIConfigPage() {
     <AppLayout>
       <div className="flex items-center justify-center h-64">
         <div className="text-center">
-          <div className="text-4xl mb-3">⚙️</div>
+          <Settings className="w-10 h-10 mx-auto mb-3 text-ink-muted" />
           <div className="text-sm text-[var(--color-text-secondary)]">Loading...</div>
         </div>
       </div>
@@ -199,8 +206,8 @@ export default function AIConfigPage() {
 
         <div className="flex gap-1 mb-6 p-1 rounded-2xl w-fit bg-surface-1 shadow-[inset_0_2px_8px_rgba(0,0,0,0.08)]">
           {(['ai','channel'] as const).map(tb=>(
-            <button key={tb} onClick={()=>setTab(tb)} className={`px-5 py-2 rounded-xl text-sm font-medium transition-all duration-200 min-h-11 ${tab===tb ? 'bg-[#8b5cf6] text-white shadow-[0_4px_12px_rgba(139,92,246,0.4)]' : 'text-ink-secondary bg-transparent'}`}>
-              {tb==='ai'?'🤖 '+t.tabAI:'📱 '+t.tabCh}
+            <button key={tb} onClick={()=>setTab(tb)} aria-pressed={tab===tb} className={`px-5 py-2 rounded-xl text-sm font-medium transition-all duration-200 min-h-11 ${tab===tb ? 'bg-[#8b5cf6] text-white shadow-[0_4px_12px_rgba(139,92,246,0.4)]' : 'text-ink-secondary bg-transparent'}`}>
+              {tb==='ai' ? <><Bot className="inline w-4 h-4 mr-1" />{t.tabAI}</> : <><Smartphone className="inline w-4 h-4 mr-1" />{t.tabCh}</>}
             </button>
           ))}
         </div>
@@ -209,7 +216,7 @@ export default function AIConfigPage() {
           <div className="flex flex-col lg:flex-row gap-5">
             <div className="flex flex-col gap-4 flex-1 min-w-0">
 
-              <Sec color="var(--tint-violet-gradient)" border="var(--tint-violet-border)" icon="🤖" title={t.persona} badge={form.is_active?{text:t.active,bg:'var(--color-success-bg)',color:'var(--color-success)'}:{text:t.inactive,bg:'var(--color-danger-bg)',color:'var(--color-danger)'}}>
+              <Sec color="var(--tint-violet-gradient)" border="var(--tint-violet-border)" icon={<Bot className="w-5 h-5" />} title={t.persona} badge={form.is_active?{text:t.active,bg:'var(--color-success-bg)',color:'var(--color-success)'}:{text:t.inactive,bg:'var(--color-danger-bg)',color:'var(--color-danger)'}}>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3">
                   <Fld label={t.lang}>
                     <select value={form.language} onChange={e=>setForm(f=>({...f,language:e.target.value}))} className="w-full text-sm px-3 py-2 rounded-xl" style={inp}>
@@ -230,18 +237,18 @@ export default function AIConfigPage() {
                     <div className="text-sm font-medium text-[var(--color-text)]">{t.autoReply}</div>
                     <div className="text-xs mt-0.5 text-[var(--color-text-secondary)]">{t.autoReplySub}</div>
                   </div>
-                  <Tog on={form.is_active} onToggle={()=>setForm(f=>({...f,is_active:!f.is_active}))}/>
+                  <Tog on={form.is_active} onToggle={()=>setForm(f=>({...f,is_active:!f.is_active}))} label={t.active}/>
                 </div>
               </Sec>
 
-              <Sec color="var(--color-success-bg)" border="var(--color-success-border)" icon="🏪" title={t.shopInfo}>
-                <div className="px-3 py-2 rounded-xl text-xs mb-3 bg-[image:var(--tint-info-gradient)] border border-info-border text-info">💡 {t.erpNote}</div>
+              <Sec color="var(--color-success-bg)" border="var(--color-success-border)" icon={<Store className="w-5 h-5" />} title={t.shopInfo}>
+                <div className="px-3 py-2 rounded-xl text-xs mb-3 bg-[image:var(--tint-info-gradient)] border border-info-border text-info"><Lightbulb className="inline w-3.5 h-3.5 mr-1" />{t.erpNote}</div>
                 <Fld label={t.shopLabel}>
                   <textarea value={form.knowledge_base.shop} onChange={e=>setKb('shop',e.target.value)} rows={4} placeholder={t.shopPlaceholder} className="w-full text-sm px-3 py-2 rounded-xl resize-none" style={inp}/>
                 </Fld>
               </Sec>
 
-              <Sec color="var(--color-warning-bg)" border="var(--color-warning-border)" icon="📋" title={t.policy}>
+              <Sec color="var(--color-warning-bg)" border="var(--color-warning-border)" icon={<ClipboardList className="w-5 h-5" />} title={t.policy}>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <Fld label={t.returnLabel}><input type="text" value={policy.ret} onChange={e=>syncPolicy({...policy,ret:e.target.value})} placeholder={t.returnPlaceholder} className="w-full text-sm px-3 py-2 rounded-xl" style={inp}/></Fld>
                   <Fld label={t.deliveryMdyLabel}><input type="text" value={policy.mdy} onChange={e=>syncPolicy({...policy,mdy:e.target.value})} placeholder={t.deliveryMdyPlaceholder} className="w-full text-sm px-3 py-2 rounded-xl" style={inp}/></Fld>
@@ -250,11 +257,11 @@ export default function AIConfigPage() {
                 </div>
               </Sec>
 
-              <Sec color="var(--color-warning-bg)" border="var(--color-warning-border)" icon="💰" title={t.pricing}>
+              <Sec color="var(--color-warning-bg)" border="var(--color-warning-border)" icon={<Banknote className="w-5 h-5" />} title={t.pricing}>
                 <div className="grid grid-cols-3 gap-3 mb-4">
                   {(['fixed','discount','flex'] as const).map(m=>(
                     <button key={m} onClick={()=>setForm(f=>({...f,pricing_mode:m}))} className={`p-3 rounded-2xl text-center transition-all duration-200 ${form.pricing_mode===m ? 'border-2 border-[#8b5cf6] bg-[var(--tint-violet-gradient)] shadow-[0_4px_16px_rgba(139,92,246,0.2)]' : 'border-[1.5px] border-line bg-surface-1 shadow-[0_2px_6px_rgba(0,0,0,0.05)]'}`}>
-                      <div className="text-xl mb-1">{m==='fixed'?'🔒':m==='discount'?'⬇️':'↕️'}</div>
+                      <div className="mb-1">{m==='fixed' ? <Lock className="w-5 h-5 mx-auto" /> : m==='discount' ? <ArrowDown className="w-5 h-5 mx-auto" /> : <ArrowUpDown className="w-5 h-5 mx-auto" />}</div>
                       <div className="text-xs font-semibold text-[var(--color-text)]">{m==='fixed'?'Fixed':m==='discount'?'Discount':'Flexible'}</div>
                       <div className="text-xs mt-1 text-[var(--color-text-secondary)]">{m==='fixed'?t.fixedDesc:m==='discount'?t.discountDesc:t.flexDesc}</div>
                     </button>
@@ -277,7 +284,7 @@ export default function AIConfigPage() {
                 </Fld>
               </Sec>
 
-              <Sec color="var(--color-info-bg)" border="var(--color-info-border)" icon="🕐" title={t.hours}>
+              <Sec color="var(--color-info-bg)" border="var(--color-info-border)" icon={<Clock className="w-5 h-5" />} title={t.hours}>
                 <div className="rounded-2xl overflow-hidden border border-line">
                   <div className="grid text-xs font-semibold px-4 py-2 grid-cols-3 bg-canvas text-ink-secondary">
                     <div>{t.day}</div><div>{t.open}</div><div>{t.close}</div>
@@ -292,8 +299,9 @@ export default function AIConfigPage() {
                 </div>
               </Sec>
 
-              <div className="flex justify-end pb-8">
-                <button onClick={save} disabled={saving} className="px-8 py-3 rounded-2xl text-sm font-semibold text-white transition-all duration-200"
+              <div className="flex flex-col items-end gap-2 pb-8">
+                {saveError && <p className="text-xs text-danger">{saveError}</p>}
+                <button onClick={save} disabled={saving} className="px-8 py-3 rounded-2xl text-sm font-semibold text-white transition-all duration-200 disabled:opacity-50"
                   style={{background:saved?'#22c55e':saving?'#9ca3af':'linear-gradient(135deg,#8b5cf6,#7c3aed)',boxShadow:saved||saving?'none':'0 4px 16px rgba(139,92,246,0.4)'}}>
                   {saved?t.saved:saving?t.saving:t.save}
                 </button>
@@ -303,7 +311,7 @@ export default function AIConfigPage() {
             <div className="w-full lg:w-96 flex-shrink-0">
               <div className="rounded-3xl p-5 lg:sticky lg:top-6 bg-surface-1 border-[1.5px] border-line shadow-[0_8px_32px_rgba(0,0,0,0.08)]">
                 <div className="flex items-center gap-2 mb-4">
-                  <span className="text-lg">💬</span>
+                  <MessageCircle className="w-5 h-5" />
                   <span className="text-sm font-semibold text-[var(--color-text)]">{t.faq}</span>
                   <span className="text-xs ml-auto text-[var(--color-text-secondary)]">{t.faqSub}</span>
                 </div>
@@ -333,13 +341,13 @@ export default function AIConfigPage() {
         {tab==='channel' && (
           <div className="grid gap-4 max-w-[600px]">
             {[
-              {icon:'✈️',bg:'var(--color-info-bg)',name:'Telegram Bot',ready:true},
-              {icon:'💬',bg:'var(--tint-violet-gradient)',name:'Viber',ready:false},
-              {icon:'📘',bg:'var(--color-info-bg)',name:'Facebook Messenger',ready:false},
+              {icon:Send,bg:'var(--color-info-bg)',name:'Telegram Bot',ready:true},
+              {icon:MessageCircle,bg:'var(--tint-violet-gradient)',name:'Viber',ready:false},
+              {icon:MessagesSquare,bg:'var(--color-info-bg)',name:'Facebook Messenger',ready:false},
             ].map(ch=>(
               <div key={ch.name} className="rounded-3xl p-5 bg-surface-1 border-[1.5px] border-line shadow-[0_4px_16px_rgba(0,0,0,0.06)]">
                 <div className="flex items-center gap-3 mb-4">
-                  <div className="w-11 h-11 rounded-2xl flex items-center justify-center text-2xl flex-shrink-0" style={{background:ch.bg}}>{ch.icon}</div>
+                  <div className="w-11 h-11 rounded-2xl flex items-center justify-center flex-shrink-0" style={{background:ch.bg}}><ch.icon className="w-6 h-6" /></div>
                   <div>
                     <div className="text-sm font-semibold text-[var(--color-text)]">{ch.name}</div>
                     {ch.ready?(
@@ -355,9 +363,9 @@ export default function AIConfigPage() {
                     <div className="text-xs mb-1.5 font-medium text-[var(--color-text-secondary)]">Bot Token</div>
                     <div className="flex gap-2">
                       <input type="text" value={tgToken} onChange={e=>setTgToken(e.target.value)} className="flex-1 text-xs px-3 py-2.5 rounded-xl border-[1.5px] border-line bg-canvas text-ink" placeholder="1234567890:AAG..."/>
-                      <button onClick={connectTelegram} disabled={tgConnecting} className="px-4 py-2.5 rounded-xl text-xs font-semibold text-white whitespace-nowrap min-h-11"
+                      <button onClick={connectTelegram} disabled={tgConnecting} className="px-4 py-2.5 rounded-xl text-xs font-semibold text-white whitespace-nowrap min-h-11 disabled:opacity-50"
                         style={{background:tgStatus==='ok'?'#22c55e':'linear-gradient(135deg,#8b5cf6,#7c3aed)',boxShadow:'0 4px 12px rgba(139,92,246,0.3)'}}>
-                        {tgConnecting?t.tgConnecting:tgStatus==='ok'?'✅ '+t.tgConnected:t.tgConnect}
+                        {tgConnecting?t.tgConnecting:tgStatus==='ok'?'✓ '+t.tgConnected:t.tgConnect}
                       </button>
                     </div>
                     <div className="mt-3 px-3 py-2 rounded-xl text-xs bg-[image:var(--tint-info-gradient)] border border-info-border text-info">
@@ -374,11 +382,11 @@ export default function AIConfigPage() {
   )
 }
 
-function Sec({color,border,icon,title,badge,children}:{color:string,border:string,icon:string,title:string,badge?:{text:string,bg:string,color:string},children:React.ReactNode}) {
+function Sec({color,border,icon,title,badge,children}:{color:string,border:string,icon:React.ReactNode,title:string,badge?:{text:string,bg:string,color:string},children:React.ReactNode}) {
   return (
     <div className="rounded-3xl p-5" style={{background:color,border:`1.5px solid ${border}`,boxShadow:'0 4px 20px rgba(0,0,0,0.05)'}}>
       <div className="flex items-center gap-2 mb-4">
-        <span className="text-lg">{icon}</span>
+        <span className="flex items-center">{icon}</span>
         <span className="text-sm font-semibold text-[var(--color-text)]">{title}</span>
         {badge&&<span className="ml-auto text-xs px-2.5 py-0.5 rounded-full font-medium" style={{background:badge.bg,color:badge.color}}>{badge.text}</span>}
       </div>
@@ -391,10 +399,10 @@ function Fld({label,children}:{label:string,children:React.ReactNode}) {
   return <div><div className="text-xs font-medium mb-1.5 text-[var(--color-text-secondary)]">{label}</div>{children}</div>
 }
 
-function Tog({on,onToggle}:{on:boolean,onToggle:()=>void}) {
+function Tog({on,onToggle,label}:{on:boolean,onToggle:()=>void,label?:string}) {
   return (
-    <button onClick={onToggle} className="relative flex-shrink-0 transition-all duration-300" style={{width:48,height:26,borderRadius:13,background:on?'linear-gradient(135deg,#8b5cf6,#7c3aed)':'var(--color-border)',border:'none',cursor:'pointer',boxShadow:on?'0 4px 12px rgba(139,92,246,0.4)':'none'}}>
-      <div className="absolute top-1 rounded-full bg-surface-1 transition-all duration-300" style={{width:18,height:18,left:on?26:4,boxShadow:'0 2px 6px rgba(0,0,0,0.2)'}}/>
+    <button onClick={onToggle} role="switch" aria-checked={on} aria-label={label} className="relative flex-shrink-0 transition-all duration-micro ease-erp" style={{width:48,height:26,borderRadius:13,background:on?'linear-gradient(135deg,#8b5cf6,#7c3aed)':'var(--color-border)',border:'none',cursor:'pointer',boxShadow:on?'0 4px 12px rgba(139,92,246,0.4)':'none'}}>
+      <div className="absolute top-1 rounded-full bg-surface-1 transition-all duration-micro ease-erp" style={{width:18,height:18,left:on?26:4,boxShadow:'0 2px 6px rgba(0,0,0,0.2)'}}/>
     </button>
   )
 }

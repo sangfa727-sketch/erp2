@@ -630,7 +630,7 @@ function statusDotStyle(color: string, isActive: boolean): CSSProperties {
     height: 6,
     borderRadius: '50%',
     background: color,
-    animation: isActive ? 'cbMsgIn 1s ease-in-out infinite' : 'none',
+    animation: isActive ? 'cbPulse 1.2s ease-in-out infinite' : 'none',
   };
 }
 

@@ -798,5 +798,8 @@
   "plj_start_now": "ယခုစတင်မည် — အခမဲ့",
   "plj_staff_login": "Staff ဝင်မည်",
   "plj_admin_login": "Admin ဝင်မည်",
-  "plj_footer_tag": "ဒေသခံစီးပွားရေးများအတွက် Smart POS & ERP"
+  "plj_footer_tag": "ဒေသခံစီးပွားရေးများအတွက် Smart POS & ERP",
+  "voice_pos": "အသံဖြင့် POS",
+  "ai_config": "AI ပြင်ဆင်မှု",
+  "role_management": "အခန်းကဏ္ဍ စီမံခန့်ခွဲမှု"
 }

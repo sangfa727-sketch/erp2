@@ -7,6 +7,7 @@ import { getDb } from '@/lib/db'
 import { toEnglishNumber } from '@/lib/utils'
 import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/lib/i18n'
+import { Store, Pencil } from 'lucide-react'
 import Button from '@/components/ui/Button'
 import ConfirmModal from '@/components/ui/ConfirmModal'
 
@@ -110,7 +111,7 @@ export default function SuppliersPage() {
     <AppLayout>
       <div className="px-3 py-4 md:p-6 max-w-5xl mx-auto">
         <div className="flex items-center justify-between gap-3 mb-4">
-          <h1 className="text-xl md:text-2xl font-bold text-ink">🏪 {t.page_suppliers}</h1>
+          <h1 className="text-xl md:text-2xl font-bold text-ink"><Store className="inline w-6 h-6 mr-1.5 align-[-3px]" />{t.page_suppliers}</h1>
           <Button variant="primary" size="md" onClick={() => { setMsg(''); setModal({...EMPTY}) }}>
             {t.btn_add}
           </Button>
@@ -151,7 +152,7 @@ export default function SuppliersPage() {
             </div>
           ) : filtered.map(c => (
             <div key={c.id} 
-              className={`erp-mobile-record-card material-control rounded-xl p-4 transition-all bg-surface-1 border border-line border-l-4 shadow-md ${Number(c.current_balance) > 0 ? 'border-l-warning' : 'border-l-success'}`}>
+              className={`erp-mobile-record-card rounded-xl p-4 transition-all bg-surface-1 border border-line border-l-4 shadow-md ${Number(c.current_balance) > 0 ? 'border-l-warning' : 'border-l-success'}`}>
               <div className="flex justify-between items-start mb-3">
                 <div>
                   <p className="font-bold text-ink">{c.contact_name}</p>
@@ -180,12 +181,12 @@ export default function SuppliersPage() {
         </div>
 
         {/* Desktop Table - Floating Style */}
-        <div className="material-control hidden md:block rounded-xl overflow-hidden bg-surface-1 border border-line shadow-md">
+        <div className="hidden md:block rounded-xl overflow-hidden bg-surface-1 border border-line shadow-md">
           <div className="p-4 border-b bg-canvas border-line">
-            <h2 className="font-bold text-ink">🏪 {(t as any).supp_list_title || 'Supplier List'}</h2>
+            <h2 className="font-bold text-ink"><Store className="inline w-5 h-5 mr-1.5 align-[-2px]" />{(t as any).supp_list_title || 'Supplier List'}</h2>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full text-sm min-w-[600px]">
               <thead className="bg-canvas border-b border-line">
                 <tr>
                   <th className="text-left p-3 font-semibold text-ink-secondary">{t.col_name}</th>
@@ -202,10 +203,7 @@ export default function SuppliersPage() {
                   <tr><td colSpan={5} className="text-center p-8 text-ink-secondary">{t.no_data}</td></tr>
                 ) : filtered.map(c => (
                   <tr key={c.id} 
-                    className="transition-colors cursor-pointer border-b border-line"
-
-                    onMouseEnter={e => e.currentTarget.style.background = 'var(--color-bg)'}
-                    onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
+                    className="transition-colors border-b border-line">
                     <td className="p-3 font-medium text-ink">{c.contact_name}</td>
                     <td className="p-3 text-ink-secondary">{c.phone || '-'}</td>
                     <td className="p-3 text-xs text-ink-secondary">{c.address || '-'}</td>
@@ -216,11 +214,11 @@ export default function SuppliersPage() {
                     <td className="p-3 text-center">
                       <div className="flex gap-1 justify-center">
                         <button onClick={() => setModal({...c})} 
-                          className="px-3 py-1.5 bg-yellow-500 text-white rounded-lg text-xs font-medium hover:bg-yellow-600 transition-colors min-h-11">
+                          className="px-3 py-1.5 bg-yellow-500 text-white rounded-lg text-xs font-medium hover:bg-yellow-600 transition-colors min-h-11 active:scale-95">
                           {t.btn_edit}
                         </button>
                         <button onClick={() => handleDelete(c.id)} 
-                          className="px-3 py-1.5 bg-red-500 text-white rounded-lg text-xs font-medium hover:bg-red-600 transition-colors min-h-11">
+                          className="px-3 py-1.5 bg-red-500 text-white rounded-lg text-xs font-medium hover:bg-red-600 transition-colors min-h-11 active:scale-95">
                           {t.btn_delete}
                         </button>
                       </div>
@@ -239,7 +237,7 @@ export default function SuppliersPage() {
           <div className="payment-task erp-mobile-form-sheet w-full md:max-w-md max-h-[92vh] overflow-y-auto rounded-t-2xl md:rounded-2xl p-5 bg-surface-1 shadow-2xl"
            >
             <h2 className="text-lg font-bold mb-4 text-ink">
-              {modal.id ? '✏️ ' + t.btn_edit : '+ ' + t.page_suppliers}
+              {modal.id ? <><Pencil className="inline w-4 h-4 mr-1" />{t.btn_edit}</> : '+ ' + t.page_suppliers}
             </h2>
             <div className="space-y-3">
               <div>
@@ -273,15 +271,15 @@ export default function SuppliersPage() {
                   />
               </div>
             </div>
-            {msg && <p className={'text-sm mt-3 ' + (msg.includes('✅') ? 'text-success' : 'text-danger')}>{msg}</p>}
+            {msg && <p className={'text-sm mt-3 ' + (msg.includes('✓') ? 'text-success' : 'text-danger')}>{msg}</p>}
             <div className="flex gap-2 mt-4">
               <button onClick={() => !saving && (setModal(null), setMsg(''))} disabled={saving} 
-                className="material-control flex-1 min-h-[52px] rounded-xl text-sm font-medium transition-colors border border-line text-ink"
+                className="material-control flex-1 min-h-[52px] rounded-xl text-sm font-medium transition-colors border border-line text-ink disabled:opacity-50"
                >
                 {t.btn_cancel}
               </button>
               <Button variant="primary" size="lg" onClick={handleSave} disabled={saving} className="flex-1">
-                {saving ? 'သိမ်းနေသည်...' : '✅ ' + t.btn_save}
+                {saving ? 'သိမ်းနေသည်...' : '✓ ' + t.btn_save}
               </Button>
             </div>
           </div>

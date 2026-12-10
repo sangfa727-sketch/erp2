@@ -4,6 +4,7 @@ import { getCompanyId } from '@/lib/getCompanyId'
 import { useEffect, useState } from 'react'
 import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/lib/i18n'
+import { TriangleAlert } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { getDb } from '@/lib/db'
 
@@ -104,7 +105,7 @@ export default function InventoryPage() {
         {/* Low stock alert */}
         {lowStock.length > 0 && (
           <div className="mb-4 p-3 rounded-xl bg-surface-1 border border-danger-border">
-            <p className="text-sm font-semibold text-danger mb-2">⚠️ {t.inv_low_stock_alert} ({lowStock.length} {t.inv_items})</p>
+            <p className="text-sm font-semibold text-danger mb-2"><TriangleAlert className="inline w-4 h-4 mr-1" />{t.inv_low_stock_alert} ({lowStock.length} {t.inv_items})</p>
             <div className="flex flex-wrap gap-1.5">
               {lowStock.map(p => (
                 <span key={p.id} className="text-xs px-2 py-1 rounded-lg font-medium bg-danger-bg text-danger">
@@ -135,7 +136,7 @@ export default function InventoryPage() {
               {filtered.map(p => {
                 const isLow = p.stock_qty <= p.reorder_level
                 return (
-                  <div key={p.id} className={`material-control rounded-xl p-4 bg-surface-1 border shadow-sm ${isLow ? 'border-danger-border' : 'border-line'}`}>
+                  <div key={p.id} className={`rounded-xl p-4 bg-surface-1 border shadow-sm ${isLow ? 'border-danger-border' : 'border-line'}`}>
                     <div className="flex items-start justify-between mb-3">
                       <div className="flex-1 min-w-0 pr-2">
                         <p className="font-semibold text-sm text-ink">{p.name}</p>
@@ -157,12 +158,12 @@ export default function InventoryPage() {
                     </div>
                     <div className="grid grid-cols-2 gap-2">
                       <button onClick={() => openModal('in', p)}
-                        className="material-control min-h-[48px] py-2 rounded-xl text-xs font-semibold text-white bg-[var(--color-primary)]"
+                        className="material-control min-h-[48px] py-2 rounded-xl text-xs font-semibold text-white bg-[var(--color-primary)] active:scale-95"
                        >
                         {t.inv_btn_stock_in}
                       </button>
                       <button onClick={() => openModal('adjust', p)}
-                        className="material-control min-h-[48px] py-2 rounded-xl text-xs font-semibold bg-canvas border border-line text-ink"
+                        className="material-control min-h-[48px] py-2 rounded-xl text-xs font-semibold bg-canvas border border-line text-ink active:scale-95"
                        >
                         {t.inv_btn_adjust}
                       </button>
@@ -173,9 +174,9 @@ export default function InventoryPage() {
             </div>
 
             {/* Desktop: Table view */}
-            <div className="hidden md:block rounded-xl shadow-sm overflow-hidden bg-surface-1 border border-line"
+            <div className="hidden md:block rounded-xl shadow-sm overflow-x-auto bg-surface-1 border border-line"
              >
-              <table className="w-full text-sm">
+              <table className="w-full text-sm min-w-[600px]">
                 <thead className="bg-canvas border-b border-line">
                   <tr>
                     <th className="text-left p-3 font-semibold text-ink-secondary">{t.inv_col_product}</th>
@@ -200,8 +201,8 @@ export default function InventoryPage() {
                       </td>
                       <td className="p-3 text-center">
                         <div className="flex gap-2 justify-center">
-                          <button onClick={() => openModal('in', p)} className="px-3 py-1 rounded text-xs text-white bg-[var(--color-primary)] min-h-11">{t.inv_btn_stock_in}</button>
-                          <button onClick={() => openModal('adjust', p)} className="px-3 py-1 rounded text-xs bg-canvas border border-line text-ink min-h-11">{t.inv_btn_adjust}</button>
+                          <button onClick={() => openModal('in', p)} className="px-3 py-1 rounded text-xs text-white bg-[var(--color-primary)] min-h-11 active:scale-95 hover:brightness-110">{t.inv_btn_stock_in}</button>
+                          <button onClick={() => openModal('adjust', p)} className="px-3 py-1 rounded text-xs bg-canvas border border-line text-ink min-h-11 active:scale-95 hover:bg-surface-2">{t.inv_btn_adjust}</button>
                         </div>
                       </td>
                     </tr>
@@ -231,9 +232,9 @@ export default function InventoryPage() {
                 className="pos-search w-full min-h-[56px] p-3 rounded-lg text-lg outline-none bg-canvas border border-line text-ink"
                 />
             </div>
-            {msg && <p className={'text-sm mb-3 ' + (msg.includes('✅') ? 'text-success' : 'text-danger')}>{msg}</p>}
+            {msg && <p className={'text-sm mb-3 ' + (msg.includes('✓') ? 'text-success' : 'text-danger')}>{msg}</p>}
             <div className="flex gap-2">
-              <button onClick={() => !saving && closeModal()} disabled={saving} className="material-control flex-1 min-h-[52px] py-2.5 rounded-lg text-sm border border-line text-ink"
+              <button onClick={() => !saving && closeModal()} disabled={saving} className="material-control flex-1 min-h-[52px] py-2.5 rounded-lg text-sm border border-line text-ink disabled:opacity-50"
                >{t.btn_cancel}</button>
               <button onClick={handleSubmit} disabled={saving} className="material-control flex-1 min-h-[52px] py-2.5 rounded-lg text-sm font-semibold text-white disabled:opacity-50 bg-[var(--color-primary)]"
                >

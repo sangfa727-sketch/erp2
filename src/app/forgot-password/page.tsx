@@ -70,7 +70,7 @@ export default function ForgotPasswordPage() {
             {loading ? t.loading : t.reset_btn}
           </Button>
         </form>
-        <a href="/login" className="block text-center mt-4 text-blue-600 text-sm">{t.back_to_login}</a>
+        <a href="/login" className="block text-center mt-4 text-info text-sm">{t.back_to_login}</a>
       </div>
     </div>
   )

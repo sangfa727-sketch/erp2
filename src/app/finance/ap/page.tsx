@@ -8,6 +8,7 @@ import { getCompanyId } from '@/lib/getCompanyId'
 import { getDb } from '@/lib/db'
 import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/lib/i18n'
+import { Send, Banknote, Landmark } from 'lucide-react'
 import { clearPendingRequest, discardUnsubmittedRequest, getPendingRequestKey, markPendingRequestAttempted } from '@/lib/idempotency'
 import { toEnglishNumber } from '@/lib/utils'
 import { MoneyFlowMethodPicker, MoneyFlowImpact } from '@/components/finance/MoneyFlowUX'
@@ -158,7 +159,7 @@ export default function APPage() {
         ...requestPayload,
       })
       if (error) throw error
-      setMsg('✅')
+      setMsg('✓')
       clearPendingRequest(storageKey, idempotencyKey)
       await fetchAll()
       setModal({ open: false, purchase: null })
@@ -180,7 +181,7 @@ export default function APPage() {
         <div className="flex items-center justify-between gap-3 mb-4">
           <h1 className="text-xl md:text-2xl font-bold text-ink">{t.ap}</h1>
           {filterSupplier && (
-            <button onClick={() => setFilterSupplier('')} className="text-sm text-blue-600 hover:underline px-3 py-1 bg-info-bg rounded-full border border-info-border min-h-11">
+            <button onClick={() => setFilterSupplier('')} className="text-sm text-info hover:underline px-3 py-1 bg-info-bg rounded-full border border-info-border min-h-11">
               ← {t.ap_show_all}
             </button>
           )}
@@ -189,15 +190,15 @@ export default function APPage() {
         {loadError && <div role="alert" className="mb-4 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger">{loadError}</div>}
 
         {/* Total AP */}
-        <div className="material-control rounded-xl p-4 mb-4">
-          <div className="text-sm text-danger mb-1">📤 {t.ap_total}</div>
+        <div className="rounded-xl p-4 mb-4">
+          <div className="text-sm text-danger mb-1"><Send className="inline w-4 h-4 mr-1" />{t.ap_total}</div>
           <div className="text-3xl font-bold text-danger">K {totalAP.toLocaleString()}</div>
           <div className="text-xs text-danger mt-1">{supplierList.length} Supplier</div>
         </div>
 
         {!filterSupplier ? (
           /* Supplier List View */
-          <div className="material-control rounded-xl overflow-hidden mb-6">
+          <div className="rounded-xl overflow-hidden mb-6">
             <div className="p-4 border-b bg-surface-2">
               <h2 className="font-bold text-ink-secondary">{t.ap_supplier_list}</h2>
             </div>
@@ -239,7 +240,7 @@ export default function APPage() {
                     <td className="p-3 text-center text-ink-muted">{s.purchases.length} {t.ap_col_times}</td>
                     <td className="p-3 text-right font-bold text-danger">K {s.totalDebt.toLocaleString()}</td>
                     <td className="p-3 text-center">
-                      <span className="px-3 py-1 bg-info-bg text-blue-600 rounded text-xs">{t.ap_view_btn}</span>
+                      <span className="px-3 py-1 bg-info-bg text-info rounded text-xs">{t.ap_view_btn}</span>
                     </td>
                   </tr>
                 ))}
@@ -249,7 +250,7 @@ export default function APPage() {
         ) : (
           /* Selected Supplier Detail View */
           <div>
-            <div className="material-control rounded-xl overflow-hidden mb-6">
+            <div className="rounded-xl overflow-hidden mb-6">
               <div className="p-4 border-b bg-danger-bg flex justify-between items-center">
                 <div>
                   <h2 className="font-bold text-lg text-ink">{selectedSupplierData?.name}</h2>
@@ -308,7 +309,7 @@ export default function APPage() {
             </div>
 
             {/* Payment History */}
-            <div className="material-control rounded-xl overflow-hidden">
+            <div className="rounded-xl overflow-hidden">
               <div className="p-4 border-b bg-surface-2">
                 <h2 className="font-bold text-ink-secondary">{t.ap_history}</h2>
               </div>
@@ -370,8 +371,8 @@ export default function APPage() {
                 onChange={setPayMethod}
                 title={t.ap_payment_method}
                 options={[
-                  { value:'cash', icon:'💵', label:t.ap_cash },
-                  { value:'bank', icon:'🏦', label:t.ap_bank },
+                  { value:'cash', icon:<Banknote className="w-4 h-4" />, label:t.ap_cash },
+                  { value:'bank', icon:<Landmark className="w-4 h-4" />, label:t.ap_bank },
                 ]}
               />
               <MoneyFlowImpact
@@ -406,9 +407,9 @@ export default function APPage() {
                 <input type="text" value={notes} onChange={e => setNotes(e.target.value)} className="pos-search min-h-[48px] w-full p-2 rounded-xl text-sm" />
               </div>
             </div>
-            {msg && <p className={'text-sm mt-3 ' + (msg.includes('✅')?'text-success':'text-danger')}>{msg}</p>}
+            {msg && <p className={'text-sm mt-3 ' + (msg.includes('✓')?'text-success':'text-danger')}>{msg}</p>}
             <div className="flex gap-2 mt-4">
-              <button onClick={() => { discardUnsubmittedRequest('erp2:ap:pending:' + (modal.purchase?.id || ''), requestKey); setModal({open:false,purchase:null}); setRequestKey(null); setMsg('') }} disabled={saving} className="flex-1 py-2 border border-line rounded-lg text-sm min-h-11">{t.btn_cancel}</button>
+              <button onClick={() => { discardUnsubmittedRequest('erp2:ap:pending:' + (modal.purchase?.id || ''), requestKey); setModal({open:false,purchase:null}); setRequestKey(null); setMsg('') }} disabled={saving} className="flex-1 py-2 border border-line rounded-lg text-sm min-h-11 disabled:opacity-50">{t.btn_cancel}</button>
               <button onClick={handleSave} disabled={saving} className="flex-1 py-2 bg-orange-600 text-white rounded-lg text-sm disabled:opacity-50 min-h-11">
                 {saving ? t.loading : t.ap_confirm_btn}
               </button>

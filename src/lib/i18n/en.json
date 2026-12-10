@@ -798,5 +798,8 @@
   "plj_start_now": "Start Now — It's Free",
   "plj_staff_login": "Staff Login",
   "plj_admin_login": "Admin Login",
-  "plj_footer_tag": "Smart POS & ERP for Local Businesses"
+  "plj_footer_tag": "Smart POS & ERP for Local Businesses",
+  "voice_pos": "Voice POS",
+  "ai_config": "AI Config",
+  "role_management": "Role Management"
 }

@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import { useI18n } from '@/lib/i18n'
 import Input from '@/components/ui/Input'
 import Button from '@/components/ui/Button'
+import { User } from 'lucide-react'
 
 export default function LoginPage() {
   const router = useRouter()
@@ -124,19 +125,19 @@ export default function LoginPage() {
         </form>
 
         <div className="mt-4 text-center">
-          <a className="text-[12.8px] text-[var(--color-primary)] no-underline" href="/forgot-password">
+          <a className="text-xs text-[var(--color-primary)] no-underline" href="/forgot-password">
             {t.forgot_password}
           </a>
         </div>
 
         <div className="mt-4 pt-4 border-t border-line text-center">
-          <a className="inline-block py-2.5 px-5 bg-[color:var(--color-text)] text-[color:var(--color-card)] rounded-md text-[13.6px] no-underline font-semibold" href="/staff-login">
-            👤 {t.staff_pin_login}
+          <a className="inline-block py-2.5 px-5 bg-[color:var(--color-text)] text-[color:var(--color-card)] rounded-md text-sm no-underline font-semibold" href="/staff-login">
+            <User className="inline w-4 h-4 mr-1" />{t.staff_pin_login}
           </a>
         </div>
         <div className="mt-4 text-center">
-          <span className="text-[12.8px] text-ink-secondary">Account မရှိသေးဘူးလား? </span>
-          <a className="text-[12.8px] text-[var(--color-primary)] font-semibold no-underline" href="/signup" onClick={(e:any)=>{e.preventDefault();window.location.replace("/signup")}}>
+          <span className="text-xs text-ink-secondary">Account မရှိသေးဘူးလား? </span>
+          <a className="text-xs text-[var(--color-primary)] font-semibold no-underline" href="/signup" onClick={(e:any)=>{e.preventDefault();window.location.replace("/signup")}}>
             Sign Up →
           </a>
         </div>

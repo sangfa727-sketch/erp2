@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase'
 import { getDb } from '@/lib/db'
 import { getCompanyId } from '@/lib/getCompanyId'
 import { useI18n } from '@/lib/i18n'
+import { User, ShoppingCart, Pencil } from 'lucide-react'
 
 export type CartItem = {
   id: string; name: string; quantity: number
@@ -49,6 +50,13 @@ const Cart: React.FC<CartProps> = ({ items, onRemove, onUpdateQuantity, onChecko
     fetchSettings()
   }, [])
 
+  useEffect(() => {
+    if (!showModal) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setShowModal(false) }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [showModal])
+
   const loadCustomers = async () => {
     try {
       const companyId = await getCompanyId()
@@ -85,9 +93,9 @@ const Cart: React.FC<CartProps> = ({ items, onRemove, onUpdateQuantity, onChecko
       setCustomerName(c.contact_name)
       setShowModal(false)
       if (data?.is_blacklisted) {
-        alert('⚠️ ' + c.contact_name + ' သည် Blacklist ဖြစ်နေသည်။\nကြွေးဖြင့် ရောင်းချမည် မဟုတ်ပါ။')
+        alert(c.contact_name + ' သည် Blacklist ဖြစ်နေသည်။\nကြွေးဖြင့် ရောင်းချမည် မဟုတ်ပါ။')
       } else if (data && data.credit_limit > 0 && data.current_balance >= data.credit_limit) {
-        alert('⚠️ Credit Limit ကျော်နေသည်\n' + c.contact_name + ' ၏ ကြွေးကျန်: K ' + Number(data.current_balance).toLocaleString() + '\nLimit: K ' + Number(data.credit_limit).toLocaleString())
+        alert('Credit Limit ကျော်နေသည်\n' + c.contact_name + ' ၏ ကြွေးကျန်: K ' + Number(data.current_balance).toLocaleString() + '\nLimit: K ' + Number(data.credit_limit).toLocaleString())
       }
     } catch (error) {
       console.error('[POS Cart] customer validation failed:', error)
@@ -143,15 +151,15 @@ const Cart: React.FC<CartProps> = ({ items, onRemove, onUpdateQuantity, onChecko
          >
           {customerId ? (
             <>
-              <span className="text-green-500 text-base">👤</span>
+              <User className="w-4 h-4 text-success" />
               <span className="flex-1 font-medium text-xs truncate text-ink">{customerName}</span>
               <button onClick={() => openModal()} className="text-xs px-2 py-0.5 rounded text-[var(--color-primary)]"
                >{t.edit}</button>
-              <button onClick={clearCustomer} className="text-xs text-danger">✕</button>
+              <button onClick={clearCustomer} aria-label="Clear customer" className="min-h-11 px-2 text-xs text-danger">✕</button>
             </>
           ) : (
             <>
-              <span className="text-ink-muted text-base">👤</span>
+              <User className="w-4 h-4 text-ink-muted" />
               <span className="flex-1 text-xs text-ink-secondary">{t.cart_no_customer}</span>
               <button onClick={openModal}
                 className="text-xs px-3 py-1 rounded-lg font-medium text-white bg-[var(--color-primary)] min-h-11"
@@ -167,7 +175,7 @@ const Cart: React.FC<CartProps> = ({ items, onRemove, onUpdateQuantity, onChecko
       <div className="flex-1 overflow-y-auto px-3 space-y-2 py-1">
         {items.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-32 gap-2">
-            <span className="text-4xl opacity-30">🛒</span>
+            <ShoppingCart className="w-10 h-10 text-ink-muted opacity-30" />
             <p className="text-sm text-ink-secondary">{t.cart_empty}</p>
           </div>
         ) : items.map(item => (
@@ -177,8 +185,8 @@ const Cart: React.FC<CartProps> = ({ items, onRemove, onUpdateQuantity, onChecko
             <div className="flex items-start justify-between mb-2">
               <p className="font-semibold text-sm flex-1 pr-2 leading-tight text-ink"
                >{item.name}</p>
-              <button onClick={() => onRemove(item.id)}
-                className="material-control w-8 h-8 rounded-lg flex items-center justify-center text-xs flex-shrink-0 bg-danger-bg text-danger"
+              <button onClick={() => onRemove(item.id)} aria-label="Remove"
+                className="material-control min-h-11 min-w-11 rounded-lg flex items-center justify-center text-xs flex-shrink-0 bg-danger-bg text-danger active:scale-95"
                >✕</button>
             </div>
 
@@ -202,7 +210,7 @@ const Cart: React.FC<CartProps> = ({ items, onRemove, onUpdateQuantity, onChecko
                       className="w-20 text-xs font-bold bg-transparent outline-none text-[var(--color-primary)]"
 
                     />
-                    <span className="text-xs text-[var(--color-primary)]">✏️</span>
+                    <Pencil className="w-3.5 h-3.5 text-[var(--color-primary)]" />
                   </div>
                 ) : (
                   <span className="text-xs font-medium text-ink-secondary">
@@ -213,13 +221,13 @@ const Cart: React.FC<CartProps> = ({ items, onRemove, onUpdateQuantity, onChecko
 
               {/* Qty controls */}
               <div className="flex items-center gap-1">
-                <button onClick={() => onUpdateQuantity(item.id, item.quantity - 1)}
-                  className="material-control w-11 h-11 rounded-xl font-bold text-lg flex items-center justify-center bg-surface-1 border border-line text-ink"
+                <button onClick={() => onUpdateQuantity(item.id, item.quantity - 1)} aria-label="လျှော့မည်"
+                  className="material-control w-11 h-11 rounded-xl font-bold text-lg flex items-center justify-center bg-surface-1 border border-line text-ink active:scale-95"
                  >−</button>
                 <span className="w-9 text-center text-base font-bold text-ink"
                  >{item.quantity}</span>
-                <button onClick={() => onUpdateQuantity(item.id, item.quantity + 1)}
-                  className="w-7 h-7 rounded-lg font-bold text-sm flex items-center justify-center bg-[var(--color-primary)] text-white"
+                <button onClick={() => onUpdateQuantity(item.id, item.quantity + 1)} aria-label="တိုးမည်"
+                  className="material-control w-11 h-11 rounded-xl font-bold text-lg flex items-center justify-center bg-[var(--color-primary)] text-white active:scale-95"
                  >+</button>
               </div>
 
@@ -253,13 +261,13 @@ const Cart: React.FC<CartProps> = ({ items, onRemove, onUpdateQuantity, onChecko
 
       {/* Customer Modal */}
       {showModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4" role="dialog" aria-modal="true" aria-label={t.cart_customer_select}>
           <div className="rounded-2xl w-full max-w-sm shadow-2xl p-5 bg-surface-1 text-ink"
            >
             <div className="flex justify-between items-center mb-4">
               <h3 className="font-bold text-base">{t.cart_customer_select}</h3>
-              <button onClick={() => setShowModal(false)}
-                className="w-7 h-7 rounded-full flex items-center justify-center text-sm bg-canvas text-ink-secondary"
+              <button onClick={() => setShowModal(false)} aria-label="Close"
+                className="min-h-11 min-w-11 rounded-full flex items-center justify-center text-sm bg-canvas text-ink-secondary hover:bg-surface-2 active:scale-95"
                >✕</button>
             </div>
             {!showNewForm ? (

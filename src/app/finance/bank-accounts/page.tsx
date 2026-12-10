@@ -7,6 +7,7 @@ import { getCompanyId } from '@/lib/getCompanyId'
 import { getDb } from '@/lib/db'
 import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/lib/i18n'
+import { Landmark, Settings, Pencil, Trash2 } from 'lucide-react'
 import Button from '@/components/ui/Button'
 import ConfirmModal from '@/components/ui/ConfirmModal'
 import { toEnglishNumber } from '@/lib/utils'
@@ -134,11 +135,11 @@ export default function BankAccountsPage() {
   // Account Type CRUD
   const saveType = async () => {
     const d = typeModal.data
-    if (!d.name.trim()) { setTypeMsg('❌ Name ဖြည့်ပါ'); return }
+    if (!d.name.trim()) { setTypeMsg('✗ Name ဖြည့်ပါ'); return }
     setTypeSaving(true); setTypeMsg('')
     const companyId2 = await getCompanyId()
     if (!companyId2) {
-      setTypeMsg('❌ Company ID မရပါ')
+      setTypeMsg('✗ Company ID မရပါ')
       setTypeSaving(false)
       return
     }
@@ -193,8 +194,8 @@ export default function BankAccountsPage() {
           </div>
           <div className="flex gap-2">
             <button onClick={() => setShowTypes(!showTypes)}
-              className="px-4 py-2 bg-surface-3 hover:bg-surface-3 text-ink-secondary rounded-xl text-sm font-medium">
-              ⚙️ {(t as any).bank_types_btn}
+              className="px-4 py-2 min-h-11 bg-surface-3 hover:bg-surface-2 text-ink-secondary rounded-xl text-sm font-medium active:scale-95">
+              <Settings className="inline w-4 h-4 mr-1.5 align-[-2px]" />{(t as any).bank_types_btn}
             </button>
             <Button variant="primary" size="md" onClick={openAdd}>
               {(t as any).bank_add}
@@ -214,13 +215,14 @@ export default function BankAccountsPage() {
 
         {/* Account Types Drawer */}
         {showTypes && (
+        <ERPModal open={showTypes} onClose={() => setShowTypes(false)} ariaLabel={(t as any).bank_types_btn}>
           <div className="fixed inset-0 z-40 flex flex-col sm:flex-row">
             <div className="flex-1 bg-black/30" onClick={() => setShowTypes(false)}/>
             <div className="w-full sm:max-w-sm bg-surface-1 shadow-2xl flex flex-col sm:h-full max-h-[85vh] sm:max-h-full overflow-hidden rounded-t-2xl sm:rounded-none">
               {/* Drawer Header */}
               <div className="flex items-center justify-between px-5 py-4 border-b">
-                <h2 className="font-bold text-ink text-base">⚙️ {(t as any).bank_types_btn}</h2>
-                <button onClick={() => setShowTypes(false)} className="text-ink-muted hover:text-ink-muted text-xl">✕</button>
+                <h2 className="font-bold text-ink text-base"><Settings className="inline w-4 h-4 mr-1.5 align-[-2px]" />{(t as any).bank_types_btn}</h2>
+                <button onClick={() => setShowTypes(false)} className="min-h-11 min-w-11 rounded-xl flex items-center justify-center text-ink-muted hover:bg-surface-2 hover:text-ink active:scale-95 text-xl" aria-label="Close">✕</button>
               </div>
 
               {/* Type Form */}
@@ -237,7 +239,7 @@ export default function BankAccountsPage() {
                   <div className="flex gap-1.5 flex-wrap">
                     {ICON_OPTIONS.map(icon => (
                       <button key={icon} onClick={() => setTypeModal(m => ({ ...m, data: { ...m.data, icon } }))}
-                        className={`w-9 h-9 rounded-xl text-lg flex items-center justify-center border-2 transition-all
+                        className={`min-h-11 min-w-11 rounded-xl text-lg flex items-center justify-center border-2 transition-all
                           ${typeModal.data.icon === icon ? 'border-blue-500 bg-info-bg' : 'border-line hover:border-line'}`}>
                         {icon}
                       </button>
@@ -277,9 +279,9 @@ export default function BankAccountsPage() {
                       </div>
                       <div className="flex gap-1">
                         <button onClick={() => setTypeModal({ open: true, data: { ...tp } })}
-                          className="px-2.5 py-1.5 bg-yellow-500 text-white rounded-lg text-xs font-medium min-h-11 min-w-11">✏️</button>
+                          className="px-2.5 py-1.5 bg-yellow-500 text-white rounded-lg text-xs font-medium min-h-11 min-w-11 active:scale-95 hover:brightness-110" aria-label="Edit"><Pencil className="w-4 h-4 mx-auto" /></button>
                         <button onClick={() => deleteType(tp.id)}
-                          className="px-2.5 py-1.5 bg-red-500 text-white rounded-lg text-xs font-medium min-h-11 min-w-11">🗑️</button>
+                          className="px-2.5 py-1.5 bg-red-500 text-white rounded-lg text-xs font-medium min-h-11 min-w-11 active:scale-95 hover:brightness-110" aria-label="Delete"><Trash2 className="w-4 h-4 mx-auto" /></button>
                       </div>
                     </div>
                   ))}
@@ -287,6 +289,7 @@ export default function BankAccountsPage() {
               </div>
             </div>
           </div>
+        </ERPModal>
         )}
 
         {/* Accounts List */}
@@ -301,12 +304,12 @@ export default function BankAccountsPage() {
               <div key={a.id} className={`bg-surface-1 rounded-2xl p-5 shadow-sm flex items-center justify-between ${!a.is_active ? 'opacity-50' : ''}`}>
                 <div className="flex items-center gap-4">
                   <div className="w-12 h-12 rounded-xl bg-info-bg flex items-center justify-center text-2xl">
-                    {(a.account_type as any)?.icon || '🏦'}
+                    {(a.account_type as any)?.icon || <Landmark className="w-6 h-6" />}
                   </div>
                   <div>
-                    <p className="font-bold text-ink">{a.account_name}</p>
+                    <p className="font-bold text-ink truncate max-w-[220px]">{a.account_name}</p>
                     <p className="text-xs text-ink-muted">{(a.account_type as any)?.name}</p>
-                    {a.account_number && <p className="text-xs text-ink-muted">{a.account_number}</p>}
+                    {a.account_number && <p className="text-xs text-ink-muted truncate max-w-[220px]">{a.account_number}</p>}
                     {!a.is_active && <span className="text-xs text-danger">{(t as any).bank_inactive}</span>}
                   </div>
                 </div>
@@ -316,8 +319,8 @@ export default function BankAccountsPage() {
                     <p className="text-xs text-ink-muted">Ks</p>
                   </div>
                   <div className="flex gap-2">
-                    <button onClick={() => openEdit(a)} className="px-3 py-1.5 bg-yellow-500 text-white rounded-xl text-xs min-h-11">{(t as any).bank_edit}</button>
-                    <button onClick={() => handleDelete(a.id)} className="px-3 py-1.5 bg-red-500 text-white rounded-xl text-xs min-h-11">{(t as any).bank_delete}</button>
+                    <button onClick={() => openEdit(a)} className="px-3 py-1.5 bg-yellow-500 text-white rounded-xl text-xs min-h-11 active:scale-95 hover:brightness-110">{(t as any).bank_edit}</button>
+                    <button onClick={() => handleDelete(a.id)} className="px-3 py-1.5 bg-red-500 text-white rounded-xl text-xs min-h-11 active:scale-95 hover:brightness-110">{(t as any).bank_delete}</button>
                   </div>
                 </div>
               </div>
@@ -332,7 +335,7 @@ export default function BankAccountsPage() {
           <div className="erp-mobile-form-sheet bg-surface-1 rounded-t-2xl sm:rounded-2xl p-6 w-full sm:max-w-md shadow-2xl max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-5">
               <h2 className="text-lg font-bold">{modal.mode === 'add' ? t.bank_modal_add : t.bank_modal_edit}</h2>
-              <button onClick={closeModal} className="text-ink-muted hover:text-ink-muted text-xl">✕</button>
+              <button onClick={closeModal} className="min-h-11 min-w-11 rounded-xl flex items-center justify-center text-ink-muted hover:bg-surface-2 hover:text-ink active:scale-95 text-xl" aria-label="Close">✕</button>
             </div>
             <div className="space-y-3">
               <div>
@@ -363,7 +366,7 @@ export default function BankAccountsPage() {
               <div className="flex items-center justify-between p-3 bg-surface-2 rounded-xl">
                 <span className="text-sm text-ink-secondary">{(t as any).bank_active}</span>
                 <button onClick={() => setModal(m => ({ ...m, data: { ...m.data, is_active: !m.data.is_active } }))}
-                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${d.is_active ? 'bg-[var(--color-primary)]' : 'bg-gray-300'}`}>
+                  role="switch" aria-checked={d.is_active} aria-label={(t as any).bank_active} className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${d.is_active ? 'bg-[var(--color-primary)]' : 'bg-gray-300'}`}>
                   <span className={`inline-block h-4 w-4 transform rounded-full bg-surface-1 transition-transform ${d.is_active ? 'translate-x-6' : 'translate-x-1'}`}/>
                 </button>
               </div>
@@ -372,7 +375,7 @@ export default function BankAccountsPage() {
             <div className="flex gap-2 mt-5">
               <button onClick={() => !saving && closeModal()} disabled={saving} className="flex-1 py-2 border border-line rounded-xl text-sm disabled:opacity-50 min-h-11">{t.cancel}</button>
               <Button variant="primary" size="md" onClick={handleSave} disabled={saving} className="flex-1">
-                {saving ? t.settings_saving : '💾 '+t.save}
+                {saving ? t.settings_saving : t.save}
               </Button>
             </div>
           </div>

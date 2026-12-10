@@ -1,5 +1,6 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
+import { Camera, Plug } from 'lucide-react'
 
 interface BarcodeScannerProps {
   onScan: (barcode: string) => void
@@ -7,6 +8,12 @@ interface BarcodeScannerProps {
 }
 
 export default function BarcodeScanner({ onScan, onClose }: BarcodeScannerProps) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [onClose])
+
   const videoRef = useRef<HTMLVideoElement>(null)
   const [mode, setMode] = useState<'usb' | 'camera'>('usb')
   const [usbInput, setUsbInput] = useState('')
@@ -90,9 +97,9 @@ export default function BarcodeScanner({ onScan, onClose }: BarcodeScannerProps)
        >
 
         <div className="flex items-center justify-between mb-4">
-          <h3 className="font-bold text-base">📷 Barcode Scanner</h3>
-          <button onClick={() => { streamRef.current?.getTracks().forEach(t => t.stop()); onClose() }}
-            className="w-7 h-7 rounded-full flex items-center justify-center text-sm bg-canvas"
+          <h3 className="font-bold text-base"><Camera className="inline w-4 h-4 mr-1.5 align-[-2px]" />Barcode Scanner</h3>
+          <button onClick={() => { streamRef.current?.getTracks().forEach(t => t.stop()); onClose() }} aria-label="Close"
+            className="min-h-11 min-w-11 rounded-full flex items-center justify-center text-sm bg-canvas hover:bg-surface-2 active:scale-95"
            >✕</button>
         </div>
 
@@ -101,7 +108,7 @@ export default function BarcodeScanner({ onScan, onClose }: BarcodeScannerProps)
           {(['usb','camera'] as const).map(m => (
             <button key={m} onClick={() => { setMode(m); setError('') }}
               className={`py-2.5 rounded-xl text-sm font-medium transition-all min-h-11 border border-line ${mode === m ? 'bg-primary text-white' : 'bg-canvas text-ink-secondary'}`}>
-              {m === 'usb' ? '🔌 USB Scanner' : '📷 Camera'}
+              {m === 'usb' ? <><Plug className="inline w-4 h-4 mr-1" />USB Scanner</> : <><Camera className="inline w-4 h-4 mr-1" />Camera</>}
             </button>
           ))}
         </div>
@@ -110,9 +117,9 @@ export default function BarcodeScanner({ onScan, onClose }: BarcodeScannerProps)
           <div>
             <div className="p-4 rounded-xl mb-4 text-center bg-info-bg border border-info-border"
              >
-              <p className="text-2xl mb-2">🔌</p>
+              <Plug className="w-8 h-8 mx-auto mb-2 text-info" />
               <p className="text-sm font-medium text-info">USB Scanner ချိတ်ဆက်ပြီး Barcode ဖတ်ပါ</p>
-              <p className="text-xs mt-1 text-[#3b82f6]">Keyboard input အလိုအလျောက် detect လုပ်မည်</p>
+              <p className="text-xs mt-1 text-info">Keyboard input အလိုအလျောက် detect လုပ်မည်</p>
             </div>
             <form onSubmit={handleManualInput}>
               <label className="block text-xs font-medium mb-1 text-ink-secondary"

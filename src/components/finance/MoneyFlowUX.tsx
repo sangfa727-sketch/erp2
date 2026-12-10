@@ -7,7 +7,7 @@ export type MoneyFlowDirection = 'in' | 'out'
 
 export interface MoneyFlowOption {
   value: string
-  icon: string
+  icon: React.ReactNode
   label: string
   description?: string
 }

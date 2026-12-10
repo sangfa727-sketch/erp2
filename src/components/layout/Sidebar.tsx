@@ -10,6 +10,7 @@ import {
   Banknote, Building2, ClipboardList, Headphones, Hourglass, Landmark, LayoutDashboard,
   Mail, MessageCircle, Package, PackageCheck, Receipt, RotateCcw, Send, Settings,
   ShoppingBag, ShoppingCart, Store, Ticket, Trash2, TrendingUp, Truck, User, Users, Warehouse, X,
+  Mic, Bot,
 } from 'lucide-react'
 
 // ─── ERP Menu Groups ───────────────────────────────────────────────────────────
@@ -19,6 +20,7 @@ const ERP_MENU_GROUPS = [
     items: [
       { href: '/dashboard',             icon: LayoutDashboard, key: 'dashboard' },
       { href: '/pos',                   icon: ShoppingCart, key: 'pos' },
+      { href: '/voice-pos',             icon: Mic, key: 'voice_pos' },
       { href: '/support/chat',          icon: Headphones, key: 'support_chat', label: 'Support' },
     ],
   },
@@ -71,6 +73,7 @@ const SUPPORT_MENU_GROUPS = [
   {
     groupKey: null,
     items: [
+      { href: '/dashboard',              icon: LayoutDashboard, key: 'dashboard',      label: 'Back to ERP' },
       { href: '/support/chat',           icon: MessageCircle, key: 'support_chat',     label: 'Live Chat' },
       { href: '/support/tickets',        icon: Ticket, key: 'support_tickets',  label: 'Tickets' },
       { href: '/support/pending-orders', icon: Hourglass, key: 'support_orders',   label: 'Pending Orders' },
@@ -80,6 +83,7 @@ const SUPPORT_MENU_GROUPS = [
     groupKey: 'config',
     items: [
       { href: '/support/contacts',       icon: ClipboardList, key: 'support_contacts', label: 'Contacts' },
+      { href: '/support/ai-config',      icon: Bot, key: 'ai_config',                  label: 'AI Config' },
     ],
   },
   {
@@ -95,7 +99,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
   const { t }     = useI18n()
   const tAny      = t as any
 
-  const [collapsed,      setCollapsed]      = useState(false)
+  const [collapsed,      setCollapsed]      = useState(() => { try { return localStorage.getItem('erp_sidebar_collapsed') === '1' } catch { return false } })
   const [permissions,    setPermissions]    = useState<string[]>([])
   const [isAdmin,        setIsAdmin]        = useState(false)
   const [permissionsReady, setPermissionsReady] = useState(false)
@@ -314,7 +318,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
   return (
     <div
       id="erp-sidebar"
-      className={`${collapsed && !isSupportMode ? 'w-16' : 'w-56'} erp-sidebar h-[100dvh] min-h-0 flex flex-col transition-all duration-300`}
+      className={`${collapsed && !isSupportMode ? 'w-16' : 'w-56'} erp-sidebar h-[100dvh] min-h-0 flex flex-col transition-[width] duration-page ease-erp`}
       style={{
         backgroundColor: isSupportMode ? '#4C1D95' : 'var(--color-sidebar, #111827)',
         boxSizing: 'border-box',
@@ -379,7 +383,9 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
 
         {/* Desktop collapse toggle (ERP only) */}
         {!isSupportMode && (
-          <button onClick={() => setCollapsed(!collapsed)}
+          <button onClick={() => setCollapsed(prev => { const next = !prev; try { localStorage.setItem('erp_sidebar_collapsed', next ? '1' : '0') } catch {} return next })}
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-expanded={!collapsed}
             className="material-control w-6 h-6 rounded-md items-center justify-center flex-shrink-0 ml-1 hidden md:flex transition-colors text-[color:var(--sidebar-icon)]"
            >
             <span className="text-xs">{collapsed ? '▶' : '◀'}</span>
@@ -431,6 +437,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
                   <Link
                     key={item.href}
                     href={item.href}
+                    aria-current={active ? 'page' : undefined}
                     title={collapsed && !isSupportMode ? label : undefined}
                     onClick={() => {
                       if (pathname !== item.href) window.dispatchEvent(new Event('erp_navigation_start'))
@@ -515,7 +522,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
               disabled={isLoggingOut}
               title={tAny['logout'] || 'Logout'}
               aria-label={tAny['logout'] || 'Logout'}
-              className="h-9 px-2.5 rounded-lg flex items-center justify-center gap-2 transition-all duration-200 active:scale-[0.92] hover:shadow-lg flex-shrink-0"
+              className="h-9 px-2.5 rounded-lg flex items-center justify-center gap-2 transition-all duration-200 active:scale-[0.92] hover:shadow-lg flex-shrink-0 disabled:opacity-50"
               style={{
                 background: 'linear-gradient(135deg, #EF4444 0%, #DC2626 100%)',
                 boxShadow: '0 2px 8px rgba(239,68,68,0.25)',
@@ -542,7 +549,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
               onClick={logout}
               disabled={isLoggingOut}
               title={tAny['logout'] || 'Logout'}
-              className="w-8 h-8 rounded-lg flex items-center justify-center transition-all duration-200 active:scale-[0.92] hover:shadow-lg"
+              className="w-8 h-8 rounded-lg flex items-center justify-center transition-all duration-200 active:scale-[0.92] hover:shadow-lg disabled:opacity-50" aria-label={tAny['logout'] || 'Logout'}
               style={{
                 background: 'linear-gradient(135deg, #EF4444 0%, #DC2626 100%)',
                 boxShadow: '0 2px 8px rgba(239,68,68,0.25)',

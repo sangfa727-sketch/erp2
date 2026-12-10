@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useState, useCallback, useRef } from 'react'
 import { useI18n } from '@/lib/i18n'
+import { Building2 } from 'lucide-react'
 import Image from 'next/image'
 import Button from '@/components/ui/Button'
 
@@ -209,7 +210,7 @@ export default function StaffLoginPage() {
             {/* Company badge */}
             <div className="flex items-center justify-between mb-5 px-3 py-2 rounded-xl border bg-[var(--color-info-bg)] border-[var(--color-info-border)]">
               <div className="flex items-center gap-2">
-                <span className="text-[var(--color-info)] text-sm">🏢</span>
+                <Building2 className="w-4 h-4 text-info" />
                 <span className="text-[var(--color-info)] text-sm font-medium">{companyName || adminEmail}</span>
               </div>
               <button onClick={handleChangeCompany} className="text-xs text-[var(--color-text-secondary)] hover:text-[var(--color-danger)] transition-colors">
@@ -260,7 +261,7 @@ export default function StaffLoginPage() {
                 </button>
               ))}
               <button onClick={handleClear} disabled={loading}
-                className="h-12 rounded-xl bg-[var(--surface-2)] hover:bg-[var(--color-danger-bg)] active:scale-95 border border-[var(--color-border)] text-[var(--color-text-secondary)] text-sm font-medium transition-all">
+                className="h-12 rounded-xl bg-[var(--surface-2)] hover:bg-[var(--color-danger-bg)] active:scale-95 border border-[var(--color-border)] text-[var(--color-text-secondary)] text-sm font-medium transition-all disabled:opacity-50">
                 CLR
               </button>
               <button onClick={() => handlePinInput('0')} disabled={loading}
@@ -269,7 +270,7 @@ export default function StaffLoginPage() {
                 0
               </button>
               <button onClick={handleDelete} disabled={loading}
-                className="h-12 rounded-xl bg-[var(--surface-2)] hover:bg-[var(--color-warning-bg)] active:scale-95 border border-[var(--color-border)] text-[var(--color-text-secondary)] text-xl transition-all">
+                className="h-12 rounded-xl bg-[var(--surface-2)] hover:bg-[var(--color-warning-bg)] active:scale-95 border border-[var(--color-border)] text-[var(--color-text-secondary)] text-xl transition-all disabled:opacity-50">
                 ⌫
               </button>
             </div>
