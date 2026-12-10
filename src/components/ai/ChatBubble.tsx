@@ -47,7 +47,6 @@ import {
   saveSession,
   addMessage,
   updateLastMessage,
-  clearSession,
   setBubbleOpen,
   setLanguage,
   getRecentHistory,
@@ -79,7 +78,7 @@ interface Labels {
   placeholder: string;
   listening: string;
   processing: string;
-  newChat: string;
+  live: string;
   close: string;
   sendHint: string;
   empty: string;
@@ -110,7 +109,7 @@ const L: Record<Lang, Labels> = {
     placeholder: 'စာရိုက်ပါ ဒါမှမဟုတ် မိုက်ခ်ဖိပါ...',
     listening: 'နားထောင်နေ...',
     processing: 'အသံကို စစ်နေ...',
-    newChat: 'စကားဝိုင်းအသစ်',
+    live: 'Live',
     close: 'ပိတ်ရန်',
     sendHint: 'ပို့ရန်',
     empty: 'မင်္ဂလာပါ! စာဖြင့်ဖြစ်စေ၊ အသံဖြင့်ဖြစ်စေ မေးနိုင်ပါတယ်။',
@@ -139,7 +138,7 @@ const L: Record<Lang, Labels> = {
     placeholder: 'Type or tap mic to speak...',
     listening: 'Listening...',
     processing: 'Processing audio...',
-    newChat: 'New Chat',
+    live: 'Live',
     close: 'Close',
     sendHint: 'Send',
     empty: 'Hi! Type a message or tap the mic to speak.',
@@ -168,7 +167,7 @@ const L: Record<Lang, Labels> = {
     placeholder: 'พิมพ์หรือกดไมค์เพื่อพูด...',
     listening: 'กำลังฟัง...',
     processing: 'กำลังประมวลผล...',
-    newChat: 'แชทใหม่',
+    live: 'Live',
     close: 'ปิด',
     sendHint: 'ส่ง',
     empty: 'สวัสดี! พิมพ์ข้อความหรือกดไมค์',
@@ -1036,7 +1035,7 @@ export default function ChatBubble() {
 
   // ───────────────── UI handlers ─────────────────
   // FAB tap toggles the mode picker (Chat / Voice); picking a mode opens
-  // its UI — chat panel for Chat, circular voice HUD for Voice.
+  // its UI — chat panel for Chat, compact orb for Voice.
   const handleFabTap = () => setPickerOpen((v) => !v);
   const handlePickChat = () => {
     setPickerOpen(false);
@@ -1044,6 +1043,17 @@ export default function ChatBubble() {
     if (session) setSession(setBubbleOpen(session, true));
   };
   const handlePickVoice = () => {
+    setPickerOpen(false);
+    setMode('orb');
+    if (session) setSession(setBubbleOpen(session, true));
+  };
+  // Chat header "Live" button: opens the PR #52 full-screen voice HUD.
+  // (The `+` button that used to sit here was New Chat — clearSession() —
+  // which visibly did nothing on a short/empty session, so users read it
+  // as dead. The spot is now Live; new-chat has no other entry point.)
+  const handleLive = () => {
+    stopRecordingInternal(false);
+    setRecState('idle');
     setPickerOpen(false);
     setMode('voice');
     if (session) setSession(setBubbleOpen(session, true));
@@ -1066,15 +1076,6 @@ export default function ChatBubble() {
     setRecState('idle');
     setPickerOpen(false);
     setSession(setBubbleOpen(session, false));
-  };
-  const handleNewChat = () => {
-    stopRecordingInternal(false);
-    setRecState('idle');
-    const fresh = clearSession();
-    setSession(setBubbleOpen(fresh, true));
-    setInputText('');
-    setErrorMsg(null);
-    setConfirmStatus({});
   };
   const handleSubmit = (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -1322,7 +1323,31 @@ export default function ChatBubble() {
     );
   }
 
-  // Voice mode: circular live-voice HUD (no rectangular chat panel).
+  // Voice mode (orb): compact 60px circle pinned to the bottom-right
+  // corner — the app stays fully visible and usable underneath. Same
+  // voice pipeline as the full HUD (VoiceModeChat variant="orb").
+  // Rendered by the global ChatBubbleGate, so it survives page changes.
+  if (mode === 'orb') {
+    return (
+      <VoiceModeChat
+        variant="orb"
+        liftAboveVoicePosBar={pathname === '/voice-pos'}
+        onExit={handleVoiceExit}
+        onSwitchToChat={handleVoiceToChat}
+        lang={session.language}
+        session={session}
+        sendMessage={sendMessage}
+        isSending={isSending}
+        errorMsg={errorMsg}
+        pendingConfirm={pendingConfirm}
+        executeConfirm={executeConfirm}
+        cancelConfirm={cancelConfirm}
+      />
+    );
+  }
+
+  // Voice mode (full): PR #52 circular live-voice HUD (full-screen scrim).
+  // Reached only from the chat header "Live" button now.
   if (mode === 'voice') {
     return (
       <VoiceModeChat
@@ -1389,9 +1414,19 @@ export default function ChatBubble() {
           </div>
         </div>
         <ModeIndicatorButton mode={mode} onReset={handleSwitchMode} />
-        <IconButton onClick={handleNewChat} title={t.newChat}>
-          <PlusIcon />
-        </IconButton>
+        <button
+          onClick={handleLive}
+          title={t.live}
+          aria-label={t.live}
+          className="flex items-center gap-1.5 h-10 px-3 rounded-full border-0 cursor-pointer text-white text-[13px] font-semibold transition-colors duration-micro bg-[rgba(255,255,255,0.18)] hover:bg-[rgba(255,255,255,0.28)]"
+        >
+          <span
+            aria-hidden="true"
+            className="w-2 h-2 rounded-full bg-[#ff6b6b] shrink-0"
+            style={{ boxShadow: '0 0 0 3px rgba(255,107,107,0.25)' }}
+          />
+          {t.live}
+        </button>
         <IconButton onClick={handleClose} title={t.close}>
           <CloseIcon />
         </IconButton>
@@ -1837,21 +1872,6 @@ function SendIcon() {
     </svg>
   );
 }
-function PlusIcon() {
-  return (
-    <svg
-      width={16}
-      height={16}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2.5}
-      strokeLinecap="round"
-    >
-      <path d="M12 5v14M5 12h14" />
-    </svg>
-  );
-}
 function CloseIcon() {
   return (
     <svg
@@ -1913,6 +1933,11 @@ if (
     }
     .erp2-chatbubble-picker { animation: cbPickerIn 200ms ease-out both; }
     .erp2-voicecircle { animation: cbPickerIn 200ms ease-out both; }
+    /* Voice orb (voice-orb-live): same 200ms pop as the picker/panel.
+       The pop-up replays it per reply (keyed by message id) so a new
+       reply visibly replaces the old one. */
+    .erp2-voiceorb { animation: cbPickerIn 200ms ease-out both; }
+    .erp2-voiceorb-pop { animation: cbPickerIn 200ms ease-out both; }
     /* Mobile: compact bottom-sheet interaction; keep the launcher reachable above browser UI. */
     @media (max-width: 640px) {
       .erp2-chatbubble-launcher {
@@ -1952,7 +1977,7 @@ if (
     }
 
     @media (prefers-reduced-motion: reduce) {
-      .erp2-chatbubble-launcher, .erp2-chatbubble-panel, .erp2-chatbubble-panel *, .erp2-chatbubble-picker, .erp2-voicecircle, .erp2-voicecircle * { animation: none !important; transition: none !important; }
+      .erp2-chatbubble-launcher, .erp2-chatbubble-panel, .erp2-chatbubble-panel *, .erp2-chatbubble-picker, .erp2-voicecircle, .erp2-voicecircle *, .erp2-voiceorb, .erp2-voiceorb * { animation: none !important; transition: none !important; }
     }
   `;
   document.head.appendChild(style);

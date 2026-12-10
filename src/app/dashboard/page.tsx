@@ -451,7 +451,7 @@ export default function DashboardPage() {
                 </div>
                 <div>
                   <div className="text-sm font-bold text-ink">{title}</div>
-                  <div className="mt-0.5 text-xs leading-4 line-clamp-1 text-ink-secondary">{hint}</div>
+                  <div className="mt-0.5 text-xs leading-5 line-clamp-1 text-ink-secondary">{hint}</div>
                 </div>
               </Link>
             ))}
@@ -465,7 +465,7 @@ export default function DashboardPage() {
             <span className="flex items-center justify-center text-info"><Sparkles size={18} aria-hidden="true" /></span>
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold text-ink">မသိတာရှိရင် AI ကို မေးပါ</p>
-              <p className="text-xs truncate text-ink-secondary">“ဒီနေ့ sales ဘယ်လောက်လဲ?” “Stock နည်းတာ ဘာတွေရှိလဲ?”</p>
+              <p className="text-xs leading-5 truncate text-ink-secondary">“ဒီနေ့ sales ဘယ်လောက်လဲ?” “Stock နည်းတာ ဘာတွေရှိလဲ?”</p>
             </div>
             <span className="inline-flex items-center gap-1 text-xs font-semibold whitespace-nowrap text-[var(--color-primary)]">AI <ArrowRight size={12} aria-hidden="true" /></span>
           </div>}
