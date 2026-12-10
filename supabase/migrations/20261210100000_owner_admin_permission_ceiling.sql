@@ -207,6 +207,19 @@ begin
     raise exception 'Admin requires employees permission to manage staff profiles' using errcode = '42501';
   end if;
 
+  -- set_staff_pin is SECURITY DEFINER and may initialize the PIN of a newly
+  -- appointed Admin. Permit only a login_pin-only NULL -> hash transition;
+  -- direct profile edits remain blocked by RLS and the privileged-target guard.
+  if tg_op = 'UPDATE'
+     and lower(btrim(coalesce(old.role,''))) = 'admin'
+     and lower(btrim(coalesce(new.role,''))) = 'admin'
+     and old.company_id = v_actor_company
+     and old.login_pin is null
+     and new.login_pin is not null
+     and (to_jsonb(new) - 'login_pin') = (to_jsonb(old) - 'login_pin') then
+    return new;
+  end if;
+
   if tg_op = 'INSERT' then
     if new.company_id <> v_actor_company
        or lower(btrim(coalesce(new.role,''))) = 'owner' then
