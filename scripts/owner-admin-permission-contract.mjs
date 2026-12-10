@@ -36,7 +36,7 @@ for (const required of [
   'fn_guard_profile_role_changes',
   'set_staff_pin',
   'fn_guard_company_critical_settings',
-]) assert.ok(migration.includes(required), \`Base RBAC migration missing: \${required}\`)
+]) assert.ok(migration.includes(required), 'Base RBAC migration missing: ' + required)
 assert.match(migration, /new\.role,''\)\)+\s*=\s*'admin'/)
 assert.match(migration, /new\.role_id is not null or new\.permissions is not null/)
 assert.match(migration, /new\.login_pin := null/)
