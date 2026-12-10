@@ -206,7 +206,7 @@ export default function APPage() {
               {loading ? <p className="text-center p-8 text-ink-muted">{t.loading}</p>
               : supplierList.length===0 ? <p className="text-center p-8 text-ink-muted">{t.ap_no_debt}</p>
               : supplierList.map(s => (
-                <div key={s.id} className="p-4 flex items-center justify-between cursor-pointer hover:bg-surface-2" onClick={()=>setFilterSupplier(s.id)}>
+                <div key={s.id} data-pressable className="p-4 flex items-center justify-between cursor-pointer hover:bg-surface-2" onClick={()=>setFilterSupplier(s.id)}>
                   <div>
                     <p className="font-bold text-blue-700">{s.name}</p>
                     <p className="text-xs text-ink-muted">{s.purchases.length} {t.ap_col_times}</p>
@@ -234,7 +234,7 @@ export default function APPage() {
                 ) : supplierList.length === 0 ? (
                   <tr><td colSpan={4} className="text-center p-8 text-ink-muted">{t.ap_no_debt}</td></tr>
                 ) : supplierList.map(s => (
-                  <tr key={s.id} className="border-b hover:bg-surface-2 cursor-pointer" onClick={() => setFilterSupplier(s.id)}>
+                  <tr key={s.id} data-pressable className="border-b hover:bg-surface-2 cursor-pointer" onClick={() => setFilterSupplier(s.id)}>
                     <td className="p-3 font-medium text-blue-700 hover:underline">{s.name}</td>
                     <td className="p-3 text-center text-ink-muted">{s.purchases.length} {t.ap_col_times}</td>
                     <td className="p-3 text-right font-bold text-danger">K {s.totalDebt.toLocaleString()}</td>
@@ -294,7 +294,7 @@ export default function APPage() {
                         <td className="p-3 text-center">
                           {debt > 0 && (
                             <button onClick={() => openPay(p)}
-                              className="px-3 py-1 bg-orange-500 text-white rounded text-xs hover:bg-orange-600 min-h-11">
+                              className="px-3 py-1 bg-orange-500 text-white rounded text-xs hover:bg-orange-600 min-h-11 transition-all active:scale-95">
                               {t.ap_pay_btn}
                             </button>
                           )}

@@ -479,7 +479,7 @@ export default function ARPage() {
               {loading ? <p className="text-center p-8 text-ink-muted">{t.loading}</p>
               : customerList.length===0 ? <p className="text-center p-8 text-ink-muted">{t.ar_no_debt}</p>
               : customerList.map(c => (
-                <div key={c.id} className="p-4 flex items-center justify-between cursor-pointer transition-colors border-b-[0.5px] border-line"
+                <div key={c.id} data-pressable className="p-4 flex items-center justify-between cursor-pointer transition-colors border-b-[0.5px] border-line"
 
                   onMouseEnter={e=>(e.currentTarget.style.background='var(--color-bg)')}
                   onMouseLeave={e=>(e.currentTarget.style.background='transparent')}
@@ -517,7 +517,7 @@ export default function ARPage() {
                 ) : customerList.length === 0 ? (
                   <tr><td colSpan={4} className="text-center p-8 text-ink-muted">{t.ar_no_debt}</td></tr>
                 ) : customerList.map(c => (
-                  <tr key={c.id} className="border-b hover:bg-surface-2 cursor-pointer" onClick={() => setFilterCustomer(c.id)}>
+                  <tr key={c.id} data-pressable className="border-b hover:bg-surface-2 cursor-pointer" onClick={() => setFilterCustomer(c.id)}>
                     <td className="p-3 font-medium text-blue-700">{c.name}</td>
                     <td className="p-3 text-center text-ink-muted">{c.sales.length} {t.ar_times}</td>
                     <td className="p-3 text-right font-bold text-warning">K {c.totalDebt.toLocaleString()}</td>
@@ -560,7 +560,7 @@ export default function ARPage() {
                   {selectedCustomerData?.sales.map(s => {
                     const debt = Number(s.total_amount) - Number(s.amount_received)
                     return (
-                      <tr key={s.id}
+                      <tr key={s.id} data-pressable
                         className={"border-b cursor-pointer transition-colors " + (selectedSales.includes(s.id) ? "bg-warning-bg" : "hover:bg-surface-2")}
                         onClick={() => debt > 0 && !batchPlan && toggleSale(s.id)}>
                         <td className="p-3" onClick={e => e.stopPropagation()}>
@@ -587,8 +587,8 @@ export default function ARPage() {
                         <td className="p-3 text-right font-bold text-warning">K {debt.toLocaleString()}</td>
                         <td className="p-3 text-center">
                           {debt > 0 && (
-                            <button onClick={() => openReceive(s)}
-                              className="px-3 py-1 bg-green-500 text-white rounded text-xs hover:bg-green-600 min-h-11">
+                            <button onClick={(e) => { e.stopPropagation(); openReceive(s); }}
+                              className="px-3 py-1 bg-green-500 text-white rounded text-xs hover:bg-green-600 min-h-11 transition-all active:scale-95">
                               {t.ar_receive_btn}
                             </button>
                           )}

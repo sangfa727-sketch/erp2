@@ -226,7 +226,7 @@ export default function AdminProductsPage() {
               {filtered.map(p => {
                 const isLow = Number(p.stock_qty) <= Number(p.reorder_level)
                 return (
-                  <div key={p.id} data-vocab-row="product" className={`material-control rounded-xl p-4 transition-all active:scale-[0.99] bg-surface-1 border border-line border-l-4 shadow-md ${isLow ? 'border-l-danger' : 'border-l-success'}`}>
+                  <div key={p.id} data-vocab-row="product" className={`material-control rounded-xl p-4 transition-all bg-surface-1 border border-line border-l-4 shadow-md ${isLow ? 'border-l-danger' : 'border-l-success'}`}>
                     <div className="flex items-start justify-between mb-3">
                       <div className="flex-1 min-w-0 pr-2">
                         <p className="font-bold text-sm text-ink">{p.name}</p>
@@ -237,7 +237,7 @@ export default function AdminProductsPage() {
                           className="material-control min-h-[44px] px-3 py-1.5 rounded-xl text-xs font-medium text-white transition-colors hover:opacity-90 bg-amber-500"
                          >{t.btn_edit}</button>
                         <button onClick={() => handleDelete(p.id)}
-                          className="px-3 py-1.5 rounded-xl text-xs font-medium text-white transition-colors hover:opacity-90 bg-red-500 min-h-11"
+                          className="px-3 py-1.5 rounded-xl text-xs font-medium text-white transition-all active:scale-95 hover:opacity-90 bg-red-500 min-h-11"
                          >{t.btn_delete}</button>
                       </div>
                     </div>

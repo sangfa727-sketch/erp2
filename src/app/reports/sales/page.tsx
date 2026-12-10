@@ -206,7 +206,7 @@ export default function SalesReportPage() {
                 const balance = Number(txn.total_amount) - Number(txn.amount_received)
                 return (
                   <div key={txn.id} 
-                    className={`material-control rounded-xl p-4 transition-all active:scale-[0.99] bg-surface-1 border border-line border-l-4 shadow-md ${isCash ? 'border-l-success' : 'border-l-warning'}`}>
+                    className={`material-control rounded-xl p-4 transition-all bg-surface-1 border border-line border-l-4 shadow-md ${isCash ? 'border-l-success' : 'border-l-warning'}`}>
                     {/* Header */}
                     <div className="flex justify-between items-start mb-3">
                       <div className="flex items-center gap-2">
