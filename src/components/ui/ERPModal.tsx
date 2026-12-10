@@ -7,6 +7,9 @@ interface ERPModalProps {
   open: boolean
   children: React.ReactNode
   exitDuration?: number
+  /** Called on Escape (P1 modal semantics, like ERPSelect/ERPDatePicker). */
+  onClose?: () => void
+  ariaLabel?: string
 }
 
 /**
@@ -16,7 +19,7 @@ interface ERPModalProps {
  * - retains the last rendered modal for a short exit transition;
  * - locks background scrolling only while the modal is open.
  */
-export default function ERPModal({ open, children, exitDuration = 150 }: ERPModalProps) {
+export default function ERPModal({ open, children, exitDuration = 150, onClose, ariaLabel }: ERPModalProps) {
   const [mounted, setMounted] = useState(false)
   const [phase, setPhase] = useState<'opening' | 'open' | 'closing'>('opening')
   const [retainedChildren, setRetainedChildren] = useState<React.ReactNode>(children)
@@ -51,10 +54,29 @@ export default function ERPModal({ open, children, exitDuration = 150 }: ERPModa
     }
   }, [open])
 
+  // Escape closes the modal when the caller provides an onClose handler.
+  useEffect(() => {
+    if (!open || !onClose) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation()
+        onClose()
+      }
+    }
+    document.addEventListener('keydown', onKeyDown, true)
+    return () => document.removeEventListener('keydown', onKeyDown, true)
+  }, [open, onClose])
+
   if (!mounted || typeof document === 'undefined') return null
 
   return createPortal(
-    <div className={`erp-modal-portal is-${phase}`} data-modal-phase={phase}>
+    <div
+      className={`erp-modal-portal is-${phase}`}
+      data-modal-phase={phase}
+      role="dialog"
+      aria-modal="true"
+      aria-label={ariaLabel}
+    >
       {retainedChildren}
     </div>,
     document.body,

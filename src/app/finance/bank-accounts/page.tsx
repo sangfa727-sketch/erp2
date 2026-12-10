@@ -7,6 +7,7 @@ import { getCompanyId } from '@/lib/getCompanyId'
 import { getDb } from '@/lib/db'
 import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/lib/i18n'
+import Button from '@/components/ui/Button'
 import ConfirmModal from '@/components/ui/ConfirmModal'
 import { toEnglishNumber } from '@/lib/utils'
 import { MoneyFlowOverview } from '@/components/finance/MoneyFlowUX'
@@ -195,10 +196,9 @@ export default function BankAccountsPage() {
               className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-sm font-medium">
               ⚙️ {(t as any).bank_types_btn}
             </button>
-            <button onClick={openAdd}
-              className="inline-flex items-center px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-medium hover:bg-blue-700">
+            <Button variant="primary" size="md" onClick={openAdd}>
               {(t as any).bank_add}
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -251,10 +251,9 @@ export default function BankAccountsPage() {
                         {t.cancel}
                       </button>
                     )}
-                    <button onClick={saveType} disabled={typeSaving}
-                      className="flex-1 py-2 bg-blue-600 text-white rounded-xl text-sm font-medium disabled:opacity-50">
+                    <Button variant="primary" size="md" onClick={saveType} disabled={typeSaving} className="flex-1">
                       {typeSaving ? t.loading : typeModal.data.id ? (t as any).bank_type_update : (t as any).bank_type_add}
-                    </button>
+                    </Button>
                   </div>
                 </div>
               </div>
@@ -372,10 +371,9 @@ export default function BankAccountsPage() {
             {msg && <p className="mt-3 text-sm text-red-500">{msg}</p>}
             <div className="flex gap-2 mt-5">
               <button onClick={() => !saving && closeModal()} disabled={saving} className="flex-1 py-2 border rounded-xl text-sm disabled:opacity-50">{t.cancel}</button>
-              <button onClick={handleSave} disabled={saving}
-                className="flex-1 py-2 bg-blue-600 text-white rounded-xl text-sm font-medium disabled:opacity-50">
+              <Button variant="primary" size="md" onClick={handleSave} disabled={saving} className="flex-1">
                 {saving ? t.settings_saving : '💾 '+t.save}
-              </button>
+              </Button>
             </div>
           </div>
         </div>

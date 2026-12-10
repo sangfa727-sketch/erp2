@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase'
 import { getDb } from '@/lib/db'
 import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/lib/i18n'
+import Button from '@/components/ui/Button'
 import ConfirmModal from '@/components/ui/ConfirmModal'
 import { toEnglishNumber } from '@/lib/utils'
 
@@ -158,8 +159,7 @@ export default function EmployeesPage() {
             <h1 className="text-xl md:text-2xl font-bold text-gray-800">{tAny.page_employees}</h1>
             <span className="inline-flex mt-1 rounded-full px-2 py-0.5 text-xs font-medium" style={{backgroundColor:'var(--color-bg)',color:'var(--color-text-secondary)'}}>{activeCount} ဦး</span>
           </div>
-          <button onClick={()=>setModal({...EMPTY})}
-            className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium">{tAny.emp_add_btn}</button>
+          <Button variant="primary" size="md" onClick={()=>setModal({...EMPTY})}>{tAny.emp_add_btn}</Button>
         </div>
 
         {loadError && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>}
@@ -302,9 +302,9 @@ export default function EmployeesPage() {
             {msg&&<p className={'text-sm mt-3 '+(msg.includes('✅')?'text-green-600':'text-red-500')}>{msg}</p>}
             <div className="flex gap-2 mt-4">
               <button onClick={()=>!saving && (setModal(null),setMsg(''))} disabled={saving} className="flex-1 py-2.5 border rounded-lg text-sm disabled:opacity-50">{t.btn_cancel}</button>
-              <button onClick={handleSave} disabled={saving} className="flex-1 py-2.5 bg-blue-600 text-white rounded-lg text-sm disabled:opacity-50">
+              <Button variant="primary" size="md" onClick={handleSave} disabled={saving} className="flex-1">
                 {saving?t.settings_saving:'✅ '+t.btn_save}
-              </button>
+              </Button>
             </div>
           </div>
         </div>

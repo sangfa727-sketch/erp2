@@ -1,8 +1,13 @@
 'use client'
+import dynamic from 'next/dynamic'
 import { useEffect, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import { createClient } from '@/lib/supabase'
-import ChatBubble from './ChatBubble'
+
+// P1: the 1,800-line ChatBubble (voice + AI) is code-split — it only loads
+// after the gate confirms a session on a non-public route, instead of being
+// bundled into every page through the root layout.
+const ChatBubble = dynamic(() => import('./ChatBubble'), { ssr: false })
 
 const PUBLIC_ROUTES = ['/login', '/signup', '/forgot-password', '/staff-login', '/landing', '/']
 

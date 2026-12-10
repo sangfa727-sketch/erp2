@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { useI18n } from '@/lib/i18n'
+import Button from '@/components/ui/Button'
 
 export default function ForgotPasswordPage() {
   const { t } = useI18n()
@@ -65,9 +66,9 @@ export default function ForgotPasswordPage() {
               required
             />
           </div>
-          <button type="submit" disabled={loading} className="w-full bg-blue-600 disabled:opacity-60 text-white py-2 rounded">
+          <Button type="submit" variant="primary" size="md" disabled={loading} className="w-full">
             {loading ? t.loading : t.reset_btn}
-          </button>
+          </Button>
         </form>
         <a href="/login" className="block text-center mt-4 text-blue-600 text-sm">{t.back_to_login}</a>
       </div>

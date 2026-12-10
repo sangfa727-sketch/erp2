@@ -8,6 +8,9 @@ import Link from 'next/link'
 import { useI18n } from '@/lib/i18n'
 import { MoneyFlowOverview } from '@/components/finance/MoneyFlowUX'
 import KpiCard, { type KpiTone } from '@/components/ui/KpiCard'
+import Button from '@/components/ui/Button'
+import Card, { CardBody, CardHeader } from '@/components/ui/Card'
+import Badge from '@/components/ui/Badge'
 import SalesTrendChart, { type TrendPoint } from '@/components/ui/SalesTrendChart'
 import { useCachedFetch } from '@/lib/cache'
 import {
@@ -67,7 +70,12 @@ function rangeBounds(range: DateRange): { start: Date; end: Date; prevStart: Dat
   }
   const start = new Date(now.getFullYear(), now.getMonth(), 1)
   const prevStart = new Date(now.getFullYear(), now.getMonth() - 1, 1)
-  return { start, end: now, prevStart, prevEnd: start, bucket: 'day' }
+  // Like-for-like (N1): month-to-date vs the same elapsed days last month
+  // (e.g. Dec 1–10 vs Nov 1–10), not vs the full previous month, which made
+  // the delta systematically negative early in the month. Clamped to `start`
+  // so a short previous month never spills into the current month.
+  const prevEnd = new Date(Math.min(startOfDay(addDays(prevStart, now.getDate())).getTime(), start.getTime()))
+  return { start, end: now, prevStart, prevEnd, bucket: 'day' }
 }
 
 function pctChange(current: number, previous: number): number {
@@ -407,7 +415,7 @@ export default function DashboardPage() {
                     type="button"
                     onClick={() => setRange(option.value)}
                     aria-pressed={range === option.value}
-                    className="rounded-full px-3 py-1.5 text-xs font-semibold transition-colors"
+                    className="rounded-full px-4 min-h-[44px] text-xs font-semibold transition-colors"
                     style={range === option.value
                       ? { background: 'var(--color-primary)', color: '#FFFFFF' }
                       : { background: 'transparent', color: 'var(--color-text-secondary)' }}
@@ -416,7 +424,7 @@ export default function DashboardPage() {
                   </button>
                 ))}
               </div>
-              <div className="hidden sm:flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold" style={{ background: 'var(--surface-1)', border: '1px solid var(--color-border)', color: 'var(--color-text-secondary)' }}>
+              <div className="hidden sm:flex items-center gap-2 rounded-full px-3 min-h-[44px] text-xs font-semibold" style={{ background: 'var(--surface-1)', border: '1px solid var(--color-border)', color: 'var(--color-text-secondary)' }}>
                 <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />{t.live}
               </div>
             </div>
@@ -424,7 +432,7 @@ export default function DashboardPage() {
         </header>
 
         <section aria-label="Quick actions" className="mb-5">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 md:gap-3">
+          <div className="erp-stagger grid grid-cols-2 md:grid-cols-4 gap-2.5 md:gap-3">
             {quickActions.filter(item => canView(item.permission)).map(({ href, icon: Icon, title, hint }, i) => (
               <Link key={href} href={href} className="material-control group min-h-[104px] md:min-h-[116px] rounded-xl p-4 flex flex-col justify-between" style={{ background: i === 0 ? 'var(--surface-1)' : 'var(--surface-2)', borderColor: i === 0 ? 'var(--color-primary)' : 'var(--color-border)' }}>
                 <div className="flex items-center justify-between">
@@ -435,7 +443,7 @@ export default function DashboardPage() {
                 </div>
                 <div>
                   <div className="text-sm font-bold" style={{ color: 'var(--color-text)' }}>{title}</div>
-                  <div className="mt-0.5 text-[11px] leading-4 line-clamp-1" style={{ color: 'var(--color-text-secondary)' }}>{hint}</div>
+                  <div className="mt-0.5 text-xs leading-4 line-clamp-1" style={{ color: 'var(--color-text-secondary)' }}>{hint}</div>
                 </div>
               </Link>
             ))}
@@ -464,9 +472,9 @@ export default function DashboardPage() {
         ) : loadError ? (
           <div role="alert" className="rounded-2xl border p-6 text-center" style={{ background: 'var(--color-card)', borderColor: 'var(--color-border)' }}>
             <p className="font-semibold" style={{ color: 'var(--color-text)' }}>{loadError}</p>
-            <button type="button" onClick={() => void refresh()} className="mt-4 rounded-xl px-5 py-2.5 text-sm font-semibold text-white" style={{ background: 'var(--color-primary)' }}>
+            <Button variant="primary" size="md" onClick={() => void refresh()} className="mt-4">
               ပြန်ကြိုးစားရန်
-            </button>
+            </Button>
           </div>
         ) : (
           <>
@@ -478,18 +486,18 @@ export default function DashboardPage() {
                     activeAccounts={dashData.activeAccounts}
                   />
                 )}
-                <div className="mt-2 flex flex-wrap gap-2 text-[11px]" style={{ color: 'var(--color-text-secondary)' }}>
-                  {canView('bank_accounts') && <Link href="/finance/bank-accounts" className="material-control inline-flex min-h-[36px] items-center gap-1 rounded-full px-3 py-2"><Landmark size={12} aria-hidden="true" /> Accounts</Link>}
-                  {canView('money_flow') && <Link href="/finance/money-flow" className="material-control inline-flex min-h-[36px] items-center gap-1 rounded-full px-3 py-2"><Banknote size={12} aria-hidden="true" /> Money Flow</Link>}
-                  {canView('ar') && <Link href="/finance/ar" className="material-control inline-flex min-h-[36px] items-center gap-1 rounded-full px-3 py-2"><ArrowUpRight size={12} aria-hidden="true" /> AR Money In</Link>}
-                  {canView('ap') && <Link href="/finance/ap" className="material-control inline-flex min-h-[36px] items-center gap-1 rounded-full px-3 py-2"><ArrowDownRight size={12} aria-hidden="true" /> AP Money Out</Link>}
-                  {canView('expenses') && <Link href="/expenses" className="material-control inline-flex min-h-[36px] items-center gap-1 rounded-full px-3 py-2"><Receipt size={12} aria-hidden="true" /> Expenses</Link>}
+                <div className="mt-2 flex flex-wrap gap-2 text-xs" style={{ color: 'var(--color-text-secondary)' }}>
+                  {canView('bank_accounts') && <Link href="/finance/bank-accounts" className="material-control inline-flex min-h-[44px] items-center gap-1 rounded-full px-3 py-2"><Landmark size={12} aria-hidden="true" /> Accounts</Link>}
+                  {canView('money_flow') && <Link href="/finance/money-flow" className="material-control inline-flex min-h-[44px] items-center gap-1 rounded-full px-3 py-2"><Banknote size={12} aria-hidden="true" /> Money Flow</Link>}
+                  {canView('ar') && <Link href="/finance/ar" className="material-control inline-flex min-h-[44px] items-center gap-1 rounded-full px-3 py-2"><ArrowUpRight size={12} aria-hidden="true" /> AR Money In</Link>}
+                  {canView('ap') && <Link href="/finance/ap" className="material-control inline-flex min-h-[44px] items-center gap-1 rounded-full px-3 py-2"><ArrowDownRight size={12} aria-hidden="true" /> AP Money Out</Link>}
+                  {canView('expenses') && <Link href="/expenses" className="material-control inline-flex min-h-[44px] items-center gap-1 rounded-full px-3 py-2"><Receipt size={12} aria-hidden="true" /> Expenses</Link>}
                 </div>
               </section>
             )}
 
             {kpiCards.some(card => canView(card.permission)) && (
-              <section className="grid grid-cols-2 md:grid-cols-4 gap-2.5 md:gap-3 mb-5">
+              <section className="erp-stagger grid grid-cols-2 md:grid-cols-4 gap-2.5 md:gap-3 mb-5">
                 {kpiCards.filter(card => canView(card.permission)).map(card => (
                   <KpiCard
                     key={card.label}
@@ -509,16 +517,14 @@ export default function DashboardPage() {
             )}
 
             {canView('reports') && (
-              <section className="mb-5 rounded-2xl overflow-hidden" style={{ background: 'var(--color-card)', border: '1px solid var(--color-border)', boxShadow: 'var(--shadow-md)' }}>
-                <div className="p-4 border-b" style={{ background: 'var(--color-bg)', borderColor: 'var(--color-border)' }}>
+              <Card className="mb-5">
+                <CardHeader>
                   <div className="flex items-center justify-between">
                     <h2 className="font-bold" style={{ color: 'var(--color-text)' }}>{t.dash_trend}</h2>
-                    <span className="text-xs px-3 py-1 rounded-full" style={{ background: 'var(--color-info-bg)', border: '1px solid var(--color-info-border)', color: 'var(--color-info)' }}>
-                      {rangeLabel}
-                    </span>
+                    <Badge tone="info">{rangeLabel}</Badge>
                   </div>
-                </div>
-                <div className="p-4">
+                </CardHeader>
+                <CardBody>
                   {dashData.trend.every(p => p.value <= 0) ? (
                     <div className="flex flex-col items-center justify-center gap-2 py-8 text-center" style={{ color: 'var(--color-text-secondary)' }}>
                       <TrendingUp size={28} aria-hidden="true" />
@@ -527,8 +533,8 @@ export default function DashboardPage() {
                   ) : (
                     <SalesTrendChart data={dashData.trend} ariaLabel={`${t.dash_trend} — ${rangeLabel}`} />
                   )}
-                </div>
-              </section>
+                </CardBody>
+              </Card>
             )}
 
             {/* Bottom Panels */}
@@ -536,24 +542,14 @@ export default function DashboardPage() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
 
                 {/* Top Products */}
-                {canView('reports') && <div className="rounded-2xl overflow-hidden" style={{
-                  background: 'var(--color-card)',
-                  border: '1px solid var(--color-border)',
-                  boxShadow: 'var(--shadow-md)',
-                }}>
-                  <div className="p-4 border-b" style={{ background: 'var(--color-bg)', borderColor: 'var(--color-border)' }}>
+                {canView('reports') && <Card>
+                  <CardHeader>
                     <div className="flex items-center justify-between">
                       <h2 className="font-bold flex items-center gap-2" style={{ color: 'var(--color-text)' }}><Trophy size={16} aria-hidden="true" /> {t.top_products}</h2>
-                      <span className="text-xs px-3 py-1 rounded-full" style={{
-                        background: 'var(--color-info-bg)',
-                        border: '1px solid var(--color-info-border)',
-                        color: 'var(--color-info)',
-                      }}>
-                        {rangeLabel}
-                      </span>
+                      <Badge tone="info">{rangeLabel}</Badge>
                     </div>
-                  </div>
-                  <div className="p-4">
+                  </CardHeader>
+                  <CardBody>
                     {dashData.topProducts.length === 0 ? (
                       <div className="flex flex-col items-center justify-center gap-2 py-10 text-center" style={{ color: 'var(--color-text-secondary)' }}>
                         <Inbox size={28} aria-hidden="true" />
@@ -562,7 +558,10 @@ export default function DashboardPage() {
                     ) : (
                       <div className="space-y-4">
                         {dashData.topProducts.map((p, i) => {
-                          const pct = Math.round((p.revenue / (dashData.topProducts[0] as TopProduct).revenue) * 100)
+                          // N8: guard divide-by-zero — if the top product has
+                          // zero revenue (all revenues 0), pct would be NaN.
+                          const topRevenue = (dashData.topProducts[0] as TopProduct).revenue || 0
+                          const pct = topRevenue > 0 ? Math.round((p.revenue / topRevenue) * 100) : 0
                           return (
                             <div key={i} className="rounded-xl p-3" style={{
                               background: 'var(--surface-2)',
@@ -595,30 +594,20 @@ export default function DashboardPage() {
                         })}
                       </div>
                     )}
-                  </div>
-                </div>}
+                  </CardBody>
+                </Card>}
 
                 {/* Stock Alerts */}
-                {canView('inventory') && <div className="rounded-2xl overflow-hidden" style={{
-                  background: 'var(--color-card)',
-                  border: '1px solid var(--color-border)',
-                  boxShadow: 'var(--shadow-md)',
-                }}>
-                  <div className="p-4 border-b" style={{ background: 'var(--color-bg)', borderColor: 'var(--color-border)' }}>
+                {canView('inventory') && <Card>
+                  <CardHeader>
                     <div className="flex items-center justify-between">
                       <h2 className="font-bold flex items-center gap-2" style={{ color: 'var(--color-text)' }}><Package size={16} aria-hidden="true" /> {t.stock_alerts}</h2>
-                      <Link href="/inventory"
-                        className="text-xs font-medium px-3 py-1 rounded-full transition-all hover:scale-105"
-                        style={{
-                          background: 'var(--color-info-bg)',
-                          border: '1px solid var(--color-info-border)',
-                          color: 'var(--color-info)',
-                        }}>
-                        {(t as any).dash_view_all || 'View all'}
+                      <Link href="/inventory" className="transition-all hover:scale-105">
+                        <Badge tone="info">{(t as any).dash_view_all || 'View all'}</Badge>
                       </Link>
                     </div>
-                  </div>
-                  <div className="p-4">
+                  </CardHeader>
+                  <CardBody>
                     {dashData.lowStockItems.length === 0 ? (
                       <div className="flex flex-col items-center justify-center py-8 gap-3 rounded-xl" style={{
                         background: 'var(--color-success-bg)',
@@ -648,7 +637,7 @@ export default function DashboardPage() {
                                   </span>
                                 </div>
                                 <span className="text-xs font-bold px-3 py-1 rounded-full text-white"
-                                  style={{ backgroundColor: isOut ? '#dc2626' : '#d97706' }}>
+                                  style={{ backgroundColor: isOut ? 'var(--color-danger)' : 'var(--color-warning)' }}>
                                   {isOut ? 'OUT' : `${p.stock_qty} left`}
                                 </span>
                               </div>
@@ -657,8 +646,8 @@ export default function DashboardPage() {
                         })}
                       </div>
                     )}
-                  </div>
-                </div>}
+                  </CardBody>
+                </Card>}
 
               </div>
             )}

@@ -7,6 +7,7 @@ import { getCompanyId } from '@/lib/getCompanyId'
 import { getDb } from '@/lib/db'
 import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/lib/i18n'
+import Button from '@/components/ui/Button'
 import { clearPendingRequest, discardUnsubmittedRequest, getPendingRequestKey, markPendingRequestAttempted } from '@/lib/idempotency'
 import { MoneyFlowMethodPicker, MoneyFlowImpact } from '@/components/finance/MoneyFlowUX'
 
@@ -168,10 +169,9 @@ export default function SalesReturnPage() {
           <div>
             <h1 className="text-xl md:text-2xl font-bold text-gray-800">↩️ {tAny.page_sales_return}</h1>
           </div>
-          <button onClick={openNew}
-            className="px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-medium hover:bg-blue-700">
+          <Button variant="primary" size="md" onClick={openNew}>
             {tAny.sr_return}
-          </button>
+          </Button>
         </div>
 
         {loadError && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>}
@@ -258,10 +258,9 @@ export default function SalesReturnPage() {
                 <input value={txnSearch} onChange={e=>setTxnSearch(e.target.value)}
                   onKeyDown={e=>e.key==='Enter'&&searchTxn()}
                   className="flex-1 p-2 border rounded-xl text-sm" placeholder={tAny.sr_search_placeholder}/>
-                <button onClick={searchTxn} disabled={txnLoading}
-                  className="px-4 py-2 bg-blue-600 text-white rounded-xl text-sm disabled:opacity-50">
+                <Button variant="primary" size="md" onClick={searchTxn} disabled={txnLoading}>
                   {txnLoading?'...':tAny.sr_search_btn}
-                </button>
+                </Button>
               </div>
               {txnResult && (
                 <div className="mt-2 p-2 bg-white rounded-lg border border-blue-200 text-xs">
@@ -367,10 +366,9 @@ export default function SalesReturnPage() {
 
             <div className="flex gap-2 mt-5">
               <button onClick={()=>{ discardUnsubmittedRequest('erp2:sales-return:pending', requestKey); setModal(null); setRequestKey(null) }} disabled={saving} className="flex-1 py-2 border rounded-xl text-sm">{tAny.sr_cancel}</button>
-              <button onClick={save} disabled={saving}
-                className="flex-1 py-2 bg-blue-600 text-white rounded-xl text-sm font-medium disabled:opacity-50">
+              <Button variant="primary" size="md" onClick={save} disabled={saving} className="flex-1">
                 {saving?tAny.sr_saving:'💾 '+tAny.sr_save}
-              </button>
+              </Button>
             </div>
           </div>
         </div>

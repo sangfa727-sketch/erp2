@@ -1,5 +1,6 @@
 'use client'
 import ERPModal from '@/components/ui/ERPModal'
+import Image from 'next/image'
 import ERPSelect from '@/components/ui/ERPSelect'
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
@@ -512,7 +513,7 @@ export default function SettingsPage() {
                   <div>
                     <label className="block text-xs font-medium text-gray-700 mb-2">{t.settings_logo}</label>
                     <div className="flex items-center gap-4">
-                      {company.logo_url && <img src={company.logo_url} alt="Logo" className="w-16 h-16 object-contain rounded-lg border" />}
+                      {company.logo_url && <Image src={company.logo_url} alt="Logo" width={64} height={64} unoptimized className="w-16 h-16 object-contain rounded-lg border" />}
                       <div className="flex-1">
                         <input type="file" accept="image/*" id="logo_upload" className="hidden"
                           onChange={async (e) => {

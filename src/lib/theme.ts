@@ -24,7 +24,7 @@ export const PRIMARY_COLORS: Record<PrimaryColor, { bg: string; hover: string; t
 }
 
 export const FONT_SIZES: Record<FontSize, string> = {
-  small:  '13px',
+  small:  '14px',
   medium: '15px',
   large:  '17px',
 }
@@ -62,8 +62,10 @@ export const THEMES: Record<ThemeMode, {
   },
 }
 
-/* Status tones per mode — must stay in sync with globals.css :root /
-   [data-theme="dark"] / [data-theme="classic"]. */
+/* Status tones per mode — the SINGLE canonical TypeScript source of truth.
+   ThemeApplier.tsx imports this (it must not duplicate these values).
+   globals.css :root / [data-theme] keeps the same values only as a pre-JS
+   fallback for first paint; if a value changes here, mirror it there. */
 export const STATUS_TOKENS: Record<ThemeMode, Record<string, string>> = {
   light: {
     '--color-success': '#15803d', '--color-success-bg': '#dcfce7', '--color-success-border': '#86efac',

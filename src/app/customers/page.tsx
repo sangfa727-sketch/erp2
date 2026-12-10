@@ -9,6 +9,7 @@ import { toEnglishNumber } from '@/lib/utils'
 import AppLayout from '@/components/layout/AppLayout'
 import { SkeletonPage } from '@/components/ui/Skeleton'
 import { useI18n } from '@/lib/i18n'
+import Button from '@/components/ui/Button'
 import ConfirmModal from '@/components/ui/ConfirmModal'
 
 interface Contact {
@@ -149,10 +150,9 @@ export default function CustomersPage() {
       <div className="px-3 py-4 md:p-6 max-w-5xl mx-auto">
         <div className="flex items-center justify-between gap-3 mb-4">
           <h1 className="text-xl md:text-2xl font-bold" style={{color:'var(--color-text)'}}>👤 {t.page_customers}</h1>
-          <button onClick={() => { setMsg(''); setModal({...EMPTY}) }}
-            className="material-control min-h-[48px] px-4 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-700 transition-colors">
+          <Button variant="primary" size="md" onClick={() => { setMsg(''); setModal({...EMPTY}) }}>
             {t.btn_add}
-          </button>
+          </Button>
         </div>
 
         {loadError && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>}
@@ -408,10 +408,9 @@ export default function CustomersPage() {
                 style={{border:'1px solid var(--color-border)', color:'var(--color-text)'}}>
                 {t.btn_cancel}
               </button>
-              <button onClick={handleSave} disabled={saving} 
-                className="material-control flex-1 min-h-[52px] bg-blue-600 text-white rounded-xl text-sm font-medium disabled:opacity-50 hover:bg-blue-700 transition-colors">
+              <Button variant="primary" size="lg" onClick={handleSave} disabled={saving} className="flex-1">
                 {saving ? 'သိမ်းနေသည်...' : '✅ ' + t.btn_save}
-              </button>
+              </Button>
             </div>
           </div>
         </div>
