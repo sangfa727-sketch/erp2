@@ -101,6 +101,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
   const [collapsed,      setCollapsed]      = useState(() => { try { return localStorage.getItem('erp_sidebar_collapsed') === '1' } catch { return false } })
   const [permissions,    setPermissions]    = useState<string[]>([])
   const [isAdmin,        setIsAdmin]        = useState(false)
+  const [isOwner,        setIsOwner]        = useState(false)
   const [permissionsReady, setPermissionsReady] = useState(false)
   const [staffName,      setStaffName]      = useState('')
   const [companyName,    setCompanyName]    = useState('')
@@ -130,6 +131,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
           activeAuthUserId = null
           setPermissions([])
           setIsAdmin(false)
+          setIsOwner(false)
           setStaffName('')
           return
         }
@@ -138,6 +140,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
         setStaffName(context.fullName)
         setPermissions(context.permissions)
         setIsAdmin(context.isAdmin)
+        setIsOwner(context.isOwner)
       } catch (error) {
         if (requestId === permissionRequest) {
           console.error('[Sidebar] permission lookup failed:', error)
@@ -165,6 +168,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
       setCompanyReady(false)
       setPermissions([])
       setIsAdmin(false)
+      setIsOwner(false)
       setStaffName('')
       setCompanyName('')
       setCompanyLogo('')
@@ -268,7 +272,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
     key === 'support_chat' ||
     key === 'support_tickets' ||
     (permissionsReady &&
-      (isAdmin || permissions.includes('all') || permissions.includes(key)) &&
+      (isOwner || permissions.includes('all') || permissions.includes(key) || (key === 'settings' && isAdmin && permissions.includes('employees'))) &&
       !hiddenMenuKeys.includes(key))
 
   const GROUP_LABELS: Record<string, string> = {
