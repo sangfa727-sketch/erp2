@@ -30,6 +30,7 @@ export function useCachedFetch<T>(
   const cached = getCache(cacheKey)
   const [data, setData] = useState<T | null>(cached)
   const [loading, setLoading] = useState(!cached)
+  const [error, setError] = useState<Error | null>(null)
   const supabase = createClient()
 
   useEffect(() => {
@@ -38,15 +39,22 @@ export function useCachedFetch<T>(
     if (cached) {
       setData(cached)
       setLoading(false)
-      // Background refresh
+      setError(null)
+      // Background refresh — a stale-cache refresh must never surface an
+      // error or blank the dashboard; keep the cached data on failure.
       fetcher(supabase).then(fresh => {
         if (!cancelled) { setData(fresh); setCache(cacheKey, fresh) }
+      }).catch(err => {
+        if (!cancelled) console.error('[useCachedFetch] background refresh failed:', err)
       })
       return
     }
     setLoading(true)
+    setError(null)
     fetcher(supabase).then(fresh => {
       if (!cancelled) { setData(fresh); setCache(cacheKey, fresh); setLoading(false) }
+    }).catch(err => {
+      if (!cancelled) { setError(err instanceof Error ? err : new Error(String(err))); setLoading(false) }
     })
     return () => { cancelled = true }
   }, deps)
@@ -54,11 +62,17 @@ export function useCachedFetch<T>(
   const refresh = async () => {
     clearCache(cacheKey)
     setLoading(true)
-    const fresh = await fetcher(supabase)
-    setData(fresh)
-    setCache(cacheKey, fresh)
-    setLoading(false)
+    setError(null)
+    try {
+      const fresh = await fetcher(supabase)
+      setData(fresh)
+      setCache(cacheKey, fresh)
+    } catch (err) {
+      setError(err instanceof Error ? err : new Error(String(err)))
+    } finally {
+      setLoading(false)
+    }
   }
 
-  return { data, loading, refresh }
+  return { data, loading, refresh, error }
 }
