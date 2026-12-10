@@ -371,10 +371,49 @@ export default function ChatBubble() {
   const pathname = usePathname() || '';
   const [pickerOpen, setPickerOpen] = useState(false);
 
-  // Drag state
+  // Drag state — the launcher is a floating bubble the user can drag
+  // anywhere except over the sidebar (see clampBubblePos). Position is
+  // persisted so it survives reloads and page changes.
+  const BUBBLE_POS_KEY = 'stillastock_bubble_pos';
   const [position, setPosition] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const dragStartRef = useRef({ x: 0, y: 0, posX: 0, posY: 0 });
+  // Set on drag end when the pointer actually moved: the click that
+  // follows pointerup must not toggle the orb mic.
+  const suppressTapRef = useRef(false);
+  // Mobile sidebar drawer open (AppLayout dispatches
+  // 'erp_sidebar_drawer_change'): while open the bubble layer drops
+  // below the drawer so it never sits on top of the sidebar menu.
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  // Fresh page load: never restore an open voice/chat UI (see the
+  // reset effect below).
+  const freshLoadResetRef = useRef(false);
+
+  // Clamp the bubble inside the viewport and OUTSIDE the desktop
+  // sidebar column (w-56 = 224px expanded, w-16 = 64px collapsed, at
+  // the md breakpoint where the sidebar becomes a static column).
+  // On mobile (<768px) the sidebar is an overlay drawer, so the full
+  // width is available — the drawer-open z-index drop handles overlap.
+  const clampBubblePos = useCallback(
+    (x: number, y: number) => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const isDesktop = w >= 768;
+      let collapsed = false;
+      try {
+        collapsed = localStorage.getItem('erp_sidebar_collapsed') === '1';
+      } catch {}
+      const minX = isDesktop ? (collapsed ? 64 : 224) + 12 : 10;
+      const maxX = w - 70;
+      const maxY =
+        pathname === '/voice-pos' ? h - 230 : h - 70;
+      return {
+        x: Math.max(minX, Math.min(x, Math.max(minX, maxX))),
+        y: Math.max(10, Math.min(y, Math.max(10, maxY))),
+      };
+    },
+    [pathname],
+  );
 
   // Recording refs
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -396,7 +435,76 @@ export default function ChatBubble() {
     setMounted(true);
     const w = window.innerWidth;
     const h = window.innerHeight;
-    setPosition({ x: w - 80, y: h - 100 });
+    // Restore the user's saved bubble position (clamped to this
+    // viewport + sidebar); default is the bottom-right corner.
+    let restored: { x: number; y: number } | null = null;
+    try {
+      const raw = localStorage.getItem(BUBBLE_POS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { x: number; y: number };
+        if (Number.isFinite(parsed.x) && Number.isFinite(parsed.y)) {
+          restored = parsed;
+        }
+      }
+    } catch {}
+    setPosition(
+      clampBubblePos(restored?.x ?? w - 80, restored?.y ?? h - 100),
+    );
+    // Mount-only: position restore + session load run once per page
+    // load. (clampBubblePos closes over the mount-time pathname, which
+    // is what the initial clamp needs; route changes are handled by
+    // the /voice-pos lift effect and the sidebar reclamp effect.)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Fresh page load: ALWAYS start closed at the FAB — never restore an
+  // open voice/chat UI. Root cause of the desktop bug: a persisted
+  // voice mode ('voice'/'orb' in stillastock_chat_mode) + isOpen=true
+  // (in stillastock_chat_session) made the component render the voice
+  // HUD/orb straight away on load, so the FAB — and the mode picker —
+  // never appeared on desktop, while mobile (fresh stored state) showed
+  // the picker correctly. Messages/history still persist; only the open
+  // UI resets. The FAB tap → mode picker is the only entry point.
+  useEffect(() => {
+    if (freshLoadResetRef.current) return;
+    if (!mounted || !session) return;
+    freshLoadResetRef.current = true;
+    if (session.isOpen) setSession(setBubbleOpen(session, false));
+    if (mode === 'voice' || mode === 'orb') setMode(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mounted, session, mode]);
+
+  // Keep the bubble out of the sidebar column when it expands/collapses
+  // (Sidebar dispatches 'erp_sidebar_collapsed_change'; storage events
+  // cover cross-tab changes).
+  useEffect(() => {
+    const reclamp = () => setPosition((p) => clampBubblePos(p.x, p.y));
+    const onCollapse = () => reclamp();
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === 'erp_sidebar_collapsed') reclamp();
+    };
+    window.addEventListener('erp_sidebar_collapsed_change', onCollapse);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener('erp_sidebar_collapsed_change', onCollapse);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, [clampBubblePos]);
+
+  // Mobile drawer: drop the bubble layer below the drawer (z-230) while
+  // it is open so the bubble never sits on top of the sidebar menu.
+  // The bubble stays mounted (voice keeps running); only its z-index
+  // changes, and it reappears when the drawer closes.
+  useEffect(() => {
+    const onDrawer = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (detail && typeof detail.open === 'boolean') {
+        setDrawerOpen(detail.open);
+      }
+    };
+    window.addEventListener('erp_sidebar_drawer_change', onDrawer);
+    return () =>
+      window.removeEventListener('erp_sidebar_drawer_change', onDrawer);
   }, []);
 
   // /voice-pos: keep the FAB above the bottom action bar (~110px tall) on
@@ -1115,18 +1223,37 @@ export default function ChatBubble() {
     if (!isDragging) return;
     const dx = e.clientX - dragStartRef.current.x;
     const dy = e.clientY - dragStartRef.current.y;
-    let nx = dragStartRef.current.posX + dx;
-    let ny = dragStartRef.current.posY + dy;
-    const w = window.innerWidth,
-      h = window.innerHeight;
-    nx = Math.max(10, Math.min(nx, w - 70));
-    ny = Math.max(10, Math.min(ny, h - 70));
-    setPosition({ x: nx, y: ny });
+    const nx = dragStartRef.current.posX + dx;
+    const ny = dragStartRef.current.posY + dy;
+    // Sidebar-aware clamp: the bubble can never be dragged over the
+    // desktop sidebar column (or off the viewport).
+    setPosition(clampBubblePos(nx, ny));
   };
   const handleDragEnd = (e: React.PointerEvent) => {
     setIsDragging(false);
     try {
       (e.target as HTMLElement).releasePointerCapture(e.pointerId);
+    } catch {}
+    // A real drag (not a tap) must not toggle the orb mic via the
+    // click that follows pointerup: set the suppress flag and clear
+    // it on the next task, after that click has been swallowed.
+    const moved =
+      Math.abs(e.clientX - dragStartRef.current.x) >= 5 ||
+      Math.abs(e.clientY - dragStartRef.current.y) >= 5;
+    if (moved) {
+      suppressTapRef.current = true;
+      setTimeout(() => {
+        suppressTapRef.current = false;
+      }, 0);
+    }
+    // Persist the resting position (clamped) so it survives reloads
+    // and page changes.
+    try {
+      const p = clampBubblePos(
+        dragStartRef.current.posX + (e.clientX - dragStartRef.current.x),
+        dragStartRef.current.posY + (e.clientY - dragStartRef.current.y),
+      );
+      localStorage.setItem(BUBBLE_POS_KEY, JSON.stringify(p));
     } catch {}
   };
 
@@ -1144,6 +1271,21 @@ export default function ChatBubble() {
     Math.min(position.x - 94, window.innerWidth - pickerW - 12),
   );
   const pickerY = Math.max(12, position.y - pickerH - 12);
+
+  // Voice-orb anchor: the orb sits exactly where the FAB was, so the
+  // bubble never jumps when switching to Voice mode. Anchored by
+  // right/bottom (like the old corner pinning) so its reply pop-up
+  // grows leftward/upward and stays inside the viewport.
+  const orbAnchor = {
+    right: Math.max(12, window.innerWidth - position.x - 60),
+    bottom: Math.max(12, window.innerHeight - position.y - 60),
+  };
+
+  // Bubble layer z-index: below the mobile sidebar drawer (z-230) and
+  // its backdrop (z-229) while the drawer is open, so the bubble never
+  // sits on top of the sidebar menu. It stays mounted (voice keeps
+  // running) and reappears when the drawer closes.
+  const bubbleZ = drawerOpen ? 100 : 9999;
 
   if (!session.isOpen) {
     return (
@@ -1167,7 +1309,7 @@ export default function ChatBubble() {
           position: 'fixed',
           left: position.x,
           top: position.y,
-          zIndex: 9999,
+          zIndex: bubbleZ,
           width: 60,
           height: 60,
           borderRadius: '50%',
@@ -1212,7 +1354,7 @@ export default function ChatBubble() {
               style={{
                 position: 'fixed',
                 inset: 0,
-                zIndex: 9998,
+                zIndex: drawerOpen ? 99 : 9998,
                 background: 'transparent',
               }}
             />
@@ -1224,7 +1366,7 @@ export default function ChatBubble() {
                 position: 'fixed',
                 left: pickerX,
                 top: pickerY,
-                zIndex: 9999,
+                zIndex: bubbleZ,
                 width: 248,
                 background: 'var(--color-card)',
                 border: '1px solid var(--color-border)',
@@ -1323,15 +1465,23 @@ export default function ChatBubble() {
     );
   }
 
-  // Voice mode (orb): compact 60px circle pinned to the bottom-right
-  // corner — the app stays fully visible and usable underneath. Same
-  // voice pipeline as the full HUD (VoiceModeChat variant="orb").
-  // Rendered by the global ChatBubbleGate, so it survives page changes.
+  // Voice mode (orb): compact 60px circle at the FAB's current spot —
+  // the app stays fully visible and usable underneath. Same voice
+  // pipeline as the full HUD (VoiceModeChat variant="orb"). The orb is
+  // draggable with the same handlers as the FAB (tap still toggles the
+  // mic; a drag never does). Rendered by the global ChatBubbleGate,
+  // so it survives page changes.
   if (mode === 'orb') {
     return (
       <VoiceModeChat
         variant="orb"
         liftAboveVoicePosBar={pathname === '/voice-pos'}
+        orbAnchor={orbAnchor}
+        layerZIndex={bubbleZ}
+        onOrbDragStart={handleDragStart}
+        onOrbDragMove={handleDragMove}
+        onOrbDragEnd={handleDragEnd}
+        orbSuppressTapRef={suppressTapRef}
         onExit={handleVoiceExit}
         onSwitchToChat={handleVoiceToChat}
         lang={session.language}
@@ -1372,7 +1522,7 @@ export default function ChatBubble() {
         position: 'fixed',
         right: 20,
         bottom: 20,
-        zIndex: 9999,
+        zIndex: bubbleZ,
         width: 'min(420px, calc(100vw - 24px))',
         height: 'min(640px, calc(100dvh - 40px))',
         background: 'var(--color-card, rgba(255,255,255,0.98))',
