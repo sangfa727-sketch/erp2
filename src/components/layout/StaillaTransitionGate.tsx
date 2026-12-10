@@ -37,6 +37,7 @@ export default function StaillaTransitionGate() {
         clearTimers()
         sessionStorage.removeItem('stailla_workspace_boot')
         setPhase(null)
+        window.dispatchEvent(new Event('stailla_workspace_ready'))
       }, 60_000)
     }
 
@@ -60,6 +61,7 @@ export default function StaillaTransitionGate() {
         clearTimers()
         sessionStorage.removeItem('stailla_workspace_boot')
         setPhase(null)
+        window.dispatchEvent(new Event('stailla_workspace_ready'))
       }, remaining)
     }
 
@@ -70,6 +72,7 @@ export default function StaillaTransitionGate() {
       clearTimers()
       sessionStorage.removeItem('stailla_workspace_boot')
       setPhase(null)
+      window.dispatchEvent(new Event('stailla_workspace_ready'))
     }
     const onLoginSucceeded = () => {
       if (!active) {
