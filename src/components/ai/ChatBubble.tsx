@@ -2101,23 +2101,63 @@ function Dot({ delay }: { delay: number }) {
 }
 
 // ───────────────── Inline SVG icons ─────────────────
+// RobotIcon — AI Assistant mascot (FAB + chat header).
+// FIX (robot looked see-through): the old icon was outline-only — the
+// <svg> had fill="none" and the body <rect> had no fill at all — so the
+// body was literally transparent: whatever sat behind the button (page
+// content, sidebar, cards) showed straight through the robot's chest,
+// and the 1px arm/leg stubs + tipless antenna made it read as a broken
+// wireframe. Every body part below is now a solid white fill, so the
+// silhouette is fully opaque on any background; face details (eyes,
+// smile, chest light) are knocked out in the theme primary so they
+// always contrast with the white body.
+// Proportions (24x24 grid): antenna ball + stem, big rounded head with
+// ears, small chest body, arms kept apart from the body by a gap, short
+// feet. Head-dominant on purpose so the face still reads at 20px
+// (header avatar size).
 function RobotIcon({ small = false }: { small?: boolean }) {
   const size = small ? 20 : 30;
+  const face = 'var(--color-primary, #2563eb)';
   return (
     <svg
       width={size}
       height={size}
       viewBox="0 0 24 24"
-      fill="none"
-      stroke="white"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
+      aria-hidden="true"
     >
-      <rect x="4" y="7" width="16" height="12" rx="3" />
-      <circle cx="9" cy="13" r="1.3" fill="white" />
-      <circle cx="15" cy="13" r="1.3" fill="white" />
-      <path d="M12 3v4M8 19v2M16 19v2M3 13h1M20 13h1" />
+      {/* antenna: ball + stem */}
+      <circle cx="12" cy="2" r="1.3" fill="white" />
+      <path
+        d="M12 3.3V5.2"
+        stroke="white"
+        strokeWidth={1.6}
+        strokeLinecap="round"
+      />
+      {/* ears */}
+      <rect x="3.8" y="8.2" width="1.7" height="3.6" rx="0.85" fill="white" />
+      <rect x="18.5" y="8.2" width="1.7" height="3.6" rx="0.85" fill="white" />
+      {/* head */}
+      <rect x="5.5" y="5.2" width="13" height="9.3" rx="3" fill="white" />
+      {/* eyes + smile (primary on white) */}
+      <circle cx="9.6" cy="9.6" r="1.35" style={{ fill: face }} />
+      <circle cx="14.4" cy="9.6" r="1.35" style={{ fill: face }} />
+      <path
+        d="M10.2 12.3Q12 13.7 13.8 12.3"
+        fill="none"
+        strokeWidth={1.3}
+        strokeLinecap="round"
+        style={{ stroke: face }}
+      />
+      {/* neck + body */}
+      <rect x="10.5" y="14.5" width="3" height="1.2" fill="white" />
+      <rect x="6.5" y="15.4" width="11" height="5.2" rx="2.2" fill="white" />
+      <circle cx="12" cy="18" r="1.1" style={{ fill: face }} />
+      {/* arms (gap from the body so they read as separate parts) */}
+      <rect x="3.6" y="16" width="2" height="4.4" rx="1" fill="white" />
+      <rect x="18.4" y="16" width="2" height="4.4" rx="1" fill="white" />
+      {/* feet */}
+      <rect x="9" y="20.6" width="2.2" height="1.9" rx="1" fill="white" />
+      <rect x="12.8" y="20.6" width="2.2" height="1.9" rx="1" fill="white" />
     </svg>
   );
 }
