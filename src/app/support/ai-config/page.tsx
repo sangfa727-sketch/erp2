@@ -197,10 +197,9 @@ export default function AIConfigPage() {
           <p className="text-sm text-[var(--color-text-secondary)]">{t.sub}</p>
         </div>
 
-        <div className="flex gap-1 mb-6 p-1 rounded-2xl w-fit" style={{background:'var(--color-card)',boxShadow:'inset 0 2px 8px rgba(0,0,0,0.08)'}}>
+        <div className="flex gap-1 mb-6 p-1 rounded-2xl w-fit bg-surface-1 shadow-[inset_0_2px_8px_rgba(0,0,0,0.08)]">
           {(['ai','channel'] as const).map(tb=>(
-            <button key={tb} onClick={()=>setTab(tb)} className="px-5 py-2 rounded-xl text-sm font-medium transition-all duration-200"
-              style={tab===tb?{background:'#8b5cf6',color:'#fff',boxShadow:'0 4px 12px rgba(139,92,246,0.4)'}:{color:'var(--color-text-secondary)',background:'transparent'}}>
+            <button key={tb} onClick={()=>setTab(tb)} className={`px-5 py-2 rounded-xl text-sm font-medium transition-all duration-200 min-h-11 ${tab===tb ? 'bg-[#8b5cf6] text-white shadow-[0_4px_12px_rgba(139,92,246,0.4)]' : 'text-ink-secondary bg-transparent'}`}>
               {tb==='ai'?'🤖 '+t.tabAI:'📱 '+t.tabCh}
             </button>
           ))}
@@ -254,8 +253,7 @@ export default function AIConfigPage() {
               <Sec color="var(--color-warning-bg)" border="var(--color-warning-border)" icon="💰" title={t.pricing}>
                 <div className="grid grid-cols-3 gap-3 mb-4">
                   {(['fixed','discount','flex'] as const).map(m=>(
-                    <button key={m} onClick={()=>setForm(f=>({...f,pricing_mode:m}))} className="p-3 rounded-2xl text-center transition-all duration-200"
-                      style={{border:form.pricing_mode===m?'2px solid #8b5cf6':'1.5px solid var(--color-border)',background:form.pricing_mode===m?'var(--tint-violet-gradient)':'var(--color-card)',boxShadow:form.pricing_mode===m?'0 4px 16px rgba(139,92,246,0.2)':'0 2px 6px rgba(0,0,0,0.05)'}}>
+                    <button key={m} onClick={()=>setForm(f=>({...f,pricing_mode:m}))} className={`p-3 rounded-2xl text-center transition-all duration-200 ${form.pricing_mode===m ? 'border-2 border-[#8b5cf6] bg-[var(--tint-violet-gradient)] shadow-[0_4px_16px_rgba(139,92,246,0.2)]' : 'border-[1.5px] border-line bg-surface-1 shadow-[0_2px_6px_rgba(0,0,0,0.05)]'}`}>
                       <div className="text-xl mb-1">{m==='fixed'?'🔒':m==='discount'?'⬇️':'↕️'}</div>
                       <div className="text-xs font-semibold text-[var(--color-text)]">{m==='fixed'?'Fixed':m==='discount'?'Discount':'Flexible'}</div>
                       <div className="text-xs mt-1 text-[var(--color-text-secondary)]">{m==='fixed'?t.fixedDesc:m==='discount'?t.discountDesc:t.flexDesc}</div>
@@ -303,7 +301,7 @@ export default function AIConfigPage() {
             </div>
 
             <div className="w-full lg:w-96 flex-shrink-0">
-              <div className="rounded-3xl p-5 lg:sticky lg:top-6" style={{background:'var(--color-card)',border:'1.5px solid var(--color-border)',boxShadow:'0 8px 32px rgba(0,0,0,0.08)'}}>
+              <div className="rounded-3xl p-5 lg:sticky lg:top-6 bg-surface-1 border-[1.5px] border-line shadow-[0_8px_32px_rgba(0,0,0,0.08)]">
                 <div className="flex items-center gap-2 mb-4">
                   <span className="text-lg">💬</span>
                   <span className="text-sm font-semibold text-[var(--color-text)]">{t.faq}</span>
@@ -324,7 +322,7 @@ export default function AIConfigPage() {
                     </div>
                   ))}
                 </div>
-                <button onClick={addFaq} className="w-full mt-3 py-2 rounded-2xl text-xs font-medium transition-all border-[1.5px] border-dashed border-line text-ink-secondary bg-transparent">
+                <button onClick={addFaq} className="w-full mt-3 py-2 rounded-2xl text-xs font-medium transition-all border-[1.5px] border-dashed border-line text-ink-secondary bg-transparent min-h-11">
                   {t.faqAdd}
                 </button>
               </div>
@@ -339,14 +337,14 @@ export default function AIConfigPage() {
               {icon:'💬',bg:'var(--tint-violet-gradient)',name:'Viber',ready:false},
               {icon:'📘',bg:'var(--color-info-bg)',name:'Facebook Messenger',ready:false},
             ].map(ch=>(
-              <div key={ch.name} className="rounded-3xl p-5" style={{background:'var(--color-card)',border:'1.5px solid var(--color-border)',boxShadow:'0 4px 16px rgba(0,0,0,0.06)'}}>
+              <div key={ch.name} className="rounded-3xl p-5 bg-surface-1 border-[1.5px] border-line shadow-[0_4px_16px_rgba(0,0,0,0.06)]">
                 <div className="flex items-center gap-3 mb-4">
                   <div className="w-11 h-11 rounded-2xl flex items-center justify-center text-2xl flex-shrink-0" style={{background:ch.bg}}>{ch.icon}</div>
                   <div>
                     <div className="text-sm font-semibold text-[var(--color-text)]">{ch.name}</div>
                     {ch.ready?(
                       <div className="flex items-center gap-1.5 mt-0.5">
-                        <div className="w-1.5 h-1.5 rounded-full" style={{background:tgStatus==='ok'?'#22c55e':'#ef4444'}}/>
+                        <div className={`w-1.5 h-1.5 rounded-full ${tgStatus==='ok' ? 'bg-success' : 'bg-danger'}`}/>
                         <span className="text-xs text-[var(--color-text-secondary)]">{tgStatus==='ok'?t.tgConnected+': '+tgBotName:tgStatus==='fail'?t.tgFail:t.tgNot}</span>
                       </div>
                     ):<span className="text-xs italic text-[var(--color-text-secondary)]">{t.comingSoon}</span>}
@@ -357,7 +355,7 @@ export default function AIConfigPage() {
                     <div className="text-xs mb-1.5 font-medium text-[var(--color-text-secondary)]">Bot Token</div>
                     <div className="flex gap-2">
                       <input type="text" value={tgToken} onChange={e=>setTgToken(e.target.value)} className="flex-1 text-xs px-3 py-2.5 rounded-xl border-[1.5px] border-line bg-canvas text-ink" placeholder="1234567890:AAG..."/>
-                      <button onClick={connectTelegram} disabled={tgConnecting} className="px-4 py-2.5 rounded-xl text-xs font-semibold text-white whitespace-nowrap"
+                      <button onClick={connectTelegram} disabled={tgConnecting} className="px-4 py-2.5 rounded-xl text-xs font-semibold text-white whitespace-nowrap min-h-11"
                         style={{background:tgStatus==='ok'?'#22c55e':'linear-gradient(135deg,#8b5cf6,#7c3aed)',boxShadow:'0 4px 12px rgba(139,92,246,0.3)'}}>
                         {tgConnecting?t.tgConnecting:tgStatus==='ok'?'✅ '+t.tgConnected:t.tgConnect}
                       </button>

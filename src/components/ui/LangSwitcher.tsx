@@ -37,26 +37,15 @@ export default function LangSwitcher() {
       </button>
 
       {open && (
-        <div className="absolute right-0 top-full mt-1.5 rounded-xl overflow-hidden z-50"
-          style={{
-            backgroundColor: '#ffffff',
-            border: '1px solid #e2e8f0',
-            boxShadow: '0 8px 24px rgba(0,0,0,0.1)',
-            minWidth: '140px',
-          }}>
+        <div className="absolute right-0 top-full mt-1.5 rounded-xl overflow-hidden z-50 bg-surface-1 border border-line shadow-lg min-w-[140px]">
           {LANGS.map(l => (
             <button key={l.code}
               onClick={() => { setLang(l.code as any); setOpen(false) }}
-              className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm transition-colors hover:bg-surface-2"
-              style={{
-                backgroundColor: lang === l.code ? '#f0f9ff' : 'transparent',
-                color: lang === l.code ? '#0891b2' : '#374151',
-                fontWeight: lang === l.code ? '600' : '400',
-              }}>
+              className={`w-full flex items-center gap-2.5 px-4 py-2.5 text-sm transition-colors hover:bg-surface-2 ${lang === l.code ? 'bg-info-bg text-info font-semibold' : 'text-ink font-normal'}`}>
               <span className="text-base">{l.flag}</span>
               <span>{l.label}</span>
               {lang === l.code && (
-                <span className="ml-auto text-xs text-[#0891b2]">✓</span>
+                <span className="ml-auto text-xs text-info">✓</span>
               )}
             </button>
           ))}

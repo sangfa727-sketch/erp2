@@ -335,7 +335,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
             </div>
             <div className="min-w-0">
               <div className="font-bold text-sm text-white truncate">SUPPORT HUB</div>
-              <div className="text-[10px] text-purple-200 uppercase tracking-wide">Customer Service</div>
+              <div className="text-xs text-purple-200 uppercase tracking-wide">Customer Service</div>
             </div>
           </div>
         ) : (
@@ -398,7 +398,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
       >
         {!permissionsReady ? (
           <div className="space-y-3 px-2 py-2" aria-hidden="true">
-            <div className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[.18em] text-[color:var(--sidebar-group-text)]">Preparing workspace</div>
+            <div className="px-3 pb-2 text-xs font-semibold uppercase tracking-[.18em] text-[color:var(--sidebar-group-text)]">Preparing workspace</div>
             {Array.from({ length: 7 }, (_, index) => (
               <div key={index} className="flex h-10 items-center gap-3 rounded-xl px-3 bg-[color:var(--sidebar-hover-bg)]">
                 <span className="h-5 w-5 rounded-md animate-pulse bg-[rgba(100,116,139,.28)]" />
@@ -413,7 +413,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
           return (
             <div key={gi} className={gi > 0 ? 'mt-2' : ''}>
               {group.groupKey && !collapsed && (
-                <p className="px-3 pt-3 pb-2 text-[10px] font-semibold uppercase tracking-widest select-none"
+                <p className="px-3 pt-3 pb-2 text-xs font-semibold uppercase tracking-widest select-none"
                   style={{ color: isSupportMode ? 'rgba(255,255,255,0.5)' : 'var(--sidebar-group-text, #6B7280)' }}>
                   {GROUP_LABELS[group.groupKey] || group.groupKey}
                 </p>

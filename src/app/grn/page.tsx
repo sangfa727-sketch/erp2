@@ -214,7 +214,7 @@ export default function GRNPage() {
       <div className="px-3 py-4 md:p-6 max-w-5xl mx-auto">
         <div className="flex items-center justify-between gap-3 mb-4">
           <h1 className="text-xl font-bold text-ink">📦 {t.page_grn}</h1>
-          <button onClick={openModal} className="text-sm px-4 py-2 rounded-lg font-medium text-white bg-[var(--color-primary)]">{t.grn_add_btn}</button>
+          <button onClick={openModal} className="text-sm px-4 py-2 rounded-lg font-medium text-white bg-[var(--color-primary)] min-h-11">{t.grn_add_btn}</button>
         </div>
 
         {loadError && <div role="alert" className="mb-4 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger">{loadError}</div>}
@@ -225,8 +225,7 @@ export default function GRNPage() {
           ) : grns.length === 0 ? (
             <div className="text-center p-8 text-ink-secondary">{t.grn_no_data}</div>
           ) : grns.map(g => (
-            <div key={g.id} className="material-control rounded-xl p-4"
-              style={{backgroundColor:'var(--color-card)', border:'1px solid var(--color-border)', boxShadow:'0 1px 3px rgba(0,0,0,0.05)'}}>
+            <div key={g.id} className="material-control rounded-xl p-4 bg-surface-1 border border-line shadow-sm">
               <div className="flex items-start justify-between">
                 <div className="flex-1">
                   <div className="flex flex-wrap items-center gap-2 mb-2">
@@ -268,7 +267,7 @@ export default function GRNPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
               <div className="sm:col-span-2">
                 <label className="block text-xs font-medium text-ink-secondary mb-1">Purchase Order (PO) — မဖြစ်မနေ ရွေးချယ်ရန်</label>
-                <ERPSelect value={purchaseId} onChange={e => selectPurchase(e.target.value)} className="pos-search w-full min-h-[48px] p-3 rounded-xl text-sm" style={{backgroundColor:'var(--color-bg)', border:'1px solid var(--color-border)', color:'var(--color-text)'}}>
+                <ERPSelect value={purchaseId} onChange={e => selectPurchase(e.target.value)} className="pos-search w-full min-h-[48px] p-3 rounded-xl text-sm bg-canvas border border-line text-ink">
                   <option value="">Purchase Order ရွေးချယ်ပါ</option>
                   {purchases.map(p => <option key={p.id} value={p.id}>{p.po_no} — {p.supplier?.contact_name || 'Supplier မရှိ'}</option>)}
                 </ERPSelect>
@@ -281,7 +280,7 @@ export default function GRNPage() {
               </div>
               <div>
                 <label className="block text-xs font-medium text-ink-secondary mb-1">{t.grn_received_date}</label>
-                <ERPDatePicker value={receivedDate} onChange={e => setReceivedDate(e.target.value)} className="pos-search w-full min-h-[48px] p-3 rounded-xl text-sm" style={{backgroundColor:'var(--color-bg)', border:'1px solid var(--color-border)', color:'var(--color-text)'}} />
+                <ERPDatePicker value={receivedDate} onChange={e => setReceivedDate(e.target.value)} className="pos-search w-full min-h-[48px] p-3 rounded-xl text-sm bg-canvas border border-line text-ink" />
               </div>
               <div>
                 <label className="block text-xs font-medium text-ink-secondary mb-1">{t.grn_carrier}</label>

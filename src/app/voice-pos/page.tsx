@@ -600,7 +600,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 function Badge({ label, color }: { label: string; color: string }) {
   return (
     <span
-      className={`inline-flex items-center justify-center w-5 h-5 rounded-full ${color} text-white text-[10px] font-bold`}
+      className={`inline-flex items-center justify-center w-5 h-5 rounded-full ${color} text-white text-xs font-bold`}
     >
       {label}
     </span>

@@ -215,7 +215,7 @@ export default function ShipmentsPage() {
         <div className="flex gap-2 mb-4">
           <input type="text" placeholder={t.ship_search} value={search} onChange={e=>setSearch(e.target.value)}
             className="flex-1 p-2 border rounded-lg text-sm" />
-          {filterStatus && <button onClick={()=>setFilterStatus('')} className="px-3 py-2 bg-surface-3 rounded-lg text-sm">{t.ship_filter_clear}</button>}
+          {filterStatus && <button onClick={()=>setFilterStatus('')} className="px-3 py-2 bg-surface-3 rounded-lg text-sm min-h-11">{t.ship_filter_clear}</button>}
         </div>
 
         {filtered.length>0 && (

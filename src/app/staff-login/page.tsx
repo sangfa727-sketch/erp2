@@ -154,8 +154,7 @@ export default function StaffLoginPage() {
   )
 
   return (
-    <div className="auth-entry min-h-screen flex flex-col items-center justify-center px-4"
-      style={{background:'var(--auth-gradient)', fontFamily:'Inter, system-ui, sans-serif'}}>
+    <div className="auth-entry min-h-screen flex flex-col items-center justify-center px-4 bg-[image:var(--auth-gradient)] font-[Inter,system-ui,sans-serif]">
 
       {/* Logo */}
       <div className="mb-8 text-center">

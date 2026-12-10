@@ -381,11 +381,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
 
             <button onClick={handlePinUnlock}
               disabled={pinInput.length !== 4 || pinUnlocking}
-              className="w-full py-3 rounded-xl font-medium text-sm mb-3 transition-all flex items-center justify-center gap-2"
-              style={{
-                backgroundColor: pinInput.length === 4 ? '#2563eb' : '#e5e7eb',
-                color: pinInput.length === 4 ? '#ffffff' : '#9ca3af',
-              }}>
+              className={`w-full py-3 rounded-xl font-medium text-sm mb-3 transition-all flex items-center justify-center gap-2 ${pinInput.length === 4 ? 'bg-primary text-white' : 'bg-[#e5e7eb] text-[#9ca3af]'}`}>
               {pinUnlocking ? (
                 <>
                   <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />

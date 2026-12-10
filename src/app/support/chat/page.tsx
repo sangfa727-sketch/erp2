@@ -171,8 +171,7 @@ export default function SupportChatPage() {
   // ── Conversation List ────────────────────────────────────────────────────────
   const renderList = () => (
     <div
-      className={`flex flex-col border-r ${isMobile ? 'w-full' : 'w-72 flex-shrink-0'}`}
-      style={{ backgroundColor: 'var(--color-card)', borderColor: 'var(--color-border)' }}
+      className={`flex flex-col border-r border-line bg-surface-1 ${isMobile ? 'w-full' : 'w-72 flex-shrink-0'}`}
     >
       <div className="p-3 border-b flex items-center justify-between flex-shrink-0 border-line"
        >
@@ -221,7 +220,7 @@ export default function SupportChatPage() {
                   <span className="text-sm font-medium truncate text-ink">
                     {name}
                   </span>
-                  <span className="text-[10px] flex-shrink-0 text-ink opacity-40">
+                  <span className="text-xs flex-shrink-0 text-ink opacity-40">
                     {new Date(conv.created_at).toLocaleTimeString('my-MM', { hour:'2-digit', minute:'2-digit' })}
                   </span>
                 </div>
@@ -232,7 +231,7 @@ export default function SupportChatPage() {
                     {CHANNEL_LABEL[conv.channel]||conv.channel} · {conv.status}
                   </span>
                   {conv.ai_handled && (
-                    <span className="text-[9px] px-1.5 py-0.5 rounded-md font-medium flex-shrink-0"
+                    <span className="text-xs px-1.5 py-0.5 rounded-md font-medium flex-shrink-0"
                       style={{ background: S.accentLight, color: S.accentText }}>AI</span>
                   )}
                 </div>
@@ -333,7 +332,7 @@ export default function SupportChatPage() {
               <div key={msg.id} className={`flex ${isRight ? 'justify-end' : 'justify-start'}`}>
                 <div className="max-w-[80%]">
                   {isAI && (
-                    <p className="text-[10px] mb-1 flex items-center justify-end gap-1"
+                    <p className="text-xs mb-1 flex items-center justify-end gap-1"
                       style={{ color: S.accentText }}>
                       <span>🤖</span><span>AI</span>
                     </p>
@@ -347,7 +346,7 @@ export default function SupportChatPage() {
                     }}>
                     {msg.content}
                   </div>
-                  <p className="text-[10px] mt-1 px-1"
+                  <p className="text-xs mt-1 px-1"
                     style={{ color: 'var(--color-text)', opacity: 0.4, textAlign: isRight ? 'right' : 'left' }}>
                     {new Date(msg.created_at).toLocaleTimeString('my-MM', { hour:'2-digit', minute:'2-digit' })}
                   </p>

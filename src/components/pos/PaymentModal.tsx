@@ -161,12 +161,7 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
          >
           {([['cash',t.payment_cash],['credit',t.payment_credit],['split',t.payment_split]] as Array<[PayMode, string]>).map(([m,label]) => (
             <button key={m} onClick={() => { setMode(m); setMsg(''); setUseBankTransfer(false) }}
-              className="material-control min-h-[52px] py-2 rounded-lg text-xs font-medium transition-all flex flex-col items-center gap-0.5"
-              style={{
-                backgroundColor: mode === m ? 'var(--color-card, #fff)' : 'transparent',
-                color: mode === m ? 'var(--color-primary, #2563eb)' : 'var(--color-text-sub, #6b7280)',
-                boxShadow: mode === m ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
-              }}>
+              className={`material-control min-h-[52px] py-2 rounded-lg text-xs font-medium transition-all flex flex-col items-center gap-0.5 ${mode === m ? 'bg-surface-1 text-primary shadow-[0_1px_3px_rgba(0,0,0,0.1)]' : 'bg-transparent text-ink-secondary'}`}>
               <span>{label}</span>
             </button>
           ))}
@@ -200,8 +195,7 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
                   </p>
                 ) : bankAccounts.map(b => (
                   <button key={b.id} onClick={() => setSelectedBankId(b.id)}
-                    className="w-full flex items-center gap-3 p-3 rounded-xl transition-all"
-                    style={{ backgroundColor: selectedBankId === b.id ? '#f0fdf4' : 'var(--color-bg, #f9fafb)', border: selectedBankId === b.id ? '2px solid #16a34a' : '2px solid var(--color-border, #e5e7eb)' }}>
+                    className={`w-full flex items-center gap-3 p-3 rounded-xl transition-all border-2 ${selectedBankId === b.id ? 'bg-success-bg border-success-border' : 'bg-canvas border-line'}`}>
                     <div className="flex-1 text-left">
                       <p className="font-medium text-sm text-ink">{b.account_name}</p>
                       <p className="text-xs text-ink-secondary">K {Number(b.current_balance).toLocaleString()}</p>
@@ -385,23 +379,13 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
                  >
                   <button
                     onClick={() => setSplitBankId('')}
-                    className="material-control w-full min-h-[48px] flex items-center gap-2 p-2 rounded-lg text-sm"
-                    style={{
-                      backgroundColor: splitBankId === '' ? '#f0fdf4' : 'transparent',
-                      border: splitBankId === '' ? '1px solid #bbf7d0' : '1px solid transparent',
-                      color: 'var(--color-text, #111827)',
-                    }}>
+                    className={`material-control w-full min-h-[48px] flex items-center gap-2 p-2 rounded-lg text-sm border text-ink ${splitBankId === '' ? 'bg-success-bg border-success-border' : 'border-transparent'}`}>
                     <span>ငွေသားဖြင့်သာ ရောနှောပေးမည်</span>
                     {splitBankId === '' && <span className="ml-auto text-success">✓</span>}
                   </button>
                   {bankAccounts.map(b => (
                     <button key={b.id} onClick={() => setSplitBankId(b.id)}
-                      className="material-control w-full min-h-[48px] flex items-center gap-2 p-2 rounded-lg text-sm"
-                      style={{
-                        backgroundColor: splitBankId === b.id ? '#f0fdf4' : 'transparent',
-                        border: splitBankId === b.id ? '1px solid #bbf7d0' : '1px solid transparent',
-                        color: 'var(--color-text, #111827)',
-                      }}>
+                      className={`material-control w-full min-h-[48px] flex items-center gap-2 p-2 rounded-lg text-sm border text-ink ${splitBankId === b.id ? 'bg-success-bg border-success-border' : 'border-transparent'}`}>
                       <span className="font-medium">{b.account_name}</span>
                       <span className="text-xs ml-auto text-ink-secondary">
                         K {Number(b.current_balance).toLocaleString()}

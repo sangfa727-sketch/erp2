@@ -52,8 +52,8 @@ export default function SignupPage() {
   }
 
   return (
-    <div style={{minHeight:'100vh',display:'flex',alignItems:'center',justifyContent:'center',background:'var(--auth-gradient)',fontFamily:'Inter, system-ui, sans-serif'}}>
-      <div style={{backgroundColor:'var(--color-card)',padding:'2.5rem',borderRadius:'1.5rem',boxShadow:'0 20px 60px rgba(0,0,0,0.1)',width:'100%',maxWidth:'420px',margin:'1rem'}}>
+    <div className="min-h-screen flex items-center justify-center bg-[image:var(--auth-gradient)] font-[Inter,system-ui,sans-serif]">
+      <div className="bg-surface-1 p-10 rounded-3xl shadow-[0_20px_60px_rgba(0,0,0,0.1)] w-full max-w-[420px] m-4">
         <div className="text-center mb-8">
           <div className="w-14 h-14 bg-[var(--color-primary)] rounded-lg flex items-center justify-center mt-0 mx-auto mb-3">
             <span className="text-white font-bold text-2xl">S</span>
@@ -97,7 +97,7 @@ export default function SignupPage() {
                   placeholder="Password ထပ်ရိုက်ပါ" />
               </div>
               <button type="submit" disabled={loading}
-                style={{width:'100%',padding:'14px',borderRadius:'12px',backgroundColor:loading?'#93c5fd':'var(--color-primary)',color:'#ffffff',fontWeight:'700',fontSize:'0.95rem',border:'none',cursor:loading?'not-allowed':'pointer'}}>
+                className={`w-full p-[14px] rounded-xl font-bold text-[0.95rem] text-white ${loading ? 'bg-[#93c5fd] cursor-not-allowed' : 'bg-primary cursor-pointer'}`}>
                 {loading ? 'တည်ဆောက်နေသည်...' : '🚀 အကောင့် ဖွင့်မည်'}
               </button>
             </form>

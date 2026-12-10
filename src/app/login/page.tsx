@@ -78,23 +78,8 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="auth-entry" style={{
-      minHeight: '100vh',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      background: 'var(--auth-gradient)',
-      fontFamily: 'Inter, system-ui, sans-serif',
-    }}>
-      <div className="auth-card" style={{
-        backgroundColor: 'var(--color-card)',
-        padding: '2.5rem',
-        borderRadius: '1.5rem',
-        boxShadow: '0 20px 60px rgba(0,0,0,0.1)',
-        width: '100%',
-        maxWidth: '400px',
-        margin: '1rem',
-      }}>
+    <div className="auth-entry min-h-screen flex items-center justify-center bg-[image:var(--auth-gradient)] font-[Inter,system-ui,sans-serif]">
+      <div className="auth-card bg-surface-1 p-10 rounded-3xl shadow-[0_20px_60px_rgba(0,0,0,0.1)] w-full max-w-[400px] m-4">
         {/* Logo */}
         <div className="text-center mb-8">
           <div className="w-14 h-14 bg-[var(--color-primary)] rounded-lg flex items-center justify-center mt-0 mx-auto mb-3">

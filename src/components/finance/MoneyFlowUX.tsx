@@ -37,16 +37,11 @@ export function MoneyFlowMethodPicker({
               type="button"
               onClick={() => onChange(opt.value)}
               aria-pressed={active}
-              className="relative min-h-[48px] px-3 py-2 rounded-xl border text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
-              style={{
-                backgroundColor: active ? 'var(--surface-2)' : 'var(--color-card)',
-                color: 'var(--color-text)',
-                borderColor: active ? 'var(--color-primary)' : 'var(--color-border)',
-              }}
+              className={`relative min-h-[48px] px-3 py-2 rounded-xl border text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 text-ink ${active ? 'bg-surface-2 border-primary' : 'bg-surface-1 border-line'}`}
             >
               <span className="flex items-center gap-2 text-sm font-semibold pr-5"><span aria-hidden="true">{opt.icon}</span><span>{opt.label}</span></span>
               {opt.description && (
-                <span className="block text-[10px] leading-4 mt-0.5 text-ink-muted">{opt.description}</span>
+                <span className="block text-xs leading-4 mt-0.5 text-ink-muted">{opt.description}</span>
               )}
               {active && (
                 <span aria-hidden="true" className="absolute top-3 right-3 w-2 h-2 rounded-full bg-[var(--color-primary)]" />
@@ -96,7 +91,7 @@ export function MoneyFlowImpact({
           <p className="text-xs font-semibold text-[var(--color-text)]">
             {summaryTitle || (isOut ? tr.money_out : tr.money_in)}
           </p>
-          <p className="text-[10px] text-ink-muted">{summarySubtitle || tr.money_account_impact}</p>
+          <p className="text-xs text-ink-muted">{summarySubtitle || tr.money_account_impact}</p>
         </div>
         <p className={['text-base sm:text-lg font-bold tabular-nums whitespace-nowrap', isOut ? 'text-rose-600' : 'text-emerald-600'].join(' ')}>
           {isOut ? '−' : '+'}{amountText} Ks
@@ -139,11 +134,11 @@ export function MoneyFlowOverview({ totalBalance, activeAccounts }: MoneyFlowOve
         </div>
         <div className="grid grid-cols-2 gap-4 sm:gap-5 text-left sm:text-right">
           <div>
-            <p className="text-[10px] uppercase tracking-wider text-ink-muted">{tr.money_flow_available}</p>
+            <p className="text-xs uppercase tracking-wider text-ink-muted">{tr.money_flow_available}</p>
             <p className="text-base sm:text-lg font-bold tabular-nums text-[var(--color-text)]">{Number(totalBalance || 0).toLocaleString()} Ks</p>
           </div>
           <div>
-            <p className="text-[10px] uppercase tracking-wider text-ink-muted">{tr.money_flow_active}</p>
+            <p className="text-xs uppercase tracking-wider text-ink-muted">{tr.money_flow_active}</p>
             <p className="text-base sm:text-lg font-bold tabular-nums text-[var(--color-text)]">{activeAccounts}</p>
           </div>
         </div>
