@@ -394,7 +394,7 @@ export default function ShipmentsPage() {
                 <div className="flex gap-2">
                   {[['fixed','Fixed'],['per_unit','Per Unit'],['per_weight','Per KG']].map(([v,l])=>(
                     <button key={v} onClick={()=>setModal({...modal,charge_type:v})}
-                      className={`flex-1 py-2 rounded-lg text-xs font-medium border ${modal.charge_type===v?'bg-blue-600 text-white border-blue-600':'bg-white'}`}>
+                      className={`flex-1 py-2 rounded-lg text-xs font-medium border ${modal.charge_type===v?'bg-[var(--color-primary)] text-white border-[var(--color-primary)]':'bg-white'}`}>
                       {l}
                     </button>
                   ))}

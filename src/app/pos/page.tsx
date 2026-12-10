@@ -200,7 +200,7 @@ export default function POSPage() {
           {/* Mobile header with cart icon */}
           <div className="pos-mobile-bar flex items-center justify-between px-4 py-3 sticky top-0 z-30 border-b"
             style={{backgroundColor:'var(--color-card)', borderColor:'var(--color-border)', zIndex: 20}}>
-            <h1 className="font-bold text-lg" style={{color:'var(--color-text)'}}>🛒 POS</h1>
+            <h1 className="font-bold text-lg text-[var(--color-text)]">🛒 POS</h1>
             <button onClick={() => setShowMobileCart(true)}
               className="material-control relative p-2 rounded-xl"
               style={{backgroundColor:'var(--surface-2)'}}>
@@ -232,9 +232,9 @@ export default function POSPage() {
             <div className="p-4 border-t sticky bottom-0"
               style={{backgroundColor:'var(--color-card)', borderColor:'var(--color-border)', zIndex: 20}}>
               <button onClick={() => setShowMobileCart(true)}
-                className="material-control w-full py-4 bg-blue-600 text-white font-bold rounded-2xl text-base flex items-center justify-between px-5 shadow-lg">
+                className="material-control w-full py-4 bg-[var(--color-primary)] text-white font-bold rounded-2xl text-base flex items-center justify-between px-5 shadow-lg">
                 <span>🛒 Cart ကြည့်မည်</span>
-                <span className="bg-white text-blue-600 px-3 py-1 rounded-xl text-sm font-bold">
+                <span className="bg-white text-[var(--color-primary)] px-3 py-1 rounded-xl text-sm font-bold">
                   K {totalAmount.toLocaleString()}
                 </span>
               </button>
@@ -254,7 +254,7 @@ export default function POSPage() {
               </div>
               <div className="flex items-center justify-between px-5 py-2 border-b"
                 style={{borderColor:'var(--color-border)'}}>
-                <h2 className="font-bold text-lg" style={{color:'var(--color-text)'}}>🛒 Cart</h2>
+                <h2 className="font-bold text-lg text-[var(--color-text)]">🛒 Cart</h2>
                 <button onClick={() => setShowMobileCart(false)}
                   className="w-8 h-8 rounded-full flex items-center justify-center text-gray-400 hover:text-gray-600"
                   style={{backgroundColor:'var(--color-bg)'}}>✕</button>

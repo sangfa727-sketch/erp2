@@ -78,9 +78,11 @@ function rangeBounds(range: DateRange): { start: Date; end: Date; prevStart: Dat
   return { start, end: now, prevStart, prevEnd, bucket: 'day' }
 }
 
-function pctChange(current: number, previous: number): number {
+/** Percent change vs the previous period. Null means "new": there was no
+    previous baseline, so showing a fake +100% would be misleading. */
+function pctChange(current: number, previous: number): number | null {
   if (previous > 0) return ((current - previous) / previous) * 100
-  if (current > 0) return 100
+  if (current > 0) return null
   return 0
 }
 
@@ -312,13 +314,19 @@ export default function DashboardPage() {
 
   // KPI Cards — the previously dead kpiCards definition, now actually rendered
   // through the shared KpiCard (lucide icon + delta vs previous period + sparkline).
-  const kpiCards: { label: string; sub: string; value: string; icon: LucideIcon; tone: KpiTone; delta: number | null; deltaLabel: string; deltaGood?: boolean; sparkline?: number[]; href: string; permission: string }[] = [
+  // Deltas computed once so each KPI can show "New" when there is no baseline.
+  const salesDelta = pctChange(dashData.rangeSales, dashData.prevSales)
+  const profitDelta = pctChange(dashData.rangeProfit, dashData.prevProfit)
+  const expenseDelta = pctChange(dashData.rangeExpenses, dashData.prevExpenses)
+  const avgOrderDelta = pctChange(avgOrder, prevAvgOrder)
+
+  const kpiCards: { label: string; sub: string; value: string; icon: LucideIcon; tone: KpiTone; delta: number | null; deltaText?: string; deltaLabel: string; deltaGood?: boolean; sparkline?: number[]; href: string; permission: string }[] = [
     {
       label: range === 'today' ? t.today_revenue : range === 'month' ? t.monthly_sales : t.dash_range_sales,
       sub: `${dashData.rangeCount} ${t.transactions}`,
       value: `K ${dashData.rangeSales.toLocaleString()}`,
       icon: Banknote, tone: 'accent',
-      delta: pctChange(dashData.rangeSales, dashData.prevSales), deltaLabel: `${t.dash_vs_prev} (${rangeLabel})`,
+      delta: salesDelta, deltaText: salesDelta === null ? t.dash_new : undefined, deltaLabel: `${t.dash_vs_prev} (${rangeLabel})`,
       sparkline: dashData.trend.map(p => p.value),
       href: '/reports/sales', permission: 'reports',
     },
@@ -327,7 +335,7 @@ export default function DashboardPage() {
       sub: 'After COGS',
       value: `K ${dashData.rangeProfit.toLocaleString()}`,
       icon: TrendingUp, tone: dashData.rangeProfit >= 0 ? 'success' : 'danger',
-      delta: pctChange(dashData.rangeProfit, dashData.prevProfit), deltaLabel: `${t.dash_vs_prev} (${rangeLabel})`,
+      delta: profitDelta, deltaText: profitDelta === null ? t.dash_new : undefined, deltaLabel: `${t.dash_vs_prev} (${rangeLabel})`,
       sparkline: dashData.profitSeries,
       href: '/reports/sales', permission: 'reports',
     },
@@ -336,7 +344,7 @@ export default function DashboardPage() {
       sub: rangeLabel,
       value: `K ${dashData.rangeExpenses.toLocaleString()}`,
       icon: Receipt, tone: 'warning',
-      delta: pctChange(dashData.rangeExpenses, dashData.prevExpenses), deltaLabel: `${t.dash_vs_prev} (${rangeLabel})`,
+      delta: expenseDelta, deltaText: expenseDelta === null ? t.dash_new : undefined, deltaLabel: `${t.dash_vs_prev} (${rangeLabel})`,
       deltaGood: dashData.rangeExpenses <= dashData.prevExpenses,
       sparkline: dashData.expenseSeries,
       href: '/expenses', permission: 'expenses',
@@ -346,7 +354,7 @@ export default function DashboardPage() {
       sub: rangeLabel,
       value: `K ${Math.round(avgOrder).toLocaleString()}`,
       icon: ShoppingCart, tone: 'info',
-      delta: pctChange(avgOrder, prevAvgOrder), deltaLabel: `${t.dash_vs_prev} (${rangeLabel})`,
+      delta: avgOrderDelta, deltaText: avgOrderDelta === null ? t.dash_new : undefined, deltaLabel: `${t.dash_vs_prev} (${rangeLabel})`,
       href: '/reports/sales', permission: 'reports',
     },
     {
@@ -508,6 +516,7 @@ export default function DashboardPage() {
                     icon={card.icon}
                     tone={card.tone}
                     delta={card.delta}
+                    deltaText={card.deltaText}
                     deltaLabel={card.deltaLabel}
                     deltaGood={card.deltaGood}
                     sparkline={card.sparkline}

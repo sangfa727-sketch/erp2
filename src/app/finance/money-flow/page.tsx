@@ -317,19 +317,19 @@ export default function MoneyFlowLedgerPage() {
         <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-6">
           <div>
             <p className="text-xs font-semibold uppercase tracking-widest text-blue-600">Finance • Audit</p>
-            <h1 className="text-2xl md:text-3xl font-bold" style={{color:'var(--color-text)'}}>ငွေစီးဆင်းမှု</h1>
-            <p className="text-sm mt-1" style={{color:'var(--color-text-secondary)'}}>ငွေဝင် / ငွေထွက်ကို source တစ်ခုတည်းကနေ audit လုပ်ရန်</p>
+            <h1 className="text-2xl md:text-3xl font-bold text-[var(--color-text)]">ငွေစီးဆင်းမှု</h1>
+            <p className="text-sm mt-1 text-[var(--color-text-secondary)]">ငွေဝင် / ငွေထွက်ကို source တစ်ခုတည်းကနေ audit လုပ်ရန်</p>
           </div>
           <Button variant="primary" size="sm" onClick={load}>↻ Refresh</Button>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
           <div className="material-control rounded-2xl p-4" style={{background:'var(--color-card)',border:'1px solid var(--color-border)'}}>
-            <label className="text-xs font-semibold" style={{color:'var(--color-text-secondary)'}}>From</label>
+            <label className="text-xs font-semibold text-[var(--color-text-secondary)]">From</label>
             <ERPDatePicker value={from} onChange={e=>setFrom(e.target.value)} className="w-full mt-2 p-2.5 rounded-xl" style={{background:'var(--color-bg)',color:'var(--color-text)',border:'1px solid var(--color-border)'}}/>
           </div>
           <div className="material-control rounded-2xl p-4" style={{background:'var(--color-card)',border:'1px solid var(--color-border)'}}>
-            <label className="text-xs font-semibold" style={{color:'var(--color-text-secondary)'}}>To</label>
+            <label className="text-xs font-semibold text-[var(--color-text-secondary)]">To</label>
             <ERPDatePicker value={to} onChange={e=>setTo(e.target.value)} className="w-full mt-2 p-2.5 rounded-xl" style={{background:'var(--color-bg)',color:'var(--color-text)',border:'1px solid var(--color-border)'}}/>
           </div>
         </div>
@@ -337,13 +337,13 @@ export default function MoneyFlowLedgerPage() {
         {integritySummary && (
           <div className="rounded-2xl p-4 mb-4" style={{background:'var(--color-card)',border:'1px solid var(--color-border)'}}>
             <div className="flex items-center justify-between mb-3">
-              <div><div className="font-bold" style={{color:'var(--color-text)'}}>🧾 Legacy Accounting Status</div><div className="text-xs mt-1" style={{color:'var(--color-text-secondary)'}}>Historical records are classified from source/ledger evidence; nothing is silently reconstructed.</div></div>
+              <div><div className="font-bold text-[var(--color-text)]">🧾 Legacy Accounting Status</div><div className="text-xs mt-1 text-[var(--color-text-secondary)]">Historical records are classified from source/ledger evidence; nothing is silently reconstructed.</div></div>
             </div>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-              <div className="rounded-xl p-3" style={{background:'var(--color-bg)'}}><div className="text-[10px]" style={{color:'var(--color-text-secondary)'}}>Sales · manual</div><div className="text-lg font-bold">{integritySummary.posted_sales_without_ledger ?? 0}</div></div>
-              <div className="rounded-xl p-3" style={{background:'var(--color-bg)'}}><div className="text-[10px]" style={{color:'var(--color-text-secondary)'}}>Sales · repair candidate</div><div className="text-lg font-bold">{integritySummary.transactions_ledger_link_missing_but_source_ledger_exists ?? 0}</div></div>
-              <div className="rounded-xl p-3" style={{background:'var(--color-bg)'}}><div className="text-[10px]" style={{color:'var(--color-text-secondary)'}}>Purchases · manual</div><div className="text-lg font-bold">{integritySummary.purchases_received_without_ledger ?? 0}</div></div>
-              <div className="rounded-xl p-3" style={{background:'var(--color-bg)'}}><div className="text-[10px]" style={{color:'var(--color-text-secondary)'}}>Bank · mismatch</div><div className="text-lg font-bold">{integritySummary.bank_balance_mismatch ?? 0}</div></div>
+              <div className="rounded-xl p-3" style={{background:'var(--color-bg)'}}><div className="text-[10px] text-[var(--color-text-secondary)]">Sales · manual</div><div className="text-lg font-bold">{integritySummary.posted_sales_without_ledger ?? 0}</div></div>
+              <div className="rounded-xl p-3" style={{background:'var(--color-bg)'}}><div className="text-[10px] text-[var(--color-text-secondary)]">Sales · repair candidate</div><div className="text-lg font-bold">{integritySummary.transactions_ledger_link_missing_but_source_ledger_exists ?? 0}</div></div>
+              <div className="rounded-xl p-3" style={{background:'var(--color-bg)'}}><div className="text-[10px] text-[var(--color-text-secondary)]">Purchases · manual</div><div className="text-lg font-bold">{integritySummary.purchases_received_without_ledger ?? 0}</div></div>
+              <div className="rounded-xl p-3" style={{background:'var(--color-bg)'}}><div className="text-[10px] text-[var(--color-text-secondary)]">Bank · mismatch</div><div className="text-lg font-bold">{integritySummary.bank_balance_mismatch ?? 0}</div></div>
             </div>
           </div>
         )}
@@ -351,8 +351,8 @@ export default function MoneyFlowLedgerPage() {
         <div className="rounded-2xl p-4 mb-4" style={{background:'var(--color-card)',border:'1px solid var(--color-border)'}}>
           <div className="flex items-center justify-between gap-3">
             <div>
-              <div className="font-bold" style={{color:'var(--color-text)'}}>⚠️ Audit Issues</div>
-              <div className="text-xs mt-1" style={{color:'var(--color-text-secondary)'}}>Data mapping / loading anomalies that need review — not a claim of accounting error.</div>
+              <div className="font-bold text-[var(--color-text)]">⚠️ Audit Issues</div>
+              <div className="text-xs mt-1 text-[var(--color-text-secondary)]">Data mapping / loading anomalies that need review — not a claim of accounting error.</div>
             </div>
             <button onClick={()=>setIssueFilter(v=>!v)} className={`px-2.5 py-1 rounded-full text-xs font-bold ${auditIssues.length ? 'bg-orange-100 text-orange-700' : 'bg-green-100 text-green-700'}`}>{auditIssues.filter(i=>!resolvedIssues.has(i)).length ? auditIssues.filter(i=>!resolvedIssues.has(i)).length + ' review' : '✓ Clear'}</button>
           </div>
@@ -373,9 +373,9 @@ export default function MoneyFlowLedgerPage() {
               </div>
             })}
             {issueFilter && auditIssues.length > 0 && <div className="mt-2 text-xs font-semibold text-blue-600">Filtered to records associated with review issues</div>}
-            {auditIssues.filter(issue => !resolvedIssues.has(issue)).length > 6 && <div className="text-[10px]" style={{color:'var(--color-text-secondary)'}}>+{auditIssues.filter(issue => !resolvedIssues.has(issue)).length-6} more issues</div>}
+            {auditIssues.filter(issue => !resolvedIssues.has(issue)).length > 6 && <div className="text-[10px] text-[var(--color-text-secondary)]">+{auditIssues.filter(issue => !resolvedIssues.has(issue)).length-6} more issues</div>}
           </div>}
-          {lastRefreshed && <div className="mt-2 text-[10px]" style={{color:'var(--color-text-secondary)'}}>Last refreshed: {lastRefreshed}</div>}
+          {lastRefreshed && <div className="mt-2 text-[10px] text-[var(--color-text-secondary)]">Last refreshed: {lastRefreshed}</div>}
           {detailGroup && (
             <div className="mt-3 rounded-xl p-3" style={{background:'var(--color-bg)',border:'1px solid var(--color-border)'}}>
               <div className="flex items-center justify-between mb-2"><div className="text-xs font-bold">Ledger group detail</div><button onClick={()=>setDetailGroup(null)} className="text-xs underline">Close</button></div>
@@ -391,15 +391,15 @@ export default function MoneyFlowLedgerPage() {
           <div className="rounded-2xl p-4 mb-4" style={{background:'var(--color-card)',border:'1px solid #f59e0b'}}>
             <div className="flex items-start justify-between gap-3">
               <div>
-                <div className="font-bold" style={{color:'var(--color-text)'}}>🏦 Bank Reconciliation Status</div>
-                <div className="text-xs mt-1" style={{color:'var(--color-text-secondary)'}}>Historical balance differences are shown for review only. ERP2 will not silently overwrite or reset bank balances.</div>
+                <div className="font-bold text-[var(--color-text)]">🏦 Bank Reconciliation Status</div>
+                <div className="text-xs mt-1 text-[var(--color-text-secondary)]">Historical balance differences are shown for review only. ERP2 will not silently overwrite or reset bank balances.</div>
               </div>
               <span className="px-2 py-1 rounded-full text-[10px] font-bold bg-orange-100 text-orange-700">LEGACY REVIEW</span>
             </div>
             <div className="mt-3 space-y-2">
               {bankReconciliation.filter((b:any)=>b.status==='legacy').map((b:any)=><div key={b.id} className="rounded-xl p-3" style={{background:'var(--color-bg)'}}>
                 <div className="flex items-center justify-between gap-3"><span className="text-sm font-semibold">{b.name}</span><span className="text-xs font-bold text-orange-700">Difference {money(b.difference)}</span></div>
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mt-2 text-[10px]" style={{color:'var(--color-text-secondary)'}}>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mt-2 text-[10px] text-[var(--color-text-secondary)]">
                   <span>Opening {money(b.opening)}</span><span>Ledger net {money(b.ledgerNet)}</span><span>Expected {money(b.expected)}</span><span>Recorded {money(b.current)}</span>
                 </div>
               </div>)}
@@ -408,41 +408,41 @@ export default function MoneyFlowLedgerPage() {
         )}
 
         <div className="grid grid-cols-2 gap-3 mb-4">
-          <button onClick={()=>setFilter(filter==='in'?'all':'in')} className="rounded-2xl p-4 text-left border transition-all" style={{background:'linear-gradient(135deg,#f0fdf4,#dcfce7)',borderColor:'#86efac'}}>
-            <div className="text-xs font-semibold text-green-700">Money In</div><div className="text-xl md:text-2xl font-bold text-green-700">{money(totalIn)}</div>
+          <button onClick={()=>setFilter(filter==='in'?'all':'in')} className="rounded-2xl p-4 text-left border transition-all" style={{background:'var(--tint-success-gradient)',borderColor:'var(--color-success-border)'}}>
+            <div className="text-xs font-semibold text-[var(--color-success)]">Money In</div><div className="text-xl md:text-2xl font-bold text-[var(--color-success)]">{money(totalIn)}</div>
           </button>
-          <button onClick={()=>setFilter(filter==='out'?'all':'out')} className="rounded-2xl p-4 text-left border transition-all" style={{background:'linear-gradient(135deg,#fff7ed,#ffedd5)',borderColor:'#fdba74'}}>
-            <div className="text-xs font-semibold text-orange-700">Money Out</div><div className="text-xl md:text-2xl font-bold text-orange-700">{money(totalOut)}</div>
+          <button onClick={()=>setFilter(filter==='out'?'all':'out')} className="rounded-2xl p-4 text-left border transition-all" style={{background:'var(--tint-warning-gradient)',borderColor:'var(--color-warning-border)'}}>
+            <div className="text-xs font-semibold text-[var(--color-warning)]">Money Out</div><div className="text-xl md:text-2xl font-bold text-[var(--color-warning)]">{money(totalOut)}</div>
           </button>
         </div>
 
         <div className="flex gap-2 overflow-x-auto pb-2 mb-4">
-          <button onClick={()=>setSource('all')} className={`px-3 py-2 rounded-full text-xs font-semibold whitespace-nowrap ${source==='all'?'bg-blue-600 text-white':'bg-gray-100 text-gray-600'}`}>All Sources</button>
-          {sources.map(s=><button key={s} onClick={()=>setSource(s)} className={`px-3 py-2 rounded-full text-xs font-semibold whitespace-nowrap ${source===s?'bg-blue-600 text-white':'bg-gray-100 text-gray-600'}`}>{s}</button>)}
+          <button onClick={()=>setSource('all')} className={`px-3 py-2 rounded-full text-xs font-semibold whitespace-nowrap ${source==='all'?'bg-[var(--color-primary)] text-white':'bg-[var(--surface-2)] text-[var(--color-text-secondary)]'}`}>All Sources</button>
+          {sources.map(s=><button key={s} onClick={()=>setSource(s)} className={`px-3 py-2 rounded-full text-xs font-semibold whitespace-nowrap ${source===s?'bg-[var(--color-primary)] text-white':'bg-[var(--surface-2)] text-[var(--color-text-secondary)]'}`}>{s}</button>)}
         </div>
 
         <div className="rounded-2xl p-4 mb-4" style={{background:'var(--color-card)',border:'1px solid var(--color-border)'}}>
           <div className="flex items-center justify-between mb-3">
-            <div><div className="font-bold" style={{color:'var(--color-text)'}}>🏦 Account Reconciliation</div><div className="text-xs" style={{color:'var(--color-text-secondary)'}}>ရွေးထားသောကာလအတွင်း account တစ်ခုချင်းစီ၏ recorded flow ကို စစ်ရန်</div></div>
+            <div><div className="font-bold text-[var(--color-text)]">🏦 Account Reconciliation</div><div className="text-xs text-[var(--color-text-secondary)]">ရွေးထားသောကာလအတွင်း account တစ်ခုချင်းစီ၏ recorded flow ကို စစ်ရန်</div></div>
           </div>
           <div className="space-y-2">
             {accountReconciliation.map(a => <div key={a.account} className="rounded-xl px-3 py-2" style={{background:'var(--color-bg)'}}>
               <div className="flex items-center justify-between gap-3"><span className="text-sm font-semibold truncate">{a.account}</span><span className="text-xs whitespace-nowrap"><span className="text-green-600">+{money(a.in)}</span> · <span className="text-orange-600">-{money(a.out)}</span> · <b>Net {money(a.net)}</b></span></div>
-              {a.current !== null && <div className="mt-1 text-[10px] flex justify-between" style={{color:'var(--color-text-secondary)'}}><span>Current recorded: {money(a.current)}</span><span>Derived before period: {money(a.expected!)}</span></div>}
+              {a.current !== null && <div className="mt-1 text-[10px] flex justify-between text-[var(--color-text-secondary)]"><span>Current recorded: {money(a.current)}</span><span>Derived before period: {money(a.expected!)}</span></div>}
             </div>)}
           </div>
         </div>
 
         <div className="rounded-2xl overflow-hidden" style={{background:'var(--color-card)',border:'1px solid var(--color-border)'}}>
-          {loading ? <div className="p-12 text-center" style={{color:'var(--color-text-secondary)'}}>Loading ledger…</div> : filtered.length===0 ? <div className="p-12 text-center" style={{color:'var(--color-text-secondary)'}}>📭 ဒီကာလအတွင်း Money Flow record မရှိပါ</div> : (
+          {loading ? <div className="p-12 text-center text-[var(--color-text-secondary)]">Loading ledger…</div> : filtered.length===0 ? <div className="p-12 text-center text-[var(--color-text-secondary)]">📭 ဒီကာလအတွင်း Money Flow record မရှိပါ</div> : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead style={{background:'var(--color-bg)'}}><tr>
-                  {['Date','Source','Flow','Amount','Account','Reference'].map(h=><th key={h} className="p-3 text-left text-xs font-semibold" style={{color:'var(--color-text-secondary)'}}>{h}</th>)}
+                  {['Date','Source','Flow','Amount','Account','Reference'].map(h=><th key={h} className="p-3 text-left text-xs font-semibold text-[var(--color-text-secondary)]">{h}</th>)}
                 </tr></thead>
                 <tbody>{filtered.map(x=><tr key={x.id} className="border-t" style={{borderColor:'var(--color-border)'}}>
                   <td className="p-3 whitespace-nowrap">{new Date(x.date).toLocaleString()}</td>
-                  <td className="p-3 font-semibold whitespace-nowrap">{x.source}<div className="text-[10px] font-normal" style={{color:'var(--color-text-secondary)'}}>{x.note}</div></td>
+                  <td className="p-3 font-semibold whitespace-nowrap">{x.source}<div className="text-[10px] font-normal text-[var(--color-text-secondary)]">{x.note}</div></td>
                   <td className={`p-3 font-bold ${x.direction==='in'?'text-green-600':'text-orange-600'}`}>{x.direction==='in'?'IN':'OUT'}</td>
                   <td className="p-3 text-right font-bold whitespace-nowrap">{money(x.amount)}</td>
                   <td className="p-3 whitespace-nowrap">{x.account}</td>

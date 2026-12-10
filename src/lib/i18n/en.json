@@ -728,6 +728,7 @@
   "dash_vs_prev": "vs previous",
   "dash_trend": "Sales trend",
   "dash_no_trend": "No sales in this range yet",
+  "dash_new": "New",
   "exp_cash_impact": "Cash balance will decrease",
   "exp_bank_impact": "Bank balance will decrease",
   "exp_route_bank": "Expense → Bank account",

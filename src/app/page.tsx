@@ -139,7 +139,7 @@ export default function LandingPage() {
             ))}
           </div>
           <Link href="/signup" className="hidden sm:block text-slate-600 hover:text-blue-600 text-sm font-medium transition-colors">{c.get_started}</Link>
-          <Link href="/login" className="px-4 py-2 bg-blue-600 text-white text-sm font-semibold rounded-xl hover:bg-blue-700 transition-all shadow-sm">
+          <Link href="/login" className="px-4 py-2 bg-[var(--color-primary)] text-white text-sm font-semibold rounded-xl hover:brightness-110 transition-all shadow-sm">
             {c.login}
           </Link>
         </div>
@@ -158,7 +158,7 @@ export default function LandingPage() {
           </h1>
           <p className="text-lg text-slate-500 leading-relaxed">{c.hero_desc}</p>
           <div className="flex items-center gap-4 pt-2">
-            <Link href="/signup" className="px-8 py-4 bg-blue-600 text-white font-bold rounded-2xl shadow-lg hover:shadow-xl hover:bg-blue-700 transition-all">
+            <Link href="/signup" className="px-8 py-4 bg-[var(--color-primary)] text-white font-bold rounded-2xl shadow-lg hover:shadow-xl hover:brightness-110 transition-all">
               {c.get_started} →
             </Link>
             <Link href="#features" className="px-6 py-4 text-slate-600 font-medium hover:text-blue-600 transition-colors">
@@ -242,7 +242,7 @@ export default function LandingPage() {
         <div className="max-w-2xl mx-auto px-4 md:px-8 text-center">
           <h2 className="text-3xl font-bold text-slate-900 mb-4">{c.cta_title}</h2>
           <p className="text-slate-500 mb-8">{c.cta_desc}</p>
-          <Link href="/signup" className="inline-block px-10 py-4 bg-blue-600 text-white font-bold rounded-2xl shadow-lg hover:shadow-xl hover:bg-blue-700 transition-all text-lg">
+          <Link href="/signup" className="inline-block px-10 py-4 bg-[var(--color-primary)] text-white font-bold rounded-2xl shadow-lg hover:shadow-xl hover:brightness-110 transition-all text-lg">
             {c.start_now}
           </Link>
         </div>

@@ -228,7 +228,7 @@ export default function SupportChatPage() {
                 <div className="flex items-center gap-1.5 mt-0.5">
                   <span className="w-1.5 h-1.5 rounded-full flex-shrink-0"
                     style={{ background: STATUS_COLOR[conv.status]||'#6B7280' }}/>
-                  <span className="text-[11px] truncate" style={{ color: 'var(--color-text)', opacity: 0.5 }}>
+                  <span className="text-xs truncate" style={{ color: 'var(--color-text)', opacity: 0.5 }}>
                     {CHANNEL_LABEL[conv.channel]||conv.channel} · {conv.status}
                   </span>
                   {conv.ai_handled && (

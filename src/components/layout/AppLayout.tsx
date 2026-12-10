@@ -349,7 +349,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
             <div className="flex justify-center gap-3 mb-5">
               {[0,1,2,3].map(i => (
                 <div key={i} className={`w-4 h-4 rounded-full border-2 transition-all duration-200 ${
-                  pinInput.length > i ? 'bg-blue-600 border-blue-600 scale-110' : 'border-gray-300'
+                  pinInput.length > i ? 'bg-[var(--color-primary)] border-[var(--color-primary)] scale-110' : 'border-gray-300'
                 }`} />
               ))}
             </div>
@@ -468,7 +468,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
                 onClick={() => { if (pathname !== '/dashboard') window.dispatchEvent(new Event('erp_navigation_start')) }}
                 className={`material-control px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
                   !pathname.startsWith('/support')
-                    ? 'bg-blue-600 text-white shadow-sm'
+                    ? 'bg-[var(--color-primary)] text-white shadow-sm'
                     : 'text-gray-600 hover:bg-gray-200'
                 }`}>
                 📊 Stailla

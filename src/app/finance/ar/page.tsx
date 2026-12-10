@@ -433,7 +433,7 @@ export default function ARPage() {
     <AppLayout>
       <div className="px-3 py-4 md:p-6 max-w-5xl mx-auto">
         <div className="flex items-center justify-between gap-3 mb-4">
-          <h1 className="text-xl md:text-2xl font-bold" style={{color:'var(--color-text)'}}>{t.ar}</h1>
+          <h1 className="text-xl md:text-2xl font-bold text-[var(--color-text)]">{t.ar}</h1>
           <div className="flex gap-2">
             {filterCustomer && (
               <button onClick={() => setFilterCustomer('')}
@@ -455,15 +455,15 @@ export default function ARPage() {
 
         {/* Total AR */}
         <div className="material-control rounded-xl p-4 mb-4" style={{
-          background:'linear-gradient(135deg,#fff7ed,#ffedd5)',
-          border:'1px solid #fed7aa',
+          background:'var(--tint-warning-gradient)',
+          border:'1px solid var(--color-warning-border)',
           boxShadow:'0 4px 20px rgba(249,115,22,0.1), 0 1px 4px rgba(0,0,0,0.05)'
         }}>
           <div className="flex items-center justify-between">
             <div>
-              <div className="text-sm font-medium text-orange-600 mb-1">📨 {t.ar_total}</div>
-              <div className="text-3xl font-bold text-orange-700">K {totalAR.toLocaleString()}</div>
-              <div className="text-xs text-orange-500 mt-1">{customerList.length} customers · ကြွေးကျန်</div>
+              <div className="text-sm font-medium mb-1 text-[var(--color-warning)]">📨 {t.ar_total}</div>
+              <div className="text-3xl font-bold text-[var(--color-warning)]">K {totalAR.toLocaleString()}</div>
+              <div className="text-xs mt-1 text-[var(--color-warning)]">{customerList.length} customers · ကြွေးကျန်</div>
             </div>
             <div className="w-14 h-14 rounded-2xl flex items-center justify-center text-2xl"
               style={{background:'rgba(249,115,22,0.15)'}}>
@@ -480,7 +480,7 @@ export default function ARPage() {
           boxShadow:'0 4px 20px rgba(0,0,0,0.06), 0 1px 4px rgba(0,0,0,0.04)'
         }}>
             <div className="p-4 border-b" style={{background:'var(--color-bg)', borderColor:'var(--color-border)'}}>
-              <h2 className="font-bold" style={{color:'var(--color-text)'}}>{t.ar_customer_list}</h2>
+              <h2 className="font-bold text-[var(--color-text)]">{t.ar_customer_list}</h2>
             </div>
             {/* Mobile */}
             <div className="md:hidden divide-y">
@@ -498,7 +498,7 @@ export default function ARPage() {
                       {c.name.charAt(0)}
                     </div>
                     <div>
-                      <p className="font-bold text-sm" style={{color:'var(--color-text)'}}>{c.name}</p>
+                      <p className="font-bold text-sm text-[var(--color-text)]">{c.name}</p>
                       <p className="text-xs text-gray-400">{c.sales.length} {t.ar_times}</p>
                     </div>
                   </div>
@@ -545,9 +545,9 @@ export default function ARPage() {
               border:'1px solid var(--color-border)',
               boxShadow:'0 4px 20px rgba(0,0,0,0.06)'
             }}>
-              <div className="p-4 border-b" style={{background:'linear-gradient(135deg,#fff7ed,#ffedd5)',borderColor:'#fed7aa'}}>
-                <h2 className="font-bold text-lg" style={{color:'var(--color-text)'}}>{selectedCustomerData?.name || 'Unknown Customer'}</h2>
-                <p className="text-sm text-orange-600">{t.ar_col_debt}: <span className="font-bold">K {selectedCustomerData?.totalDebt.toLocaleString()}</span></p>
+              <div className="p-4 border-b" style={{background:'var(--tint-warning-gradient)',borderColor:'var(--color-warning-border)'}}>
+                <h2 className="font-bold text-lg text-[var(--color-text)]">{selectedCustomerData?.name || 'Unknown Customer'}</h2>
+                <p className="text-sm text-[var(--color-warning)]">{t.ar_col_debt}: <span className="font-bold">K {selectedCustomerData?.totalDebt.toLocaleString()}</span></p>
               </div>
               <div className="overflow-x-auto"><table className="w-full text-sm min-w-[600px]">
                 <thead className="bg-gray-50 border-b">
