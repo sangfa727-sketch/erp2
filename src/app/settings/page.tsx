@@ -612,7 +612,7 @@ export default function SettingsPage() {
                               onChange={event => {
                                 const current = Array.isArray(company.admin_permission_ceiling) ? company.admin_permission_ceiling : []
                                 const next = event.target.checked
-                                  ? [...new Set([...current, page.key])]
+                                  ? Array.from(new Set([...current, page.key]))
                                   : current.filter((permission: string) => permission !== page.key)
                                 setCompany({ ...company, admin_permission_ceiling: next })
                               }}
