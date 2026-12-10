@@ -148,7 +148,7 @@ export default function StaffLoginPage() {
   }
 
   if (pageLoading) return (
-    <div className="auth-entry min-h-screen flex items-center justify-center" style={{background:'var(--auth-gradient)'}}>
+    <div className="auth-entry min-h-screen flex items-center justify-center bg-[image:var(--auth-gradient)]">
       <div className="w-8 h-8 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"/>
     </div>
   )
@@ -190,7 +190,7 @@ export default function StaffLoginPage() {
                 className="w-full px-4 py-3 border-2 border-[var(--color-input-border)] bg-[var(--color-input-bg)] text-[var(--color-input-text)] rounded-xl text-sm focus:border-[var(--color-primary)] focus:outline-none transition-colors"
                 autoFocus
               />
-              {emailError && <p className="text-red-500 text-xs mt-2">{emailError}</p>}
+              {emailError && <p className="text-danger text-xs mt-2">{emailError}</p>}
               <p className="text-[var(--color-text-secondary)] text-xs mt-2">Company Email သို့မဟုတ် Company Name ကို ထည့်ပါ</p>
             </div>
             <Button variant="primary" size="lg" onClick={handleEmailSubmit} disabled={emailLoading || !adminEmail.trim()} className="w-full">

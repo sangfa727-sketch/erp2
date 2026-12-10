@@ -194,7 +194,7 @@ export default function ShipmentsPage() {
     <AppLayout>
       <div className="px-3 py-4 md:p-6 max-w-6xl mx-auto">
         <div className="flex items-center justify-between gap-3 mb-4">
-          <h1 className="text-xl md:text-2xl font-bold text-gray-800">🚚 {t.page_shipments}</h1>
+          <h1 className="text-xl md:text-2xl font-bold text-ink">🚚 {t.page_shipments}</h1>
           <Button variant="primary" size="md" onClick={()=>setModal({...EMPTY})}>{t.ship_add_btn}</Button>
         </div>
 
@@ -215,19 +215,19 @@ export default function ShipmentsPage() {
         <div className="flex gap-2 mb-4">
           <input type="text" placeholder={t.ship_search} value={search} onChange={e=>setSearch(e.target.value)}
             className="flex-1 p-2 border rounded-lg text-sm" />
-          {filterStatus && <button onClick={()=>setFilterStatus('')} className="px-3 py-2 bg-gray-200 rounded-lg text-sm">{t.ship_filter_clear}</button>}
+          {filterStatus && <button onClick={()=>setFilterStatus('')} className="px-3 py-2 bg-surface-3 rounded-lg text-sm">{t.ship_filter_clear}</button>}
         </div>
 
         {filtered.length>0 && (
-          <p className="text-sm text-gray-600 mb-3">
+          <p className="text-sm text-ink-muted mb-3">
             စုစုပေါင်း {filtered.length} ခု — ကုန်ကျ <span className="font-bold text-blue-700">K {totalCharge.toLocaleString()}</span>
           </p>
         )}
 
         {/* Mobile Card View */}
         <div className="md:hidden space-y-3">
-          {loading ? <p className="text-center text-gray-400 py-8">{t.loading}</p>
-          : filtered.length===0 ? <p className="text-center text-gray-400 py-8">{t.no_data}</p>
+          {loading ? <p className="text-center text-ink-muted py-8">{t.loading}</p>
+          : filtered.length===0 ? <p className="text-center text-ink-muted py-8">{t.no_data}</p>
           : filtered.map(s=>{
             const expanded = expandedId===s.id
             return (
@@ -235,19 +235,19 @@ export default function ShipmentsPage() {
                 <div className="p-4" onClick={()=>setExpandedId(expanded?null:s.id)}>
                   <div className="flex justify-between items-start">
                     <div>
-                      <p className="font-bold text-gray-800">{s.carrier_name}</p>
-                      <p className="text-xs text-gray-500">{CARRIER_LABELS[s.carrier_type as keyof typeof CARRIER_LABELS]} · {s.shipment_date}</p>
+                      <p className="font-bold text-ink">{s.carrier_name}</p>
+                      <p className="text-xs text-ink-muted">{CARRIER_LABELS[s.carrier_type as keyof typeof CARRIER_LABELS]} · {s.shipment_date}</p>
                     </div>
                     <div className="text-right">
                       <span className={`text-xs px-2 py-1 rounded-full ${STATUS_COLORS[s.status]}`}>{STATUS_LABELS[s.status as keyof typeof STATUS_LABELS]}</span>
                       <p className="font-bold text-blue-700 mt-1">K {Number(s.total_charge).toLocaleString()}</p>
                     </div>
                   </div>
-                  <p className="text-xs text-gray-500 mt-1">
+                  <p className="text-xs text-ink-muted mt-1">
                     {s.origin && <span>{s.origin} → </span>}{s.destination}
                   </p>
                   <div className="flex justify-between items-center mt-2">
-                    <span className="text-xs text-gray-400">{expanded?'▲':'▼ အသေးစိတ်'}</span>
+                    <span className="text-xs text-ink-muted">{expanded?'▲':'▼ အသေးစိတ်'}</span>
                     <div className="flex gap-2">
                       <button onClick={e=>{e.stopPropagation();setModal({...s})}} className="material-control min-h-[44px] px-3 py-1 rounded-xl text-xs text-white">ပြင်</button>
                       <button onClick={e=>{e.stopPropagation();handleDelete(s.id)}} className="material-control min-h-[44px] px-3 py-1 rounded-xl text-xs text-white">ဖျက်</button>
@@ -255,7 +255,7 @@ export default function ShipmentsPage() {
                   </div>
                 </div>
                 {expanded && (
-                  <div className="border-t px-4 pb-3 bg-gray-50 text-xs space-y-1">
+                  <div className="border-t px-4 pb-3 bg-surface-2 text-xs space-y-1">
                     {s.vehicle_number && <p>🚗 {s.vehicle_number}</p>}
                     {s.tracking_number && <p>📦 {s.tracking_number}</p>}
                     {s.notes && <p>📝 {s.notes}</p>}
@@ -268,31 +268,31 @@ export default function ShipmentsPage() {
         </div>
 
         {/* Desktop Table */}
-        <div className="hidden md:block bg-white rounded-xl shadow-sm overflow-hidden">
+        <div className="hidden md:block bg-surface-1 rounded-xl shadow-sm overflow-hidden">
           <table className="w-full text-sm">
-            <thead className="bg-gray-50 border-b">
+            <thead className="bg-surface-2 border-b">
               <tr>
-                <th className="text-left p-3 font-semibold text-gray-600">{t.col_date}</th>
-                <th className="text-left p-3 font-semibold text-gray-600">{t.ship_col_carrier}</th>
-                <th className="text-left p-3 font-semibold text-gray-600">{t.ship_col_location}</th>
-                <th className="text-left p-3 font-semibold text-gray-600">{t.ship_col_vehicle}</th>
-                <th className="text-right p-3 font-semibold text-gray-600">{t.ship_col_charge}</th>
-                <th className="text-center p-3 font-semibold text-gray-600">{t.col_status}</th>
-                <th className="text-center p-3 font-semibold text-gray-600">{t.col_action}</th>
+                <th className="text-left p-3 font-semibold text-ink-muted">{t.col_date}</th>
+                <th className="text-left p-3 font-semibold text-ink-muted">{t.ship_col_carrier}</th>
+                <th className="text-left p-3 font-semibold text-ink-muted">{t.ship_col_location}</th>
+                <th className="text-left p-3 font-semibold text-ink-muted">{t.ship_col_vehicle}</th>
+                <th className="text-right p-3 font-semibold text-ink-muted">{t.ship_col_charge}</th>
+                <th className="text-center p-3 font-semibold text-ink-muted">{t.col_status}</th>
+                <th className="text-center p-3 font-semibold text-ink-muted">{t.col_action}</th>
               </tr>
             </thead>
             <tbody>
-              {loading?(<tr><td colSpan={7} className="text-center p-8 text-gray-400">{t.loading}</td></tr>)
-              :filtered.length===0?(<tr><td colSpan={7} className="text-center p-8 text-gray-400">{t.no_data}</td></tr>)
+              {loading?(<tr><td colSpan={7} className="text-center p-8 text-ink-muted">{t.loading}</td></tr>)
+              :filtered.length===0?(<tr><td colSpan={7} className="text-center p-8 text-ink-muted">{t.no_data}</td></tr>)
               :filtered.map(s=>(
-                <tr key={s.id} className="border-b hover:bg-gray-50">
-                  <td className="p-3 text-xs text-gray-500">{s.shipment_date}</td>
+                <tr key={s.id} className="border-b hover:bg-surface-2">
+                  <td className="p-3 text-xs text-ink-muted">{s.shipment_date}</td>
                   <td className="p-3">
                     <p className="font-medium">{s.carrier_name}</p>
-                    <p className="text-xs text-gray-400">{CARRIER_LABELS[s.carrier_type as keyof typeof CARRIER_LABELS]}</p>
+                    <p className="text-xs text-ink-muted">{CARRIER_LABELS[s.carrier_type as keyof typeof CARRIER_LABELS]}</p>
                   </td>
-                  <td className="p-3 text-xs">{s.origin&&<span className="text-gray-400">{s.origin} → </span>}{s.destination}</td>
-                  <td className="p-3 text-xs text-gray-500">
+                  <td className="p-3 text-xs">{s.origin&&<span className="text-ink-muted">{s.origin} → </span>}{s.destination}</td>
+                  <td className="p-3 text-xs text-ink-muted">
                     {s.vehicle_number&&<div>🚗 {s.vehicle_number}</div>}
                     {s.tracking_number&&<div>📦 {s.tracking_number}</div>}
                   </td>
@@ -302,8 +302,8 @@ export default function ShipmentsPage() {
                   </td>
                   <td className="p-3 text-center">
                     <div className="flex gap-1 justify-center">
-                      <button onClick={()=>setModal({...s})} className="px-2 py-1 bg-yellow-500 text-white rounded text-xs">ပြင်</button>
-                      <button onClick={()=>handleDelete(s.id)} className="px-2 py-1 bg-red-500 text-white rounded text-xs">ဖျက်</button>
+                      <button onClick={()=>setModal({...s})} className="px-2 py-1 bg-yellow-500 text-white rounded text-xs min-h-11">ပြင်</button>
+                      <button onClick={()=>handleDelete(s.id)} className="px-2 py-1 bg-red-500 text-white rounded text-xs min-h-11">ဖျက်</button>
                     </div>
                   </td>
                 </tr>
@@ -318,12 +318,12 @@ export default function ShipmentsPage() {
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-end md:items-center justify-center z-50">
           <div className="payment-task erp-mobile-form-sheet rounded-t-2xl md:rounded-xl p-5 w-full md:max-w-lg shadow-xl max-h-[92vh] overflow-y-auto">
             <h2 className="text-lg font-bold mb-4">{modal.id ? t.ship_modal_title_edit : t.ship_modal_title_add}</h2>
-            {loadError && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>}
+            {loadError && <div role="alert" className="mb-4 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger">{loadError}</div>}
 
         <div className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">{t.ship_field_type}</label>
+                  <label className="block text-xs font-medium text-ink-secondary mb-1">{t.ship_field_type}</label>
                   <ERPSelect value={modal.ref_type} onChange={e=>setModal({...modal,ref_type:e.target.value,ref_id:null})}
                     className="pos-search w-full min-h-[48px] p-3 border rounded-xl text-sm">
                     <option value="standalone">{t.ship_ref_standalone}</option>
@@ -332,7 +332,7 @@ export default function ShipmentsPage() {
                   </ERPSelect>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">{t.ship_carrier_label}</label>
+                  <label className="block text-xs font-medium text-ink-secondary mb-1">{t.ship_carrier_label}</label>
                   <ERPSelect value={modal.carrier_type} onChange={e=>setModal({...modal,carrier_type:e.target.value})}
                     className="pos-search w-full min-h-[48px] p-3 border rounded-xl text-sm">
                     <option value="road">{t.ship_carrier_road}</option>
@@ -344,7 +344,7 @@ export default function ShipmentsPage() {
               </div>
               {modal.ref_type !== 'standalone' && (
                 <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">
+                  <label className="block text-xs font-medium text-ink-secondary mb-1">
                     {modal.ref_type === 'purchase' ? 'Purchase Order' : 'Sales Transaction'} *
                   </label>
                   <ERPSelect value={modal.ref_id || ''} onChange={e=>setModal({...modal,ref_id:e.target.value})}
@@ -356,45 +356,45 @@ export default function ShipmentsPage() {
                       </option>
                     ))}
                   </ERPSelect>
-                  {modal.ref_type === 'purchase' && purchaseOrders.length === 0 && <p className="text-xs text-amber-600 mt-1">Purchase Order မရှိသေးပါ</p>}
-                  {modal.ref_type === 'sale' && sales.length === 0 && <p className="text-xs text-amber-600 mt-1">Posted Sale မရှိသေးပါ</p>}
+                  {modal.ref_type === 'purchase' && purchaseOrders.length === 0 && <p className="text-xs text-warning mt-1">Purchase Order မရှိသေးပါ</p>}
+                  {modal.ref_type === 'sale' && sales.length === 0 && <p className="text-xs text-warning mt-1">Posted Sale မရှိသေးပါ</p>}
                 </div>
               )}
               <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">{t.ship_carrier_name} *</label>
+                <label className="block text-xs font-medium text-ink-secondary mb-1">{t.ship_carrier_name} *</label>
                 <input type="text" value={modal.carrier_name||''} onChange={e=>setModal({...modal,carrier_name:e.target.value})}
                   className="pos-search w-full min-h-[48px] p-3 border rounded-xl text-sm" />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">{(t as any).ship_origin || 'ထွက်ရာ'}</label>
+                  <label className="block text-xs font-medium text-ink-secondary mb-1">{(t as any).ship_origin || 'ထွက်ရာ'}</label>
                   <input type="text" value={modal.origin||''} onChange={e=>setModal({...modal,origin:e.target.value})}
                     className="pos-search w-full min-h-[48px] p-3 border rounded-xl text-sm" />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">{t.ship_destination} *</label>
+                  <label className="block text-xs font-medium text-ink-secondary mb-1">{t.ship_destination} *</label>
                   <input type="text" value={modal.destination||''} onChange={e=>setModal({...modal,destination:e.target.value})}
                     className="pos-search w-full min-h-[48px] p-3 border rounded-xl text-sm" />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">{t.ship_vehicle}</label>
+                  <label className="block text-xs font-medium text-ink-secondary mb-1">{t.ship_vehicle}</label>
                   <input type="text" value={modal.vehicle_number||''} onChange={e=>setModal({...modal,vehicle_number:e.target.value})}
                     className="pos-search w-full min-h-[48px] p-3 border rounded-xl text-sm" />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">{t.ship_tracking_label}</label>
+                  <label className="block text-xs font-medium text-ink-secondary mb-1">{t.ship_tracking_label}</label>
                   <input type="text" value={modal.tracking_number||''} onChange={e=>setModal({...modal,tracking_number:e.target.value})}
                     className="pos-search w-full min-h-[48px] p-3 border rounded-xl text-sm" />
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">{t.ship_charge_type}</label>
+                <label className="block text-xs font-medium text-ink-secondary mb-1">{t.ship_charge_type}</label>
                 <div className="flex gap-2">
                   {[['fixed','Fixed'],['per_unit','Per Unit'],['per_weight','Per KG']].map(([v,l])=>(
                     <button key={v} onClick={()=>setModal({...modal,charge_type:v})}
-                      className={`flex-1 py-2 rounded-lg text-xs font-medium border ${modal.charge_type===v?'bg-[var(--color-primary)] text-white border-[var(--color-primary)]':'bg-white'}`}>
+                      className={`flex-1 py-2 rounded-lg text-xs font-medium border ${modal.charge_type===v?'bg-[var(--color-primary)] text-white border-[var(--color-primary)]':'bg-surface-1'}`}>
                       {l}
                     </button>
                   ))}
@@ -402,7 +402,7 @@ export default function ShipmentsPage() {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">
+                  <label className="block text-xs font-medium text-ink-secondary mb-1">
                     {modal.charge_type==='fixed'?t.ship_charge_fixed:modal.charge_type==='per_unit'?t.ship_charge_per_unit:t.ship_charge_per_kg}
                   </label>
                   <input type="text" value={modal.charge_rate||''} onChange={e=>{const v=toEnglishNumber(e.target.value);if(/^\d*$/.test(v))setModal({...modal,charge_rate:Number(v)})}}
@@ -410,30 +410,30 @@ export default function ShipmentsPage() {
                 </div>
                 {modal.charge_type==='per_unit' && (
                   <div>
-                    <label className="block text-xs font-medium text-gray-700 mb-1">အရေအတွက်</label>
+                    <label className="block text-xs font-medium text-ink-secondary mb-1">အရေအတွက်</label>
                     <input type="text" value={modal.quantity||''} onChange={e=>{const v=toEnglishNumber(e.target.value);if(/^\d*$/.test(v))setModal({...modal,quantity:Number(v)})}}
                       className="pos-search w-full min-h-[48px] p-3 border rounded-xl text-sm" />
                   </div>
                 )}
                 {modal.charge_type==='per_weight' && (
                   <div>
-                    <label className="block text-xs font-medium text-gray-700 mb-1">အလေးချိန် (KG)</label>
+                    <label className="block text-xs font-medium text-ink-secondary mb-1">အလေးချိန် (KG)</label>
                     <input type="text" value={modal.weight_kg||''} onChange={e=>{const v=toEnglishNumber(e.target.value);if(/^\d*\.?\d*$/.test(v))setModal({...modal,weight_kg:Number(v)})}}
                       className="pos-search w-full min-h-[48px] p-3 border rounded-xl text-sm" />
                   </div>
                 )}
               </div>
-              <div className="p-3 bg-blue-50 rounded-lg text-sm font-bold text-blue-700">
+              <div className="p-3 bg-info-bg rounded-lg text-sm font-bold text-blue-700">
                 {t.ship_charge_total}: K {calcTotal(modal).toLocaleString()}
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">{t.col_date}</label>
+                  <label className="block text-xs font-medium text-ink-secondary mb-1">{t.col_date}</label>
                   <ERPDatePicker value={modal.shipment_date||''} onChange={e=>setModal({...modal,shipment_date:e.target.value})}
                     className="pos-search w-full min-h-[48px] p-3 border rounded-xl text-sm" />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">{t.col_status}</label>
+                  <label className="block text-xs font-medium text-ink-secondary mb-1">{t.col_status}</label>
                   <ERPSelect value={modal.status} onChange={e=>setModal({...modal,status:e.target.value})}
                     className="pos-search w-full min-h-[48px] p-3 border rounded-xl text-sm">
                     <option value="pending">⏳ Pending</option>
@@ -444,17 +444,17 @@ export default function ShipmentsPage() {
                 </div>
               </div>
               {modal.ref_type === 'purchase' && (
-                <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-xs text-blue-800">
+                <div className="rounded-lg border border-info-border bg-info-bg p-3 text-xs text-blue-800">
                   Purchase သယ်ယူပို့ဆောင်ရေးအဆင့်အားလုံးကို GRN မတိုင်မီ Delivered သို့မဟုတ် Cancelled လုပ်ပါ။ Delivered ဖြစ်သော Freight ကို Landed Cost ထဲသို့ ထည့်သွင်းပြီး GRN တွင် Inventory သို့ Capitalize လုပ်မည်။
                 </div>
               )}
               <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">{(t as any).col_remarks || 'မှတ်ချက်'}</label>
+                <label className="block text-xs font-medium text-ink-secondary mb-1">{(t as any).col_remarks || 'မှတ်ချက်'}</label>
                 <textarea value={modal.notes||''} onChange={e=>setModal({...modal,notes:e.target.value})}
                   className="pos-search w-full min-h-[48px] p-3 border rounded-xl text-sm" rows={2} />
               </div>
             </div>
-            {msg&&<p className={'text-sm mt-3 '+(msg.includes('✅')?'text-green-600':'text-red-500')}>{msg}</p>}
+            {msg&&<p className={'text-sm mt-3 '+(msg.includes('✅')?'text-success':'text-danger')}>{msg}</p>}
             <div className="flex gap-2 mt-4">
               <button onClick={()=>!saving && setModal(null)} disabled={saving} className="material-control flex-1 min-h-[52px] py-2.5 border rounded-xl text-sm disabled:opacity-50">{t.btn_cancel}</button>
               <Button variant="primary" size="lg" onClick={handleSave} disabled={saving} className="flex-1">

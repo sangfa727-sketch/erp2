@@ -19,6 +19,7 @@ const config: Config = {
         mono: ['var(--font-jetbrains-mono)', 'JetBrains Mono', 'monospace'],
       },
       colors: {
+        canvas: 'var(--color-bg)',
         primary: {
           DEFAULT: '#2563eb',
           hover: '#1d4ed8',

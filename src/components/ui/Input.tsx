@@ -19,7 +19,7 @@ const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
   return (
     <label htmlFor={inputId} className="block">
       {label && (
-        <span className="mb-1.5 block text-sm font-semibold" style={{ color: 'var(--color-text)' }}>
+        <span className="mb-1.5 block text-sm font-semibold text-ink">
           {label}
         </span>
       )}
@@ -38,12 +38,12 @@ const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
         {...props}
       />
       {error && (
-        <span id={`${inputId}-error`} role="alert" className="mt-1 block text-xs font-medium" style={{ color: 'var(--color-danger)' }}>
+        <span id={`${inputId}-error`} role="alert" className="mt-1 block text-xs font-medium text-danger">
           {error}
         </span>
       )}
       {!error && hint && (
-        <span id={`${inputId}-hint`} className="mt-1 block text-xs" style={{ color: 'var(--color-text-secondary)' }}>
+        <span id={`${inputId}-hint`} className="mt-1 block text-xs text-ink-secondary">
           {hint}
         </span>
       )}

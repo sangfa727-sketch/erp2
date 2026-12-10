@@ -65,7 +65,7 @@ export default function KpiCard({
       style={{ background: 'var(--surface-1)', borderColor: 'var(--color-border)' }}
     >
       <div className="flex items-start justify-between gap-2">
-        <div className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--color-text-secondary)' }}>
+        <div className="text-xs font-semibold uppercase tracking-wide text-ink-secondary">
           {label}
         </div>
         <span
@@ -76,11 +76,11 @@ export default function KpiCard({
           <Icon size={18} strokeWidth={2} aria-hidden="true" />
         </span>
       </div>
-      <div className="mt-1 text-lg md:text-xl font-bold truncate" style={{ color: 'var(--color-text)' }}>
+      <div className="mt-1 text-lg md:text-xl font-bold truncate text-ink">
         {value}
       </div>
       <div className="mt-0.5 flex items-center justify-between gap-2">
-        <div className="text-xs truncate" style={{ color: 'var(--color-text-secondary)' }}>{sub}</div>
+        <div className="text-xs truncate text-ink-secondary">{sub}</div>
         {(showDelta || showDeltaText) && (
           <span
             className="inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-0.5 text-xs font-semibold"

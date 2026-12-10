@@ -45,11 +45,11 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-100 px-4">
-      <div className="bg-white p-8 rounded shadow w-full max-w-sm">
+    <div className="min-h-screen flex items-center justify-center bg-surface-3 px-4">
+      <div className="bg-surface-1 p-8 rounded shadow w-full max-w-sm">
         <h1 className="text-xl font-bold text-center mb-6">{t.forgot_pwd_title}</h1>
         {message && (
-          <p role="status" aria-live="polite" className={`text-sm mb-4 ${isError ? 'text-red-600' : 'text-green-600'}`}>
+          <p role="status" aria-live="polite" className={`text-sm mb-4 ${isError ? 'text-danger' : 'text-success'}`}>
             {message}
           </p>
         )}

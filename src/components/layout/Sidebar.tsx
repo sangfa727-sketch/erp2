@@ -329,8 +329,8 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
       >
         {isSupportMode ? (
           <div className="flex items-center gap-2 flex-1 min-w-0">
-            <div className="w-8 h-8 rounded-lg flex items-center justify-center text-base flex-shrink-0"
-              style={{ backgroundColor: 'rgba(255,255,255,0.15)' }}>
+            <div className="w-8 h-8 rounded-lg flex items-center justify-center text-base flex-shrink-0 bg-[rgba(255,255,255,0.15)]"
+             >
               <Headphones size={16} aria-hidden="true" />
             </div>
             <div className="min-w-0">
@@ -343,18 +343,18 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
             {!collapsed ? (
               <div className="flex items-center gap-2 flex-1 min-w-0">
                 {companyLogo ? (
-                  <Image src={companyLogo} alt="logo" width={32} height={32} unoptimized className="w-8 h-8 rounded-lg object-contain bg-white p-0.5 shadow flex-shrink-0" />
+                  <Image src={companyLogo} alt="logo" width={32} height={32} unoptimized className="w-8 h-8 rounded-lg object-contain bg-surface-1 p-0.5 shadow flex-shrink-0" />
                 ) : (
-                  <div className="w-8 h-8 rounded-lg flex items-center justify-center text-base flex-shrink-0"
-                    style={{ backgroundColor: 'var(--sidebar-hover-bg, #374151)' }}><Building2 size={16} aria-hidden="true" /></div>
+                  <div className="w-8 h-8 rounded-lg flex items-center justify-center text-base flex-shrink-0 bg-[color:var(--sidebar-hover-bg)]"
+                   ><Building2 size={16} aria-hidden="true" /></div>
                 )}
-                <span className="font-bold text-sm truncate sidebar-title" style={{ color: 'var(--sidebar-title, #FFFFFF)' }}>
+                <span className="font-bold text-sm truncate sidebar-title text-[color:var(--sidebar-title)]">
                   {companyName || (companyReady ? 'Workspace unavailable' : 'Loading workspace…')}
                 </span>
               </div>
             ) : (
-              <div className="w-8 h-8 rounded-lg flex items-center justify-center mx-auto"
-                style={{ backgroundColor: 'var(--sidebar-hover-bg, #374151)' }}>
+              <div className="w-8 h-8 rounded-lg flex items-center justify-center mx-auto bg-[color:var(--sidebar-hover-bg)]"
+               >
                 {companyLogo
                   ? <Image src={companyLogo} alt="logo" width={24} height={24} unoptimized className="w-6 h-6 object-contain rounded" />
                   : <span className="flex items-center justify-center"><Building2 size={14} aria-hidden="true" /></span>
@@ -380,8 +380,8 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
         {/* Desktop collapse toggle (ERP only) */}
         {!isSupportMode && (
           <button onClick={() => setCollapsed(!collapsed)}
-            className="material-control w-6 h-6 rounded-md items-center justify-center flex-shrink-0 ml-1 hidden md:flex transition-colors"
-            style={{ color: 'var(--sidebar-icon, #6B7280)' }}>
+            className="material-control w-6 h-6 rounded-md items-center justify-center flex-shrink-0 ml-1 hidden md:flex transition-colors text-[color:var(--sidebar-icon)]"
+           >
             <span className="text-xs">{collapsed ? '▶' : '◀'}</span>
           </button>
         )}
@@ -398,10 +398,10 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
       >
         {!permissionsReady ? (
           <div className="space-y-3 px-2 py-2" aria-hidden="true">
-            <div className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[.18em]" style={{ color: 'var(--sidebar-group-text, #94a3b8)' }}>Preparing workspace</div>
+            <div className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[.18em] text-[color:var(--sidebar-group-text)]">Preparing workspace</div>
             {Array.from({ length: 7 }, (_, index) => (
-              <div key={index} className="flex h-10 items-center gap-3 rounded-xl px-3" style={{ background: 'var(--sidebar-hover-bg, rgba(100,116,139,.10))' }}>
-                <span className="h-5 w-5 rounded-md animate-pulse" style={{ background: 'rgba(100,116,139,.28)' }} />
+              <div key={index} className="flex h-10 items-center gap-3 rounded-xl px-3 bg-[color:var(--sidebar-hover-bg)]">
+                <span className="h-5 w-5 rounded-md animate-pulse bg-[rgba(100,116,139,.28)]" />
                 <span className="h-2.5 flex-1 rounded-full animate-pulse" style={{ background: 'rgba(100,116,139,.24)', maxWidth: `${48 + (index % 3) * 13}%` }} />
               </div>
             ))}
@@ -419,7 +419,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
                 </p>
               )}
               {group.groupKey && collapsed && !isSupportMode && (
-                <div className="my-2 mx-3 h-px" style={{ backgroundColor: 'var(--sidebar-border, #1f2937)' }} />
+                <div className="my-2 mx-3 h-px bg-[color:var(--sidebar-border)]" />
               )}
 
               {visibleItems.map((item: any) => {
@@ -465,7 +465,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
                       }
                     }}
                   >
-                    <span className="flex shrink-0 items-center justify-center" style={{ width: 16, height: 16 }}>
+                    <span className="flex shrink-0 items-center justify-center w-4 h-4">
                       {(() => { const ItemIcon = item.icon as any; return <ItemIcon size={16} aria-hidden="true" /> })()}
                     </span>
                     {(!collapsed || isSupportMode) && (

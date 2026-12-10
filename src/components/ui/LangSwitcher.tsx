@@ -26,12 +26,8 @@ export default function LangSwitcher() {
     <div ref={ref} className="relative">
       <button
         onClick={() => setOpen(!open)}
-        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-all"
-        style={{
-          backgroundColor: '#f1f5f9',
-          border: '1px solid #e2e8f0',
-          color: '#475569',
-        }}>
+        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-all bg-surface-3 border border-line text-[#475569] min-h-11"
+       >
         <span>{current.flag}</span>
         <span className="font-semibold text-xs">{current.short}</span>
         <svg className={`w-3 h-3 transition-transform ${open ? 'rotate-180' : ''}`}
@@ -51,7 +47,7 @@ export default function LangSwitcher() {
           {LANGS.map(l => (
             <button key={l.code}
               onClick={() => { setLang(l.code as any); setOpen(false) }}
-              className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm transition-colors hover:bg-gray-50"
+              className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm transition-colors hover:bg-surface-2"
               style={{
                 backgroundColor: lang === l.code ? '#f0f9ff' : 'transparent',
                 color: lang === l.code ? '#0891b2' : '#374151',
@@ -60,7 +56,7 @@ export default function LangSwitcher() {
               <span className="text-base">{l.flag}</span>
               <span>{l.label}</span>
               {lang === l.code && (
-                <span className="ml-auto text-xs" style={{color:'#0891b2'}}>✓</span>
+                <span className="ml-auto text-xs text-[#0891b2]">✓</span>
               )}
             </button>
           ))}

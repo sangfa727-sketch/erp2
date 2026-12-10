@@ -185,7 +185,7 @@ export default function POSPage() {
         <div className="hidden md:block w-2/3 p-4 overflow-y-auto">
           <ProductGrid onAddToCart={handleAddToCart} />
         </div>
-        <div className="hidden md:block w-1/3 p-4 border-l" style={{borderColor:'var(--color-border)'}}>
+        <div className="hidden md:block w-1/3 p-4 border-l border-line">
           <Cart
             items={cartItems}
             onRemove={handleRemoveFromCart}
@@ -202,8 +202,8 @@ export default function POSPage() {
             style={{backgroundColor:'var(--color-card)', borderColor:'var(--color-border)', zIndex: 20}}>
             <h1 className="font-bold text-lg text-[var(--color-text)]">🛒 POS</h1>
             <button onClick={() => setShowMobileCart(true)}
-              className="material-control relative p-2 rounded-xl"
-              style={{backgroundColor:'var(--surface-2)'}}>
+              className="material-control relative p-2 rounded-xl bg-surface-2 min-h-11 min-w-11"
+             >
               <span className="text-2xl">🛒</span>
               {cartCount > 0 && (
                 <span className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 text-white text-xs font-bold rounded-full flex items-center justify-center">
@@ -215,10 +215,10 @@ export default function POSPage() {
 
           {/* Total bar */}
           {cartCount > 0 && (
-            <div className="px-4 py-2 flex items-center justify-between"
-              style={{backgroundColor:'var(--surface-3)', borderBottom:'1px solid var(--color-border)'}}>
-              <span className="text-sm font-medium" style={{color:"var(--text-muted)"}}>{cartCount} items</span>
-              <span className="font-bold" style={{color:"var(--text-strong)"}}>K {totalAmount.toLocaleString()}</span>
+            <div className="px-4 py-2 flex items-center justify-between bg-surface-3 border-b border-line"
+             >
+              <span className="text-sm font-medium text-ink-muted">{cartCount} items</span>
+              <span className="font-bold text-[color:var(--text-strong)]">K {totalAmount.toLocaleString()}</span>
             </div>
           )}
 
@@ -229,8 +229,8 @@ export default function POSPage() {
 
           {/* Bottom checkout button */}
           {cartCount > 0 && (
-            <div className="p-4 border-t sticky bottom-0"
-              style={{backgroundColor:'var(--color-card)', borderColor:'var(--color-border)', zIndex: 20}}>
+            <div className="p-4 border-t sticky bottom-0 bg-surface-1 border-line z-20"
+             >
               <button onClick={() => setShowMobileCart(true)}
                 className="material-control w-full py-4 bg-[var(--color-primary)] text-white font-bold rounded-2xl text-base flex items-center justify-between px-5 shadow-lg">
                 <span>🛒 Cart ကြည့်မည်</span>
@@ -246,18 +246,18 @@ export default function POSPage() {
         {showMobileCart && (
           <div className="md:hidden fixed inset-0 z-50 flex flex-col justify-end">
             <div className="absolute inset-0 bg-black/50" onClick={() => setShowMobileCart(false)}/>
-            <div className="relative rounded-t-3xl shadow-2xl max-h-[85vh] flex flex-col"
-              style={{backgroundColor:'var(--color-card)'}}>
+            <div className="relative rounded-t-3xl shadow-2xl max-h-[85vh] flex flex-col bg-surface-1"
+             >
               {/* Drawer handle */}
               <div className="flex justify-center pt-3 pb-1">
                 <div className="w-10 h-1 rounded-full bg-gray-300"/>
               </div>
-              <div className="flex items-center justify-between px-5 py-2 border-b"
-                style={{borderColor:'var(--color-border)'}}>
+              <div className="flex items-center justify-between px-5 py-2 border-b border-line"
+               >
                 <h2 className="font-bold text-lg text-[var(--color-text)]">🛒 Cart</h2>
                 <button onClick={() => setShowMobileCart(false)}
-                  className="w-8 h-8 rounded-full flex items-center justify-center text-gray-400 hover:text-gray-600"
-                  style={{backgroundColor:'var(--color-bg)'}}>✕</button>
+                  className="w-8 h-8 rounded-full flex items-center justify-center text-ink-muted hover:text-ink-muted bg-canvas"
+                 >✕</button>
               </div>
               <div className="flex-1 overflow-y-auto">
                 <Cart

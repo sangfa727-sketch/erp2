@@ -178,41 +178,41 @@ export default function APPage() {
     <AppLayout>
       <div className="px-3 py-4 md:p-6 max-w-5xl mx-auto">
         <div className="flex items-center justify-between gap-3 mb-4">
-          <h1 className="text-xl md:text-2xl font-bold" style={{color:'var(--color-text)'}}>{t.ap}</h1>
+          <h1 className="text-xl md:text-2xl font-bold text-ink">{t.ap}</h1>
           {filterSupplier && (
-            <button onClick={() => setFilterSupplier('')} className="text-sm text-blue-600 hover:underline px-3 py-1 bg-blue-50 rounded-full border border-blue-200">
+            <button onClick={() => setFilterSupplier('')} className="text-sm text-blue-600 hover:underline px-3 py-1 bg-info-bg rounded-full border border-info-border min-h-11">
               ← {t.ap_show_all}
             </button>
           )}
         </div>
 
-        {loadError && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>}
+        {loadError && <div role="alert" className="mb-4 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger">{loadError}</div>}
 
         {/* Total AP */}
         <div className="material-control rounded-xl p-4 mb-4">
-          <div className="text-sm text-red-600 mb-1">📤 {t.ap_total}</div>
-          <div className="text-3xl font-bold text-red-700">K {totalAP.toLocaleString()}</div>
-          <div className="text-xs text-red-500 mt-1">{supplierList.length} Supplier</div>
+          <div className="text-sm text-danger mb-1">📤 {t.ap_total}</div>
+          <div className="text-3xl font-bold text-danger">K {totalAP.toLocaleString()}</div>
+          <div className="text-xs text-danger mt-1">{supplierList.length} Supplier</div>
         </div>
 
         {!filterSupplier ? (
           /* Supplier List View */
           <div className="material-control rounded-xl overflow-hidden mb-6">
-            <div className="p-4 border-b bg-gray-50">
-              <h2 className="font-bold text-gray-700">{t.ap_supplier_list}</h2>
+            <div className="p-4 border-b bg-surface-2">
+              <h2 className="font-bold text-ink-secondary">{t.ap_supplier_list}</h2>
             </div>
             {/* Mobile */}
             <div className="md:hidden divide-y">
-              {loading ? <p className="text-center p-8 text-gray-400">{t.loading}</p>
-              : supplierList.length===0 ? <p className="text-center p-8 text-gray-400">{t.ap_no_debt}</p>
+              {loading ? <p className="text-center p-8 text-ink-muted">{t.loading}</p>
+              : supplierList.length===0 ? <p className="text-center p-8 text-ink-muted">{t.ap_no_debt}</p>
               : supplierList.map(s => (
-                <div key={s.id} className="p-4 flex items-center justify-between cursor-pointer hover:bg-gray-50" onClick={()=>setFilterSupplier(s.id)}>
+                <div key={s.id} className="p-4 flex items-center justify-between cursor-pointer hover:bg-surface-2" onClick={()=>setFilterSupplier(s.id)}>
                   <div>
                     <p className="font-bold text-blue-700">{s.name}</p>
-                    <p className="text-xs text-gray-500">{s.purchases.length} {t.ap_col_times}</p>
+                    <p className="text-xs text-ink-muted">{s.purchases.length} {t.ap_col_times}</p>
                   </div>
                   <div className="text-right">
-                    <p className="font-bold text-red-600">K {s.totalDebt.toLocaleString()}</p>
+                    <p className="font-bold text-danger">K {s.totalDebt.toLocaleString()}</p>
                     <p className="text-xs text-blue-500">{t.ap_view_btn}</p>
                   </div>
                 </div>
@@ -220,26 +220,26 @@ export default function APPage() {
             </div>
             {/* Desktop */}
             <table className="hidden md:table w-full text-sm">
-              <thead className="bg-gray-50 border-b">
+              <thead className="bg-surface-2 border-b">
                 <tr>
-                  <th className="text-left p-3 font-semibold text-gray-600">{t.col_name}</th>
-                  <th className="text-center p-3 font-semibold text-gray-600">{t.ap_col_times}</th>
-                  <th className="text-right p-3 font-semibold text-gray-600">{t.ap_col_debt}</th>
-                  <th className="text-center p-3 font-semibold text-gray-600">{t.col_action}</th>
+                  <th className="text-left p-3 font-semibold text-ink-muted">{t.col_name}</th>
+                  <th className="text-center p-3 font-semibold text-ink-muted">{t.ap_col_times}</th>
+                  <th className="text-right p-3 font-semibold text-ink-muted">{t.ap_col_debt}</th>
+                  <th className="text-center p-3 font-semibold text-ink-muted">{t.col_action}</th>
                 </tr>
               </thead>
               <tbody>
                 {loading ? (
-                  <tr><td colSpan={4} className="text-center p-8 text-gray-400">{t.loading}</td></tr>
+                  <tr><td colSpan={4} className="text-center p-8 text-ink-muted">{t.loading}</td></tr>
                 ) : supplierList.length === 0 ? (
-                  <tr><td colSpan={4} className="text-center p-8 text-gray-400">{t.ap_no_debt}</td></tr>
+                  <tr><td colSpan={4} className="text-center p-8 text-ink-muted">{t.ap_no_debt}</td></tr>
                 ) : supplierList.map(s => (
-                  <tr key={s.id} className="border-b hover:bg-gray-50 cursor-pointer" onClick={() => setFilterSupplier(s.id)}>
+                  <tr key={s.id} className="border-b hover:bg-surface-2 cursor-pointer" onClick={() => setFilterSupplier(s.id)}>
                     <td className="p-3 font-medium text-blue-700 hover:underline">{s.name}</td>
-                    <td className="p-3 text-center text-gray-500">{s.purchases.length} {t.ap_col_times}</td>
-                    <td className="p-3 text-right font-bold text-red-600">K {s.totalDebt.toLocaleString()}</td>
+                    <td className="p-3 text-center text-ink-muted">{s.purchases.length} {t.ap_col_times}</td>
+                    <td className="p-3 text-right font-bold text-danger">K {s.totalDebt.toLocaleString()}</td>
                     <td className="p-3 text-center">
-                      <span className="px-3 py-1 bg-blue-50 text-blue-600 rounded text-xs">{t.ap_view_btn}</span>
+                      <span className="px-3 py-1 bg-info-bg text-blue-600 rounded text-xs">{t.ap_view_btn}</span>
                     </td>
                   </tr>
                 ))}
@@ -250,51 +250,51 @@ export default function APPage() {
           /* Selected Supplier Detail View */
           <div>
             <div className="material-control rounded-xl overflow-hidden mb-6">
-              <div className="p-4 border-b bg-red-50 flex justify-between items-center">
+              <div className="p-4 border-b bg-danger-bg flex justify-between items-center">
                 <div>
-                  <h2 className="font-bold text-lg" style={{color:'var(--color-text)'}}>{selectedSupplierData?.name}</h2>
-                  <p className="text-sm text-red-600">{t.ap_debt_label}: <span className="font-bold">K {selectedSupplierData?.totalDebt.toLocaleString()}</span></p>
+                  <h2 className="font-bold text-lg text-ink">{selectedSupplierData?.name}</h2>
+                  <p className="text-sm text-danger">{t.ap_debt_label}: <span className="font-bold">K {selectedSupplierData?.totalDebt.toLocaleString()}</span></p>
                 </div>
               </div>
               <div className="overflow-x-auto"><table className="w-full text-sm min-w-[600px]">
-                <thead className="bg-gray-50 border-b">
+                <thead className="bg-surface-2 border-b">
                   <tr>
-                    <th className="text-left p-3 font-semibold text-gray-600">{t.col_date}</th>
-                    <th className="text-left p-3 font-semibold text-gray-600">{t.ap_items}</th>
-                    <th className="text-right p-3 font-semibold text-gray-600">{t.col_total}</th>
-                    <th className="text-right p-3 font-semibold text-gray-600">{t.ap_paid}</th>
-                    <th className="text-right p-3 font-semibold text-gray-600">{t.ap_col_debt}</th>
-                    <th className="text-center p-3 font-semibold text-gray-600">{t.col_action}</th>
+                    <th className="text-left p-3 font-semibold text-ink-muted">{t.col_date}</th>
+                    <th className="text-left p-3 font-semibold text-ink-muted">{t.ap_items}</th>
+                    <th className="text-right p-3 font-semibold text-ink-muted">{t.col_total}</th>
+                    <th className="text-right p-3 font-semibold text-ink-muted">{t.ap_paid}</th>
+                    <th className="text-right p-3 font-semibold text-ink-muted">{t.ap_col_debt}</th>
+                    <th className="text-center p-3 font-semibold text-ink-muted">{t.col_action}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {selectedSupplierData?.purchases.map(p => {
                     const debt = Number(p.items_total) - Number(p.amount_paid)
                     return (
-                      <tr key={p.id} className="border-b hover:bg-gray-50">
-                        <td className="p-3 text-xs text-gray-500">
+                      <tr key={p.id} className="border-b hover:bg-surface-2">
+                        <td className="p-3 text-xs text-ink-muted">
                           {new Date(p.created_at).toLocaleDateString()}<br/>
-                          <span className="text-gray-400">{new Date(p.created_at).toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'})}</span>
+                          <span className="text-ink-muted">{new Date(p.created_at).toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'})}</span>
                         </td>
                         <td className="p-3">
                           <div className="space-y-1">
                             {(p.items || []).map((item, i) => (
                               <div key={i} className="flex items-center gap-1 text-xs">
-                                <span className="font-medium text-gray-800">{(item.product as any)?.name || '-'}</span>
-                                <span className="text-gray-400">×</span>
+                                <span className="font-medium text-ink">{(item.product as any)?.name || '-'}</span>
+                                <span className="text-ink-muted">×</span>
                                 <span className="text-blue-700 font-bold">{item.qty} {(item.product as any)?.unit || 'ခု'}</span>
-                                <span className="text-gray-400">@ K {Number(item.unit_price).toLocaleString()}</span>
+                                <span className="text-ink-muted">@ K {Number(item.unit_price).toLocaleString()}</span>
                               </div>
                             ))}
                           </div>
                         </td>
                         <td className="p-3 text-right font-bold">K {Number(p.items_total).toLocaleString()}</td>
-                        <td className="p-3 text-right text-green-600">K {Number(p.amount_paid).toLocaleString()}</td>
-                        <td className="p-3 text-right font-bold text-red-600">K {debt.toLocaleString()}</td>
+                        <td className="p-3 text-right text-success">K {Number(p.amount_paid).toLocaleString()}</td>
+                        <td className="p-3 text-right font-bold text-danger">K {debt.toLocaleString()}</td>
                         <td className="p-3 text-center">
                           {debt > 0 && (
                             <button onClick={() => openPay(p)}
-                              className="px-3 py-1 bg-orange-500 text-white rounded text-xs hover:bg-orange-600">
+                              className="px-3 py-1 bg-orange-500 text-white rounded text-xs hover:bg-orange-600 min-h-11">
                               {t.ap_pay_btn}
                             </button>
                           )}
@@ -309,29 +309,29 @@ export default function APPage() {
 
             {/* Payment History */}
             <div className="material-control rounded-xl overflow-hidden">
-              <div className="p-4 border-b bg-gray-50">
-                <h2 className="font-bold text-gray-700">{t.ap_history}</h2>
+              <div className="p-4 border-b bg-surface-2">
+                <h2 className="font-bold text-ink-secondary">{t.ap_history}</h2>
               </div>
               <div className="overflow-x-auto"><table className="w-full text-sm min-w-[600px]">
-                <thead className="bg-gray-50 border-b">
+                <thead className="bg-surface-2 border-b">
                   <tr>
-                    <th className="text-left p-3 font-semibold text-gray-600">{t.col_date}</th>
-                    <th className="text-left p-3 font-semibold text-gray-600">{t.ap_col_payment}</th>
-                    <th className="text-left p-3 font-semibold text-gray-600">{t.ap_notes}</th>
-                    <th className="text-right p-3 font-semibold text-gray-600">{t.col_amount}</th>
+                    <th className="text-left p-3 font-semibold text-ink-muted">{t.col_date}</th>
+                    <th className="text-left p-3 font-semibold text-ink-muted">{t.ap_col_payment}</th>
+                    <th className="text-left p-3 font-semibold text-ink-muted">{t.ap_notes}</th>
+                    <th className="text-right p-3 font-semibold text-ink-muted">{t.col_amount}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {filteredPayments.length === 0 ? (
-                    <tr><td colSpan={4} className="text-center p-8 text-gray-400">{t.no_data}</td></tr>
+                    <tr><td colSpan={4} className="text-center p-8 text-ink-muted">{t.no_data}</td></tr>
                   ) : filteredPayments.map(p => (
-                    <tr key={p.id} className="border-b hover:bg-gray-50">
-                      <td className="p-3 text-xs text-gray-500">{p.payment_date}</td>
+                    <tr key={p.id} className="border-b hover:bg-surface-2">
+                      <td className="p-3 text-xs text-ink-muted">{p.payment_date}</td>
                       <td className="p-3 text-xs">
                         {p.payment_method === 'cash' ? t.ap_cash : (p.bank_account as any)?.account_name || p.payment_method}
                       </td>
-                      <td className="p-3 text-xs text-gray-500">{p.notes || '-'}</td>
-                      <td className="p-3 text-right font-bold text-red-600">K {Number(p.amount).toLocaleString()}</td>
+                      <td className="p-3 text-xs text-ink-muted">{p.notes || '-'}</td>
+                      <td className="p-3 text-right font-bold text-danger">K {Number(p.amount).toLocaleString()}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -347,14 +347,14 @@ export default function APPage() {
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-end md:items-center justify-center z-50 p-0 md:p-4">
           <div className="payment-task erp-mobile-form-sheet rounded-t-2xl md:rounded-xl p-4 md:p-6 w-full md:max-w-md shadow-xl max-h-[90vh] overflow-y-auto">
             <h2 className="text-lg font-bold mb-2">{t.ap_modal_title}</h2>
-            <div className="bg-red-50 rounded-lg p-3 mb-4 text-sm">
-              <p className="font-medium text-gray-800">{(modal.purchase.supplier as any)?.contact_name}</p>
-              <p className="text-red-600">{t.ap_debt_label}: <span className="font-bold">K {(Number(modal.purchase.items_total) - Number(modal.purchase.amount_paid)).toLocaleString()}</span></p>
+            <div className="bg-danger-bg rounded-lg p-3 mb-4 text-sm">
+              <p className="font-medium text-ink">{(modal.purchase.supplier as any)?.contact_name}</p>
+              <p className="text-danger">{t.ap_debt_label}: <span className="font-bold">K {(Number(modal.purchase.items_total) - Number(modal.purchase.amount_paid)).toLocaleString()}</span></p>
               <div className="mt-2 space-y-0.5">
                 {(modal.purchase.items || []).map((item, i) => (
-                  <div key={i} className="text-xs text-gray-600 flex gap-1">
+                  <div key={i} className="text-xs text-ink-muted flex gap-1">
                     <span>{(item.product as any)?.name}</span>
-                    <span className="text-gray-400">×{item.qty}</span>
+                    <span className="text-ink-muted">×{item.qty}</span>
                     <span>@ K {Number(item.unit_price).toLocaleString()}</span>
                   </div>
                 ))}
@@ -362,7 +362,7 @@ export default function APPage() {
             </div>
             <div className="space-y-3">
               <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">{t.col_date}</label>
+                <label className="block text-xs font-medium text-ink-secondary mb-1">{t.col_date}</label>
                 <ERPDatePicker value={payDate} onChange={e => setPayDate(e.target.value)} className="pos-search min-h-[48px] w-full p-2 rounded-xl text-sm" />
               </div>
               <MoneyFlowMethodPicker
@@ -388,7 +388,7 @@ export default function APPage() {
 
               {payMethod === 'bank' && (
                 <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">{t.ap_bank_account}</label>
+                  <label className="block text-xs font-medium text-ink-secondary mb-1">{t.ap_bank_account}</label>
                   <ERPSelect value={bankAccountId} onChange={e => setBankAccountId(e.target.value)} className="pos-search min-h-[48px] w-full p-2 rounded-xl text-sm">
                     <option value="">{t.ap_select}</option>
                     {bankAccounts.map(b => <option key={b.id} value={b.id}>{(b.account_type as any)?.icon} {b.account_name}</option>)}
@@ -396,17 +396,17 @@ export default function APPage() {
                 </div>
               )}
               <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">{t.ap_amount}</label>
+                <label className="block text-xs font-medium text-ink-secondary mb-1">{t.ap_amount}</label>
                 <input type="text" inputMode="numeric" value={amount}
                   onChange={e => { const v = toEnglishNumber(e.target.value); if(/^[0-9.]*$/.test(v)) setAmount(v) }}
                   className="pos-search min-h-[48px] w-full p-2 rounded-xl text-sm" placeholder="0" />
               </div>
               <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">{t.ap_notes}</label>
+                <label className="block text-xs font-medium text-ink-secondary mb-1">{t.ap_notes}</label>
                 <input type="text" value={notes} onChange={e => setNotes(e.target.value)} className="pos-search min-h-[48px] w-full p-2 rounded-xl text-sm" />
               </div>
             </div>
-            {msg && <p className={'text-sm mt-3 ' + (msg.includes('✅')?'text-green-600':'text-red-500')}>{msg}</p>}
+            {msg && <p className={'text-sm mt-3 ' + (msg.includes('✅')?'text-success':'text-danger')}>{msg}</p>}
             <div className="flex gap-2 mt-4">
               <button onClick={() => { discardUnsubmittedRequest('erp2:ap:pending:' + (modal.purchase?.id || ''), requestKey); setModal({open:false,purchase:null}); setRequestKey(null); setMsg('') }} disabled={saving} className="flex-1 py-2 border rounded-lg text-sm">{t.btn_cancel}</button>
               <button onClick={handleSave} disabled={saving} className="flex-1 py-2 bg-orange-600 text-white rounded-lg text-sm disabled:opacity-50">

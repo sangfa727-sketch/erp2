@@ -49,7 +49,7 @@ export function SpeakButton({ text, messageId, className = "" }: SpeakButtonProp
       className={
         "inline-flex items-center justify-center w-6 h-6 rounded " +
         "text-sm leading-none " +
-        "hover:bg-gray-200 active:bg-gray-300 " +
+        "hover:bg-surface-3 active:bg-gray-300 " +
         "disabled:opacity-40 disabled:cursor-not-allowed " +
         "transition-colors " +
         className

@@ -63,14 +63,8 @@ const HEADING: Record<Lang, string> = {
 export function ModeSelector({ onSelect, lang }: ModeSelectorProps) {
   return (
     <div style={overlayStyle}>
-      <div
-        style={{
-          fontSize: 15,
-          fontWeight: 600,
-          color: '#374151',
-          marginBottom: 8,
-          letterSpacing: 0.2,
-        }}
+      <div className="text-[15px] font-semibold text-[#374151] mb-2 tracking-[0.2px]"
+
       >
         {HEADING[lang]}
       </div>
@@ -92,10 +86,10 @@ export function ModeSelector({ onSelect, lang }: ModeSelectorProps) {
             el.style.borderColor = `${card.accent}30`;
           }}
         >
-          <div style={{ fontSize: 34, lineHeight: 1, flexShrink: 0 }}>
+          <div className="text-[34px] leading-none shrink-0">
             {card.emoji}
           </div>
-          <div style={{ flex: 1, minWidth: 0, textAlign: 'left' }}>
+          <div className="flex-1 min-w-0 text-left">
             <div
               style={{
                 fontSize: 15,
@@ -106,12 +100,8 @@ export function ModeSelector({ onSelect, lang }: ModeSelectorProps) {
             >
               {card.title[lang]}
             </div>
-            <div
-              style={{
-                fontSize: 12,
-                lineHeight: 1.45,
-                color: '#6b7280',
-              }}
+            <div className="text-xs leading-[1.45] text-[#6b7280]"
+
             >
               {card.desc[lang]}
             </div>
@@ -155,34 +145,17 @@ export function VoiceModePlaceholder({ onExit, lang }: VoicePlaceholderProps) {
   const t = PLACEHOLDER_TEXT[lang];
   return (
     <div style={overlayStyle}>
-      <div style={{ fontSize: 28, fontWeight: 700, color: '#ec4899' }}>
+      <div className="text-[28px] font-bold text-[#ec4899]">
         {t.heading}
       </div>
-      <div
-        style={{
-          fontSize: 13,
-          color: '#6b7280',
-          textAlign: 'center',
-          lineHeight: 1.55,
-          maxWidth: 300,
-        }}
+      <div className="text-[13px] text-[#6b7280] text-center leading-[1.55] max-w-75"
+
       >
         {t.body}
       </div>
-      <button
+      <button className="mt-3 py-[9px] px-4.5 bg-transparent border border-line rounded-sm text-[13px] text-[#374151] cursor-pointer font-inherit transition-all duration-micro"
         onClick={onExit}
-        style={{
-          marginTop: 12,
-          padding: '9px 18px',
-          background: 'transparent',
-          border: '1px solid #d1d5db',
-          borderRadius: 8,
-          fontSize: 13,
-          color: '#374151',
-          cursor: 'pointer',
-          fontFamily: 'inherit',
-          transition: 'all 0.15s',
-        }}
+
         onMouseEnter={(e) => {
           (e.currentTarget as HTMLElement).style.background = '#f9fafb';
         }}
@@ -212,24 +185,10 @@ export function ModeIndicatorButton({
   const emoji = mode === 'voice' ? '🎙️' : '💬';
   const title = mode === 'voice' ? 'Voice Mode — switch' : 'Chat Mode — switch';
   return (
-    <button
+    <button className="w-7.5 h-7.5 rounded-full bg-[rgba(255,255,255,0.18)] border-0 text-white cursor-pointer flex items-center justify-center text-sm p-0 transition-colors duration-micro"
       onClick={onReset}
       title={title}
-      style={{
-        width: 30,
-        height: 30,
-        borderRadius: '50%',
-        background: 'rgba(255,255,255,0.18)',
-        border: 'none',
-        color: 'white',
-        cursor: 'pointer',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        fontSize: 14,
-        padding: 0,
-        transition: 'background 0.15s',
-      }}
+
       onMouseEnter={(e) => {
         (e.currentTarget as HTMLElement).style.background =
           'rgba(255,255,255,0.3)';

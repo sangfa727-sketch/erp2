@@ -190,7 +190,7 @@ export default function AIConfigPage() {
 
   return (
     <AppLayout>
-      <div className="p-4 md:p-6 mx-auto" style={{maxWidth:1100,fontFamily:'var(--font-sans)'}}>
+      <div className="p-4 md:p-6 mx-auto max-w-[1100px] font-sans">
 
         <div className="mb-6">
           <h1 className="text-xl font-semibold mb-1 text-[var(--color-text)]">{t.title}</h1>
@@ -226,7 +226,7 @@ export default function AIConfigPage() {
                 <Fld label={t.personaDesc}>
                   <textarea value={form.persona} onChange={e=>setForm(f=>({...f,persona:e.target.value}))} rows={3} placeholder={t.personaPlaceholder} className="w-full text-sm px-3 py-2 rounded-xl resize-none" style={inp}/>
                 </Fld>
-                <div className="flex items-center justify-between mt-4 p-3 rounded-xl" style={{background:'rgba(139,92,246,0.06)'}}>
+                <div className="flex items-center justify-between mt-4 p-3 rounded-xl bg-[rgba(139,92,246,0.06)]">
                   <div>
                     <div className="text-sm font-medium text-[var(--color-text)]">{t.autoReply}</div>
                     <div className="text-xs mt-0.5 text-[var(--color-text-secondary)]">{t.autoReplySub}</div>
@@ -236,7 +236,7 @@ export default function AIConfigPage() {
               </Sec>
 
               <Sec color="var(--color-success-bg)" border="var(--color-success-border)" icon="🏪" title={t.shopInfo}>
-                <div className="px-3 py-2 rounded-xl text-xs mb-3" style={{background:'var(--tint-info-gradient)',border:'1px solid var(--color-info-border)',color:'var(--color-info)'}}>💡 {t.erpNote}</div>
+                <div className="px-3 py-2 rounded-xl text-xs mb-3 bg-[image:var(--tint-info-gradient)] border border-info-border text-info">💡 {t.erpNote}</div>
                 <Fld label={t.shopLabel}>
                   <textarea value={form.knowledge_base.shop} onChange={e=>setKb('shop',e.target.value)} rows={4} placeholder={t.shopPlaceholder} className="w-full text-sm px-3 py-2 rounded-xl resize-none" style={inp}/>
                 </Fld>
@@ -265,11 +265,11 @@ export default function AIConfigPage() {
                 {form.pricing_mode!=='fixed' && (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-3">
                     <Fld label={`${t.maxDiscount}: ${form.discount_pct_max}%`}>
-                      <input type="range" min={0} max={30} step={1} value={form.discount_pct_max} onChange={e=>setForm(f=>({...f,discount_pct_max:+e.target.value}))} className="w-full" style={{accentColor:'#8b5cf6'}}/>
+                      <input type="range" min={0} max={30} step={1} value={form.discount_pct_max} onChange={e=>setForm(f=>({...f,discount_pct_max:+e.target.value}))} className="w-full accent-violet-500" />
                     </Fld>
                     {form.pricing_mode==='flex' && (
                       <Fld label={`${t.maxSurge}: ${form.surge_pct_max}%`}>
-                        <input type="range" min={0} max={20} step={1} value={form.surge_pct_max} onChange={e=>setForm(f=>({...f,surge_pct_max:+e.target.value}))} className="w-full" style={{accentColor:'#8b5cf6'}}/>
+                        <input type="range" min={0} max={20} step={1} value={form.surge_pct_max} onChange={e=>setForm(f=>({...f,surge_pct_max:+e.target.value}))} className="w-full accent-violet-500" />
                       </Fld>
                     )}
                   </div>
@@ -280,15 +280,15 @@ export default function AIConfigPage() {
               </Sec>
 
               <Sec color="var(--color-info-bg)" border="var(--color-info-border)" icon="🕐" title={t.hours}>
-                <div className="rounded-2xl overflow-hidden" style={{border:'1px solid var(--color-border)'}}>
-                  <div className="grid text-xs font-semibold px-4 py-2" style={{gridTemplateColumns:'1fr 1fr 1fr',background:'var(--color-bg)',color:'var(--color-text-secondary)'}}>
+                <div className="rounded-2xl overflow-hidden border border-line">
+                  <div className="grid text-xs font-semibold px-4 py-2 grid-cols-3 bg-canvas text-ink-secondary">
                     <div>{t.day}</div><div>{t.open}</div><div>{t.close}</div>
                   </div>
                   {DAYS.map((d,i)=>(
                     <div key={d} className="grid px-4 py-2 items-center" style={{gridTemplateColumns:'1fr 1fr 1fr',background:i%2===0?'var(--color-card)':'transparent',borderTop:'1px solid var(--color-border)'}}>
                       <div className="text-xs font-medium text-[var(--color-text)]">{t.days[d as keyof typeof t.days]}</div>
-                      <div className="pr-2"><input type="time" value={form.business_hours[d]?.open||''} onChange={e=>setHours(d,'open',e.target.value)} className="w-full text-xs px-2 py-1 rounded-lg" style={{border:'1px solid var(--color-border)',background:'var(--color-bg)',color:'var(--color-text)'}}/></div>
-                      <div><input type="time" value={form.business_hours[d]?.close||''} onChange={e=>setHours(d,'close',e.target.value)} className="w-full text-xs px-2 py-1 rounded-lg" style={{border:'1px solid var(--color-border)',background:'var(--color-bg)',color:'var(--color-text)'}}/></div>
+                      <div className="pr-2"><input type="time" value={form.business_hours[d]?.open||''} onChange={e=>setHours(d,'open',e.target.value)} className="w-full text-xs px-2 py-1 rounded-lg border border-line bg-canvas text-ink" /></div>
+                      <div><input type="time" value={form.business_hours[d]?.close||''} onChange={e=>setHours(d,'close',e.target.value)} className="w-full text-xs px-2 py-1 rounded-lg border border-line bg-canvas text-ink" /></div>
                     </div>
                   ))}
                 </div>
@@ -311,20 +311,20 @@ export default function AIConfigPage() {
                 </div>
                 <div className="flex flex-col gap-3">
                   {faqs.map((faq,i)=>(
-                    <div key={i} className="rounded-2xl p-3" style={{background:'var(--color-bg)',border:'1px solid var(--color-border)'}}>
+                    <div key={i} className="rounded-2xl p-3 bg-canvas border border-line">
                       <div className="flex items-center gap-2 mb-2">
-                        <span className="text-xs px-2 py-0.5 rounded-lg font-semibold" style={{background:'var(--tint-violet-gradient)',color:'var(--color-text)'}}>{t.faqQ}</span>
-                        <button onClick={()=>removeFaq(i)} className="ml-auto text-xs px-2 py-0.5 rounded-lg" style={{background:'#fee2e2',color:'#dc2626'}}>{t.faqDel}</button>
+                        <span className="text-xs px-2 py-0.5 rounded-lg font-semibold bg-[image:var(--tint-violet-gradient)] text-ink">{t.faqQ}</span>
+                        <button onClick={()=>removeFaq(i)} className="ml-auto text-xs px-2 py-0.5 rounded-lg bg-danger-bg text-danger">{t.faqDel}</button>
                       </div>
-                      <input value={faq.q} onChange={e=>setFaq(i,'q',e.target.value)} className="w-full text-xs px-3 py-2 rounded-xl mb-2" style={{border:'1px solid var(--color-border)',background:'var(--color-card)',color:'var(--color-text)'}} placeholder={t.faqQPlaceholder}/>
+                      <input value={faq.q} onChange={e=>setFaq(i,'q',e.target.value)} className="w-full text-xs px-3 py-2 rounded-xl mb-2 border border-line bg-surface-1 text-ink" placeholder={t.faqQPlaceholder}/>
                       <div className="flex items-center gap-2 mb-2">
-                        <span className="text-xs px-2 py-0.5 rounded-lg font-semibold" style={{background:'#d1fae5',color:'#065f46'}}>{t.faqA}</span>
+                        <span className="text-xs px-2 py-0.5 rounded-lg font-semibold bg-success-bg text-[#065f46]">{t.faqA}</span>
                       </div>
-                      <textarea value={faq.a} onChange={e=>setFaq(i,'a',e.target.value)} rows={2} className="w-full text-xs px-3 py-2 rounded-xl resize-none" style={{border:'1px solid var(--color-border)',background:'var(--color-card)',color:'var(--color-text)'}} placeholder={t.faqAPlaceholder}/>
+                      <textarea value={faq.a} onChange={e=>setFaq(i,'a',e.target.value)} rows={2} className="w-full text-xs px-3 py-2 rounded-xl resize-none border border-line bg-surface-1 text-ink" placeholder={t.faqAPlaceholder}/>
                     </div>
                   ))}
                 </div>
-                <button onClick={addFaq} className="w-full mt-3 py-2 rounded-2xl text-xs font-medium transition-all" style={{border:'1.5px dashed var(--color-border)',color:'var(--color-text-secondary)',background:'transparent'}}>
+                <button onClick={addFaq} className="w-full mt-3 py-2 rounded-2xl text-xs font-medium transition-all border-[1.5px] border-dashed border-line text-ink-secondary bg-transparent">
                   {t.faqAdd}
                 </button>
               </div>
@@ -333,7 +333,7 @@ export default function AIConfigPage() {
         )}
 
         {tab==='channel' && (
-          <div className="grid gap-4" style={{maxWidth:600}}>
+          <div className="grid gap-4 max-w-[600px]">
             {[
               {icon:'✈️',bg:'var(--color-info-bg)',name:'Telegram Bot',ready:true},
               {icon:'💬',bg:'var(--tint-violet-gradient)',name:'Viber',ready:false},
@@ -356,14 +356,14 @@ export default function AIConfigPage() {
                   <>
                     <div className="text-xs mb-1.5 font-medium text-[var(--color-text-secondary)]">Bot Token</div>
                     <div className="flex gap-2">
-                      <input type="text" value={tgToken} onChange={e=>setTgToken(e.target.value)} className="flex-1 text-xs px-3 py-2.5 rounded-xl" style={{border:'1.5px solid var(--color-border)',background:'var(--color-bg)',color:'var(--color-text)'}} placeholder="1234567890:AAG..."/>
+                      <input type="text" value={tgToken} onChange={e=>setTgToken(e.target.value)} className="flex-1 text-xs px-3 py-2.5 rounded-xl border-[1.5px] border-line bg-canvas text-ink" placeholder="1234567890:AAG..."/>
                       <button onClick={connectTelegram} disabled={tgConnecting} className="px-4 py-2.5 rounded-xl text-xs font-semibold text-white whitespace-nowrap"
                         style={{background:tgStatus==='ok'?'#22c55e':'linear-gradient(135deg,#8b5cf6,#7c3aed)',boxShadow:'0 4px 12px rgba(139,92,246,0.3)'}}>
                         {tgConnecting?t.tgConnecting:tgStatus==='ok'?'✅ '+t.tgConnected:t.tgConnect}
                       </button>
                     </div>
-                    <div className="mt-3 px-3 py-2 rounded-xl text-xs" style={{background:'var(--tint-info-gradient)',border:'1px solid var(--color-info-border)',color:'var(--color-info)'}}>
-                      Webhook: <code className="text-xs" style={{background:'#dbeafe',padding:'1px 5px',borderRadius:4}}>https://stailla.xyz/webhook/telegram-support</code>
+                    <div className="mt-3 px-3 py-2 rounded-xl text-xs bg-[image:var(--tint-info-gradient)] border border-info-border text-info">
+                      Webhook: <code className="text-xs bg-info-bg py-px px-[5px] rounded">https://stailla.xyz/webhook/telegram-support</code>
                     </div>
                   </>
                 )}
@@ -396,7 +396,7 @@ function Fld({label,children}:{label:string,children:React.ReactNode}) {
 function Tog({on,onToggle}:{on:boolean,onToggle:()=>void}) {
   return (
     <button onClick={onToggle} className="relative flex-shrink-0 transition-all duration-300" style={{width:48,height:26,borderRadius:13,background:on?'linear-gradient(135deg,#8b5cf6,#7c3aed)':'var(--color-border)',border:'none',cursor:'pointer',boxShadow:on?'0 4px 12px rgba(139,92,246,0.4)':'none'}}>
-      <div className="absolute top-1 rounded-full bg-white transition-all duration-300" style={{width:18,height:18,left:on?26:4,boxShadow:'0 2px 6px rgba(0,0,0,0.2)'}}/>
+      <div className="absolute top-1 rounded-full bg-surface-1 transition-all duration-300" style={{width:18,height:18,left:on?26:4,boxShadow:'0 2px 6px rgba(0,0,0,0.2)'}}/>
     </button>
   )
 }

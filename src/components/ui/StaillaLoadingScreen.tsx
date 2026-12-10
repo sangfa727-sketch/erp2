@@ -69,10 +69,10 @@ export default function StaillaLoadingScreen({ phase }: StaillaLoadingScreenProp
 
         {isAuthenticating && (
           <div className="mt-5">
-            <h1 className="text-[20px] font-semibold tracking-tight text-slate-800">
+            <h1 className="text-[20px] font-semibold tracking-tight text-ink">
               လုံခြုံစွာ ဝင်ရောက်နေသည်
             </h1>
-            <p className="mx-auto mt-2 min-h-[44px] max-w-[310px] text-[13px] leading-6 text-slate-500" aria-live="off">
+            <p className="mx-auto mt-2 min-h-[44px] max-w-[310px] text-[13px] leading-6 text-ink-muted" aria-live="off">
               သင့်အကောင့်ကို စစ်ဆေးနေပါသည်။ ခဏလေးစောင့်ပေးပါ။
             </p>
           </div>
@@ -82,7 +82,7 @@ export default function StaillaLoadingScreen({ phase }: StaillaLoadingScreenProp
           <span className="stailla-loading-progress" />
         </div>
         {isAuthenticating && (
-          <div className="mt-4 flex items-center justify-center gap-2 text-[10px] font-semibold uppercase tracking-[.19em] text-slate-400">
+          <div className="mt-4 flex items-center justify-center gap-2 text-[10px] font-semibold uppercase tracking-[.19em] text-ink-muted">
             <span className="stailla-status-dot" />
             Secure authentication
           </div>

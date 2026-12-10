@@ -122,15 +122,15 @@ const Cart: React.FC<CartProps> = ({ items, onRemove, onUpdateQuantity, onChecko
   }
 
   return (
-    <div className="erp-pos-cart flex flex-col h-full" style={{backgroundColor: 'var(--surface-1)', color: 'var(--text-strong)'}}>
+    <div className="erp-pos-cart flex flex-col h-full bg-surface-1 text-[color:var(--text-strong)]">
 
       {!hideHeader && (
-        <div className="px-4 pt-3 pb-2 flex items-center justify-between"
-          style={{borderBottom: '1px solid var(--color-border, #e5e7eb)'}}>
+        <div className="px-4 pt-3 pb-2 flex items-center justify-between border-b border-line"
+         >
           <h2 className="font-bold text-base">{t.cart_title}</h2>
           {items.length > 0 && (
-            <span className="text-xs px-2 py-0.5 rounded-full font-medium"
-              style={{backgroundColor: 'var(--color-primary, #2563eb)', color: '#fff'}}>
+            <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-[var(--color-primary)] text-white"
+             >
               {items.length}
             </span>
           )}
@@ -139,23 +139,23 @@ const Cart: React.FC<CartProps> = ({ items, onRemove, onUpdateQuantity, onChecko
 
       {/* Customer bar */}
       <div className="px-3 py-2">
-        <div className="flex items-center gap-2 px-3 py-2 rounded-xl text-sm"
-          style={{backgroundColor: 'var(--color-bg, #f9fafb)', border: '1px solid var(--color-border, #e5e7eb)'}}>
+        <div className="flex items-center gap-2 px-3 py-2 rounded-xl text-sm bg-canvas border border-line"
+         >
           {customerId ? (
             <>
               <span className="text-green-500 text-base">👤</span>
-              <span className="flex-1 font-medium text-xs truncate" style={{color: 'var(--color-text, #111827)'}}>{customerName}</span>
-              <button onClick={() => openModal()} className="text-xs px-2 py-0.5 rounded"
-                style={{color: 'var(--color-primary, #2563eb)'}}>{t.edit}</button>
-              <button onClick={clearCustomer} className="text-xs" style={{color: '#ef4444'}}>✕</button>
+              <span className="flex-1 font-medium text-xs truncate text-ink">{customerName}</span>
+              <button onClick={() => openModal()} className="text-xs px-2 py-0.5 rounded text-[var(--color-primary)]"
+               >{t.edit}</button>
+              <button onClick={clearCustomer} className="text-xs text-danger">✕</button>
             </>
           ) : (
             <>
-              <span className="text-gray-400 text-base">👤</span>
-              <span className="flex-1 text-xs" style={{color: 'var(--color-text-sub, #6b7280)'}}>{t.cart_no_customer}</span>
+              <span className="text-ink-muted text-base">👤</span>
+              <span className="flex-1 text-xs text-ink-secondary">{t.cart_no_customer}</span>
               <button onClick={openModal}
-                className="text-xs px-3 py-1 rounded-lg font-medium text-white"
-                style={{backgroundColor: 'var(--color-primary, #2563eb)'}}>
+                className="text-xs px-3 py-1 rounded-lg font-medium text-white bg-[var(--color-primary)] min-h-11"
+               >
                 {t.cart_select_add}
               </button>
             </>
@@ -168,21 +168,18 @@ const Cart: React.FC<CartProps> = ({ items, onRemove, onUpdateQuantity, onChecko
         {items.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-32 gap-2">
             <span className="text-4xl opacity-30">🛒</span>
-            <p className="text-sm" style={{color: 'var(--color-text-sub, #6b7280)'}}>{t.cart_empty}</p>
+            <p className="text-sm text-ink-secondary">{t.cart_empty}</p>
           </div>
         ) : items.map(item => (
-          <div key={item.id} className="rounded-xl p-3"
-            style={{
-              backgroundColor: 'var(--color-bg, #f9fafb)',
-              border: '1px solid var(--color-border, #e5e7eb)',
-            }}>
+          <div key={item.id} className="rounded-xl p-3 bg-canvas border border-line"
+           >
             {/* Product name + remove */}
             <div className="flex items-start justify-between mb-2">
-              <p className="font-semibold text-sm flex-1 pr-2 leading-tight"
-                style={{color: 'var(--color-text, #111827)'}}>{item.name}</p>
+              <p className="font-semibold text-sm flex-1 pr-2 leading-tight text-ink"
+               >{item.name}</p>
               <button onClick={() => onRemove(item.id)}
-                className="material-control w-8 h-8 rounded-lg flex items-center justify-center text-xs flex-shrink-0"
-                style={{backgroundColor: '#fee2e2', color: '#ef4444'}}>✕</button>
+                className="material-control w-8 h-8 rounded-lg flex items-center justify-center text-xs flex-shrink-0 bg-danger-bg text-danger"
+               >✕</button>
             </div>
 
             {/* Price + qty row */}
@@ -190,9 +187,9 @@ const Cart: React.FC<CartProps> = ({ items, onRemove, onUpdateQuantity, onChecko
               {/* Price (editable or static) */}
               <div className="flex items-center gap-1">
                 {allowPriceEdit ? (
-                  <div className="flex items-center gap-1 px-2 py-1 rounded-lg"
-                    style={{backgroundColor: 'var(--color-card, #fff)', border: '1px solid var(--color-primary, #2563eb)'}}>
-                    <span className="text-xs font-medium" style={{color: 'var(--color-text-sub, #6b7280)'}}>K</span>
+                  <div className="flex items-center gap-1 px-2 py-1 rounded-lg bg-surface-1 border border-[var(--color-primary)]"
+                   >
+                    <span className="text-xs font-medium text-ink-secondary">K</span>
                     <input
                       type="number"
                       value={editingPrice[item.id] ?? item.selling_price}
@@ -202,13 +199,13 @@ const Cart: React.FC<CartProps> = ({ items, onRemove, onUpdateQuantity, onChecko
                         if (!isNaN(val) && val >= 0) onUpdatePrice(item.id, val)
                         setEditingPrice(prev => { const n = {...prev}; delete n[item.id]; return n })
                       }}
-                      className="w-20 text-xs font-bold bg-transparent outline-none"
-                      style={{color: 'var(--color-primary, #2563eb)'}}
+                      className="w-20 text-xs font-bold bg-transparent outline-none text-[var(--color-primary)]"
+
                     />
-                    <span className="text-xs" style={{color: 'var(--color-primary, #2563eb)'}}>✏️</span>
+                    <span className="text-xs text-[var(--color-primary)]">✏️</span>
                   </div>
                 ) : (
-                  <span className="text-xs font-medium" style={{color: 'var(--color-text-sub, #6b7280)'}}>
+                  <span className="text-xs font-medium text-ink-secondary">
                     K {item.selling_price.toLocaleString()}
                   </span>
                 )}
@@ -217,18 +214,18 @@ const Cart: React.FC<CartProps> = ({ items, onRemove, onUpdateQuantity, onChecko
               {/* Qty controls */}
               <div className="flex items-center gap-1">
                 <button onClick={() => onUpdateQuantity(item.id, item.quantity - 1)}
-                  className="material-control w-11 h-11 rounded-xl font-bold text-lg flex items-center justify-center"
-                  style={{backgroundColor: 'var(--color-card, #fff)', border: '1px solid var(--color-border, #e5e7eb)', color: 'var(--color-text, #111827)'}}>−</button>
-                <span className="w-9 text-center text-base font-bold"
-                  style={{color: 'var(--color-text, #111827)'}}>{item.quantity}</span>
+                  className="material-control w-11 h-11 rounded-xl font-bold text-lg flex items-center justify-center bg-surface-1 border border-line text-ink"
+                 >−</button>
+                <span className="w-9 text-center text-base font-bold text-ink"
+                 >{item.quantity}</span>
                 <button onClick={() => onUpdateQuantity(item.id, item.quantity + 1)}
-                  className="w-7 h-7 rounded-lg font-bold text-sm flex items-center justify-center"
-                  style={{backgroundColor: 'var(--color-primary, #2563eb)', color: '#fff'}}>+</button>
+                  className="w-7 h-7 rounded-lg font-bold text-sm flex items-center justify-center bg-[var(--color-primary)] text-white"
+                 >+</button>
               </div>
 
               {/* Subtotal */}
-              <span className="text-sm font-bold min-w-[60px] text-right"
-                style={{color: 'var(--color-text, #111827)'}}>
+              <span className="text-sm font-bold min-w-[60px] text-right text-ink"
+               >
                 K {(item.selling_price * item.quantity).toLocaleString()}
               </span>
             </div>
@@ -238,17 +235,17 @@ const Cart: React.FC<CartProps> = ({ items, onRemove, onUpdateQuantity, onChecko
 
       {/* Checkout footer */}
       {items.length > 0 && (
-        <div className="px-3 py-3" style={{borderTop: '1px solid var(--color-border, #e5e7eb)'}}>
+        <div className="px-3 py-3 border-t border-line">
           <div className="flex justify-between items-center mb-3">
-            <span className="font-bold text-sm" style={{color: 'var(--color-text, #111827)'}}>{t.cart_total}</span>
-            <span className="text-2xl font-bold" style={{color: 'var(--color-primary, #2563eb)'}}>
+            <span className="font-bold text-sm text-ink">{t.cart_total}</span>
+            <span className="text-2xl font-bold text-[var(--color-primary)]">
               K {totalAmount.toLocaleString()}
             </span>
           </div>
           <button
             onClick={() => onCheckout(customerId || undefined, customerName || undefined)}
-            className="material-control w-full min-h-[52px] py-3 rounded-xl font-bold text-base text-white shadow-md transition-all active:scale-95"
-            style={{backgroundColor: 'var(--color-primary, #2563eb)'}}>
+            className="material-control w-full min-h-[52px] py-3 rounded-xl font-bold text-base text-white shadow-md transition-all active:scale-95 bg-[var(--color-primary)]"
+           >
             {t.cart_checkout}
           </button>
         </div>
@@ -257,62 +254,62 @@ const Cart: React.FC<CartProps> = ({ items, onRemove, onUpdateQuantity, onChecko
       {/* Customer Modal */}
       {showModal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div className="rounded-2xl w-full max-w-sm shadow-2xl p-5"
-            style={{backgroundColor: 'var(--color-card, #fff)', color: 'var(--color-text, #111827)'}}>
+          <div className="rounded-2xl w-full max-w-sm shadow-2xl p-5 bg-surface-1 text-ink"
+           >
             <div className="flex justify-between items-center mb-4">
               <h3 className="font-bold text-base">{t.cart_customer_select}</h3>
               <button onClick={() => setShowModal(false)}
-                className="w-7 h-7 rounded-full flex items-center justify-center text-sm"
-                style={{backgroundColor: 'var(--color-bg, #f9fafb)', color: 'var(--color-text-sub, #6b7280)'}}>✕</button>
+                className="w-7 h-7 rounded-full flex items-center justify-center text-sm bg-canvas text-ink-secondary"
+               >✕</button>
             </div>
             {!showNewForm ? (
               <>
                 <input type="text" value={search} onChange={e => setSearch(e.target.value)}
                   placeholder={t.cart_search_placeholder}
-                  className="pos-search w-full px-3 text-sm mb-3 outline-none"
-                  style={{backgroundColor: 'var(--color-bg, #f9fafb)', border: '1px solid var(--color-border, #e5e7eb)', color: 'var(--color-text, #111827)'}}
+                  className="pos-search w-full px-3 text-sm mb-3 outline-none bg-canvas border border-line text-ink"
+
                   autoFocus />
                 <div className="max-h-52 overflow-y-auto mb-3 space-y-1">
                   {filtered.length === 0 ? (
-                    <p className="text-center text-sm py-4" style={{color: 'var(--color-text-sub, #6b7280)'}}>{t.cart_not_found}</p>
+                    <p className="text-center text-sm py-4 text-ink-secondary">{t.cart_not_found}</p>
                   ) : filtered.map(c => (
                     <button key={c.id} onClick={() => selectCustomer(c)}
-                      className="material-control w-full min-h-[48px] text-left px-3 py-2.5 rounded-xl text-sm flex justify-between transition-all"
-                      style={{color: 'var(--color-text, #111827)'}}
+                      className="material-control w-full min-h-[48px] text-left px-3 py-2.5 rounded-xl text-sm flex justify-between transition-all text-ink"
+
                       onMouseEnter={e => (e.currentTarget.style.backgroundColor = 'var(--color-bg, #f9fafb)')}
                       onMouseLeave={e => (e.currentTarget.style.backgroundColor = 'transparent')}>
                       <span className="font-medium">{c.contact_name}</span>
-                      {c.phone && <span className="text-xs" style={{color: 'var(--color-text-sub, #6b7280)'}}>{c.phone}</span>}
+                      {c.phone && <span className="text-xs text-ink-secondary">{c.phone}</span>}
                     </button>
                   ))}
                 </div>
                 <button onClick={() => setShowNewForm(true)}
-                  className="material-control w-full min-h-[48px] py-2.5 rounded-xl text-sm font-medium border-2 border-dashed transition-all"
-                  style={{borderColor: 'var(--color-primary, #2563eb)', color: 'var(--color-primary, #2563eb)'}}>
+                  className="material-control w-full min-h-[48px] py-2.5 rounded-xl text-sm font-medium border-2 border-dashed transition-all border-[var(--color-primary)] text-[var(--color-primary)]"
+                 >
                   {t.cart_add_new_customer}
                 </button>
               </>
             ) : (
               <>
-                <p className="text-sm font-medium mb-3" style={{color: 'var(--color-text, #111827)'}}>{t.cart_new_customer}</p>
+                <p className="text-sm font-medium mb-3 text-ink">{t.cart_new_customer}</p>
                 <input value={newName} onChange={e => setNewName(e.target.value)}
                   placeholder={t.cart_name_placeholder}
-                  className="pos-search w-full px-3 text-sm mb-2 outline-none"
-                  style={{backgroundColor: 'var(--color-bg, #f9fafb)', border: '1px solid var(--color-border, #e5e7eb)', color: 'var(--color-text, #111827)'}}
+                  className="pos-search w-full px-3 text-sm mb-2 outline-none bg-canvas border border-line text-ink"
+
                   autoFocus />
                 <input value={newPhone} onChange={e => setNewPhone(e.target.value)}
                   placeholder={t.cart_phone_placeholder}
-                  className="pos-search w-full px-3 text-sm mb-3 outline-none"
-                  style={{backgroundColor: 'var(--color-bg, #f9fafb)', border: '1px solid var(--color-border, #e5e7eb)', color: 'var(--color-text, #111827)'}} />
+                  className="pos-search w-full px-3 text-sm mb-3 outline-none bg-canvas border border-line text-ink"
+                  />
                 <div className="flex gap-2">
                   <button onClick={() => setShowNewForm(false)}
-                    className="material-control flex-1 min-h-[48px] py-2.5 rounded-xl text-sm"
-                    style={{border: '1px solid var(--color-border, #e5e7eb)', color: 'var(--color-text, #111827)'}}>
+                    className="material-control flex-1 min-h-[48px] py-2.5 rounded-xl text-sm border border-line text-ink"
+                   >
                     {t.cart_back}
                   </button>
                   <button onClick={handleAddNew} disabled={saving || !newName.trim()}
-                    className="material-control flex-1 min-h-[48px] py-2.5 rounded-xl text-sm font-medium text-white disabled:opacity-50"
-                    style={{backgroundColor: 'var(--color-primary, #2563eb)'}}>
+                    className="material-control flex-1 min-h-[48px] py-2.5 rounded-xl text-sm font-medium text-white disabled:opacity-50 bg-[var(--color-primary)]"
+                   >
                     {saving ? '...' : t.cart_add_btn}
                   </button>
                 </div>

@@ -181,10 +181,8 @@ export default function ERPDatePicker({
 
       {open && anchor && typeof document !== 'undefined' && createPortal(
         <div
-          className="erp-picker-overlay"
-          style={{
-            background: 'transparent',
-          }}
+          className="erp-picker-overlay bg-transparent"
+
           onMouseDown={() => setOpen(false)}
           onTouchStart={event => {
             if (event.target === event.currentTarget) setOpen(false)

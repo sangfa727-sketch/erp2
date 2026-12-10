@@ -167,36 +167,36 @@ export default function SalesReturnPage() {
       <div className="p-4 md:p-6 max-w-6xl mx-auto">
         <div className="flex items-center justify-between mb-6">
           <div>
-            <h1 className="text-xl md:text-2xl font-bold text-gray-800">↩️ {tAny.page_sales_return}</h1>
+            <h1 className="text-xl md:text-2xl font-bold text-ink">↩️ {tAny.page_sales_return}</h1>
           </div>
           <Button variant="primary" size="md" onClick={openNew}>
             {tAny.sr_return}
           </Button>
         </div>
 
-        {loadError && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>}
-        {msg && <p className={'mb-4 text-sm '+(msg.includes('✅')?'text-green-600':'text-red-500')}>{msg}</p>}
+        {loadError && <div role="alert" className="mb-4 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger">{loadError}</div>}
+        {msg && <p className={'mb-4 text-sm '+(msg.includes('✅')?'text-success':'text-danger')}>{msg}</p>}
 
         {loading ? (
-          <div className="text-center py-20 text-gray-400">Loading...</div>
+          <div className="text-center py-20 text-ink-muted">Loading...</div>
         ) : (
           <>
             {/* Mobile Card View */}
             <div className="md:hidden space-y-3">
               {returns.length===0 ? (
-                <p className="text-center py-12 text-gray-400">{tAny.sr_no_records}</p>
+                <p className="text-center py-12 text-ink-muted">{tAny.sr_no_records}</p>
               ) : returns.map(r => (
-                <div key={r.id} className="bg-white rounded-xl shadow-sm p-4 border-l-4 border-blue-400">
+                <div key={r.id} className="bg-surface-1 rounded-xl shadow-sm p-4 border-l-4 border-blue-400">
                   <div className="flex justify-between items-start mb-2">
                     <div>
-                      <p className="font-bold text-gray-800">{r.customer?.contact_name}</p>
-                      <p className="text-xs text-gray-400">{new Date(r.created_at).toLocaleDateString()}</p>
+                      <p className="font-bold text-ink">{r.customer?.contact_name}</p>
+                      <p className="text-xs text-ink-muted">{new Date(r.created_at).toLocaleDateString()}</p>
                     </div>
                     <p className="font-bold text-blue-700">{Number(r.total_amount).toLocaleString()} Ks</p>
                   </div>
                   <div className="flex justify-between items-center">
-                    <span className="font-mono text-xs text-gray-400">#{r.id.slice(0,8).toUpperCase()}</span>
-                    <span className={`px-2 py-1 rounded-full text-xs font-medium ${r.refund_method==='credit'?'bg-blue-100 text-blue-700':'bg-green-100 text-green-700'}`}>
+                    <span className="font-mono text-xs text-ink-muted">#{r.id.slice(0,8).toUpperCase()}</span>
+                    <span className={`px-2 py-1 rounded-full text-xs font-medium ${r.refund_method==='credit'?'bg-blue-100 text-blue-700':'bg-success-bg text-success'}`}>
                       {r.refund_method==='credit'?'💳 '+tAny.sr_credit:'💵 '+tAny.sr_cash}
                     </span>
                   </div>
@@ -207,34 +207,34 @@ export default function SalesReturnPage() {
               ))}
             </div>
             {/* Desktop Table */}
-            <div className="hidden md:block bg-white rounded-2xl shadow-sm overflow-hidden">
+            <div className="hidden md:block bg-surface-1 rounded-2xl shadow-sm overflow-hidden">
               <table className="w-full text-sm">
-                <thead className="bg-gray-50 border-b">
+                <thead className="bg-surface-2 border-b">
                   <tr>
-                    <th className="text-left p-4 font-semibold text-gray-600">{tAny.sr_return_hash}</th>
-                    <th className="text-left p-4 font-semibold text-gray-600">{tAny.sr_original_voucher}</th>
-                    <th className="text-left p-4 font-semibold text-gray-600">{tAny.sr_customer}</th>
-                    <th className="text-right p-4 font-semibold text-gray-600">{tAny.sr_total}</th>
-                    <th className="text-left p-4 font-semibold text-gray-600">{tAny.sr_refund_method}</th>
-                    <th className="text-left p-4 font-semibold text-gray-600">{tAny.dmg_date}</th>
+                    <th className="text-left p-4 font-semibold text-ink-muted">{tAny.sr_return_hash}</th>
+                    <th className="text-left p-4 font-semibold text-ink-muted">{tAny.sr_original_voucher}</th>
+                    <th className="text-left p-4 font-semibold text-ink-muted">{tAny.sr_customer}</th>
+                    <th className="text-right p-4 font-semibold text-ink-muted">{tAny.sr_total}</th>
+                    <th className="text-left p-4 font-semibold text-ink-muted">{tAny.sr_refund_method}</th>
+                    <th className="text-left p-4 font-semibold text-ink-muted">{tAny.dmg_date}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {returns.length===0 && (
-                    <tr><td colSpan={6} className="text-center py-12 text-gray-400">{tAny.sr_no_records}</td></tr>
+                    <tr><td colSpan={6} className="text-center py-12 text-ink-muted">{tAny.sr_no_records}</td></tr>
                   )}
                   {returns.map(r => (
-                    <tr key={r.id} className="border-b hover:bg-gray-50">
-                      <td className="p-4 font-mono text-xs text-gray-500">{r.id.slice(0,8).toUpperCase()}</td>
+                    <tr key={r.id} className="border-b hover:bg-surface-2">
+                      <td className="p-4 font-mono text-xs text-ink-muted">{r.id.slice(0,8).toUpperCase()}</td>
                       <td className="p-4 font-mono text-xs text-blue-600">{r.original_transaction_id?r.original_transaction_id.slice(0,8).toUpperCase():'-'}</td>
                       <td className="p-4 font-medium">{r.customer?.contact_name}</td>
                       <td className="p-4 text-right font-medium">{Number(r.total_amount).toLocaleString()} Ks</td>
                       <td className="p-4">
-                        <span className={`px-2 py-1 rounded-full text-xs font-medium ${r.refund_method==='credit'?'bg-blue-100 text-blue-700':'bg-green-100 text-green-700'}`}>
+                        <span className={`px-2 py-1 rounded-full text-xs font-medium ${r.refund_method==='credit'?'bg-blue-100 text-blue-700':'bg-success-bg text-success'}`}>
                           {r.refund_method==='credit'?'💳 '+tAny.sr_credit:'💵 '+tAny.sr_cash}
                         </span>
                       </td>
-                      <td className="p-4 text-gray-500 text-xs">{new Date(r.created_at).toLocaleDateString()}</td>
+                      <td className="p-4 text-ink-muted text-xs">{new Date(r.created_at).toLocaleDateString()}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -246,14 +246,14 @@ export default function SalesReturnPage() {
 
       <ERPModal open={!!modal}>{modal && (
         <div className="fixed inset-0 bg-black/50 flex items-end md:items-center justify-center z-50 p-0 md:p-4">
-          <div className="erp-mobile-form-sheet bg-white rounded-t-2xl md:rounded-2xl p-5 md:p-6 w-full md:max-w-2xl shadow-2xl max-h-[90vh] overflow-y-auto">
+          <div className="erp-mobile-form-sheet bg-surface-1 rounded-t-2xl md:rounded-2xl p-5 md:p-6 w-full md:max-w-2xl shadow-2xl max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-5">
               <h2 className="font-bold text-lg">↩️ {tAny.sr_modal_title}</h2>
-              <button onClick={() => !saving && setModal(null)} disabled={saving} className="text-gray-400 disabled:opacity-50 hover:text-gray-600 text-xl">✕</button>
+              <button onClick={() => !saving && setModal(null)} disabled={saving} className="text-ink-muted disabled:opacity-50 hover:text-ink-muted text-xl">✕</button>
             </div>
 
-            <div className="mb-4 p-4 bg-blue-50 rounded-xl">
-              <label className="text-xs font-medium text-gray-600 mb-2 block">{tAny.sr_search_voucher}</label>
+            <div className="mb-4 p-4 bg-info-bg rounded-xl">
+              <label className="text-xs font-medium text-ink-muted mb-2 block">{tAny.sr_search_voucher}</label>
               <div className="flex gap-2">
                 <input value={txnSearch} onChange={e=>setTxnSearch(e.target.value)}
                   onKeyDown={e=>e.key==='Enter'&&searchTxn()}
@@ -263,18 +263,18 @@ export default function SalesReturnPage() {
                 </Button>
               </div>
               {txnResult && (
-                <div className="mt-2 p-2 bg-white rounded-lg border border-blue-200 text-xs">
+                <div className="mt-2 p-2 bg-surface-1 rounded-lg border border-info-border text-xs">
                   ✅ {tAny.sr_voucher_found_msg}: {txnResult.customer?.contact_name} | Total: {Number(txnResult.total_amount).toLocaleString()} Ks
                 </div>
               )}
               {txnSearch && !txnResult && !txnLoading && (
-                <p className="mt-2 text-xs text-red-500">{tAny.sr_voucher_not_found}</p>
+                <p className="mt-2 text-xs text-danger">{tAny.sr_voucher_not_found}</p>
               )}
             </div>
 
             <div className="space-y-4">
               <div>
-                <label className="text-xs font-medium text-gray-600 mb-1 block">{tAny.sr_customer} *</label>
+                <label className="text-xs font-medium text-ink-muted mb-1 block">{tAny.sr_customer} *</label>
                 <ERPSelect value={modal.customer_id} onChange={e=>setModal({...modal,customer_id:e.target.value})}
                   className="w-full p-2 border rounded-xl text-sm">
                   <option value="">{tAny.sr_select}</option>
@@ -284,16 +284,16 @@ export default function SalesReturnPage() {
 
               {modal.items.length>0 && (
                 <div>
-                  <label className="text-xs font-medium text-gray-600 mb-2 block">{tAny.sr_return}</label>
+                  <label className="text-xs font-medium text-ink-muted mb-2 block">{tAny.sr_return}</label>
                   <div className="space-y-2">
                     {modal.items.map((item:any,idx:number) => (
-                      <div key={idx} className="flex items-center gap-3 p-3 bg-gray-50 rounded-xl">
+                      <div key={idx} className="flex items-center gap-3 p-3 bg-surface-2 rounded-xl">
                         <div className="flex-1">
-                          <p className="text-sm font-medium">{item.product_name} <span className="text-xs text-gray-400">({item.unit})</span></p>
-                          <p className="text-xs text-gray-500">{tAny.sr_unit_price}: {Number(item.unit_price).toLocaleString()} Ks</p>
+                          <p className="text-sm font-medium">{item.product_name} <span className="text-xs text-ink-muted">({item.unit})</span></p>
+                          <p className="text-xs text-ink-muted">{tAny.sr_unit_price}: {Number(item.unit_price).toLocaleString()} Ks</p>
                         </div>
                         <div className="w-24">
-                          <label className="text-xs text-gray-500 block mb-1">{tAny.sr_return_qty}</label>
+                          <label className="text-xs text-ink-muted block mb-1">{tAny.sr_return_qty}</label>
                           <input type="number" value={item.return_qty}
                             min={0} max={item.original_qty}
                             onChange={e=>{
@@ -304,14 +304,14 @@ export default function SalesReturnPage() {
                             className="w-full p-1.5 border rounded-lg text-sm text-center"/>
                         </div>
                         <div className="text-right w-24">
-                          <p className="text-xs text-gray-500">{tAny.sr_subtotal}</p>
+                          <p className="text-xs text-ink-muted">{tAny.sr_subtotal}</p>
                           <p className="text-sm font-medium">{(Number(item.return_qty)*Number(item.unit_price)).toLocaleString()}</p>
                         </div>
                       </div>
                     ))}
                   </div>
-                  <div className="mt-3 p-3 bg-blue-50 rounded-xl flex justify-between items-center">
-                    <span className="text-sm font-medium text-gray-700">{tAny.sr_return_total}</span>
+                  <div className="mt-3 p-3 bg-info-bg rounded-xl flex justify-between items-center">
+                    <span className="text-sm font-medium text-ink-secondary">{tAny.sr_return_total}</span>
                     <span className="text-lg font-bold text-blue-700">{calcTotal(modal.items).toLocaleString()} Ks</span>
                   </div>
                 </div>
@@ -329,9 +329,9 @@ export default function SalesReturnPage() {
 
               {modal.refund_method==='cash' && (
                 <div className="space-y-2">
-                  <label className="text-xs font-medium text-gray-600 block">Cash/Bank Account *</label>
+                  <label className="text-xs font-medium text-ink-muted block">Cash/Bank Account *</label>
                   <ERPSelect value={modal.bank_account_id} onChange={e=>setModal({...modal,bank_account_id:e.target.value})}
-                    className="w-full min-h-11 p-2.5 border rounded-xl text-sm bg-white">
+                    className="w-full min-h-11 p-2.5 border rounded-xl text-sm bg-surface-1">
                     <option value="">{tAny.sr_select}</option>
                     {banks.map(b=><option key={b.id} value={b.id}>{b.account_name}</option>)}
                   </ERPSelect>
@@ -340,7 +340,7 @@ export default function SalesReturnPage() {
               )}
 
               {modal.refund_method==='credit' && modal.customer_id && (
-                <div className="p-3 bg-blue-50 rounded-xl text-xs text-blue-700">
+                <div className="p-3 bg-info-bg rounded-xl text-xs text-blue-700">
                   💳 {tAny.sr_credit_note}: {calcTotal(modal.items).toLocaleString()} Ks
                 </div>
               )}
@@ -358,7 +358,7 @@ export default function SalesReturnPage() {
               />
 
               <div>
-                <label className="text-xs font-medium text-gray-600 mb-1 block">{tAny.sr_note}</label>
+                <label className="text-xs font-medium text-ink-muted mb-1 block">{tAny.sr_note}</label>
                 <textarea value={modal.note} onChange={e=>setModal({...modal,note:e.target.value})}
                   className="w-full p-2 border rounded-xl text-sm" rows={2}/>
               </div>

@@ -1164,49 +1164,31 @@ export default function ChatBubble() {
           position: 'relative',
         }}
       >
-        <div
-          style={{
-            width: 36,
-            height: 36,
-            borderRadius: '50%',
-            background: 'rgba(255,255,255,0.18)',
-            backdropFilter: 'blur(10px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
+        <div className="w-9 h-9 rounded-full bg-[rgba(255,255,255,0.18)] backdrop-blur-[10px] flex items-center justify-center"
+
         >
           <RobotIcon small />
         </div>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 15, fontWeight: 600, letterSpacing: 0.2 }}>
+        <div className="flex-1 min-w-0">
+          <div className="text-[15px] font-semibold tracking-[0.2px]">
             {t.title}
           </div>
-          <div style={{ fontSize: 11, opacity: 0.8, marginTop: 1 }}>
+          <div className="text-xs opacity-80 mt-px">
             Stillastock ERP
           </div>
         </div>
-        <select
+        <select className="bg-[rgba(255,255,255,0.18)] text-white border-0 rounded-sm py-[5px] px-2 text-xs cursor-pointer font-medium"
           value={session.language}
           onChange={e => handleLanguageChange(e.target.value as Lang)}
-          style={{
-            background: 'rgba(255,255,255,0.18)',
-            color: 'white',
-            border: 'none',
-            borderRadius: 8,
-            padding: '5px 8px',
-            fontSize: 12,
-            cursor: 'pointer',
-            fontWeight: 500,
-          }}
+
         >
-          <option value="my" style={{ color: '#111' }}>
+          <option className="text-[#111]" value="my">
             🇲🇲 MM
           </option>
-          <option value="en" style={{ color: '#111' }}>
+          <option className="text-[#111]" value="en">
             🇺🇸 EN
           </option>
-          <option value="th" style={{ color: '#111' }}>
+          <option className="text-[#111]" value="th">
             🇹🇭 TH
           </option>
         </select>
@@ -1252,15 +1234,8 @@ export default function ChatBubble() {
         }}
       >
         {!hasMessages && (
-          <div
-            style={{
-              textAlign: 'center',
-              color: 'var(--color-text, #6b7280)',
-              opacity: 0.85,
-              padding: '32px 16px',
-              fontSize: 14,
-              lineHeight: 1.6,
-            }}
+          <div className="text-center text-ink opacity-85 py-8 px-4 text-sm leading-[1.6]"
+
           >
             {t.empty}
           </div>
@@ -1325,18 +1300,11 @@ export default function ChatBubble() {
       )}
 
       {/* Input */}
-      <form
+      <form className="p-3 border-t border-line bg-surface-1 flex gap-2 items-end"
         onSubmit={handleSubmit}
-        style={{
-          padding: 12,
-          borderTop: '1px solid var(--color-border, #e5e7eb)',
-          background: 'var(--color-card, #ffffff)',
-          display: 'flex',
-          gap: 8,
-          alignItems: 'flex-end',
-        }}
+
       >
-        <textarea
+        <textarea className="flex-1 resize-none border-[1.5px] border-line rounded-[14px] py-2.5 px-3.5 text-sm leading-normal bg-canvas text-ink max-h-25 font-inherit outline-none transition-colors duration-micro"
           ref={inputRef}
           value={inputText}
           onChange={e => setInputText(e.target.value)}
@@ -1344,21 +1312,7 @@ export default function ChatBubble() {
           placeholder={t.placeholder}
           rows={1}
           disabled={isSending}
-          style={{
-            flex: 1,
-            resize: 'none',
-            border: '1.5px solid var(--color-border, #e5e7eb)',
-            borderRadius: 14,
-            padding: '10px 14px',
-            fontSize: 14,
-            lineHeight: 1.5,
-            background: 'var(--color-bg, #f9fafb)',
-            color: 'var(--color-text, #111827)',
-            maxHeight: 100,
-            fontFamily: 'inherit',
-            outline: 'none',
-            transition: 'border-color 0.15s',
-          }}
+
           onFocus={e => (e.currentTarget.style.borderColor = '#6366f1')}
           onBlur={e =>
             (e.currentTarget.style.borderColor =
@@ -1483,27 +1437,20 @@ function MessageBubble({
       }}
     >
       {isEmpty ? (
-        <span style={{ opacity: 0.6, fontStyle: 'italic' }}>
+        <span className="opacity-60 italic">
           <TypingDots /> {thinkingLabel}
         </span>
       ) : (
         <>
           {display}
           {!isUser && !payload && (
-            <div style={{ marginTop: 6, marginLeft: -4 }}>
+            <div className="mt-1.5 ml--1">
               <SpeakButton text={display} messageId={msg.id} />
             </div>
           )}
           {payload && (
-            <div
-              style={{
-                marginTop: 12,
-                paddingTop: 10,
-                borderTop: '1px solid rgba(0,0,0,0.06)',
-                display: 'flex',
-                gap: 8,
-                alignItems: 'center',
-              }}
+            <div className="mt-3 pt-2.5 border-t border-[rgba(0,0,0,0.06)] flex gap-2 items-center"
+
             >
               {confirmStatus === 'pending' && (
                 <>
@@ -1519,17 +1466,17 @@ function MessageBubble({
                 </>
               )}
               {confirmStatus === 'executing' && (
-                <span style={{ fontSize: 13, color: '#6b7280' }}>
+                <span className="text-[13px] text-[#6b7280]">
                   <Spinner small /> {labels.executing}
                 </span>
               )}
               {confirmStatus === 'done' && (
-                <span style={{ fontSize: 13, color: '#10b981', fontWeight: 600 }}>
+                <span className="text-[13px] text-[#10b981] font-semibold">
                   {labels.executed}
                 </span>
               )}
               {confirmStatus === 'cancelled' && (
-                <span style={{ fontSize: 13, opacity: 0.6 }}>
+                <span className="text-[13px] opacity-60">
                   {labels.cancelled}
                 </span>
               )}
@@ -1568,23 +1515,11 @@ function IconButton({
   title: string;
 }) {
   return (
-    <button
+    <button className="bg-[rgba(255,255,255,0.18)] border-0 rounded-sm w-7.5 h-7.5 cursor-pointer text-white flex items-center justify-center transition-colors duration-micro"
       onClick={onClick}
       title={title}
       aria-label={title}
-      style={{
-        background: 'rgba(255,255,255,0.18)',
-        border: 'none',
-        borderRadius: 8,
-        width: 30,
-        height: 30,
-        cursor: 'pointer',
-        color: 'white',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        transition: 'background 0.15s',
-      }}
+
       onMouseEnter={e =>
         (e.currentTarget.style.background = 'rgba(255,255,255,0.28)')
       }
@@ -1601,13 +1536,8 @@ function WaveBars({ level }: { level: number }) {
   // 5 bars with staggered amplitude based on level
   const bars = [0.6, 0.9, 1.0, 0.85, 0.65];
   return (
-    <div
-      style={{
-        display: 'inline-flex',
-        gap: 3,
-        alignItems: 'center',
-        height: 16,
-      }}
+    <div className="inline-flex gap-[3px] items-center h-4"
+
     >
       {bars.map((mult, i) => {
         const h = Math.max(4, Math.min(16, level * mult * 16 + 3));
@@ -1649,7 +1579,7 @@ function Spinner({ small }: { small?: boolean } = {}) {
 
 function TypingDots() {
   return (
-    <span style={{ display: 'inline-flex', gap: 3 }}>
+    <span className="inline-flex gap-[3px]">
       <Dot delay={0} />
       <Dot delay={0.15} />
       <Dot delay={0.3} />
