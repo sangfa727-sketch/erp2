@@ -13,7 +13,7 @@ import { useI18n } from '@/lib/i18n'
 import { getCompanyId } from '@/lib/getCompanyId'
 import { LogOut, Trash2, Mail, KeyRound, Lock, AlertTriangle, Building2, Users, Hash, Receipt, Ruler, Printer, Palette, Menu, ShieldCheck, Globe, Wifi, Sun, Moon, Landmark, LayoutDashboard, ShoppingCart, Package, Factory, PackagePlus, User, Store, ShoppingBag, Truck, Wallet, TrendingUp, Undo2, ArrowDownLeft, ArrowUpRight, Banknote, Settings, MessageCircle, Ticket, Clock, Bot, Contact } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import { invalidateAuthProfileContext } from '@/lib/auth-profile-context'
+import { getAuthProfileContext, invalidateAuthProfileContext } from '@/lib/auth-profile-context'
 
 const ALL_PAGES = [
   { key: 'pos', icon: ShoppingCart, label: 'POS' },
@@ -90,6 +90,8 @@ export default function SettingsPage() {
   const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
 
   const [company, setCompany] = useState<any>(null)
+  const [actorIsOwner, setActorIsOwner] = useState(false)
+  const [ceilingSaving, setCeilingSaving] = useState(false)
   const [compSaving, setCompSaving] = useState(false)
   const [users, setUsers] = useState<any[]>([])
   const [userModal, setUserModal] = useState<any>(null)
@@ -151,6 +153,8 @@ export default function SettingsPage() {
     setFetchError('')
     const cid = await getCompanyId()
     if (!cid) { console.warn('No company_id found'); return }
+    const actorContext = await getAuthProfileContext(true)
+    setActorIsOwner(actorContext?.isOwner === true)
     const supabaseClient = createClient()
     const [compRes, usrsRes, uomRes, rolesRes, printerRes, rcptRes] = await Promise.all([
       supabaseClient.from('companies').select('*').eq('id', cid).maybeSingle(),
@@ -197,6 +201,34 @@ export default function SettingsPage() {
       if (savedMenus) setHiddenMenus(JSON.parse(savedMenus))
     } catch {}
   }, [])
+
+  const saveAdminCeiling = async () => {
+    if (!actorIsOwner || ceilingSaving || !company?.id) return
+    setCeilingSaving(true)
+    setMsg('')
+    try {
+      const ceiling = Array.isArray(company.admin_permission_ceiling)
+        ? company.admin_permission_ceiling.filter((permission: unknown): permission is string =>
+            typeof permission === 'string' && permission !== 'all' && permission !== 'dashboard'
+          )
+        : []
+      const { data, error } = await supabase.from('companies')
+        .update({ admin_permission_ceiling: ceiling })
+        .eq('id', company.id)
+        .select('id,admin_permission_ceiling')
+        .maybeSingle()
+      if (error || !data) throw error || new Error('Permission Ceiling သိမ်းဆည်းမှုကို အတည်မပြုနိုင်ပါ')
+      setCompany((current: any) => ({ ...current, admin_permission_ceiling: data.admin_permission_ceiling }))
+      invalidateAuthProfileContext()
+      window.dispatchEvent(new Event('permissions-updated'))
+      setMsg('✓ Admin Permission Ceiling သိမ်းဆည်းပြီးပါပြီ')
+    } catch (error) {
+      console.error('[Settings] Admin ceiling update failed:', error)
+      setMsg('✗ Admin Permission Ceiling သိမ်းဆည်း၍မရပါ။ Staff/Role permissions ကို စစ်ဆေးပါ။')
+    } finally {
+      setCeilingSaving(false)
+    }
+  }
 
   const saveCompany = async () => {
     if (compSaving || !company?.id) return
@@ -565,6 +597,35 @@ export default function SettingsPage() {
                     </div>
                   </div>
                   {msg && <p className={'text-sm ' + (msg.includes('✓') ? 'text-success' : 'text-danger')}>{msg}</p>}
+                  {actorIsOwner && (
+                    <section className="rounded-xl border border-violet-200 bg-violet-50/50 p-4 space-y-3">
+                      <div>
+                        <h3 className="text-sm font-semibold text-violet-900">Admin Permission Ceiling</h3>
+                        <p className="mt-1 text-xs text-violet-800">Admin အားလုံးအတွက် Owner က သတ်မှတ်ပေးသော တူညီသည့် အများဆုံးလုပ်ပိုင်ခွင့်ဖြစ်သည်။ Dashboard ကို အလိုအလျောက် ခွင့်ပြုထားသည်။</p>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {ALL_PAGES.filter(page => !['dashboard','support_ai'].includes(page.key)).map(page => (
+                          <label key={page.key} className="flex items-center gap-2 rounded-lg bg-white px-3 py-2 text-sm">
+                            <input
+                              type="checkbox"
+                              checked={Array.isArray(company.admin_permission_ceiling) && company.admin_permission_ceiling.includes(page.key)}
+                              onChange={event => {
+                                const current = Array.isArray(company.admin_permission_ceiling) ? company.admin_permission_ceiling : []
+                                const next = event.target.checked
+                                  ? [...new Set([...current, page.key])]
+                                  : current.filter((permission: string) => permission !== page.key)
+                                setCompany({ ...company, admin_permission_ceiling: next })
+                              }}
+                            />
+                            <span>{page.label}</span>
+                          </label>
+                        ))}
+                      </div>
+                      <Button onClick={saveAdminCeiling} disabled={ceilingSaving} className="w-full">
+                        {ceilingSaving ? t.settings_saving : 'Admin Permission Ceiling သိမ်းမည်'}
+                      </Button>
+                    </section>
+                  )}
                   <Button onClick={async () => { await saveCompany(); setTab(null) }} disabled={compSaving} className="w-full">
                     {compSaving ? t.settings_saving : t.save}
                   </Button>
