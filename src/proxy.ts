@@ -181,7 +181,10 @@ export async function proxy(request: NextRequest) {
       : []
   }
 
-  if (!permissions.includes('all') && !permissions.includes(permissionKey)) {
+  const hasRequiredPermission = role === 'admin' && permissionKey === 'settings'
+    ? permissions.includes('employees')
+    : permissions.includes('all') || permissions.includes(permissionKey)
+  if (!hasRequiredPermission) {
     const redirect = NextResponse.redirect(new URL('/unauthorized', request.url))
     return copyCookies(response, redirect)
   }
