@@ -680,7 +680,10 @@ select:focus-visible {
   .erp-topbar button,
   .auth-entry,
   .auth-card,
-  .auth-panel {
+  .auth-panel,
+  .erp2-chatbubble-launcher,
+  .erp2-chatbubble-panel,
+  .erp2-chatbubble-panel * {
     animation: none !important;
     transition: none !important;
     transform: none !important;

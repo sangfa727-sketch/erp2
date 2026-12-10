@@ -356,44 +356,52 @@ export default function VoicePosPage() {
   const myanmarDigits = (n: number) =>
     n.toString().replace(/\d/g, (d) => '၀၁၂၃၄၅၆၇၈၉'[parseInt(d)])
   const confidenceBadge = (c: number) => {
-    if (c >= 0.9) return { label: '✓', color: 'bg-emerald-500' }
-    if (c >= 0.7) return { label: '~', color: 'bg-amber-500' }
-    return { label: '?', color: 'bg-rose-500' }
+    if (c >= 0.9) return { label: '✓', color: 'bg-success-bg text-success border border-success-border' }
+    if (c >= 0.7) return { label: '~', color: 'bg-warning-bg text-warning border border-warning-border' }
+    return { label: '?', color: 'bg-danger-bg text-danger border border-danger-border' }
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-900 via-slate-800 to-slate-900 text-white flex flex-col">
+    <div className="min-h-dvh bg-canvas text-ink flex flex-col">
       {/* Header */}
-      <header className="px-4 py-3 flex items-center justify-between border-b border-white/10 shrink-0">
+      <header className="px-4 py-3 flex items-center justify-between border-b border-line shrink-0">
         <button
           onClick={() => router.push('/pos')}
-          className="min-h-11 px-3 rounded-lg text-white/70 hover:text-white hover:bg-white/10 text-sm active:scale-95"
+          className="min-h-11 px-3 rounded-lg text-ink-secondary hover:text-ink hover:bg-surface-2 text-sm active:scale-95 transition-colors duration-150"
         >
           ← POS
         </button>
-        <div className="text-sm font-medium opacity-80">{companyName || 'Voice POS'}</div>
-        <button onClick={() => router.push('/settings')} className="min-h-11 min-w-11 rounded-lg text-white/70 hover:text-white hover:bg-white/10 text-lg active:scale-95" aria-label="Settings">
+        <div className="text-sm font-medium text-ink-secondary">{companyName || 'Voice POS'}</div>
+        <button onClick={() => router.push('/settings')} className="min-h-11 min-w-11 rounded-lg text-ink-secondary hover:text-ink hover:bg-surface-2 text-lg active:scale-95 transition-colors duration-150" aria-label="Settings">
           <Settings className="w-5 h-5 mx-auto" />
         </button>
       </header>
 
       {/* Main content */}
-      <main className="flex-1 flex flex-col items-center justify-center px-6 py-8 relative">
+      <main className="flex-1 flex flex-col items-center justify-center px-6 py-8 pb-28 relative">
         {/* IDLE STATE */}
         {mode === 'idle' && !preview && (
           <div className="flex flex-col items-center text-center gap-8 max-w-sm">
-            <Mic className="w-16 h-16 text-white/80" />
+            <button
+              onClick={startRecording}
+              disabled={!companyId}
+              aria-label="စပြောရန် နှိပ်ပါ"
+              className="w-[88px] h-[88px] min-w-[88px] min-h-[88px] rounded-full bg-[var(--color-primary)] text-white flex flex-col items-center justify-center gap-1 shadow-lg hover:brightness-110 active:scale-95 transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <Mic className="w-9 h-9" />
+              <span className="text-xs font-semibold leading-none">စပြောရန်</span>
+            </button>
             <div>
               <h1 className="text-2xl font-bold mb-2">Voice POS</h1>
-              <p className="text-white/60 text-sm">
+              <p className="text-ink-secondary text-sm">
                 ပစ္စည်းအမည် + အရေအတွက် + customer + ငွေပေး မြန်မာလို ပြောပါ
               </p>
-              <p className="text-white/40 text-xs mt-3">
+              <p className="text-ink-muted text-xs mt-3">
                 ဥပမာ — "ပန်းသီး ၁၀ ဖာ ဦးထူး ဆီ အကြွေး"
               </p>
             </div>
             {error && (
-              <div className="px-4 py-2 rounded-lg bg-rose-500/20 border border-rose-500/30 text-rose-200 text-sm">
+              <div className="px-4 py-2 rounded-lg bg-danger-bg border border-danger-border text-danger text-sm">
                 <TriangleAlert className="inline w-4 h-4 mr-1" />{error}
               </div>
             )}
@@ -405,16 +413,16 @@ export default function VoicePosPage() {
           <div className="flex flex-col items-center gap-6 w-full max-w-md">
             <div className="relative">
               <div
-                className="w-32 h-32 rounded-full bg-rose-500 flex items-center justify-center text-5xl"
+                className="w-32 h-32 rounded-full bg-danger flex items-center justify-center text-5xl"
                 style={{
                   transform: `scale(${1 + waveLevel * 0.3})`,
-                  transition: 'transform 80ms',
-                  boxShadow: `0 0 ${40 + waveLevel * 60}px rgba(244, 63, 94, 0.6)`,
+                  transition: 'transform 150ms',
+                  boxShadow: `0 0 ${40 + waveLevel * 60}px color-mix(in srgb, var(--color-danger) 60%, transparent)`,
                 }}
               >
                 <Mic className="w-10 h-10 text-white" />
               </div>
-              <div className="absolute inset-0 rounded-full bg-rose-500/30 animate-ping" />
+              <div className="absolute inset-0 rounded-full bg-danger/30 animate-ping motion-reduce:animate-none" />
             </div>
 
             {/* Wave bars */}
@@ -422,7 +430,7 @@ export default function VoicePosPage() {
               {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
                 <div
                   key={i}
-                  className="w-2 bg-rose-400 rounded-full transition-all duration-micro ease-erp"
+                  className="w-2 bg-danger rounded-full transition-all duration-micro ease-erp"
                   style={{
                     height: `${20 + Math.abs(Math.sin(Date.now() / 200 + i)) * 40 * Math.max(0.3, waveLevel)}px`,
                   }}
@@ -430,16 +438,16 @@ export default function VoicePosPage() {
               ))}
             </div>
 
-            <p className="text-white/80">အသံ နားထောင်နေသည်…</p>
-            <p className="text-white/50 text-xs">ပြောပြီးတဲ့အခါ ၂ စက္ကန့် ငြိမ်ပါ — အလိုလို ရပ်ပါမယ်</p>
+            <p className="text-ink-secondary">အသံ နားထောင်နေသည်…</p>
+            <p className="text-ink-muted text-xs">ပြောပြီးတဲ့အခါ ၂ စက္ကန့် ငြိမ်ပါ — အလိုလို ရပ်ပါမယ်</p>
           </div>
         )}
 
         {/* PROCESSING STATE */}
         {mode === 'processing' && (
           <div className="flex flex-col items-center gap-4">
-            <div className="w-16 h-16 rounded-full border-4 border-white/20 border-t-white animate-spin" />
-            <p className="text-white/70">AI က နားလည်နေသည်…</p>
+            <div className="w-16 h-16 rounded-full border-4 border-line border-t-primary animate-spin motion-reduce:animate-none" />
+            <p className="text-ink-secondary">AI က နားလည်နေသည်…</p>
           </div>
         )}
 
@@ -447,13 +455,13 @@ export default function VoicePosPage() {
         {mode === 'preview' && preview && (
           <div className="w-full max-w-md space-y-4">
             {/* Transcript chip */}
-            <div className="px-4 py-3 rounded-xl bg-white/5 border border-white/10">
-              <div className="text-xs text-white/40 mb-1"><Mic className="inline w-3.5 h-3.5 mr-1" />အသံ</div>
+            <div className="px-4 py-3 rounded-xl bg-surface-2 border border-line">
+              <div className="text-xs text-ink-muted mb-1"><Mic className="inline w-3.5 h-3.5 mr-1" />အသံ</div>
               <div className="text-sm">{preview.transcript}</div>
             </div>
 
             {/* Confirm card */}
-            <div className="rounded-2xl bg-white/10 backdrop-blur border border-white/20 overflow-hidden">
+            <div className="rounded-2xl bg-surface-1 border border-line shadow-md overflow-hidden">
               <div className="p-5 space-y-3">
                 {/* Product */}
                 <Row label="ပစ္စည်း">
@@ -465,7 +473,7 @@ export default function VoicePosPage() {
 
                 {/* Ambiguous alternatives */}
                 {preview.product.ambiguous && preview.product.alternatives.length > 0 && (
-                  <div className="ml-20 -mt-1 text-xs text-amber-300/80">
+                  <div className="ml-20 -mt-1 text-xs text-warning">
                     အခြား: {preview.product.alternatives.map((a) => a.name).join(', ')}
                   </div>
                 )}
@@ -477,7 +485,7 @@ export default function VoicePosPage() {
                 </Row>
 
                 <Row label="စျေးနှုန်း">
-                  <span className="text-white/80">
+                  <span className="text-ink-secondary">
                     {fmtMoney(preview.product.unit_price)} ×{' '}
                     {myanmarDigits(preview.qty)}
                   </span>
@@ -495,33 +503,33 @@ export default function VoicePosPage() {
                 <Row label="ငွေပေး">
                   <span
                     className={
-                      preview.payment_type === 'credit' ? 'text-amber-300' : 'text-emerald-300'
+                      preview.payment_type === 'credit' ? 'text-warning' : 'text-success'
                     }
                   >
                     {preview.payment_type === 'credit' ? 'အကြွေး' : 'ငွေသား'}
                   </span>
                 </Row>
 
-                <div className="h-px bg-white/10 my-1" />
+                <div className="h-px bg-line my-1" />
 
                 <Row label="စုစုပေါင်း">
-                  <span className="text-xl font-bold text-emerald-300">
+                  <span className="text-xl font-bold text-success">
                     {fmtMoney(preview.total_amount)} ကျပ်
                   </span>
                 </Row>
               </div>
 
               {/* Action bar */}
-              <div className="bg-black/30 p-3 flex gap-3">
+              <div className="bg-surface-2 p-3 flex gap-3">
                 <button
                   onClick={handleCancel}
-                  className="flex-1 py-3 min-h-11 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white/80 font-medium active:scale-95"
+                  className="flex-1 py-3 min-h-11 rounded-xl bg-surface-1 hover:bg-surface-2 border border-line text-ink-secondary font-medium active:scale-95 transition-colors duration-150"
                 >
                   ✗ ပယ်ဖျက်
                 </button>
                 <button
                   onClick={handleConfirm}
-                  className="flex-1 py-3 min-h-11 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white font-semibold relative overflow-hidden active:scale-95"
+                  className="flex-1 py-3 min-h-11 rounded-xl bg-primary hover:brightness-110 text-white font-semibold relative overflow-hidden active:scale-95 transition-all duration-150"
                 >
                   ✓ အတည်ပြု
                   {countdown > 0 && (
@@ -538,23 +546,23 @@ export default function VoicePosPage() {
         {/* COMMITTING STATE */}
         {mode === 'committing' && (
           <div className="flex flex-col items-center gap-4">
-            <div className="w-16 h-16 rounded-full border-4 border-white/20 border-t-emerald-400 animate-spin" />
-            <p className="text-white/70">အရောင်း မှတ်တင်နေသည်…</p>
+            <div className="w-16 h-16 rounded-full border-4 border-line border-t-primary animate-spin motion-reduce:animate-none" />
+            <p className="text-ink-secondary">အရောင်း မှတ်တင်နေသည်…</p>
           </div>
         )}
 
         {/* ERROR STATE */}
         {mode === 'error' && (
           <div className="flex flex-col items-center gap-4 max-w-sm text-center">
-            <TriangleAlert className="w-12 h-12 text-rose-300" />
-            <p className="text-rose-300">{error}</p>
+            <TriangleAlert className="w-12 h-12 text-danger" />
+            <p className="text-danger">{error}</p>
             <button
               onClick={() => {
                 setError('')
                 setPreview(null)
                 setMode('idle')
               }}
-              className="px-6 py-2 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20"
+              className="px-6 py-3 min-h-11 rounded-lg bg-surface-1 hover:bg-surface-2 border border-line text-ink active:scale-95 transition-colors duration-150"
             >
               ပြန်ကြိုးစားရန်
             </button>
@@ -564,12 +572,12 @@ export default function VoicePosPage() {
 
       {/* Bottom action button */}
       {(mode === 'idle' || mode === 'listening') && (
-        <div className="px-6 pb-8 pt-4 shrink-0">
+        <div className="sticky bottom-0 z-10 px-6 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] bg-canvas/90 backdrop-blur border-t border-line shrink-0">
           {mode === 'idle' ? (
             <button
               onClick={startRecording}
               disabled={!companyId}
-              className="w-full py-5 rounded-2xl bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-400 hover:to-pink-400 disabled:opacity-50 disabled:cursor-not-allowed text-white text-lg font-bold shadow-lg shadow-rose-500/30 flex items-center justify-center gap-3 active:scale-95 transition-transform"
+              className="w-full py-5 min-h-11 rounded-2xl bg-[var(--color-primary)] hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed text-white text-lg font-bold shadow-lg flex items-center justify-center gap-3 active:scale-95 transition-all duration-150"
             >
               <Mic className="w-6 h-6" />
               <span>စပြောရန် နှိပ်ပါ</span>
@@ -577,7 +585,7 @@ export default function VoicePosPage() {
           ) : (
             <button
               onClick={stopRecording}
-              className="w-full py-5 rounded-2xl bg-white/10 hover:bg-white/20 border-2 border-rose-500/50 text-white text-lg font-bold flex items-center justify-center gap-3 active:scale-95"
+              className="w-full py-5 min-h-11 rounded-2xl bg-surface-1 hover:bg-danger-bg border-2 border-danger-border text-danger text-lg font-bold flex items-center justify-center gap-3 active:scale-95 transition-colors duration-150"
             >
               <Square className="w-6 h-6" />
               <span>ရပ်ရန်</span>
@@ -592,7 +600,7 @@ export default function VoicePosPage() {
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-4">
-      <span className="text-sm text-white/50 min-w-20">{label}</span>
+      <span className="text-sm text-ink-muted min-w-20">{label}</span>
       <div className="text-right">{children}</div>
     </div>
   )
@@ -601,7 +609,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 function Badge({ label, color }: { label: string; color: string }) {
   return (
     <span
-      className={`inline-flex items-center justify-center w-5 h-5 rounded-full ${color} text-white text-xs font-bold`}
+      className={`inline-flex items-center justify-center w-5 h-5 rounded-full ${color} text-xs font-bold`}
     >
       {label}
     </span>
