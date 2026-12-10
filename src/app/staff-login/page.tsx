@@ -127,6 +127,7 @@ export default function StaffLoginPage() {
       }
 
       localStorage.removeItem('pin_lock_active')
+      try { sessionStorage.setItem('stailla_workspace_boot', '1') } catch {}
       window.location.assign('/dashboard')
     } catch {
       setError('Login မအောင်မြင်ပါ။ ပြန်ကြိုးစားပါ')
