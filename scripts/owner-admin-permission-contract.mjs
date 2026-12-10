@@ -39,6 +39,7 @@ for (const required of [
 ]) assert.ok(migration.includes(required), `Base RBAC migration missing: ${required}`)
 assert.match(migration, /new\.role,''\)\) = 'admin'/)
 assert.match(migration, /new\.role_id is not null or new\.permissions is not null/)
+assert.match(migration, /new\.login_pin := null/)
 assert.match(migration, /Admins may only set the initial PIN/)
 assert.match(shared, /admin_permission_ceiling text\[\]/)
 assert.match(shared, /Only the company Owner can change the shared Admin permission ceiling/)
