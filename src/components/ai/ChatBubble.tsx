@@ -1708,7 +1708,10 @@ export default function ChatBubble() {
           position: 'relative',
         }}
       >
-        <div className="w-9 h-9 rounded-full bg-[rgba(255,255,255,0.18)] backdrop-blur-[10px] flex items-center justify-center"
+        {/* Header avatar: solid primary, like the FAB — the digital
+            face (white eyes on blue) needs the same surface here. A
+            translucent-white disc would wash the white eyes out. */}
+        <div className="w-9 h-9 rounded-full bg-[var(--color-primary)] flex items-center justify-center"
 
         >
           <RobotIcon small mood={isWorking ? 'working' : 'idle'} />
@@ -2120,19 +2123,17 @@ function Dot({ delay }: { delay: number }) {
 
 // ───────────────── Inline SVG icons ─────────────────
 // RobotIcon — AI Assistant mascot (FAB + chat header).
-// Cute head-only robot, drawn to match the reference picture: white
-// squircle head, big black visor display, glowing ring eyes with a
-// highlight dot, soft pink blush, small thin smile, side nubs, tiny
-// feet. The icon fills the FAB (56px in the 60px button, tight
-// viewBox cropped to the drawing) so the robot reads big and the blue
-// shows only as a thin rim; the header avatar gets the 30px size.
-// Moods: idle blinks (eyes squash shut every ~4.5s via cbBlink);
-// working (an assistant reply is still empty — the user just gave it
-// a task) swaps the rings for happy closed eyes and a wider smile.
-// Every part is a solid fill, so the silhouette stays fully opaque
-// on the primary FAB (see PR #56: the old outline-only icon was
-// literally see-through). The small variant drops the glass highlight
-// and blush — at 30px they muddy the face.
+// Digital emo face: the round blue bubble IS the robot's head, so
+// there is no drawn head, visor, body, nubs or feet — only the face
+// expressions, drawn straight on the primary circle. The eyes are
+// filled glowing capsules with no dark pupil in the middle (the old
+// ring eyes had a black centre where the visor showed through).
+// The icon fills the FAB (56px in the 60px button) so the face reads
+// big; the header avatar gets the 30px size. Moods: idle blinks
+// (eyes squash shut every ~4.5s via cbBlink); working (an assistant
+// reply is still empty — the user just gave it a task) swaps the
+// capsules for happy closed eyes and a wider smile. The small
+// variant drops the glow halos — at 30px they muddy the face.
 function RobotIcon({
   small = false,
   mood = 'idle',
@@ -2151,40 +2152,21 @@ function RobotIcon({
     <svg
       width={size}
       height={size}
-      viewBox="1.6 2.9 20.8 18.3"
+      viewBox="0 0 24 24"
       aria-hidden="true"
     >
-      {/* side nubs */}
-      <rect x="2.1" y="8.4" width="1.6" height="3.8" rx="0.8" fill="white" />
-      <rect x="20.3" y="8.4" width="1.6" height="3.8" rx="0.8" fill="white" />
-      {/* head */}
-      <rect x="3.6" y="3.4" width="16.8" height="15.2" rx="5.5" fill="white" />
-      {/* visor (big black display) */}
-      <rect x="5.2" y="5.4" width="13.6" height="11" rx="4.5" fill="#14181f" />
-      {/* glass highlight */}
-      {!small && (
-        <ellipse
-          cx="8.4"
-          cy="7.4"
-          rx="2.4"
-          ry="1"
-          fill="white"
-          opacity={0.14}
-          transform="rotate(-28 8.4 7.4)"
-        />
-      )}
       {working ? (
         <>
           {/* happy closed eyes */}
           <path
-            d="M7.6 10.6Q9.3 8.4 11 10.6"
+            d="M5.2 11.2Q7.25 8.4 9.8 11.2"
             fill="none"
             stroke="white"
             strokeWidth={1.6}
             strokeLinecap="round"
           />
           <path
-            d="M13 10.6Q14.7 8.4 16.4 10.6"
+            d="M14.2 11.2Q16.75 8.4 18.8 11.2"
             fill="none"
             stroke="white"
             strokeWidth={1.6}
@@ -2193,81 +2175,46 @@ function RobotIcon({
         </>
       ) : (
         <>
-          {/* ring eyes (blink) */}
+          {/* left eye: filled glowing capsule (blinks) */}
           <g style={blink}>
-            <circle
-              cx="9.3"
-              cy="10.2"
-              r="2.5"
-              fill="none"
-              stroke="#9be7ff"
-              strokeWidth={1}
-              opacity={0.35}
-            />
-            <circle
-              cx="9.3"
-              cy="10.2"
-              r="2"
-              fill="none"
-              stroke="white"
-              strokeWidth={1.5}
-            />
-            <circle cx="10.1" cy="9.4" r="0.55" fill="white" />
+            {!small && (
+              <rect
+                x="3.9"
+                y="6.9"
+                width="6.7"
+                height="6.2"
+                rx="3.1"
+                fill="#9be7ff"
+                opacity={0.3}
+              />
+            )}
+            <rect x="4.5" y="7.5" width="5.5" height="5" rx="2.5" fill="white" />
           </g>
+          {/* right eye: filled glowing capsule (blinks) */}
           <g style={blink}>
-            <circle
-              cx="14.7"
-              cy="10.2"
-              r="2.5"
-              fill="none"
-              stroke="#9be7ff"
-              strokeWidth={1}
-              opacity={0.35}
-            />
-            <circle
-              cx="14.7"
-              cy="10.2"
-              r="2"
-              fill="none"
-              stroke="white"
-              strokeWidth={1.5}
-            />
-            <circle cx="15.5" cy="9.4" r="0.55" fill="white" />
+            {!small && (
+              <rect
+                x="13.4"
+                y="6.9"
+                width="6.7"
+                height="6.2"
+                rx="3.1"
+                fill="#9be7ff"
+                opacity={0.3}
+              />
+            )}
+            <rect x="14" y="7.5" width="5.5" height="5" rx="2.5" fill="white" />
           </g>
         </>
       )}
-      {/* blush */}
-      {!small && (
-        <>
-          <ellipse
-            cx="8"
-            cy="13.2"
-            rx="1.25"
-            ry="0.75"
-            fill="#ffc7dd"
-            opacity={working ? 0.65 : 0.5}
-          />
-          <ellipse
-            cx="16"
-            cy="13.2"
-            rx="1.25"
-            ry="0.75"
-            fill="#ffc7dd"
-            opacity={working ? 0.65 : 0.5}
-          />
-        </>
-      )}
-      {/* smile (small, thin, white — a thick arc read as a monkey face) */}
+      {/* smile (small, thin, white) */}
       <path
-        d={working ? 'M10.7 13.5Q12 14.8 13.3 13.5' : 'M10.9 13.6Q12 14.6 13.1 13.6'}
+        d={working ? 'M10.4 14.7Q12 16.1 13.6 14.7' : 'M10.6 14.8Q12 15.8 13.4 14.8'}
         fill="none"
         stroke="white"
         strokeWidth={0.9}
         strokeLinecap="round"
       />
-      {/* feet */}
-      <rect x="8.2" y="18.4" width="2.6" height="1.9" rx="0.95" fill="white" />
-      <rect x="13.2" y="18.4" width="2.6" height="1.9" rx="0.95" fill="white" />
     </svg>
   );
 }
