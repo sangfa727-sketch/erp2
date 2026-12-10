@@ -168,15 +168,27 @@ export async function POST(req: NextRequest) {
       return json({ error: 'အကောင့်ကို အသုံးပြု၍မရပါ' }, 403)
     }
 
-    // Resolve effective permissions using the same precedence as Sidebar and DB:
-    // Admin/Owner => all; non-NULL profile array (including []) => explicit override;
-    // otherwise inherit the role's permissions within the same company.
+    // Owner keeps the existing email/password login. Admin uses the same
+    // company-email + username + PIN flow as Staff, limited to the Owner's ceiling.
     const normalizedRole = String(profile.role || '').trim().toLowerCase()
-    if (normalizedRole === 'admin' || normalizedRole === 'owner') {
-      return json({ error: 'ဤအကောင့်သည် Admin/Owner ဖြစ်သောကြောင့် Staff Login ကို အသုံးမပြုနိုင်ပါ' }, 403)
+    if (normalizedRole === 'owner') {
+      return json({ error: 'Owner အကောင့်သည် Company Email နှင့် Password ဖြင့် ဝင်ရောက်ပါ' }, 403)
     }
 
     let effectivePermissions: string[] = []
+    if (normalizedRole === 'admin') {
+      const { data: company, error: companyError } = await admin
+        .from('companies')
+        .select('admin_permission_ceiling')
+        .eq('id', profile.company_id)
+        .maybeSingle()
+      if (companyError || !Array.isArray(company?.admin_permission_ceiling)) {
+        return json({ error: 'Admin Permission ကို စစ်ဆေး၍မရပါ' }, 503)
+      }
+      effectivePermissions = ['dashboard', ...company.admin_permission_ceiling.filter((permission: unknown): permission is string =>
+        typeof permission === 'string' && permission !== 'all' && permission !== 'dashboard'
+      )]
+    }
     if (profile.permissions !== null && profile.permissions !== undefined) {
       effectivePermissions = Array.isArray(profile.permissions)
         ? profile.permissions.filter((permission: unknown): permission is string => typeof permission === 'string')
