@@ -8,6 +8,7 @@ export type AuthProfileContext = {
   roleId: string | null
   permissions: string[]
   isAdmin: boolean
+  isOwner: boolean
 }
 
 const CACHE_TTL_MS = 15_000
@@ -93,10 +94,23 @@ export async function getAuthProfileContext(force = false): Promise<AuthProfileC
       if (profileError || !profile?.company_id) return null
 
       const role = String(profile.role || '').trim().toLowerCase()
-      const isAdmin = role === 'admin' || role === 'owner'
+      const isOwner = role === 'owner'
+      const isAdmin = role === 'admin'
       let permissions: string[] = []
 
-      if (!isAdmin && Array.isArray(profile.permissions)) {
+      if (isOwner) {
+        permissions = ['all']
+      } else if (isAdmin) {
+        const { data: company, error: companyError } = await supabase
+          .from('companies')
+          .select('admin_permission_ceiling')
+          .eq('id', profile.company_id)
+          .maybeSingle()
+        if (companyError || !Array.isArray(company?.admin_permission_ceiling)) return null
+        permissions = ['dashboard', ...company.admin_permission_ceiling.filter((value: unknown): value is string =>
+          typeof value === 'string' && value !== 'all' && value !== 'dashboard'
+        )]
+      } else if (Array.isArray(profile.permissions)) {
         permissions = profile.permissions.filter((value: unknown): value is string => typeof value === 'string')
       } else if (!isAdmin && profile.role_id) {
         const { data: assignedRole, error: roleError } = await supabase
@@ -119,6 +133,7 @@ export async function getAuthProfileContext(force = false): Promise<AuthProfileC
         roleId: profile.role_id || null,
         permissions,
         isAdmin,
+        isOwner,
       }
     })()
 
