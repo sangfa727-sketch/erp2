@@ -11,15 +11,28 @@ import './landing-journey.css'
 
 /* Premium landing — CSS/SVG motion journey.
    Scroll story: sky → clouds → warehouse → port → shop → counter.
-   No new libraries, no video (repo push is UTF-8 snapshot only, so a video
-   file cannot travel with this PR — CSS motion carries the journey instead).
-   Copy lives in the global i18n JSON (plj_* keys, en/my/th identical sets).
-   Every claim describes a module that actually exists in the app: POS
-   (+ voice POS), inventory (GRN / damaged stock / sales returns /
-   shipments), finance (AR/AP, bank accounts, money flow, expenses),
-   customers & suppliers with credit balances, reports (sales, gross
-   profit on the dashboard, low-stock alerts), staff management, and the
-   in-app voice + AI assistant. No invented features or fake numbers. */
+   No new libraries. The hero also plays a cinematic drone video loop
+   (sky → warehouse → port → shop → counter) hosted outside the repo —
+   repo push is UTF-8 snapshot only, so a binary video file cannot travel
+   with a PR. If the video fails to load, errors, or the user prefers
+   reduced motion, the hero falls back to the CSS sky scene, so the hero
+   is never empty. Copy lives in the global i18n JSON (plj_* keys,
+   en/my/th identical sets). Every claim describes a module that actually
+   exists in the app: POS (+ voice POS), inventory (GRN / damaged stock /
+   sales returns / shipments), finance (AR/AP, bank accounts, money flow,
+   expenses), customers & suppliers with credit balances, reports (sales,
+   gross profit on the dashboard, low-stock alerts), staff management, and
+   the in-app voice + AI assistant. No invented features or fake numbers. */
+
+/* TEMPORARY video host — Muse built-in storage link, expires
+   2026-12-12T06:14:23Z (48 h). No Vercel Blob store exists for this repo
+   yet, so this is not permanent. Before it expires, upload the video to
+   a permanent host (e.g. set up Vercel Blob) and replace this URL — the
+   local file is kept at
+   workspace/goals/erp2-premium-ui-ux-redesign/hidden_files/landing-hero-video/.
+   If the link is dead, the hero shows the CSS sky scene instead. */
+const HERO_VIDEO_URL =
+  'https://muse.ai/files/1427892977082986/1087891847643455/tmfmg74byewf6u5tndg873em/media-generation-landing-hero-video-0-3999e6f2-3702-4c30-9c08-c9d55797f767.mp4'
 
 const LANGS = [
   { code: 'en', label: 'EN' },
@@ -178,6 +191,20 @@ export default function PremiumLandingPage() {
   const { lang, setLang, t } = useI18n()
   const [activeStep, setActiveStep] = useState(0)
   const railRef = useRef<HTMLDivElement>(null)
+  const [videoFailed, setVideoFailed] = useState(false)
+  const [reducedMotion, setReducedMotion] = useState(false)
+
+  // Hero video plays only when it can load and the user has not asked for
+  // reduced motion; otherwise the CSS sky scene behind it stays visible.
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
+    setReducedMotion(mq.matches)
+    const onChange = (e: MediaQueryListEvent) => setReducedMotion(e.matches)
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
+
+  const showVideo = !videoFailed && !reducedMotion
 
   useEffect(() => {
     // Premium marketing page is intentionally light, like the classic landing.
@@ -260,7 +287,7 @@ export default function PremiumLandingPage() {
         <span className="mt-1 text-[10px] font-semibold tracking-widest text-slate-400 [writing-mode:vertical-rl]">JOURNEY</span>
       </div>
 
-      {/* Hero — the sky */}
+      {/* Hero — the sky (cinematic video loop over the CSS sky scene) */}
       <header className="relative overflow-hidden bg-gradient-to-b from-sky-300 via-sky-100 to-white">
         <div aria-hidden="true" className="pointer-events-none absolute inset-0">
           <div className="pj-sun absolute top-10 right-[12%] h-24 w-24 rounded-full bg-amber-300/80 blur-md" />
@@ -275,6 +302,29 @@ export default function PremiumLandingPage() {
             <Plane size={30} />
           </div>
         </div>
+        {/* Cinematic hero video: plays on top of the CSS sky scene (which
+            acts as its poster). Any load/playback failure hides the video
+            and the CSS scene stays visible — the hero is never empty.
+            Reduced-motion users never get the video at all. */}
+        {showVideo && (
+          <video
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+            src={HERO_VIDEO_URL}
+            autoPlay
+            muted
+            loop
+            playsInline
+            preload="auto"
+            onError={() => setVideoFailed(true)}
+            onStalled={() => setVideoFailed(true)}
+          />
+        )}
+        {/* Light wash over the video so the dark headline stays readable
+            on every frame (bright sky and darker warehouse/port shots). */}
+        {showVideo && (
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/70 via-white/35 to-white/85" />
+        )}
         <div className="relative max-w-6xl mx-auto px-4 md:px-8 pt-16 pb-20 md:pt-24 md:pb-28 text-center">
           <div className="landing-hero-rise inline-flex items-center gap-2 px-4 py-2 bg-white/80 text-blue-700 rounded-full text-sm font-medium border border-blue-200 shadow-sm">
             <span className="landing-pulse-dot w-2 h-2 bg-blue-500 rounded-full" />
