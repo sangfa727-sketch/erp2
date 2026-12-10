@@ -898,7 +898,7 @@ export default function SettingsPage() {
               <div>
                 <label className="block text-xs font-medium text-ink-secondary mb-2">{t.settings_user_role}</label>
                 <div className="flex gap-2 flex-wrap mb-3">
-                  <button onClick={() => setUserModal({...userModal, role: 'Admin', role_id: null, permissions: ['all']})}
+                  <button onClick={() => setUserModal({...userModal, role: 'Admin', role_id: null, permissions: null})}
                     className={'px-3 py-1.5 min-h-11 rounded-lg text-xs font-medium border-2 transition-all ' + (String(userModal.role || '').trim().toLowerCase()==='admin' ? 'border-violet-border bg-violet-bg text-violet' : 'border-line text-ink-muted')}>
                     <KeyRound className="inline w-4 h-4 mr-1" />Admin
                   </button>
