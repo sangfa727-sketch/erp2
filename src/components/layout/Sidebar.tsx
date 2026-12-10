@@ -268,8 +268,6 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
   // A transient loading state must never render every Staff menu item.
   const can = (key: string) =>
     key === 'dashboard' ||
-    key === 'support_chat' ||
-    key === 'support_tickets' ||
     (permissionsReady &&
       (isOwner || permissions.includes('all') || permissions.includes(key) || (key === 'settings' && isAdmin && permissions.includes('employees'))) &&
       !hiddenMenuKeys.includes(key))
