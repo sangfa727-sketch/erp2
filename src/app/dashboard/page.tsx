@@ -91,11 +91,12 @@ export default function DashboardPage() {
   const [permissions, setPermissions] = useState<string[]>([])
   const [companyId, setCompanyId] = useState('')
   const [isAdmin, setIsAdmin] = useState(false)
+  const [isOwner, setIsOwner] = useState(false)
   const [permissionsReady, setPermissionsReady] = useState(false)
   const supabase = createClient()
   const { t } = useI18n()
   const canView = (key: string) =>
-    isAdmin || permissions.includes('all') || permissions.includes(key)
+    isOwner || permissions.includes('all') || permissions.includes(key)
 
   // Sidebar and Dashboard share one verified, session-scoped profile lookup.
   useEffect(() => {
@@ -108,6 +109,7 @@ export default function DashboardPage() {
       const requestId = ++permissionRequest
       setPermissionsReady(false)
       setIsAdmin(false)
+      setIsOwner(false)
       try {
         const context = await getAuthProfileContext()
         if (cancelled || requestId !== permissionRequest) return
@@ -115,12 +117,14 @@ export default function DashboardPage() {
           activeAuthUserId = null
           setPermissions([])
           setIsAdmin(false)
+          setIsOwner(false)
           setCompanyId('')
           return
         }
         activeAuthUserId = context.userId
         setPermissions(context.permissions)
         setIsAdmin(context.isAdmin)
+        setIsOwner(context.isOwner)
         setCompanyId(context.companyId)
       } catch (error) {
         if (!cancelled && requestId !== permissionRequest) {
@@ -142,6 +146,7 @@ export default function DashboardPage() {
       permissionRequest += 1
       setPermissions([])
       setIsAdmin(false)
+      setIsOwner(false)
       setCompanyId('')
       setPermissionsReady(false)
       if (authReloadTimer) clearTimeout(authReloadTimer)
@@ -156,7 +161,7 @@ export default function DashboardPage() {
 
   const permKey = permissions.slice().sort().join(',')
   const cacheKey = permissionsReady && companyId
-    ? `dashboard:${companyId}:${range}:${isAdmin ? 'admin' : 'staff'}:${permKey}`
+    ? `dashboard:${companyId}:${range}:${isOwner ? 'owner' : isAdmin ? 'admin' : 'staff'}:${permKey}`
     : 'dashboard:pending'
 
   // Dashboard data via the shared 30s cache (lib/cache.ts useCachedFetch):
