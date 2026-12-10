@@ -266,6 +266,34 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
   // Theme palette is owned by ThemeApplier. Do not duplicate it here:
   // a second restore path previously overwrote light-sidebar text with low-contrast colors.
 
+  // ── Workspace owns the viewport ───────────────────────────────────────────
+  // Root cause of the disappearing topbar/sidebar on mobile (and tablets):
+  // the shell was `h-screen` (100vh = LARGE viewport). While the mobile
+  // browser URL bar is shown, the visible viewport is shorter than 100vh,
+  // so the 100vh shell was taller than the screen and `document.body`
+  // became scrollable by the browser-chrome height (~48-56px). The topbar
+  // sits at the top of that container, so a body scroll of ~48px pushed
+  // it fully above the viewport — and the hamburger (the only way to open
+  // the mobile sidebar drawer) lives in the topbar, so the sidebar went
+  // with it. Nothing ever reset window scroll (only <main> scrollTop was
+  // reset on route change), so the topbar stayed hidden until a
+  // navigation reset window scroll — exactly the "phone back key restores
+  // it" symptom. Triggered by keyboard open/close in the add-card modal
+  // and AI chat input, or any swipe that scrolled the body.
+  // Fix: (1) shell height tracks the DYNAMIC viewport (100dvh, see
+  // .erp-workspace-shell in globals.css) so the shell never exceeds the
+  // visible area; (2) lock body scroll while the shell is mounted — an
+  // app shell scrolls inside <main>, never the document. Standalone
+  // routes (login, landing) never mount this shell, so their document
+  // scroll is unaffected. Same save/restore pattern as ERPModal/drawer.
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = previousOverflow
+    }
+  }, [])
+
   // ── Keepalive ───────────────────────────────────────────────────────────────
   useEffect(() => { startSupabasePing() }, [])
 
@@ -307,6 +335,10 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
       mainRef.current.scrollTop = 0
       mainRef.current.scrollLeft = 0
     }
+    // Recovery: if the document was scrolled before the shell's body
+    // scroll-lock (e.g. keyboard open/close on mobile), reset it so the
+    // topbar can never stay pushed off-screen after a navigation.
+    window.scrollTo(0, 0)
     window.dispatchEvent(new CustomEvent("routeChange"))
   }, [pathname])
 
@@ -413,7 +445,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
       )}
 
       {/* ── Main Layout ── */}
-      <div className="flex h-screen overflow-hidden">
+      <div className="erp-workspace-shell flex overflow-hidden">
 
         {/* Mobile overlay backdrop */}
         <div

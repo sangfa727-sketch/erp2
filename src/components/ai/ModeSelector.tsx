@@ -49,9 +49,9 @@ const CARDS: Card[] = [
     accent: '#ec4899',
     title: { my: 'Voice Mode', en: 'Voice Mode', th: 'Voice Mode' },
     desc: {
-      my: 'အသံနဲ့သာ ဆက်သွယ်ပါ။ Hands-free ERP ရေးသွင်း။',
-      en: 'Voice-only interaction. Hands-free ERP entry.',
-      th: 'สื่อสารด้วยเสียงเท่านั้น กรอกข้อมูลแบบไม่ใช้มือ',
+      my: 'အသံနဲ့ ဆက်သွယ်ပါ။ စက်ဝိုင်းလေးအဖြစ် ပေါ်နေပြီး screen ကို ဆက်သုံးနိုင်ပါတယ်။',
+      en: 'Talk by voice. Stays as a small orb so you can keep using the app.',
+      th: 'สื่อสารด้วยเสียง อยู่ในรูปแบบวงกลมเล็กๆ ขณะใช้งานแอปต่อได้',
     },
   },
 ];

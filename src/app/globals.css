@@ -428,6 +428,17 @@ select:focus-visible {
 .payment-task{background:var(--surface-1);color:var(--text-strong)}
 @media(max-width:639px){.payment-task input{font-size:1.5rem}}
 
+/* Workspace shell: height tracks the DYNAMIC viewport. 100vh is the large
+   viewport (URL bar hidden); on mobile/tablet browsers the visible area
+   is shorter while browser chrome is shown, so a 100vh shell made the
+   document scrollable and the topbar could slide off-screen (see
+   AppLayout). 100dvh follows the visible area; the 100vh line is the
+   fallback for browsers without dvh support. */
+.erp-workspace-shell {
+  height: 100vh;
+  height: 100dvh;
+}
+
 /* Mobile drawer: animate its position instead of compositing a transformed layer.
    This avoids the brief dark corner artifact seen on first open in Android browsers. */
 .erp-mobile-sidebar-drawer {

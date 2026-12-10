@@ -75,6 +75,17 @@ interface VoiceModeChatProps {
     payload: ParsedConfirm,
   ) => Promise<void>;
   cancelConfirm: (messageId: string) => void;
+  /**
+   * Presentation only — the voice pipeline (recording / transcribe /
+   * dispatch / TTS / voice-confirm) is identical in both variants.
+   * - 'full': PR #52 circular live-voice HUD (full-screen scrim).
+   * - 'orb': compact 60px circle pinned to the bottom-right corner; the
+   *   app stays fully visible and usable underneath. Replies show in a
+   *   single pop-up above the orb (replace, never stack).
+   */
+  variant?: 'full' | 'orb';
+  /** Lift the orb above the /voice-pos bottom action bar (~110px). */
+  liftAboveVoicePosBar?: boolean;
 }
 
 const TRANSCRIBE_ENDPOINT = '/api/voice/gemini-transcribe';
@@ -213,10 +224,16 @@ export function VoiceModeChat({
   pendingConfirm,
   executeConfirm,
   cancelConfirm,
+  variant = 'full',
+  liftAboveVoicePosBar = false,
 }: VoiceModeChatProps) {
   const [status, setStatus] = useState<VoiceStatus>('idle');
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [voiceInfo, setVoiceInfo] = useState<string | null>(null);
+  // Orb only: id of the AI reply the user dismissed with the pop-up X.
+  // A new reply (new id) shows again automatically; the pop-up is a
+  // single slot, so replies replace — never stack.
+  const [dismissedReplyId, setDismissedReplyId] = useState<string | null>(null);
 
   const labels = LABELS[lang];
   const {
@@ -455,6 +472,134 @@ export function VoiceModeChat({
       ? 'var(--color-primary)'
       : 'var(--color-text-muted)';
 
+  // ── Orb variant ───────────────────────────────────────────────────────────
+  // Same pipeline, compact presentation: a ~60px circle pinned to the
+  // bottom-right corner. The wrapper is pointer-events:none so the app
+  // underneath stays fully visible and usable; only the orb + pop-up
+  // take taps. The reply slot above the orb holds exactly ONE card: a
+  // new reply replaces the old one, and starting new speech hides it
+  // until the next reply arrives (never stacked).
+  if (variant === 'orb') {
+    const lastAssistantId = lastAssistantMsg?.id ?? null;
+    const replyVisible =
+      lastAssistantId !== null &&
+      lastAssistantId !== dismissedReplyId &&
+      lastAiText !== '' &&
+      (status === 'idle' || status === 'speaking');
+    const showHint = status === 'idle' && !lastAiText && !voiceError;
+    return (
+      <div
+        className="erp2-voiceorb"
+        style={{
+          position: 'fixed',
+          right: 'max(16px, env(safe-area-inset-right))',
+          bottom: liftAboveVoicePosBar
+            ? 'calc(118px + max(16px, env(safe-area-inset-bottom)))'
+            : 'max(16px, env(safe-area-inset-bottom))',
+          zIndex: 9999,
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'flex-end',
+          gap: 8,
+          pointerEvents: 'none',
+        }}
+      >
+        {/* Reply / status slot: exactly one card, replaced per reply. */}
+        <div
+          style={{
+            pointerEvents: 'auto',
+            maxWidth: 'min(300px, calc(100vw - 32px))',
+          }}
+        >
+          {voiceError ? (
+            <div
+              key="orb-error"
+              className="erp2-voiceorb-pop"
+              role="status"
+              style={orbPillStyle('var(--color-danger)')}
+            >
+              <span>{voiceError}</span>
+            </div>
+          ) : replyVisible ? (
+            <div
+              key={lastAssistantId}
+              className="erp2-voiceorb-pop"
+              role="status"
+              style={orbReplyStyle(statusColor)}
+            >
+              <div style={orbReplyTextStyle}>{lastAiText}</div>
+              {/* Destructive-op safety: the confirm stays visible until
+                  resolved in Chat Mode — no dismiss X while it is pending. */}
+              {!pendingConfirm && (
+                <button
+                  onClick={() => setDismissedReplyId(lastAssistantId)}
+                  aria-label={labels.close}
+                  style={orbPopDismissStyle}
+                >
+                  <CloseIcon small />
+                </button>
+              )}
+              {pendingConfirm && (
+                <button onClick={onSwitchToChat} style={orbChatModeStyle}>
+                  {labels.switchToChat}
+                </button>
+              )}
+            </div>
+          ) : status === 'listening' || status === 'thinking' || status === 'speaking' ? (
+            <div
+              key={`orb-${status}`}
+              className="erp2-voiceorb-pop"
+              role="status"
+              style={orbPillStyle(statusColor)}
+            >
+              <OrbWaveBars color={statusColor} />
+              <span>{statusText}</span>
+            </div>
+          ) : showHint ? (
+            <div
+              key="orb-hint"
+              className="erp2-voiceorb-pop"
+              role="status"
+              style={orbPillStyle('var(--color-text-muted)')}
+            >
+              <span>{labels.tapToStart}</span>
+            </div>
+          ) : null}
+        </div>
+
+        {/* Orb: 60px mic circle + pulsing rings while listening + X badge. */}
+        <div style={{ position: 'relative', pointerEvents: 'auto' }}>
+          {status === 'listening' && (
+            <>
+              <span style={orbRingStyle(0)} />
+              <span style={orbRingStyle(1)} />
+            </>
+          )}
+          <button
+            onClick={handleMicClick}
+            disabled={status === 'thinking' || status === 'speaking'}
+            style={orbMicStyle(status)}
+            aria-label={
+              status === 'listening' ? labels.tapToStop : labels.tapToStart
+            }
+          >
+            <MicIcon small />
+          </button>
+          <button
+            onClick={onExit}
+            aria-label={labels.close}
+            style={orbCloseBadgeStyle}
+          >
+            <CloseIcon small />
+          </button>
+        </div>
+
+        {/* Suppress unused-var warning: exposed for future wave animation */}
+        <span className="hidden" data-recording={isRecording ? '1' : '0'} />
+      </div>
+    );
+  }
+
   // Circular live-voice HUD: fixed full-screen overlay (scrim + centered
   // circle), NOT a rectangular panel. Close (X) is top-right, 44px.
   return (
@@ -550,11 +695,12 @@ export function VoiceModeChat({
 // =============================================================================
 // Sub-components
 // =============================================================================
-function MicIcon() {
+function MicIcon({ small = false }: { small?: boolean } = {}) {
+  const size = small ? 24 : 36;
   return (
     <svg
-      width="36"
-      height="36"
+      width={size}
+      height={size}
       viewBox="0 0 24 24"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
@@ -593,11 +739,12 @@ function EmptyDash() {
   );
 }
 
-function CloseIcon() {
+function CloseIcon({ small = false }: { small?: boolean } = {}) {
+  const size = small ? 12 : 20;
   return (
     <svg
-      width="20"
-      height="20"
+      width={size}
+      height={size}
       viewBox="0 0 24 24"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
@@ -743,6 +890,164 @@ function micButtonStyle(status: VoiceStatus): CSSProperties {
     zIndex: 1,
   };
 }
+
+// =============================================================================
+// Orb variant styles (compact presentation — same pipeline as the full HUD)
+// =============================================================================
+function OrbWaveBars({ color }: { color: string }) {
+  return (
+    <span
+      className="inline-flex items-center"
+      style={{ gap: 2, height: 14 }}
+      aria-hidden="true"
+    >
+      {[0, 1, 2, 3, 4].map((i) => (
+        <span
+          key={i}
+          style={{
+            display: 'inline-block',
+            width: 3,
+            height: [6, 10, 14, 10, 6][i],
+            background: color,
+            borderRadius: 2,
+            opacity: 0.85,
+            transformOrigin: 'center',
+            animation: `cbVoiceBar 0.9s ease-in-out ${i * 0.12}s infinite`,
+          }}
+        />
+      ))}
+    </span>
+  );
+}
+
+function orbRingStyle(delay: number): CSSProperties {
+  return {
+    position: 'absolute',
+    inset: 0,
+    borderRadius: '50%',
+    border: '2px solid var(--color-danger)',
+    opacity: 0.45,
+    animation: `cbVoiceRing 1.8s ease-out ${delay * 0.9}s infinite`,
+    pointerEvents: 'none',
+  };
+}
+
+function orbMicStyle(status: VoiceStatus): CSSProperties {
+  const disabled = status === 'thinking' || status === 'speaking';
+  const listening = status === 'listening';
+  return {
+    width: 60,
+    height: 60,
+    borderRadius: '50%',
+    border: 'none',
+    // Same convention as the full HUD mic: primary solid, danger red
+    // while live-listening.
+    background: listening ? 'var(--color-danger)' : 'var(--color-primary)',
+    color: 'white',
+    cursor: disabled ? 'wait' : 'pointer',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    boxShadow: listening
+      ? '0 0 0 6px color-mix(in srgb, var(--color-danger) 20%, transparent), 0 8px 24px color-mix(in srgb, var(--color-danger) 40%, transparent)'
+      : '0 6px 20px color-mix(in srgb, var(--color-primary) 35%, transparent)',
+    transition: 'background 0.2s ease, box-shadow 0.2s ease',
+    padding: 0,
+    fontFamily: 'inherit',
+    opacity: disabled ? 0.85 : 1,
+    position: 'relative',
+    zIndex: 1,
+  };
+}
+
+const orbCloseBadgeStyle: CSSProperties = {
+  position: 'absolute',
+  top: -4,
+  right: -4,
+  width: 22,
+  height: 22,
+  borderRadius: '50%',
+  border: '1px solid var(--color-border)',
+  background: 'var(--color-card)',
+  color: 'var(--color-text-muted)',
+  cursor: 'pointer',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  boxShadow: '0 2px 8px rgba(0,0,0,0.18)',
+  zIndex: 2,
+  padding: 0,
+};
+
+function orbPillStyle(color: string): CSSProperties {
+  return {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 6,
+    padding: '6px 12px',
+    background: 'var(--color-card)',
+    border: '1px solid var(--color-border)',
+    borderRadius: 999,
+    fontSize: 12,
+    color,
+    fontWeight: 600,
+    boxShadow: '0 12px 32px rgba(0,0,0,0.20), 0 4px 10px rgba(0,0,0,0.08)',
+  };
+}
+
+function orbReplyStyle(color: string): CSSProperties {
+  return {
+    position: 'relative',
+    background: 'var(--color-card)',
+    border: '1px solid var(--color-border)',
+    borderLeft: `3px solid ${color}`,
+    borderRadius: 14,
+    padding: '10px 32px 10px 12px',
+    boxShadow: '0 12px 32px rgba(0,0,0,0.20), 0 4px 10px rgba(0,0,0,0.08)',
+  };
+}
+
+const orbReplyTextStyle: CSSProperties = {
+  fontSize: 13,
+  lineHeight: 1.55,
+  color: 'var(--color-text)',
+  whiteSpace: 'pre-wrap',
+  wordBreak: 'break-word',
+  // A long AI summary stays a compact pop-up, never a tall panel.
+  maxHeight: 180,
+  overflowY: 'auto',
+};
+
+const orbPopDismissStyle: CSSProperties = {
+  position: 'absolute',
+  top: 6,
+  right: 6,
+  width: 24,
+  height: 24,
+  borderRadius: '50%',
+  border: 'none',
+  background: 'transparent',
+  color: 'var(--color-text-muted)',
+  cursor: 'pointer',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  padding: 0,
+};
+
+const orbChatModeStyle: CSSProperties = {
+  marginTop: 8,
+  width: '100%',
+  minHeight: 40,
+  borderRadius: 10,
+  border: 'none',
+  background: 'var(--color-primary)',
+  color: 'white',
+  fontSize: 13,
+  fontWeight: 600,
+  cursor: 'pointer',
+  fontFamily: 'inherit',
+};
 
 const promptStyle: CSSProperties = {
   fontSize: 13,
