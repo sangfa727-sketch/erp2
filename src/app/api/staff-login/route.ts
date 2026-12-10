@@ -189,21 +189,23 @@ export async function POST(req: NextRequest) {
         typeof permission === 'string' && permission !== 'all' && permission !== 'dashboard'
       )]
     }
-    if (profile.permissions !== null && profile.permissions !== undefined) {
-      effectivePermissions = Array.isArray(profile.permissions)
-        ? profile.permissions.filter((permission: unknown): permission is string => typeof permission === 'string')
-        : []
-    } else if (profile.role_id) {
-      const { data: assignedRole, error: roleError } = await admin
-        .from('roles')
-        .select('permissions')
-        .eq('id', profile.role_id)
-        .or(`company_id.eq.${profile.company_id},company_id.is.null`)
-        .maybeSingle()
-      if (roleError) return json({ error: 'Staff permissions ကို စစ်ဆေး၍မရပါ' }, 503)
-      effectivePermissions = Array.isArray(assignedRole?.permissions)
-        ? assignedRole.permissions.filter((permission: unknown): permission is string => typeof permission === 'string')
-        : []
+    if (normalizedRole !== 'admin') {
+      if (profile.permissions !== null && profile.permissions !== undefined) {
+        effectivePermissions = Array.isArray(profile.permissions)
+          ? profile.permissions.filter((permission: unknown): permission is string => typeof permission === 'string')
+          : []
+      } else if (profile.role_id) {
+        const { data: assignedRole, error: roleError } = await admin
+          .from('roles')
+          .select('permissions')
+          .eq('id', profile.role_id)
+          .or(`company_id.eq.${profile.company_id},company_id.is.null`)
+          .maybeSingle()
+        if (roleError) return json({ error: 'Staff permissions ကို စစ်ဆေး၍မရပါ' }, 503)
+        effectivePermissions = Array.isArray(assignedRole?.permissions)
+          ? assignedRole.permissions.filter((permission: unknown): permission is string => typeof permission === 'string')
+          : []
+      }
     }
 
     // Ensure each active staff profile has its own Supabase Auth identity.
