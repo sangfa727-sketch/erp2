@@ -992,23 +992,30 @@ export default function SettingsPage() {
                     </button>
                   </div>
                 )}
-                <div className={'grid grid-cols-2 gap-2 ' + (String(userModal.role || '').trim().toLowerCase()==='admin' ? 'opacity-40 pointer-events-none' : '')}>
-                  {ALL_PAGES.map((p:any) => {
-                    const perms = getEffectiveUserPermissions()
-                    const checked = perms.includes('all') || perms.includes(p.key)
-                    return (
-                      <label key={p.key} className="flex items-center gap-2 p-2 border rounded-lg cursor-pointer hover:bg-surface-2">
-                        <input type="checkbox" checked={checked}
-                          onChange={() => {
-                            const cur = getEffectiveUserPermissions()
-                            const updated = cur.includes(p.key) ? cur.filter((x:string) => x !== p.key) : [...cur, p.key]
-                            setUserModal({...userModal, permissions: updated})
-                          }} className="w-4 h-4" />
-                        <p.icon className="w-4 h-4 shrink-0" /><span className="text-xs">{p.label}</span>
-                      </label>
-                    )
-                  })}
-                </div>
+                {String(userModal.role || '').trim().toLowerCase() === 'admin' ? (
+                  <div className="rounded-lg border border-violet-200 bg-violet-50 p-3">
+                    <p className="text-xs font-semibold text-violet-900">Admin လုပ်ပိုင်ခွင့်များ</p>
+                    <p className="mt-1 text-xs text-violet-800">Admin တစ်ဦးချင်း Modal မှာ မပြင်ပါ။ Company Settings → Admin Permission Ceiling မှာ Owner က Admin အားလုံးအတွက် ခွင့်ပြုချက်ကို အမှန်ခြစ်တိုး/ဖြုတ်ပြီး သိမ်းဆည်းနိုင်သည်။ Dashboard ကို အလိုအလျောက် ခွင့်ပြုထားသည်။</p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2">
+                    {ALL_PAGES.map((p:any) => {
+                      const perms = getEffectiveUserPermissions()
+                      const checked = perms.includes('all') || perms.includes(p.key)
+                      return (
+                        <label key={p.key} className="flex items-center gap-2 p-2 border rounded-lg cursor-pointer hover:bg-surface-2">
+                          <input type="checkbox" checked={checked}
+                            onChange={() => {
+                              const cur = getEffectiveUserPermissions()
+                              const updated = cur.includes(p.key) ? cur.filter((x:string) => x !== p.key) : [...cur, p.key]
+                              setUserModal({...userModal, permissions: updated})
+                            }} className="w-4 h-4" />
+                          <p.icon className="w-4 h-4 shrink-0" /><span className="text-xs">{p.label}</span>
+                        </label>
+                      )
+                    })}
+                  </div>
+                )}
               </div>
             </div>
             <div className="flex gap-2 mt-5">
