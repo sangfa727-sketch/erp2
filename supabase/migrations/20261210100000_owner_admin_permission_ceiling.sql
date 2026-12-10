@@ -239,6 +239,9 @@ begin
     if new.role_id is not null or new.permissions is not null then
       raise exception 'Admin profiles must use the shared company permission ceiling' using errcode = '42501';
     end if;
+    -- A promoted Staff member must receive a fresh Admin PIN. This prevents
+    -- carrying forward a Staff credential after privilege elevation.
+    new.login_pin := null;
   else
     if new.permissions is not null
        and not public.fn_admin_permission_ceiling_allows(new.permissions) then
