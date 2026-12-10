@@ -2,6 +2,7 @@
 
 import ERPDatePicker from '@/components/ui/ERPDatePicker'
 import Button from '@/components/ui/Button'
+import { RefreshCw, Receipt, TriangleAlert, Landmark, Inbox } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { getCompanyId } from '@/lib/getCompanyId'
@@ -316,19 +317,19 @@ export default function MoneyFlowLedgerPage() {
       <div className="p-4 md:p-6 max-w-6xl mx-auto">
         <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-6">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-widest text-blue-600">Finance • Audit</p>
+            <p className="text-xs font-semibold uppercase tracking-widest text-info">Finance • Audit</p>
             <h1 className="text-2xl md:text-3xl font-bold text-[var(--color-text)]">ငွေစီးဆင်းမှု</h1>
             <p className="text-sm mt-1 text-[var(--color-text-secondary)]">ငွေဝင် / ငွေထွက်ကို source တစ်ခုတည်းကနေ audit လုပ်ရန်</p>
           </div>
-          <Button variant="primary" size="sm" onClick={load}>↻ Refresh</Button>
+          <Button variant="primary" size="sm" onClick={load}><RefreshCw className="inline w-3.5 h-3.5 mr-1" />Refresh</Button>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
-          <div className="material-control rounded-2xl p-4 bg-surface-1 border border-line">
+          <div className="rounded-2xl p-4 bg-surface-1 border border-line">
             <label className="text-xs font-semibold text-[var(--color-text-secondary)]">From</label>
             <ERPDatePicker value={from} onChange={e=>setFrom(e.target.value)} className="w-full mt-2 p-2.5 rounded-xl bg-canvas border border-line text-ink"/>
           </div>
-          <div className="material-control rounded-2xl p-4 bg-surface-1 border border-line">
+          <div className="rounded-2xl p-4 bg-surface-1 border border-line">
             <label className="text-xs font-semibold text-[var(--color-text-secondary)]">To</label>
             <ERPDatePicker value={to} onChange={e=>setTo(e.target.value)} className="w-full mt-2 p-2.5 rounded-xl bg-canvas border border-line text-ink"/>
           </div>
@@ -337,9 +338,9 @@ export default function MoneyFlowLedgerPage() {
         {integritySummary && (
           <div className="rounded-2xl p-4 mb-4 bg-surface-1 border border-line">
             <div className="flex items-center justify-between mb-3">
-              <div><div className="font-bold text-[var(--color-text)]">🧾 Legacy Accounting Status</div><div className="text-xs mt-1 text-[var(--color-text-secondary)]">Historical records are classified from source/ledger evidence; nothing is silently reconstructed.</div></div>
+              <div><div className="font-bold text-[var(--color-text)]"><Receipt className="inline w-4 h-4 mr-1.5 align-[-2px]" />Legacy Accounting Status</div><div className="text-xs mt-1 text-[var(--color-text-secondary)]">Historical records are classified from source/ledger evidence; nothing is silently reconstructed.</div></div>
             </div>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+            <div className="erp-stagger grid grid-cols-2 lg:grid-cols-4 gap-2">
               <div className="rounded-xl p-3 bg-canvas"><div className="text-xs text-[var(--color-text-secondary)]">Sales · manual</div><div className="text-lg font-bold">{integritySummary.posted_sales_without_ledger ?? 0}</div></div>
               <div className="rounded-xl p-3 bg-canvas"><div className="text-xs text-[var(--color-text-secondary)]">Sales · repair candidate</div><div className="text-lg font-bold">{integritySummary.transactions_ledger_link_missing_but_source_ledger_exists ?? 0}</div></div>
               <div className="rounded-xl p-3 bg-canvas"><div className="text-xs text-[var(--color-text-secondary)]">Purchases · manual</div><div className="text-lg font-bold">{integritySummary.purchases_received_without_ledger ?? 0}</div></div>
@@ -351,10 +352,10 @@ export default function MoneyFlowLedgerPage() {
         <div className="rounded-2xl p-4 mb-4 bg-surface-1 border border-line">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <div className="font-bold text-[var(--color-text)]">⚠️ Audit Issues</div>
+              <div className="font-bold text-[var(--color-text)]"><TriangleAlert className="inline w-4 h-4 mr-1.5 align-[-2px] text-warning" />Audit Issues</div>
               <div className="text-xs mt-1 text-[var(--color-text-secondary)]">Data mapping / loading anomalies that need review — not a claim of accounting error.</div>
             </div>
-            <button onClick={()=>setIssueFilter(v=>!v)} className={`px-2.5 py-1 min-h-11 rounded-full text-xs font-bold ${auditIssues.length ? 'bg-orange-100 text-orange-700' : 'bg-success-bg text-success'}`}>{auditIssues.filter(i=>!resolvedIssues.has(i)).length ? auditIssues.filter(i=>!resolvedIssues.has(i)).length + ' review' : '✓ Clear'}</button>
+            <button onClick={()=>setIssueFilter(v=>!v)} className={`px-2.5 py-1 min-h-11 rounded-full text-xs font-bold ${auditIssues.length ? 'bg-warning-bg text-warning' : 'bg-success-bg text-success'}`}>{auditIssues.filter(i=>!resolvedIssues.has(i)).length ? auditIssues.filter(i=>!resolvedIssues.has(i)).length + ' review' : '✓ Clear'}</button>
           </div>
           {auditIssues.length > 0 && <div className="mt-3 space-y-1.5">
             {auditIssues.filter(issue => !resolvedIssues.has(issue)).slice(0,6).map((issue,i)=>{
@@ -366,19 +367,19 @@ export default function MoneyFlowLedgerPage() {
                   <span className="text-xs flex-1">{issue}</span>
                 </div>
                 <div className="mt-2 flex items-center gap-2">
-                  {meta.href && <button onClick={()=>{ if(meta.href) window.location.href=meta.href }} className="text-xs font-semibold underline">Review {meta.source}</button>}
-                  {issue.startsWith('Ledger group ') && <button onClick={()=>openLedgerGroup(issue.match(/Ledger group ([0-9a-f-]{36})/)?.[1] || '')} className="text-xs font-semibold underline">View ledger rows</button>}
-                  <button onClick={()=>setResolvedIssues(prev=>new Set(prev).add(issue))} className="text-xs font-semibold opacity-70 hover:opacity-100">Mark reviewed</button>
+                  {meta.href && <button onClick={()=>{ if(meta.href) window.location.href=meta.href }} className="min-h-11 px-2 inline-flex items-center text-xs font-semibold underline">Review {meta.source}</button>}
+                  {issue.startsWith('Ledger group ') && <button onClick={()=>openLedgerGroup(issue.match(/Ledger group ([0-9a-f-]{36})/)?.[1] || '')} className="min-h-11 px-2 inline-flex items-center text-xs font-semibold underline">View ledger rows</button>}
+                  <button onClick={()=>setResolvedIssues(prev=>new Set(prev).add(issue))} className="min-h-11 px-2 inline-flex items-center text-xs font-semibold opacity-70 hover:opacity-100">Mark reviewed</button>
                 </div>
               </div>
             })}
-            {issueFilter && auditIssues.length > 0 && <div className="mt-2 text-xs font-semibold text-blue-600">Filtered to records associated with review issues</div>}
+            {issueFilter && auditIssues.length > 0 && <div className="mt-2 text-xs font-semibold text-info">Filtered to records associated with review issues</div>}
             {auditIssues.filter(issue => !resolvedIssues.has(issue)).length > 6 && <div className="text-xs text-[var(--color-text-secondary)]">+{auditIssues.filter(issue => !resolvedIssues.has(issue)).length-6} more issues</div>}
           </div>}
           {lastRefreshed && <div className="mt-2 text-xs text-[var(--color-text-secondary)]">Last refreshed: {lastRefreshed}</div>}
           {detailGroup && (
             <div className="mt-3 rounded-xl p-3 bg-canvas border border-line">
-              <div className="flex items-center justify-between mb-2"><div className="text-xs font-bold">Ledger group detail</div><button onClick={()=>setDetailGroup(null)} className="text-xs underline">Close</button></div>
+              <div className="flex items-center justify-between mb-2"><div className="text-xs font-bold">Ledger group detail</div><button onClick={()=>setDetailGroup(null)} className="min-h-11 px-2 inline-flex items-center text-xs underline">Close</button></div>
               <div className="text-xs mb-2 font-mono break-all">{detailGroup}</div>
               <div className="space-y-1">{ledgerDetails.map((l:any)=><div key={l.id} className="grid grid-cols-[1fr_auto_auto] gap-2 text-xs">
                 <span>{l.account_code} · {l.description}</span><span>Dr {money(l.debit)}</span><span>Cr {money(l.credit)}</span>
@@ -391,15 +392,15 @@ export default function MoneyFlowLedgerPage() {
           <div className="rounded-2xl p-4 mb-4 bg-surface-1 border border-amber-500">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <div className="font-bold text-[var(--color-text)]">🏦 Bank Reconciliation Status</div>
+                <div className="font-bold text-[var(--color-text)]"><Landmark className="inline w-4 h-4 mr-1.5 align-[-2px]" />Bank Reconciliation Status</div>
                 <div className="text-xs mt-1 text-[var(--color-text-secondary)]">Historical balance differences are shown for review only. ERP2 will not silently overwrite or reset bank balances.</div>
               </div>
-              <span className="px-2 py-1 rounded-full text-xs font-bold bg-orange-100 text-orange-700">LEGACY REVIEW</span>
+              <span className="px-2 py-1 rounded-full text-xs font-bold bg-warning-bg text-warning">LEGACY REVIEW</span>
             </div>
             <div className="mt-3 space-y-2">
               {bankReconciliation.filter((b:any)=>b.status==='legacy').map((b:any)=><div key={b.id} className="rounded-xl p-3 bg-canvas">
-                <div className="flex items-center justify-between gap-3"><span className="text-sm font-semibold">{b.name}</span><span className="text-xs font-bold text-orange-700">Difference {money(b.difference)}</span></div>
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mt-2 text-xs text-[var(--color-text-secondary)]">
+                <div className="flex items-center justify-between gap-3"><span className="text-sm font-semibold">{b.name}</span><span className="text-xs font-bold text-warning">Difference {money(b.difference)}</span></div>
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 mt-2 text-xs text-[var(--color-text-secondary)]">
                   <span>Opening {money(b.opening)}</span><span>Ledger net {money(b.ledgerNet)}</span><span>Expected {money(b.expected)}</span><span>Recorded {money(b.current)}</span>
                 </div>
               </div>)}
@@ -408,22 +409,22 @@ export default function MoneyFlowLedgerPage() {
         )}
 
         <div className="grid grid-cols-2 gap-3 mb-4">
-          <button onClick={()=>setFilter(filter==='in'?'all':'in')} className="rounded-2xl p-4 text-left border transition-all bg-[image:var(--tint-success-gradient)] border-success-border">
+          <button onClick={()=>setFilter(filter==='in'?'all':'in')} aria-pressed={filter==='in'} className={`rounded-2xl p-4 text-left border transition-all duration-micro ease-erp ${filter==='in' ? 'ring-2 ring-[var(--color-success)]' : ''} bg-[image:var(--tint-success-gradient)] border-success-border`}>
             <div className="text-xs font-semibold text-[var(--color-success)]">Money In</div><div className="text-xl md:text-2xl font-bold text-[var(--color-success)]">{money(totalIn)}</div>
           </button>
-          <button onClick={()=>setFilter(filter==='out'?'all':'out')} className="rounded-2xl p-4 text-left border transition-all bg-[image:var(--tint-warning-gradient)] border-warning-border">
+          <button onClick={()=>setFilter(filter==='out'?'all':'out')} aria-pressed={filter==='out'} className={`rounded-2xl p-4 text-left border transition-all duration-micro ease-erp ${filter==='out' ? 'ring-2 ring-[var(--color-warning)]' : ''} bg-[image:var(--tint-warning-gradient)] border-warning-border`}>
             <div className="text-xs font-semibold text-[var(--color-warning)]">Money Out</div><div className="text-xl md:text-2xl font-bold text-[var(--color-warning)]">{money(totalOut)}</div>
           </button>
         </div>
 
         <div className="flex gap-2 overflow-x-auto pb-2 mb-4">
-          <button onClick={()=>setSource('all')} className={`px-3 py-2 rounded-full text-xs font-semibold whitespace-nowrap min-h-11 ${source==='all'?'bg-[var(--color-primary)] text-white':'bg-[var(--surface-2)] text-[var(--color-text-secondary)]'}`}>All Sources</button>
-          {sources.map(s=><button key={s} onClick={()=>setSource(s)} className={`px-3 py-2 rounded-full text-xs font-semibold whitespace-nowrap min-h-11 ${source===s?'bg-[var(--color-primary)] text-white':'bg-[var(--surface-2)] text-[var(--color-text-secondary)]'}`}>{s}</button>)}
+          <button onClick={()=>setSource('all')} aria-pressed={source==='all'} className={`px-3 py-2 rounded-full text-xs font-semibold whitespace-nowrap min-h-11 ${source==='all'?'bg-[var(--color-primary)] text-white':'bg-[var(--surface-2)] text-[var(--color-text-secondary)]'}`}>All Sources</button>
+          {sources.map(s=><button key={s} onClick={()=>setSource(s)} aria-pressed={source===s} className={`px-3 py-2 rounded-full text-xs font-semibold whitespace-nowrap min-h-11 ${source===s?'bg-[var(--color-primary)] text-white':'bg-[var(--surface-2)] text-[var(--color-text-secondary)]'}`}>{s}</button>)}
         </div>
 
         <div className="rounded-2xl p-4 mb-4 bg-surface-1 border border-line">
           <div className="flex items-center justify-between mb-3">
-            <div><div className="font-bold text-[var(--color-text)]">🏦 Account Reconciliation</div><div className="text-xs text-[var(--color-text-secondary)]">ရွေးထားသောကာလအတွင်း account တစ်ခုချင်းစီ၏ recorded flow ကို စစ်ရန်</div></div>
+            <div><div className="font-bold text-[var(--color-text)]"><Landmark className="inline w-4 h-4 mr-1.5 align-[-2px]" />Account Reconciliation</div><div className="text-xs text-[var(--color-text-secondary)]">ရွေးထားသောကာလအတွင်း account တစ်ခုချင်းစီ၏ recorded flow ကို စစ်ရန်</div></div>
           </div>
           <div className="space-y-2">
             {accountReconciliation.map(a => <div key={a.account} className="rounded-xl px-3 py-2 bg-canvas">
@@ -434,19 +435,19 @@ export default function MoneyFlowLedgerPage() {
         </div>
 
         <div className="rounded-2xl overflow-hidden bg-surface-1 border border-line">
-          {loading ? <div className="p-12 text-center text-[var(--color-text-secondary)]">Loading ledger…</div> : filtered.length===0 ? <div className="p-12 text-center text-[var(--color-text-secondary)]">📭 ဒီကာလအတွင်း Money Flow record မရှိပါ</div> : (
+          {loading ? <div className="p-12 text-center text-[var(--color-text-secondary)]">Loading ledger…</div> : filtered.length===0 ? <div className="p-12 text-center text-[var(--color-text-secondary)]"><Inbox className="w-8 h-8 mx-auto mb-2 text-ink-muted" />ဒီကာလအတွင်း Money Flow record မရှိပါ</div> : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full text-sm min-w-[600px]">
                 <thead className="bg-canvas"><tr>
                   {['Date','Source','Flow','Amount','Account','Reference'].map(h=><th key={h} className="p-3 text-left text-xs font-semibold text-[var(--color-text-secondary)]">{h}</th>)}
                 </tr></thead>
-                <tbody>{filtered.map(x=><tr key={x.id} className="border-t border-line">
+                <tbody>{filtered.map(x=><tr key={x.id} className="border-t border-line hover:bg-surface-2">
                   <td className="p-3 whitespace-nowrap">{new Date(x.date).toLocaleString()}</td>
                   <td className="p-3 font-semibold whitespace-nowrap">{x.source}<div className="text-xs font-normal text-[var(--color-text-secondary)]">{x.note}</div></td>
                   <td className={`p-3 font-bold ${x.direction==='in'?'text-success':'text-warning'}`}>{x.direction==='in'?'IN':'OUT'}</td>
                   <td className="p-3 text-right font-bold whitespace-nowrap">{money(x.amount)}</td>
                   <td className="p-3 whitespace-nowrap">{x.account}</td>
-                  <td className="p-3 font-mono text-xs"><button onClick={()=>openEntry(x)} className="underline underline-offset-2 hover:opacity-70">{x.reference}</button></td>
+                  <td className="p-3 font-mono text-xs"><button onClick={()=>openEntry(x)} className="min-h-11 px-1 inline-flex items-center underline underline-offset-2 hover:opacity-70">{x.reference}</button></td>
                 </tr>)}</tbody>
               </table>
             </div>

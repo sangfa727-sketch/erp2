@@ -9,6 +9,7 @@ import { getDb } from '@/lib/db'
 import { toEnglishNumber } from '@/lib/utils'
 import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/lib/i18n'
+import { Package, Calendar, Store, Truck, Car, StickyNote } from 'lucide-react'
 import Button from '@/components/ui/Button'
 import ConfirmModal from '@/components/ui/ConfirmModal'
 import { clearPendingRequest, discardUnsubmittedRequest, getPendingRequestKey, markPendingRequestAttempted } from '@/lib/idempotency'
@@ -213,7 +214,7 @@ export default function GRNPage() {
     <AppLayout>
       <div className="px-3 py-4 md:p-6 max-w-5xl mx-auto">
         <div className="flex items-center justify-between gap-3 mb-4">
-          <h1 className="text-xl font-bold text-ink">📦 {t.page_grn}</h1>
+          <h1 className="text-xl font-bold text-ink"><Package className="inline w-6 h-6 mr-1.5 align-[-3px]" />{t.page_grn}</h1>
           <button onClick={openModal} className="text-sm px-4 py-2 rounded-lg font-medium text-white bg-[var(--color-primary)] min-h-11">{t.grn_add_btn}</button>
         </div>
 
@@ -225,16 +226,16 @@ export default function GRNPage() {
           ) : grns.length === 0 ? (
             <div className="text-center p-8 text-ink-secondary">{t.grn_no_data}</div>
           ) : grns.map(g => (
-            <div key={g.id} className="material-control rounded-xl p-4 bg-surface-1 border border-line shadow-sm">
+            <div key={g.id} className="rounded-xl p-4 bg-surface-1 border border-line shadow-sm">
               <div className="flex items-start justify-between">
                 <div className="flex-1">
                   <div className="flex flex-wrap items-center gap-2 mb-2">
                     <span className="font-mono text-sm px-2 py-0.5 rounded font-bold bg-info-bg text-info">{g.grn_no}</span>
-                    <span className="text-sm text-ink-secondary">📅 {g.received_date}</span>
-                    {g.supplier?.contact_name && <span className="text-sm text-ink">🏪 {g.supplier.contact_name}</span>}
+                    <span className="text-sm text-ink-secondary"><Calendar className="inline w-3.5 h-3.5 mr-1" />{g.received_date}</span>
+                    {g.supplier?.contact_name && <span className="text-sm text-ink"><Store className="inline w-3.5 h-3.5 mr-1" />{g.supplier.contact_name}</span>}
                     {g.purchase?.po_no && <span className="text-xs px-2 py-0.5 rounded bg-info-bg text-info">PO {g.purchase.po_no}</span>}
-                    {g.carrier_name && <span className="text-xs text-ink-muted">🚚 {g.carrier_name}</span>}
-                    {g.vehicle_no && <span className="text-xs bg-surface-3 px-2 py-0.5 rounded">🚗 {g.vehicle_no}</span>}
+                    {g.carrier_name && <span className="text-xs text-ink-muted"><Truck className="inline w-3.5 h-3.5 mr-1" />{g.carrier_name}</span>}
+                    {g.vehicle_no && <span className="text-xs bg-surface-3 px-2 py-0.5 rounded"><Car className="inline w-3.5 h-3.5 mr-1" />{g.vehicle_no}</span>}
                     <span className="text-xs text-ink-muted">{t.grn_received_by}: {g.received_by}</span>
                   </div>
                   <div className="space-y-1 ml-2">
@@ -250,9 +251,9 @@ export default function GRNPage() {
                       </div>
                     ))}
                   </div>
-                  {g.notes && <p className="text-xs text-ink-muted mt-2 ml-2">📝 {g.notes}</p>}
+                  {g.notes && <p className="text-xs text-ink-muted mt-2 ml-2"><StickyNote className="inline w-3.5 h-3.5 mr-1" />{g.notes}</p>}
                 </div>
-                {!g.purchase?.is_received && <button onClick={() => handleDelete(g.id)} className="ml-4 px-3 py-1 rounded text-xs text-white bg-red-500 min-h-11">{t.btn_delete}</button>}
+                {!g.purchase?.is_received && <button onClick={() => handleDelete(g.id)} className="ml-4 px-3 py-1 rounded text-xs text-white bg-red-500 min-h-11 active:scale-95 hover:brightness-110">{t.btn_delete}</button>}
               </div>
             </div>
           ))}
@@ -311,7 +312,7 @@ export default function GRNPage() {
                         </div>
                       </div>
                       {lines.length > 1 && (
-                        <button onClick={() => removeLine(i)} className="text-danger text-lg px-1">×</button>
+                        <button onClick={() => removeLine(i)} className="text-danger text-lg px-1 min-h-11 min-w-11 rounded-lg hover:bg-danger-bg active:scale-95">×</button>
                       )}
                     </div>
                     <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
@@ -372,9 +373,9 @@ export default function GRNPage() {
                 className="pos-search w-full min-h-[48px] p-3 rounded-xl text-sm bg-canvas border border-line text-ink" placeholder={t.grn_notes_placeholder} />
             </div>
 
-            {msg && <p className={'text-sm mt-3 ' + (msg.includes('✅') ? 'text-success' : 'text-danger')}>{msg}</p>}
+            {msg && <p className={'text-sm mt-3 ' + (msg.includes('✓') ? 'text-success' : 'text-danger')}>{msg}</p>}
             <div className="flex gap-2 mt-4">
-              <button onClick={() => { discardUnsubmittedRequest('erp2:grn:pending', pendingGrnNo); setModal(false); setPendingGrnNo(null) }} disabled={saving} className="material-control flex-1 min-h-[52px] py-2 border rounded-xl text-sm">{t.btn_cancel}</button>
+              <button onClick={() => { discardUnsubmittedRequest('erp2:grn:pending', pendingGrnNo); setModal(false); setPendingGrnNo(null) }} disabled={saving} className="material-control flex-1 min-h-[52px] py-2 border rounded-xl text-sm disabled:opacity-50">{t.btn_cancel}</button>
               <Button variant="primary" size="lg" onClick={handleSave} disabled={saving || !purchaseId} className="flex-1">
                 {saving ? t.loading : t.grn_save_btn}
               </Button>

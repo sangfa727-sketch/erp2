@@ -281,7 +281,7 @@ export default function PremiumLandingPage() {
   const [activeStep, setActiveStep] = useState(0)
   const railRef = useRef<HTMLDivElement>(null)
   const [videoFailed, setVideoFailed] = useState(false)
-  const [reducedMotion, setReducedMotion] = useState(false)
+  const [reducedMotion, setReducedMotion] = useState(() => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
   const [langOpen, setLangOpen] = useState(false)
   const langMenuRef = useRef<HTMLDivElement>(null)
   const activeLang = LANGS.find((l) => l.code === lang) ?? LANGS[0]
@@ -411,7 +411,7 @@ export default function PremiumLandingPage() {
             } />
           </a>
         ))}
-        <span className="mt-1 text-[10px] font-semibold tracking-widest text-slate-400 [writing-mode:vertical-rl]">FEATURES</span>
+        <span className="mt-1 text-xs font-semibold tracking-widest text-slate-400 [writing-mode:vertical-rl]">FEATURES</span>
       </div>
 
       {/* Hero — the sky (cinematic video loop over the CSS sky scene) */}
@@ -496,8 +496,8 @@ export default function PremiumLandingPage() {
             <h2 className="text-3xl md:text-4xl font-extrabold text-slate-900 leading-tight mt-4">{s1.title}</h2>
             <p className="text-lg text-slate-600 leading-relaxed mt-4">{s1.desc}</p>
           </div>
-          <div className="landing-scroll relative" style={{ animationDelay: '80ms' }}>
-            <div className="bg-white rounded-3xl shadow-xl border border-slate-100 p-5">
+          <div className="landing-scroll pj-tilt relative" style={{ animationDelay: '80ms' }}>
+            <div className="pj-tilt-card bg-white rounded-3xl shadow-xl border border-slate-100 p-5">
               <div className="flex items-center justify-between">
                 <span className="font-bold text-slate-800">Stillastock</span>
                 <span className="text-xs font-semibold text-emerald-600 bg-emerald-50 border border-emerald-100 rounded-full px-2.5 py-1">Live</span>

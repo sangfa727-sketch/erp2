@@ -2,13 +2,14 @@
  * SpeakButton — Sprint E1c (Gate 2 hybrid architecture)
  *
  * User-triggered TTS button for assistant messages in ChatBubble.
- * States: idle 🔊 → loading ⋯ → playing ⏸ (click to stop).
+ * States: idle → loading → playing (click to stop).
  *
  * No auto-play, no voice mode toggle yet (deferred to E1d).
  */
 "use client";
 
 import { useTTS } from "@/hooks/useTTS";
+import { Volume2, Pause } from "lucide-react";
 
 interface SpeakButtonProps {
   text: string;
@@ -58,9 +59,9 @@ export function SpeakButton({ text, messageId, className = "" }: SpeakButtonProp
       {isThisLoading ? (
         <span className="animate-pulse">⋯</span>
       ) : isThisPlaying ? (
-        <span className="text-blue-600">⏸</span>
+        <Pause className="w-4 h-4 text-info" />
       ) : (
-        <span>🔊</span>
+        <Volume2 className="w-4 h-4" />
       )}
     </button>
   );

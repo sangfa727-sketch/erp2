@@ -8,6 +8,7 @@ import ConfirmModal from '@/components/ui/ConfirmModal'
 import ERPModal from '@/components/ui/ERPModal'
 import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/lib/i18n'
+import { Wallet, Clock } from 'lucide-react'
 import Button from '@/components/ui/Button'
 import { toEnglishNumber } from '@/lib/utils'
 
@@ -265,11 +266,11 @@ export default function PurchasesPage() {
                     </div>
                   </div>
                   <div className="flex justify-between items-center mt-2">
-                    <span className="text-xs text-ink-muted">{p.is_received ? '✅ လက်ခံပြီး' : hasReceipt ? `🟡 တစ်စိတ်တစ်ပိုင်း လက်ခံပြီး (${receivedQty}/${orderedQty})` : '⏳ မလက်ခံရသေး'} · {(p.items||[]).length} မျိုး {expanded?'▲':'▼'}</span>
+                    <span className="text-xs text-ink-muted">{p.is_received ? '✓ လက်ခံပြီး' : hasReceipt ? <><span className="inline-block w-2 h-2 rounded-full bg-amber-400 mr-1" />တစ်စိတ်တစ်ပိုင်း လက်ခံပြီး ({receivedQty}/{orderedQty})</> : <><Clock className="inline w-3.5 h-3.5 mr-1" />မလက်ခံရသေး</>} · {(p.items||[]).length} မျိုး {expanded?'▲':'▼'}</span>
                     <div className="flex gap-2">
-                      {!p.is_received && <a href="/grn" onClick={e=>e.stopPropagation()} className="material-control inline-flex items-center justify-center min-h-9 px-3 py-1 bg-green-600 text-white rounded-lg text-xs font-medium transition-transform active:scale-95">GRN ဖြင့်လက်ခံ</a>}
-                      {!p.is_received && !hasReceipt && <button onClick={e=>{e.stopPropagation();openEdit(p)}} className="px-3 py-1 bg-yellow-500 text-white rounded text-xs min-h-11">ပြင်</button>}
-                      {!p.is_received && !hasReceipt && <button onClick={e=>{e.stopPropagation();handleDelete(p.id)}} className="px-3 py-1 bg-red-500 text-white rounded text-xs min-h-11">ဖျက်</button>}
+                      {!p.is_received && <a href="/grn" onClick={e=>e.stopPropagation()} className="material-control inline-flex items-center justify-center min-h-11 px-3 py-1 bg-green-600 text-white rounded-lg text-xs font-medium transition-transform active:scale-95">GRN ဖြင့်လက်ခံ</a>}
+                      {!p.is_received && !hasReceipt && <button onClick={e=>{e.stopPropagation();openEdit(p)}} className="px-3 py-1 bg-yellow-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110">ပြင်</button>}
+                      {!p.is_received && !hasReceipt && <button onClick={e=>{e.stopPropagation();handleDelete(p.id)}} className="px-3 py-1 bg-red-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110">ဖျက်</button>}
                     </div>
                   </div>
                 </div>
@@ -292,8 +293,8 @@ export default function PurchasesPage() {
         </div>
 
         {/* Desktop Table */}
-        <div className="hidden md:block bg-surface-1 rounded-xl shadow-sm overflow-hidden">
-          <table className="w-full text-sm">
+        <div className="hidden md:block bg-surface-1 rounded-xl shadow-sm overflow-x-auto">
+          <table className="w-full text-sm min-w-[600px]">
             <thead className="bg-surface-2 border-b">
               <tr>
                 <th className="text-left p-3 font-semibold text-ink-muted">{t.col_date}</th>
@@ -313,7 +314,7 @@ export default function PurchasesPage() {
                 return(
                   <tr key={p.id} className="border-b hover:bg-surface-2">
                     <td className="p-3 text-xs text-ink-muted">{new Date(p.created_at).toLocaleDateString()}</td>
-                    <td className="p-3">{p.supplier?.contact_name||'-'}<div className="text-xs mt-1">{p.is_received ? '✅ လက်ခံပြီး' : (p.items||[]).some((it:any)=>Number(it.received_qty||0)>0) ? '🟡 တစ်စိတ်တစ်ပိုင်း လက်ခံပြီး' : '⏳ မလက်ခံရသေး'}</div></td>
+                    <td className="p-3">{p.supplier?.contact_name||'-'}<div className="text-xs mt-1">{p.is_received ? '✓ လက်ခံပြီး' : (p.items||[]).some((it:any)=>Number(it.received_qty||0)>0) ? <><span className="inline-block w-2 h-2 rounded-full bg-amber-400 mr-1" />တစ်စိတ်တစ်ပိုင်း လက်ခံပြီး</> : <><Clock className="inline w-3.5 h-3.5 mr-1" />မလက်ခံရသေး</>}</div></td>
                     <td className="p-3 text-xs text-ink-muted">
                       {(p.items||[]).map((it:any,i:number)=>(
                         <div key={i}>{it.product?.name||'?'} × {it.qty} {it.product?.unit||'ခု'} (လက်ခံ {Number(it.received_qty||0)})</div>
@@ -324,8 +325,8 @@ export default function PurchasesPage() {
                     <td className="p-3 text-right font-bold text-danger">K {bal.toLocaleString()}</td>
                     <td className="p-3 text-center">
                       <div className="flex gap-1 justify-center">
-                        {!p.is_received && !(p.items||[]).some((it:any)=>Number(it.received_qty||0)>0) && <button onClick={()=>openEdit(p)} className="px-2 py-1 bg-yellow-500 text-white rounded text-xs min-h-11">ပြင်</button>}
-                        {!p.is_received && !(p.items||[]).some((it:any)=>Number(it.received_qty||0)>0) && <button onClick={()=>handleDelete(p.id)} className="px-2 py-1 bg-red-500 text-white rounded text-xs min-h-11">ဖျက်</button>}
+                        {!p.is_received && !(p.items||[]).some((it:any)=>Number(it.received_qty||0)>0) && <button onClick={()=>openEdit(p)} className="px-2 py-1 bg-yellow-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110">ပြင်</button>}
+                        {!p.is_received && !(p.items||[]).some((it:any)=>Number(it.received_qty||0)>0) && <button onClick={()=>handleDelete(p.id)} className="px-2 py-1 bg-red-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110">ဖျက်</button>}
                         {!p.is_received && <a href="/grn" className="material-control inline-flex items-center justify-center min-h-8 px-3 py-1 bg-green-600 text-white rounded-lg text-xs font-medium transition-transform active:scale-95">GRN လက်ခံ</a>}
                       </div>
                     </td>
@@ -381,7 +382,7 @@ export default function PurchasesPage() {
                       </ERPSelect>
                       {lines.length>1&&(
                         <button onClick={()=>updateLines(lines.filter((_,idx)=>idx!==i))}
-                          className="px-2 py-1 bg-red-500 text-white rounded text-xs min-h-11 min-w-11">✕</button>
+                          className="px-2 py-1 bg-red-500 text-white rounded text-xs min-h-11 min-w-11 active:scale-95 hover:brightness-110">✕</button>
                       )}
                     </div>
                     {l.isNew&&(
@@ -417,21 +418,21 @@ export default function PurchasesPage() {
                 ))}
               </div>
               <button onClick={()=>updateLines([...lines,{product_id:'',product_name:'',qty:'',unit_price:'',unit:'ခု'}])}
-                className="material-control mt-2 w-full min-h-[48px] border-2 border-dashed rounded-xl text-sm">
+                className="material-control mt-2 w-full min-h-[48px] border-2 border-dashed rounded-xl text-sm hover:bg-surface-2 active:scale-95">
                 ကုန်ပစ္စည်း ထပ်ထည့်
               </button>
             </div>
 
             {/* Payment */}
             <div className="border rounded-lg p-3 bg-info-bg mb-3">
-              <p className="font-bold text-sm mb-2">💰 {t.pur_payment_section} — {t.pur_total_label}: K {itemsTotal.toLocaleString()}</p>
+              <p className="font-bold text-sm mb-2"><Wallet className="inline w-4 h-4 mr-1" />{t.pur_payment_section} — {t.pur_total_label}: K {itemsTotal.toLocaleString()}</p>
               <div className="flex gap-2 mb-2">
-                <button onClick={()=>setPayType('cash')}
-                  className={`flex-1 py-2 rounded-lg text-sm font-medium ${payType==='cash'?'bg-green-500 text-white':'bg-surface-1 border'}`}>
+                <button onClick={()=>setPayType('cash')} aria-pressed={payType==='cash'}
+                  className={`flex-1 py-2 min-h-11 rounded-lg text-sm font-medium ${payType==='cash'?'bg-green-500 text-white':'bg-surface-1 border'}`}>
                   {t.pur_cash}
                 </button>
-                <button onClick={()=>setPayType('credit')}
-                  className={`flex-1 py-2 rounded-lg text-sm font-medium ${payType==='credit'?'bg-orange-500 text-white':'bg-surface-1 border'}`}>
+                <button onClick={()=>setPayType('credit')} aria-pressed={payType==='credit'}
+                  className={`flex-1 py-2 min-h-11 rounded-lg text-sm font-medium ${payType==='credit'?'bg-orange-500 text-white':'bg-surface-1 border'}`}>
                   {t.pur_credit}
                 </button>
               </div>
@@ -445,7 +446,7 @@ export default function PurchasesPage() {
                     className="w-full p-2 border rounded-lg text-sm mt-1" placeholder={t.pur_amount_ph} />
                   <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
                     <p className="text-success">လက်ငင်းပေးချေမည့်ငွေ: <strong>K {paidAmt.toLocaleString()}</strong></p>
-                    <p className="text-orange-700">{t.pur_balance_label}: <strong>K {balance.toLocaleString()}</strong></p>
+                    <p className="text-warning">{t.pur_balance_label}: <strong>K {balance.toLocaleString()}</strong></p>
                   </div>
                   {balance < 0 && <p role="alert" className="text-xs text-danger mt-1">ပေးချေငွေသည် စုစုပေါင်းထက် မပိုရပါ။</p>}
                 </div>
@@ -455,11 +456,11 @@ export default function PurchasesPage() {
               )}
             </div>
 
-            {msg&&<p className={'text-sm mb-3 '+(msg.includes('✅')?'text-success':'text-danger')}>{msg}</p>}
+            {msg&&<p className={'text-sm mb-3 '+(msg.includes('✓')?'text-success':'text-danger')}>{msg}</p>}
             <div className="flex gap-2">
               <button onClick={()=>!saving && setModal(null)} disabled={saving} className="material-control flex-1 min-h-[52px] rounded-xl text-sm disabled:opacity-50">{t.btn_cancel}</button>
               <Button variant="primary" size="lg" onClick={handleSave} disabled={saving} className="flex-1">
-                {saving?t.settings_saving:'✅ ' + t.btn_save}
+                {saving?t.settings_saving:'✓ ' + t.btn_save}
               </Button>
             </div>
           </div>

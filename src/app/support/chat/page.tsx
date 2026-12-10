@@ -2,6 +2,8 @@
 import AppLayout from '@/components/layout/AppLayout'
 import { useEffect, useState, useRef, useCallback } from 'react'
 import { createClient } from '@/lib/supabase'
+import { MessageCircle, Bot, Send, Smartphone, MessagesSquare, Phone } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 
 interface Conversation {
   id: string
@@ -22,7 +24,7 @@ interface Message {
   created_at: string
 }
 
-const CHANNEL_ICON: Record<string,string> = { telegram:'✈️', viber:'📱', facebook:'📘', chat:'💬', phone:'📞' }
+const CHANNEL_ICON: Record<string,LucideIcon> = { telegram: Send, viber: Smartphone, facebook: MessagesSquare, chat: MessageCircle, phone: Phone }
 const CHANNEL_LABEL: Record<string,string> = { telegram:'Telegram', viber:'Viber', facebook:'Messenger', chat:'Live Chat', phone:'Phone' }
 const STATUS_COLOR: Record<string,string> = { open:'#10B981', pending:'#F59E0B', resolved:'#6B7280', closed:'#EF4444' }
 
@@ -79,12 +81,16 @@ export default function SupportChatPage() {
   }
 
   const loadConversations = useCallback(async () => {
-    const { data } = await supabase
-      .from('support_conversations')
-      .select('*, contact:contact_id(contact_name, phone)')
-      .order('created_at', { ascending: false })
-      .limit(50)
-    if (data) { setConversations(data as any); setLoading(false) }
+    try {
+      const { data, error } = await supabase
+        .from('support_conversations')
+        .select('*, contact:contact_id(contact_name, phone)')
+        .order('created_at', { ascending: false })
+        .limit(50)
+      if (error) throw error
+      if (data) setConversations(data as any)
+    } catch (e) { console.error('Failed to load conversations', e) }
+    setLoading(false)
   }, [])
 
   const loadMessages = useCallback(async (convId: string, forceScroll = false) => {
@@ -133,11 +139,12 @@ export default function SupportChatPage() {
   const sendMessage = async () => {
     if (!input.trim() || !activeId || sending) return
     setSending(true)
-    await supabase.from('support_messages').insert({
+    const { error } = await supabase.from('support_messages').insert({
       conversation_id: activeId,
       sender_type: 'agent',
       content: input.trim(),
     })
+    if (error) { console.error('Failed to send message', error); setSending(false); return }
     setInput('')
     setSending(false)
     shouldScrollRef.current = true
@@ -162,7 +169,8 @@ export default function SupportChatPage() {
     if (isMobile) setMobileView('chat')
   }
 
-  const getDisplayName = (conv: Conversation) => {
+  const getDisplayName = (conv: Conversation | null | undefined) => {
+    if (!conv) return 'Unknown'
     if (conv.contact?.contact_name) return conv.contact.contact_name
     if (conv.external_ref_id) return `${CHANNEL_LABEL[conv.channel]||conv.channel} User`
     return 'Unknown'
@@ -176,7 +184,7 @@ export default function SupportChatPage() {
       <div className="p-3 border-b flex items-center justify-between flex-shrink-0 border-line"
        >
         <span className="font-semibold text-sm text-ink">
-          💬 Live Chat
+          <MessageCircle className="inline w-4 h-4 mr-1" />Live Chat
         </span>
         <button onClick={createConversation}
           className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-white min-h-11"
@@ -190,12 +198,13 @@ export default function SupportChatPage() {
           <div className="p-4 text-center text-sm text-ink">Loading...</div>
         ) : conversations.length === 0 ? (
           <div className="p-6 text-center">
-            <div className="text-3xl mb-2">💬</div>
+            <MessageCircle className="w-8 h-8 mx-auto mb-2 text-ink-muted" />
             <p className="text-sm text-ink opacity-50">စကားဝိုင်း မရှိသေးပါ</p>
           </div>
         ) : conversations.map(conv => {
           const isActive = conv.id === activeId
           const name = getDisplayName(conv)
+          const ChannelIcon = CHANNEL_ICON[conv.channel] || MessageCircle
           return (
             <div key={conv.id}
               onClick={() => handleSelectConv(conv.id)}
@@ -210,9 +219,9 @@ export default function SupportChatPage() {
                   style={{ background: S.gradient }}>
                   {name.charAt(0).toUpperCase()}
                 </div>
-                <div className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full flex items-center justify-center text-[9px] bg-surface-1 border border-line"
+                <div className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full flex items-center justify-center text-xs bg-surface-1 border border-line"
                  >
-                  {CHANNEL_ICON[conv.channel]||'💬'}
+                  <ChannelIcon className="w-3 h-3" />
                 </div>
               </div>
               <div className="flex-1 min-w-0">
@@ -251,7 +260,7 @@ export default function SupportChatPage() {
     if (!activeId) return (
       <div className="flex-1 flex items-center justify-center opacity-40">
         <div className="text-center">
-          <div className="text-5xl mb-3">💬</div>
+          <MessageCircle className="w-12 h-12 mx-auto mb-3 text-ink-muted" />
           <p className="text-sm text-ink">စကားဝိုင်း ရွေးပါ</p>
         </div>
       </div>
@@ -267,7 +276,7 @@ export default function SupportChatPage() {
 
           {isMobile && (
             <button onClick={() => setMobileView('list')}
-              className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 text-xl font-light bg-canvas text-ink"
+              className="min-h-11 min-w-11 rounded-lg flex items-center justify-center flex-shrink-0 text-xl font-light bg-canvas text-ink" aria-label="စာရင်းသို့ ပြန်သွားရန်"
              >
               ‹
             </button>
@@ -276,17 +285,17 @@ export default function SupportChatPage() {
           <div className="relative flex-shrink-0">
             <div className="w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold text-white"
               style={{ background: S.gradient }}>
-              {getDisplayName(activeConv!).charAt(0).toUpperCase()}
+              {getDisplayName(activeConv).charAt(0).toUpperCase()}
             </div>
-            <div className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full flex items-center justify-center text-[9px] bg-surface-1 border border-line"
+            <div className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full flex items-center justify-center text-xs bg-surface-1 border border-line"
              >
-              {CHANNEL_ICON[activeConv?.channel||'chat']}
+              {(() => { const ActiveChannelIcon = CHANNEL_ICON[activeConv?.channel || 'chat'] || MessageCircle; return <ActiveChannelIcon className="w-3 h-3" /> })()}
             </div>
           </div>
 
           <div className="flex-1 min-w-0">
             <p className="text-sm font-semibold truncate text-ink">
-              {getDisplayName(activeConv!)}
+              {getDisplayName(activeConv)}
             </p>
             <p className="text-xs truncate text-ink opacity-50">
               {CHANNEL_LABEL[activeConv?.channel||'chat']} · {activeConv?.status}
@@ -321,7 +330,7 @@ export default function SupportChatPage() {
          >
           {messages.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-full opacity-40">
-              <div className="text-4xl mb-2">💬</div>
+              <MessageCircle className="w-10 h-10 mx-auto mb-2 text-ink-muted" />
               <p className="text-sm text-ink">စကားမစသေးပါ</p>
             </div>
           ) : messages.map(msg => {
@@ -334,7 +343,7 @@ export default function SupportChatPage() {
                   {isAI && (
                     <p className="text-xs mb-1 flex items-center justify-end gap-1"
                       style={{ color: S.accentText }}>
-                      <span>🤖</span><span>AI</span>
+                      <Bot className="w-3.5 h-3.5" /><span>AI</span>
                     </p>
                   )}
                   <div className="px-3 py-2 text-sm whitespace-pre-wrap"
@@ -369,7 +378,7 @@ export default function SupportChatPage() {
             className="flex-1 resize-none rounded-xl px-3 py-2 text-sm outline-none bg-canvas border border-line text-ink max-h-30"
             />
           <button onClick={sendMessage} disabled={!input.trim() || sending}
-            className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 disabled:opacity-40 transition-opacity"
+            className="min-h-11 min-w-11 rounded-xl flex items-center justify-center flex-shrink-0 disabled:opacity-40 active:scale-95 transition-all" aria-label="ပို့မည်"
             style={{ background: S.accent }}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
               <line x1="22" y1="2" x2="11" y2="13"/>
@@ -383,7 +392,7 @@ export default function SupportChatPage() {
 
   return (
     <AppLayout>
-      <div className="flex h-[calc(100vh-48px)] overflow-hidden bg-canvas">
+      <div className="flex h-[calc(100dvh-60px)] overflow-hidden bg-canvas">
         {isMobile ? (
           mobileView === 'list' ? renderList() : renderChat()
         ) : (

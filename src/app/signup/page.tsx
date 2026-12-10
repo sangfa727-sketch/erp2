@@ -1,6 +1,7 @@
 'use client'
 import { useState } from 'react'
 import { createClient } from '@/lib/supabase'
+import { CheckCircle2 } from 'lucide-react'
 
 export default function SignupPage() {
   const [companyName, setCompanyName] = useState('')
@@ -44,12 +45,7 @@ export default function SignupPage() {
     }
   }
 
-  const inp: React.CSSProperties = {
-    width: '100%', padding: '12px 16px', borderRadius: '12px',
-    border: '2px solid var(--color-input-border)', fontSize: '0.9rem',
-    color: 'var(--color-input-text)', backgroundColor: 'var(--color-input-bg)',
-    outline: 'none', boxSizing: 'border-box',
-  }
+  const inpCls = 'w-full px-4 py-3 rounded-xl border-2 border-[var(--color-input-border)] text-[0.9rem] text-[var(--color-input-text)] bg-[var(--color-input-bg)] outline-none box-border'
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-[image:var(--auth-gradient)] font-[Inter,system-ui,sans-serif]">
@@ -64,9 +60,9 @@ export default function SignupPage() {
 
         {success ? (
           <div className="bg-success-bg border border-success-border rounded-md p-5 text-center">
-            <div className="text-[32px] mb-2">✅</div>
-            <p className="text-success font-semibold text-[15.2px]">အကောင့် တည်ဆောက်ပြီးပါပြီ!</p>
-            <p className="text-ink-secondary text-[12.8px] mt-1">Login page သို့ ပြန်သွားနေသည်...</p>
+            <CheckCircle2 className="w-8 h-8 mx-auto mb-2 text-success" />
+            <p className="text-success font-semibold text-base">အကောင့် တည်ဆောက်ပြီးပါပြီ!</p>
+            <p className="text-ink-secondary text-xs mt-1">Login page သို့ ပြန်သွားနေသည်...</p>
           </div>
         ) : (
           <>
@@ -77,33 +73,33 @@ export default function SignupPage() {
             )}
             <form onSubmit={handleSignup}>
               <div className="mb-4">
-                <label className="block text-[12.8px] font-semibold text-ink mb-1.5">Company နာမည် *</label>
-                <input type="text" value={companyName} onChange={e => setCompanyName(e.target.value)} required style={inp}
+                <label className="block text-xs font-semibold text-ink mb-1.5">Company နာမည် *</label>
+                <input type="text" value={companyName} onChange={e => setCompanyName(e.target.value)} required className={inpCls}
                   placeholder="ဥပမာ: Star Light Trading" />
               </div>
               <div className="mb-4">
-                <label className="block text-[12.8px] font-semibold text-ink mb-1.5">Email *</label>
-                <input type="email" value={email} onChange={e => setEmail(e.target.value)} required style={inp}
+                <label className="block text-xs font-semibold text-ink mb-1.5">Email *</label>
+                <input type="email" value={email} onChange={e => setEmail(e.target.value)} required className={inpCls}
                   placeholder="admin@company.com" />
               </div>
               <div className="mb-4">
-                <label className="block text-[12.8px] font-semibold text-ink mb-1.5">Password *</label>
-                <input type="password" value={password} onChange={e => setPassword(e.target.value)} required style={inp}
+                <label className="block text-xs font-semibold text-ink mb-1.5">Password *</label>
+                <input type="password" value={password} onChange={e => setPassword(e.target.value)} required className={inpCls}
                   placeholder="အနည်းဆုံး ၆ လုံး" />
               </div>
               <div className="mb-6">
-                <label className="block text-[12.8px] font-semibold text-ink mb-1.5">Password အတည်ပြု *</label>
-                <input type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} required style={inp}
+                <label className="block text-xs font-semibold text-ink mb-1.5">Password အတည်ပြု *</label>
+                <input type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} required className={inpCls}
                   placeholder="Password ထပ်ရိုက်ပါ" />
               </div>
               <button type="submit" disabled={loading}
                 className={`w-full p-[14px] rounded-xl font-bold text-[0.95rem] text-white ${loading ? 'bg-[#93c5fd] cursor-not-allowed' : 'bg-primary cursor-pointer'}`}>
-                {loading ? 'တည်ဆောက်နေသည်...' : '🚀 အကောင့် ဖွင့်မည်'}
+                {loading ? 'တည်ဆောက်နေသည်...' : 'အကောင့် ဖွင့်မည်'}
               </button>
             </form>
             <div className="mt-6 pt-4 border-t border-line text-center">
-              <span className="text-[12.8px] text-ink-secondary">အကောင့် ရှိပြီးသားလား? </span>
-              <a className="text-[12.8px] text-[var(--color-primary)] font-semibold no-underline" href="/login" onClick={e=>{e.preventDefault();window.location.replace('/login')}}
+              <span className="text-xs text-ink-secondary">အကောင့် ရှိပြီးသားလား? </span>
+              <a className="text-xs text-[var(--color-primary)] font-semibold no-underline" href="/login" onClick={e=>{e.preventDefault();window.location.replace('/login')}}
                >
                 Login ဝင်ပါ →
               </a>

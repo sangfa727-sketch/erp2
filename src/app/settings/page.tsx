@@ -11,32 +11,34 @@ import AppLayout from '@/components/layout/AppLayout'
 import ConfirmModal from '@/components/ui/ConfirmModal'
 import { useI18n } from '@/lib/i18n'
 import { getCompanyId } from '@/lib/getCompanyId'
+import { LogOut, Trash2, Mail, KeyRound, Lock, AlertTriangle, Building2, Users, Hash, Receipt, Ruler, Printer, Palette, Menu, ShieldCheck, Globe, Wifi, Sun, Moon, Landmark, LayoutDashboard, ShoppingCart, Package, Factory, PackagePlus, User, Store, ShoppingBag, Truck, Wallet, TrendingUp, Undo2, ArrowDownLeft, ArrowUpRight, Banknote, Settings, MessageCircle, Ticket, Clock, Bot, Contact } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import { invalidateAuthProfileContext } from '@/lib/auth-profile-context'
 
 const ALL_PAGES = [
-  { key: 'pos', label: '🛒 POS' },
-  { key: 'products', label: '📦 Products' },
-  { key: 'inventory', label: '🏭 Inventory' },
-  { key: 'customers', label: '👤 Customers' },
-  { key: 'suppliers', label: '🏪 Suppliers' },
-  { key: 'purchases', label: '📥 Purchases' },
-  { key: 'grn', label: '📦 GRN' },
-  { key: 'shipments', label: '🚚 Shipments' },
-  { key: 'expenses', label: '💸 Expenses' },
-  { key: 'reports', label: '📈 Reports' },
-  { key: 'sales_return', label: '↩️ Sales Return' },
-  { key: 'damaged_stock', label: '🗑️ Damaged Stock' },
-  { key: 'ar', label: '📨 Receivables (AR)' },
-  { key: 'ap', label: '📤 Payables (AP)' },
-  { key: 'bank_accounts', label: '🏦 Bank Accounts' },
-  { key: 'money_flow', label: '💰 Money Flow' },
-  { key: 'employees', label: '👥 Employees' },
-  { key: 'settings', label: '⚙️ Settings' },
-  { key: 'support_chat', label: '💬 Support Chat' },
-  { key: 'support_tickets', label: '🎫 Support Tickets' },
-  { key: 'support_orders', label: '⏳ Support Orders' },
-  { key: 'support_ai', label: '🤖 Support AI Config' },
-  { key: 'support_contacts', label: '📋 Support Contacts' },
+  { key: 'pos', icon: ShoppingCart, label: 'POS' },
+  { key: 'products', icon: Package, label: 'Products' },
+  { key: 'inventory', icon: Factory, label: 'Inventory' },
+  { key: 'customers', icon: User, label: 'Customers' },
+  { key: 'suppliers', icon: Store, label: 'Suppliers' },
+  { key: 'purchases', icon: ShoppingBag, label: 'Purchases' },
+  { key: 'grn', icon: PackagePlus, label: 'GRN' },
+  { key: 'shipments', icon: Truck, label: 'Shipments' },
+  { key: 'expenses', icon: Wallet, label: 'Expenses' },
+  { key: 'reports', icon: TrendingUp, label: 'Reports' },
+  { key: 'sales_return', icon: Undo2, label: 'Sales Return' },
+  { key: 'damaged_stock', icon: Trash2, label: 'Damaged Stock' },
+  { key: 'ar', icon: ArrowDownLeft, label: 'Receivables (AR)' },
+  { key: 'ap', icon: ArrowUpRight, label: 'Payables (AP)' },
+  { key: 'bank_accounts', icon: Landmark, label: 'Bank Accounts' },
+  { key: 'money_flow', icon: Banknote, label: 'Money Flow' },
+  { key: 'employees', icon: Users, label: 'Employees' },
+  { key: 'settings', icon: Settings, label: 'Settings' },
+  { key: 'support_chat', icon: MessageCircle, label: 'Support Chat' },
+  { key: 'support_tickets', icon: Ticket, label: 'Support Tickets' },
+  { key: 'support_orders', icon: Clock, label: 'Support Orders' },
+  { key: 'support_ai', icon: Bot, label: 'Support AI Config' },
+  { key: 'support_contacts', icon: Contact, label: 'Support Contacts' },
 ]
 
 export default function SettingsPage() {
@@ -68,7 +70,7 @@ export default function SettingsPage() {
       // Single secure RPC call - deletes everything including auth.users
       const { error } = await supabase.rpc('fn_delete_own_account')
       if (error) {
-        setMsg('❌ ' + error.message)
+        setMsg('✗ ' + error.message)
         setDeleting(false)
         return
       }
@@ -77,11 +79,12 @@ export default function SettingsPage() {
       document.cookie = 'staff_session=; path=/; max-age=0'
       window.location.replace('/login')
     } catch (e: any) {
-      setMsg('❌ ' + e.message)
+      setMsg('✗ ' + e.message)
       setDeleting(false)
     }
   }
   const [msg, setMsg] = useState('')
+  const [fetchError, setFetchError] = useState('')
   const [confirmState, setConfirmState] = useState<{open:boolean;msg:string;cb:()=>void}>({open:false,msg:'',cb:()=>{}})
   const showConfirm = (msg: string, cb: ()=>void) => setConfirmState({open:true,msg,cb})
   const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
@@ -111,14 +114,15 @@ export default function SettingsPage() {
   const [printerMsg, setPrinterMsg] = useState('')
 
   const TABS = [
-    { id: 'company', label: '🏢 ' + t.company },
-    { id: 'users', label: '👥 ' + t.staff },
-    { id: 'pin', label: '🔢 ' + t.pin },
-    { id: 'receipt', label: '🧾 ' + t.receipt },
-    { id: 'uom', label: '📐 ' + t.uom },
-    { id: 'printer', label: '🖨️ ' + t.printer },
-    { id: 'appearance', label: '🎨 ' + t.appearance },
-    { id: 'menu_control', label: '☰ ' + t.menu_control },
+    { id: 'company', icon: Building2, label: t.company },
+    { id: 'users', icon: Users, label: t.staff },
+    { id: 'pin', icon: Hash, label: t.pin },
+    { id: 'receipt', icon: Receipt, label: t.receipt },
+    { id: 'uom', icon: Ruler, label: t.uom },
+    { id: 'printer', icon: Printer, label: t.printer },
+    { id: 'appearance', icon: Palette, label: t.appearance },
+    { id: 'menu_control', icon: Menu, label: t.menu_control },
+    { id: 'roles', icon: ShieldCheck, label: t.role_management },
   ]
 
   const savePrinter = async () => {
@@ -132,17 +136,19 @@ export default function SettingsPage() {
     }
     if (printer.id) {
       const { error } = await supabase.from('printer_settings').update(payload).eq('id', printer.id)
-      setPrinterMsg(error ? '❌ ' + error.message : '✅ ' + t.save)
+      setPrinterMsg(error ? '✗ ' + error.message : '✓ ' + t.save)
     } else {
       const { data, error } = await supabase.from('printer_settings').insert(payload).select().maybeSingle()
       if (data) setPrinter(data)
-      setPrinterMsg(error ? '❌ ' + error.message : '✅ ' + t.save)
+      setPrinterMsg(error ? '✗ ' + error.message : '✓ ' + t.save)
     }
     localStorage.setItem('print_size', printer.paper_size || 'receipt')
     setPrinterSaving(false); setTimeout(() => setPrinterMsg(''), 3000)
   }
 
   const fetchAll = async () => {
+    try {
+    setFetchError('')
     const cid = await getCompanyId()
     if (!cid) { console.warn('No company_id found'); return }
     const supabaseClient = createClient()
@@ -172,8 +178,15 @@ export default function SettingsPage() {
         ...(r.footer_text !== undefined && { footer_text: r.footer_text }),
       } as any))
     }
+    } catch (e) { console.error('Settings load failed', e); setFetchError('Settings ကို load လုပ်၍မရပါ။ ပြန်ကြိုးစားပါ။') }
   }
   useEffect(() => { fetchAll() }, [])
+  useEffect(() => {
+    if (!tab) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setTab(null) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [tab])
   useEffect(() => {
     try {
       const savedTheme = localStorage.getItem('app_theme')
@@ -199,7 +212,7 @@ export default function SettingsPage() {
       // Sidebar caches the company profile by company ID. Notify the persistent
       // shell only after the database confirms the update.
       window.dispatchEvent(new CustomEvent('company-updated'))
-      setMsg('✅ ' + t.save)
+      setMsg('✓ ' + t.save)
     } catch (error) {
       console.error('[Settings] company update failed:', error)
       setMsg('ကုမ္ပဏီအချက်အလက် သိမ်းဆည်း၍မရပါ။ ပြန်ကြိုးစားပါ။')
@@ -217,42 +230,42 @@ export default function SettingsPage() {
     const normalizedUsername = String(u.username || '').trim().toLowerCase()
     const isStaffRole = !['admin', 'owner'].includes(String(u.role || '').trim().toLowerCase())
     if (isStaffRole && !normalizedUsername) {
-      setMsg('❌ Staff Login ဝင်ရန် Username မဖြစ်မနေ ထည့်ပေးပါ။')
+      setMsg('✗ Staff Login ဝင်ရန် Username မဖြစ်မနေ ထည့်ပေးပါ။')
       setUserSaving(false)
       return
     }
     if (normalizedUsername && !/^[a-z0-9][a-z0-9._-]{0,49}$/.test(normalizedUsername)) {
-      setMsg('❌ Username သည် အင်္ဂလိပ်အက္ခရာ၊ ဂဏန်း၊ dot, underscore, hyphen များဖြင့် ၁ မှ ၅၀ လုံး ဖြစ်ရမည်။')
+      setMsg('✗ Username သည် အင်္ဂလိပ်အက္ခရာ၊ ဂဏန်း၊ dot, underscore, hyphen များဖြင့် ၁ မှ ၅၀ လုံး ဖြစ်ရမည်။')
       setUserSaving(false)
       return
     }
     try {
       const companyId = await getCompanyId()
       if (!companyId) {
-        setMsg('❌ Company context မရရှိပါ')
+        setMsg('✗ Company context မရရှိပါ')
         return
       }
 
       if (u.id) {
         const { data, error } = await supabase.from('profiles').update({
-          full_name: u.full_name.trim(),
+          full_name: (u.full_name || '').trim(),
           username: normalizedUsername || null,
           role: u.role,
           role_id: u.role_id || null,
           permissions: String(u.role || '').trim().toLowerCase() === 'admin' ? null : (Array.isArray(u.permissions) ? u.permissions.filter((permission: string) => permission !== 'dashboard') : (u.permissions ?? null)),
         }).eq('id', u.id).eq('company_id', companyId).select('id').maybeSingle()
         if (error) {
-          setMsg('❌ Staff data မသိမ်းနိုင်ပါ: ' + error.message)
+          setMsg('✗ Staff data မသိမ်းနိုင်ပါ: ' + error.message)
           return
         }
         if (!data?.id) {
-          setMsg('❌ Staff record မပြောင်းလဲပါ။ Company/Profile ကို ပြန်စစ်ပါ။')
+          setMsg('✗ Staff record မပြောင်းလဲပါ။ Company/Profile ကို ပြန်စစ်ပါ။')
           return
         }
       } else {
         const { data, error } = await supabase.from('profiles').insert({
           company_id: companyId,
-          full_name: u.full_name.trim(),
+          full_name: (u.full_name || '').trim(),
           username: normalizedUsername || null,
           role: u.role,
           role_id: u.role_id || null,
@@ -261,11 +274,11 @@ export default function SettingsPage() {
           auth_user_id: null,
         }).select('id').single()
         if (error) {
-          setMsg('❌ Staff account မဖန်တီးနိုင်ပါ: ' + error.message)
+          setMsg('✗ Staff account မဖန်တီးနိုင်ပါ: ' + error.message)
           return
         }
         if (!data?.id) {
-          setMsg('❌ Staff account အသစ်၏ Database record ကို အတည်မပြုနိုင်ပါ။')
+          setMsg('✗ Staff account အသစ်၏ Database record ကို အတည်မပြုနိုင်ပါ။')
           return
         }
         setMsg('ဝန်ထမ်းအကောင့် ဖန်တီးပြီးပါပြီ။ Login မလုပ်မီ PIN သတ်မှတ်ပေးပါ။')
@@ -275,7 +288,7 @@ export default function SettingsPage() {
       setUserModal(null)
       await fetchAll()
     } catch (error) {
-      setMsg('❌ ' + (error instanceof Error ? error.message : 'လုပ်ဆောင်မှု မအောင်မြင်ပါ'))
+      setMsg('✗ ' + (error instanceof Error ? error.message : 'လုပ်ဆောင်မှု မအောင်မြင်ပါ'))
     } finally {
       setUserSaving(false)
     }
@@ -294,7 +307,7 @@ export default function SettingsPage() {
     try {
       const companyId = await getCompanyId()
       if (!companyId) {
-        setMsg('❌ Company context မရရှိပါ')
+        setMsg('✗ Company context မရရှိပါ')
         return
       }
       if (r.id) {
@@ -302,11 +315,11 @@ export default function SettingsPage() {
           .update({ name: r.name.trim(), permissions: (r.permissions || []).filter((permission: string) => permission !== 'dashboard') })
           .eq('id', r.id).eq('company_id', companyId).select('id').maybeSingle()
         if (error) {
-          setMsg('❌ Role Permission မသိမ်းနိုင်ပါ: ' + error.message)
+          setMsg('✗ Role Permission မသိမ်းနိုင်ပါ: ' + error.message)
           return
         }
         if (!data?.id) {
-          setMsg('❌ Role record မပြောင်းလဲပါ။ Company/Role ကို ပြန်စစ်ပါ။')
+          setMsg('✗ Role record မပြောင်းလဲပါ။ Company/Role ကို ပြန်စစ်ပါ။')
           return
         }
       } else {
@@ -314,11 +327,11 @@ export default function SettingsPage() {
           .insert({ company_id: companyId, name: r.name.trim(), permissions: (r.permissions || []).filter((permission: string) => permission !== 'dashboard') })
           .select('id').single()
         if (error) {
-          setMsg('❌ Role အသစ် မဖန်တီးနိုင်ပါ: ' + error.message)
+          setMsg('✗ Role အသစ် မဖန်တီးနိုင်ပါ: ' + error.message)
           return
         }
         if (!data?.id) {
-          setMsg('❌ Role အသစ်၏ Database record ကို အတည်မပြုနိုင်ပါ။')
+          setMsg('✗ Role အသစ်၏ Database record ကို အတည်မပြုနိုင်ပါ။')
           return
         }
       }
@@ -326,9 +339,9 @@ export default function SettingsPage() {
       window.dispatchEvent(new Event('permissions-updated'))
       setRoleModal(null)
       await fetchAll()
-      setMsg('✅ Role Permission သိမ်းဆည်းပြီးပါပြီ။')
+      setMsg('✓ Role Permission သိမ်းဆည်းပြီးပါပြီ။')
     } catch (error) {
-      setMsg('❌ ' + (error instanceof Error ? error.message : 'Role သိမ်းဆည်းမှု မအောင်မြင်ပါ'))
+      setMsg('✗ ' + (error instanceof Error ? error.message : 'Role သိမ်းဆည်းမှု မအောင်မြင်ပါ'))
     } finally {
       setRoleSaving(false)
     }
@@ -363,14 +376,14 @@ export default function SettingsPage() {
     try {
       const { data, error } = await supabase.rpc('set_staff_pin', { p_profile_id: pinUser, p_pin: newPin })
       if (error) {
-        setPinMsg('❌ PIN မသိမ်းနိုင်ပါ: ' + error.message)
+        setPinMsg('✗ PIN မသိမ်းနိုင်ပါ: ' + error.message)
       } else if (data?.success !== true || data?.profile_id !== pinUser) {
-        setPinMsg('❌ Database က PIN ပြောင်းလဲမှုကို အတည်မပြုနိုင်ပါ။')
+        setPinMsg('✗ Database က PIN ပြောင်းလဲမှုကို အတည်မပြုနိုင်ပါ။')
       } else {
-        setPinMsg('✅ PIN ပြောင်းလဲပြီး Database တွင် သိမ်းဆည်းပြီးပါပြီ။')
+        setPinMsg('✓ PIN ပြောင်းလဲပြီး Database တွင် သိမ်းဆည်းပြီးပါပြီ။')
       }
     } catch (error) {
-      setPinMsg('❌ ' + (error instanceof Error ? error.message : 'PIN သိမ်းဆည်းမှု မအောင်မြင်ပါ'))
+      setPinMsg('✗ ' + (error instanceof Error ? error.message : 'PIN သိမ်းဆည်းမှု မအောင်မြင်ပါ'))
     } finally {
       setNewPin('')
       setPinSaving(false)
@@ -456,35 +469,28 @@ export default function SettingsPage() {
           <div className="flex items-center gap-2">
             {/* Logout button */}
             <button onClick={() => setShowLogout(true)}
-              className="flex items-center gap-1.5 px-3 py-2 md:px-4 rounded-xl text-sm font-medium transition-all active:scale-95 border-[1.5px] border-warning-border text-[#ea580c] bg-transparent"
-
-              onMouseEnter={e => (e.currentTarget.style.backgroundColor='#fff7ed')}
-              onMouseLeave={e => (e.currentTarget.style.backgroundColor='transparent')}>
-              <span>🚪</span>
+              className="flex items-center gap-1.5 px-3 py-2 md:px-4 rounded-xl text-sm font-medium transition-all active:scale-95 border-[1.5px] border-warning-border text-[#ea580c] bg-transparent hover:bg-warning-bg">
+              <LogOut className="w-4 h-4" />
               <span className="hidden sm:inline">{t.logout}</span>
             </button>
             {/* Delete account button */}
             <button onClick={() => { setDeleteConfirmText(''); setDeleteCompanyConfirmText(''); setShowDeleteAccount(true) }}
-              className="flex items-center gap-1.5 px-3 py-2 md:px-4 rounded-xl text-sm font-medium transition-all active:scale-95 border-[1.5px] border-danger-border text-danger bg-transparent"
-
-              onMouseEnter={e => (e.currentTarget.style.backgroundColor='#fef2f2')}
-              onMouseLeave={e => (e.currentTarget.style.backgroundColor='transparent')}>
-              <span>🗑️</span>
+              className="flex items-center gap-1.5 px-3 py-2 md:px-4 rounded-xl text-sm font-medium transition-all active:scale-95 border-[1.5px] border-danger-border text-danger bg-transparent hover:bg-danger-bg">
+              <Trash2 className="w-4 h-4" />
               <span className="hidden sm:inline">{t.delete_company}</span>
             </button>
           </div>
         </div>
+        {fetchError && <div role="alert" className="mb-4 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger">{fetchError}</div>}
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
           {TABS.map(tab_ => {
-            const parts = tab_.label.split(' ')
-            const emoji = parts[0]
-            const label = parts.slice(1).join(' ')
+            const TabIcon = tab_.icon
             return (
-              <button key={tab_.id} onClick={() => setTab(tab_.id)}
+              <button key={tab_.id} onClick={() => setTab(tab_.id)} aria-label={tab_.label}
                 className="flex flex-col items-center gap-3 p-5 rounded-2xl border-2 border-line bg-surface-1 hover:border-blue-400 hover:bg-info-bg hover:shadow-lg transition-all duration-150 active:scale-95 group">
-                <span className="text-3xl group-hover:scale-110 transition-transform">{emoji}</span>
-                <span className="text-xs font-semibold text-ink-muted group-hover:text-blue-700 text-center">{label}</span>
-                <span className="text-xs text-gray-300 group-hover:text-blue-400">tap to open</span>
+                <TabIcon className="w-8 h-8 text-ink-muted group-hover:text-info group-hover:scale-110 transition-all" />
+                <span className="text-xs font-semibold text-ink-muted group-hover:text-blue-700 text-center">{tab_.label}</span>
+                <span className="text-xs text-ink-muted group-hover:text-info">tap to open</span>
               </button>
             )
           })}
@@ -497,7 +503,7 @@ export default function SettingsPage() {
           <div className="relative w-full max-w-lg bg-surface-1 shadow-2xl flex flex-col h-full">
             <div className="flex items-center justify-between px-6 py-4 border-b flex-shrink-0 border-line">
               <h2 className="font-bold text-lg text-[var(--color-text)]">{TABS.find(tb => tb.id === tab)?.label}</h2>
-              <button onClick={() => setTab(null)} className="w-9 h-9 rounded-full bg-surface-3 hover:bg-surface-3 flex items-center justify-center text-ink-muted text-lg">✕</button>
+              <button onClick={() => setTab(null)} aria-label="Close" className="min-h-11 min-w-11 rounded-full bg-surface-3 hover:bg-surface-2 flex items-center justify-center text-ink-muted text-lg">✕</button>
             </div>
             <div className="flex-1 overflow-y-auto p-6 space-y-4">
 
@@ -514,10 +520,10 @@ export default function SettingsPage() {
                             const fileExt = file.name.split('.').pop()
                             const fileName = `${company.id}.${fileExt}`
                             const { error } = await supabase.storage.from('company-logos').upload(fileName, file, { upsert: true })
-                            if (error) { setMsg('❌ ' + error.message); return }
+                            if (error) { setMsg('✗ ' + error.message); return }
                             const { data: urlData } = supabase.storage.from('company-logos').getPublicUrl(fileName)
                             setCompany({ ...company, logo_url: urlData.publicUrl })
-                            setMsg('✅ Logo — ' + t.btn_save); setTimeout(() => setMsg(''), 3000)
+                            setMsg('✓ Logo — ' + t.btn_save); setTimeout(() => setMsg(''), 3000)
                           }} />
                         <label htmlFor="logo_upload" className="cursor-pointer px-4 py-2 bg-surface-3 hover:bg-surface-3 text-ink-secondary rounded-lg text-sm inline-block">{t.settings_logo_select}</label>
                         {company.logo_url && (
@@ -552,17 +558,20 @@ export default function SettingsPage() {
                         <p className="text-xs text-ink-muted mt-0.5">{t.settings_allow_price_edit_desc}</p>
                       </div>
                       <button onClick={() => setCompany({...company, allow_price_edit: !company.allow_price_edit})}
-                        className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${company.allow_price_edit ? 'bg-[var(--color-primary)]' : 'bg-gray-300'}`}>
+                        role="switch" aria-checked={!!company.allow_price_edit} aria-label={t.settings_allow_price_edit}
+                        className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${company.allow_price_edit ? 'bg-[var(--color-primary)]' : 'bg-surface-3'}`}>
                         <span className={`inline-block h-4 w-4 transform rounded-full bg-surface-1 transition-transform ${company.allow_price_edit ? 'translate-x-6' : 'translate-x-1'}`} />
                       </button>
                     </div>
                   </div>
-                  {msg && <p className={'text-sm ' + (msg.includes('✅') ? 'text-success' : 'text-danger')}>{msg}</p>}
+                  {msg && <p className={'text-sm ' + (msg.includes('✓') ? 'text-success' : 'text-danger')}>{msg}</p>}
                   <Button onClick={async () => { await saveCompany(); setTab(null) }} disabled={compSaving} className="w-full">
-                    {compSaving ? t.settings_saving : '💾 ' + t.save}
+                    {compSaving ? t.settings_saving : t.save}
                   </Button>
                 </div>
               )}
+
+              {tab === 'company' && !company && (<p className="text-sm text-ink-muted py-8 text-center">{t.loading}</p>)}
 
               {tab === 'users' && (
                 <div className="space-y-3">
@@ -577,13 +586,13 @@ export default function SettingsPage() {
                         <div className="flex items-center gap-2 mt-0.5">
                           <span className={`px-2 py-0.5 rounded-full text-xs ${String(u.role || '').trim().toLowerCase() === 'admin' ? 'bg-violet-bg text-violet' : 'bg-info-bg text-info'}`}>{u.role}</span>
                           <span className="text-xs text-ink-muted">
-                            {['admin', 'owner'].includes(String(u.role || '').toLowerCase()) ? '📧 Admin' : '🔑 Staff PIN'}
+                            {['admin', 'owner'].includes(String(u.role || '').toLowerCase()) ? <><Mail className="inline w-3.5 h-3.5 mr-1" />Admin</> : <><KeyRound className="inline w-3.5 h-3.5 mr-1" />Staff PIN</>}
                           </span>
                         </div>
                       </div>
                       <div className="flex gap-1">
-                        <button onClick={() => setUserModal({id: u.id, full_name: u.full_name, username: u.username || '', role: u.role, role_id: u.role_id, permissions: u.permissions})} className="px-2 py-1 bg-yellow-500 text-white rounded text-xs min-h-11">{t.settings_user_edit}</button>
-                        <button onClick={() => deleteUser(u.id)} className="px-2 py-1 bg-red-500 text-white rounded text-xs min-h-11">{t.settings_user_delete}</button>
+                        <button onClick={() => setUserModal({id: u.id, full_name: u.full_name, username: u.username || '', role: u.role, role_id: u.role_id, permissions: u.permissions})} className="px-2 py-1 bg-yellow-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110">{t.settings_user_edit}</button>
+                        <button onClick={() => deleteUser(u.id)} className="px-2 py-1 bg-red-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110">{t.settings_user_delete}</button>
                       </div>
                     </div>
                   ))}
@@ -605,7 +614,7 @@ export default function SettingsPage() {
                       onChange={e => setNewPin(toEnglishNumber(e.target.value).replace(/\D/g, '').slice(0, 4))}
                       className="w-full p-2 border rounded-lg text-sm tracking-widest text-center text-xl" placeholder="ဂဏန်း ၄ လုံးသာ" />
                   </div>
-                  {pinMsg && <p className={'text-sm ' + (pinMsg.includes('✅') ? 'text-success' : 'text-danger')}>{pinMsg}</p>}
+                  {pinMsg && <p className={'text-sm ' + (pinMsg.includes('✓') ? 'text-success' : 'text-danger')}>{pinMsg}</p>}
                   <Button onClick={savePin} disabled={pinSaving || newPin.length !== 4} className="w-full">{pinSaving ? t.settings_saving : t.settings_pin_btn}</Button>
                 </div>
               )}
@@ -628,16 +637,16 @@ export default function SettingsPage() {
                   <Button onClick={async () => {
                     setRcptSaving(true); setMsg('')
                     const rcptCompId = await getCompanyId()
-                    const existing = await supabase.from('receipt_settings').select('id').maybeSingle()
+                    const existing = await supabase.from('receipt_settings').select('id').eq('company_id', rcptCompId).maybeSingle()
                     if (existing.data?.id) {
                       await supabase.from('receipt_settings').update({ header: receipt.header, footer: receipt.footer, show_logo: receipt.show_logo, updated_at: new Date().toISOString() }).eq('id', existing.data.id)
                     } else {
                       await supabase.from('receipt_settings').insert({ company_id: rcptCompId, header: receipt.header, footer: receipt.footer, show_logo: receipt.show_logo })
                     }
                     localStorage.setItem('receipt_settings', JSON.stringify(receipt))
-                    setMsg('✅ ' + t.save); setRcptSaving(false); setTimeout(() => setMsg(''), 2000)
+                    setMsg('✓ ' + t.save); setRcptSaving(false); setTimeout(() => setMsg(''), 2000)
                   }} disabled={rcptSaving} className="w-full">
-                    {rcptSaving ? t.settings_saving : '💾 ' + t.save}
+                    {rcptSaving ? t.settings_saving : t.save}
                   </Button>
                 </div>
               )}
@@ -650,17 +659,17 @@ export default function SettingsPage() {
                       onKeyDown={e => e.key === 'Enter' && addUom()} />
                     <Button size="sm" onClick={addUom}>{t.add}</Button>
                   </div>
-                  {uomMsg && <p className={'text-sm ' + (uomMsg.includes('✅') ? 'text-success' : 'text-danger')}>{uomMsg}</p>}
+                  {uomMsg && <p className={'text-sm ' + (uomMsg.includes('✓') ? 'text-success' : 'text-danger')}>{uomMsg}</p>}
                   <div className="grid grid-cols-2 gap-2">
                     {uoms.map(u => (
                       <div key={u.id} className={`flex items-center justify-between p-3 rounded-lg border ${u.is_default ? 'border-blue-400 bg-info-bg' : 'border-line'}`}>
                         <div>
                           <span className="font-medium text-sm">{u.name}</span>
-                          {u.is_default && <span className="ml-2 text-xs text-blue-600">{t.settings_uom_default}</span>}
+                          {u.is_default && <span className="ml-2 text-xs text-info">{t.settings_uom_default}</span>}
                         </div>
                         <div className="flex gap-1">
-                          {!u.is_default && <button onClick={() => setDefaultUom(u.id)} className="px-2 py-1 bg-blue-100 text-blue-600 rounded text-xs min-h-11 min-w-11">★</button>}
-                          <button onClick={() => deleteUom(u.id)} className="px-2 py-1 bg-red-500 text-white rounded text-xs min-h-11">{t.delete}</button>
+                          {!u.is_default && <button onClick={() => setDefaultUom(u.id)} aria-label={t.settings_uom_default} className="px-2 py-1 bg-info-bg text-info rounded text-xs min-h-11 min-w-11 hover:brightness-95 active:scale-95">★</button>}
+                          <button onClick={() => deleteUom(u.id)} className="px-2 py-1 bg-red-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110">{t.delete}</button>
                         </div>
                       </div>
                     ))}
@@ -672,15 +681,15 @@ export default function SettingsPage() {
                 <div className="space-y-4">
                   <div>
                     <label className="block text-xs font-medium text-ink-secondary mb-3">{t.settings_printer_type}</label>
-                    <div className="grid grid-cols-3 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       {([
-                        { type: 'browser', icon: '🌐', label: t.settings_printer_browser, desc: 'PDF/Normal' },
-                        { type: 'network', icon: '📡', label: t.settings_printer_network, desc: 'IP Address' },
-                        { type: 'escpos', icon: '🧾', label: t.settings_printer_escpos, desc: 'USB Thermal' },
-                      ] as {type:string;icon:string;label:string;desc:string}[]).map(p => (
+                        { type: 'browser', icon: Globe, label: t.settings_printer_browser, desc: 'PDF/Normal' },
+                        { type: 'network', icon: Wifi, label: t.settings_printer_network, desc: 'IP Address' },
+                        { type: 'escpos', icon: Receipt, label: t.settings_printer_escpos, desc: 'USB Thermal' },
+                      ] as {type:string;icon:LucideIcon;label:string;desc:string}[]).map(p => (
                         <button key={p.type} onClick={() => setPrinter({...printer, printer_type: p.type})}
                           className={`p-4 rounded-xl border-2 text-center transition-all ${printer.printer_type === p.type ? 'border-blue-500 bg-info-bg' : 'border-line hover:border-line'}`}>
-                          <div className="text-2xl mb-1">{p.icon}</div>
+                          <p.icon className="w-6 h-6 mx-auto mb-1" />
                           <div className="font-medium text-xs">{p.label}</div>
                           <div className="text-xs text-ink-muted mt-1">{p.desc}</div>
                         </button>
@@ -689,7 +698,7 @@ export default function SettingsPage() {
                   </div>
                   {printer.printer_type === 'network' && (
                     <div className="space-y-3 p-4 bg-success-bg rounded-xl">
-                      <div className="grid grid-cols-3 gap-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div className="col-span-2">
                           <label className="block text-xs font-medium text-ink-secondary mb-1">{t.settings_printer_ip}</label>
                           <input type="text" value={printer.network_ip || ''} onChange={e => setPrinter({...printer, network_ip: e.target.value})} className="w-full p-2 border rounded-lg text-sm" placeholder="192.168.1.100" />
@@ -713,13 +722,13 @@ export default function SettingsPage() {
                   <div>
                     <label className="block text-xs font-medium text-ink-secondary mb-1">{t.settings_printer_size}</label>
                     <ERPSelect value={printer.paper_size || 'receipt'} onChange={e => setPrinter({...printer, paper_size: e.target.value})} className="w-full p-2 border rounded-lg text-sm">
-                      <option value="receipt">🧾 Receipt (80mm/58mm)</option>
-                      <option value="a4">📄 A4</option>
-                      <option value="letter">📄 Letter</option>
-                      <option value="legal">📄 Legal</option>
+                      <option value="receipt">Receipt (80mm/58mm)</option>
+                      <option value="a4">A4</option>
+                      <option value="letter">Letter</option>
+                      <option value="legal">Legal</option>
                     </ERPSelect>
                   </div>
-                  {printerMsg && <p className={'text-sm ' + (printerMsg.includes('✅') ? 'text-success' : 'text-danger')}>{printerMsg}</p>}
+                  {printerMsg && <p className={'text-sm ' + (printerMsg.includes('✓') ? 'text-success' : 'text-danger')}>{printerMsg}</p>}
                   <Button onClick={savePrinter} disabled={printerSaving} className="w-full">
                     {printerSaving ? t.settings_saving : t.settings_printer_save}
                   </Button>
@@ -730,12 +739,12 @@ export default function SettingsPage() {
                 <div className="space-y-5">
                   <div>
                     <label className="block text-sm font-semibold text-ink-secondary mb-3">{t.theme}</label>
-                    <div className="grid grid-cols-3 gap-3">
-                      {([['light','☀️',t.theme_light,'#f9fafb'],['dark','🌙',t.theme_dark,'#1f2937'],['classic','🏛️',t.theme_classic,'#f5f0e8']] as [string,string,string,string][]).map(([val,icon,label,bg]) => (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      {([['light',Sun,t.theme_light,'#f9fafb'],['dark',Moon,t.theme_dark,'#1f2937'],['classic',Landmark,t.theme_classic,'#f5f0e8']] as [string,LucideIcon,string,string][]).map(([val,Icon,label,bg]) => (
                         <button key={val} onClick={() => setAppTheme(prev => ({...prev, mode: val}))}
                           className={`p-4 rounded-xl border-2 text-center transition-all ${appTheme.mode === val ? 'border-blue-500 ring-2 ring-blue-300' : 'border-line'}`}
                           style={{backgroundColor: bg}}>
-                          <div className="text-2xl mb-1">{icon}</div>
+                          <Icon className="w-6 h-6 mx-auto mb-1" />
                           <div className="font-medium text-sm">{label}</div>
                         </button>
                       ))}
@@ -755,7 +764,7 @@ export default function SettingsPage() {
                   </div>
                   <div>
                     <label className="block text-sm font-semibold text-ink-secondary mb-3">{t.font_size}</label>
-                    <div className="grid grid-cols-3 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       {([['small',t.font_small,'text-sm'],['medium',t.font_medium,'text-base'],['large',t.font_large,'text-lg']] as [string,string,string][]).map(([val,label,cls]) => (
                         <button key={val} onClick={() => setAppTheme(prev => ({...prev, fontSize: val}))}
                           className={`p-4 rounded-xl border-2 text-center transition-all ${appTheme.fontSize === val ? 'border-blue-500 bg-info-bg' : 'border-line'}`}>
@@ -793,10 +802,10 @@ export default function SettingsPage() {
                     document.body.style.backgroundColor = theme.bg
                     document.body.style.color = theme.text
                     window.dispatchEvent(new Event('theme-updated'))
-                    setAppearanceMsg('✅ ' + t.appearance_saved)
+                    setAppearanceMsg('✓ ' + t.appearance_saved)
                     setTimeout(() => setAppearanceMsg(''), 2000)
                   }} className="w-full">
-                    💾 {t.btn_save}
+                    {t.btn_save}
                   </Button>
                 </div>
               )}
@@ -806,20 +815,20 @@ export default function SettingsPage() {
                   <p className="text-sm text-ink-muted">Sidebar မှာ မပြချင်တဲ့ menu တွေကို ဖျောက်နိုင်သည်</p>
                   <div className="grid grid-cols-2 gap-2">
                     {([
-                      {key:'dashboard',icon:'📊',label:t.dashboard},{key:'pos',icon:'🛒',label:t.pos},
-                      {key:'products',icon:'📦',label:t.products},{key:'inventory',icon:'🏭',label:t.inventory},
-                      {key:'grn',icon:'📥',label:t.grn},{key:'customers',icon:'👤',label:t.customers},
-                      {key:'suppliers',icon:'🏪',label:t.suppliers},{key:'purchases',icon:'🛍️',label:t.purchases},
-                      {key:'shipments',icon:'🚚',label:t.shipments},{key:'expenses',icon:'💸',label:t.expenses},
-                      {key:'reports',icon:'📈',label:t.reports},
-                    ] as {key:string;icon:string;label:string}[]).map(item => {
+                      {key:'dashboard',icon:LayoutDashboard,label:t.dashboard},{key:'pos',icon:ShoppingCart,label:t.pos},
+                      {key:'products',icon:Package,label:t.products},{key:'inventory',icon:Factory,label:t.inventory},
+                      {key:'grn',icon:PackagePlus,label:t.grn},{key:'customers',icon:User,label:t.customers},
+                      {key:'suppliers',icon:Store,label:t.suppliers},{key:'purchases',icon:ShoppingBag,label:t.purchases},
+                      {key:'shipments',icon:Truck,label:t.shipments},{key:'expenses',icon:Wallet,label:t.expenses},
+                      {key:'reports',icon:TrendingUp,label:t.reports},
+                    ] as {key:string;icon:LucideIcon;label:string}[]).map(item => {
                       const isHidden = hiddenMenus.includes(item.key)
                       return (
                         <label key={item.key} className={'flex items-center gap-2 p-3 rounded-xl border-2 cursor-pointer transition-all ' + (isHidden ? 'border-danger-border bg-danger-bg opacity-60' : 'border-success-border bg-success-bg')}>
                           <input type="checkbox" checked={!isHidden}
                             onChange={() => setHiddenMenus(prev => prev.includes(item.key) ? prev.filter(k => k !== item.key) : [...prev, item.key])}
                             className="w-4 h-4" />
-                          <span className="text-base">{item.icon}</span>
+                          <item.icon className="w-4 h-4 shrink-0" />
                           <span className="text-xs font-medium">{item.label}</span>
                         </label>
                       )
@@ -829,10 +838,10 @@ export default function SettingsPage() {
                   <Button onClick={() => {
                     localStorage.setItem('hidden_menus', JSON.stringify(hiddenMenus))
                     window.dispatchEvent(new Event('menu-updated'))
-                    setMenuControlMsg('✅ ' + t.menu_control_saved)
+                    setMenuControlMsg('✓ ' + t.menu_control_saved)
                     setTimeout(() => setMenuControlMsg(''), 2000)
                   }} className="w-full">
-                    💾 {t.btn_save}
+                    {t.btn_save}
                   </Button>
                 </div>
               )}
@@ -849,13 +858,13 @@ export default function SettingsPage() {
                         <p className="font-bold text-ink">{r.name}</p>
                         <div className="flex flex-wrap gap-1 mt-2">
                           {(r.permissions || []).filter((p: string) => p !== 'dashboard').map((p: string) => (
-                            <span key={p} className="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full">{ALL_PAGES.find(x => x.key === p)?.label || p}</span>
+                            <span key={p} className="text-xs bg-info-bg text-info px-2 py-0.5 rounded-full">{ALL_PAGES.find(x => x.key === p)?.label || p}</span>
                           ))}
                         </div>
                       </div>
                       <div className="flex gap-2 ml-4">
-                        <button onClick={() => setRoleModal({...r, permissions: r.permissions || []})} className="px-3 py-1 bg-yellow-500 text-white rounded text-xs min-h-11">{t.settings_role_edit}</button>
-                        <button onClick={() => deleteRole(r.id)} className="px-3 py-1 bg-red-500 text-white rounded text-xs min-h-11">{t.settings_role_delete}</button>
+                        <button onClick={() => setRoleModal({...r, permissions: r.permissions || []})} className="px-3 py-1 bg-yellow-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110">{t.settings_role_edit}</button>
+                        <button onClick={() => deleteRole(r.id)} className="px-3 py-1 bg-red-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110">{t.settings_role_delete}</button>
                       </div>
                     </div>
                   ))}
@@ -891,7 +900,7 @@ export default function SettingsPage() {
                 <div className="flex gap-2 flex-wrap mb-3">
                   <button onClick={() => setUserModal({...userModal, role: 'Admin', role_id: null, permissions: ['all']})}
                     className={'px-3 py-1.5 min-h-11 rounded-lg text-xs font-medium border-2 transition-all ' + (String(userModal.role || '').trim().toLowerCase()==='admin' ? 'border-violet-border bg-violet-bg text-violet' : 'border-line text-ink-muted')}>
-                    🔑 Admin
+                    <KeyRound className="inline w-4 h-4 mr-1" />Admin
                   </button>
                   {roles.map((r:any) => (
                     <button key={r.id} onClick={() => setUserModal({...userModal, role: r.name, role_id: r.id, permissions: null})}
@@ -926,7 +935,7 @@ export default function SettingsPage() {
                             const updated = cur.includes(p.key) ? cur.filter((x:string) => x !== p.key) : [...cur, p.key]
                             setUserModal({...userModal, permissions: updated})
                           }} className="w-4 h-4" />
-                        <span className="text-xs">{p.label}</span>
+                        <p.icon className="w-4 h-4 shrink-0" /><span className="text-xs">{p.label}</span>
                       </label>
                     )
                   })}
@@ -936,7 +945,7 @@ export default function SettingsPage() {
             <div className="flex gap-2 mt-5">
               <button onClick={() => setUserModal(null)} className="flex-1 py-2 border border-line rounded-lg text-sm min-h-11">{t.cancel}</button>
               <Button onClick={saveUser} disabled={userSaving} className="flex-1">
-                {userSaving ? t.settings_saving : '✅ ' + t.save}
+                {userSaving ? t.settings_saving : t.save}
               </Button>
             </div>
           </div>
@@ -946,7 +955,7 @@ export default function SettingsPage() {
       <ERPModal open={!!roleModal}>{roleModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[60] p-4">
           <div className="bg-surface-1 rounded-xl p-6 w-full max-w-md shadow-xl max-h-[90vh] overflow-y-auto">
-            <h3 className="font-bold text-lg mb-4">🔐 {roleModal.id ? t.settings_role_modal_edit : t.settings_role_modal_add}</h3>
+            <h3 className="font-bold text-lg mb-4"><Lock className="inline w-5 h-5 mr-1.5 align-[-2px]" />{roleModal.id ? t.settings_role_modal_edit : t.settings_role_modal_add}</h3>
             <div className="mb-4">
               <label className="block text-xs font-medium text-ink-secondary mb-1">{t.settings_role_name}</label>
               <input type="text" value={roleModal.name} onChange={e => setRoleModal({...roleModal, name: e.target.value})} className="w-full p-2 border rounded-lg text-sm" />
@@ -957,7 +966,7 @@ export default function SettingsPage() {
                 {ALL_PAGES.map(p => (
                   <label key={p.key} className="flex items-center gap-2 p-2 border rounded-lg cursor-pointer hover:bg-surface-2">
                     <input type="checkbox" checked={(roleModal.permissions || []).includes(p.key)} onChange={() => togglePerm(p.key)} className="w-4 h-4" />
-                    <span className="text-sm">{p.label}</span>
+                    <p.icon className="w-4 h-4 shrink-0" /><span className="text-sm">{p.label}</span>
                   </label>
                 ))}
               </div>
@@ -965,7 +974,7 @@ export default function SettingsPage() {
             <div className="flex gap-2">
               <button onClick={() => setRoleModal(null)} className="flex-1 py-2 border border-line rounded-lg text-sm min-h-11">{t.cancel}</button>
               <Button onClick={saveRole} disabled={roleSaving || !roleModal.name} className="flex-1">
-                {roleSaving ? t.settings_saving : '✅ ' + t.save}
+                {roleSaving ? t.settings_saving : t.save}
               </Button>
             </div>
           </div>
@@ -974,31 +983,34 @@ export default function SettingsPage() {
 
       {/* Logout Confirm */}
       {showLogout && (
+      <ERPModal open={showLogout} onClose={() => setShowLogout(false)} ariaLabel={t.logout_confirm}>
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[70] p-4">
           <div className="bg-surface-1 rounded-2xl p-6 w-full max-w-sm shadow-2xl text-center">
-            <div className="text-5xl mb-3">🚪</div>
+            <LogOut className="w-12 h-12 mx-auto mb-3 text-warning" />
             <h2 className="font-bold text-lg mb-2 text-[var(--color-text)]">{t.logout_confirm}</h2>
             <p className="text-sm text-ink-muted mb-5">{t.logout_confirm_desc}</p>
             <div className="flex gap-3">
               <button onClick={() => setShowLogout(false)}
-                className="flex-1 py-2.5 border-2 rounded-xl text-sm font-medium border-line text-ink">
+                className="flex-1 py-2.5 min-h-11 border-2 rounded-xl text-sm font-medium border-line text-ink active:scale-95">
                 {t.cancel}
               </button>
               <button onClick={handleLogout}
-                className="flex-1 py-2.5 bg-orange-500 text-white rounded-xl text-sm font-medium">
-                🚪 {t.logout}
+                className="flex-1 py-2.5 min-h-11 bg-orange-500 text-white rounded-xl text-sm font-medium active:scale-95 hover:brightness-110">
+                <LogOut className="inline w-4 h-4 mr-1" />{t.logout}
               </button>
             </div>
           </div>
         </div>
+      </ERPModal>
       )}
 
       {/* Delete Account Confirm */}
       {showDeleteAccount && (
+      <ERPModal open={showDeleteAccount} onClose={() => { setShowDeleteAccount(false); setDeleteConfirmText(''); setDeleteCompanyConfirmText('') }} ariaLabel={t.delete_company}>
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[70] p-4">
           <div className="bg-surface-1 rounded-2xl p-6 w-full max-w-sm shadow-2xl">
             <div className="text-center mb-4">
-              <div className="text-5xl mb-3">⚠️</div>
+              <AlertTriangle className="w-12 h-12 mx-auto mb-3 text-danger" />
               <h2 className="font-bold text-lg text-danger">{t.delete_company}</h2>
               <p className="text-sm text-ink-muted mt-2">{t.delete_company_warning}</p>
               <p className="text-sm font-bold text-danger mt-2">{company?.name || '—'}</p>
@@ -1021,17 +1033,18 @@ export default function SettingsPage() {
             </div>
             <div className="flex gap-3">
               <button onClick={() => { setShowDeleteAccount(false); setDeleteConfirmText(''); setDeleteCompanyConfirmText('') }}
-                className="flex-1 py-2.5 border-2 rounded-xl text-sm font-medium">
+                className="flex-1 py-2.5 min-h-11 border-2 rounded-xl text-sm font-medium active:scale-95">
                 {t.cancel}
               </button>
               <button onClick={handleDeleteAccount}
                 disabled={deleteConfirmText !== 'DELETE' || !company?.name?.trim() || deleteCompanyConfirmText.trim() !== company.name.trim() || deleting}
-                className="flex-1 py-2.5 bg-red-600 text-white rounded-xl text-sm font-medium disabled:opacity-40">
-                {deleting ? t.deleting : '🗑️ ' + t.delete_company}
+                className="flex-1 py-2.5 min-h-11 bg-red-600 text-white rounded-xl text-sm font-medium active:scale-95 hover:brightness-110 disabled:opacity-40">
+                {deleting ? t.deleting : <><Trash2 className="inline w-4 h-4 mr-1" />{t.delete_company}</>}
               </button>
             </div>
           </div>
         </div>
+      </ERPModal>
       )}
 
       <ConfirmModal open={confirmState.open} message={confirmState.msg}

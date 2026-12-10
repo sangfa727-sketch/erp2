@@ -10,7 +10,7 @@ body {
   background-color: var(--color-bg);
   color: var(--color-text);
   font-family: var(--font-noto, 'Noto Sans Myanmar', system-ui, sans-serif);
-  transition: background-color 0.2s, color 0.2s;
+  transition: background-color var(--motion-page) var(--motion-ease), color var(--motion-page) var(--motion-ease);
 }
 
 /* ── Dark mode — Card/Panel backgrounds ── */
@@ -160,7 +160,7 @@ body {
   border-radius: 1rem;
   box-shadow: 0 1px 3px rgba(0,0,0,0.06), 0 4px 16px rgba(0,0,0,0.06);
   border: 1px solid var(--color-border);
-  transition: box-shadow 0.2s, transform 0.15s;
+  transition: box-shadow var(--motion-page) var(--motion-ease), transform var(--motion-micro) var(--motion-ease);
 }
 
 .card-elevated:hover {
@@ -183,7 +183,7 @@ body {
   padding: 1.25rem;
   border: 1px solid var(--color-border);
   box-shadow: 0 2px 8px rgba(0,0,0,0.05), 0 1px 2px rgba(0,0,0,0.04);
-  transition: all 0.2s ease;
+  transition: all var(--motion-page) var(--motion-ease);
   cursor: pointer;
 }
 
@@ -206,7 +206,7 @@ body {
   border-radius: 0.875rem;
   border: 1px solid var(--color-border);
   box-shadow: 0 1px 4px rgba(0,0,0,0.05);
-  transition: all 0.15s ease;
+  transition: all var(--motion-micro) var(--motion-ease);
   overflow: hidden;
 }
 
@@ -341,7 +341,7 @@ select:focus-visible {
   background: currentColor;
   opacity: 0;
   transform: scale(.96);
-  transition: opacity .12s ease, transform .12s ease;
+  transition: opacity var(--motion-micro) var(--motion-ease), transform var(--motion-micro) var(--motion-ease);
 }
 .material-control:hover::after { opacity: .035; transform: scale(1); }
 /* Press overlay only when this element itself is the press target. :active matches
@@ -436,7 +436,7 @@ select:focus-visible {
   bottom: 0;
   left: -320px;
   z-index: 230;
-  transition: left 200ms ease-out;
+  transition: left var(--motion-page) var(--motion-ease);
 }
 .erp-mobile-sidebar-drawer.is-open {
   left: 0;
@@ -558,11 +558,11 @@ select:focus-visible {
 
 .erp-sidebar .sidebar-item {
   transition:
-    background-color 160ms ease,
-    color 160ms ease,
-    border-color 160ms ease,
-    box-shadow 160ms ease,
-    transform 160ms ease;
+    background-color var(--motion-micro) var(--motion-ease),
+    color var(--motion-micro) var(--motion-ease),
+    border-color var(--motion-micro) var(--motion-ease),
+    box-shadow var(--motion-micro) var(--motion-ease),
+    transform var(--motion-micro) var(--motion-ease);
 }
 .erp-sidebar .sidebar-item:active {
   transform: scale(.985);
@@ -571,19 +571,19 @@ select:focus-visible {
 .erp-topbar button {
   -webkit-tap-highlight-color: transparent;
   transition:
-    background-color 160ms ease,
-    color 160ms ease,
-    border-color 160ms ease,
-    box-shadow 160ms ease,
-    transform 160ms ease;
+    background-color var(--motion-micro) var(--motion-ease),
+    color var(--motion-micro) var(--motion-ease),
+    border-color var(--motion-micro) var(--motion-ease),
+    box-shadow var(--motion-micro) var(--motion-ease),
+    transform var(--motion-micro) var(--motion-ease);
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .auth-entry {
-    animation: erp-auth-enter 260ms cubic-bezier(.2, .8, .2, 1) both;
+    animation: erp-auth-enter var(--motion-page) var(--motion-ease) both;
   }
   .auth-card {
-    animation: erp-auth-card-enter 320ms cubic-bezier(.2, .8, .2, 1) 35ms both;
+    animation: erp-auth-card-enter var(--motion-page) var(--motion-ease) 35ms both;
   }
   .auth-panel {
     animation: erp-auth-panel-enter 200ms cubic-bezier(.2, .8, .2, 1) both;
@@ -647,17 +647,30 @@ select:focus-visible {
   0%, 100% { opacity: 1; }
   50% { opacity: .35; }
 }
+@keyframes cbPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: .45; transform: scale(1.35); }
+}
 @media (prefers-reduced-motion: no-preference) {
   .landing-hero-rise { animation: landing-rise var(--motion-page) var(--motion-ease) both; }
   .landing-float { animation: landing-float 5s ease-in-out infinite; }
   .landing-bar { transform-origin: left; animation: landing-bar 600ms var(--motion-ease) both; }
   .landing-pulse-dot { animation: landing-pulse-dot 1.6s ease-in-out infinite; }
+  /* Premium 3D tilt: landing dashboard mockup only. The card rests tilted and
+     settles flat on hover; transform/opacity only, reduced-motion off. */
+  .pj-tilt { perspective: 1200px; }
+  .pj-tilt-card { transform: rotateX(6deg) rotateY(-4deg); transform-style: preserve-3d; transition: transform var(--motion-page) var(--motion-ease), box-shadow var(--motion-page) var(--motion-ease); }
+  .pj-tilt-card:hover { transform: rotateX(0deg) rotateY(0deg); box-shadow: 0 24px 48px rgba(15, 23, 42, 0.18); }
+  /* ModeSelector cards: hover lift/border via CSS (was JS style mutation). */
+  .mode-card { transition: transform var(--motion-micro) var(--motion-ease), box-shadow var(--motion-micro) var(--motion-ease), border-color var(--motion-micro) var(--motion-ease); }
+  .mode-card:hover { transform: translateY(-2px); box-shadow: 0 10px 20px color-mix(in srgb, var(--accent, #6366f1) 15%, transparent); border-color: var(--accent, #6366f1); }
   @supports (animation-timeline: view()) {
     .landing-scroll { animation: landing-rise var(--motion-page) var(--motion-ease) both; animation-timeline: view(); animation-range: entry 0% entry 30%; }
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .landing-hero-rise, .landing-float, .landing-bar, .landing-pulse-dot, .landing-scroll { animation: none; }
+  .pj-tilt-card, .mode-card { transform: none !important; transition: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

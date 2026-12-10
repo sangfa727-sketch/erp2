@@ -7,6 +7,7 @@ import { getCompanyId } from '@/lib/getCompanyId'
 import { getDb } from '@/lib/db'
 import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/lib/i18n'
+import { Undo2, CreditCard, Banknote, TriangleAlert } from 'lucide-react'
 import Button from '@/components/ui/Button'
 import { clearPendingRequest, discardUnsubmittedRequest, getPendingRequestKey, markPendingRequestAttempted } from '@/lib/idempotency'
 import { MoneyFlowMethodPicker, MoneyFlowImpact } from '@/components/finance/MoneyFlowUX'
@@ -119,7 +120,7 @@ export default function SalesReturnPage() {
 
   const save = async () => {
     if (!modal.customer_id || modal.items.length === 0) {
-      setMsg('❌ ' + tAny.sr_customer_required); return
+      setMsg('✗ ' + tAny.sr_customer_required); return
     }
     setSaving(true); setMsg('')
     const total = calcTotal(modal.items)
@@ -137,7 +138,7 @@ export default function SalesReturnPage() {
     try {
       idempotencyKey = await getPendingRequestKey(storageKey, requestPayload)
     } catch (error) {
-      setMsg('❌ ' + (error instanceof Error ? error.message : 'Secure request key unavailable'))
+      setMsg('✗ ' + (error instanceof Error ? error.message : 'Secure request key unavailable'))
       setSaving(false); return
     }
     setRequestKey(idempotencyKey)
@@ -152,11 +153,11 @@ export default function SalesReturnPage() {
       setRequestKey(null)
       clearPendingRequest(storageKey, idempotencyKey)
       await fetchAll()
-      setMsg('✅ ' + tAny.sr_saved)
+      setMsg('✓ ' + tAny.sr_saved)
       window.setTimeout(() => setMsg(''), 3000)
     } catch (error) {
       console.error('[Sales Return] save failed:', error)
-      setMsg('❌ Sales Return သိမ်းဆည်းမှု အတည်မပြုနိုင်ပါ။ ထပ်မံမလုပ်ဆောင်မီ မှတ်တမ်းကို ပြန်စစ်ပါ။')
+      setMsg('✗ Sales Return သိမ်းဆည်းမှု အတည်မပြုနိုင်ပါ။ ထပ်မံမလုပ်ဆောင်မီ မှတ်တမ်းကို ပြန်စစ်ပါ။')
     } finally {
       setSaving(false)
     }
@@ -167,7 +168,7 @@ export default function SalesReturnPage() {
       <div className="p-4 md:p-6 max-w-6xl mx-auto">
         <div className="flex items-center justify-between mb-6">
           <div>
-            <h1 className="text-xl md:text-2xl font-bold text-ink">↩️ {tAny.page_sales_return}</h1>
+            <h1 className="text-xl md:text-2xl font-bold text-ink"><Undo2 className="inline w-6 h-6 mr-1.5 align-[-3px]" />{tAny.page_sales_return}</h1>
           </div>
           <Button variant="primary" size="md" onClick={openNew}>
             {tAny.sr_return}
@@ -175,7 +176,7 @@ export default function SalesReturnPage() {
         </div>
 
         {loadError && <div role="alert" className="mb-4 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger">{loadError}</div>}
-        {msg && <p className={'mb-4 text-sm '+(msg.includes('✅')?'text-success':'text-danger')}>{msg}</p>}
+        {msg && <p className={'mb-4 text-sm '+(msg.includes('✓')?'text-success':'text-danger')}>{msg}</p>}
 
         {loading ? (
           <div className="text-center py-20 text-ink-muted">Loading...</div>
@@ -196,8 +197,8 @@ export default function SalesReturnPage() {
                   </div>
                   <div className="flex justify-between items-center">
                     <span className="font-mono text-xs text-ink-muted">#{r.id.slice(0,8).toUpperCase()}</span>
-                    <span className={`px-2 py-1 rounded-full text-xs font-medium ${r.refund_method==='credit'?'bg-blue-100 text-blue-700':'bg-success-bg text-success'}`}>
-                      {r.refund_method==='credit'?'💳 '+tAny.sr_credit:'💵 '+tAny.sr_cash}
+                    <span className={`px-2 py-1 rounded-full text-xs font-medium ${r.refund_method==='credit'?'bg-info-bg text-info':'bg-success-bg text-success'}`}>
+                      {r.refund_method==='credit' ? <><CreditCard className="inline w-3.5 h-3.5 mr-1" />{tAny.sr_credit}</> : <><Banknote className="inline w-3.5 h-3.5 mr-1" />{tAny.sr_cash}</>}
                     </span>
                   </div>
                   {r.original_transaction_id && (
@@ -207,8 +208,8 @@ export default function SalesReturnPage() {
               ))}
             </div>
             {/* Desktop Table */}
-            <div className="hidden md:block bg-surface-1 rounded-2xl shadow-sm overflow-hidden">
-              <table className="w-full text-sm">
+            <div className="hidden md:block bg-surface-1 rounded-2xl shadow-sm overflow-x-auto">
+              <table className="w-full text-sm min-w-[600px]">
                 <thead className="bg-surface-2 border-b">
                   <tr>
                     <th className="text-left p-4 font-semibold text-ink-muted">{tAny.sr_return_hash}</th>
@@ -226,12 +227,12 @@ export default function SalesReturnPage() {
                   {returns.map(r => (
                     <tr key={r.id} className="border-b hover:bg-surface-2">
                       <td className="p-4 font-mono text-xs text-ink-muted">{r.id.slice(0,8).toUpperCase()}</td>
-                      <td className="p-4 font-mono text-xs text-blue-600">{r.original_transaction_id?r.original_transaction_id.slice(0,8).toUpperCase():'-'}</td>
+                      <td className="p-4 font-mono text-xs text-info">{r.original_transaction_id?r.original_transaction_id.slice(0,8).toUpperCase():'-'}</td>
                       <td className="p-4 font-medium">{r.customer?.contact_name}</td>
                       <td className="p-4 text-right font-medium">{Number(r.total_amount).toLocaleString()} Ks</td>
                       <td className="p-4">
-                        <span className={`px-2 py-1 rounded-full text-xs font-medium ${r.refund_method==='credit'?'bg-blue-100 text-blue-700':'bg-success-bg text-success'}`}>
-                          {r.refund_method==='credit'?'💳 '+tAny.sr_credit:'💵 '+tAny.sr_cash}
+                        <span className={`px-2 py-1 rounded-full text-xs font-medium ${r.refund_method==='credit'?'bg-info-bg text-info':'bg-success-bg text-success'}`}>
+                          {r.refund_method==='credit' ? <><CreditCard className="inline w-3.5 h-3.5 mr-1" />{tAny.sr_credit}</> : <><Banknote className="inline w-3.5 h-3.5 mr-1" />{tAny.sr_cash}</>}
                         </span>
                       </td>
                       <td className="p-4 text-ink-muted text-xs">{new Date(r.created_at).toLocaleDateString()}</td>
@@ -248,8 +249,8 @@ export default function SalesReturnPage() {
         <div className="fixed inset-0 bg-black/50 flex items-end md:items-center justify-center z-50 p-0 md:p-4">
           <div className="erp-mobile-form-sheet bg-surface-1 rounded-t-2xl md:rounded-2xl p-5 md:p-6 w-full md:max-w-2xl shadow-2xl max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-5">
-              <h2 className="font-bold text-lg">↩️ {tAny.sr_modal_title}</h2>
-              <button onClick={() => !saving && setModal(null)} disabled={saving} className="text-ink-muted disabled:opacity-50 hover:text-ink-muted text-xl">✕</button>
+              <h2 className="font-bold text-lg"><Undo2 className="inline w-5 h-5 mr-1.5 align-[-2px]" />{tAny.sr_modal_title}</h2>
+              <button onClick={() => !saving && setModal(null)} disabled={saving} className="min-h-11 min-w-11 rounded-xl flex items-center justify-center text-ink-muted disabled:opacity-50 hover:bg-surface-2 hover:text-ink text-xl" aria-label="Close">✕</button>
             </div>
 
             <div className="mb-4 p-4 bg-info-bg rounded-xl">
@@ -264,7 +265,7 @@ export default function SalesReturnPage() {
               </div>
               {txnResult && (
                 <div className="mt-2 p-2 bg-surface-1 rounded-lg border border-info-border text-xs">
-                  ✅ {tAny.sr_voucher_found_msg}: {txnResult.customer?.contact_name} | Total: {Number(txnResult.total_amount).toLocaleString()} Ks
+                  ✓ {tAny.sr_voucher_found_msg}: {txnResult.customer?.contact_name} | Total: {Number(txnResult.total_amount).toLocaleString()} Ks
                 </div>
               )}
               {txnSearch && !txnResult && !txnLoading && (
@@ -322,8 +323,8 @@ export default function SalesReturnPage() {
                 onChange={(value) => setModal({...modal, refund_method: value})}
                 title={tAny.sr_refund_label}
                 options={[
-                  { value:'credit', icon:'💳', label:tAny.sr_credit, description:tAny.sr_credit_desc },
-                  { value:'cash', icon:'💵', label:tAny.sr_cash, description:tAny.sr_cash_desc },
+                  { value:'credit', icon:<CreditCard className="w-4 h-4" />, label:tAny.sr_credit, description:tAny.sr_credit_desc },
+                  { value:'cash', icon:<Banknote className="w-4 h-4" />, label:tAny.sr_cash, description:tAny.sr_cash_desc },
                 ]}
               />
 
@@ -335,13 +336,13 @@ export default function SalesReturnPage() {
                     <option value="">{tAny.sr_select}</option>
                     {banks.map(b=><option key={b.id} value={b.id}>{b.account_name}</option>)}
                   </ERPSelect>
-                  <p className="text-xs text-orange-500">⚠️ {tAny.sr_cash_warning}: {calcTotal(modal.items).toLocaleString()} Ks</p>
+                  <p className="text-xs text-orange-500"><TriangleAlert className="inline w-3.5 h-3.5 mr-1" />{tAny.sr_cash_warning}: {calcTotal(modal.items).toLocaleString()} Ks</p>
                 </div>
               )}
 
               {modal.refund_method==='credit' && modal.customer_id && (
                 <div className="p-3 bg-info-bg rounded-xl text-xs text-blue-700">
-                  💳 {tAny.sr_credit_note}: {calcTotal(modal.items).toLocaleString()} Ks
+                  <CreditCard className="inline w-3.5 h-3.5 mr-1" />{tAny.sr_credit_note}: {calcTotal(modal.items).toLocaleString()} Ks
                 </div>
               )}
 
@@ -365,9 +366,9 @@ export default function SalesReturnPage() {
             </div>
 
             <div className="flex gap-2 mt-5">
-              <button onClick={()=>{ discardUnsubmittedRequest('erp2:sales-return:pending', requestKey); setModal(null); setRequestKey(null) }} disabled={saving} className="flex-1 py-2 border border-line rounded-xl text-sm min-h-11">{tAny.sr_cancel}</button>
+              <button onClick={()=>{ discardUnsubmittedRequest('erp2:sales-return:pending', requestKey); setModal(null); setRequestKey(null) }} disabled={saving} className="flex-1 py-2 border border-line rounded-xl text-sm min-h-11 disabled:opacity-50">{tAny.sr_cancel}</button>
               <Button variant="primary" size="md" onClick={save} disabled={saving} className="flex-1">
-                {saving?tAny.sr_saving:'💾 '+tAny.sr_save}
+                {saving?tAny.sr_saving:tAny.sr_save}
               </Button>
             </div>
           </div>

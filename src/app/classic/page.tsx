@@ -284,7 +284,7 @@ export default function LandingPage() {
                   <div className="w-3 h-3 rounded-full bg-yellow-400" />
                   <div className="w-3 h-3 rounded-full bg-green-400" />
                   <div className="flex-1 flex items-center px-3 bg-slate-700 rounded-full h-5 ml-2">
-                    <span className="text-slate-300 text-[11px] font-medium truncate">{c.preview_title}</span>
+                    <span className="text-slate-300 text-xs font-medium truncate">{c.preview_title}</span>
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-2">

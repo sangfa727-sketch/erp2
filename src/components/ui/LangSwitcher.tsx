@@ -18,14 +18,18 @@ export default function LangSwitcher() {
     const handler = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
     }
+    const keyHandler = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
     document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
+    document.addEventListener('keydown', keyHandler)
+    return () => { document.removeEventListener('mousedown', handler); document.removeEventListener('keydown', keyHandler) }
   }, [])
 
   return (
     <div ref={ref} className="relative">
       <button
         onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        aria-haspopup="menu"
         className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-all bg-surface-3 border border-line text-[#475569] min-h-11"
        >
         <span>{current.flag}</span>
@@ -37,9 +41,9 @@ export default function LangSwitcher() {
       </button>
 
       {open && (
-        <div className="absolute right-0 top-full mt-1.5 rounded-xl overflow-hidden z-50 bg-surface-1 border border-line shadow-lg min-w-[140px]">
+        <div role="menu" className="absolute right-0 top-full mt-1.5 rounded-xl overflow-hidden z-50 bg-surface-1 border border-line shadow-lg min-w-[140px]">
           {LANGS.map(l => (
-            <button key={l.code}
+            <button key={l.code} role="menuitem" aria-checked={lang === l.code}
               onClick={() => { setLang(l.code as any); setOpen(false) }}
               className={`w-full flex items-center gap-2.5 px-4 py-2.5 text-sm transition-colors hover:bg-surface-2 ${lang === l.code ? 'bg-info-bg text-info font-semibold' : 'text-ink font-normal'}`}>
               <span className="text-base">{l.flag}</span>

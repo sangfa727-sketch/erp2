@@ -111,7 +111,7 @@ const L: Record<Lang, Labels> = {
     newChat: 'စကားဝိုင်းအသစ်',
     close: 'ပိတ်ရန်',
     sendHint: 'ပို့ရန်',
-    empty: '👋 မင်္ဂလာပါ! စာဖြင့်ဖြစ်စေ၊ အသံဖြင့်ဖြစ်စေ မေးနိုင်ပါတယ်။',
+    empty: 'မင်္ဂလာပါ! စာဖြင့်ဖြစ်စေ၊ အသံဖြင့်ဖြစ်စေ မေးနိုင်ပါတယ်။',
     errorSend: 'မပို့နိုင်ပါ။ ထပ်ကြိုးစားပါ။',
     errorMic: 'မိုက်ခ်ဖွင့်လို့မရပါ။ Browser permission စစ်ပါ။',
     errorTranscribe: 'အသံ ပြောင်းလို့မရပါ။ ထပ်ပြောကြည့်ပါ။',
@@ -121,13 +121,13 @@ const L: Record<Lang, Labels> = {
     confirm: '✓ ဟုတ်ကဲ့',
     cancel: '✗ မဟုတ်ပါ',
     executing: 'မှတ်နေ...',
-    executed: '✅ မှတ်ပြီးပါပြီ',
-    cancelled: '❌ ဖျက်လိုက်ပါပြီ',
-    saleSuccess: '✅ ရောင်းအား မှတ်ပြီး။ Receipt',
-    purchaseSuccess: '✅ ဝယ်ယူမှတ်ပြီး။ PO',
-    expenseSuccess: '✅ ကုန်ကျစရိတ်မှတ်ပြီး။',
-    paymentSuccess: '✅ ငွေပေးချေမှု မှတ်ပြီး။',
-    receiveSuccess: '✅ ပစ္စည်း လက်ခံပြီးပါပြီ။ PO',
+    executed: '✓ မှတ်ပြီးပါပြီ',
+    cancelled: '✗ ဖျက်လိုက်ပါပြီ',
+    saleSuccess: '✓ ရောင်းအား မှတ်ပြီး။ Receipt',
+    purchaseSuccess: '✓ ဝယ်ယူမှတ်ပြီး။ PO',
+    expenseSuccess: '✓ ကုန်ကျစရိတ်မှတ်ပြီး။',
+    paymentSuccess: '✓ ငွေပေးချေမှု မှတ်ပြီး။',
+    receiveSuccess: '✓ ပစ္စည်း လက်ခံပြီးပါပြီ။ PO',
     voiceCleared: '↺ ဖျက်လိုက်ပါပြီ',
     voiceSent: '➤ ပို့လိုက်ပါပြီ',
     noAudio: 'အသံ မရှင်းပါ၊ ပြန်ပြောကြည့်ပါ',
@@ -140,7 +140,7 @@ const L: Record<Lang, Labels> = {
     newChat: 'New Chat',
     close: 'Close',
     sendHint: 'Send',
-    empty: '👋 Hi! Type a message or tap the mic to speak.',
+    empty: 'Hi! Type a message or tap the mic to speak.',
     errorSend: 'Failed to send. Try again.',
     errorMic: 'Could not open mic. Check browser permission.',
     errorTranscribe: 'Could not transcribe audio. Try again.',
@@ -150,13 +150,13 @@ const L: Record<Lang, Labels> = {
     confirm: '✓ Yes',
     cancel: '✗ No',
     executing: 'Saving...',
-    executed: '✅ Done',
-    cancelled: '❌ Cancelled',
-    saleSuccess: '✅ Sale recorded. Receipt',
-    purchaseSuccess: '✅ Purchase recorded. PO',
-    expenseSuccess: '✅ Expense recorded.',
-    paymentSuccess: '✅ Payment recorded.',
-    receiveSuccess: '✅ Goods received. PO',
+    executed: '✓ Done',
+    cancelled: '✗ Cancelled',
+    saleSuccess: '✓ Sale recorded. Receipt',
+    purchaseSuccess: '✓ Purchase recorded. PO',
+    expenseSuccess: '✓ Expense recorded.',
+    paymentSuccess: '✓ Payment recorded.',
+    receiveSuccess: '✓ Goods received. PO',
     voiceCleared: '↺ Cleared',
     voiceSent: '➤ Sent',
     noAudio: 'No clear audio detected, please try again.',
@@ -169,7 +169,7 @@ const L: Record<Lang, Labels> = {
     newChat: 'แชทใหม่',
     close: 'ปิด',
     sendHint: 'ส่ง',
-    empty: '👋 สวัสดี! พิมพ์ข้อความหรือกดไมค์',
+    empty: 'สวัสดี! พิมพ์ข้อความหรือกดไมค์',
     errorSend: 'ส่งไม่สำเร็จ ลองใหม่',
     errorMic: 'เปิดไมค์ไม่ได้ ตรวจสอบสิทธิ์',
     errorTranscribe: 'แปลงเสียงไม่สำเร็จ ลองใหม่',
@@ -179,13 +179,13 @@ const L: Record<Lang, Labels> = {
     confirm: '✓ ใช่',
     cancel: '✗ ไม่',
     executing: 'กำลังบันทึก...',
-    executed: '✅ บันทึกแล้ว',
-    cancelled: '❌ ยกเลิก',
-    saleSuccess: '✅ บันทึกการขาย',
-    purchaseSuccess: '✅ บันทึกการซื้อ PO',
-    expenseSuccess: '✅ บันทึกค่าใช้จ่าย',
-    paymentSuccess: '✅ บันทึกชำระเงิน',
-    receiveSuccess: '✅ รับสินค้า PO',
+    executed: '✓ บันทึกแล้ว',
+    cancelled: '✗ ยกเลิก',
+    saleSuccess: '✓ บันทึกการขาย',
+    purchaseSuccess: '✓ บันทึกการซื้อ PO',
+    expenseSuccess: '✓ บันทึกค่าใช้จ่าย',
+    paymentSuccess: '✓ บันทึกชำระเงิน',
+    receiveSuccess: '✓ รับสินค้า PO',
     voiceCleared: '↺ ล้างแล้ว',
     voiceSent: '➤ ส่งแล้ว',
     noAudio: 'เสียงไม่ชัด ลองใหม่',
@@ -553,7 +553,7 @@ export default function ChatBubble() {
       } catch (e: any) {
         const updated = addMessage(session, {
           role: 'assistant',
-          content: `⚠ ${e?.message || 'Unknown error'}`,
+          content: `${e?.message || 'Unknown error'}`,
           lang: session.language,
         });
         setSession(updated);
@@ -1755,6 +1755,10 @@ if (
     @keyframes cbMsgIn {
       from { transform: translateY(6px); opacity: 0; }
       to   { transform: translateY(0);   opacity: 1; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .erp2-chatbubble-panel * { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
     }
   `;
   document.head.appendChild(style);

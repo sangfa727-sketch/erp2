@@ -87,7 +87,7 @@ export default function ResetPasswordPage() {
             </Button>
           </form>
         )}
-        <a href="/login" className="block text-center mt-4 text-blue-600 text-sm">Back to login</a>
+        <a href="/login" className="block text-center mt-4 text-info text-sm">Back to login</a>
       </section>
     </main>
   )

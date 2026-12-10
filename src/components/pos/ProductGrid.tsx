@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { getDb } from '@/lib/db'
 import { useI18n } from '@/lib/i18n'
+import { Camera, Package } from 'lucide-react'
 import BarcodeScanner from './BarcodeScanner'
 import { getCompanyId } from '@/lib/getCompanyId'
 
@@ -84,7 +85,7 @@ export default function ProductGrid({ onAddToCart }: { onAddToCart: (p: any) => 
           title="Barcode Scanner"
           className="pos-scan material-control px-3 font-medium text-white transition-all active:scale-95 bg-[var(--color-primary)] min-w-11"
          >
-          📷
+          <Camera className="w-5 h-5 mx-auto" />
         </button>
       </div>
 
@@ -100,7 +101,7 @@ export default function ProductGrid({ onAddToCart }: { onAddToCart: (p: any) => 
       ) : filtered.length === 0 ? (
         <div className="flex-1 flex items-center justify-center">
           <div className="text-center">
-            <p className="text-4xl mb-2 opacity-30">📦</p>
+            <Package className="w-10 h-10 mx-auto mb-2 text-ink-muted opacity-30" />
             <p className="text-sm text-ink-secondary">{t.no_data}</p>
           </div>
         </div>

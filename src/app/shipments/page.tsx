@@ -8,6 +8,7 @@ import { createClient } from '@/lib/supabase'
 import { getDb } from '@/lib/db'
 import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/lib/i18n'
+import { Truck, Car, Package, StickyNote } from 'lucide-react'
 import Button from '@/components/ui/Button'
 import ConfirmModal from '@/components/ui/ConfirmModal'
 import { toEnglishNumber } from '@/lib/utils'
@@ -164,7 +165,7 @@ export default function ShipmentsPage() {
       setMsg('')
       void fetchAll()
     } catch (error: any) {
-      setMsg('❌ ' + (error?.message || 'Shipment သိမ်းဆည်းမှု မအောင်မြင်ပါ'))
+      setMsg('✗ ' + (error?.message || 'Shipment သိမ်းဆည်းမှု မအောင်မြင်ပါ'))
     } finally {
       setSaving(false)
     }
@@ -194,12 +195,12 @@ export default function ShipmentsPage() {
     <AppLayout>
       <div className="px-3 py-4 md:p-6 max-w-6xl mx-auto">
         <div className="flex items-center justify-between gap-3 mb-4">
-          <h1 className="text-xl md:text-2xl font-bold text-ink">🚚 {t.page_shipments}</h1>
+          <h1 className="text-xl md:text-2xl font-bold text-ink"><Truck className="inline w-6 h-6 mr-1.5 align-[-3px]" />{t.page_shipments}</h1>
           <Button variant="primary" size="md" onClick={()=>setModal({...EMPTY})}>{t.ship_add_btn}</Button>
         </div>
 
         {/* Status filter */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mb-4">
+        <div className="erp-stagger grid grid-cols-2 lg:grid-cols-4 gap-2 mb-4">
           {Object.entries(STATUS_LABELS).map(([key,label])=>{
             const count = shipments.filter(s=>s.status===key).length
             return (
@@ -231,7 +232,7 @@ export default function ShipmentsPage() {
           : filtered.map(s=>{
             const expanded = expandedId===s.id
             return (
-              <div key={s.id} className="material-control rounded-xl overflow-hidden">
+              <div key={s.id} className="rounded-xl overflow-hidden bg-surface-1 border border-line shadow-sm">
                 <div className="p-4" data-pressable onClick={()=>setExpandedId(expanded?null:s.id)}>
                   <div className="flex justify-between items-start">
                     <div>
@@ -249,16 +250,16 @@ export default function ShipmentsPage() {
                   <div className="flex justify-between items-center mt-2">
                     <span className="text-xs text-ink-muted">{expanded?'▲':'▼ အသေးစိတ်'}</span>
                     <div className="flex gap-2">
-                      <button onClick={e=>{e.stopPropagation();setModal({...s})}} className="material-control min-h-[44px] px-3 py-1 rounded-xl text-xs text-white">ပြင်</button>
-                      <button onClick={e=>{e.stopPropagation();handleDelete(s.id)}} className="material-control min-h-[44px] px-3 py-1 rounded-xl text-xs text-white">ဖျက်</button>
+                      <button onClick={e=>{e.stopPropagation();setModal({...s})}} className="material-control min-h-[44px] px-3 py-1 rounded-xl text-xs text-white bg-yellow-500 hover:bg-yellow-600 active:scale-95">ပြင်</button>
+                      <button onClick={e=>{e.stopPropagation();handleDelete(s.id)}} className="material-control min-h-[44px] px-3 py-1 rounded-xl text-xs text-white bg-red-500 hover:bg-red-600 active:scale-95">ဖျက်</button>
                     </div>
                   </div>
                 </div>
                 {expanded && (
                   <div className="border-t px-4 pb-3 bg-surface-2 text-xs space-y-1">
-                    {s.vehicle_number && <p>🚗 {s.vehicle_number}</p>}
-                    {s.tracking_number && <p>📦 {s.tracking_number}</p>}
-                    {s.notes && <p>📝 {s.notes}</p>}
+                    {s.vehicle_number && <p><Car className="inline w-3.5 h-3.5 mr-1" />{s.vehicle_number}</p>}
+                    {s.tracking_number && <p><Package className="inline w-3.5 h-3.5 mr-1" />{s.tracking_number}</p>}
+                    {s.notes && <p><StickyNote className="inline w-3.5 h-3.5 mr-1" />{s.notes}</p>}
                     <p>ကုန်ကျ: {s.charge_type==='fixed'?'Fixed':s.charge_type==='per_unit'?'Per Unit':'Per Weight'} — K {Number(s.charge_rate).toLocaleString()}</p>
                   </div>
                 )}
@@ -268,8 +269,8 @@ export default function ShipmentsPage() {
         </div>
 
         {/* Desktop Table */}
-        <div className="hidden md:block bg-surface-1 rounded-xl shadow-sm overflow-hidden">
-          <table className="w-full text-sm">
+        <div className="hidden md:block bg-surface-1 rounded-xl shadow-sm overflow-x-auto">
+          <table className="w-full text-sm min-w-[600px]">
             <thead className="bg-surface-2 border-b">
               <tr>
                 <th className="text-left p-3 font-semibold text-ink-muted">{t.col_date}</th>
@@ -293,8 +294,8 @@ export default function ShipmentsPage() {
                   </td>
                   <td className="p-3 text-xs">{s.origin&&<span className="text-ink-muted">{s.origin} → </span>}{s.destination}</td>
                   <td className="p-3 text-xs text-ink-muted">
-                    {s.vehicle_number&&<div>🚗 {s.vehicle_number}</div>}
-                    {s.tracking_number&&<div>📦 {s.tracking_number}</div>}
+                    {s.vehicle_number&&<div><Car className="inline w-3.5 h-3.5 mr-1" />{s.vehicle_number}</div>}
+                    {s.tracking_number&&<div><Package className="inline w-3.5 h-3.5 mr-1" />{s.tracking_number}</div>}
                   </td>
                   <td className="p-3 text-right font-bold text-blue-700">K {Number(s.total_charge).toLocaleString()}</td>
                   <td className="p-3 text-center">
@@ -302,8 +303,8 @@ export default function ShipmentsPage() {
                   </td>
                   <td className="p-3 text-center">
                     <div className="flex gap-1 justify-center">
-                      <button onClick={()=>setModal({...s})} className="px-2 py-1 bg-yellow-500 text-white rounded text-xs min-h-11">ပြင်</button>
-                      <button onClick={()=>handleDelete(s.id)} className="px-2 py-1 bg-red-500 text-white rounded text-xs min-h-11">ဖျက်</button>
+                      <button onClick={()=>setModal({...s})} className="px-2 py-1 bg-yellow-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110">ပြင်</button>
+                      <button onClick={()=>handleDelete(s.id)} className="px-2 py-1 bg-red-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110">ဖျက်</button>
                     </div>
                   </td>
                 </tr>
@@ -436,10 +437,10 @@ export default function ShipmentsPage() {
                   <label className="block text-xs font-medium text-ink-secondary mb-1">{t.col_status}</label>
                   <ERPSelect value={modal.status} onChange={e=>setModal({...modal,status:e.target.value})}
                     className="pos-search w-full min-h-[48px] p-3 border rounded-xl text-sm">
-                    <option value="pending">⏳ Pending</option>
-                    <option value="in_transit">🚚 In Transit</option>
-                    <option value="delivered">✅ Delivered</option>
-                    <option value="cancelled">❌ Cancelled</option>
+                    <option value="pending">Pending</option>
+                    <option value="in_transit">In Transit</option>
+                    <option value="delivered">Delivered</option>
+                    <option value="cancelled">Cancelled</option>
                   </ERPSelect>
                 </div>
               </div>
@@ -454,11 +455,11 @@ export default function ShipmentsPage() {
                   className="pos-search w-full min-h-[48px] p-3 border rounded-xl text-sm" rows={2} />
               </div>
             </div>
-            {msg&&<p className={'text-sm mt-3 '+(msg.includes('✅')?'text-success':'text-danger')}>{msg}</p>}
+            {msg&&<p className={'text-sm mt-3 '+(msg.includes('✓')?'text-success':'text-danger')}>{msg}</p>}
             <div className="flex gap-2 mt-4">
               <button onClick={()=>!saving && setModal(null)} disabled={saving} className="material-control flex-1 min-h-[52px] py-2.5 border rounded-xl text-sm disabled:opacity-50">{t.btn_cancel}</button>
               <Button variant="primary" size="lg" onClick={handleSave} disabled={saving} className="flex-1">
-                {saving ? t.settings_saving : '✅ ' + t.btn_save}
+                {saving ? t.settings_saving : '✓ ' + t.btn_save}
               </Button>
             </div>
           </div>

@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase'
 import { getDb } from '@/lib/db'
 import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/lib/i18n'
+import { Phone, Calendar, StickyNote, Banknote } from 'lucide-react'
 import Button from '@/components/ui/Button'
 import ConfirmModal from '@/components/ui/ConfirmModal'
 import { toEnglishNumber } from '@/lib/utils'
@@ -146,7 +147,7 @@ export default function EmployeesPage() {
   }
 
   const filtered = employees.filter(e =>
-    e.full_name.toLowerCase().includes(search.toLowerCase()) ||
+    (e.full_name || '').toLowerCase().includes(search.toLowerCase()) ||
     (e.position||'').toLowerCase().includes(search.toLowerCase())
   )
   const activeCount = employees.filter(e=>e.is_active).length
@@ -165,11 +166,11 @@ export default function EmployeesPage() {
         {loadError && <div role="alert" className="mb-4 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger">{loadError}</div>}
 
         <div className="mb-4">
-          <input type="text" placeholder={tAny.search_placeholder||'ရှာပါ...'} value={search}
+          <input type="text" aria-label={tAny.search_placeholder||'ရှာပါ...'} placeholder={tAny.search_placeholder||'ရှာပါ...'} value={search}
             onChange={e=>setSearch(e.target.value)} className="w-full p-2 border rounded-lg text-sm" />
         </div>
 
-        {msg&&<p className={'mb-3 text-sm '+(msg.includes('✅')?'text-success':'text-danger')}>{msg}</p>}
+        {msg&&<p className={'mb-3 text-sm '+(msg.includes('✓')?'text-success':'text-danger')}>{msg}</p>}
 
         {/* Mobile Card View */}
         <div className="md:hidden space-y-3">
@@ -181,30 +182,30 @@ export default function EmployeesPage() {
                 <div>
                   <p className="font-bold text-ink">{e.full_name}</p>
                   <p className="text-xs text-ink-muted">{e.position||'-'}</p>
-                  {e.phone&&<p className="text-xs text-ink-muted">📞 {e.phone}</p>}
+                  {e.phone&&<p className="text-xs text-ink-muted"><Phone className="inline w-3.5 h-3.5 mr-1" />{e.phone}</p>}
                 </div>
                 <div className="text-right">
-                  {e.base_salary>0&&<p className="text-sm font-bold text-blue-600">K {Number(e.base_salary).toLocaleString()}</p>}
+                  {e.base_salary>0&&<p className="text-sm font-bold text-info">K {Number(e.base_salary).toLocaleString()}</p>}
                   {!e.is_active&&<span className="text-xs text-danger">{tAny.emp_inactive}</span>}
                 </div>
               </div>
-              {e.join_date&&<p className="text-xs text-ink-muted mb-2">📅 {e.join_date}</p>}
-              {e.notes&&<p className="text-xs text-ink-muted mb-2">📝 {e.notes}</p>}
+              {e.join_date&&<p className="text-xs text-ink-muted mb-2"><Calendar className="inline w-3.5 h-3.5 mr-1" />{e.join_date}</p>}
+              {e.notes&&<p className="text-xs text-ink-muted mb-2"><StickyNote className="inline w-3.5 h-3.5 mr-1" />{e.notes}</p>}
               <div className="flex gap-2">
                 <button onClick={()=>setSalaryModal({emp_id:e.id,emp_name:e.full_name,amount:String(e.base_salary||''),type:'salary',date:getLocalDateInput(),paid_by:'cash',note:''})}
-                  className="flex-1 py-1.5 bg-green-500 text-white rounded-lg text-xs min-h-11">{tAny.emp_pay_btn}</button>
+                  className="flex-1 py-1.5 bg-green-500 text-white rounded-lg text-xs min-h-11 active:scale-95 hover:brightness-110">{tAny.emp_pay_btn}</button>
                 <button onClick={()=>setModal({...e,base_salary:String(e.base_salary||'')})}
-                  className="flex-1 py-1.5 bg-yellow-500 text-white rounded-lg text-xs min-h-11">{t.btn_edit}</button>
+                  className="flex-1 py-1.5 bg-yellow-500 text-white rounded-lg text-xs min-h-11 active:scale-95 hover:brightness-110">{t.btn_edit}</button>
                 <button onClick={()=>handleDelete(e.id)}
-                  className="px-3 py-1.5 bg-red-500 text-white rounded-lg text-xs min-h-11">{t.btn_delete}</button>
+                  className="px-3 py-1.5 bg-red-500 text-white rounded-lg text-xs min-h-11 active:scale-95 hover:brightness-110">{t.btn_delete}</button>
               </div>
             </div>
           ))}
         </div>
 
         {/* Desktop Table */}
-        <div className="hidden md:block bg-surface-1 rounded-xl shadow-sm overflow-hidden">
-          <table className="w-full text-sm">
+        <div className="hidden md:block bg-surface-1 rounded-xl shadow-sm overflow-x-auto">
+          <table className="w-full text-sm min-w-[600px]">
             <thead className="bg-surface-2 border-b">
               <tr>
                 <th className="text-left p-3 font-semibold text-ink-muted">{t.col_name}</th>
@@ -228,7 +229,7 @@ export default function EmployeesPage() {
                   <td className="p-3 text-ink-muted">{e.position||'-'}</td>
                   <td className="p-3 text-ink-muted">{e.phone||'-'}</td>
                   <td className="p-3 text-xs text-ink-muted">{e.join_date||'-'}</td>
-                  <td className="p-3 text-right font-bold text-blue-600">
+                  <td className="p-3 text-right font-bold text-info">
                     {e.base_salary>0?'K '+Number(e.base_salary).toLocaleString():'-'}
                   </td>
                   <td className="p-3 text-center">
@@ -239,11 +240,11 @@ export default function EmployeesPage() {
                   <td className="p-3 text-center">
                     <div className="flex gap-1 justify-center">
                       <button onClick={()=>setSalaryModal({emp_id:e.id,emp_name:e.full_name,amount:String(e.base_salary||''),type:'salary',date:getLocalDateInput(),paid_by:'cash',note:''})}
-                        className="px-2 py-1 bg-green-500 text-white rounded text-xs min-h-11 min-w-11">💰</button>
+                        className="px-2 py-1 bg-green-500 text-white rounded text-xs min-h-11 min-w-11 active:scale-95 hover:brightness-110" aria-label={tAny.emp_pay_btn}><Banknote className="w-4 h-4 mx-auto" /></button>
                       <button onClick={()=>setModal({...e,base_salary:String(e.base_salary||'')})}
-                        className="px-2 py-1 bg-yellow-500 text-white rounded text-xs min-h-11">{t.btn_edit}</button>
+                        className="px-2 py-1 bg-yellow-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110">{t.btn_edit}</button>
                       <button onClick={()=>handleDelete(e.id)}
-                        className="px-2 py-1 bg-red-500 text-white rounded text-xs min-h-11">{t.btn_delete}</button>
+                        className="px-2 py-1 bg-red-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110">{t.btn_delete}</button>
                     </div>
                   </td>
                 </tr>
@@ -254,7 +255,7 @@ export default function EmployeesPage() {
       </div>
 
       {/* Employee Modal */}
-      <ERPModal open={!!modal}>{modal&&(
+      <ERPModal open={!!modal} onClose={() => setModal(null)} ariaLabel={modal.id ? tAny.emp_edit_title : tAny.emp_add_title}>{modal&&(
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-end md:items-center justify-center z-50">
           <div className="erp-mobile-form-sheet bg-surface-1 rounded-t-2xl md:rounded-xl p-5 w-full md:max-w-md shadow-xl max-h-[90vh] overflow-y-auto">
             <h2 className="text-lg font-bold mb-4">{modal.id?tAny.emp_edit_title:tAny.emp_add_title}</h2>
@@ -299,11 +300,11 @@ export default function EmployeesPage() {
                 <span className="text-sm">{tAny.emp_active_label}</span>
               </label>
             </div>
-            {msg&&<p className={'text-sm mt-3 '+(msg.includes('✅')?'text-success':'text-danger')}>{msg}</p>}
+            {msg&&<p className={'text-sm mt-3 '+(msg.includes('✓')?'text-success':'text-danger')}>{msg}</p>}
             <div className="flex gap-2 mt-4">
               <button onClick={()=>!saving && (setModal(null),setMsg(''))} disabled={saving} className="flex-1 py-2.5 border rounded-lg text-sm disabled:opacity-50 min-h-11">{t.btn_cancel}</button>
               <Button variant="primary" size="md" onClick={handleSave} disabled={saving} className="flex-1">
-                {saving?t.settings_saving:'✅ '+t.btn_save}
+                {saving?t.settings_saving:t.btn_save}
               </Button>
             </div>
           </div>
@@ -311,18 +312,18 @@ export default function EmployeesPage() {
       )}</ERPModal>
 
       {/* Salary Modal */}
-      <ERPModal open={!!salaryModal}>{salaryModal&&(
+      <ERPModal open={!!salaryModal} onClose={() => setSalaryModal(null)} ariaLabel={tAny.emp_pay_title}>{salaryModal&&(
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-end md:items-center justify-center z-50">
           <div className="bg-surface-1 rounded-t-2xl md:rounded-xl p-5 w-full md:max-w-md shadow-xl">
-            <h2 className="text-lg font-bold mb-1">💰 {salaryModal.emp_name}</h2>
+            <h2 className="text-lg font-bold mb-1"><Banknote className="inline w-5 h-5 mr-1.5 align-[-2px]" />{salaryModal.emp_name}</h2>
             <p className="text-xs text-ink-muted mb-4">{tAny.emp_pay_subtitle}</p>
             <div className="space-y-3">
               <div>
                 <label className="block text-xs font-medium text-ink-secondary mb-2">{tAny.emp_pay_type}</label>
                 <div className="flex gap-2">
                   {(['salary','bonus','deduction'] as const).map(v=>(
-                    <button key={v} onClick={()=>setSalaryModal({...salaryModal,type:v})}
-                      className={`flex-1 py-2 rounded-lg text-xs font-medium border ${salaryModal.type===v?'bg-[var(--color-primary)] text-white border-[var(--color-primary)]':'bg-surface-1'}`}>
+                    <button key={v} onClick={()=>setSalaryModal({...salaryModal,type:v})} aria-pressed={salaryModal.type===v}
+                      className={`flex-1 py-2 min-h-11 rounded-lg text-xs font-medium border ${salaryModal.type===v?'bg-[var(--color-primary)] text-white border-[var(--color-primary)]':'bg-surface-1'}`}>
                       {v==='salary'?tAny.emp_pay_salary:v==='bonus'?tAny.emp_pay_bonus:tAny.emp_pay_deduction}
                     </button>
                   ))}
@@ -344,8 +345,8 @@ export default function EmployeesPage() {
                 <label className="block text-xs font-medium text-ink-secondary mb-2">{tAny.emp_pay_method}</label>
                 <div className="flex gap-2">
                   {(['cash','bank'] as const).map(v=>(
-                    <button key={v} onClick={()=>setSalaryModal({...salaryModal,paid_by:v})}
-                      className={`flex-1 py-2 rounded-lg text-xs font-medium border ${salaryModal.paid_by===v?'bg-green-600 text-white border-green-600':'bg-surface-1'}`}>
+                    <button key={v} onClick={()=>setSalaryModal({...salaryModal,paid_by:v})} aria-pressed={salaryModal.paid_by===v}
+                      className={`flex-1 py-2 min-h-11 rounded-lg text-xs font-medium border ${salaryModal.paid_by===v?'bg-green-600 text-white border-green-600':'bg-surface-1'}`}>
                       {v==='cash'?tAny.emp_pay_cash:tAny.emp_pay_bank}
                     </button>
                   ))}
@@ -357,7 +358,7 @@ export default function EmployeesPage() {
                   className="w-full p-2.5 border rounded-lg text-sm" placeholder={tAny.emp_pay_note_ph} />
               </div>
             </div>
-            {msg&&<p className={'text-sm mt-3 '+(msg.includes('✅')?'text-success':'text-danger')}>{msg}</p>}
+            {msg&&<p className={'text-sm mt-3 '+(msg.includes('✓')?'text-success':'text-danger')}>{msg}</p>}
             <div className="flex gap-2 mt-4">
               <button onClick={()=>!saving && (setSalaryModal(null),setMsg(''))} disabled={saving} className="flex-1 py-2.5 border rounded-lg text-sm disabled:opacity-50 min-h-11">{t.btn_cancel}</button>
               <button onClick={handlePaySalary} disabled={saving} className="flex-1 py-2.5 bg-green-600 text-white rounded-lg text-sm disabled:opacity-50 min-h-11">

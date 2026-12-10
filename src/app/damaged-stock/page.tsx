@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase'
 import { getCompanyId } from '@/lib/getCompanyId'
 import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/lib/i18n'
+import { StickyNote } from 'lucide-react'
 
 const STATUS_COLORS: Record<string,string> = {
   pending: 'bg-yellow-100 text-yellow-700',
@@ -210,12 +211,12 @@ export default function DamagedStockPage() {
                 <span className="text-ink-muted">လက်ကျန်: {Number(item.qty_remaining ?? item.qty ?? 0).toLocaleString()} / {Number(item.qty).toLocaleString()} × K {Number(item.landed_unit_cost ?? item.unit_cost).toLocaleString()}</span>
                 <span className="font-bold text-danger">K {(Number(item.qty_remaining ?? item.qty ?? 0) * Number(item.landed_unit_cost ?? item.unit_cost ?? 0)).toLocaleString()}</span>
               </div>
-              {item.note&&<p className="text-xs text-ink-muted mb-2">📝 {item.note}</p>}
+              {item.note&&<p className="text-xs text-ink-muted mb-2"><StickyNote className="inline w-3.5 h-3.5 mr-1" />{item.note}</p>}
               <div className="flex justify-between items-center gap-2">
                 <span className="text-xs text-ink-muted">{new Date(item.created_at).toLocaleDateString()}</span>
                 {item.status === 'pending' && Number(item.qty_remaining ?? item.qty ?? 0) > 0 && ['quarantine','partially_disposed'].includes(item.disposition) && (
                   <div className="flex flex-wrap gap-2">
-                    {item.supplier_id && <button onClick={() => openSupplierReturn(item)} className="px-3 py-2 rounded-lg bg-amber-600 text-white text-xs font-semibold min-h-11">Supplier Return</button>}
+                    {item.supplier_id && <button onClick={() => openSupplierReturn(item)} className="px-3 py-2 rounded-lg bg-amber-600 text-white text-xs font-semibold min-h-11 active:scale-95 hover:brightness-110">Supplier Return</button>}
                     <Button size="sm" onClick={() => openDiscountedResale(item)}>Discounted Resale</Button>
                   </div>
                 )}
@@ -225,8 +226,8 @@ export default function DamagedStockPage() {
         </div>
 
         {/* Desktop Table */}
-        <div className="hidden md:block bg-surface-1 rounded-xl shadow-sm overflow-hidden">
-          <table className="w-full text-sm">
+        <div className="hidden md:block bg-surface-1 rounded-xl shadow-sm overflow-x-auto">
+          <table className="w-full text-sm min-w-[600px]">
             <thead className="bg-surface-2 border-b">
               <tr>
                 <th className="text-left p-3 font-semibold text-ink-muted">{tAny.dmg_product}</th>
@@ -256,7 +257,7 @@ export default function DamagedStockPage() {
                   <td className="p-3 text-right">
                     {item.status === 'pending' && Number(item.qty_remaining ?? item.qty ?? 0) > 0 && ['quarantine','partially_disposed'].includes(item.disposition) ? (
                       <div className="flex flex-wrap justify-end gap-2">
-                        {item.supplier_id && <button onClick={() => openSupplierReturn(item)} className="px-3 py-2 rounded-lg bg-amber-600 text-white text-xs font-semibold min-h-11">Supplier Return</button>}
+                        {item.supplier_id && <button onClick={() => openSupplierReturn(item)} className="px-3 py-2 rounded-lg bg-amber-600 text-white text-xs font-semibold min-h-11 active:scale-95 hover:brightness-110">Supplier Return</button>}
                         <Button size="sm" onClick={() => openDiscountedResale(item)}>Discounted Resale</Button>
                       </div>
                     ) : <span className="text-xs text-ink-muted">—</span>}
@@ -305,7 +306,7 @@ export default function DamagedStockPage() {
             <div className="flex justify-end gap-2">
               <button type="button" disabled={reselling}
                 onClick={()=>{setResellingItem(null);setResaleRequestKey('');setResaleAttempted(false);void fetchAll()}}
-                className="px-4 py-2 rounded-lg border border-line text-ink-secondary min-h-11">ပယ်ဖျက်</button>
+                className="px-4 py-2 rounded-lg border border-line text-ink-secondary min-h-11 disabled:opacity-50">ပယ်ဖျက်</button>
               <Button type="submit" disabled={reselling}>
                 {reselling ? 'လုပ်ဆောင်နေသည်…' : 'Discounted Resale အတည်ပြုမည်'}
               </Button>
@@ -342,9 +343,9 @@ export default function DamagedStockPage() {
             {returnError && <p className="text-sm text-danger">{returnError}</p>}
             <div className="flex justify-end gap-2">
               <button type="button" disabled={returning} onClick={()=>{setReturningItem(null);setReturnRequestKey('');setReturnAttempted(false);void fetchAll()}}
-                className="px-4 py-2 rounded-lg border border-line text-ink-secondary min-h-11">ပယ်ဖျက်</button>
+                className="px-4 py-2 rounded-lg border border-line text-ink-secondary min-h-11 disabled:opacity-50">ပယ်ဖျက်</button>
               <button type="submit" disabled={returning}
-                className="px-4 py-2 rounded-lg bg-amber-600 text-white font-semibold disabled:opacity-50">
+                className="px-4 py-2 rounded-lg bg-amber-600 text-white font-semibold disabled:opacity-50 min-h-11 active:scale-95 hover:brightness-110">
                 {returning ? 'လုပ်ဆောင်နေသည်…' : 'Supplier Return အတည်ပြုမည်'}
               </button>
             </div>

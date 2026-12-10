@@ -9,6 +9,7 @@ import { getCompanyId } from '@/lib/getCompanyId'
 import { getDb } from '@/lib/db'
 import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/lib/i18n'
+import { Inbox, User, Banknote, Landmark, Wallet } from 'lucide-react'
 import { toEnglishNumber } from '@/lib/utils'
 import { clearPendingRequest, discardUnsubmittedRequest, getPendingRequestKey, markPendingRequestAttempted } from '@/lib/idempotency'
 import { MoneyFlowMethodPicker, MoneyFlowImpact } from '@/components/finance/MoneyFlowUX'
@@ -370,7 +371,7 @@ export default function ARPage() {
         ...requestPayload,
       })
       if (error) throw error
-      setMsg('✅')
+      setMsg('✓')
       clearPendingRequest(storageKey, idempotencyKey)
       await fetchAll()
       setReceiveModal({ open: false, txn: null })
@@ -415,7 +416,7 @@ export default function ARPage() {
         ...requestPayload,
       })
       if (error) throw error
-      setMsg('✅')
+      setMsg('✓')
       await fetchAll()
       setAddModal(false)
       clearPendingRequest(storageKey, idempotencyKey)
@@ -437,7 +438,7 @@ export default function ARPage() {
           <div className="flex gap-2">
             {filterCustomer && (
               <button onClick={() => setFilterCustomer('')}
-                className="text-sm text-blue-600 hover:underline px-3 py-1 bg-info-bg rounded-full border border-info-border min-h-11">
+                className="text-sm text-info hover:underline px-3 py-1 bg-info-bg rounded-full border border-info-border min-h-11">
                 ← {t.ar_show_all}
               </button>
             )}
@@ -454,23 +455,23 @@ export default function ARPage() {
         {loadError && <div role="alert" className="mb-4 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger">{loadError}</div>}
 
         {/* Total AR */}
-        <div className="material-control rounded-xl p-4 mb-4 bg-[var(--tint-warning-gradient)] border border-warning-border shadow-[0_4px_20px_rgba(249,115,22,0.1),0_1px_4px_rgba(0,0,0,0.05)]">
+        <div className="rounded-xl p-4 mb-4 bg-[var(--tint-warning-gradient)] border border-warning-border shadow-[0_4px_20px_rgba(249,115,22,0.1),0_1px_4px_rgba(0,0,0,0.05)]">
           <div className="flex items-center justify-between">
             <div>
-              <div className="text-sm font-medium mb-1 text-[var(--color-warning)]">📨 {t.ar_total}</div>
+              <div className="text-sm font-medium mb-1 text-[var(--color-warning)]"><Inbox className="inline w-4 h-4 mr-1" />{t.ar_total}</div>
               <div className="text-3xl font-bold text-[var(--color-warning)]">K {totalAR.toLocaleString()}</div>
               <div className="text-xs mt-1 text-[var(--color-warning)]">{customerList.length} customers · ကြွေးကျန်</div>
             </div>
-            <div className="w-14 h-14 rounded-2xl flex items-center justify-center text-2xl bg-[rgba(249,115,22,0.15)]"
+            <div className="w-14 h-14 rounded-2xl flex items-center justify-center bg-[rgba(249,115,22,0.15)]"
              >
-              📨
+              <Inbox className="w-7 h-7 text-warning" />
             </div>
           </div>
         </div>
 
         {!filterCustomer ? (
           /* Customer List */
-          <div className="material-control rounded-xl overflow-hidden mb-6 bg-surface-1 border border-line shadow-md">
+          <div className="rounded-xl overflow-hidden mb-6 bg-surface-1 border border-line shadow-md">
             <div className="p-4 border-b bg-canvas border-line">
               <h2 className="font-bold text-[var(--color-text)]">{t.ar_customer_list}</h2>
             </div>
@@ -479,10 +480,8 @@ export default function ARPage() {
               {loading ? <p className="text-center p-8 text-ink-muted">{t.loading}</p>
               : customerList.length===0 ? <p className="text-center p-8 text-ink-muted">{t.ar_no_debt}</p>
               : customerList.map(c => (
-                <div key={c.id} data-pressable className="p-4 flex items-center justify-between cursor-pointer transition-colors border-b-[0.5px] border-line"
+                <div key={c.id} data-pressable className="p-4 flex items-center justify-between cursor-pointer transition-colors hover:bg-surface-2 border-b-[0.5px] border-line"
 
-                  onMouseEnter={e=>(e.currentTarget.style.background='var(--color-bg)')}
-                  onMouseLeave={e=>(e.currentTarget.style.background='transparent')}
                   onClick={()=>setFilterCustomer(c.id)}>
                   <div className="flex items-center gap-3">
                     <div className="w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold bg-[rgba(249,115,22,0.12)] text-[#ea580c]"
@@ -496,7 +495,7 @@ export default function ARPage() {
                   </div>
                   <div className="text-right">
                     <p className="font-bold text-warning">K {c.totalDebt.toLocaleString()}</p>
-                    <p className="text-xs text-blue-500 mt-0.5">{t.ar_view_btn} →</p>
+                    <p className="text-xs text-info mt-0.5">{t.ar_view_btn} →</p>
                   </div>
                 </div>
               ))}
@@ -522,7 +521,7 @@ export default function ARPage() {
                     <td className="p-3 text-center text-ink-muted">{c.sales.length} {t.ar_times}</td>
                     <td className="p-3 text-right font-bold text-warning">K {c.totalDebt.toLocaleString()}</td>
                     <td className="p-3 text-center">
-                      <span className="px-3 py-1 bg-info-bg text-blue-600 rounded text-xs">{t.ar_view_btn}</span>
+                      <span className="px-3 py-1 bg-info-bg text-info rounded text-xs">{t.ar_view_btn}</span>
                     </td>
                   </tr>
                 ))}
@@ -532,7 +531,7 @@ export default function ARPage() {
         ) : (
           /* Customer Detail */
           <div>
-            <div className="material-control rounded-xl overflow-hidden mb-6 bg-surface-1 border border-line shadow-md">
+            <div className="rounded-xl overflow-hidden mb-6 bg-surface-1 border border-line shadow-md">
               <div className="p-4 border-b bg-[image:var(--tint-warning-gradient)] border-warning-border">
                 <h2 className="font-bold text-lg text-[var(--color-text)]">{selectedCustomerData?.name || 'Unknown Customer'}</h2>
                 <p className="text-sm text-[var(--color-warning)]">{t.ar_col_debt}: <span className="font-bold">K {selectedCustomerData?.totalDebt.toLocaleString()}</span></p>
@@ -573,8 +572,8 @@ export default function ARPage() {
                         <td className="p-3">
                           <div className="space-y-1">
                             {(s.items||[]).map((item,i) => (
-                              <div key={i} className="flex items-center gap-1 text-xs">
-                                <span className="font-medium text-ink">{(item.product as any)?.name||'-'}</span>
+                              <div key={i} className="flex items-center gap-1 text-xs min-w-0">
+                                <span className="font-medium text-ink truncate">{(item.product as any)?.name||'-'}</span>
                                 <span className="text-ink-muted">×</span>
                                 <span className="text-blue-700 font-bold">{item.quantity} {(item.product as any)?.unit||'ခု'}</span>
                                 <span className="text-ink-muted">@ K {Number(item.unit_price).toLocaleString()}</span>
@@ -602,7 +601,7 @@ export default function ARPage() {
             </div>
 
             {/* Payment History */}
-            <div className="material-control rounded-xl overflow-hidden bg-surface-1 border border-line shadow-md">
+            <div className="rounded-xl overflow-hidden bg-surface-1 border border-line shadow-md">
               <div className="p-4 border-b bg-canvas border-line">
                 <h2 className="font-bold text-ink-secondary">{t.ar_history}</h2>
               </div>
@@ -621,7 +620,7 @@ export default function ARPage() {
                   ) : filteredPayments.map(p => (
                     <tr key={p.id} className="border-b hover:bg-surface-2">
                       <td className="p-3 text-xs text-ink-muted">{p.payment_date}</td>
-                      <td className="p-3 text-xs">{p.payment_method==='cash'?t.ar_cash:`🏦 ${(p.bank_account as any)?.account_name||p.payment_method}`}</td>
+                      <td className="p-3 text-xs">{p.payment_method==='cash' ? t.ar_cash : <><Landmark className="inline w-3.5 h-3.5 mr-1" />{(p.bank_account as any)?.account_name||p.payment_method}</>}</td>
                       <td className="p-3 text-xs text-ink-muted">{p.notes||'-'}</td>
                       <td className="p-3 text-right font-bold text-success">K {Number(p.amount).toLocaleString()}</td>
                     </tr>
@@ -640,7 +639,7 @@ export default function ARPage() {
           <div className="payment-task erp-mobile-form-sheet rounded-t-2xl md:rounded-xl p-4 md:p-6 w-full md:max-w-md shadow-xl max-h-[90vh] overflow-y-auto">
             <h2 className="text-lg font-bold mb-2">{t.ar_modal_title}</h2>
             <div className="bg-warning-bg rounded-lg p-3 mb-4 text-sm">
-              <p className="font-medium text-ink">👤 {(receiveModal.txn.customer as any)?.contact_name}</p>
+              <p className="font-medium text-ink"><User className="inline w-4 h-4 mr-1" />{(receiveModal.txn.customer as any)?.contact_name}</p>
               <p className="text-warning">{t.ar_col_debt}: <span className="font-bold">K {(Number(receiveModal.txn.total_amount)-Number(receiveModal.txn.amount_received)).toLocaleString()}</span></p>
               <div className="mt-2 space-y-0.5">
                 {(receiveModal.txn.items||[]).map((item,i) => (
@@ -662,8 +661,8 @@ export default function ARPage() {
                 onChange={setPayMethod}
                 title={t.ar_payment_method}
                 options={[
-                  { value:'cash', icon:'💵', label:t.ar_cash },
-                  { value:'bank', icon:'🏦', label:t.ar_bank },
+                  { value:'cash', icon:<Banknote className="w-4 h-4" />, label:t.ar_cash },
+                  { value:'bank', icon:<Landmark className="w-4 h-4" />, label:t.ar_bank },
                 ]}
               />
               {payMethod==='bank' && (
@@ -686,9 +685,9 @@ export default function ARPage() {
                 <input type="text" value={notes} onChange={e => setNotes(e.target.value)} className="pos-search min-h-[48px] w-full p-2 rounded-xl text-sm" />
               </div>
             </div>
-            {msg && <p className={'text-sm mt-3 '+(msg.includes('✅')?'text-success':'text-danger')}>{msg}</p>}
+            {msg && <p className={'text-sm mt-3 '+(msg.includes('✓')?'text-success':'text-danger')}>{msg}</p>}
             <div className="flex gap-2 mt-4">
-              <button onClick={() => { discardUnsubmittedRequest('erp2:ar:pending:' + (receiveModal.txn?.id || ''), requestKey); setReceiveModal({open:false,txn:null}); setRequestKey(null); setMsg('') }} disabled={saving} className="flex-1 py-2 border border-line rounded-lg text-sm min-h-11">{t.btn_cancel}</button>
+              <button onClick={() => { discardUnsubmittedRequest('erp2:ar:pending:' + (receiveModal.txn?.id || ''), requestKey); setReceiveModal({open:false,txn:null}); setRequestKey(null); setMsg('') }} disabled={saving} className="flex-1 py-2 border border-line rounded-lg text-sm min-h-11 disabled:opacity-50">{t.btn_cancel}</button>
               <button onClick={handleReceive} disabled={saving} className="flex-1 py-2 bg-green-600 text-white rounded-lg text-sm disabled:opacity-50 min-h-11">
                 {saving ? t.loading : t.ar_confirm_btn}
               </button>
@@ -728,9 +727,9 @@ export default function ARPage() {
                   className="pos-search min-h-[48px] w-full p-2 rounded-xl text-sm" placeholder="0" />
               </div>
             </div>
-            {msg && <p className={'text-sm mt-3 '+(msg.includes('✅')?'text-success':'text-danger')}>{msg}</p>}
+            {msg && <p className={'text-sm mt-3 '+(msg.includes('✓')?'text-success':'text-danger')}>{msg}</p>}
             <div className="flex gap-2 mt-4">
-              <button onClick={() => { discardUnsubmittedRequest('erp2:ar:manual:pending', manualARRequestKey); setAddModal(false); setManualARRequestKey(null); setMsg('') }} disabled={saving} className="flex-1 py-2 border border-line rounded-lg text-sm min-h-11">{t.btn_cancel}</button>
+              <button onClick={() => { discardUnsubmittedRequest('erp2:ar:manual:pending', manualARRequestKey); setAddModal(false); setManualARRequestKey(null); setMsg('') }} disabled={saving} className="flex-1 py-2 border border-line rounded-lg text-sm min-h-11 disabled:opacity-50">{t.btn_cancel}</button>
               <button onClick={handleAddManualAR} disabled={saving} className="flex-1 py-2 bg-orange-500 text-white rounded-lg text-sm disabled:opacity-50 min-h-11">
                 {saving ? t.loading : t.ar_add_debt_confirm}
               </button>
@@ -741,7 +740,7 @@ export default function ARPage() {
 
       {/* Batch Payment Floating Bar */}
       {selectedSales.length > 0 && (
-        <div className="fixed bottom-6 left-1/2 z-40 flex items-center gap-3 px-5 py-3 rounded-2xl"
+        <div className="fixed bottom-6 left-1/2 md:left-[calc(50%+112px)] z-40 flex items-center gap-3 px-5 py-3 rounded-2xl"
           style={{
             transform: 'translateX(-50%)',
             backgroundColor: '#1e293b',
@@ -767,7 +766,7 @@ export default function ARPage() {
 
           {/* Clear button */}
           <button disabled={!!batchPlan} onClick={() => setSelectedSales([])}
-            className="p-2 rounded-xl text-white/50 hover:text-white hover:bg-white/10 transition-all text-xs min-h-11 min-w-11">
+            className="p-2 rounded-xl text-white/50 hover:text-white hover:bg-white/10 transition-all text-xs min-h-11 min-w-11 disabled:opacity-50">
             ✕
           </button>
 
@@ -778,7 +777,7 @@ export default function ARPage() {
               background: 'linear-gradient(135deg, #10b981, #059669)',
               boxShadow: '0 2px 12px rgba(16,185,129,0.4)',
             }}>
-            <span>💰</span>
+            <Wallet className="w-4 h-4" />
             <span>ငွေချေမည်</span>
           </button>
         </div>
@@ -796,7 +795,7 @@ export default function ARPage() {
             <div className="grid grid-cols-3 gap-2 mb-4">
               {([['cash','Cash'],['bank','Bank'],['split','Split']] as [string,string][]).map(([val,label]) => (
                 <button key={val} onClick={() => setBatchPayMethod(val as any)} disabled={!!batchPlan}
-                  className={"p-2 min-h-11 rounded-xl border-2 text-center text-xs font-medium transition-all " + (batchPayMethod===val ? "border-blue-500 bg-info-bg text-blue-700" : "border-line")}>
+                  className={"p-2 min-h-11 rounded-xl border-2 text-center text-xs font-medium transition-all disabled:opacity-50 " + (batchPayMethod===val ? "border-blue-500 bg-info-bg text-blue-700" : "border-line")}>
                   {label}
                 </button>
               ))}
@@ -821,10 +820,10 @@ export default function ARPage() {
             )}
             <div className="flex gap-2 mt-4">
               <button onClick={() => setShowBatchModal(false)} disabled={batchSaving}
-                className="material-control flex-1 min-h-[52px] rounded-xl text-sm">ပယ်ဖျက်</button>
+                className="material-control flex-1 min-h-[52px] rounded-xl text-sm disabled:opacity-50">ပယ်ဖျက်</button>
               <button onClick={handleBatchPay} disabled={batchSaving}
                 className="flex-1 py-2 bg-green-500 text-white rounded-xl text-sm font-medium disabled:opacity-50">
-                {batchSaving ? 'ချေနေသည်...' : '✅ ချေမည်'}
+                {batchSaving ? 'ချေနေသည်...' : '✓ ချေမည်'}
               </button>
             </div>
           </div>

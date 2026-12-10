@@ -5,6 +5,7 @@ import { getCompanyId } from '@/lib/getCompanyId'
 import { useEffect, useState } from 'react'
 import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/lib/i18n'
+import { ShoppingCart, TriangleAlert } from 'lucide-react'
 import ConfirmModal from '@/components/ui/ConfirmModal'
 import { createClient } from '@/lib/supabase'
 import { getDb } from '@/lib/db'
@@ -226,7 +227,7 @@ export default function AdminProductsPage() {
               {filtered.map(p => {
                 const isLow = Number(p.stock_qty) <= Number(p.reorder_level)
                 return (
-                  <div key={p.id} data-vocab-row="product" className={`material-control rounded-xl p-4 transition-all bg-surface-1 border border-line border-l-4 shadow-md ${isLow ? 'border-l-danger' : 'border-l-success'}`}>
+                  <div key={p.id} data-vocab-row="product" className={`rounded-xl p-4 transition-all bg-surface-1 border border-line border-l-4 shadow-md ${isLow ? 'border-l-danger' : 'border-l-success'}`}>
                     <div className="flex items-start justify-between mb-3">
                       <div className="flex-1 min-w-0 pr-2">
                         <p className="font-bold text-sm text-ink">{p.name}</p>
@@ -234,7 +235,7 @@ export default function AdminProductsPage() {
                       </div>
                       <div className="flex gap-1.5 flex-shrink-0">
                         <button onClick={() => openEdit(p)}
-                          className="material-control min-h-[44px] px-3 py-1.5 rounded-xl text-xs font-medium text-white transition-colors hover:opacity-90 bg-amber-500"
+                          className="material-control min-h-[44px] px-3 py-1.5 rounded-xl text-xs font-medium text-white transition-colors hover:opacity-90 active:scale-95 bg-amber-500"
                          >{t.btn_edit}</button>
                         <button onClick={() => handleDelete(p.id)}
                           className="px-3 py-1.5 rounded-xl text-xs font-medium text-white transition-all active:scale-95 hover:opacity-90 bg-red-500 min-h-11"
@@ -261,12 +262,12 @@ export default function AdminProductsPage() {
             </div>
 
             {/* Desktop: Table view - Floating Style */}
-            <div className="hidden md:block material-control rounded-xl overflow-hidden bg-surface-1 border border-line shadow-md">
+            <div className="hidden md:block rounded-xl overflow-hidden bg-surface-1 border border-line shadow-md">
               <div className="p-4 border-b bg-canvas border-line">
-                <h2 className="font-bold text-ink">🛒 {(t as any).prod_list_title || 'Product List'}</h2>
+                <h2 className="font-bold text-ink"><ShoppingCart className="inline w-5 h-5 mr-1.5 align-[-2px]" />{(t as any).prod_list_title || 'Product List'}</h2>
               </div>
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="w-full text-sm min-w-[600px]">
                   <thead className="bg-canvas border-b border-line">
                     <tr>
                       <th className="text-left p-3 font-semibold text-ink-secondary">{t.col_name}</th>
@@ -281,10 +282,7 @@ export default function AdminProductsPage() {
                     {filtered.map(p => {
                       const isLow = Number(p.stock_qty) <= Number(p.reorder_level)
                       return (
-                        <tr key={p.id} data-vocab-row="product" className="transition-colors cursor-pointer border-b border-line"
-
-                          onMouseEnter={e => e.currentTarget.style.background = 'var(--color-bg)'}
-                          onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
+                        <tr key={p.id} data-vocab-row="product" className="transition-colors border-b border-line">
                           <td className="p-3">
                             <p className="font-medium text-ink">{p.name}</p>
                             <p className="text-xs mt-0.5 text-ink-secondary">{p.sku} · {p.unit}</p>
@@ -294,15 +292,15 @@ export default function AdminProductsPage() {
                           <td className="p-3 text-right text-ink-secondary">K {Number(p.base_cost).toLocaleString()}</td>
                           <td className={`p-3 text-right font-bold ${isLow ? 'text-danger' : 'text-ink'}`}>
                             {Number(p.stock_qty).toLocaleString()}
-                            {isLow && <span className="ml-1 text-xs">⚠️</span>}
+                            {isLow && <TriangleAlert className="inline w-3.5 h-3.5 ml-1 text-warning" aria-label="Low stock" />}
                           </td>
                           <td className="p-3 text-center">
                             <div className="flex gap-1.5 justify-center">
                               <button onClick={() => openEdit(p)} 
-                                className="px-3 py-1.5 rounded-lg text-xs font-medium text-white transition-colors hover:opacity-90 bg-amber-500 min-h-11"
+                                className="px-3 py-1.5 rounded-lg text-xs font-medium text-white transition-colors hover:opacity-90 bg-amber-500 min-h-11 active:scale-95"
                                >{t.btn_edit}</button>
                               <button onClick={() => handleDelete(p.id)} 
-                                className="px-3 py-1.5 rounded-lg text-xs font-medium text-white transition-colors hover:opacity-90 bg-red-500 min-h-11"
+                                className="px-3 py-1.5 rounded-lg text-xs font-medium text-white transition-colors hover:opacity-90 bg-red-500 min-h-11 active:scale-95"
                                >{t.btn_delete}</button>
                             </div>
                           </td>
@@ -379,13 +377,13 @@ export default function AdminProductsPage() {
                 </div>
               </div>
             </div>
-            {msg && <p className={'text-sm mt-3 ' + (msg.includes('✅') ? 'text-success' : 'text-danger')}>{msg}</p>}
+            {msg && <p className={'text-sm mt-3 ' + (msg.includes('✓') ? 'text-success' : 'text-danger')}>{msg}</p>}
             <div className="flex gap-2 mt-4">
               <button onClick={() => !saving && closeModal()} disabled={saving} className="material-control flex-1 min-h-[52px] disabled:opacity-50 py-2.5 rounded-xl text-sm font-medium transition-colors border border-line text-ink"
                >{t.btn_cancel}</button>
               <button onClick={handleSave} disabled={saving} className="material-control flex-1 min-h-[52px] py-2.5 rounded-xl text-sm font-medium text-white disabled:opacity-50 transition-colors hover:opacity-90 bg-[var(--color-primary)]"
                >
-                {saving ? t.loading : '✅ ' + t.btn_save}
+                {saving ? t.loading : '✓ ' + t.btn_save}
               </button>
             </div>
           </div>
@@ -404,7 +402,7 @@ export default function AdminProductsPage() {
                 className="pos-search flex-1 min-h-[48px] p-3 rounded-xl text-sm outline-none transition-all focus:ring-2 focus:ring-purple-500 bg-canvas border border-line text-ink"
                 />
               <button onClick={handleAddCategory} disabled={categorySaving || !newCatName.trim()}
-                className="material-control min-h-[48px] px-4 py-2.5 rounded-xl text-sm font-medium text-white transition-colors hover:opacity-90 bg-purple-600"
+                className="material-control min-h-[48px] px-4 py-2.5 rounded-xl text-sm font-medium text-white transition-colors hover:opacity-90 bg-purple-600 disabled:opacity-50"
                >{categorySaving ? t.loading : t.prod_cat_add_btn}</button>
             </div>
             <div className="space-y-2 max-h-48 overflow-y-auto">

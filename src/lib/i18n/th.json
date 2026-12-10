@@ -798,5 +798,8 @@
   "plj_start_now": "เริ่มเลย — ฟรี",
   "plj_staff_login": "เข้าสู่ระบบพนักงาน",
   "plj_admin_login": "เข้าสู่ระบบผู้ดูแล",
-  "plj_footer_tag": "Smart POS & ERP สำหรับธุรกิจท้องถิ่น"
+  "plj_footer_tag": "Smart POS & ERP สำหรับธุรกิจท้องถิ่น",
+  "voice_pos": "Voice POS",
+  "ai_config": "ตั้งค่า AI",
+  "role_management": "การจัดการบทบาท"
 }

@@ -423,7 +423,7 @@ export default function DashboardPage() {
                     type="button"
                     onClick={() => setRange(option.value)}
                     aria-pressed={range === option.value}
-                    className="rounded-full px-4 min-h-[44px] text-xs font-semibold transition-colors"
+                    className="rounded-full px-4 min-h-[44px] text-xs font-semibold transition-colors hover:bg-surface-2 active:scale-95"
                     style={range === option.value
                       ? { background: 'var(--color-primary)', color: '#FFFFFF' }
                       : { background: 'transparent', color: 'var(--color-text-secondary)' }}
@@ -440,7 +440,7 @@ export default function DashboardPage() {
         </header>
 
         <section aria-label="Quick actions" className="mb-5">
-          <div className="erp-stagger grid grid-cols-2 md:grid-cols-4 gap-2.5 md:gap-3">
+          <div className="erp-stagger grid grid-cols-2 lg:grid-cols-4 gap-2.5 md:gap-3">
             {quickActions.filter(item => canView(item.permission)).map(({ href, icon: Icon, title, hint }, i) => (
               <Link key={href} href={href} className={`material-control group min-h-[104px] md:min-h-[116px] rounded-xl p-4 flex flex-col justify-between border ${i === 0 ? 'bg-surface-1 border-primary' : 'bg-surface-2 border-line'}`}>
                 <div className="flex items-center justify-between">
@@ -472,7 +472,7 @@ export default function DashboardPage() {
         </section>
 
         {dashLoading ? (
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             {[...Array(8)].map((_, i) => (
               <div key={i} className="h-32 rounded-2xl animate-pulse bg-[color:var(--color-border)]" />
             ))}
@@ -505,7 +505,7 @@ export default function DashboardPage() {
             )}
 
             {kpiCards.some(card => canView(card.permission)) && (
-              <section className="erp-stagger grid grid-cols-2 md:grid-cols-4 gap-2.5 md:gap-3 mb-5">
+              <section className="erp-stagger grid grid-cols-2 lg:grid-cols-4 gap-2.5 md:gap-3 mb-5">
                 {kpiCards.filter(card => canView(card.permission)).map(card => (
                   <KpiCard
                     key={card.label}
@@ -588,7 +588,7 @@ export default function DashboardPage() {
                                 </div>
                               </div>
                               <div className="w-full rounded-full h-1.5 overflow-hidden bg-surface-3">
-                                <div className="h-full rounded-full transition-all duration-500"
+                                <div className="h-full rounded-full transition-[width] duration-page ease-erp"
                                   style={{ width: `${pct}%`, backgroundColor: 'var(--color-primary)' }} />
                               </div>
                             </div>
@@ -604,7 +604,7 @@ export default function DashboardPage() {
                   <CardHeader>
                     <div className="flex items-center justify-between">
                       <h2 className="font-bold flex items-center gap-2 text-ink"><Package size={16} aria-hidden="true" /> {t.stock_alerts}</h2>
-                      <Link href="/inventory" className="transition-all hover:scale-105">
+                      <Link href="/inventory" className="transition-transform duration-micro ease-erp hover:scale-105 active:scale-95">
                         <Badge tone="info">{(t as any).dash_view_all || 'View all'}</Badge>
                       </Link>
                     </div>
@@ -624,7 +624,7 @@ export default function DashboardPage() {
                           const isOut = Number(p.stock_qty) <= 0
                           return (
                             <Link key={p.id} href="/inventory">
-                              <div className={`flex items-center justify-between px-4 py-3 rounded-xl cursor-pointer transition-all hover:scale-[1.01] border ${isOut ? 'bg-danger-bg border-danger-border' : 'bg-warning-bg border-warning-border'}`}>
+                              <div className={`flex items-center justify-between px-4 py-3 rounded-xl cursor-pointer transition-transform duration-micro ease-erp hover:scale-[1.01] active:scale-[0.99] border ${isOut ? 'bg-danger-bg border-danger-border' : 'bg-warning-bg border-warning-border'}`}>
                                 <div className="flex items-center gap-2">
                                   <TriangleAlert size={18} aria-hidden="true" className={isOut ? 'text-danger' : 'text-warning'} />
                                   <span className={`text-sm font-medium truncate ${isOut ? 'text-danger' : 'text-warning'}`}>

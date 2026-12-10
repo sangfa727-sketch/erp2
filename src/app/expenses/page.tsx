@@ -10,6 +10,7 @@ import { getDb } from '@/lib/db'
 import { toEnglishNumber } from '@/lib/utils'
 import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/lib/i18n'
+import { Search, Banknote, Landmark } from 'lucide-react'
 import { clearPendingRequest, discardUnsubmittedRequest, getPendingRequestKey, markPendingRequestAttempted } from '@/lib/idempotency'
 import ConfirmModal from '@/components/ui/ConfirmModal'
 import { MoneyFlowMethodPicker, MoneyFlowImpact } from '@/components/finance/MoneyFlowUX'
@@ -219,11 +220,11 @@ export default function ExpensesPage() {
         {loadError && <div role="alert" className="mb-4 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger">{loadError}</div>}
 
         {/* Summary Cards */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+        <div className="erp-stagger grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
           {/* Total card */}
           <button
             onClick={() => setFilterCategory('')}
-            className={`col-span-2 border rounded-xl p-4 text-left transition-all ${filterCategory === '' ? 'bg-danger-bg border-red-400 ring-2 ring-red-400' : 'bg-danger-bg border-danger-border hover:bg-danger-bg'}`}>
+            className={`col-span-2 border rounded-xl p-4 text-left transition-all active:scale-[0.98] ${filterCategory === '' ? 'bg-danger-bg border-red-400 ring-2 ring-red-400' : 'bg-danger-bg border-danger-border hover:brightness-95'}`}>
             <div className="text-sm text-danger mb-1">{t.exp_monthly_total}</div>
             <div className="text-2xl font-bold text-danger">K {totalExpenses.toLocaleString()}</div>
             {filterCategory === '' && <div className="text-xs text-danger mt-1">{t.exp_filter_all}</div>}
@@ -237,7 +238,7 @@ export default function ExpensesPage() {
             ) : byCategory.map(x => (
               <button key={x.cat}
                 onClick={() => handleCategoryClick(x.cat)}
-                className={`w-full flex justify-between text-xs mb-1 px-2 py-1 min-h-11 rounded transition-all ${filterCategory === x.cat ? 'bg-blue-100 text-blue-800 font-bold ring-1 ring-blue-400' : 'hover:bg-surface-3 text-ink-muted'}`}>
+                className={`w-full flex justify-between text-xs mb-1 px-2 py-1 min-h-11 rounded transition-all active:scale-[0.98] ${filterCategory === x.cat ? 'bg-info-bg text-info font-bold ring-1 ring-[var(--color-info)]' : 'hover:bg-surface-3 text-ink-muted'}`}>
                 <span className="truncate">{x.cat}</span>
                 <span className="font-bold ml-2">K {x.total.toLocaleString()}</span>
               </button>
@@ -249,10 +250,10 @@ export default function ExpensesPage() {
         {filterCategory && (
           <div className="mb-3 flex items-center gap-2">
             <span className="text-sm text-blue-700 font-medium bg-info-bg px-3 py-1 rounded-full border border-info-border">
-              🔍 {filterCategory}
+              <Search className="inline w-3.5 h-3.5 mr-1" />{filterCategory}
             </span>
             <button onClick={() => setFilterCategory('')}
-              className="text-xs text-ink-muted hover:text-danger underline">
+              className="min-h-11 px-2 inline-flex items-center text-xs text-ink-muted hover:text-danger underline">
               {t.exp_filter_all}
             </button>
           </div>
@@ -263,7 +264,7 @@ export default function ExpensesPage() {
           {loading ? <p className="text-center text-ink-muted py-8">{t.loading}</p>
           : filtered.length === 0 ? <p className="text-center text-ink-muted py-8">{t.exp_no_data}</p>
           : filtered.map(e => (
-            <div key={e.id} className="material-control rounded-xl p-4 border-l-4 border-red-400">
+            <div key={e.id} className="rounded-xl p-4 border-l-4 border-red-400 bg-surface-1 border border-line shadow-sm">
               <div className="flex justify-between items-start mb-2">
                 <div>
                   <span className="text-xs font-medium bg-surface-3 text-ink-secondary px-2 py-0.5 rounded-full">{e.category}</span>
@@ -279,7 +280,7 @@ export default function ExpensesPage() {
             </div>
           ))}
           {filtered.length > 0 && (
-            <div className="material-control rounded-xl p-3 text-sm font-semibold flex justify-between">
+            <div className="rounded-xl p-3 text-sm font-semibold flex justify-between bg-surface-1 border border-line shadow-sm">
               <span>{t.exp_footer_total} ({filtered.length} {t.exp_items})</span>
               <span className="text-danger">K {filteredTotal.toLocaleString()}</span>
             </div>
@@ -287,8 +288,8 @@ export default function ExpensesPage() {
         </div>
 
         {/* Desktop Table */}
-        <div className="hidden md:block bg-surface-1 rounded-xl shadow-sm overflow-hidden">
-          <table className="w-full text-sm">
+        <div className="hidden md:block bg-surface-1 rounded-xl shadow-sm overflow-x-auto">
+          <table className="w-full text-sm min-w-[600px]">
             <thead className="bg-surface-2 border-b">
               <tr>
                 <th className="text-left p-3 font-semibold text-ink-muted">{t.col_date}</th>
@@ -313,8 +314,8 @@ export default function ExpensesPage() {
                   <td className="p-3 text-right font-bold text-danger">K {Number(e.amount).toLocaleString()}</td>
                   <td className="p-3 text-center">
                     <div className="flex gap-1 justify-center">
-                      <button onClick={() => openEdit(e)} className="px-2 py-1 bg-yellow-500 text-white rounded text-xs min-h-11">{t.btn_edit}</button>
-                      <button onClick={() => handleDelete(e.id)} className="px-2 py-1 bg-red-500 text-white rounded text-xs min-h-11">{t.btn_delete}</button>
+                      <button onClick={() => openEdit(e)} className="px-2 py-1 bg-yellow-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110">{t.btn_edit}</button>
+                      <button onClick={() => handleDelete(e.id)} className="px-2 py-1 bg-red-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110">{t.btn_delete}</button>
                     </div>
                   </td>
                 </tr>
@@ -349,8 +350,8 @@ export default function ExpensesPage() {
                     value={d.paid_by}
                     onChange={(value) => setModal(m => ({ ...m, data: { ...m.data, paid_by: value, bank_account_id: value === 'bank' ? m.data.bank_account_id : '' } }))}
                     options={[
-                      { value: 'cash', icon: '💵', label: t.exp_paid_cash },
-                      { value: 'bank', icon: '🏦', label: t.exp_paid_bank },
+                      { value: 'cash', icon: <Banknote className="w-4 h-4" />, label: t.exp_paid_cash },
+                      { value: 'bank', icon: <Landmark className="w-4 h-4" />, label: t.exp_paid_bank },
                     ]}
                   />
                 </div>
@@ -432,9 +433,9 @@ export default function ExpensesPage() {
               />
             </div>
 
-            {msg && <p className={'text-sm mt-3 ' + (msg.includes('✅') ? 'text-success' : 'text-danger')}>{msg}</p>}
+            {msg && <p className={'text-sm mt-3 ' + (msg.includes('✓') ? 'text-success' : 'text-danger')}>{msg}</p>}
             <div className="flex gap-2 mt-4">
-              <button onClick={closeModal} disabled={saving} className="material-control flex-1 min-h-[52px] rounded-xl text-sm">{t.btn_cancel}</button>
+              <button onClick={closeModal} disabled={saving} className="material-control flex-1 min-h-[52px] rounded-xl text-sm disabled:opacity-50">{t.btn_cancel}</button>
               <Button variant="primary" size="lg" onClick={handleSave} disabled={saving} className="flex-1">
                 {saving ? t.loading : t.btn_save}
               </Button>

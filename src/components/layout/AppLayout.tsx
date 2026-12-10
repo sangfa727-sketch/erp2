@@ -6,6 +6,7 @@ import Sidebar from './Sidebar'
 import LangSwitcher from '@/components/ui/LangSwitcher'
 import { startSupabasePing } from '@/lib/keepalive'
 import { createClient } from '@/lib/supabase'
+import { Lock, BarChart3, Headphones } from 'lucide-react'
 
 // Helper: notify ChatBubble (and anyone else) when lock state changes
 function dispatchLockChange(locked: boolean) {
@@ -340,7 +341,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
             <div className="relative inline-flex items-center justify-center w-16 h-16 mb-4">
               <div className="absolute inset-0 bg-blue-100 rounded-full animate-ping opacity-30" />
               <div className="relative w-16 h-16 bg-gradient-to-br from-blue-500 to-blue-700 rounded-full flex items-center justify-center shadow-lg">
-                <span className="text-2xl">🔒</span>
+                <Lock className="w-7 h-7 text-ink-muted" />
               </div>
             </div>
             <h2 className="font-bold text-lg text-ink mb-1">Screen Locked</h2>
@@ -371,7 +372,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
                   disabled={k === ''}
                   className={`h-14 rounded-xl font-semibold text-lg transition-all ${
                     k === '' ? 'invisible' :
-                    k === '⌫' ? 'bg-warning-bg hover:bg-orange-100 text-orange-500' :
+                    k === '⌫' ? 'bg-warning-bg hover:bg-warning-bg text-warning' :
                     'bg-surface-3 hover:bg-info-bg hover:text-blue-700 text-ink'
                   } disabled:opacity-40`}>
                   {k}
@@ -381,7 +382,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
 
             <button onClick={handlePinUnlock}
               disabled={pinInput.length !== 4 || pinUnlocking}
-              className={`w-full py-3 rounded-xl font-medium text-sm mb-3 transition-all flex items-center justify-center gap-2 ${pinInput.length === 4 ? 'bg-primary text-white' : 'bg-[#e5e7eb] text-[#9ca3af]'}`}>
+              className={`w-full py-3 rounded-xl font-medium text-sm mb-3 transition-all flex items-center justify-center gap-2 disabled:opacity-50 ${pinInput.length === 4 ? 'bg-primary text-white' : 'bg-[#e5e7eb] text-[#9ca3af]'}`}>
               {pinUnlocking ? (
                 <>
                   <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
@@ -435,7 +436,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
            >
 
             {/* Left: hamburger (mobile only) */}
-            <div className="flex items-center gap-3 w-10">
+            <div className="flex items-center gap-3 w-10 md:hidden">
               <button
                 onClick={() => setSidebarOpen(true)}
                 aria-label="မီနူးဖွင့်ရန်"
@@ -461,7 +462,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
                     ? 'bg-[var(--color-primary)] text-white shadow-sm'
                     : 'text-ink-muted hover:bg-surface-3'
                 }`}>
-                📊 Stailla
+                <BarChart3 className="inline w-3.5 h-3.5 mr-1" />Stailla
               </Link>
               <Link
                 href="/support/chat"
@@ -471,7 +472,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
                     ? 'bg-purple-600 text-white shadow-sm'
                     : 'text-ink-muted hover:bg-surface-3'
                 }`}>
-                🎧 Support
+                <Headphones className="inline w-3.5 h-3.5 mr-1" />Support
               </Link>
             </div>
 
