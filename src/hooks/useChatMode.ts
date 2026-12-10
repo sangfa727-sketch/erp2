@@ -19,12 +19,21 @@ const STORAGE_KEY = 'stillastock_chat_mode';
 export function useChatMode(): [ChatMode, (mode: ChatMode) => void] {
   const [mode, setModeState] = useState<ChatMode>(null);
 
-  // Hydrate from localStorage on mount (SSR-safe)
+  // Hydrate from localStorage on mount (SSR-safe).
+  // Fresh-load rule (bubble-tap-fix): NEVER restore a voice UI
+  // ('voice'/'orb') — only 'chat' may hydrate. A stored voice mode
+  // would render the voice HUD/orb straight away on load, before the
+  // FAB/picker can appear, and the tap-to-pick entry point would be
+  // lost. Voice is only entered by an in-session user action (the
+  // mode picker or the chat header "Live" button). A stale stored
+  // voice value is cleared so it can never come back.
   useEffect(() => {
     try {
       const stored = localStorage.getItem(STORAGE_KEY);
-      if (stored === 'chat' || stored === 'voice' || stored === 'orb') {
+      if (stored === 'chat') {
         setModeState(stored);
+      } else if (stored === 'voice' || stored === 'orb') {
+        localStorage.removeItem(STORAGE_KEY);
       }
     } catch {
       // localStorage disabled / private mode — silent fallback to null

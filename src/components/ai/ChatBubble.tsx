@@ -378,6 +378,22 @@ export default function ChatBubble() {
   const [position, setPosition] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const dragStartRef = useRef({ x: 0, y: 0, posX: 0, posY: 0 });
+  // Single source of truth for the tap/drag gesture (bubble-tap-fix).
+  // Refs, not React state: pointermove events can arrive before the
+  // post-pointerdown re-render, and a state-gated move handler drops
+  // them, which made dragging work only sometimes.
+  const pointerActiveRef = useRef(false);
+  const draggingRef = useRef(false);
+  // Mirror of `position` for the drag handlers: pointer handlers can
+  // outlive renders mid-drag, so the start position must never come
+  // from a stale closure.
+  const positionRef = useRef({ x: 0, y: 0 });
+  // When the picker last opened: the synthetic click that follows a
+  // quick tap is hit-tested AFTER the picker/backdrop mount, so it can
+  // land on the backdrop (picker closes instantly) or on the Voice
+  // card (voice opens on a single tap). Clicks inside this window are
+  // that tap's own ghost click and are ignored (see isPickerGhostClick).
+  const pickerOpenedAtRef = useRef(0);
   // Set on drag end when the pointer actually moved: the click that
   // follows pointerup must not toggle the orb mic.
   const suppressTapRef = useRef(false);
@@ -405,8 +421,10 @@ export default function ChatBubble() {
       } catch {}
       const minX = isDesktop ? (collapsed ? 64 : 224) + 12 : 10;
       const maxX = w - 70;
+      // Bottom edge of the 60px bubble stays 16px above the viewport
+      // bottom (safe-area / home-indicator clearance on mobile).
       const maxY =
-        pathname === '/voice-pos' ? h - 230 : h - 70;
+        pathname === '/voice-pos' ? h - 230 : h - 76;
       return {
         x: Math.max(minX, Math.min(x, Math.max(minX, maxX))),
         y: Math.max(10, Math.min(y, Math.max(10, maxY))),
@@ -450,6 +468,10 @@ export default function ChatBubble() {
     setPosition(
       clampBubblePos(restored?.x ?? w - 80, restored?.y ?? h - 100),
     );
+    positionRef.current = clampBubblePos(
+      restored?.x ?? w - 80,
+      restored?.y ?? h - 100,
+    );
     // Mount-only: position restore + session load run once per page
     // load. (clampBubblePos closes over the mount-time pathname, which
     // is what the initial clamp needs; route changes are handled by
@@ -474,6 +496,12 @@ export default function ChatBubble() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mounted, session, mode]);
 
+  // Keep the bubble in sync with the position state (drag handlers
+  // read this ref so they never see a stale closure mid-drag).
+  useEffect(() => {
+    positionRef.current = position;
+  }, [position]);
+
   // Keep the bubble out of the sidebar column when it expands/collapses
   // (Sidebar dispatches 'erp_sidebar_collapsed_change'; storage events
   // cover cross-tab changes).
@@ -485,9 +513,17 @@ export default function ChatBubble() {
     };
     window.addEventListener('erp_sidebar_collapsed_change', onCollapse);
     window.addEventListener('storage', onStorage);
+    // Viewport changes (window resize, device rotation, mobile URL bar
+    // showing/hiding, visual-viewport resize): the clamped position
+    // goes stale otherwise and the bubble can fall below the fold,
+    // which read as "sometimes the bubble doesn't appear".
+    window.addEventListener('resize', reclamp);
+    window.visualViewport?.addEventListener('resize', reclamp);
     return () => {
       window.removeEventListener('erp_sidebar_collapsed_change', onCollapse);
       window.removeEventListener('storage', onStorage);
+      window.removeEventListener('resize', reclamp);
+      window.visualViewport?.removeEventListener('resize', reclamp);
     };
   }, [clampBubblePos]);
 
@@ -1144,7 +1180,43 @@ export default function ChatBubble() {
   // ───────────────── UI handlers ─────────────────
   // FAB tap toggles the mode picker (Chat / Voice); picking a mode opens
   // its UI — chat panel for Chat, compact orb for Voice.
-  const handleFabTap = () => setPickerOpen((v) => !v);
+  // ── Tap / drag / long-press — one interaction contract ─────────────
+  // TAP (short, moved < 8px) → toggle the Chat/Voice mode picker, ALWAYS,
+  // on every viewport. Tap NEVER opens voice directly.
+  // DRAG (moved ≥ 8px) → move the bubble only; no picker, no voice.
+  // LONG-PRESS → nothing special: the browser context menu is blocked
+  // (see handleBubbleContextMenu) and a hold-release without movement
+  // is just a tap. The picker is opened from pointerup, never from a
+  // long-press timer or the contextmenu event.
+  const TAP_MOVE_PX = 8;
+  const GHOST_CLICK_MS = 250;
+  const handleFabTap = () => {
+    setPickerOpen((v) => {
+      if (!v) pickerOpenedAtRef.current = Date.now();
+      return !v;
+    });
+  };
+  // True while the ghost click from the tap that just opened the picker
+  // can still arrive: on touch browsers the synthetic click is
+  // hit-tested AFTER the picker/backdrop mount, so it can land on the
+  // backdrop (picker would close instantly) or on the Voice card (voice
+  // would open on a single tap). A long-press suppresses that click,
+  // which is why holding the bubble "worked" while a quick tap did not.
+  const isPickerGhostClick = () =>
+    Date.now() - pickerOpenedAtRef.current < GHOST_CLICK_MS;
+  // Swallow the synthetic click that follows pointerup on the FAB: the
+  // tap is fully handled by pointer events, and this click must never
+  // leak through to the backdrop or a picker card underneath.
+  const handleFabClick = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  // Long-press must never summon the browser's own context menu
+  // (Android Chrome's Back/Forward/Reload/... sheet). Applied to every
+  // bubble surface (FAB, picker, panel, orb, full HUD).
+  const handleBubbleContextMenu = (e: React.MouseEvent) => {
+    e.preventDefault();
+  };
   const handlePickChat = () => {
     setPickerOpen(false);
     setMode('chat');
@@ -1208,52 +1280,89 @@ export default function ChatBubble() {
     }
   };
 
-  // Drag handlers
+  // Drag handlers — ref-driven (see pointerActiveRef/draggingRef):
+  // pointermove can arrive before the post-pointerdown re-render, so a
+  // state-gated handler silently drops the first moves and dragging
+  // feels like it works only sometimes. Returns 'none' (no active
+  // pointer — e.g. a stray pointerup after a cancel), 'tap' (ended
+  // without moving) or 'drag' (moved and persisted).
   const handleDragStart = (e: React.PointerEvent) => {
-    setIsDragging(true);
+    if (!e.isPrimary) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (pointerActiveRef.current) return;
+    pointerActiveRef.current = true;
+    draggingRef.current = false;
     dragStartRef.current = {
       x: e.clientX,
       y: e.clientY,
-      posX: position.x,
-      posY: position.y,
+      posX: positionRef.current.x,
+      posY: positionRef.current.y,
     };
-    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    // Capture on the element the handler is attached to (the button /
+    // orb wrapper), not e.target — the target may be an inner SVG, and
+    // capturing there retargets the stream to the icon.
+    try {
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    } catch {}
   };
   const handleDragMove = (e: React.PointerEvent) => {
-    if (!isDragging) return;
+    if (!pointerActiveRef.current) return;
     const dx = e.clientX - dragStartRef.current.x;
     const dy = e.clientY - dragStartRef.current.y;
+    if (
+      !draggingRef.current &&
+      Math.hypot(dx, dy) > TAP_MOVE_PX
+    ) {
+      draggingRef.current = true;
+      setIsDragging(true);
+    }
+    if (!draggingRef.current) return;
     const nx = dragStartRef.current.posX + dx;
     const ny = dragStartRef.current.posY + dy;
     // Sidebar-aware clamp: the bubble can never be dragged over the
     // desktop sidebar column (or off the viewport).
-    setPosition(clampBubblePos(nx, ny));
+    const p = clampBubblePos(nx, ny);
+    positionRef.current = p;
+    setPosition(p);
   };
-  const handleDragEnd = (e: React.PointerEvent) => {
-    setIsDragging(false);
+  const handleDragEnd = (
+    e: React.PointerEvent,
+  ): 'none' | 'tap' | 'drag' => {
+    if (!pointerActiveRef.current) return 'none';
+    pointerActiveRef.current = false;
     try {
-      (e.target as HTMLElement).releasePointerCapture(e.pointerId);
+      (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
     } catch {}
+    const wasDrag = draggingRef.current;
+    draggingRef.current = false;
+    setIsDragging(false);
+    if (!wasDrag) return 'tap';
     // A real drag (not a tap) must not toggle the orb mic via the
     // click that follows pointerup: set the suppress flag and clear
-    // it on the next task, after that click has been swallowed.
-    const moved =
-      Math.abs(e.clientX - dragStartRef.current.x) >= 5 ||
-      Math.abs(e.clientY - dragStartRef.current.y) >= 5;
-    if (moved) {
-      suppressTapRef.current = true;
-      setTimeout(() => {
-        suppressTapRef.current = false;
-      }, 0);
-    }
+    // it after the click has passed (100ms — a 0ms timer can fire
+    // before the click on some browsers).
+    suppressTapRef.current = true;
+    setTimeout(() => {
+      suppressTapRef.current = false;
+    }, 100);
     // Persist the resting position (clamped) so it survives reloads
     // and page changes.
     try {
-      const p = clampBubblePos(
-        dragStartRef.current.posX + (e.clientX - dragStartRef.current.x),
-        dragStartRef.current.posY + (e.clientY - dragStartRef.current.y),
-      );
-      localStorage.setItem(BUBBLE_POS_KEY, JSON.stringify(p));
+      localStorage.setItem(BUBBLE_POS_KEY, JSON.stringify(positionRef.current));
+    } catch {}
+    return 'drag';
+  };
+  // Pointer cancelled (browser took over: long-press context menu,
+  // system gesture, scroll takeover) or capture lost: reset the drag
+  // state WITHOUT toggling anything or persisting. Without this, a
+  // cancelled pointer left isDragging stuck true and later drags/taps
+  // behaved erratically — another "sometimes works" source.
+  const handleDragCancel = (e: React.PointerEvent) => {
+    pointerActiveRef.current = false;
+    draggingRef.current = false;
+    setIsDragging(false);
+    try {
+      (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
     } catch {}
   };
 
@@ -1264,13 +1373,20 @@ export default function ChatBubble() {
   const hasMessages = session.messages.length > 0;
 
   // Mode-picker anchor: above the FAB, clamped inside the viewport.
+  // If the bubble sits near the top (no room above), put the picker
+  // BELOW the FAB instead — a clamped picker above could overlap the
+  // tap point, and the tap's own trailing click could then land on
+  // the Voice card and open voice on a single tap.
   const pickerW = 248;
   const pickerH = 172;
   const pickerX = Math.max(
     12,
     Math.min(position.x - 94, window.innerWidth - pickerW - 12),
   );
-  const pickerY = Math.max(12, position.y - pickerH - 12);
+  const pickerBelow = position.y - 12 < pickerH + 12;
+  const pickerY = pickerBelow
+    ? Math.min(position.y + 72, window.innerHeight - pickerH - 12)
+    : Math.max(12, position.y - pickerH - 12);
 
   // Voice-orb anchor: the orb sits exactly where the FAB was, so the
   // bubble never jumps when switching to Voice mode. Anchored by
@@ -1293,12 +1409,13 @@ export default function ChatBubble() {
       <button
         onPointerDown={handleDragStart}
         onPointerMove={handleDragMove}
-        onPointerUp={e => {
-          handleDragEnd(e);
-          const dx = Math.abs(e.clientX - dragStartRef.current.x);
-          const dy = Math.abs(e.clientY - dragStartRef.current.y);
-          if (dx < 5 && dy < 5) handleFabTap();
+        onPointerUp={(e) => {
+          if (handleDragEnd(e) === 'tap') handleFabTap();
         }}
+        onPointerCancel={handleDragCancel}
+        onLostPointerCapture={handleDragCancel}
+        onClick={handleFabClick}
+        onContextMenu={handleBubbleContextMenu}
         className={
           'erp2-chatbubble-launcher' +
           (pathname === '/voice-pos'
@@ -1323,6 +1440,7 @@ export default function ChatBubble() {
           justifyContent: 'center',
           touchAction: 'none',
           userSelect: 'none',
+          WebkitTouchCallout: 'none',
           animation: hasMessages ? 'cbPulse 2.5s infinite' : 'none',
         }}
         aria-label={t.title}
@@ -1350,7 +1468,17 @@ export default function ChatBubble() {
           <>
             <div
               aria-hidden="true"
-              onClick={() => setPickerOpen(false)}
+              onClick={(e) => {
+                // Ghost click from the tap that opened the picker: the
+                // tap's own click must not close the picker it just
+                // opened (see isPickerGhostClick).
+                if (isPickerGhostClick()) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  return;
+                }
+                setPickerOpen(false);
+              }}
               style={{
                 position: 'fixed',
                 inset: 0,
@@ -1362,6 +1490,7 @@ export default function ChatBubble() {
               role="menu"
               aria-label={MODE_HEADING[session.language]}
               className="erp2-chatbubble-picker"
+              onContextMenu={handleBubbleContextMenu}
               style={{
                 position: 'fixed',
                 left: pickerX,
@@ -1390,9 +1519,18 @@ export default function ChatBubble() {
                 <button
                   key={card.mode}
                   role="menuitem"
-                  onClick={() =>
-                    card.mode === 'chat' ? handlePickChat() : handlePickVoice()
-                  }
+                  onClick={(e) => {
+                    // Same ghost-click guard as the backdrop: the tap
+                    // that opened the picker must not also pick a mode.
+                    if (isPickerGhostClick()) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      return;
+                    }
+                    card.mode === 'chat'
+                      ? handlePickChat()
+                      : handlePickVoice();
+                  }}
                   style={{
                     display: 'flex',
                     alignItems: 'center',
@@ -1481,6 +1619,7 @@ export default function ChatBubble() {
         onOrbDragStart={handleDragStart}
         onOrbDragMove={handleDragMove}
         onOrbDragEnd={handleDragEnd}
+        onOrbDragCancel={handleDragCancel}
         orbSuppressTapRef={suppressTapRef}
         onExit={handleVoiceExit}
         onSwitchToChat={handleVoiceToChat}
@@ -1518,6 +1657,7 @@ export default function ChatBubble() {
   return (
     <div
       className="erp2-chatbubble-panel"
+      onContextMenu={handleBubbleContextMenu}
       style={{
         position: 'fixed',
         right: 20,
@@ -2088,21 +2228,21 @@ if (
        reply visibly replaces the old one. */
     .erp2-voiceorb { animation: cbPickerIn 200ms ease-out both; }
     .erp2-voiceorb-pop { animation: cbPickerIn 200ms ease-out both; }
-    /* Mobile: compact bottom-sheet interaction; keep the launcher reachable above browser UI. */
+    /* Mobile: compact bottom-sheet interaction.
+       NOTE (bubble-tap-fix): the launcher must NOT be pinned with
+       left/right/top/bottom !important here — that overrode the inline
+       drag position, so on mobile the bubble visually never moved when
+       dragged (while the picker/orb anchors used the changed state
+       position), and touch-action: manipulation permitted the browser's
+       long-press context menu. Position comes from JS state (clamped
+       with 16px bottom clearance); /voice-pos lift is handled by the
+       JS clamp (maxY = h-230). */
     @media (max-width: 640px) {
       .erp2-chatbubble-launcher {
-        left: auto !important;
-        right: max(16px, env(safe-area-inset-right)) !important;
-        top: auto !important;
-        bottom: max(16px, env(safe-area-inset-bottom)) !important;
         width: 56px !important;
         height: 56px !important;
-        touch-action: manipulation !important;
-      }
-      /* /voice-pos: lift the FAB above the bottom action bar (~110px) so it
-         never overlaps the bar on mobile. */
-      .erp2-chatbubble-launcher.erp2-chatbubble-launcher--voice-pos {
-        bottom: calc(118px + max(16px, env(safe-area-inset-bottom))) !important;
+        touch-action: none !important;
+        -webkit-touch-callout: none !important;
       }
       .erp2-chatbubble-panel {
         left: 0 !important;
