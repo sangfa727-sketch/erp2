@@ -106,12 +106,79 @@ create or replace function public.verify_staff_pin(p_profile_id uuid,p_pin text)
 returns jsonb language plpgsql security definer set search_path=pg_catalog,public,pg_temp as $fn$
 declare
   v_profile record;
+  v_login_pin text;
   v_role_lower text;
   v_permissions text[] := array[]::text[];
 begin
+  if auth.uid() is null or p_pin is null or p_pin !~ '^[0-9]{4}
+
+create or replace function public.set_staff_pin(p_profile_id uuid,p_pin text)
+returns jsonb language plpgsql security definer as $fn$
+begin return '{}'::jsonb; end
+$fn$;
+
+create or replace function public.rpc_reverse_pos_sale(p_request_id uuid,p_transaction_id uuid,p_reason text)
+returns jsonb language plpgsql security definer set search_path=pg_catalog,public,pg_temp as $fn$
+declare
+  v_is_admin boolean := public.is_admin();
+begin
+  if not v_is_admin then raise exception 'Admin only reversal' using errcode='42501'; end if;
+  return jsonb_build_object('status','REVERSED');
+end
+$fn$;
+
+create or replace function public.rpc_reconcile_company_money_flow()
+returns jsonb language plpgsql security definer set search_path=pg_catalog,public,pg_temp as $fn$
+begin
+  if lower(coalesce(public.current_user_role(), '')) not in ('admin', 'owner') then
+    raise exception 'Only a company admin can reconcile financial data' using errcode = '42501';
+  end if;
+  return '{}'::jsonb;
+end
+$fn$;
+
+grant select,insert,update,delete on public.profiles,public.roles,public.companies,
+  public.support_conversations,public.support_messages,public.support_tickets,
+  public.support_pending_orders to authenticated;
+grant execute on function public.set_staff_pin(uuid,text) to authenticated;
+grant execute on function public.verify_staff_pin(uuid,text) to authenticated;
+grant execute on function public.rpc_reverse_pos_sale(uuid,uuid,text) to authenticated;
+grant execute on function public.rpc_reconcile_company_money_flow() to authenticated;
+
+insert into public.companies(id,name) values
+('10000000-0000-4000-8000-000000000001','Permission Fixture');
+insert into public.profiles(id,company_id,auth_user_id,full_name,role,permissions,login_pin) values
+('20000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000001','Owner','Owner',array['all'],'1111'),
+('20000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000002','Admin','Admin',array['pos','employees','settings','support_chat','support_tickets','support_orders'],'2222'),
+('20000000-0000-4000-8000-000000000003','10000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000003','Staff','Sales',array['pos'],'3333'),
+('20000000-0000-4000-8000-000000000004','10000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000004','Inactive Admin','Admin',null,'4444'),
+('20000000-0000-4000-8000-000000000006','10000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000006','Second Staff','Sales',array['pos'],'8888');
+update public.profiles set is_active=false where id='20000000-0000-4000-8000-000000000004';
+insert into public.support_conversations(id,company_id) values
+('40000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001');
+insert into public.support_messages(id,conversation_id) values
+('50000000-0000-4000-8000-000000000001','40000000-0000-4000-8000-000000000001');
+insert into public.support_tickets(id,company_id) values
+('60000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001');
+insert into public.support_pending_orders(id,company_id) values
+('70000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001');
+ then
+    return jsonb_build_object('success',false);
+  end if;
   select p.company_id,p.role,p.permissions as profile_permissions into v_profile
-  from public.profiles p where p.id=p_profile_id and p.auth_user_id=auth.uid()::text;
+  from public.profiles p where p.id=p_profile_id and p.auth_user_id=auth.uid()::text
+    and coalesce(p.is_active,true)=true and coalesce(p.is_deleted,false)=false;
   if not found then return jsonb_build_object('success',false); end if;
+  select p.login_pin into v_login_pin from public.profiles p
+  where p.id=p_profile_id and p.auth_user_id=auth.uid()::text;
+  if v_login_pin is null then return jsonb_build_object('success',false); end if;
+  if v_login_pin like '$2%' then
+    if extensions.crypt(p_pin,v_login_pin) <> v_login_pin then
+      return jsonb_build_object('success',false);
+    end if;
+  elsif v_login_pin <> p_pin then
+    return jsonb_build_object('success',false);
+  end if;
   v_role_lower := lower(btrim(coalesce(v_profile.role,'')));
   if v_role_lower in ('admin', 'owner') then
     v_permissions := array['all'];
