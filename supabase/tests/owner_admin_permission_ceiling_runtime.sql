@@ -1,0 +1,205 @@
+-- Runtime regression contract for Owner/Admin permission separation.
+set role authenticated;
+
+-- Admin has POS, employees and settings; it does not have products or money_flow.
+select set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000002',false);
+
+do $admin_contract$
+declare
+  v_result jsonb;
+  v_count bigint;
+  v_inactive_permissions text[];
+begin
+  select permissions into v_inactive_permissions
+  from public.profiles where id='20000000-0000-4000-8000-000000000004';
+  if cardinality(coalesce(v_inactive_permissions,array[]::text[])) <> 0 then
+    raise exception 'RBAC: inactive Admin was backfilled with active module grants';
+  end if;
+
+  if not public.fn_has_manual_permission(array['pos']::text[]) then
+    raise exception 'RBAC: Admin lost an explicitly granted POS permission';
+  end if;
+  if public.fn_has_manual_permission(array['products']::text[]) then
+    raise exception 'RBAC: Admin received products permission outside Owner ceiling';
+  end if;
+
+  v_result := public.verify_staff_pin(
+    '20000000-0000-4000-8000-000000000002',
+    '2222'
+  );
+  if v_result->'permissions' <> to_jsonb(array[
+    'employees','pos','settings','support_chat','support_orders','support_tickets'
+  ]::text[]) then
+    raise exception 'RBAC: Admin PIN verification did not return explicit module permissions: %',v_result;
+  end if;
+
+  perform public.rpc_reverse_pos_sale(
+    '80000000-0000-4000-8000-000000000001',
+    '90000000-0000-4000-8000-000000000001',
+    'permission contract'
+  );
+
+  begin
+    perform public.rpc_reconcile_company_money_flow();
+    raise exception 'RBAC: Admin without money_flow permission reconciled finance';
+  exception when sqlstate '42501' then
+    null;
+  end;
+
+  begin
+    update public.profiles
+    set permissions = array['products']::text[]
+    where id = '20000000-0000-4000-8000-000000000003';
+    raise exception 'RBAC: Admin granted Staff permission outside the shared company ceiling';
+  exception when sqlstate '42501' then
+    null;
+  end;
+
+  begin
+    update public.companies set admin_permission_ceiling = array['products']::text[]
+    where id = '10000000-0000-4000-8000-000000000001';
+    raise exception 'RBAC: Admin changed the Owner-managed shared company ceiling';
+  exception when sqlstate '42501' then
+    null;
+  end;
+
+  begin
+    insert into public.roles(id,company_id,name,permissions)
+    values ('a0000000-0000-4000-8000-000000000001',
+      '10000000-0000-4000-8000-000000000001','Over-ceiling',
+      '["products"]'::jsonb);
+    raise exception 'RBAC: Admin created role outside own ceiling';
+  exception when sqlstate '42501' then
+    null;
+  end;
+
+  begin
+    update public.companies set allow_price_edit = true
+    where id = '10000000-0000-4000-8000-000000000001';
+    raise exception 'RBAC: Admin changed Owner-only critical company control';
+  exception when sqlstate '42501' then
+    null;
+  end;
+
+  -- The Admin has employees permission and may set a Staff PIN.
+  v_result := public.set_staff_pin(
+    '20000000-0000-4000-8000-000000000003','4444'
+  );
+  if v_result->>'success' <> 'true' then
+    raise exception 'RBAC: Admin with employees permission could not set Staff PIN';
+  end if;
+
+  -- Admin may promote a Staff profile, but the promoted account must inherit
+  -- the shared ceiling and must not retain a Staff role template or custom grants.
+  update public.profiles
+  set login_pin = null, role = 'Admin', role_id = null, permissions = null
+  where id = '20000000-0000-4000-8000-000000000003';
+  if not found then raise exception 'RBAC: Staff to Admin promotion did not persist'; end if;
+
+  v_result := public.set_staff_pin(
+    '20000000-0000-4000-8000-000000000003','6666'
+  );
+  if v_result->>'success' <> 'true' then
+    raise exception 'RBAC: Admin could not set the initial PIN for a newly appointed Admin';
+  end if;
+
+  begin
+    perform public.set_staff_pin(
+      '20000000-0000-4000-8000-000000000002','7777'
+    );
+    raise exception 'RBAC: Admin changed an existing Admin PIN';
+  exception when sqlstate '42501' then
+    null;
+  end;
+
+  begin
+    insert into public.profiles(id,company_id,full_name,role,role_id,permissions)
+    values ('20000000-0000-4000-8000-000000000005',
+      '10000000-0000-4000-8000-000000000001','Forbidden Owner','Owner',null,array['all']);
+    raise exception 'RBAC: Admin created an Owner profile';
+  exception when sqlstate '42501' then
+    null;
+  end;
+end;
+$admin_contract$;
+
+-- A Staff user with POS only cannot read Support tickets.
+select set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000003',false);
+do $staff_contract$
+declare v_count bigint;
+begin
+  if not public.fn_has_manual_permission(array['pos']::text[])
+     or public.fn_has_manual_permission(array['support_tickets']::text[]) then
+    raise exception 'RBAC: Staff module permission evaluation is incorrect';
+  end if;
+  select count(*) into v_count from public.support_tickets;
+  if v_count <> 0 then
+    raise exception 'RBAC: POS-only Staff read Support ticket rows';
+  end if;
+end;
+$staff_contract$;
+
+-- Owner has full access and can change critical company controls and Admin grants.
+select set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000001',false);
+do $owner_contract$
+declare
+  v_result jsonb;
+begin
+  if not public.fn_has_manual_permission(array['products','money_flow','employees']::text[]) then
+    raise exception 'RBAC: Owner does not have implicit full module access';
+  end if;
+  update public.companies set allow_price_edit = true
+  where id = '10000000-0000-4000-8000-000000000001';
+
+  -- Shared ceiling cannot be reduced below permissions already granted to Staff.
+  begin
+    update public.companies set admin_permission_ceiling = array['products']::text[]
+    where id = '10000000-0000-4000-8000-000000000001';
+    raise exception 'RBAC: Owner reduced the shared ceiling below an existing Staff grant';
+  exception when sqlstate '42501' then
+    null;
+  end;
+
+  update public.companies set admin_permission_ceiling = array['pos']::text[]
+  where id = '10000000-0000-4000-8000-000000000001';
+  if (select admin_permission_ceiling from public.companies
+      where id = '10000000-0000-4000-8000-000000000001') <> array['pos']::text[] then
+    raise exception 'RBAC: Owner shared ceiling update did not persist';
+  end if;
+  v_result := public.verify_staff_pin('20000000-0000-4000-8000-000000000002','2222');
+  if v_result->'permissions' <> to_jsonb(array['pos']::text[]) then
+    raise exception 'RBAC: PIN unlock returned stale per-profile Admin permissions: %',v_result;
+  end if;
+  if not public.fn_has_manual_permission(array['pos']::text[]) then
+    raise exception 'RBAC: Owner lost implicit full module access after ceiling update';
+  end if;
+end;
+$owner_contract$;
+
+-- Admin loses employee-management rights immediately after Owner reduces the ceiling.
+select set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000002',false);
+do $reduced_admin_contract$
+begin
+  if public.fn_has_manual_permission(array['employees']::text[]) then
+    raise exception 'RBAC: Admin retained employees access after Owner removed it from the shared company ceiling';
+  end if;
+  begin
+    perform public.set_staff_pin(
+      '20000000-0000-4000-8000-000000000003','5555'
+    );
+    raise exception 'RBAC: Admin changed Staff PIN after employees permission was revoked';
+  exception when sqlstate '42501' then
+    null;
+  end;
+end;
+$reduced_admin_contract$;
+
+-- Owner remains able to reconcile and retains the highest authority.
+select set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000001',false);
+do $owner_finance_contract$
+begin
+  perform public.rpc_reconcile_company_money_flow();
+end;
+$owner_finance_contract$;
+
+reset role;
