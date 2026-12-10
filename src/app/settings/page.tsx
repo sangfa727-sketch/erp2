@@ -224,7 +224,8 @@ export default function SettingsPage() {
       setMsg('✓ Admin Permission Ceiling သိမ်းဆည်းပြီးပါပြီ')
     } catch (error) {
       console.error('[Settings] Admin ceiling update failed:', error)
-      setMsg('✗ Admin Permission Ceiling သိမ်းဆည်း၍မရပါ။ Staff/Role permissions ကို စစ်ဆေးပါ။')
+      const reason = error instanceof Error ? error.message : 'Unknown database error'
+      setMsg(`✗ Admin Permission Ceiling မသိမ်းနိုင်ပါ: ${reason}`)
     } finally {
       setCeilingSaving(false)
     }
@@ -342,6 +343,10 @@ export default function SettingsPage() {
         setMsg('✗ Company context မရရှိပါ')
         return
       }
+      if (String(r.name || '').trim().toLowerCase() === 'admin') {
+        setMsg('✗ Admin သည် သီးခြား System Role ဖြစ်သောကြောင့် Role Template အဖြစ် ဖန်တီး/ပြင်ဆင်၍မရပါ။')
+        return
+      }
       if (r.id) {
         const { data, error } = await supabase.from('roles')
           .update({ name: r.name.trim(), permissions: (r.permissions || []).filter((permission: string) => permission !== 'dashboard') })
@@ -384,6 +389,9 @@ export default function SettingsPage() {
       await supabase.from('roles').delete().eq('id', id); await fetchAll()
     })
   }
+
+  // Admin is a reserved system role, not a company-defined Role Template.
+  const selectableRoles = roles.filter((role: any) => String(role.name || '').trim().toLowerCase() !== 'admin')
 
   const getEffectiveUserPermissions = (): string[] => {
     if (userModal?.permissions !== null && userModal?.permissions !== undefined) {
@@ -913,7 +921,7 @@ export default function SettingsPage() {
                     <p className="text-sm text-ink-muted">{t.settings_role_title}</p>
                     <Button size="sm" onClick={() => setRoleModal({ name: '', permissions: [] })}>{t.settings_role_add}</Button>
                   </div>
-                  {roles.map(r => (
+                  {selectableRoles.map(r => (
                     <div key={r.id} className="border rounded-xl p-4 flex items-start justify-between">
                       <div>
                         <p className="font-bold text-ink">{r.name}</p>
@@ -963,7 +971,7 @@ export default function SettingsPage() {
                     className={'px-3 py-1.5 min-h-11 rounded-lg text-xs font-medium border-2 transition-all ' + (String(userModal.role || '').trim().toLowerCase()==='admin' ? 'border-violet-border bg-violet-bg text-violet' : 'border-line text-ink-muted')}>
                     <KeyRound className="inline w-4 h-4 mr-1" />Admin
                   </button>
-                  {roles.map((r:any) => (
+                  {selectableRoles.map((r:any) => (
                     <button key={r.id} onClick={() => setUserModal({...userModal, role: r.name, role_id: r.id, permissions: null})}
                       className={'px-3 py-1.5 min-h-11 rounded-lg text-xs font-medium border-2 transition-all ' + (userModal.role_id===r.id ? 'border-blue-500 bg-info-bg text-blue-700' : 'border-line text-ink-muted')}>
                       {r.name}
