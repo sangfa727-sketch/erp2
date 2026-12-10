@@ -98,6 +98,8 @@ interface VoiceModeChatProps {
   onOrbDragStart?: (e: ReactPointerEvent) => void;
   onOrbDragMove?: (e: ReactPointerEvent) => void;
   onOrbDragEnd?: (e: ReactPointerEvent) => void;
+  /** Pointer cancelled / capture lost: reset drag state, toggle nothing. */
+  onOrbDragCancel?: (e: ReactPointerEvent) => void;
   /** Set on drag end: the click following a drag must not toggle the mic. */
   orbSuppressTapRef?: React.MutableRefObject<boolean>;
 }
@@ -245,6 +247,7 @@ export function VoiceModeChat({
   onOrbDragStart,
   onOrbDragMove,
   onOrbDragEnd,
+  onOrbDragCancel,
   orbSuppressTapRef,
 }: VoiceModeChatProps) {
   const [status, setStatus] = useState<VoiceStatus>('idle');
@@ -510,6 +513,7 @@ export function VoiceModeChat({
     return (
       <div
         className="erp2-voiceorb"
+        onContextMenu={(e) => e.preventDefault()}
         style={{
           position: 'fixed',
           // Anchored at the FAB's spot when provided (right/bottom so the
@@ -602,11 +606,16 @@ export function VoiceModeChat({
             position: 'relative',
             pointerEvents: 'auto',
             touchAction: 'none',
+            userSelect: 'none',
+            WebkitTouchCallout: 'none',
             cursor: 'grab',
           }}
           onPointerDown={onOrbDragStart}
           onPointerMove={onOrbDragMove}
           onPointerUp={onOrbDragEnd}
+          onPointerCancel={onOrbDragCancel}
+          onLostPointerCapture={onOrbDragCancel}
+          onContextMenu={(e) => e.preventDefault()}
           onClickCapture={(e) => {
             if (orbSuppressTapRef?.current) {
               e.preventDefault();
@@ -653,6 +662,7 @@ export function VoiceModeChat({
       className="erp2-voicecircle"
       role="dialog"
       aria-label={statusText}
+      onContextMenu={(e) => e.preventDefault()}
     >
       <button
         onClick={onExit}
