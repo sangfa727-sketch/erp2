@@ -110,8 +110,32 @@ declare
   v_role_lower text;
   v_permissions text[] := array[]::text[];
 begin
-  if auth.uid() is null or p_pin is null or p_pin !~ '^[0-9]{4}
-
+  if auth.uid() is null or p_pin is null or length(p_pin) <> 4 or p_pin ~ '[^0-9]' then
+    return jsonb_build_object('success',false);
+  end if;
+  select p.company_id,p.role,p.permissions as profile_permissions into v_profile
+  from public.profiles p where p.id=p_profile_id and p.auth_user_id=auth.uid()::text
+    and coalesce(p.is_active,true)=true and coalesce(p.is_deleted,false)=false;
+  if not found then return jsonb_build_object('success',false); end if;
+  select p.login_pin into v_login_pin from public.profiles p
+  where p.id=p_profile_id and p.auth_user_id=auth.uid()::text;
+  if v_login_pin is null then return jsonb_build_object('success',false); end if;
+  if v_login_pin like '$2%' then
+    if extensions.crypt(p_pin,v_login_pin) <> v_login_pin then
+      return jsonb_build_object('success',false);
+    end if;
+  elsif v_login_pin <> p_pin then
+    return jsonb_build_object('success',false);
+  end if;
+  v_role_lower := lower(btrim(coalesce(v_profile.role,'')));
+  if v_role_lower in ('admin', 'owner') then
+    v_permissions := array['all'];
+  elsif v_profile.profile_permissions is not null then
+    v_permissions := v_profile.profile_permissions;
+  end if;
+  return jsonb_build_object('success',true,'permissions',to_jsonb(v_permissions));
+end
+$fn$;
 create or replace function public.set_staff_pin(p_profile_id uuid,p_pin text)
 returns jsonb language plpgsql security definer as $fn$
 begin return '{}'::jsonb; end
