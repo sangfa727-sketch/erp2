@@ -1378,21 +1378,33 @@ export default function ChatBubble() {
     (m) => m.role === 'assistant' && !m.content.trim(),
   );
 
-  // Mode-picker anchor: above the FAB, clamped inside the viewport.
-  // If the bubble sits near the top (no room above), put the picker
-  // BELOW the FAB instead — a clamped picker above could overlap the
-  // tap point, and the tap's own trailing click could then land on
-  // the Voice card and open voice on a single tap.
+  // Mode-picker anchor: the picker's BOTTOM edge sits a small gap above
+  // the FAB (bottom-anchored), so it can never creep over the bubble no
+  // matter how tall the picker actually renders — long labels wrap and
+  // make it taller than the assumed height, and the old top-anchored
+  // math let the bottom edge slide over the FAB, so the robot could not
+  // be tapped again to dismiss the menu. The FAB stays fully visible
+  // and tappable to close the picker. If the bubble sits near the top
+  // (no room above), the picker goes BELOW the FAB with the same gap,
+  // and it is never clamped back up over the FAB.
   const pickerW = 248;
-  const pickerH = 172;
+  const pickerH = 190; // conservative: actual ~158-192 with wrapped labels
+  const pickerGap = 10;
   const pickerX = Math.max(
     12,
     Math.min(position.x - 94, window.innerWidth - pickerW - 12),
   );
-  const pickerBelow = position.y - 12 < pickerH + 12;
-  const pickerY = pickerBelow
-    ? Math.min(position.y + 72, window.innerHeight - pickerH - 12)
-    : Math.max(12, position.y - pickerH - 12);
+  const pickerBelow = position.y - pickerGap < pickerH + 12;
+  // Below the FAB: same 10px gap. Deliberately NOT clamped upward —
+  // clamping the picker up to fit a short viewport is what let it
+  // slide over the FAB. If the viewport is too short the picker's
+  // bottom may run past the edge instead, but the FAB stays clear.
+  const pickerTop = pickerBelow
+    ? position.y + 60 + pickerGap
+    : undefined;
+  const pickerBottom = pickerBelow
+    ? undefined
+    : window.innerHeight - position.y + pickerGap;
 
   // Voice-orb anchor: the orb sits exactly where the FAB was, so the
   // bubble never jumps when switching to Voice mode. Anchored by
@@ -1500,7 +1512,7 @@ export default function ChatBubble() {
               style={{
                 position: 'fixed',
                 left: pickerX,
-                top: pickerY,
+                ...(pickerBelow ? { top: pickerTop } : { bottom: pickerBottom }),
                 zIndex: bubbleZ,
                 width: 248,
                 background: 'var(--color-card)',
@@ -2110,14 +2122,17 @@ function Dot({ delay }: { delay: number }) {
 // RobotIcon — AI Assistant mascot (FAB + chat header).
 // Cute head-only robot, drawn to match the reference picture: white
 // squircle head, big black visor display, glowing ring eyes with a
-// highlight dot, soft pink blush, small smile, side nubs, tiny feet.
+// highlight dot, soft pink blush, small thin smile, side nubs, tiny
+// feet. The icon fills the FAB (56px in the 60px button, tight
+// viewBox cropped to the drawing) so the robot reads big and the blue
+// shows only as a thin rim; the header avatar gets the 30px size.
 // Moods: idle blinks (eyes squash shut every ~4.5s via cbBlink);
 // working (an assistant reply is still empty — the user just gave it
 // a task) swaps the rings for happy closed eyes and a wider smile.
 // Every part is a solid fill, so the silhouette stays fully opaque
 // on the primary FAB (see PR #56: the old outline-only icon was
 // literally see-through). The small variant drops the glass highlight
-// and blush — at 20px they muddy the face.
+// and blush — at 30px they muddy the face.
 function RobotIcon({
   small = false,
   mood = 'idle',
@@ -2125,7 +2140,7 @@ function RobotIcon({
   small?: boolean;
   mood?: 'idle' | 'working';
 }) {
-  const size = small ? 20 : 30;
+  const size = small ? 30 : 56;
   const working = mood === 'working';
   const blink = {
     transformBox: 'fill-box',
@@ -2136,7 +2151,7 @@ function RobotIcon({
     <svg
       width={size}
       height={size}
-      viewBox="0 0 24 24"
+      viewBox="1.6 2.9 20.8 18.3"
       aria-hidden="true"
     >
       {/* side nubs */}
@@ -2242,12 +2257,12 @@ function RobotIcon({
           />
         </>
       )}
-      {/* smile (wider while working) */}
+      {/* smile (small, thin, white — a thick arc read as a monkey face) */}
       <path
-        d={working ? 'M10.2 13.4Q12 15.1 13.8 13.4' : 'M10.5 13.5Q12 14.9 13.5 13.5'}
+        d={working ? 'M10.7 13.5Q12 14.8 13.3 13.5' : 'M10.9 13.6Q12 14.6 13.1 13.6'}
         fill="none"
         stroke="white"
-        strokeWidth={1.5}
+        strokeWidth={0.9}
         strokeLinecap="round"
       />
       {/* feet */}
