@@ -1372,21 +1372,33 @@ export default function ChatBubble() {
   const t = L[session.language];
   const hasMessages = session.messages.length > 0;
 
-  // Mode-picker anchor: above the FAB, clamped inside the viewport.
-  // If the bubble sits near the top (no room above), put the picker
-  // BELOW the FAB instead — a clamped picker above could overlap the
-  // tap point, and the tap's own trailing click could then land on
-  // the Voice card and open voice on a single tap.
+  // Mode-picker anchor: the picker's BOTTOM edge sits a small gap above
+  // the FAB (bottom-anchored), so it can never creep over the bubble no
+  // matter how tall the picker actually renders — long labels wrap and
+  // make it taller than the assumed height, and the old top-anchored
+  // math let the bottom edge slide over the FAB, so the robot could not
+  // be tapped again to dismiss the menu. The FAB stays fully visible
+  // and tappable to close the picker. If the bubble sits near the top
+  // (no room above), the picker goes BELOW the FAB with the same gap,
+  // and it is never clamped back up over the FAB.
   const pickerW = 248;
-  const pickerH = 172;
+  const pickerH = 190; // conservative: actual ~158-192 with wrapped labels
+  const pickerGap = 10;
   const pickerX = Math.max(
     12,
     Math.min(position.x - 94, window.innerWidth - pickerW - 12),
   );
-  const pickerBelow = position.y - 12 < pickerH + 12;
-  const pickerY = pickerBelow
-    ? Math.min(position.y + 72, window.innerHeight - pickerH - 12)
-    : Math.max(12, position.y - pickerH - 12);
+  const pickerBelow = position.y - pickerGap < pickerH + 12;
+  // Below the FAB: same 10px gap. Deliberately NOT clamped upward —
+  // clamping the picker up to fit a short viewport is what let it
+  // slide over the FAB. If the viewport is too short the picker's
+  // bottom may run past the edge instead, but the FAB stays clear.
+  const pickerTop = pickerBelow
+    ? position.y + 60 + pickerGap
+    : undefined;
+  const pickerBottom = pickerBelow
+    ? undefined
+    : window.innerHeight - position.y + pickerGap;
 
   // Voice-orb anchor: the orb sits exactly where the FAB was, so the
   // bubble never jumps when switching to Voice mode. Anchored by
@@ -1445,7 +1457,7 @@ export default function ChatBubble() {
         }}
         aria-label={t.title}
       >
-        <RobotIcon />
+        <ChipIcon />
         {hasMessages && (
           <span
             style={{
@@ -1494,7 +1506,7 @@ export default function ChatBubble() {
               style={{
                 position: 'fixed',
                 left: pickerX,
-                top: pickerY,
+                ...(pickerBelow ? { top: pickerTop } : { bottom: pickerBottom }),
                 zIndex: bubbleZ,
                 width: 248,
                 background: 'var(--color-card)',
@@ -1690,10 +1702,13 @@ export default function ChatBubble() {
           position: 'relative',
         }}
       >
-        <div className="w-9 h-9 rounded-full bg-[rgba(255,255,255,0.18)] backdrop-blur-[10px] flex items-center justify-center"
+        {/* Header avatar: solid primary, like the FAB — the white chip
+            mark needs the same surface here. A translucent-white disc
+            would wash the white mark out. */}
+        <div className="w-9 h-9 rounded-full bg-[var(--color-primary)] flex items-center justify-center"
 
         >
-          <RobotIcon small />
+          <ChipIcon small />
         </div>
         <div className="flex-1 min-w-0">
           <div className="text-[15px] font-semibold tracking-[0.2px]">
@@ -2101,23 +2116,20 @@ function Dot({ delay }: { delay: number }) {
 }
 
 // ───────────────── Inline SVG icons ─────────────────
-// RobotIcon — AI Assistant mascot (FAB + chat header).
-// FIX (robot looked see-through): the old icon was outline-only — the
-// <svg> had fill="none" and the body <rect> had no fill at all — so the
-// body was literally transparent: whatever sat behind the button (page
-// content, sidebar, cards) showed straight through the robot's chest,
-// and the 1px arm/leg stubs + tipless antenna made it read as a broken
-// wireframe. Every body part below is now a solid white fill, so the
-// silhouette is fully opaque on any background; face details (eyes,
-// smile, chest light) are knocked out in the theme primary so they
-// always contrast with the white body.
-// Proportions (24x24 grid): antenna ball + stem, big rounded head with
-// ears, small chest body, arms kept apart from the body by a gap, short
-// feet. Head-dominant on purpose so the face still reads at 20px
-// (header avatar size).
-function RobotIcon({ small = false }: { small?: boolean }) {
-  const size = small ? 20 : 30;
-  const face = 'var(--color-primary, #2563eb)';
+// ChipIcon — AI Assistant mark (FAB + chat header).
+// A modern logo-style chip, not a robot: a wide processor body with
+// pins on all four sides and circuit traces running out to nodes,
+// drawn as a clean white mark on the primary circle. "Stailla" is
+// embossed on the chip face in silver metal: a vertical silver
+// gradient fill over a dark offset copy, so the letters look raised
+// like stamped metal. Electricity still runs through it: two glowing
+// pulses travel the traces (horizontal + vertical, SMIL
+// animateMotion, offset by half a cycle). The small variant drops
+// the text and the pulse halos — at 30px the letters would be an
+// unreadable smudge. Sizes: 56px in the 60px FAB (thin blue rim,
+// as set in PR #59), 30px in the header avatar.
+function ChipIcon({ small = false }: { small?: boolean }) {
+  const size = small ? 30 : 56;
   return (
     <svg
       width={size}
@@ -2125,39 +2137,95 @@ function RobotIcon({ small = false }: { small?: boolean }) {
       viewBox="0 0 24 24"
       aria-hidden="true"
     >
-      {/* antenna: ball + stem */}
-      <circle cx="12" cy="2" r="1.3" fill="white" />
+      <defs>
+        <linearGradient id="erp2-silver" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#f1f5f9" />
+          <stop offset="35%" stopColor="#ffffff" />
+          <stop offset="55%" stopColor="#cbd5e1" />
+          <stop offset="80%" stopColor="#94a3b8" />
+          <stop offset="100%" stopColor="#e2e8f0" />
+        </linearGradient>
+      </defs>
+      {/* circuit traces + end nodes */}
       <path
-        d="M12 3.3V5.2"
+        d="M2.2 12H3.3M20.7 12H21.8M12 2.2V4.8M12 19.2V21.8"
         stroke="white"
-        strokeWidth={1.6}
+        strokeWidth={1.1}
         strokeLinecap="round"
       />
-      {/* ears */}
-      <rect x="3.8" y="8.2" width="1.7" height="3.6" rx="0.85" fill="white" />
-      <rect x="18.5" y="8.2" width="1.7" height="3.6" rx="0.85" fill="white" />
-      {/* head */}
-      <rect x="5.5" y="5.2" width="13" height="9.3" rx="3" fill="white" />
-      {/* eyes + smile (primary on white) */}
-      <circle cx="9.6" cy="9.6" r="1.35" style={{ fill: face }} />
-      <circle cx="14.4" cy="9.6" r="1.35" style={{ fill: face }} />
-      <path
-        d="M10.2 12.3Q12 13.7 13.8 12.3"
-        fill="none"
-        strokeWidth={1.3}
-        strokeLinecap="round"
-        style={{ stroke: face }}
-      />
-      {/* neck + body */}
-      <rect x="10.5" y="14.5" width="3" height="1.2" fill="white" />
-      <rect x="6.5" y="15.4" width="11" height="5.2" rx="2.2" fill="white" />
-      <circle cx="12" cy="18" r="1.1" style={{ fill: face }} />
-      {/* arms (gap from the body so they read as separate parts) */}
-      <rect x="3.6" y="16" width="2" height="4.4" rx="1" fill="white" />
-      <rect x="18.4" y="16" width="2" height="4.4" rx="1" fill="white" />
-      {/* feet */}
-      <rect x="9" y="20.6" width="2.2" height="1.9" rx="1" fill="white" />
-      <rect x="12.8" y="20.6" width="2.2" height="1.9" rx="1" fill="white" />
+      <circle cx="2.2" cy="12" r="0.9" fill="white" />
+      <circle cx="21.8" cy="12" r="0.9" fill="white" />
+      <circle cx="12" cy="2.2" r="0.9" fill="white" />
+      <circle cx="12" cy="21.8" r="0.9" fill="white" />
+      {/* pins (3 per side) */}
+      <rect x="3.3" y="9.2" width="2.7" height="1.3" rx="0.65" fill="white" />
+      <rect x="3.3" y="11.35" width="2.7" height="1.3" rx="0.65" fill="white" />
+      <rect x="3.3" y="13.5" width="2.7" height="1.3" rx="0.65" fill="white" />
+      <rect x="18" y="9.2" width="2.7" height="1.3" rx="0.65" fill="white" />
+      <rect x="18" y="11.35" width="2.7" height="1.3" rx="0.65" fill="white" />
+      <rect x="18" y="13.5" width="2.7" height="1.3" rx="0.65" fill="white" />
+      <rect x="8.2" y="4.8" width="1.3" height="2.7" rx="0.65" fill="white" />
+      <rect x="11.35" y="4.8" width="1.3" height="2.7" rx="0.65" fill="white" />
+      <rect x="14.5" y="4.8" width="1.3" height="2.7" rx="0.65" fill="white" />
+      <rect x="8.2" y="16.5" width="1.3" height="2.7" rx="0.65" fill="white" />
+      <rect x="11.35" y="16.5" width="1.3" height="2.7" rx="0.65" fill="white" />
+      <rect x="14.5" y="16.5" width="1.3" height="2.7" rx="0.65" fill="white" />
+      {/* chip body (wider so the word fits) */}
+      <rect x="6" y="7.5" width="12" height="9" rx="1.6" fill="white" />
+      {/* "Stailla" embossed in silver: dark offset copy underneath
+          gives the raised-metal relief, gradient fill gives the sheen */}
+      {!small && (
+        <g>
+          <text
+            x="12"
+            y="12.9"
+            textAnchor="middle"
+            fontSize="2.5"
+            fontWeight="700"
+            fontFamily="system-ui, sans-serif"
+            letterSpacing="0.1"
+            fill="#64748b"
+            transform="translate(0.18 0.18)"
+          >
+            Stailla
+          </text>
+          <text
+            x="12"
+            y="12.9"
+            textAnchor="middle"
+            fontSize="2.5"
+            fontWeight="700"
+            fontFamily="system-ui, sans-serif"
+            letterSpacing="0.1"
+            fill="url(#erp2-silver)"
+          >
+            Stailla
+          </text>
+        </g>
+      )}
+      {/* travelling pulses: current flowing through the chip.
+          Halo is white so the pulse reads on the blue traces; the
+          cyan core reads while it crosses the white chip body. */}
+      <g>
+        {!small && (
+          <circle r="2" fill="white" opacity={0.45}>
+            <animateMotion dur="2.4s" repeatCount="indefinite" path="M2.2 12H21.8" />
+          </circle>
+        )}
+        <circle r="1.05" fill="#54d9ff">
+          <animateMotion dur="2.4s" repeatCount="indefinite" path="M2.2 12H21.8" />
+        </circle>
+      </g>
+      <g>
+        {!small && (
+          <circle r="2" fill="white" opacity={0.45}>
+            <animateMotion dur="2.4s" begin="1.2s" repeatCount="indefinite" path="M12 2.2V21.8" />
+          </circle>
+        )}
+        <circle r="1.05" fill="#54d9ff">
+          <animateMotion dur="2.4s" begin="1.2s" repeatCount="indefinite" path="M12 2.2V21.8" />
+        </circle>
+      </g>
     </svg>
   );
 }
@@ -2261,6 +2329,7 @@ if (
       0%, 100% { transform: scaleY(0.3); }
       50% { transform: scaleY(1); }
     }
+    /* Chip mark: the cyan core breathes (electricity alive in the chip). */
     .erp2-chatbubble-picker { animation: cbPickerIn 200ms ease-out both; }
     .erp2-voicecircle { animation: cbPickerIn 200ms ease-out both; }
     /* Voice orb (voice-orb-live): same 200ms pop as the picker/panel.
