@@ -179,9 +179,6 @@ jobs:
       - name: API security source contract
         run: node scripts/api-security-contract.mjs
 
-      - name: Purchase edit identity contract
-        run: node scripts/purchase-edit-contract.mjs
-
 
       - name: Owner-only company deletion migration and runtime contract
         env:
@@ -223,3 +220,6 @@ jobs:
 
       - name: Next build
         run: npm run build
+
+      - name: Purchase edit identity contract
+        run: node scripts/purchase-edit-contract.mjs
