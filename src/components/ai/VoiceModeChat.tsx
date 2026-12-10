@@ -31,7 +31,7 @@
 // =============================================================================
 'use client';
 
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import type { ChatSession } from '@/lib/chat/sessionManager';
 import { useVoiceRecording } from '@/hooks/useVoiceRecording';
 import { useTTSStreamer } from '@/hooks/useTTSStreamer';
@@ -86,6 +86,20 @@ interface VoiceModeChatProps {
   variant?: 'full' | 'orb';
   /** Lift the orb above the /voice-pos bottom action bar (~110px). */
   liftAboveVoicePosBar?: boolean;
+  /**
+   * Orb anchor (right/bottom offsets): the orb sits exactly where the
+   * FAB was instead of the default bottom-right corner. Takes
+   * precedence over the corner pinning + lift when provided.
+   */
+  orbAnchor?: { right: number; bottom: number };
+  /** Layer z-index — drops below the mobile sidebar drawer while open. */
+  layerZIndex?: number;
+  /** Drag handlers shared with the FAB, so the orb is draggable too. */
+  onOrbDragStart?: (e: ReactPointerEvent) => void;
+  onOrbDragMove?: (e: ReactPointerEvent) => void;
+  onOrbDragEnd?: (e: ReactPointerEvent) => void;
+  /** Set on drag end: the click following a drag must not toggle the mic. */
+  orbSuppressTapRef?: React.MutableRefObject<boolean>;
 }
 
 const TRANSCRIBE_ENDPOINT = '/api/voice/gemini-transcribe';
@@ -226,6 +240,12 @@ export function VoiceModeChat({
   cancelConfirm,
   variant = 'full',
   liftAboveVoicePosBar = false,
+  orbAnchor,
+  layerZIndex = 9999,
+  onOrbDragStart,
+  onOrbDragMove,
+  onOrbDragEnd,
+  orbSuppressTapRef,
 }: VoiceModeChatProps) {
   const [status, setStatus] = useState<VoiceStatus>('idle');
   const [voiceError, setVoiceError] = useState<string | null>(null);
@@ -492,11 +512,18 @@ export function VoiceModeChat({
         className="erp2-voiceorb"
         style={{
           position: 'fixed',
-          right: 'max(16px, env(safe-area-inset-right))',
-          bottom: liftAboveVoicePosBar
-            ? 'calc(118px + max(16px, env(safe-area-inset-bottom)))'
-            : 'max(16px, env(safe-area-inset-bottom))',
-          zIndex: 9999,
+          // Anchored at the FAB's spot when provided (right/bottom so the
+          // reply pop-up grows leftward/upward, inside the viewport);
+          // otherwise the default bottom-right corner pinning + lift.
+          ...(orbAnchor
+            ? { right: orbAnchor.right, bottom: orbAnchor.bottom }
+            : {
+                right: 'max(16px, env(safe-area-inset-right))',
+                bottom: liftAboveVoicePosBar
+                  ? 'calc(118px + max(16px, env(safe-area-inset-bottom)))'
+                  : 'max(16px, env(safe-area-inset-bottom))',
+              }),
+          zIndex: layerZIndex,
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'flex-end',
@@ -567,8 +594,26 @@ export function VoiceModeChat({
           ) : null}
         </div>
 
-        {/* Orb: 60px mic circle + pulsing rings while listening + X badge. */}
-        <div style={{ position: 'relative', pointerEvents: 'auto' }}>
+        {/* Orb: 60px mic circle + pulsing rings while listening + X badge.
+            Draggable with the FAB's handlers; a drag's trailing click is
+            swallowed in capture phase so it never toggles the mic. */}
+        <div
+          style={{
+            position: 'relative',
+            pointerEvents: 'auto',
+            touchAction: 'none',
+            cursor: 'grab',
+          }}
+          onPointerDown={onOrbDragStart}
+          onPointerMove={onOrbDragMove}
+          onPointerUp={onOrbDragEnd}
+          onClickCapture={(e) => {
+            if (orbSuppressTapRef?.current) {
+              e.preventDefault();
+              e.stopPropagation();
+            }
+          }}
+        >
           {status === 'listening' && (
             <>
               <span style={orbRingStyle(0)} />
@@ -604,7 +649,7 @@ export function VoiceModeChat({
   // circle), NOT a rectangular panel. Close (X) is top-right, 44px.
   return (
     <div
-      style={containerStyle}
+      style={{ ...containerStyle, zIndex: layerZIndex }}
       className="erp2-voicecircle"
       role="dialog"
       aria-label={statusText}

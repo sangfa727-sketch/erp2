@@ -382,7 +382,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
 
         {/* Desktop collapse toggle (ERP only) */}
         {!isSupportMode && (
-          <button onClick={() => setCollapsed(prev => { const next = !prev; try { localStorage.setItem('erp_sidebar_collapsed', next ? '1' : '0') } catch {} return next })}
+          <button onClick={() => setCollapsed(prev => { const next = !prev; try { localStorage.setItem('erp_sidebar_collapsed', next ? '1' : '0') } catch {} try { window.dispatchEvent(new CustomEvent('erp_sidebar_collapsed_change', { detail: { collapsed: next } })) } catch {} return next })}
             aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             aria-expanded={!collapsed}
             className="material-control w-6 h-6 rounded-md items-center justify-center flex-shrink-0 ml-1 hidden md:flex transition-colors text-[color:var(--sidebar-icon)]"

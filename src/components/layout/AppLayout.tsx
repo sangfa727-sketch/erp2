@@ -325,6 +325,16 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
     }
   }, [sidebarOpen])
 
+  // Tell the AI bubble layer when the mobile sidebar drawer opens/closes
+  // so it can drop below the drawer instead of floating over the menu.
+  useEffect(() => {
+    try {
+      window.dispatchEvent(
+        new CustomEvent('erp_sidebar_drawer_change', { detail: { open: sidebarOpen } }),
+      )
+    } catch {}
+  }, [sidebarOpen])
+
   // Close sidebar on route change (mobile)
   // Also signal ChatBubble to stop voice
   useEffect(() => {
