@@ -1371,12 +1371,6 @@ export default function ChatBubble() {
   if (isLocked) return null;
   const t = L[session.language];
   const hasMessages = session.messages.length > 0;
-  // Mascot mood: while an assistant reply is still empty (the user gave
-  // it a task and the stream hasn't started), the robot shows its
-  // "working" face (happy closed eyes); otherwise it idles and blinks.
-  const isWorking = session.messages.some(
-    (m) => m.role === 'assistant' && !m.content.trim(),
-  );
 
   // Mode-picker anchor: the picker's BOTTOM edge sits a small gap above
   // the FAB (bottom-anchored), so it can never creep over the bubble no
@@ -1463,7 +1457,7 @@ export default function ChatBubble() {
         }}
         aria-label={t.title}
       >
-        <RobotIcon mood={isWorking ? 'working' : 'idle'} />
+        <RobotIcon />
         {hasMessages && (
           <span
             style={{
@@ -1714,7 +1708,7 @@ export default function ChatBubble() {
         <div className="w-9 h-9 rounded-full bg-[var(--color-primary)] flex items-center justify-center"
 
         >
-          <RobotIcon small mood={isWorking ? 'working' : 'idle'} />
+          <RobotIcon small />
         </div>
         <div className="flex-1 min-w-0">
           <div className="text-[15px] font-semibold tracking-[0.2px]">
@@ -2123,31 +2117,20 @@ function Dot({ delay }: { delay: number }) {
 
 // ───────────────── Inline SVG icons ─────────────────
 // RobotIcon — AI Assistant mascot (FAB + chat header).
-// Digital emo face: the round blue bubble IS the robot's head, so
-// there is no drawn head, visor, body, nubs or feet — only the face
-// expressions, drawn straight on the primary circle. The eyes are
-// filled glowing capsules with no dark pupil in the middle (the old
-// ring eyes had a black centre where the visor showed through).
-// The icon fills the FAB (56px in the 60px button) so the face reads
-// big; the header avatar gets the 30px size. Moods: idle blinks
-// (eyes squash shut every ~4.5s via cbBlink); working (an assistant
-// reply is still empty — the user just gave it a task) swaps the
-// capsules for happy closed eyes and a wider smile. The small
-// variant drops the glow halos — at 30px they muddy the face.
-function RobotIcon({
-  small = false,
-  mood = 'idle',
-}: {
-  small?: boolean;
-  mood?: 'idle' | 'working';
-}) {
+// The classic robot symbol, back to the original: antenna ball +
+// stem, big rounded head with ears, small chest body, arms kept apart
+// from the body by a gap, short feet. Every body part is a solid
+// white fill, so the silhouette is fully opaque on the primary FAB
+// (see PR #56: the old outline-only icon was literally see-through);
+// face details (eyes, smile, chest light) are knocked out in the
+// theme primary so they always contrast with the white body.
+// Head-dominant on purpose so the face still reads at 30px (header
+// avatar size). No blink, no moods — a plain symbol, as it was.
+// Sizes: 56px in the 60px FAB (thin blue rim, as set in PR #59),
+// 30px in the header avatar.
+function RobotIcon({ small = false }: { small?: boolean }) {
   const size = small ? 30 : 56;
-  const working = mood === 'working';
-  const blink = {
-    transformBox: 'fill-box',
-    transformOrigin: 'center',
-    animation: 'cbBlink 4.5s ease-in-out infinite',
-  } as const;
+  const face = 'var(--color-primary, #2563eb)';
   return (
     <svg
       width={size}
@@ -2155,66 +2138,39 @@ function RobotIcon({
       viewBox="0 0 24 24"
       aria-hidden="true"
     >
-      {working ? (
-        <>
-          {/* happy closed eyes */}
-          <path
-            d="M5.2 11.2Q7.25 8.4 9.8 11.2"
-            fill="none"
-            stroke="white"
-            strokeWidth={1.6}
-            strokeLinecap="round"
-          />
-          <path
-            d="M14.2 11.2Q16.75 8.4 18.8 11.2"
-            fill="none"
-            stroke="white"
-            strokeWidth={1.6}
-            strokeLinecap="round"
-          />
-        </>
-      ) : (
-        <>
-          {/* left eye: filled glowing capsule (blinks) */}
-          <g style={blink}>
-            {!small && (
-              <rect
-                x="3.9"
-                y="6.9"
-                width="6.7"
-                height="6.2"
-                rx="3.1"
-                fill="#9be7ff"
-                opacity={0.3}
-              />
-            )}
-            <rect x="4.5" y="7.5" width="5.5" height="5" rx="2.5" fill="white" />
-          </g>
-          {/* right eye: filled glowing capsule (blinks) */}
-          <g style={blink}>
-            {!small && (
-              <rect
-                x="13.4"
-                y="6.9"
-                width="6.7"
-                height="6.2"
-                rx="3.1"
-                fill="#9be7ff"
-                opacity={0.3}
-              />
-            )}
-            <rect x="14" y="7.5" width="5.5" height="5" rx="2.5" fill="white" />
-          </g>
-        </>
-      )}
-      {/* smile (small, thin, white) */}
+      {/* antenna: ball + stem */}
+      <circle cx="12" cy="2" r="1.3" fill="white" />
       <path
-        d={working ? 'M10.4 14.7Q12 16.1 13.6 14.7' : 'M10.6 14.8Q12 15.8 13.4 14.8'}
-        fill="none"
+        d="M12 3.3V5.2"
         stroke="white"
-        strokeWidth={0.9}
+        strokeWidth={1.6}
         strokeLinecap="round"
       />
+      {/* ears */}
+      <rect x="3.8" y="8.2" width="1.7" height="3.6" rx="0.85" fill="white" />
+      <rect x="18.5" y="8.2" width="1.7" height="3.6" rx="0.85" fill="white" />
+      {/* head */}
+      <rect x="5.5" y="5.2" width="13" height="9.3" rx="3" fill="white" />
+      {/* eyes + smile (primary on white) */}
+      <circle cx="9.6" cy="9.6" r="1.35" style={{ fill: face }} />
+      <circle cx="14.4" cy="9.6" r="1.35" style={{ fill: face }} />
+      <path
+        d="M10.2 12.3Q12 13.7 13.8 12.3"
+        fill="none"
+        strokeWidth={1.3}
+        strokeLinecap="round"
+        style={{ stroke: face }}
+      />
+      {/* neck + body */}
+      <rect x="10.5" y="14.5" width="3" height="1.2" fill="white" />
+      <rect x="6.5" y="15.4" width="11" height="5.2" rx="2.2" fill="white" />
+      <circle cx="12" cy="18" r="1.1" style={{ fill: face }} />
+      {/* arms (gap from the body so they read as separate parts) */}
+      <rect x="3.6" y="16" width="2" height="4.4" rx="1" fill="white" />
+      <rect x="18.4" y="16" width="2" height="4.4" rx="1" fill="white" />
+      {/* feet */}
+      <rect x="9" y="20.6" width="2.2" height="1.9" rx="1" fill="white" />
+      <rect x="12.8" y="20.6" width="2.2" height="1.9" rx="1" fill="white" />
     </svg>
   );
 }
@@ -2317,12 +2273,6 @@ if (
     @keyframes cbVoiceBar {
       0%, 100% { transform: scaleY(0.3); }
       50% { transform: scaleY(1); }
-    }
-    /* Mascot blink: the ring eyes squash shut for a beat every ~4.5s.
-       transform-box: fill-box keeps the squash centred on each eye. */
-    @keyframes cbBlink {
-      0%, 90%, 100% { transform: scaleY(1); }
-      93%, 96% { transform: scaleY(0.08); }
     }
     .erp2-chatbubble-picker { animation: cbPickerIn 200ms ease-out both; }
     .erp2-voicecircle { animation: cbPickerIn 200ms ease-out both; }
