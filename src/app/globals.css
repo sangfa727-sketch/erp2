@@ -622,6 +622,39 @@ select:focus-visible {
   .erp-stagger > *:nth-child(8) { animation-delay: 210ms; }
 }
 
+/* Landing page motion (premium-landing): hero entrance reuses the app's
+   200ms motion token; feature/step cards reveal on scroll via
+   animation-timeline: view() where supported — unsupported browsers simply
+   show the content with no animation (progressive enhancement). */
+@keyframes landing-rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes landing-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+@keyframes landing-bar {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@keyframes landing-pulse-dot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .35; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .landing-hero-rise { animation: landing-rise var(--motion-page) var(--motion-ease) both; }
+  .landing-float { animation: landing-float 5s ease-in-out infinite; }
+  .landing-bar { transform-origin: left; animation: landing-bar 600ms var(--motion-ease) both; }
+  .landing-pulse-dot { animation: landing-pulse-dot 1.6s ease-in-out infinite; }
+  @supports (animation-timeline: view()) {
+    .landing-scroll { animation: landing-rise var(--motion-page) var(--motion-ease) both; animation-timeline: view(); animation-range: entry 0% entry 30%; }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .landing-hero-rise, .landing-float, .landing-bar, .landing-pulse-dot, .landing-scroll { animation: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .erp-page-content,
   .erp-sidebar .sidebar-item,
