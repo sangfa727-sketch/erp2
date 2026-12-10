@@ -4,56 +4,69 @@ import { useEffect, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import { createClient } from '@/lib/supabase'
 
-// P1: the 1,800-line ChatBubble (voice + AI) is code-split — it only loads
-// after the gate confirms a session on a non-public route, instead of being
-// bundled into every page through the root layout.
+// Keep the voice/AI bundle out of public and pre-auth pages.
 const ChatBubble = dynamic(() => import('./ChatBubble'), { ssr: false })
 
-// Public / pre-auth routes: the bubble must never appear here, even with
-// a session (e.g. a logged-in user visiting a landing page, or the auth
-// pages themselves). The bubble only belongs inside the authenticated app.
 const PUBLIC_ROUTES = ['/login', '/signup', '/forgot-password', '/reset-password', '/staff-login', '/landing', '/premium', '/classic', '/unauthorized', '/']
 
 export default function ChatBubbleGate() {
   const pathname = usePathname() || ''
   const [hasSession, setHasSession] = useState<boolean | null>(null)
-  // True while the App Router is showing a route loading fallback
-  // (src/app/loading.tsx, marked with data-app-loading): the user is
-  // not inside the system yet, so the bubble stays hidden until the
-  // page has actually rendered. This covers the login → dashboard
-  // handoff, where the pathname is already /dashboard while the
-  // loading skeleton is still on screen.
   const [isAppLoading, setIsAppLoading] = useState(false)
+  const [isTransitionActive, setIsTransitionActive] = useState(false)
 
   useEffect(() => {
     const supabase = createClient()
+    let alive = true
     supabase.auth.getSession().then(({ data: { session } }) => {
-      setHasSession(!!session)
+      if (alive) setHasSession(!!session)
+    }).catch(() => {
+      if (alive) setHasSession(false)
     })
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       setHasSession(!!session)
     })
-    return () => subscription.unsubscribe()
+    return () => {
+      alive = false
+      subscription.unsubscribe()
+    }
   }, [])
 
   useEffect(() => {
-    // The loading fallback mounts/unmounts with navigation; observe the
-    // DOM for it instead of guessing from the pathname (which updates
-    // before the new page has rendered). setState with an unchanged
-    // value is a no-op, so frequent mutations don't re-render.
-    const check = () => {
-      setIsAppLoading(!!document.querySelector('[data-app-loading]'))
+    const readTransitionState = () => {
+      let bootPending = false
+      try {
+        bootPending = sessionStorage.getItem('stailla_workspace_boot') === '1'
+      } catch {
+        // If session storage is unavailable, the live transition marker still
+        // prevents the bubble from rendering over the branded loading screen.
+      }
+      setIsTransitionActive(bootPending || !!document.querySelector('[data-stailla-transition]'))
     }
-    check()
-    const observer = new MutationObserver(check)
+    const checkRouteLoading = () => {
+      setIsAppLoading(!!document.querySelector('[data-app-loading]'))
+      readTransitionState()
+    }
+    const onLoginSucceeded = () => setIsTransitionActive(true)
+    const onWorkspaceReady = () => setIsTransitionActive(false)
+    const onAuthFailed = () => setIsTransitionActive(false)
+
+    checkRouteLoading()
+    const observer = new MutationObserver(checkRouteLoading)
     observer.observe(document.body, { childList: true, subtree: true })
-    return () => observer.disconnect()
+    window.addEventListener('stailla_login_succeeded', onLoginSucceeded)
+    window.addEventListener('stailla_workspace_ready', onWorkspaceReady)
+    window.addEventListener('stailla_auth_failed', onAuthFailed)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('stailla_login_succeeded', onLoginSucceeded)
+      window.removeEventListener('stailla_workspace_ready', onWorkspaceReady)
+      window.removeEventListener('stailla_auth_failed', onAuthFailed)
+    }
   }, [])
 
-  const isPublic = PUBLIC_ROUTES.some(r => pathname === r || pathname.startsWith(r + '/'))
-  if (isPublic) return null
-  if (hasSession !== true) return null
-  if (isAppLoading) return null
+  const isPublic = PUBLIC_ROUTES.some(route => pathname === route || pathname.startsWith(route + '/'))
+  if (isPublic || hasSession !== true || isAppLoading || isTransitionActive) return null
 
   return <ChatBubble />
 }
