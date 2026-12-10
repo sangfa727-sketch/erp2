@@ -344,7 +344,12 @@ select:focus-visible {
   transition: opacity .12s ease, transform .12s ease;
 }
 .material-control:hover::after { opacity: .035; transform: scale(1); }
-.material-control:active::after { opacity: .08; transform: scale(.98); }
+/* Press overlay only when this element itself is the press target. :active matches
+   ancestors of the pressed element, so without this guard a tap on a child
+   button/link would flash the whole parent card. Suppress the overlay when an
+   interactive descendant (or a marked pressable row) is the active one, so the
+   pressed element alone shows feedback. */
+.material-control:active:not(:has(:is(button, a, input, select, textarea, [role="button"], [data-pressable]):active))::after { opacity: .08; transform: scale(.98); }
 .material-control:focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;

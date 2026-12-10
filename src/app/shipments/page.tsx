@@ -232,7 +232,7 @@ export default function ShipmentsPage() {
             const expanded = expandedId===s.id
             return (
               <div key={s.id} className="material-control rounded-xl overflow-hidden">
-                <div className="p-4" onClick={()=>setExpandedId(expanded?null:s.id)}>
+                <div className="p-4" data-pressable onClick={()=>setExpandedId(expanded?null:s.id)}>
                   <div className="flex justify-between items-start">
                     <div>
                       <p className="font-bold text-ink">{s.carrier_name}</p>

@@ -199,7 +199,7 @@ export default function CustomersPage() {
             </div>
           ) : filtered.map(c => (
             <div key={c.id} 
-              className={`erp-mobile-record-card material-control rounded-xl p-4 transition-all active:scale-[0.99] bg-surface-1 border border-line border-l-4 shadow-md ${c.is_blacklisted ? 'border-l-danger' : Number(c.current_balance) > 0 ? 'border-l-warning' : 'border-l-success'}`}>
+              className={`erp-mobile-record-card material-control rounded-xl p-4 transition-all bg-surface-1 border border-line border-l-4 shadow-md ${c.is_blacklisted ? 'border-l-danger' : Number(c.current_balance) > 0 ? 'border-l-warning' : 'border-l-success'}`}>
               <div className="flex justify-between items-start mb-3">
                 <div>
                   <p className="font-bold text-ink">{c.contact_name}</p>
@@ -234,7 +234,7 @@ export default function CustomersPage() {
                   {t.btn_edit}
                 </button>
                 <button onClick={() => toggleBlacklist(c)}
-                  className={`flex-1 py-2 rounded-xl text-xs font-medium transition-colors ${
+                  className={`flex-1 py-2 rounded-xl text-xs font-medium transition-all active:scale-95 ${
                     c.is_blacklisted ? 'bg-green-500 text-white hover:bg-green-600' : 'bg-surface-3 text-ink-secondary hover:bg-surface-3'
                   }`}>
                   {c.is_blacklisted ? '✅ ဖြုတ်' : '🚫 Blacklist'}

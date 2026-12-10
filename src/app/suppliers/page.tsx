@@ -151,7 +151,7 @@ export default function SuppliersPage() {
             </div>
           ) : filtered.map(c => (
             <div key={c.id} 
-              className={`erp-mobile-record-card material-control rounded-xl p-4 transition-all active:scale-[0.99] bg-surface-1 border border-line border-l-4 shadow-md ${Number(c.current_balance) > 0 ? 'border-l-warning' : 'border-l-success'}`}>
+              className={`erp-mobile-record-card material-control rounded-xl p-4 transition-all bg-surface-1 border border-line border-l-4 shadow-md ${Number(c.current_balance) > 0 ? 'border-l-warning' : 'border-l-success'}`}>
               <div className="flex justify-between items-start mb-3">
                 <div>
                   <p className="font-bold text-ink">{c.contact_name}</p>
