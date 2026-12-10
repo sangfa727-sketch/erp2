@@ -476,7 +476,7 @@ export function VoiceModeChat({
       <div style={centerStyle}>
         <div style={waveContainerStyle}>
           {isActive && (
-            <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+            <div className="flex gap-1 items-center">
               {[0, 1, 2, 3, 4].map((i) => (
                 <div key={i} style={waveBarStyle(statusColor, i)} />
               ))}
@@ -524,7 +524,7 @@ export function VoiceModeChat({
       <div style={hintStyle}>{labels.hint}</div>
 
       {/* Suppress unused-var warning: exposed for future E2e wave animation */}
-      <span style={{ display: 'none' }} data-recording={isRecording ? '1' : '0'} />
+      <span className="hidden" data-recording={isRecording ? '1' : '0'} />
     </div>
   );
 }
@@ -568,7 +568,7 @@ function MicIcon() {
 }
 
 function EmptyDash() {
-  return <span style={{ color: '#9ca3af', fontStyle: 'italic' }}>—</span>;
+  return <span className="text-[#9ca3af] italic">—</span>;
 }
 
 // =============================================================================

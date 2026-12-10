@@ -54,45 +54,45 @@ export default function SignupPage() {
   return (
     <div style={{minHeight:'100vh',display:'flex',alignItems:'center',justifyContent:'center',background:'var(--auth-gradient)',fontFamily:'Inter, system-ui, sans-serif'}}>
       <div style={{backgroundColor:'var(--color-card)',padding:'2.5rem',borderRadius:'1.5rem',boxShadow:'0 20px 60px rgba(0,0,0,0.1)',width:'100%',maxWidth:'420px',margin:'1rem'}}>
-        <div style={{textAlign:'center',marginBottom:'2rem'}}>
-          <div style={{width:'56px',height:'56px',backgroundColor:'var(--color-primary)',borderRadius:'16px',display:'flex',alignItems:'center',justifyContent:'center',margin:'0 auto 12px'}}>
-            <span style={{color:'#fff',fontWeight:'bold',fontSize:'24px'}}>S</span>
+        <div className="text-center mb-8">
+          <div className="w-14 h-14 bg-[var(--color-primary)] rounded-lg flex items-center justify-center mt-0 mx-auto mb-3">
+            <span className="text-white font-bold text-2xl">S</span>
           </div>
-          <h1 style={{fontSize:'1.5rem',fontWeight:'700',color:'var(--color-text)',margin:0}}>Stillastock</h1>
-          <p style={{fontSize:'0.875rem',color:'var(--color-text-secondary)',marginTop:'4px'}}>အကောင့်အသစ် ဖွင့်ပါ</p>
+          <h1 className="text-2xl font-bold text-ink m-0">Stillastock</h1>
+          <p className="text-sm text-ink-secondary mt-1">အကောင့်အသစ် ဖွင့်ပါ</p>
         </div>
 
         {success ? (
-          <div style={{backgroundColor:'var(--color-success-bg)',border:'1px solid var(--color-success-border)',borderRadius:'12px',padding:'20px',textAlign:'center'}}>
-            <div style={{fontSize:'2rem',marginBottom:'8px'}}>✅</div>
-            <p style={{color:'var(--color-success)',fontWeight:'600',fontSize:'0.95rem'}}>အကောင့် တည်ဆောက်ပြီးပါပြီ!</p>
-            <p style={{color:'var(--color-text-secondary)',fontSize:'0.8rem',marginTop:'4px'}}>Login page သို့ ပြန်သွားနေသည်...</p>
+          <div className="bg-success-bg border border-success-border rounded-md p-5 text-center">
+            <div className="text-[32px] mb-2">✅</div>
+            <p className="text-success font-semibold text-[15.2px]">အကောင့် တည်ဆောက်ပြီးပါပြီ!</p>
+            <p className="text-ink-secondary text-[12.8px] mt-1">Login page သို့ ပြန်သွားနေသည်...</p>
           </div>
         ) : (
           <>
             {error && (
-              <div style={{backgroundColor:'var(--color-danger-bg)',border:'1px solid var(--color-danger-border)',borderRadius:'10px',padding:'12px',marginBottom:'1rem',color:'var(--color-danger)',fontSize:'0.85rem'}}>
+              <div className="bg-danger-bg border border-danger-border rounded-[10px] p-3 mb-4 text-danger text-[13.6px]">
                 {error}
               </div>
             )}
             <form onSubmit={handleSignup}>
-              <div style={{marginBottom:'1rem'}}>
-                <label style={{display:'block',fontSize:'0.8rem',fontWeight:'600',color:'var(--color-text)',marginBottom:'6px'}}>Company နာမည် *</label>
+              <div className="mb-4">
+                <label className="block text-[12.8px] font-semibold text-ink mb-1.5">Company နာမည် *</label>
                 <input type="text" value={companyName} onChange={e => setCompanyName(e.target.value)} required style={inp}
                   placeholder="ဥပမာ: Star Light Trading" />
               </div>
-              <div style={{marginBottom:'1rem'}}>
-                <label style={{display:'block',fontSize:'0.8rem',fontWeight:'600',color:'var(--color-text)',marginBottom:'6px'}}>Email *</label>
+              <div className="mb-4">
+                <label className="block text-[12.8px] font-semibold text-ink mb-1.5">Email *</label>
                 <input type="email" value={email} onChange={e => setEmail(e.target.value)} required style={inp}
                   placeholder="admin@company.com" />
               </div>
-              <div style={{marginBottom:'1rem'}}>
-                <label style={{display:'block',fontSize:'0.8rem',fontWeight:'600',color:'var(--color-text)',marginBottom:'6px'}}>Password *</label>
+              <div className="mb-4">
+                <label className="block text-[12.8px] font-semibold text-ink mb-1.5">Password *</label>
                 <input type="password" value={password} onChange={e => setPassword(e.target.value)} required style={inp}
                   placeholder="အနည်းဆုံး ၆ လုံး" />
               </div>
-              <div style={{marginBottom:'1.5rem'}}>
-                <label style={{display:'block',fontSize:'0.8rem',fontWeight:'600',color:'var(--color-text)',marginBottom:'6px'}}>Password အတည်ပြု *</label>
+              <div className="mb-6">
+                <label className="block text-[12.8px] font-semibold text-ink mb-1.5">Password အတည်ပြု *</label>
                 <input type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} required style={inp}
                   placeholder="Password ထပ်ရိုက်ပါ" />
               </div>
@@ -101,10 +101,10 @@ export default function SignupPage() {
                 {loading ? 'တည်ဆောက်နေသည်...' : '🚀 အကောင့် ဖွင့်မည်'}
               </button>
             </form>
-            <div style={{marginTop:'1.5rem',paddingTop:'1rem',borderTop:'1px solid var(--color-border)',textAlign:'center'}}>
-              <span style={{fontSize:'0.8rem',color:'var(--color-text-secondary)'}}>အကောင့် ရှိပြီးသားလား? </span>
-              <a href="/login" onClick={e=>{e.preventDefault();window.location.replace('/login')}}
-                style={{fontSize:'0.8rem',color:'var(--color-primary)',fontWeight:'600',textDecoration:'none'}}>
+            <div className="mt-6 pt-4 border-t border-line text-center">
+              <span className="text-[12.8px] text-ink-secondary">အကောင့် ရှိပြီးသားလား? </span>
+              <a className="text-[12.8px] text-[var(--color-primary)] font-semibold no-underline" href="/login" onClick={e=>{e.preventDefault();window.location.replace('/login')}}
+               >
                 Login ဝင်ပါ →
               </a>
             </div>

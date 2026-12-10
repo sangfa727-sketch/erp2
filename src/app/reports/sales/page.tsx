@@ -95,27 +95,19 @@ export default function SalesReportPage() {
         {/* Header */}
         <div className="flex items-center justify-between mb-6">
           <h1 className="text-xl md:text-2xl font-bold text-[var(--color-text)]">📈 Sales</h1>
-          {loadError && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>}
+          {loadError && <div role="alert" className="mb-4 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger">{loadError}</div>}
 
         {filterMode !== 'all' && (
             <button onClick={() => setFilterMode('all')}
-              className="text-xs px-3 py-1.5 rounded-full transition-all active:scale-95"
-              style={{
-                background: 'var(--tint-info-gradient)',
-                border: '1px solid var(--color-info-border)',
-                color: 'var(--color-info)'
-              }}>
+              className="text-xs px-3 py-1.5 rounded-full transition-all active:scale-95 bg-[image:var(--tint-info-gradient)] border border-info-border text-info min-h-11"
+             >
               ← {t.rep_filter_all}
             </button>
           )}
         </div>
 
         {/* Date Picker - Floating Style */}
-        <div className="material-control rounded-xl p-3 mb-4" style={{
-          background: 'var(--color-card)',
-          border: '1px solid var(--color-border)',
-          boxShadow: '0 4px 20px rgba(0,0,0,0.06)'
-        }}>
+        <div className="material-control rounded-xl p-3 mb-4 bg-surface-1 border border-line shadow-md">
           <div className="flex items-center gap-3">
             <span className="text-sm font-medium text-[var(--color-text-secondary)]">{t.rep_date_label}</span>
             <ERPDatePicker value={date}
@@ -219,21 +211,13 @@ export default function SalesReportPage() {
         {/* Mobile Card View */}
         <div className="md:hidden space-y-3">
           {loading ? (
-            <div className="rounded-2xl p-8 text-center" style={{
-              background: 'var(--color-card)',
-              border: '1px solid var(--color-border)',
-              boxShadow: '0 4px 20px rgba(0,0,0,0.06)'
-            }}>
-              <p style={{color:'var(--color-text-secondary)'}}>{t.loading}</p>
+            <div className="rounded-2xl p-8 text-center bg-surface-1 border border-line shadow-md">
+              <p className="text-ink-secondary">{t.loading}</p>
             </div>
           ) : filtered.length === 0 ? (
-            <div className="rounded-2xl p-8 text-center" style={{
-              background: 'var(--color-card)',
-              border: '1px solid var(--color-border)',
-              boxShadow: '0 4px 20px rgba(0,0,0,0.06)'
-            }}>
+            <div className="rounded-2xl p-8 text-center bg-surface-1 border border-line shadow-md">
               <span className="text-3xl mb-2 block">📭</span>
-              <p style={{color:'var(--color-text-secondary)'}}>{t.rep_no_data}</p>
+              <p className="text-ink-secondary">{t.rep_no_data}</p>
             </div>
           ) : (
             <>
@@ -254,7 +238,7 @@ export default function SalesReportPage() {
                       <div className="flex items-center gap-2">
                         <span className={`text-xs px-2 py-1 rounded-lg font-medium ${
                           isCash 
-                            ? 'bg-green-100 text-green-700' 
+                            ? 'bg-success-bg text-success'
                             : 'bg-orange-100 text-orange-700'
                         }`}>
                           {isCash ? '✅ ' + t.rep_cash_tag : '📋 ' + t.rep_credit_tag}
@@ -269,7 +253,7 @@ export default function SalesReportPage() {
                     </div>
                     
                     {/* Items */}
-                    <div className="space-y-1.5 mb-3 pb-3" style={{borderBottom:'1px solid var(--color-border)'}}>
+                    <div className="space-y-1.5 mb-3 pb-3 border-b border-line">
                       {(txn.items||[]).map((item,i) => (
                         <div key={i} className="flex items-center justify-between text-xs">
                           <span className="font-medium text-[var(--color-text)]">
@@ -277,7 +261,7 @@ export default function SalesReportPage() {
                           </span>
                           <div className="flex items-center gap-1">
                             <span className="font-bold text-blue-600">{item.quantity}</span>
-                            <span style={{color:'var(--color-text-secondary)'}}>× K {Number(item.unit_price).toLocaleString()}</span>
+                            <span className="text-ink-secondary">× K {Number(item.unit_price).toLocaleString()}</span>
                           </div>
                         </div>
                       ))}
@@ -286,10 +270,10 @@ export default function SalesReportPage() {
                     {/* Footer */}
                     <div className="flex justify-between text-xs">
                       <div className="flex items-center gap-1">
-                        <span className="text-green-600 font-medium">✅ K {Number(txn.amount_received).toLocaleString()}</span>
+                        <span className="text-success font-medium">✅ K {Number(txn.amount_received).toLocaleString()}</span>
                       </div>
                       {balance > 0 && (
-                        <span className="text-orange-600 font-medium">📋 K {balance.toLocaleString()}</span>
+                        <span className="text-warning font-medium">📋 K {balance.toLocaleString()}</span>
                       )}
                     </div>
                   </div>
@@ -297,11 +281,7 @@ export default function SalesReportPage() {
               })}
               
               {/* Summary Footer */}
-              <div className="rounded-2xl p-4" style={{
-                background: 'var(--tint-neutral-gradient)',
-                border: '1px solid var(--color-border)',
-                boxShadow: '0 4px 20px rgba(0,0,0,0.06)'
-              }}>
+              <div className="rounded-2xl p-4 bg-[image:var(--tint-neutral-gradient)] border border-line shadow-md">
                 <div className="flex justify-between items-center mb-2">
                   <span className="text-sm font-bold text-[var(--color-text)]">
                     {t.rep_total_label} ({filtered.length})
@@ -311,9 +291,9 @@ export default function SalesReportPage() {
                   </span>
                 </div>
                 <div className="flex justify-between text-xs">
-                  <span className="text-green-600 font-medium">✅ {t.rep_col_received}: K {filteredReceived.toLocaleString()}</span>
+                  <span className="text-success font-medium">✅ {t.rep_col_received}: K {filteredReceived.toLocaleString()}</span>
                   {filteredBalance > 0 && (
-                    <span className="text-orange-600 font-medium">📋 K {filteredBalance.toLocaleString()}</span>
+                    <span className="text-warning font-medium">📋 K {filteredBalance.toLocaleString()}</span>
                   )}
                 </div>
               </div>
@@ -322,17 +302,13 @@ export default function SalesReportPage() {
         </div>
 
         {/* Desktop Table - Floating Style */}
-        <div className="hidden md:block rounded-2xl overflow-hidden" style={{
-          background: 'var(--color-card)',
-          border: '1px solid var(--color-border)',
-          boxShadow: '0 4px 20px rgba(0,0,0,0.06)'
-        }}>
-          <div className="p-4 border-b" style={{background:'var(--color-bg)', borderColor:'var(--color-border)'}}>
+        <div className="hidden md:block rounded-2xl overflow-hidden bg-surface-1 border border-line shadow-md">
+          <div className="p-4 border-b bg-canvas border-line">
             <h2 className="font-bold text-[var(--color-text)]">📋 {(t as any).rep_list_title || 'Sales List'}</h2>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead style={{background:'var(--color-bg)', borderBottom:'1px solid var(--color-border)'}}>
+              <thead className="bg-canvas border-b border-line">
                 <tr>
                   <th className="text-left p-3 font-semibold text-[var(--color-text-secondary)]">{t.rep_col_time}</th>
                   <th className="text-left p-3 font-semibold text-[var(--color-text-secondary)]">{t.rep_col_items}</th>
@@ -351,8 +327,8 @@ export default function SalesReportPage() {
                   const balance = Number(txn.total_amount) - Number(txn.amount_received)
                   return (
                     <tr key={txn.id} 
-                      className="transition-colors"
-                      style={{borderBottom:'1px solid var(--color-border)'}}
+                      className="transition-colors border-b border-line"
+
                       onMouseEnter={e => e.currentTarget.style.background = 'var(--color-bg)'}
                       onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
                       <td className="p-3">
@@ -360,7 +336,7 @@ export default function SalesReportPage() {
                           {new Date(txn.created_at).toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'})}
                         </div>
                         <span className={`text-xs px-2 py-0.5 rounded-lg font-medium ${
-                          isCash ? 'bg-green-100 text-green-700' : 'bg-orange-100 text-orange-700'
+                          isCash ? 'bg-success-bg text-success' : 'bg-orange-100 text-orange-700'
                         }`}>
                           {isCash ? t.rep_cash_tag : t.rep_credit_tag}
                         </span>
@@ -371,7 +347,7 @@ export default function SalesReportPage() {
                             <div key={i} className="flex items-center gap-2 text-xs">
                               <span className="font-medium text-[var(--color-text)]">{(item.product as any)?.name||'-'}</span>
                               <span className="text-blue-600 font-bold">×{item.quantity}</span>
-                              <span style={{color:'var(--color-text-secondary)'}}>@ K {Number(item.unit_price).toLocaleString()}</span>
+                              <span className="text-ink-secondary">@ K {Number(item.unit_price).toLocaleString()}</span>
                             </div>
                           ))}
                         </div>
@@ -379,10 +355,10 @@ export default function SalesReportPage() {
                       <td className="p-3 text-right font-bold text-[var(--color-text)]">
                         K {Number(txn.total_amount).toLocaleString()}
                       </td>
-                      <td className="p-3 text-right font-medium text-green-600">
+                      <td className="p-3 text-right font-medium text-success">
                         K {Number(txn.amount_received).toLocaleString()}
                       </td>
-                      <td className="p-3 text-right font-medium text-orange-600">
+                      <td className="p-3 text-right font-medium text-warning">
                         {balance > 0 ? `K ${balance.toLocaleString()}` : '-'}
                       </td>
                     </tr>
@@ -390,18 +366,18 @@ export default function SalesReportPage() {
                 })}
               </tbody>
               {filtered.length > 0 && (
-                <tfoot style={{background:'var(--color-bg)', borderTop:'2px solid var(--color-border)'}}>
+                <tfoot className="bg-canvas border-t-2 border-line">
                   <tr>
-                    <td className="p-4 font-bold" colSpan={2} style={{color:'var(--color-text)'}}>
+                    <td className="p-4 font-bold text-ink" colSpan={2}>
                       {t.rep_total_label} ({filtered.length} {t.rep_transactions})
                     </td>
                     <td className="p-4 text-right font-bold text-[var(--color-text)]">
                       K {filteredTotal.toLocaleString()}
                     </td>
-                    <td className="p-4 text-right font-bold text-green-600">
+                    <td className="p-4 text-right font-bold text-success">
                       K {filteredReceived.toLocaleString()}
                     </td>
-                    <td className="p-4 text-right font-bold text-orange-600">
+                    <td className="p-4 text-right font-bold text-warning">
                       {filteredBalance > 0 ? `K ${filteredBalance.toLocaleString()}` : '-'}
                     </td>
                   </tr>

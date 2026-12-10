@@ -119,10 +119,10 @@ export default function LandingPage() {
   }
 
   return (
-    <div className="min-h-screen font-sans" style={{colorScheme:'light', backgroundColor:'#f8fafc', color:'#0f172a'}}>
+    <div className="min-h-screen font-sans scheme-light bg-slate-50 text-[#0f172a]">
 
       {/* Nav */}
-      <nav className="flex justify-between items-center px-4 md:px-8 py-4 shadow-sm sticky top-0 z-50" style={{backgroundColor:'#ffffff'}}>
+      <nav className="flex justify-between items-center px-4 md:px-8 py-4 shadow-sm sticky top-0 z-50 bg-[#ffffff]">
         <div className="flex items-center gap-2">
           <div className="w-9 h-9 bg-blue-600 rounded-xl flex items-center justify-center text-white font-bold text-lg">S</div>
           <span className="text-xl font-bold text-slate-800">Stillastock</span>
@@ -206,7 +206,7 @@ export default function LandingPage() {
       </section>
 
       {/* Features */}
-      <section id="features" className="py-20" style={{backgroundColor:'#ffffff'}}>
+      <section id="features" className="py-20 bg-[#ffffff]">
         <div className="max-w-6xl mx-auto px-8">
           <div className="text-center mb-14">
             <h2 className="text-2xl md:text-3xl font-bold text-slate-900 mb-3">{c.features_title}</h2>
@@ -238,7 +238,7 @@ export default function LandingPage() {
       </section>
 
       {/* CTA */}
-      <section className="py-20" style={{backgroundColor:'#f8fafc'}}>
+      <section className="py-20 bg-slate-50">
         <div className="max-w-2xl mx-auto px-4 md:px-8 text-center">
           <h2 className="text-3xl font-bold text-slate-900 mb-4">{c.cta_title}</h2>
           <p className="text-slate-500 mb-8">{c.cta_desc}</p>
@@ -249,7 +249,7 @@ export default function LandingPage() {
       </section>
 
       {/* Footer */}
-      <footer className="text-slate-400 py-10 px-8" style={{backgroundColor:'#0f172a'}}>
+      <footer className="text-slate-400 py-10 px-8 bg-slate-900">
         <div className="max-w-6xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4">
           <div className="flex items-center gap-2">
             <div className="w-7 h-7 bg-blue-600 rounded-lg flex items-center justify-center text-white font-bold text-sm">S</div>

@@ -135,30 +135,30 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
 
   return (
     <div className="fixed inset-0 bg-black/60 flex items-end sm:items-center justify-center z-50 p-0 sm:p-4">
-      <div className="payment-task rounded-t-3xl sm:rounded-2xl p-4 sm:p-5 w-full max-w-sm shadow-2xl max-h-[92vh] overflow-y-auto"
-        style={{backgroundColor: 'var(--color-card, #fff)', color: 'var(--color-text, #111827)'}}>
+      <div className="payment-task rounded-t-3xl sm:rounded-2xl p-4 sm:p-5 w-full max-w-sm shadow-2xl max-h-[92vh] overflow-y-auto bg-surface-1 text-ink"
+       >
 
         {/* Title */}
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-bold">{t.payment_title}</h2>
-          <button onClick={() => !loading && onClose()} disabled={loading || lockPaymentDetails} className="material-control w-10 h-10 rounded-xl flex items-center justify-center text-sm disabled:opacity-50"
-            style={{ backgroundColor: 'var(--color-bg, #f9fafb)', color: 'var(--color-text-sub, #6b7280)' }}>✕</button>
+          <button onClick={() => !loading && onClose()} disabled={loading || lockPaymentDetails} className="material-control w-10 h-10 rounded-xl flex items-center justify-center text-sm disabled:opacity-50 bg-canvas text-ink-secondary"
+           >✕</button>
         </div>
 
         {/* Total */}
-        <div className="pos-task-bar rounded-2xl p-4 mb-4 text-center"
-          style={{backgroundColor: 'var(--color-bg, #f9fafb)', border: '1px solid var(--color-border, #e5e7eb)'}}>
-          <p className="text-xs mb-1" style={{color: 'var(--color-text-sub, #6b7280)'}}>{t.payment_total}</p>
-          <p className="text-3xl font-bold" style={{color: 'var(--color-primary, #2563eb)'}}>
+        <div className="pos-task-bar rounded-2xl p-4 mb-4 text-center bg-canvas border border-line"
+         >
+          <p className="text-xs mb-1 text-ink-secondary">{t.payment_total}</p>
+          <p className="text-3xl font-bold text-[var(--color-primary)]">
             K {totalAmount.toLocaleString()}
           </p>
-          {customerName && <p className="text-xs mt-1 font-medium" style={{color: '#16a34a'}}>{customerName}</p>}
+          {customerName && <p className="text-xs mt-1 font-medium text-success">{customerName}</p>}
         </div>
 
         <fieldset disabled={loading || lockPaymentDetails} className="contents">
         {/* Mode tabs */}
-        <div className="grid grid-cols-3 gap-1 mb-4 p-1 rounded-xl"
-          style={{backgroundColor: 'var(--color-bg, #f3f4f6)'}}>
+        <div className="grid grid-cols-3 gap-1 mb-4 p-1 rounded-xl bg-canvas"
+         >
           {([['cash',t.payment_cash],['credit',t.payment_credit],['split',t.payment_split]] as Array<[PayMode, string]>).map(([m,label]) => (
             <button key={m} onClick={() => { setMode(m); setMsg(''); setUseBankTransfer(false) }}
               className="material-control min-h-[52px] py-2 rounded-lg text-xs font-medium transition-all flex flex-col items-center gap-0.5"
@@ -194,8 +194,8 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
             {useBankTransfer && (
               <div className="space-y-2">
                 {bankAccounts.length === 0 ? (
-                  <p className="text-xs text-center p-3 rounded-xl"
-                    style={{backgroundColor: 'var(--color-bg, #f9fafb)', color: 'var(--color-text-sub, #6b7280)'}}>
+                  <p className="text-xs text-center p-3 rounded-xl bg-canvas text-ink-secondary"
+                   >
                     {t.payment_no_bank_accounts}
                   </p>
                 ) : bankAccounts.map(b => (
@@ -203,10 +203,10 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
                     className="w-full flex items-center gap-3 p-3 rounded-xl transition-all"
                     style={{ backgroundColor: selectedBankId === b.id ? '#f0fdf4' : 'var(--color-bg, #f9fafb)', border: selectedBankId === b.id ? '2px solid #16a34a' : '2px solid var(--color-border, #e5e7eb)' }}>
                     <div className="flex-1 text-left">
-                      <p className="font-medium text-sm" style={{color: 'var(--color-text, #111827)'}}>{b.account_name}</p>
-                      <p className="text-xs" style={{color: 'var(--color-text-sub, #6b7280)'}}>K {Number(b.current_balance).toLocaleString()}</p>
+                      <p className="font-medium text-sm text-ink">{b.account_name}</p>
+                      <p className="text-xs text-ink-secondary">K {Number(b.current_balance).toLocaleString()}</p>
                     </div>
-                    {selectedBankId === b.id && <span style={{color: '#16a34a'}}>✓</span>}
+                    {selectedBankId === b.id && <span className="text-success">✓</span>}
                   </button>
                 ))}
               </div>
@@ -226,23 +226,19 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
             {!useBankTransfer && (
               <>
                 <div>
-                  <label className="block text-xs font-medium mb-2" style={{color: 'var(--color-text-sub, #6b7280)'}}>
+                  <label className="block text-xs font-medium mb-2 text-ink-secondary">
                     {t.payment_received}
                   </label>
                   <input type="text" inputMode="numeric" value={cashAmount}
                     onChange={e => { const v = toEnglishNumber(e.target.value); if(/^[0-9]*$/.test(v)) setCashAmount(v) }}
-                    className="w-full rounded-xl p-3 text-2xl font-bold text-right outline-none"
-                    style={{
-                      backgroundColor: 'var(--color-bg, #f9fafb)',
-                      border: '2px solid var(--color-primary, #2563eb)',
-                      color: 'var(--color-text, #111827)',
-                    }} autoFocus />
+                    className="w-full rounded-xl p-3 text-2xl font-bold text-right outline-none bg-canvas border-2 border-[var(--color-primary)] text-ink"
+                    autoFocus />
                 </div>
                 {cashNum >= totalAmount && (
-                  <div className="flex justify-between p-2.5 rounded-xl text-sm"
-                    style={{backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0'}}>
-                    <span style={{color: '#374151'}}>{t.payment_change}</span>
-                    <span className="font-bold" style={{color: '#16a34a'}}>K {change.toLocaleString()}</span>
+                  <div className="flex justify-between p-2.5 rounded-xl text-sm bg-success-bg border border-success-border"
+                   >
+                    <span className="text-[#374151]">{t.payment_change}</span>
+                    <span className="font-bold text-success">K {change.toLocaleString()}</span>
                   </div>
                 )}
               </>
@@ -256,30 +252,29 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
             {/* Customer picker */}
             {!customerId ? (
               <div>
-                <p className="text-xs font-medium mb-2" style={{color: 'var(--color-text-sub, #6b7280)'}}>Customer ရွေးပါ *</p>
+                <p className="text-xs font-medium mb-2 text-ink-secondary">Customer ရွေးပါ *</p>
                 {!showCustPicker ? (
                   <button onClick={() => setShowCustPicker(true)}
-                    className="material-control w-full min-h-[52px] p-3 rounded-xl text-sm font-medium flex items-center gap-2"
-                    style={{border: '2px dashed var(--color-primary, #2563eb)', color: 'var(--color-primary, #2563eb)'}}>
+                    className="material-control w-full min-h-[52px] p-3 rounded-xl text-sm font-medium flex items-center gap-2 border-2 border-dashed border-[var(--color-primary)] text-[var(--color-primary)]"
+                   >
                     <span>👤</span><span>Customer ရွေးရန် နှိပ်ပါ</span>
                   </button>
                 ) : (
-                  <div className="rounded-xl overflow-hidden"
-                    style={{border: '1px solid var(--color-border, #e5e7eb)'}}>
+                  <div className="rounded-xl overflow-hidden border border-line"
+                   >
                     <input type="text" value={custSearch} onChange={e => setCustSearch(e.target.value)}
                       placeholder="နာမည် / ဖုန်း ရှာပါ..." autoFocus
-                      className="w-full p-2.5 text-sm outline-none"
-                      style={{backgroundColor: 'var(--color-bg, #f9fafb)', color: 'var(--color-text, #111827)',
-                        borderBottom: '1px solid var(--color-border, #e5e7eb)'}} />
+                      className="w-full p-2.5 text-sm outline-none bg-canvas text-ink border-b border-line"
+                      />
                     <div className="max-h-40 overflow-y-auto">
                       {filteredCusts.map(c => (
                         <button key={c.id} onClick={() => { setCustomerId(c.id); setCustomerName(c.contact_name); setShowCustPicker(false) }}
-                          className="material-control w-full min-h-[48px] flex justify-between px-3 py-2 text-sm transition-all"
-                          style={{color: 'var(--color-text, #111827)'}}
+                          className="material-control w-full min-h-[48px] flex justify-between px-3 py-2 text-sm transition-all text-ink"
+
                           onMouseEnter={e => (e.currentTarget.style.backgroundColor = 'var(--color-bg, #f9fafb)')}
                           onMouseLeave={e => (e.currentTarget.style.backgroundColor = 'transparent')}>
                           <span className="font-medium">{c.contact_name}</span>
-                          {c.phone && <span style={{color: 'var(--color-text-sub, #6b7280)'}}>{c.phone}</span>}
+                          {c.phone && <span className="text-ink-secondary">{c.phone}</span>}
                         </button>
                       ))}
                     </div>
@@ -287,19 +282,19 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
                 )}
               </div>
             ) : (
-              <div className="flex items-center gap-2 p-3 rounded-xl"
-                style={{backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0'}}>
+              <div className="flex items-center gap-2 p-3 rounded-xl bg-success-bg border border-success-border"
+               >
                 <span>👤</span>
-                <span className="flex-1 font-medium text-sm" style={{color: '#166534'}}>{customerName}</span>
+                <span className="flex-1 font-medium text-sm text-success">{customerName}</span>
                 <button onClick={() => { setCustomerId(''); setCustomerName(''); setShowCustPicker(false) }}
-                  className="text-xs" style={{color: '#ef4444'}}>✕</button>
+                  className="text-xs text-danger">✕</button>
               </div>
             )}
 
-            <div className="rounded-xl p-3"
-              style={{backgroundColor: '#fff7ed', border: '1px solid #fed7aa'}}>
-              <p className="text-sm font-semibold" style={{color: '#c2410c'}}>{t.payment_credit_info}</p>
-              <p className="text-sm mt-1" style={{color: '#374151'}}>K {totalAmount.toLocaleString()} — ကြွေးစာရင်းသွင်းမည်</p>
+            <div className="rounded-xl p-3 bg-warning-bg border border-warning-border"
+             >
+              <p className="text-sm font-semibold text-[#c2410c]">{t.payment_credit_info}</p>
+              <p className="text-sm mt-1 text-[#374151]">K {totalAmount.toLocaleString()} — ကြွေးစာရင်းသွင်းမည်</p>
             </div>
           </div>
         )}
@@ -310,30 +305,29 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
             {/* Customer for split */}
             {!customerId ? (
               <div>
-                <p className="text-xs font-medium mb-2" style={{color: 'var(--color-text-sub, #6b7280)'}}>Customer ရွေးပါ *</p>
+                <p className="text-xs font-medium mb-2 text-ink-secondary">Customer ရွေးပါ *</p>
                 {!showCustPicker ? (
                   <button onClick={() => setShowCustPicker(true)}
-                    className="w-full p-3 rounded-xl text-sm font-medium flex items-center gap-2"
-                    style={{border: '2px dashed var(--color-primary, #2563eb)', color: 'var(--color-primary, #2563eb)'}}>
+                    className="w-full p-3 rounded-xl text-sm font-medium flex items-center gap-2 border-2 border-dashed border-[var(--color-primary)] text-[var(--color-primary)]"
+                   >
                     <span>👤</span><span>Customer ရွေးရန် နှိပ်ပါ</span>
                   </button>
                 ) : (
-                  <div className="rounded-xl overflow-hidden"
-                    style={{border: '1px solid var(--color-border, #e5e7eb)'}}>
+                  <div className="rounded-xl overflow-hidden border border-line"
+                   >
                     <input type="text" value={custSearch} onChange={e => setCustSearch(e.target.value)}
                       placeholder="နာမည် / ဖုန်း ရှာပါ..." autoFocus
-                      className="w-full p-2.5 text-sm outline-none"
-                      style={{backgroundColor: 'var(--color-bg, #f9fafb)', color: 'var(--color-text, #111827)',
-                        borderBottom: '1px solid var(--color-border, #e5e7eb)'}} />
+                      className="w-full p-2.5 text-sm outline-none bg-canvas text-ink border-b border-line"
+                      />
                     <div className="max-h-40 overflow-y-auto">
                       {filteredCusts.map(c => (
                         <button key={c.id} onClick={() => { setCustomerId(c.id); setCustomerName(c.contact_name); setShowCustPicker(false) }}
-                          className="material-control w-full min-h-[48px] flex justify-between px-3 py-2 text-sm"
-                          style={{color: 'var(--color-text, #111827)'}}
+                          className="material-control w-full min-h-[48px] flex justify-between px-3 py-2 text-sm text-ink"
+
                           onMouseEnter={e => (e.currentTarget.style.backgroundColor = 'var(--color-bg, #f9fafb)')}
                           onMouseLeave={e => (e.currentTarget.style.backgroundColor = 'transparent')}>
                           <span className="font-medium">{c.contact_name}</span>
-                          {c.phone && <span style={{color: 'var(--color-text-sub, #6b7280)'}}>{c.phone}</span>}
+                          {c.phone && <span className="text-ink-secondary">{c.phone}</span>}
                         </button>
                       ))}
                     </div>
@@ -341,58 +335,54 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
                 )}
               </div>
             ) : (
-              <div className="flex items-center gap-2 p-3 rounded-xl"
-                style={{backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0'}}>
+              <div className="flex items-center gap-2 p-3 rounded-xl bg-success-bg border border-success-border"
+               >
                 <span>👤</span>
-                <span className="flex-1 font-medium text-sm" style={{color: '#166534'}}>{customerName}</span>
+                <span className="flex-1 font-medium text-sm text-success">{customerName}</span>
                 <button onClick={() => { setCustomerId(''); setCustomerName(''); setShowCustPicker(false) }}
-                  className="text-xs" style={{color: '#ef4444'}}>✕</button>
+                  className="text-xs text-danger">✕</button>
               </div>
             )}
 
             <div>
-              <label className="block text-xs font-medium mb-2" style={{color: 'var(--color-text-sub, #6b7280)'}}>
+              <label className="block text-xs font-medium mb-2 text-ink-secondary">
                 {t.payment_split_cash}
               </label>
               <input type="text" inputMode="numeric" value={splitCash}
                 onChange={e => { const v = toEnglishNumber(e.target.value); if(/^[0-9]*$/.test(v)) setSplitCash(v) }}
-                className="w-full rounded-xl p-3 text-2xl font-bold text-right outline-none"
-                style={{
-                  backgroundColor: 'var(--color-bg, #f9fafb)',
-                  border: '2px solid var(--color-primary, #2563eb)',
-                  color: 'var(--color-text, #111827)',
-                }} placeholder="0" />
+                className="w-full rounded-xl p-3 text-2xl font-bold text-right outline-none bg-canvas border-2 border-[var(--color-primary)] text-ink"
+                placeholder="0" />
             </div>
             {splitCashNum > 0 && splitCashNum < totalAmount && (
-              <div className="rounded-xl p-3 space-y-1.5"
-                style={{backgroundColor: '#fff7ed', border: '1px solid #fed7aa'}}>
+              <div className="rounded-xl p-3 space-y-1.5 bg-warning-bg border border-warning-border"
+               >
                 <div className="flex justify-between text-sm">
-                  <span style={{color: '#374151'}}>{t.payment_cash}</span>
-                  <span className="font-bold" style={{color: '#111827'}}>K {splitCashNum.toLocaleString()}</span>
+                  <span className="text-[#374151]">{t.payment_cash}</span>
+                  <span className="font-bold text-[#111827]">K {splitCashNum.toLocaleString()}</span>
                 </div>
                 <div className="flex justify-between text-sm">
-                  <span style={{color: '#374151'}}>{t.payment_split_credit}</span>
-                  <span className="font-bold" style={{color: '#c2410c'}}>K {splitCredit.toLocaleString()}</span>
+                  <span className="text-[#374151]">{t.payment_split_credit}</span>
+                  <span className="font-bold text-[#c2410c]">K {splitCredit.toLocaleString()}</span>
                 </div>
               </div>
             )}
 
             {/* Bank account for split - optional */}
-            <div className="rounded-xl overflow-hidden"
-              style={{border: '1px solid var(--color-border, #e5e7eb)'}}>
+            <div className="rounded-xl overflow-hidden border border-line"
+             >
               <button
                 onClick={() => setShowSplitBank(p => !p)}
-                className="w-full flex items-center justify-between p-3 text-sm"
-                style={{backgroundColor: 'var(--color-bg, #f9fafb)', color: 'var(--color-text, #111827)'}}>
+                className="w-full flex items-center justify-between p-3 text-sm bg-canvas text-ink"
+               >
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-semibold">{t.exp_paid_bank}</span>
                   <span className="font-medium">{t.payment_split_bank_hint}</span>
                 </div>
-                <span style={{color: 'var(--color-text-sub,#6b7280)'}}>{showSplitBank ? '▲' : '▼'}</span>
+                <span className="text-ink-secondary">{showSplitBank ? '▲' : '▼'}</span>
               </button>
               {showSplitBank && bankAccounts.length > 0 && (
-                <div className="p-2 space-y-1"
-                  style={{borderTop: '1px solid var(--color-border, #e5e7eb)', backgroundColor: 'var(--color-card,#fff)'}}>
+                <div className="p-2 space-y-1 border-t border-line bg-surface-1"
+                 >
                   <button
                     onClick={() => setSplitBankId('')}
                     className="material-control w-full min-h-[48px] flex items-center gap-2 p-2 rounded-lg text-sm"
@@ -402,7 +392,7 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
                       color: 'var(--color-text, #111827)',
                     }}>
                     <span>ငွေသားဖြင့်သာ ရောနှောပေးမည်</span>
-                    {splitBankId === '' && <span className="ml-auto" style={{color:'#16a34a'}}>✓</span>}
+                    {splitBankId === '' && <span className="ml-auto text-success">✓</span>}
                   </button>
                   {bankAccounts.map(b => (
                     <button key={b.id} onClick={() => setSplitBankId(b.id)}
@@ -413,10 +403,10 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
                         color: 'var(--color-text, #111827)',
                       }}>
                       <span className="font-medium">{b.account_name}</span>
-                      <span className="text-xs ml-auto" style={{color:'var(--color-text-sub,#6b7280)'}}>
+                      <span className="text-xs ml-auto text-ink-secondary">
                         K {Number(b.current_balance).toLocaleString()}
                       </span>
-                      {splitBankId === b.id && <span style={{color:'#16a34a'}}>✓</span>}
+                      {splitBankId === b.id && <span className="text-success">✓</span>}
                     </button>
                   ))}
                 </div>
@@ -426,8 +416,8 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
         )}
 
         {msg && (
-          <p className="text-xs mb-3 px-3 py-2 rounded-lg"
-            style={{backgroundColor: '#fef2f2', color: '#ef4444', border: '1px solid #fecaca'}}>
+          <p className="text-xs mb-3 px-3 py-2 rounded-lg bg-danger-bg text-danger border border-danger-border"
+           >
             {msg}
           </p>
         )}
@@ -435,13 +425,13 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
         </fieldset>
         <div className="flex gap-2">
           <button onClick={() => !loading && !lockPaymentDetails && onClose()} disabled={loading || lockPaymentDetails}
-            className="material-control flex-1 min-h-[52px] py-3 rounded-xl text-sm font-medium"
-            style={{border: '1px solid var(--color-border, #e5e7eb)', color: 'var(--color-text, #111827)'}}>
+            className="material-control flex-1 min-h-[52px] py-3 rounded-xl text-sm font-medium border border-line text-ink"
+           >
             {t.cancel}
           </button>
           <button onClick={handleConfirm} disabled={loading}
-            className="material-control flex-1 min-h-[52px] py-3 rounded-xl text-sm font-bold text-white disabled:opacity-50"
-            style={{backgroundColor: '#16a34a'}}>
+            className="material-control flex-1 min-h-[52px] py-3 rounded-xl text-sm font-bold text-white disabled:opacity-50 bg-green-600"
+           >
             {loading ? t.payment_processing : t.payment_confirm}
           </button>
         </div>

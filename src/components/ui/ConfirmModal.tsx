@@ -21,12 +21,12 @@ export default function ConfirmModal({ open, message, onConfirm, onCancel }: Pro
   return (
     <ERPModal open={open} onClose={onCancel} ariaLabel={message}>
     {open && <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[100] p-4">
-      <div className="rounded-xl p-6 w-full max-w-sm shadow-xl" style={{ background: 'var(--color-card)', border: '1px solid var(--color-border)' }}>
+      <div className="rounded-xl p-6 w-full max-w-sm shadow-xl bg-surface-1 border border-line">
         <div className="text-center mb-6">
-          <div className="mb-3 flex justify-center" style={{ color: 'var(--color-warning)' }}>
+          <div className="mb-3 flex justify-center text-warning">
             <TriangleAlert size={36} aria-hidden="true" />
           </div>
-          <p className="text-sm" style={{ color: 'var(--color-text)' }}>{message}</p>
+          <p className="text-sm text-ink">{message}</p>
         </div>
         <div className="flex gap-3">
           <Button variant="secondary" size="md" onClick={onCancel} className="flex-1">{t.cancel}</Button>

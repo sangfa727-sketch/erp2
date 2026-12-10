@@ -334,28 +334,28 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
       )}
       {/* ── PIN Lock Overlay ── */}
       {!isLoggingOut && showPinLock && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center"
-          style={{ backgroundColor: 'rgba(15,23,42,0.95)', backdropFilter: 'blur(8px)' }}>
-          <div className="bg-white rounded-3xl p-8 w-full max-w-xs shadow-2xl text-center">
+        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-[rgba(15,23,42,0.95)] backdrop-blur-[8px]"
+         >
+          <div className="bg-surface-1 rounded-3xl p-8 w-full max-w-xs shadow-2xl text-center">
             <div className="relative inline-flex items-center justify-center w-16 h-16 mb-4">
               <div className="absolute inset-0 bg-blue-100 rounded-full animate-ping opacity-30" />
               <div className="relative w-16 h-16 bg-gradient-to-br from-blue-500 to-blue-700 rounded-full flex items-center justify-center shadow-lg">
                 <span className="text-2xl">🔒</span>
               </div>
             </div>
-            <h2 className="font-bold text-lg text-gray-800 mb-1">Screen Locked</h2>
-            <p className="text-xs text-gray-400 mb-5">PIN ၄ လုံး ရိုက်ပါ</p>
+            <h2 className="font-bold text-lg text-ink mb-1">Screen Locked</h2>
+            <p className="text-xs text-ink-muted mb-5">PIN ၄ လုံး ရိုက်ပါ</p>
 
             <div className="flex justify-center gap-3 mb-5">
               {[0,1,2,3].map(i => (
                 <div key={i} className={`w-4 h-4 rounded-full border-2 transition-all duration-200 ${
-                  pinInput.length > i ? 'bg-[var(--color-primary)] border-[var(--color-primary)] scale-110' : 'border-gray-300'
+                  pinInput.length > i ? 'bg-[var(--color-primary)] border-[var(--color-primary)] scale-110' : 'border-line'
                 }`} />
               ))}
             </div>
 
             {pinError && (
-              <div className="mb-4 text-sm text-red-500 bg-red-50 py-2 px-3 rounded-lg">
+              <div className="mb-4 text-sm text-danger bg-danger-bg py-2 px-3 rounded-lg">
                 {pinError}
               </div>
             )}
@@ -371,8 +371,8 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
                   disabled={k === ''}
                   className={`h-14 rounded-xl font-semibold text-lg transition-all ${
                     k === '' ? 'invisible' :
-                    k === '⌫' ? 'bg-orange-50 hover:bg-orange-100 text-orange-500' :
-                    'bg-gray-100 hover:bg-blue-50 hover:text-blue-700 text-gray-800'
+                    k === '⌫' ? 'bg-warning-bg hover:bg-orange-100 text-orange-500' :
+                    'bg-surface-3 hover:bg-info-bg hover:text-blue-700 text-ink'
                   } disabled:opacity-40`}>
                   {k}
                 </button>
@@ -408,7 +408,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
                   window.location.replace('/login')
                 }
               }}
-              className="text-xs text-gray-400 hover:text-gray-600 transition-colors">
+              className="text-xs text-ink-muted hover:text-ink-muted transition-colors">
               အကောင့်ပြောင်းမည်
             </button>
           </div>
@@ -435,14 +435,8 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
 
           {/* Topbar */}
           <div
-            className="erp-topbar flex items-center justify-between px-4 py-2 border-b flex-shrink-0"
-            style={{
-              backgroundColor: 'var(--color-card)',
-              borderColor: 'var(--color-border)',
-              minHeight: '48px',
-              position: 'relative',
-              zIndex: 40,
-            }}>
+            className="erp-topbar flex items-center justify-between px-4 py-2 border-b flex-shrink-0 bg-surface-1 border-line min-h-12 relative z-40"
+           >
 
             {/* Left: hamburger (mobile only) */}
             <div className="flex items-center gap-3 w-10">
@@ -451,8 +445,8 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
                 aria-label="မီနူးဖွင့်ရန်"
                 aria-expanded={sidebarOpen}
                 aria-controls="erp-sidebar"
-                className="material-control p-2 rounded-xl transition-colors md:hidden"
-                style={{ color: 'var(--color-text)' }}>
+                className="material-control p-2 rounded-xl transition-colors md:hidden text-ink min-h-11 min-w-11"
+               >
                 <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2">
                   <line x1="2" y1="5" x2="18" y2="5" />
                   <line x1="2" y1="10" x2="18" y2="10" />
@@ -469,7 +463,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
                 className={`material-control px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
                   !pathname.startsWith('/support')
                     ? 'bg-[var(--color-primary)] text-white shadow-sm'
-                    : 'text-gray-600 hover:bg-gray-200'
+                    : 'text-ink-muted hover:bg-surface-3'
                 }`}>
                 📊 Stailla
               </Link>
@@ -479,7 +473,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
                 className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
                   pathname.startsWith('/support')
                     ? 'bg-purple-600 text-white shadow-sm'
-                    : 'text-gray-600 hover:bg-gray-200'
+                    : 'text-ink-muted hover:bg-surface-3'
                 }`}>
                 🎧 Support
               </Link>
@@ -493,8 +487,8 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
           <main
             ref={mainRef}
             aria-busy={navigationPending}
-            className="erp-page-content relative flex-1 overflow-auto"
-            style={{ backgroundColor: 'var(--color-bg)' }}>
+            className="erp-page-content relative flex-1 overflow-auto bg-canvas"
+           >
             {navigationPending && (
               <div className="erp-navigation-skeleton" role="status" aria-live="polite">
                 <div className="erp-navigation-skeleton-inner">
@@ -519,15 +513,11 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
           and mask account data until Supabase confirms sign-out and navigation starts. */}
       {isLoggingOut && (
         <div
-          className="fixed inset-0 z-[250] flex items-center justify-center p-6"
+          className="fixed inset-0 z-[250] flex items-center justify-center p-6 bg-[rgba(10,15,28,0.94)] backdrop-blur-[14px] backdrop-blur-[14px]"
           role="status"
           aria-live="polite"
           aria-label="Signing out"
-          style={{
-            background: 'rgba(10, 15, 28, 0.94)',
-            backdropFilter: 'blur(14px)',
-            WebkitBackdropFilter: 'blur(14px)',
-          }}
+
         >
           <div
             className="w-full max-w-sm rounded-3xl px-8 py-9 text-center shadow-2xl"
@@ -547,7 +537,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
             </div>
             <div className="mx-auto mb-4 h-6 w-6 animate-spin rounded-full border-2 border-blue-400/30 border-t-blue-400" />
             <h2 className="text-base font-semibold tracking-wide text-white">အကောင့်မှ ထွက်နေသည်</h2>
-            <p className="mt-2 text-sm leading-6 text-slate-400">သင့်အကောင့်ကို လုံခြုံစွာ ပိတ်နေပါသည်။ ခဏစောင့်ပေးပါ။</p>
+            <p className="mt-2 text-sm leading-6 text-ink-muted">သင့်အကောင့်ကို လုံခြုံစွာ ပိတ်နေပါသည်။ ခဏစောင့်ပေးပါ။</p>
           </div>
         </div>
       )}

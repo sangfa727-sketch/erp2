@@ -206,7 +206,7 @@ export default function ExpensesPage() {
   return (
     <AppLayout>
       <div className="px-3 py-4 md:p-6 max-w-5xl mx-auto">
-        <header className="mb-4"><div className="flex items-center justify-between gap-2"><div className="min-w-0"><h1 className="text-xl md:text-2xl font-bold tracking-tight whitespace-nowrap" style={{color:'var(--color-text)'}}>အသုံးစရိတ်</h1></div>
+        <header className="mb-4"><div className="flex items-center justify-between gap-2"><div className="min-w-0"><h1 className="text-xl md:text-2xl font-bold tracking-tight whitespace-nowrap text-ink">အသုံးစရိတ်</h1></div>
           <div className="flex items-center gap-2 flex-nowrap shrink-0">
             <ERPDatePicker mode="month" aria-label={t.exp_field_date} className="material-control w-[112px] sm:w-auto min-h-[44px] px-2 sm:px-3 rounded-xl text-xs sm:text-sm p-2 border" value={filterMonth} onChange={e => { setFilterMonth(e.target.value); setFilterCategory('') }} />
             <Button variant="primary" size="sm" onClick={openAdd} className="whitespace-nowrap">
@@ -216,28 +216,28 @@ export default function ExpensesPage() {
         </div>
         </header>
 
-        {loadError && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>}
+        {loadError && <div role="alert" className="mb-4 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger">{loadError}</div>}
 
         {/* Summary Cards */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
           {/* Total card */}
           <button
             onClick={() => setFilterCategory('')}
-            className={`col-span-2 border rounded-xl p-4 text-left transition-all ${filterCategory === '' ? 'bg-red-100 border-red-400 ring-2 ring-red-400' : 'bg-red-50 border-red-200 hover:bg-red-100'}`}>
-            <div className="text-sm text-red-600 mb-1">{t.exp_monthly_total}</div>
-            <div className="text-2xl font-bold text-red-700">K {totalExpenses.toLocaleString()}</div>
-            {filterCategory === '' && <div className="text-xs text-red-500 mt-1">{t.exp_filter_all}</div>}
+            className={`col-span-2 border rounded-xl p-4 text-left transition-all ${filterCategory === '' ? 'bg-danger-bg border-red-400 ring-2 ring-red-400' : 'bg-danger-bg border-danger-border hover:bg-danger-bg'}`}>
+            <div className="text-sm text-danger mb-1">{t.exp_monthly_total}</div>
+            <div className="text-2xl font-bold text-danger">K {totalExpenses.toLocaleString()}</div>
+            {filterCategory === '' && <div className="text-xs text-danger mt-1">{t.exp_filter_all}</div>}
           </button>
 
           {/* By category card */}
-          <div className="col-span-2 bg-white rounded-xl border p-4">
-            <div className="text-sm text-gray-600 mb-2">{t.exp_by_category}</div>
+          <div className="col-span-2 bg-surface-1 rounded-xl border p-4">
+            <div className="text-sm text-ink-muted mb-2">{t.exp_by_category}</div>
             {byCategory.length === 0 ? (
-              <div className="text-gray-400 text-sm">{t.exp_no_data}</div>
+              <div className="text-ink-muted text-sm">{t.exp_no_data}</div>
             ) : byCategory.map(x => (
               <button key={x.cat}
                 onClick={() => handleCategoryClick(x.cat)}
-                className={`w-full flex justify-between text-xs mb-1 px-2 py-1 rounded transition-all ${filterCategory === x.cat ? 'bg-blue-100 text-blue-800 font-bold ring-1 ring-blue-400' : 'hover:bg-gray-100 text-gray-600'}`}>
+                className={`w-full flex justify-between text-xs mb-1 px-2 py-1 min-h-11 rounded transition-all ${filterCategory === x.cat ? 'bg-blue-100 text-blue-800 font-bold ring-1 ring-blue-400' : 'hover:bg-surface-3 text-ink-muted'}`}>
                 <span className="truncate">{x.cat}</span>
                 <span className="font-bold ml-2">K {x.total.toLocaleString()}</span>
               </button>
@@ -248,11 +248,11 @@ export default function ExpensesPage() {
         {/* Active filter indicator */}
         {filterCategory && (
           <div className="mb-3 flex items-center gap-2">
-            <span className="text-sm text-blue-700 font-medium bg-blue-50 px-3 py-1 rounded-full border border-blue-200">
+            <span className="text-sm text-blue-700 font-medium bg-info-bg px-3 py-1 rounded-full border border-info-border">
               🔍 {filterCategory}
             </span>
             <button onClick={() => setFilterCategory('')}
-              className="text-xs text-gray-500 hover:text-red-500 underline">
+              className="text-xs text-ink-muted hover:text-danger underline">
               {t.exp_filter_all}
             </button>
           </div>
@@ -260,71 +260,71 @@ export default function ExpensesPage() {
 
         {/* Mobile Card View */}
         <div className="md:hidden space-y-3">
-          {loading ? <p className="text-center text-gray-400 py-8">{t.loading}</p>
-          : filtered.length === 0 ? <p className="text-center text-gray-400 py-8">{t.exp_no_data}</p>
+          {loading ? <p className="text-center text-ink-muted py-8">{t.loading}</p>
+          : filtered.length === 0 ? <p className="text-center text-ink-muted py-8">{t.exp_no_data}</p>
           : filtered.map(e => (
             <div key={e.id} className="material-control rounded-xl p-4 border-l-4 border-red-400">
               <div className="flex justify-between items-start mb-2">
                 <div>
-                  <span className="text-xs font-medium bg-gray-100 text-gray-700 px-2 py-0.5 rounded-full">{e.category}</span>
-                  <p className="text-xs text-gray-400 mt-1">{e.expense_date} · {e.paid_by === 'cash' ? t.exp_paid_cash : t.exp_paid_bank}</p>
+                  <span className="text-xs font-medium bg-surface-3 text-ink-secondary px-2 py-0.5 rounded-full">{e.category}</span>
+                  <p className="text-xs text-ink-muted mt-1">{e.expense_date} · {e.paid_by === 'cash' ? t.exp_paid_cash : t.exp_paid_bank}</p>
                 </div>
-                <p className="font-bold text-red-600">K {Number(e.amount).toLocaleString()}</p>
+                <p className="font-bold text-danger">K {Number(e.amount).toLocaleString()}</p>
               </div>
-              {e.description && <p className="text-xs text-gray-500 mb-2">{e.description}</p>}
+              {e.description && <p className="text-xs text-ink-muted mb-2">{e.description}</p>}
               <div className="flex gap-2">
-                <button onClick={() => openEdit(e)} className="flex-1 py-1.5 bg-yellow-500 text-white rounded-lg text-xs">{t.btn_edit}</button>
-                <button onClick={() => handleDelete(e.id)} className="flex-1 py-1.5 bg-red-500 text-white rounded-lg text-xs">{t.btn_delete}</button>
+                <button onClick={() => openEdit(e)} className="flex-1 py-1.5 bg-yellow-500 text-white rounded-lg text-xs min-h-11">{t.btn_edit}</button>
+                <button onClick={() => handleDelete(e.id)} className="flex-1 py-1.5 bg-red-500 text-white rounded-lg text-xs min-h-11">{t.btn_delete}</button>
               </div>
             </div>
           ))}
           {filtered.length > 0 && (
             <div className="material-control rounded-xl p-3 text-sm font-semibold flex justify-between">
               <span>{t.exp_footer_total} ({filtered.length} {t.exp_items})</span>
-              <span className="text-red-600">K {filteredTotal.toLocaleString()}</span>
+              <span className="text-danger">K {filteredTotal.toLocaleString()}</span>
             </div>
           )}
         </div>
 
         {/* Desktop Table */}
-        <div className="hidden md:block bg-white rounded-xl shadow-sm overflow-hidden">
+        <div className="hidden md:block bg-surface-1 rounded-xl shadow-sm overflow-hidden">
           <table className="w-full text-sm">
-            <thead className="bg-gray-50 border-b">
+            <thead className="bg-surface-2 border-b">
               <tr>
-                <th className="text-left p-3 font-semibold text-gray-600">{t.col_date}</th>
-                <th className="text-left p-3 font-semibold text-gray-600">{t.exp_col_category}</th>
-                <th className="text-left p-3 font-semibold text-gray-600">{t.exp_col_description}</th>
-                <th className="text-left p-3 font-semibold text-gray-600">{t.exp_col_paid_by}</th>
-                <th className="text-right p-3 font-semibold text-gray-600">{t.col_amount}</th>
-                <th className="text-center p-3 font-semibold text-gray-600">{t.col_action}</th>
+                <th className="text-left p-3 font-semibold text-ink-muted">{t.col_date}</th>
+                <th className="text-left p-3 font-semibold text-ink-muted">{t.exp_col_category}</th>
+                <th className="text-left p-3 font-semibold text-ink-muted">{t.exp_col_description}</th>
+                <th className="text-left p-3 font-semibold text-ink-muted">{t.exp_col_paid_by}</th>
+                <th className="text-right p-3 font-semibold text-ink-muted">{t.col_amount}</th>
+                <th className="text-center p-3 font-semibold text-ink-muted">{t.col_action}</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={6} className="text-center p-8 text-gray-400">{t.loading}</td></tr>
+                <tr><td colSpan={6} className="text-center p-8 text-ink-muted">{t.loading}</td></tr>
               ) : filtered.length === 0 ? (
-                <tr><td colSpan={6} className="text-center p-8 text-gray-400">{t.exp_no_data}</td></tr>
+                <tr><td colSpan={6} className="text-center p-8 text-ink-muted">{t.exp_no_data}</td></tr>
               ) : filtered.map(e => (
-                <tr key={e.id} className="border-b hover:bg-gray-50">
-                  <td className="p-3 text-xs text-gray-500">{e.expense_date}</td>
+                <tr key={e.id} className="border-b hover:bg-surface-2">
+                  <td className="p-3 text-xs text-ink-muted">{e.expense_date}</td>
                   <td className="p-3 text-xs">{e.category}</td>
-                  <td className="p-3 text-gray-600">{e.description || '-'}</td>
+                  <td className="p-3 text-ink-muted">{e.description || '-'}</td>
                   <td className="p-3 text-xs">{e.paid_by === 'cash' ? t.exp_paid_cash : t.exp_paid_bank}</td>
-                  <td className="p-3 text-right font-bold text-red-600">K {Number(e.amount).toLocaleString()}</td>
+                  <td className="p-3 text-right font-bold text-danger">K {Number(e.amount).toLocaleString()}</td>
                   <td className="p-3 text-center">
                     <div className="flex gap-1 justify-center">
-                      <button onClick={() => openEdit(e)} className="px-2 py-1 bg-yellow-500 text-white rounded text-xs">{t.btn_edit}</button>
-                      <button onClick={() => handleDelete(e.id)} className="px-2 py-1 bg-red-500 text-white rounded text-xs">{t.btn_delete}</button>
+                      <button onClick={() => openEdit(e)} className="px-2 py-1 bg-yellow-500 text-white rounded text-xs min-h-11">{t.btn_edit}</button>
+                      <button onClick={() => handleDelete(e.id)} className="px-2 py-1 bg-red-500 text-white rounded text-xs min-h-11">{t.btn_delete}</button>
                     </div>
                   </td>
                 </tr>
               ))}
             </tbody>
             {filtered.length > 0 && (
-              <tfoot className="bg-gray-50 border-t">
+              <tfoot className="bg-surface-2 border-t">
                 <tr>
                   <td colSpan={4} className="p-3 font-semibold">{t.exp_footer_total} ({filtered.length} {t.exp_items})</td>
-                  <td className="p-3 text-right font-bold text-red-600">K {filteredTotal.toLocaleString()}</td>
+                  <td className="p-3 text-right font-bold text-danger">K {filteredTotal.toLocaleString()}</td>
                   <td></td>
                 </tr>
               </tfoot>
@@ -340,7 +340,7 @@ export default function ExpensesPage() {
             <div className="space-y-3">
               <div className="grid grid-cols-1 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">{t.exp_field_date}</label>
+                  <label className="block text-xs font-medium text-ink-secondary mb-1">{t.exp_field_date}</label>
                   <ERPDatePicker value={d.expense_date} onChange={e => setModal(m => ({ ...m, data: { ...m.data, expense_date: e.target.value } }))}
                     className="pos-search min-h-[48px] w-full p-2 rounded-xl text-sm" />
                 </div>
@@ -358,7 +358,7 @@ export default function ExpensesPage() {
 
               {d.paid_by === 'bank' && (
                 <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">{t.exp_bank_account}</label>
+                  <label className="block text-xs font-medium text-ink-secondary mb-1">{t.exp_bank_account}</label>
                   <ERPSelect value={d.bank_account_id || ''} onChange={e => setModal(m => ({ ...m, data: { ...m.data, bank_account_id: e.target.value } }))}
                     className="pos-search min-h-[48px] w-full p-2 rounded-xl text-sm">
                     <option value="">{t.exp_bank_select}</option>
@@ -368,7 +368,7 @@ export default function ExpensesPage() {
               )}
 
               <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">{t.exp_field_category}</label>
+                <label className="block text-xs font-medium text-ink-secondary mb-1">{t.exp_field_category}</label>
                 <div className="flex gap-1">
                   <ERPSelect value={d.category} onChange={e => setModal(m => ({ ...m, data: { ...m.data, category: e.target.value } }))}
                     className="pos-search min-h-[48px] flex-1 p-2 rounded-xl text-sm">
@@ -404,13 +404,13 @@ export default function ExpensesPage() {
               )}
 
               <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">{t.exp_field_description}</label>
+                <label className="block text-xs font-medium text-ink-secondary mb-1">{t.exp_field_description}</label>
                 <input type="text" value={d.description} onChange={e => setModal(m => ({ ...m, data: { ...m.data, description: e.target.value } }))}
                   className="w-full p-2 border rounded-lg text-sm" placeholder={t.exp_desc_placeholder} />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">{t.exp_field_amount}</label>
+                <label className="block text-xs font-medium text-ink-secondary mb-1">{t.exp_field_amount}</label>
                 <input type="text" inputMode="numeric" value={d.amount}
                   onChange={e => { const v = toEnglishNumber(e.target.value); if(/^[0-9.]*$/.test(v)) setModal(m => ({ ...m, data: { ...m.data, amount: v } })) }}
                   className="w-full p-2 border rounded-lg text-sm" placeholder="0" />
@@ -432,7 +432,7 @@ export default function ExpensesPage() {
               />
             </div>
 
-            {msg && <p className={'text-sm mt-3 ' + (msg.includes('✅') ? 'text-green-600' : 'text-red-500')}>{msg}</p>}
+            {msg && <p className={'text-sm mt-3 ' + (msg.includes('✅') ? 'text-success' : 'text-danger')}>{msg}</p>}
             <div className="flex gap-2 mt-4">
               <button onClick={closeModal} disabled={saving} className="material-control flex-1 min-h-[52px] rounded-xl text-sm">{t.btn_cancel}</button>
               <Button variant="primary" size="lg" onClick={handleSave} disabled={saving} className="flex-1">

@@ -456,12 +456,8 @@ export default function SettingsPage() {
           <div className="flex items-center gap-2">
             {/* Logout button */}
             <button onClick={() => setShowLogout(true)}
-              className="flex items-center gap-1.5 px-3 py-2 md:px-4 rounded-xl text-sm font-medium transition-all active:scale-95"
-              style={{
-                border: '1.5px solid #fed7aa',
-                color: '#ea580c',
-                backgroundColor: 'transparent',
-              }}
+              className="flex items-center gap-1.5 px-3 py-2 md:px-4 rounded-xl text-sm font-medium transition-all active:scale-95 border-[1.5px] border-warning-border text-[#ea580c] bg-transparent"
+
               onMouseEnter={e => (e.currentTarget.style.backgroundColor='#fff7ed')}
               onMouseLeave={e => (e.currentTarget.style.backgroundColor='transparent')}>
               <span>🚪</span>
@@ -469,12 +465,8 @@ export default function SettingsPage() {
             </button>
             {/* Delete account button */}
             <button onClick={() => { setDeleteConfirmText(''); setDeleteCompanyConfirmText(''); setShowDeleteAccount(true) }}
-              className="flex items-center gap-1.5 px-3 py-2 md:px-4 rounded-xl text-sm font-medium transition-all active:scale-95"
-              style={{
-                border: '1.5px solid #fecaca',
-                color: '#dc2626',
-                backgroundColor: 'transparent',
-              }}
+              className="flex items-center gap-1.5 px-3 py-2 md:px-4 rounded-xl text-sm font-medium transition-all active:scale-95 border-[1.5px] border-danger-border text-danger bg-transparent"
+
               onMouseEnter={e => (e.currentTarget.style.backgroundColor='#fef2f2')}
               onMouseLeave={e => (e.currentTarget.style.backgroundColor='transparent')}>
               <span>🗑️</span>
@@ -489,9 +481,9 @@ export default function SettingsPage() {
             const label = parts.slice(1).join(' ')
             return (
               <button key={tab_.id} onClick={() => setTab(tab_.id)}
-                className="flex flex-col items-center gap-3 p-5 rounded-2xl border-2 border-gray-200 bg-white hover:border-blue-400 hover:bg-blue-50 hover:shadow-lg transition-all duration-150 active:scale-95 group">
+                className="flex flex-col items-center gap-3 p-5 rounded-2xl border-2 border-line bg-surface-1 hover:border-blue-400 hover:bg-info-bg hover:shadow-lg transition-all duration-150 active:scale-95 group">
                 <span className="text-3xl group-hover:scale-110 transition-transform">{emoji}</span>
-                <span className="text-xs font-semibold text-gray-600 group-hover:text-blue-700 text-center">{label}</span>
+                <span className="text-xs font-semibold text-ink-muted group-hover:text-blue-700 text-center">{label}</span>
                 <span className="text-xs text-gray-300 group-hover:text-blue-400">tap to open</span>
               </button>
             )
@@ -502,17 +494,17 @@ export default function SettingsPage() {
       {tab && (
         <div className="fixed inset-0 z-50 flex justify-end">
           <div className="absolute inset-0 bg-black/40" onClick={() => setTab(null)} />
-          <div className="relative w-full max-w-lg bg-white shadow-2xl flex flex-col h-full" style={{backgroundColor:'var(--color-card)'}}>
-            <div className="flex items-center justify-between px-6 py-4 border-b flex-shrink-0" style={{borderColor:'var(--color-border)'}}>
+          <div className="relative w-full max-w-lg bg-surface-1 shadow-2xl flex flex-col h-full">
+            <div className="flex items-center justify-between px-6 py-4 border-b flex-shrink-0 border-line">
               <h2 className="font-bold text-lg text-[var(--color-text)]">{TABS.find(tb => tb.id === tab)?.label}</h2>
-              <button onClick={() => setTab(null)} className="w-9 h-9 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-500 text-lg">✕</button>
+              <button onClick={() => setTab(null)} className="w-9 h-9 rounded-full bg-surface-3 hover:bg-surface-3 flex items-center justify-center text-ink-muted text-lg">✕</button>
             </div>
             <div className="flex-1 overflow-y-auto p-6 space-y-4">
 
               {tab === 'company' && company && (
                 <div className="space-y-4">
                   <div>
-                    <label className="block text-xs font-medium text-gray-700 mb-2">{t.settings_logo}</label>
+                    <label className="block text-xs font-medium text-ink-secondary mb-2">{t.settings_logo}</label>
                     <div className="flex items-center gap-4">
                       {company.logo_url && <Image src={company.logo_url} alt="Logo" width={64} height={64} unoptimized className="w-16 h-16 object-contain rounded-lg border" />}
                       <div className="flex-1">
@@ -527,45 +519,45 @@ export default function SettingsPage() {
                             setCompany({ ...company, logo_url: urlData.publicUrl })
                             setMsg('✅ Logo — ' + t.btn_save); setTimeout(() => setMsg(''), 3000)
                           }} />
-                        <label htmlFor="logo_upload" className="cursor-pointer px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-sm inline-block">{t.settings_logo_select}</label>
+                        <label htmlFor="logo_upload" className="cursor-pointer px-4 py-2 bg-surface-3 hover:bg-surface-3 text-ink-secondary rounded-lg text-sm inline-block">{t.settings_logo_select}</label>
                         {company.logo_url && (
-                          <button onClick={() => setCompany({ ...company, logo_url: null })} className="ml-2 px-3 py-2 bg-red-100 text-red-600 rounded-lg text-sm">{t.settings_logo_delete}</button>
+                          <button onClick={() => setCompany({ ...company, logo_url: null })} className="ml-2 px-3 py-2 bg-danger-bg text-danger rounded-lg text-sm">{t.settings_logo_delete}</button>
                         )}
-                        <p className="text-xs text-gray-400 mt-1">{t.settings_logo_hint}</p>
+                        <p className="text-xs text-ink-muted mt-1">{t.settings_logo_hint}</p>
                       </div>
                     </div>
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-gray-700 mb-1">{t.settings_company_name}</label>
+                    <label className="block text-xs font-medium text-ink-secondary mb-1">{t.settings_company_name}</label>
                     <input type="text" value={company.name || ''} onChange={e => setCompany({...company, name: e.target.value})} className="w-full p-2 border rounded-lg text-sm" />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-gray-700 mb-1">{t.settings_address}</label>
+                    <label className="block text-xs font-medium text-ink-secondary mb-1">{t.settings_address}</label>
                     <textarea value={company.address || ''} onChange={e => setCompany({...company, address: e.target.value})} className="w-full p-2 border rounded-lg text-sm" rows={2} />
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-medium text-gray-700 mb-1">{t.settings_phone}</label>
+                      <label className="block text-xs font-medium text-ink-secondary mb-1">{t.settings_phone}</label>
                       <input type="text" value={company.phone || ''} onChange={e => setCompany({...company, phone: toEnglishNumber(e.target.value)})} className="w-full p-2 border rounded-lg text-sm" />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-gray-700 mb-1">{t.email}</label>
+                      <label className="block text-xs font-medium text-ink-secondary mb-1">{t.email}</label>
                       <input type="text" value={company.email || ''} onChange={e => setCompany({...company, email: e.target.value})} className="w-full p-2 border rounded-lg text-sm" />
                     </div>
                   </div>
-                  <div className="p-4 bg-gray-50 rounded-xl border border-gray-200">
+                  <div className="p-4 bg-surface-2 rounded-xl border border-line">
                     <div className="flex items-center justify-between">
                       <div>
-                        <p className="font-medium text-sm text-gray-800">{t.settings_allow_price_edit}</p>
-                        <p className="text-xs text-gray-500 mt-0.5">{t.settings_allow_price_edit_desc}</p>
+                        <p className="font-medium text-sm text-ink">{t.settings_allow_price_edit}</p>
+                        <p className="text-xs text-ink-muted mt-0.5">{t.settings_allow_price_edit_desc}</p>
                       </div>
                       <button onClick={() => setCompany({...company, allow_price_edit: !company.allow_price_edit})}
                         className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${company.allow_price_edit ? 'bg-[var(--color-primary)]' : 'bg-gray-300'}`}>
-                        <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${company.allow_price_edit ? 'translate-x-6' : 'translate-x-1'}`} />
+                        <span className={`inline-block h-4 w-4 transform rounded-full bg-surface-1 transition-transform ${company.allow_price_edit ? 'translate-x-6' : 'translate-x-1'}`} />
                       </button>
                     </div>
                   </div>
-                  {msg && <p className={'text-sm ' + (msg.includes('✅') ? 'text-green-600' : 'text-red-500')}>{msg}</p>}
+                  {msg && <p className={'text-sm ' + (msg.includes('✅') ? 'text-success' : 'text-danger')}>{msg}</p>}
                   <Button onClick={async () => { await saveCompany(); setTab(null) }} disabled={compSaving} className="w-full">
                     {compSaving ? t.settings_saving : '💾 ' + t.save}
                   </Button>
@@ -575,23 +567,23 @@ export default function SettingsPage() {
               {tab === 'users' && (
                 <div className="space-y-3">
                   <div className="flex justify-between items-center">
-                    <p className="text-sm text-gray-500">{t.settings_users}</p>
+                    <p className="text-sm text-ink-muted">{t.settings_users}</p>
                     <Button size="sm" onClick={() => setUserModal({ full_name: '', username: '', role: 'Sales', role_id: null, permissions: null })}>{t.settings_user_add}</Button>
                   </div>
                   {users.map(u => (
-                    <div key={u.id} className="flex items-center justify-between p-3 border rounded-xl hover:bg-gray-50">
+                    <div key={u.id} className="flex items-center justify-between p-3 border rounded-xl hover:bg-surface-2">
                       <div>
                         <p className="font-medium text-sm">{u.full_name}</p>
                         <div className="flex items-center gap-2 mt-0.5">
                           <span className={`px-2 py-0.5 rounded-full text-xs ${String(u.role || '').trim().toLowerCase() === 'admin' ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'}`}>{u.role}</span>
-                          <span className="text-xs text-gray-400">
+                          <span className="text-xs text-ink-muted">
                             {['admin', 'owner'].includes(String(u.role || '').toLowerCase()) ? '📧 Admin' : '🔑 Staff PIN'}
                           </span>
                         </div>
                       </div>
                       <div className="flex gap-1">
-                        <button onClick={() => setUserModal({id: u.id, full_name: u.full_name, username: u.username || '', role: u.role, role_id: u.role_id, permissions: u.permissions})} className="px-2 py-1 bg-yellow-500 text-white rounded text-xs">{t.settings_user_edit}</button>
-                        <button onClick={() => deleteUser(u.id)} className="px-2 py-1 bg-red-500 text-white rounded text-xs">{t.settings_user_delete}</button>
+                        <button onClick={() => setUserModal({id: u.id, full_name: u.full_name, username: u.username || '', role: u.role, role_id: u.role_id, permissions: u.permissions})} className="px-2 py-1 bg-yellow-500 text-white rounded text-xs min-h-11">{t.settings_user_edit}</button>
+                        <button onClick={() => deleteUser(u.id)} className="px-2 py-1 bg-red-500 text-white rounded text-xs min-h-11">{t.settings_user_delete}</button>
                       </div>
                     </div>
                   ))}
@@ -601,19 +593,19 @@ export default function SettingsPage() {
               {tab === 'pin' && (
                 <div className="space-y-3">
                   <div>
-                    <label className="block text-xs font-medium text-gray-700 mb-1">{t.settings_pin_select}</label>
+                    <label className="block text-xs font-medium text-ink-secondary mb-1">{t.settings_pin_select}</label>
                     <ERPSelect value={pinUser} onChange={e => setPinUser(e.target.value)} className="w-full p-2 border rounded-lg text-sm">
                       <option value="">{t.settings_pin_select_placeholder}</option>
                       {users.map(u => <option key={u.id} value={u.id}>{u.full_name} ({u.role})</option>)}
                     </ERPSelect>
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-gray-700 mb-1">{t.settings_pin_new}</label>
+                    <label className="block text-xs font-medium text-ink-secondary mb-1">{t.settings_pin_new}</label>
                     <input type="password" inputMode="numeric" pattern="[0-9]{4}" autoComplete="new-password" maxLength={4} value={newPin}
                       onChange={e => setNewPin(toEnglishNumber(e.target.value).replace(/\D/g, '').slice(0, 4))}
                       className="w-full p-2 border rounded-lg text-sm tracking-widest text-center text-xl" placeholder="ဂဏန်း ၄ လုံးသာ" />
                   </div>
-                  {pinMsg && <p className={'text-sm ' + (pinMsg.includes('✅') ? 'text-green-600' : 'text-red-500')}>{pinMsg}</p>}
+                  {pinMsg && <p className={'text-sm ' + (pinMsg.includes('✅') ? 'text-success' : 'text-danger')}>{pinMsg}</p>}
                   <Button onClick={savePin} disabled={pinSaving || newPin.length !== 4} className="w-full">{pinSaving ? t.settings_saving : t.settings_pin_btn}</Button>
                 </div>
               )}
@@ -621,18 +613,18 @@ export default function SettingsPage() {
               {tab === 'receipt' && (
                 <div className="space-y-3">
                   <div>
-                    <label className="block text-xs font-medium text-gray-700 mb-1">{t.settings_receipt_header}</label>
+                    <label className="block text-xs font-medium text-ink-secondary mb-1">{t.settings_receipt_header}</label>
                     <textarea value={receipt.header} onChange={e => setReceipt({...receipt, header: e.target.value})} className="w-full p-2 border rounded-lg text-sm" rows={3} />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-gray-700 mb-1">{t.settings_receipt_footer}</label>
+                    <label className="block text-xs font-medium text-ink-secondary mb-1">{t.settings_receipt_footer}</label>
                     <textarea value={receipt.footer} onChange={e => setReceipt({...receipt, footer: e.target.value})} className="w-full p-2 border rounded-lg text-sm" rows={3} />
                   </div>
                   <div className="flex items-center gap-2">
                     <input type="checkbox" checked={receipt.show_logo} onChange={e => setReceipt({...receipt, show_logo: e.target.checked})} className="w-4 h-4" id="show_logo" />
-                    <label htmlFor="show_logo" className="text-sm text-gray-700">{t.settings_receipt_show_logo}</label>
+                    <label htmlFor="show_logo" className="text-sm text-ink-secondary">{t.settings_receipt_show_logo}</label>
                   </div>
-                  {msg && <p className="text-sm text-green-600">{msg}</p>}
+                  {msg && <p className="text-sm text-success">{msg}</p>}
                   <Button onClick={async () => {
                     setRcptSaving(true); setMsg('')
                     const rcptCompId = await getCompanyId()
@@ -658,17 +650,17 @@ export default function SettingsPage() {
                       onKeyDown={e => e.key === 'Enter' && addUom()} />
                     <Button size="sm" onClick={addUom}>{t.add}</Button>
                   </div>
-                  {uomMsg && <p className={'text-sm ' + (uomMsg.includes('✅') ? 'text-green-600' : 'text-red-500')}>{uomMsg}</p>}
+                  {uomMsg && <p className={'text-sm ' + (uomMsg.includes('✅') ? 'text-success' : 'text-danger')}>{uomMsg}</p>}
                   <div className="grid grid-cols-2 gap-2">
                     {uoms.map(u => (
-                      <div key={u.id} className={`flex items-center justify-between p-3 rounded-lg border ${u.is_default ? 'border-blue-400 bg-blue-50' : 'border-gray-200'}`}>
+                      <div key={u.id} className={`flex items-center justify-between p-3 rounded-lg border ${u.is_default ? 'border-blue-400 bg-info-bg' : 'border-line'}`}>
                         <div>
                           <span className="font-medium text-sm">{u.name}</span>
                           {u.is_default && <span className="ml-2 text-xs text-blue-600">{t.settings_uom_default}</span>}
                         </div>
                         <div className="flex gap-1">
-                          {!u.is_default && <button onClick={() => setDefaultUom(u.id)} className="px-2 py-1 bg-blue-100 text-blue-600 rounded text-xs">★</button>}
-                          <button onClick={() => deleteUom(u.id)} className="px-2 py-1 bg-red-500 text-white rounded text-xs">{t.delete}</button>
+                          {!u.is_default && <button onClick={() => setDefaultUom(u.id)} className="px-2 py-1 bg-blue-100 text-blue-600 rounded text-xs min-h-11 min-w-11">★</button>}
+                          <button onClick={() => deleteUom(u.id)} className="px-2 py-1 bg-red-500 text-white rounded text-xs min-h-11">{t.delete}</button>
                         </div>
                       </div>
                     ))}
@@ -679,7 +671,7 @@ export default function SettingsPage() {
               {tab === 'printer' && (
                 <div className="space-y-4">
                   <div>
-                    <label className="block text-xs font-medium text-gray-700 mb-3">{t.settings_printer_type}</label>
+                    <label className="block text-xs font-medium text-ink-secondary mb-3">{t.settings_printer_type}</label>
                     <div className="grid grid-cols-3 gap-3">
                       {([
                         { type: 'browser', icon: '🌐', label: t.settings_printer_browser, desc: 'PDF/Normal' },
@@ -687,39 +679,39 @@ export default function SettingsPage() {
                         { type: 'escpos', icon: '🧾', label: t.settings_printer_escpos, desc: 'USB Thermal' },
                       ] as {type:string;icon:string;label:string;desc:string}[]).map(p => (
                         <button key={p.type} onClick={() => setPrinter({...printer, printer_type: p.type})}
-                          className={`p-4 rounded-xl border-2 text-center transition-all ${printer.printer_type === p.type ? 'border-blue-500 bg-blue-50' : 'border-gray-200 hover:border-gray-300'}`}>
+                          className={`p-4 rounded-xl border-2 text-center transition-all ${printer.printer_type === p.type ? 'border-blue-500 bg-info-bg' : 'border-line hover:border-line'}`}>
                           <div className="text-2xl mb-1">{p.icon}</div>
                           <div className="font-medium text-xs">{p.label}</div>
-                          <div className="text-xs text-gray-500 mt-1">{p.desc}</div>
+                          <div className="text-xs text-ink-muted mt-1">{p.desc}</div>
                         </button>
                       ))}
                     </div>
                   </div>
                   {printer.printer_type === 'network' && (
-                    <div className="space-y-3 p-4 bg-green-50 rounded-xl">
+                    <div className="space-y-3 p-4 bg-success-bg rounded-xl">
                       <div className="grid grid-cols-3 gap-3">
                         <div className="col-span-2">
-                          <label className="block text-xs font-medium text-gray-700 mb-1">{t.settings_printer_ip}</label>
+                          <label className="block text-xs font-medium text-ink-secondary mb-1">{t.settings_printer_ip}</label>
                           <input type="text" value={printer.network_ip || ''} onChange={e => setPrinter({...printer, network_ip: e.target.value})} className="w-full p-2 border rounded-lg text-sm" placeholder="192.168.1.100" />
                         </div>
                         <div>
-                          <label className="block text-xs font-medium text-gray-700 mb-1">{t.settings_printer_port}</label>
+                          <label className="block text-xs font-medium text-ink-secondary mb-1">{t.settings_printer_port}</label>
                           <input type="number" value={printer.network_port || 9100} onChange={e => setPrinter({...printer, network_port: parseInt(e.target.value)})} className="w-full p-2 border rounded-lg text-sm" />
                         </div>
                       </div>
                     </div>
                   )}
                   {printer.printer_type === 'browser' && (
-                    <div className="p-4 bg-blue-50 rounded-xl">
+                    <div className="p-4 bg-info-bg rounded-xl">
                       <div className="flex items-center gap-2 mb-3">
                         <input type="checkbox" id="auto_print_b" checked={printer.auto_print} onChange={e => setPrinter({...printer, auto_print: e.target.checked})} className="w-4 h-4" />
-                        <label htmlFor="auto_print_b" className="text-sm text-gray-700">{t.settings_printer_auto}</label>
+                        <label htmlFor="auto_print_b" className="text-sm text-ink-secondary">{t.settings_printer_auto}</label>
                       </div>
                       <Button size="sm" onClick={() => window.print()}>{t.settings_printer_test}</Button>
                     </div>
                   )}
                   <div>
-                    <label className="block text-xs font-medium text-gray-700 mb-1">{t.settings_printer_size}</label>
+                    <label className="block text-xs font-medium text-ink-secondary mb-1">{t.settings_printer_size}</label>
                     <ERPSelect value={printer.paper_size || 'receipt'} onChange={e => setPrinter({...printer, paper_size: e.target.value})} className="w-full p-2 border rounded-lg text-sm">
                       <option value="receipt">🧾 Receipt (80mm/58mm)</option>
                       <option value="a4">📄 A4</option>
@@ -727,7 +719,7 @@ export default function SettingsPage() {
                       <option value="legal">📄 Legal</option>
                     </ERPSelect>
                   </div>
-                  {printerMsg && <p className={'text-sm ' + (printerMsg.includes('✅') ? 'text-green-600' : 'text-red-500')}>{printerMsg}</p>}
+                  {printerMsg && <p className={'text-sm ' + (printerMsg.includes('✅') ? 'text-success' : 'text-danger')}>{printerMsg}</p>}
                   <Button onClick={savePrinter} disabled={printerSaving} className="w-full">
                     {printerSaving ? t.settings_saving : t.settings_printer_save}
                   </Button>
@@ -737,11 +729,11 @@ export default function SettingsPage() {
               {tab === 'appearance' && (
                 <div className="space-y-5">
                   <div>
-                    <label className="block text-sm font-semibold text-gray-700 mb-3">{t.theme}</label>
+                    <label className="block text-sm font-semibold text-ink-secondary mb-3">{t.theme}</label>
                     <div className="grid grid-cols-3 gap-3">
                       {([['light','☀️',t.theme_light,'#f9fafb'],['dark','🌙',t.theme_dark,'#1f2937'],['classic','🏛️',t.theme_classic,'#f5f0e8']] as [string,string,string,string][]).map(([val,icon,label,bg]) => (
                         <button key={val} onClick={() => setAppTheme(prev => ({...prev, mode: val}))}
-                          className={`p-4 rounded-xl border-2 text-center transition-all ${appTheme.mode === val ? 'border-blue-500 ring-2 ring-blue-300' : 'border-gray-200'}`}
+                          className={`p-4 rounded-xl border-2 text-center transition-all ${appTheme.mode === val ? 'border-blue-500 ring-2 ring-blue-300' : 'border-line'}`}
                           style={{backgroundColor: bg}}>
                           <div className="text-2xl mb-1">{icon}</div>
                           <div className="font-medium text-sm">{label}</div>
@@ -750,29 +742,29 @@ export default function SettingsPage() {
                     </div>
                   </div>
                   <div>
-                    <label className="block text-sm font-semibold text-gray-700 mb-3">{t.primary_color}</label>
+                    <label className="block text-sm font-semibold text-ink-secondary mb-3">{t.primary_color}</label>
                     <div className="flex gap-3 flex-wrap">
                       {([['blue','#2563eb','Blue'],['green','#16a34a','Green'],['purple','#9333ea','Purple'],['orange','#f97316','Orange'],['red','#dc2626','Red']] as [string,string,string][]).map(([val,hex,label]) => (
                         <button key={val} onClick={() => setAppTheme(prev => ({...prev, primaryColor: val}))}
-                          className={`flex flex-col items-center gap-1 p-2 rounded-xl border-2 transition-all ${appTheme.primaryColor === val ? 'border-gray-800 scale-110' : 'border-transparent hover:border-gray-300'}`}>
+                          className={`flex flex-col items-center gap-1 p-2 min-h-11 rounded-xl border-2 transition-all ${appTheme.primaryColor === val ? 'border-gray-800 scale-110' : 'border-transparent hover:border-line'}`}>
                           <div className="w-10 h-10 rounded-full shadow-md" style={{backgroundColor: hex}} />
-                          <span className="text-xs font-medium text-gray-600">{label}</span>
+                          <span className="text-xs font-medium text-ink-muted">{label}</span>
                         </button>
                       ))}
                     </div>
                   </div>
                   <div>
-                    <label className="block text-sm font-semibold text-gray-700 mb-3">{t.font_size}</label>
+                    <label className="block text-sm font-semibold text-ink-secondary mb-3">{t.font_size}</label>
                     <div className="grid grid-cols-3 gap-3">
                       {([['small',t.font_small,'text-sm'],['medium',t.font_medium,'text-base'],['large',t.font_large,'text-lg']] as [string,string,string][]).map(([val,label,cls]) => (
                         <button key={val} onClick={() => setAppTheme(prev => ({...prev, fontSize: val}))}
-                          className={`p-4 rounded-xl border-2 text-center transition-all ${appTheme.fontSize === val ? 'border-blue-500 bg-blue-50' : 'border-gray-200'}`}>
+                          className={`p-4 rounded-xl border-2 text-center transition-all ${appTheme.fontSize === val ? 'border-blue-500 bg-info-bg' : 'border-line'}`}>
                           <span className={'font-medium ' + cls}>{label}</span>
                         </button>
                       ))}
                     </div>
                   </div>
-                  {appearanceMsg && <p className="text-sm text-green-600">{appearanceMsg}</p>}
+                  {appearanceMsg && <p className="text-sm text-success">{appearanceMsg}</p>}
                   <Button onClick={() => {
                     localStorage.setItem('app_theme', JSON.stringify(appTheme))
                     document.documentElement.setAttribute('data-theme', appTheme.mode)
@@ -811,7 +803,7 @@ export default function SettingsPage() {
 
               {tab === 'menu_control' && (
                 <div className="space-y-4">
-                  <p className="text-sm text-gray-500">Sidebar မှာ မပြချင်တဲ့ menu တွေကို ဖျောက်နိုင်သည်</p>
+                  <p className="text-sm text-ink-muted">Sidebar မှာ မပြချင်တဲ့ menu တွေကို ဖျောက်နိုင်သည်</p>
                   <div className="grid grid-cols-2 gap-2">
                     {([
                       {key:'dashboard',icon:'📊',label:t.dashboard},{key:'pos',icon:'🛒',label:t.pos},
@@ -823,7 +815,7 @@ export default function SettingsPage() {
                     ] as {key:string;icon:string;label:string}[]).map(item => {
                       const isHidden = hiddenMenus.includes(item.key)
                       return (
-                        <label key={item.key} className={'flex items-center gap-2 p-3 rounded-xl border-2 cursor-pointer transition-all ' + (isHidden ? 'border-red-200 bg-red-50 opacity-60' : 'border-green-200 bg-green-50')}>
+                        <label key={item.key} className={'flex items-center gap-2 p-3 rounded-xl border-2 cursor-pointer transition-all ' + (isHidden ? 'border-danger-border bg-danger-bg opacity-60' : 'border-success-border bg-success-bg')}>
                           <input type="checkbox" checked={!isHidden}
                             onChange={() => setHiddenMenus(prev => prev.includes(item.key) ? prev.filter(k => k !== item.key) : [...prev, item.key])}
                             className="w-4 h-4" />
@@ -833,7 +825,7 @@ export default function SettingsPage() {
                       )
                     })}
                   </div>
-                  {menuControlMsg && <p className="text-sm text-green-600">{menuControlMsg}</p>}
+                  {menuControlMsg && <p className="text-sm text-success">{menuControlMsg}</p>}
                   <Button onClick={() => {
                     localStorage.setItem('hidden_menus', JSON.stringify(hiddenMenus))
                     window.dispatchEvent(new Event('menu-updated'))
@@ -848,13 +840,13 @@ export default function SettingsPage() {
               {tab === 'roles' && (
                 <div className="space-y-3">
                   <div className="flex justify-between items-center">
-                    <p className="text-sm text-gray-500">{t.settings_role_title}</p>
+                    <p className="text-sm text-ink-muted">{t.settings_role_title}</p>
                     <Button size="sm" onClick={() => setRoleModal({ name: '', permissions: [] })}>{t.settings_role_add}</Button>
                   </div>
                   {roles.map(r => (
                     <div key={r.id} className="border rounded-xl p-4 flex items-start justify-between">
                       <div>
-                        <p className="font-bold text-gray-800">{r.name}</p>
+                        <p className="font-bold text-ink">{r.name}</p>
                         <div className="flex flex-wrap gap-1 mt-2">
                           {(r.permissions || []).filter((p: string) => p !== 'dashboard').map((p: string) => (
                             <span key={p} className="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full">{ALL_PAGES.find(x => x.key === p)?.label || p}</span>
@@ -862,8 +854,8 @@ export default function SettingsPage() {
                         </div>
                       </div>
                       <div className="flex gap-2 ml-4">
-                        <button onClick={() => setRoleModal({...r, permissions: r.permissions || []})} className="px-3 py-1 bg-yellow-500 text-white rounded text-xs">{t.settings_role_edit}</button>
-                        <button onClick={() => deleteRole(r.id)} className="px-3 py-1 bg-red-500 text-white rounded text-xs">{t.settings_role_delete}</button>
+                        <button onClick={() => setRoleModal({...r, permissions: r.permissions || []})} className="px-3 py-1 bg-yellow-500 text-white rounded text-xs min-h-11">{t.settings_role_edit}</button>
+                        <button onClick={() => deleteRole(r.id)} className="px-3 py-1 bg-red-500 text-white rounded text-xs min-h-11">{t.settings_role_delete}</button>
                       </div>
                     </div>
                   ))}
@@ -877,46 +869,46 @@ export default function SettingsPage() {
 
       <ERPModal open={!!userModal}>{userModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[60] p-4">
-          <div className="bg-white rounded-xl p-6 w-full max-w-md shadow-xl max-h-[90vh] overflow-y-auto">
+          <div className="bg-surface-1 rounded-xl p-6 w-full max-w-md shadow-xl max-h-[90vh] overflow-y-auto">
             <h2 className="text-lg font-bold mb-4">{userModal.id ? t.settings_user_modal_edit : t.settings_user_modal_add}</h2>
             <div className="space-y-4">
               <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">{t.settings_user_name}</label>
+                <label className="block text-xs font-medium text-ink-secondary mb-1">{t.settings_user_name}</label>
                 <input type="text" value={userModal.full_name} onChange={e => setUserModal({...userModal, full_name: e.target.value})} className="w-full p-2 border rounded-lg text-sm" />
               </div>
               <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">Login ဝင်ရန် Username{!['admin', 'owner'].includes(String(userModal.role || '').trim().toLowerCase()) ? ' *' : ''}</label>
+                <label className="block text-xs font-medium text-ink-secondary mb-1">Login ဝင်ရန် Username{!['admin', 'owner'].includes(String(userModal.role || '').trim().toLowerCase()) ? ' *' : ''}</label>
                 <input type="text" value={userModal.username || ''} onChange={e => setUserModal({...userModal, username: e.target.value})} className="w-full p-2 border rounded-lg text-sm" placeholder="ဥပမာ - staff, staff0001" autoCapitalize="none" autoCorrect="off" />
-                <p className="text-xs text-gray-500 mt-1">ဒီ Username ကို Staff Login ဝင်ရာတွင် အသုံးပြုပါ။ Staff Name သည် စာရင်းနှင့် Accounting History တွင် လုပ်ဆောင်သူကို ဖော်ပြရန်သာ ဖြစ်ပြီး Name ဖြင့် Login ဝင်၍မရပါ။ Username သည် Company တစ်ခုအတွင်း မတူညီရပါ။</p>
+                <p className="text-xs text-ink-muted mt-1">ဒီ Username ကို Staff Login ဝင်ရာတွင် အသုံးပြုပါ။ Staff Name သည် စာရင်းနှင့် Accounting History တွင် လုပ်ဆောင်သူကို ဖော်ပြရန်သာ ဖြစ်ပြီး Name ဖြင့် Login ဝင်၍မရပါ။ Username သည် Company တစ်ခုအတွင်း မတူညီရပါ။</p>
               </div>
               {!userModal.id && (
-                <p className="text-xs text-gray-500">
+                <p className="text-xs text-ink-muted">
                   ဝန်ထမ်းအကောင့်ကို သိမ်းပြီးနောက် Settings → PIN tab မှာ PIN သတ်မှတ်ပေးပါ။
                 </p>
               )}
               <div>
-                <label className="block text-xs font-medium text-gray-700 mb-2">{t.settings_user_role}</label>
+                <label className="block text-xs font-medium text-ink-secondary mb-2">{t.settings_user_role}</label>
                 <div className="flex gap-2 flex-wrap mb-3">
                   <button onClick={() => setUserModal({...userModal, role: 'Admin', role_id: null, permissions: ['all']})}
-                    className={'px-3 py-1.5 rounded-lg text-xs font-medium border-2 transition-all ' + (String(userModal.role || '').trim().toLowerCase()==='admin' ? 'border-purple-500 bg-purple-50 text-purple-700' : 'border-gray-200 text-gray-600')}>
+                    className={'px-3 py-1.5 min-h-11 rounded-lg text-xs font-medium border-2 transition-all ' + (String(userModal.role || '').trim().toLowerCase()==='admin' ? 'border-purple-500 bg-purple-50 text-purple-700' : 'border-line text-ink-muted')}>
                     🔑 Admin
                   </button>
                   {roles.map((r:any) => (
                     <button key={r.id} onClick={() => setUserModal({...userModal, role: r.name, role_id: r.id, permissions: null})}
-                      className={'px-3 py-1.5 rounded-lg text-xs font-medium border-2 transition-all ' + (userModal.role_id===r.id ? 'border-blue-500 bg-blue-50 text-blue-700' : 'border-gray-200 text-gray-600')}>
+                      className={'px-3 py-1.5 min-h-11 rounded-lg text-xs font-medium border-2 transition-all ' + (userModal.role_id===r.id ? 'border-blue-500 bg-info-bg text-blue-700' : 'border-line text-ink-muted')}>
                       {r.name}
                     </button>
                   ))}
                 </div>
                 {userModal.role_id && userModal.permissions !== null && userModal.permissions !== undefined && (
-                  <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
+                  <div className="mb-3 rounded-lg border border-warning-border bg-warning-bg p-3">
                     <p className="text-xs text-amber-900">
                       ဤဝန်ထမ်းသည် Role Default Permission မဟုတ်ဘဲ သီးခြား Permission များကို အသုံးပြုနေသည်။ Role Permission ပြောင်းလဲမှုများသည် ဤဝန်ထမ်းထံ အလိုအလျောက် မသက်ရောက်ပါ။
                     </p>
                     <button
                       type="button"
                       onClick={() => setUserModal({ ...userModal, permissions: null })}
-                      className="mt-2 rounded-md border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                      className="mt-2 rounded-md border border-amber-300 bg-surface-1 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 min-h-11"
                     >
                       Role Default Permission သို့ ပြန်ထားမည်
                     </button>
@@ -927,7 +919,7 @@ export default function SettingsPage() {
                     const perms = getEffectiveUserPermissions()
                     const checked = perms.includes('all') || perms.includes(p.key)
                     return (
-                      <label key={p.key} className="flex items-center gap-2 p-2 border rounded-lg cursor-pointer hover:bg-gray-50">
+                      <label key={p.key} className="flex items-center gap-2 p-2 border rounded-lg cursor-pointer hover:bg-surface-2">
                         <input type="checkbox" checked={checked}
                           onChange={() => {
                             const cur = getEffectiveUserPermissions()
@@ -953,17 +945,17 @@ export default function SettingsPage() {
 
       <ERPModal open={!!roleModal}>{roleModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[60] p-4">
-          <div className="bg-white rounded-xl p-6 w-full max-w-md shadow-xl max-h-[90vh] overflow-y-auto">
+          <div className="bg-surface-1 rounded-xl p-6 w-full max-w-md shadow-xl max-h-[90vh] overflow-y-auto">
             <h3 className="font-bold text-lg mb-4">🔐 {roleModal.id ? t.settings_role_modal_edit : t.settings_role_modal_add}</h3>
             <div className="mb-4">
-              <label className="block text-xs font-medium text-gray-700 mb-1">{t.settings_role_name}</label>
+              <label className="block text-xs font-medium text-ink-secondary mb-1">{t.settings_role_name}</label>
               <input type="text" value={roleModal.name} onChange={e => setRoleModal({...roleModal, name: e.target.value})} className="w-full p-2 border rounded-lg text-sm" />
             </div>
             <div className="mb-4">
-              <label className="block text-xs font-medium text-gray-700 mb-2">{t.settings_role_permissions}</label>
+              <label className="block text-xs font-medium text-ink-secondary mb-2">{t.settings_role_permissions}</label>
               <div className="grid grid-cols-2 gap-2">
                 {ALL_PAGES.map(p => (
-                  <label key={p.key} className="flex items-center gap-2 p-2 border rounded-lg cursor-pointer hover:bg-gray-50">
+                  <label key={p.key} className="flex items-center gap-2 p-2 border rounded-lg cursor-pointer hover:bg-surface-2">
                     <input type="checkbox" checked={(roleModal.permissions || []).includes(p.key)} onChange={() => togglePerm(p.key)} className="w-4 h-4" />
                     <span className="text-sm">{p.label}</span>
                   </label>
@@ -983,13 +975,13 @@ export default function SettingsPage() {
       {/* Logout Confirm */}
       {showLogout && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[70] p-4">
-          <div className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-2xl text-center">
+          <div className="bg-surface-1 rounded-2xl p-6 w-full max-w-sm shadow-2xl text-center">
             <div className="text-5xl mb-3">🚪</div>
             <h2 className="font-bold text-lg mb-2 text-[var(--color-text)]">{t.logout_confirm}</h2>
-            <p className="text-sm text-gray-400 mb-5">{t.logout_confirm_desc}</p>
+            <p className="text-sm text-ink-muted mb-5">{t.logout_confirm_desc}</p>
             <div className="flex gap-3">
               <button onClick={() => setShowLogout(false)}
-                className="flex-1 py-2.5 border-2 rounded-xl text-sm font-medium" style={{borderColor:'var(--color-border)',color:'var(--color-text)'}}>
+                className="flex-1 py-2.5 border-2 rounded-xl text-sm font-medium border-line text-ink">
                 {t.cancel}
               </button>
               <button onClick={handleLogout}
@@ -1004,23 +996,23 @@ export default function SettingsPage() {
       {/* Delete Account Confirm */}
       {showDeleteAccount && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[70] p-4">
-          <div className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-2xl">
+          <div className="bg-surface-1 rounded-2xl p-6 w-full max-w-sm shadow-2xl">
             <div className="text-center mb-4">
               <div className="text-5xl mb-3">⚠️</div>
-              <h2 className="font-bold text-lg text-red-600">{t.delete_company}</h2>
-              <p className="text-sm text-gray-500 mt-2">{t.delete_company_warning}</p>
-              <p className="text-sm font-bold text-red-700 mt-2">{company?.name || '—'}</p>
+              <h2 className="font-bold text-lg text-danger">{t.delete_company}</h2>
+              <p className="text-sm text-ink-muted mt-2">{t.delete_company_warning}</p>
+              <p className="text-sm font-bold text-danger mt-2">{company?.name || '—'}</p>
             </div>
-            <div className="mb-4 p-3 bg-red-50 rounded-xl border border-red-200 space-y-3">
+            <div className="mb-4 p-3 bg-danger-bg rounded-xl border border-danger-border space-y-3">
               <div>
-                <p className="text-xs text-red-600 font-medium mb-2">{t.type_company_name_to_confirm}</p>
+                <p className="text-xs text-danger font-medium mb-2">{t.type_company_name_to_confirm}</p>
                 <input type="text" value={deleteCompanyConfirmText}
                   onChange={e => setDeleteCompanyConfirmText(e.target.value)}
                   className="w-full p-2 border border-red-300 rounded-lg text-sm"
                   placeholder={company?.name || ''} autoComplete="off" />
               </div>
               <div>
-                <p className="text-xs text-red-600 font-medium mb-2">{t.type_delete_to_confirm}</p>
+                <p className="text-xs text-danger font-medium mb-2">{t.type_delete_to_confirm}</p>
               <input type="text" value={deleteConfirmText}
                 onChange={e => setDeleteConfirmText(e.target.value)}
                 className="w-full p-2 border border-red-300 rounded-lg text-sm text-center font-bold tracking-widest"

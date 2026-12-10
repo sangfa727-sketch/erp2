@@ -213,47 +213,47 @@ export default function GRNPage() {
     <AppLayout>
       <div className="px-3 py-4 md:p-6 max-w-5xl mx-auto">
         <div className="flex items-center justify-between gap-3 mb-4">
-          <h1 className="text-xl font-bold" style={{color:'var(--color-text)'}}>📦 {t.page_grn}</h1>
-          <button onClick={openModal} className="text-sm px-4 py-2 rounded-lg font-medium text-white" style={{backgroundColor:'var(--color-primary)'}}>{t.grn_add_btn}</button>
+          <h1 className="text-xl font-bold text-ink">📦 {t.page_grn}</h1>
+          <button onClick={openModal} className="text-sm px-4 py-2 rounded-lg font-medium text-white bg-[var(--color-primary)]">{t.grn_add_btn}</button>
         </div>
 
-        {loadError && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>}
+        {loadError && <div role="alert" className="mb-4 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger">{loadError}</div>}
 
         <div className="space-y-3">
           {loading ? (
-            <div className="text-center p-8" style={{color:'var(--color-text-sub)'}}>{t.loading}</div>
+            <div className="text-center p-8 text-ink-secondary">{t.loading}</div>
           ) : grns.length === 0 ? (
-            <div className="text-center p-8" style={{color:'var(--color-text-sub)'}}>{t.grn_no_data}</div>
+            <div className="text-center p-8 text-ink-secondary">{t.grn_no_data}</div>
           ) : grns.map(g => (
             <div key={g.id} className="material-control rounded-xl p-4"
               style={{backgroundColor:'var(--color-card)', border:'1px solid var(--color-border)', boxShadow:'0 1px 3px rgba(0,0,0,0.05)'}}>
               <div className="flex items-start justify-between">
                 <div className="flex-1">
                   <div className="flex flex-wrap items-center gap-2 mb-2">
-                    <span className="font-mono text-sm px-2 py-0.5 rounded font-bold" style={{backgroundColor:'#eff6ff', color:'#1d4ed8'}}>{g.grn_no}</span>
-                    <span className="text-sm" style={{color:'var(--color-text-sub)'}}>📅 {g.received_date}</span>
-                    {g.supplier?.contact_name && <span className="text-sm" style={{color:'var(--color-text)'}}>🏪 {g.supplier.contact_name}</span>}
-                    {g.purchase?.po_no && <span className="text-xs px-2 py-0.5 rounded bg-indigo-50 text-indigo-700">PO {g.purchase.po_no}</span>}
-                    {g.carrier_name && <span className="text-xs text-gray-500">🚚 {g.carrier_name}</span>}
-                    {g.vehicle_no && <span className="text-xs bg-gray-100 px-2 py-0.5 rounded">🚗 {g.vehicle_no}</span>}
-                    <span className="text-xs text-gray-400">{t.grn_received_by}: {g.received_by}</span>
+                    <span className="font-mono text-sm px-2 py-0.5 rounded font-bold bg-info-bg text-info">{g.grn_no}</span>
+                    <span className="text-sm text-ink-secondary">📅 {g.received_date}</span>
+                    {g.supplier?.contact_name && <span className="text-sm text-ink">🏪 {g.supplier.contact_name}</span>}
+                    {g.purchase?.po_no && <span className="text-xs px-2 py-0.5 rounded bg-info-bg text-info">PO {g.purchase.po_no}</span>}
+                    {g.carrier_name && <span className="text-xs text-ink-muted">🚚 {g.carrier_name}</span>}
+                    {g.vehicle_no && <span className="text-xs bg-surface-3 px-2 py-0.5 rounded">🚗 {g.vehicle_no}</span>}
+                    <span className="text-xs text-ink-muted">{t.grn_received_by}: {g.received_by}</span>
                   </div>
                   <div className="space-y-1 ml-2">
                     {(g.items || []).map((item: any, i: number) => (
                       <div key={i} className="flex items-center gap-2 text-sm">
                         <span className="w-1.5 h-1.5 rounded-full bg-green-400 inline-block"></span>
-                        <span className="font-medium text-gray-800">{item.product?.name}</span>
+                        <span className="font-medium text-ink">{item.product?.name}</span>
                         <span className="text-blue-700 font-bold">လက်ခံ {item.qty_received} {item.product?.unit}</span>
-                        <span className="text-green-700 text-xs">ရောင်းချ {item.qty_good ?? item.qty_received}</span>
-                        {Number(item.qty_damaged || 0) > 0 && <span className="text-red-600 text-xs">ပျက်စီး {item.qty_damaged}</span>}
-                        <span className="text-xs bg-gray-100 px-1.5 py-0.5 rounded text-gray-500">#{item.batch_no}</span>
-                        <span className="text-gray-400 text-xs">K {Number(item.unit_cost).toLocaleString()}{t.grn_per_unit}</span>
+                        <span className="text-success text-xs">ရောင်းချ {item.qty_good ?? item.qty_received}</span>
+                        {Number(item.qty_damaged || 0) > 0 && <span className="text-danger text-xs">ပျက်စီး {item.qty_damaged}</span>}
+                        <span className="text-xs bg-surface-3 px-1.5 py-0.5 rounded text-ink-muted">#{item.batch_no}</span>
+                        <span className="text-ink-muted text-xs">K {Number(item.unit_cost).toLocaleString()}{t.grn_per_unit}</span>
                       </div>
                     ))}
                   </div>
-                  {g.notes && <p className="text-xs text-gray-400 mt-2 ml-2">📝 {g.notes}</p>}
+                  {g.notes && <p className="text-xs text-ink-muted mt-2 ml-2">📝 {g.notes}</p>}
                 </div>
-                {!g.purchase?.is_received && <button onClick={() => handleDelete(g.id)} className="ml-4 px-3 py-1 rounded text-xs text-white" style={{backgroundColor:'#ef4444'}}>{t.btn_delete}</button>}
+                {!g.purchase?.is_received && <button onClick={() => handleDelete(g.id)} className="ml-4 px-3 py-1 rounded text-xs text-white bg-red-500 min-h-11">{t.btn_delete}</button>}
               </div>
             </div>
           ))}
@@ -262,36 +262,36 @@ export default function GRNPage() {
 
       <ERPModal open={!!modal}>{modal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div className="payment-task erp-mobile-form-sheet rounded-t-2xl md:rounded-xl p-5 w-full max-w-2xl shadow-xl max-h-[92vh] overflow-y-auto" style={{backgroundColor:'var(--color-card)', color:'var(--color-text)'}}>
+          <div className="payment-task erp-mobile-form-sheet rounded-t-2xl md:rounded-xl p-5 w-full max-w-2xl shadow-xl max-h-[92vh] overflow-y-auto bg-surface-1 text-ink">
             <h2 className="text-lg font-bold mb-4">{t.grn_modal_title}</h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
               <div className="sm:col-span-2">
-                <label className="block text-xs font-medium text-gray-700 mb-1">Purchase Order (PO) — မဖြစ်မနေ ရွေးချယ်ရန်</label>
+                <label className="block text-xs font-medium text-ink-secondary mb-1">Purchase Order (PO) — မဖြစ်မနေ ရွေးချယ်ရန်</label>
                 <ERPSelect value={purchaseId} onChange={e => selectPurchase(e.target.value)} className="pos-search w-full min-h-[48px] p-3 rounded-xl text-sm" style={{backgroundColor:'var(--color-bg)', border:'1px solid var(--color-border)', color:'var(--color-text)'}}>
                   <option value="">Purchase Order ရွေးချယ်ပါ</option>
                   {purchases.map(p => <option key={p.id} value={p.id}>{p.po_no} — {p.supplier?.contact_name || 'Supplier မရှိ'}</option>)}
                 </ERPSelect>
               </div>
               <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">{t.grn_supplier}</label>
-                <div className="min-h-[48px] p-3 rounded-xl text-sm border" style={{backgroundColor:'var(--color-bg)', borderColor:'var(--color-border)'}}>
+                <label className="block text-xs font-medium text-ink-secondary mb-1">{t.grn_supplier}</label>
+                <div className="min-h-[48px] p-3 rounded-xl text-sm border bg-canvas border-line">
                   {purchases.find(p => p.id === purchaseId)?.supplier?.contact_name || 'Purchase Order ရွေးချယ်ပါ'}
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">{t.grn_received_date}</label>
+                <label className="block text-xs font-medium text-ink-secondary mb-1">{t.grn_received_date}</label>
                 <ERPDatePicker value={receivedDate} onChange={e => setReceivedDate(e.target.value)} className="pos-search w-full min-h-[48px] p-3 rounded-xl text-sm" style={{backgroundColor:'var(--color-bg)', border:'1px solid var(--color-border)', color:'var(--color-text)'}} />
               </div>
               <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">{t.grn_carrier}</label>
+                <label className="block text-xs font-medium text-ink-secondary mb-1">{t.grn_carrier}</label>
                 <input type="text" value={carrierName} onChange={e => setCarrierName(e.target.value)}
-                  className="pos-search w-full min-h-[48px] p-3 rounded-xl text-sm" style={{backgroundColor:'var(--color-bg)', border:'1px solid var(--color-border)', color:'var(--color-text)'}} placeholder={t.grn_carrier_placeholder} />
+                  className="pos-search w-full min-h-[48px] p-3 rounded-xl text-sm bg-canvas border border-line text-ink" placeholder={t.grn_carrier_placeholder} />
               </div>
               <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">{t.grn_vehicle}</label>
+                <label className="block text-xs font-medium text-ink-secondary mb-1">{t.grn_vehicle}</label>
                 <input type="text" value={vehicleNo} onChange={e => setVehicleNo(e.target.value)}
-                  className="pos-search w-full min-h-[48px] p-3 rounded-xl text-sm" style={{backgroundColor:'var(--color-bg)', border:'1px solid var(--color-border)', color:'var(--color-text)'}} placeholder={t.grn_vehicle_placeholder} />
+                  className="pos-search w-full min-h-[48px] p-3 rounded-xl text-sm bg-canvas border border-line text-ink" placeholder={t.grn_vehicle_placeholder} />
               </div>
             </div>
 
@@ -299,49 +299,49 @@ export default function GRNPage() {
             <div className="space-y-3">
             <div className="mb-3">
               <div className="flex justify-between mb-2">
-                <label className="text-xs font-medium text-gray-700">{t.grn_items_label}</label>
-                {!purchaseId && <span className="text-xs text-gray-400">PO ရွေးပြီးမှ လက်ခံနိုင်ပါသည်</span>}
+                <label className="text-xs font-medium text-ink-secondary">{t.grn_items_label}</label>
+                {!purchaseId && <span className="text-xs text-ink-muted">PO ရွေးပြီးမှ လက်ခံနိုင်ပါသည်</span>}
               </div>
               <div className="space-y-2">
                 {lines.map((l, i) => (
-                  <div key={i} className="border rounded-lg p-2 bg-gray-50">
+                  <div key={i} className="border rounded-lg p-2 bg-surface-2">
                     <div className="flex gap-2 mb-1">
                       <div className="flex-1">
-                        <div className="w-full p-2 border rounded text-sm bg-white">
+                        <div className="w-full p-2 border rounded text-sm bg-surface-1">
                           {l.product_name} — ကျန် Qty {l.remaining_qty} {l.unit}
                         </div>
                       </div>
                       {lines.length > 1 && (
-                        <button onClick={() => removeLine(i)} className="text-red-500 text-lg px-1">×</button>
+                        <button onClick={() => removeLine(i)} className="text-danger text-lg px-1">×</button>
                       )}
                     </div>
                     <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
                       <div>
-                        <label className="text-xs text-gray-500">လက်ခံ Qty ({l.unit || 'ခု'})</label>
+                        <label className="text-xs text-ink-muted">လက်ခံ Qty ({l.unit || 'ခု'})</label>
                         <input type="text" inputMode="numeric" value={l.qty_received} max={l.remaining_qty}
                           onChange={e => { const v = toEnglishNumber(e.target.value); if(/^[0-9.]*$/.test(v)) updateLine(i, 'qty_received', v) }}
                           className="w-full p-2 border rounded text-sm mt-0.5" />
                       </div>
                       <div>
-                        <label className="text-xs text-green-700">ရောင်းချနိုင် Qty</label>
+                        <label className="text-xs text-success">ရောင်းချနိုင် Qty</label>
                         <input type="text" inputMode="numeric" value={l.qty_good}
                           onChange={e => { const v = toEnglishNumber(e.target.value); if(/^[0-9.]*$/.test(v)) updateLine(i, 'qty_good', v) }}
-                          className="w-full p-2 border border-green-200 rounded text-sm mt-0.5" />
+                          className="w-full p-2 border border-success-border rounded text-sm mt-0.5" />
                       </div>
                       <div>
-                        <label className="text-xs text-red-600">ပျက်စီး Qty</label>
+                        <label className="text-xs text-danger">ပျက်စီး Qty</label>
                         <input type="text" inputMode="numeric" value={l.qty_damaged}
                           onChange={e => { const v = toEnglishNumber(e.target.value); if(/^[0-9.]*$/.test(v)) updateLine(i, 'qty_damaged', v) }}
-                          className="w-full p-2 border border-red-200 rounded text-sm mt-0.5" />
+                          className="w-full p-2 border border-danger-border rounded text-sm mt-0.5" />
                       </div>
                       <div>
-                        <label className="text-xs text-gray-500">{t.grn_cost_label}</label>
+                        <label className="text-xs text-ink-muted">{t.grn_cost_label}</label>
                         <input type="text" inputMode="numeric" value={l.unit_cost} readOnly={!!purchaseId}
                           onChange={e => { const v = toEnglishNumber(e.target.value); if(/^[0-9.]*$/.test(v)) updateLine(i, 'unit_cost', v) }}
                           className="w-full p-2 border rounded text-sm mt-0.5" />
                       </div>
                       <div>
-                        <label className="text-xs text-gray-500">{t.grn_batch_label}</label>
+                        <label className="text-xs text-ink-muted">{t.grn_batch_label}</label>
                         <input type="text" value={l.batch_no}
                           onChange={e => updateLine(i, 'batch_no', e.target.value)}
                           className="w-full p-2 border rounded text-sm mt-0.5" placeholder={t.grn_batch_placeholder} />
@@ -352,28 +352,28 @@ export default function GRNPage() {
               </div>
             </div>
 
-            <div className="mb-3 rounded-lg border border-blue-200 bg-blue-50 p-3 text-xs text-blue-800">
+            <div className="mb-3 rounded-lg border border-info-border bg-info-bg p-3 text-xs text-blue-800">
               လက်ခံ Qty ကို ရောင်းချနိုင် Qty နှင့် ပျက်စီး Qty ခွဲထည့်ပါ။ ရောင်းချနိုင်သောပမာဏသာ Sellable Stock ထဲဝင်မည်။ ပျက်စီးပစ္စည်းသည် Quarantine ထဲသီးခြားဝင်မည်ဖြစ်ပြီး Supplier AP ကို ထပ်မံမတိုးပါ။
             </div>
-            <div className="bg-blue-50 rounded-lg p-3 mb-3 text-sm flex justify-between">
+            <div className="bg-info-bg rounded-lg p-3 mb-3 text-sm flex justify-between">
               <span>{t.grn_summary_types}: <strong>{lines.length}</strong></span>
               <span>{t.grn_summary_qty}: <strong>{totalQty}</strong></span>
               <span>{t.grn_summary_cost}: <strong className="text-blue-700">K {totalCost.toLocaleString()}</strong></span>
             </div>
             </div>
             ) : (
-              <div className="mb-3 rounded-lg border border-dashed p-4 text-sm text-gray-500">
+              <div className="mb-3 rounded-lg border border-dashed p-4 text-sm text-ink-muted">
                 Purchase Order ကို အရင်ရွေးချယ်ပါ။ လက်ကျန်ပစ္စည်းလိုင်းများကို PO မှ အလိုအလျောက် ဖြည့်ပေးပါမည်။
               </div>
             )}
 
             <div>
-              <label className="block text-xs font-medium text-gray-700 mb-1">{t.grn_notes}</label>
+              <label className="block text-xs font-medium text-ink-secondary mb-1">{t.grn_notes}</label>
               <input type="text" value={notes} onChange={e => setNotes(e.target.value)}
-                className="pos-search w-full min-h-[48px] p-3 rounded-xl text-sm" style={{backgroundColor:'var(--color-bg)', border:'1px solid var(--color-border)', color:'var(--color-text)'}} placeholder={t.grn_notes_placeholder} />
+                className="pos-search w-full min-h-[48px] p-3 rounded-xl text-sm bg-canvas border border-line text-ink" placeholder={t.grn_notes_placeholder} />
             </div>
 
-            {msg && <p className={'text-sm mt-3 ' + (msg.includes('✅') ? 'text-green-600' : 'text-red-500')}>{msg}</p>}
+            {msg && <p className={'text-sm mt-3 ' + (msg.includes('✅') ? 'text-success' : 'text-danger')}>{msg}</p>}
             <div className="flex gap-2 mt-4">
               <button onClick={() => { discardUnsubmittedRequest('erp2:grn:pending', pendingGrnNo); setModal(false); setPendingGrnNo(null) }} disabled={saving} className="material-control flex-1 min-h-[52px] py-2 border rounded-xl text-sm">{t.btn_cancel}</button>
               <Button variant="primary" size="lg" onClick={handleSave} disabled={saving || !purchaseId} className="flex-1">

@@ -174,13 +174,13 @@ export default function SupportChatPage() {
       className={`flex flex-col border-r ${isMobile ? 'w-full' : 'w-72 flex-shrink-0'}`}
       style={{ backgroundColor: 'var(--color-card)', borderColor: 'var(--color-border)' }}
     >
-      <div className="p-3 border-b flex items-center justify-between flex-shrink-0"
-        style={{ borderColor: 'var(--color-border)' }}>
-        <span className="font-semibold text-sm" style={{ color: 'var(--color-text)' }}>
+      <div className="p-3 border-b flex items-center justify-between flex-shrink-0 border-line"
+       >
+        <span className="font-semibold text-sm text-ink">
           💬 Live Chat
         </span>
         <button onClick={createConversation}
-          className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-white"
+          className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-white min-h-11"
           style={{ background: S.accent }}>
           New
         </button>
@@ -188,11 +188,11 @@ export default function SupportChatPage() {
 
       <div className="flex-1 overflow-y-auto">
         {loading ? (
-          <div className="p-4 text-center text-sm" style={{ color: 'var(--color-text)' }}>Loading...</div>
+          <div className="p-4 text-center text-sm text-ink">Loading...</div>
         ) : conversations.length === 0 ? (
           <div className="p-6 text-center">
             <div className="text-3xl mb-2">💬</div>
-            <p className="text-sm" style={{ color: 'var(--color-text)', opacity: 0.5 }}>စကားဝိုင်း မရှိသေးပါ</p>
+            <p className="text-sm text-ink opacity-50">စကားဝိုင်း မရှိသေးပါ</p>
           </div>
         ) : conversations.map(conv => {
           const isActive = conv.id === activeId
@@ -211,24 +211,24 @@ export default function SupportChatPage() {
                   style={{ background: S.gradient }}>
                   {name.charAt(0).toUpperCase()}
                 </div>
-                <div className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full flex items-center justify-center text-[9px]"
-                  style={{ background: 'var(--color-card)', border: '1px solid var(--color-border)' }}>
+                <div className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full flex items-center justify-center text-[9px] bg-surface-1 border border-line"
+                 >
                   {CHANNEL_ICON[conv.channel]||'💬'}
                 </div>
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between gap-1">
-                  <span className="text-sm font-medium truncate" style={{ color: 'var(--color-text)' }}>
+                  <span className="text-sm font-medium truncate text-ink">
                     {name}
                   </span>
-                  <span className="text-[10px] flex-shrink-0" style={{ color: 'var(--color-text)', opacity: 0.4 }}>
+                  <span className="text-[10px] flex-shrink-0 text-ink opacity-40">
                     {new Date(conv.created_at).toLocaleTimeString('my-MM', { hour:'2-digit', minute:'2-digit' })}
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5 mt-0.5">
                   <span className="w-1.5 h-1.5 rounded-full flex-shrink-0"
                     style={{ background: STATUS_COLOR[conv.status]||'#6B7280' }}/>
-                  <span className="text-xs truncate" style={{ color: 'var(--color-text)', opacity: 0.5 }}>
+                  <span className="text-xs truncate text-ink opacity-50">
                     {CHANNEL_LABEL[conv.channel]||conv.channel} · {conv.status}
                   </span>
                   {conv.ai_handled && (
@@ -238,7 +238,7 @@ export default function SupportChatPage() {
                 </div>
               </div>
               {isMobile && (
-                <span className="self-center flex-shrink-0 text-lg" style={{ color: 'var(--color-text)', opacity: 0.3 }}>›</span>
+                <span className="self-center flex-shrink-0 text-lg text-ink opacity-30">›</span>
               )}
             </div>
           )
@@ -253,7 +253,7 @@ export default function SupportChatPage() {
       <div className="flex-1 flex items-center justify-center opacity-40">
         <div className="text-center">
           <div className="text-5xl mb-3">💬</div>
-          <p className="text-sm" style={{ color: 'var(--color-text)' }}>စကားဝိုင်း ရွေးပါ</p>
+          <p className="text-sm text-ink">စကားဝိုင်း ရွေးပါ</p>
         </div>
       </div>
     )
@@ -263,13 +263,13 @@ export default function SupportChatPage() {
         style={{ height: '100%' }}>
 
         {/* Header */}
-        <div className="px-3 py-2.5 border-b flex items-center gap-2 flex-shrink-0"
-          style={{ backgroundColor: 'var(--color-card)', borderColor: 'var(--color-border)' }}>
+        <div className="px-3 py-2.5 border-b flex items-center gap-2 flex-shrink-0 bg-surface-1 border-line"
+         >
 
           {isMobile && (
             <button onClick={() => setMobileView('list')}
-              className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 text-xl font-light"
-              style={{ backgroundColor: 'var(--color-bg)', color: 'var(--color-text)' }}>
+              className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 text-xl font-light bg-canvas text-ink"
+             >
               ‹
             </button>
           )}
@@ -279,17 +279,17 @@ export default function SupportChatPage() {
               style={{ background: S.gradient }}>
               {getDisplayName(activeConv!).charAt(0).toUpperCase()}
             </div>
-            <div className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full flex items-center justify-center text-[9px]"
-              style={{ background: 'var(--color-card)', border: '1px solid var(--color-border)' }}>
+            <div className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full flex items-center justify-center text-[9px] bg-surface-1 border border-line"
+             >
               {CHANNEL_ICON[activeConv?.channel||'chat']}
             </div>
           </div>
 
           <div className="flex-1 min-w-0">
-            <p className="text-sm font-semibold truncate" style={{ color: 'var(--color-text)' }}>
+            <p className="text-sm font-semibold truncate text-ink">
               {getDisplayName(activeConv!)}
             </p>
-            <p className="text-xs truncate" style={{ color: 'var(--color-text)', opacity: 0.5 }}>
+            <p className="text-xs truncate text-ink opacity-50">
               {CHANNEL_LABEL[activeConv?.channel||'chat']} · {activeConv?.status}
             </p>
           </div>
@@ -301,7 +301,7 @@ export default function SupportChatPage() {
                   await supabase.from('support_conversations').update({ status: s }).eq('id', activeId)
                   setConversations(prev => prev.map(c => c.id === activeId ? {...c, status: s} : c))
                 }}
-                className="px-2 py-1 rounded-lg text-xs font-medium transition-all"
+                className="px-2 py-1 rounded-lg text-xs font-medium transition-all min-h-11"
                 style={{
                   background: activeConv?.status === s ? STATUS_COLOR[s] : 'var(--color-bg)',
                   color: activeConv?.status === s ? '#fff' : 'var(--color-text)',
@@ -318,12 +318,12 @@ export default function SupportChatPage() {
         <div
           ref={chatBoxRef}
           onScroll={handleScroll}
-          className="flex-1 overflow-y-auto p-3 space-y-3"
-          style={{ backgroundColor: 'var(--color-bg)', minHeight: 0 }}>
+          className="flex-1 overflow-y-auto p-3 space-y-3 bg-canvas min-h-0"
+         >
           {messages.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-full opacity-40">
               <div className="text-4xl mb-2">💬</div>
-              <p className="text-sm" style={{ color: 'var(--color-text)' }}>စကားမစသေးပါ</p>
+              <p className="text-sm text-ink">စကားမစသေးပါ</p>
             </div>
           ) : messages.map(msg => {
             const isAgent = msg.sender_type === 'agent'
@@ -359,21 +359,16 @@ export default function SupportChatPage() {
         </div>
 
         {/* Input — always at bottom, never hidden */}
-        <div className="border-t flex items-end gap-2 flex-shrink-0 p-3"
-          style={{ backgroundColor: 'var(--color-card)', borderColor: 'var(--color-border)' }}>
+        <div className="border-t flex items-end gap-2 flex-shrink-0 p-3 bg-surface-1 border-line"
+         >
           <textarea
             value={input}
             onChange={e => setInput(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage() } }}
             placeholder="Message ရိုက်ပါ... (Enter = ပို့မည်)"
             rows={1}
-            className="flex-1 resize-none rounded-xl px-3 py-2 text-sm outline-none"
-            style={{
-              backgroundColor: 'var(--color-bg)',
-              border: '1px solid var(--color-border)',
-              color: 'var(--color-text)',
-              maxHeight: '120px',
-            }}/>
+            className="flex-1 resize-none rounded-xl px-3 py-2 text-sm outline-none bg-canvas border border-line text-ink max-h-30"
+            />
           <button onClick={sendMessage} disabled={!input.trim() || sending}
             className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 disabled:opacity-40 transition-opacity"
             style={{ background: S.accent }}>
@@ -389,7 +384,7 @@ export default function SupportChatPage() {
 
   return (
     <AppLayout>
-      <div className="flex h-[calc(100vh-48px)] overflow-hidden" style={{ backgroundColor: 'var(--color-bg)' }}>
+      <div className="flex h-[calc(100vh-48px)] overflow-hidden bg-canvas">
         {isMobile ? (
           mobileView === 'list' ? renderList() : renderChat()
         ) : (

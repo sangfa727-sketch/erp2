@@ -96,24 +96,16 @@ export default function LoginPage() {
         margin: '1rem',
       }}>
         {/* Logo */}
-        <div style={{textAlign:'center', marginBottom:'2rem'}}>
-          <div style={{
-            width:'56px', height:'56px', backgroundColor:'var(--color-primary)',
-            borderRadius:'16px', display:'flex', alignItems:'center',
-            justifyContent:'center', margin:'0 auto 12px',
-          }}>
-            <span style={{color:'#fff', fontWeight:'bold', fontSize:'24px'}}>S</span>
+        <div className="text-center mb-8">
+          <div className="w-14 h-14 bg-[var(--color-primary)] rounded-lg flex items-center justify-center mt-0 mx-auto mb-3">
+            <span className="text-white font-bold text-2xl">S</span>
           </div>
-          <h1 style={{fontSize:'1.5rem', fontWeight:'700', color:'var(--color-text)', margin:0}}>Stillastock</h1>
-          <p style={{fontSize:'0.875rem', color:'var(--color-text-secondary)', marginTop:'4px'}}>Admin Login</p>
+          <h1 className="text-2xl font-bold text-ink m-0">Stillastock</h1>
+          <p className="text-sm text-ink-secondary mt-1">Admin Login</p>
         </div>
 
         {error && (
-          <div style={{
-            backgroundColor:'var(--color-danger-bg)', border:'1px solid var(--color-danger-border)',
-            borderRadius:'12px', padding:'12px', marginBottom:'1rem',
-            color:'var(--color-danger)', fontSize:'0.875rem', textAlign:'center',
-          }}>
+          <div className="bg-danger-bg border border-danger-border rounded-md p-3 mb-4 text-danger text-sm text-center">
             {error}
           </div>
         )}
@@ -146,25 +138,20 @@ export default function LoginPage() {
           </Button>
         </form>
 
-        <div style={{marginTop:'1rem', textAlign:'center'}}>
-          <a href="/forgot-password" style={{fontSize:'0.8rem', color:'var(--color-primary)', textDecoration:'none'}}>
+        <div className="mt-4 text-center">
+          <a className="text-[12.8px] text-[var(--color-primary)] no-underline" href="/forgot-password">
             {t.forgot_password}
           </a>
         </div>
 
-        <div style={{marginTop:'1rem', paddingTop:'1rem', borderTop:'1px solid var(--color-border)', textAlign:'center'}}>
-          <a href="/staff-login" style={{
-            display:'inline-block', padding:'10px 20px',
-            backgroundColor:'var(--color-text)', color:'var(--color-card)',
-            borderRadius:'12px', fontSize:'0.85rem',
-            textDecoration:'none', fontWeight:'600',
-          }}>
+        <div className="mt-4 pt-4 border-t border-line text-center">
+          <a className="inline-block py-2.5 px-5 bg-[color:var(--color-text)] text-[color:var(--color-card)] rounded-md text-[13.6px] no-underline font-semibold" href="/staff-login">
             👤 {t.staff_pin_login}
           </a>
         </div>
-        <div style={{marginTop:'1rem', textAlign:'center'}}>
-          <span style={{fontSize:'0.8rem', color:'var(--color-text-secondary)'}}>Account မရှိသေးဘူးလား? </span>
-          <a href="/signup" onClick={(e:any)=>{e.preventDefault();window.location.replace("/signup")}} style={{fontSize:'0.8rem', color:'var(--color-primary)', fontWeight:'600', textDecoration:'none'}}>
+        <div className="mt-4 text-center">
+          <span className="text-[12.8px] text-ink-secondary">Account မရှိသေးဘူးလား? </span>
+          <a className="text-[12.8px] text-[var(--color-primary)] font-semibold no-underline" href="/signup" onClick={(e:any)=>{e.preventDefault();window.location.replace("/signup")}}>
             Sign Up →
           </a>
         </div>

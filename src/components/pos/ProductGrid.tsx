@@ -82,26 +82,26 @@ export default function ProductGrid({ onAddToCart }: { onAddToCart: (p: any) => 
         <button
           onClick={() => setShowScanner(true)}
           title="Barcode Scanner"
-          className="pos-scan material-control px-3 font-medium text-white transition-all active:scale-95"
-          style={{backgroundColor: 'var(--color-primary, #2563eb)', minWidth: '44px'}}>
+          className="pos-scan material-control px-3 font-medium text-white transition-all active:scale-95 bg-[var(--color-primary)] min-w-11"
+         >
           📷
         </button>
       </div>
 
-      {error && <p className="text-red-500 text-sm mb-2">{error}</p>}
+      {error && <p className="text-danger text-sm mb-2">{error}</p>}
 
       {loading ? (
         <div className="grid grid-cols-2 md:grid-cols-3 gap-3 flex-1">
           {[...Array(6)].map((_, i) => (
-            <div key={i} className="h-36 rounded-xl animate-pulse"
-              style={{backgroundColor: 'var(--color-border, #e5e7eb)'}} />
+            <div key={i} className="h-36 rounded-xl animate-pulse bg-[color:var(--color-border)]"
+              />
           ))}
         </div>
       ) : filtered.length === 0 ? (
         <div className="flex-1 flex items-center justify-center">
           <div className="text-center">
             <p className="text-4xl mb-2 opacity-30">📦</p>
-            <p className="text-sm" style={{color: 'var(--color-text-sub, #6b7280)'}}>{t.no_data}</p>
+            <p className="text-sm text-ink-secondary">{t.no_data}</p>
           </div>
         </div>
       ) : (
@@ -112,10 +112,9 @@ export default function ProductGrid({ onAddToCart }: { onAddToCart: (p: any) => 
               onClick={() => product.stock_qty > 0 && onAddToCart({...product, cost_price: product.base_cost})}
               disabled={product.stock_qty === 0}
               className="pos-product-card material-control text-left flex flex-col">
-              <p className="font-semibold text-xs leading-tight mb-1 flex-1"
-                style={{color: 'var(--text-strong)', display: '-webkit-box', WebkitLineClamp: 2,
-                  WebkitBoxOrient: 'vertical', overflow: 'hidden'}}>{product.name}</p>
-              <p className="font-bold text-sm" style={{color: 'var(--color-primary)'}}>
+              <p className="font-semibold text-xs leading-tight mb-1 flex-1 line-clamp-2 text-[color:var(--text-strong)] overflow-hidden"
+               >{product.name}</p>
+              <p className="font-bold text-sm text-[var(--color-primary)]">
                 K {Number(product.selling_price).toLocaleString()}
               </p>
               <p className={`text-xs mt-0.5 ${product.stock_qty <= 0 ? 'pos-stock-out' : product.stock_qty <= 5 ? 'pos-stock-low' : 'pos-stock'}`}>

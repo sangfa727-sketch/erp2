@@ -167,36 +167,36 @@ export default function AdminProductsPage() {
       <div className="px-3 py-4 md:p-6 max-w-5xl mx-auto">
         {/* Header */}
         <div className="flex items-center justify-between gap-3 mb-4">
-          <h1 className="text-xl md:text-2xl font-bold" style={{color:'var(--color-text)'}}>{t.prod_title}</h1>
+          <h1 className="text-xl md:text-2xl font-bold text-ink">{t.prod_title}</h1>
           <div className="flex gap-2 items-center">
             <button onClick={() => setShowCatModal(true)}
-              className="material-control min-h-[48px] text-xs px-3 py-2 rounded-xl font-medium transition-colors hover:opacity-80"
-              style={{backgroundColor:'var(--color-bg)', border:'1px solid var(--color-border)', color:'var(--color-text)'}}>
+              className="material-control min-h-[48px] text-xs px-3 py-2 rounded-xl font-medium transition-colors hover:opacity-80 bg-canvas border border-line text-ink"
+             >
               {t.prod_cat_btn}
             </button>
             <button onClick={openAdd}
-              className="material-control min-h-[48px] text-xs px-4 py-2 rounded-xl font-medium text-white transition-colors hover:opacity-90"
-              style={{backgroundColor:'var(--color-primary)'}}>
+              className="material-control min-h-[48px] text-xs px-4 py-2 rounded-xl font-medium text-white transition-colors hover:opacity-90 bg-[var(--color-primary)]"
+             >
               {t.prod_add_btn}
             </button>
           </div>
         </div>
 
-        {loadError && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>}
+        {loadError && <div role="alert" className="mb-4 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger">{loadError}</div>}
 
         {/* Compact operational summary */}
         <div className="grid grid-cols-2 xl:grid-cols-4 gap-2.5 md:gap-3 mb-4">
-          <div className="min-w-0 rounded-xl border p-3 md:p-4" style={{backgroundColor:'var(--color-card)',borderColor:'var(--color-border)'}}>
-            <div className="text-xs font-medium mb-1 truncate" style={{color:'var(--color-text-sub)'}}>{(t as any).prod_total || 'Products'}</div>
-            <div className="text-xl md:text-2xl font-semibold tabular-nums" style={{color:'var(--color-text)'}}>{filtered.length}</div>
+          <div className="min-w-0 rounded-xl border p-3 md:p-4 bg-surface-1 border-line">
+            <div className="text-xs font-medium mb-1 truncate text-ink-secondary">{(t as any).prod_total || 'Products'}</div>
+            <div className="text-xl md:text-2xl font-semibold tabular-nums text-ink">{filtered.length}</div>
           </div>
-          <div className="min-w-0 rounded-xl border p-3 md:p-4" style={{backgroundColor:'var(--color-card)',borderColor:'var(--color-border)'}}>
-            <div className="text-xs font-medium mb-1 truncate" style={{color:'var(--color-text-sub)'}}>{(t as any).prod_total_stock || 'Total Stock'}</div>
-            <div className="text-xl md:text-2xl font-semibold tabular-nums" style={{color:'var(--color-text)'}}>{totalStock.toLocaleString()}</div>
+          <div className="min-w-0 rounded-xl border p-3 md:p-4 bg-surface-1 border-line">
+            <div className="text-xs font-medium mb-1 truncate text-ink-secondary">{(t as any).prod_total_stock || 'Total Stock'}</div>
+            <div className="text-xl md:text-2xl font-semibold tabular-nums text-ink">{totalStock.toLocaleString()}</div>
           </div>
-          <div className="min-w-0 rounded-xl border p-3 md:p-4" style={{backgroundColor:'var(--color-card)',borderColor:'var(--color-border)'}}>
-            <div className="text-xs font-medium mb-1 truncate" style={{color:'var(--color-text-sub)'}}>{(t as any).prod_stock_value || 'Stock Value'}</div>
-            <div className="text-lg md:text-xl font-semibold tabular-nums truncate" style={{color:'var(--color-text)'}}>K {totalValue.toLocaleString()}</div>
+          <div className="min-w-0 rounded-xl border p-3 md:p-4 bg-surface-1 border-line">
+            <div className="text-xs font-medium mb-1 truncate text-ink-secondary">{(t as any).prod_stock_value || 'Stock Value'}</div>
+            <div className="text-lg md:text-xl font-semibold tabular-nums truncate text-ink">K {totalValue.toLocaleString()}</div>
           </div>
           <div className="min-w-0 rounded-xl border p-3 md:p-4" style={{backgroundColor:'var(--color-card)',borderColor:lowStockCount > 0 ? '#fecaca' : 'var(--color-border)'}}>
             <div className="text-xs font-medium mb-1 truncate" style={{color:lowStockCount > 0 ? '#dc2626' : 'var(--color-text-sub)'}}>{(t as any).prod_low_stock || 'Low Stock'}</div>
@@ -207,29 +207,17 @@ export default function AdminProductsPage() {
         {/* Search */}
         <div className="mb-4">
           <input type="text" placeholder={t.btn_search} value={search} onChange={e => setSearch(e.target.value)}
-            className="pos-search w-full min-h-[48px] p-3 rounded-xl text-sm outline-none transition-all"
-            style={{
-              backgroundColor:'var(--color-card)', 
-              border:'1px solid var(--color-border)', 
-              color:'var(--color-text)'
-            }} />
+            className="pos-search w-full min-h-[48px] p-3 rounded-xl text-sm outline-none transition-all bg-surface-1 border border-line text-ink"
+            />
         </div>
 
         {loading ? (
-          <div className="rounded-2xl p-12 text-center" style={{
-            background:'var(--color-card)',
-            border:'1px solid var(--color-border)',
-            boxShadow:'0 4px 20px rgba(0,0,0,0.06)'
-          }}>
-            <p style={{color:'var(--color-text-sub)'}}>{t.loading}</p>
+          <div className="rounded-2xl p-12 text-center bg-surface-1 border border-line shadow-md">
+            <p className="text-ink-secondary">{t.loading}</p>
           </div>
         ) : filtered.length === 0 ? (
-          <div className="rounded-2xl p-12 text-center" style={{
-            background:'var(--color-card)',
-            border:'1px solid var(--color-border)',
-            boxShadow:'0 4px 20px rgba(0,0,0,0.06)'
-          }}>
-            <p style={{color:'var(--color-text-sub)'}}>{t.prod_no_products}</p>
+          <div className="rounded-2xl p-12 text-center bg-surface-1 border border-line shadow-md">
+            <p className="text-ink-secondary">{t.prod_no_products}</p>
           </div>
         ) : (
           <>
@@ -247,29 +235,29 @@ export default function AdminProductsPage() {
                     }}>
                     <div className="flex items-start justify-between mb-3">
                       <div className="flex-1 min-w-0 pr-2">
-                        <p className="font-bold text-sm" style={{color:'var(--color-text)'}}>{p.name}</p>
-                        <p className="text-xs mt-0.5" style={{color:'var(--color-text-sub)'}}>{p.sku} · {getCatName(p.category_id)} · {p.unit}</p>
+                        <p className="font-bold text-sm text-ink">{p.name}</p>
+                        <p className="text-xs mt-0.5 text-ink-secondary">{p.sku} · {getCatName(p.category_id)} · {p.unit}</p>
                       </div>
                       <div className="flex gap-1.5 flex-shrink-0">
                         <button onClick={() => openEdit(p)}
-                          className="material-control min-h-[44px] px-3 py-1.5 rounded-xl text-xs font-medium text-white transition-colors hover:opacity-90"
-                          style={{backgroundColor:'#f59e0b'}}>{t.btn_edit}</button>
+                          className="material-control min-h-[44px] px-3 py-1.5 rounded-xl text-xs font-medium text-white transition-colors hover:opacity-90 bg-amber-500"
+                         >{t.btn_edit}</button>
                         <button onClick={() => handleDelete(p.id)}
-                          className="px-3 py-1.5 rounded-xl text-xs font-medium text-white transition-colors hover:opacity-90"
-                          style={{backgroundColor:'#ef4444'}}>{t.btn_delete}</button>
+                          className="px-3 py-1.5 rounded-xl text-xs font-medium text-white transition-colors hover:opacity-90 bg-red-500 min-h-11"
+                         >{t.btn_delete}</button>
                       </div>
                     </div>
                     <div className="grid grid-cols-3 gap-2">
-                      <div className="rounded-xl p-2.5 text-center" style={{backgroundColor:'var(--color-bg)'}}>
-                        <p className="text-xs mb-0.5" style={{color:'var(--color-text-sub)'}}>ရောင်းစျေး</p>
-                        <p className="text-sm font-bold" style={{color:'var(--color-primary)'}}>K {Number(p.selling_price).toLocaleString()}</p>
+                      <div className="rounded-xl p-2.5 text-center bg-canvas">
+                        <p className="text-xs mb-0.5 text-ink-secondary">ရောင်းစျေး</p>
+                        <p className="text-sm font-bold text-[var(--color-primary)]">K {Number(p.selling_price).toLocaleString()}</p>
                       </div>
-                      <div className="rounded-xl p-2.5 text-center" style={{backgroundColor:'var(--color-bg)'}}>
-                        <p className="text-xs mb-0.5" style={{color:'var(--color-text-sub)'}}>ဝယ်စျေး</p>
-                        <p className="text-sm font-bold" style={{color:'var(--color-text)'}}>K {Number(p.base_cost).toLocaleString()}</p>
+                      <div className="rounded-xl p-2.5 text-center bg-canvas">
+                        <p className="text-xs mb-0.5 text-ink-secondary">ဝယ်စျေး</p>
+                        <p className="text-sm font-bold text-ink">K {Number(p.base_cost).toLocaleString()}</p>
                       </div>
-                      <div className="rounded-xl p-2.5 text-center" style={{backgroundColor:'var(--color-bg)'}}>
-                        <p className="text-xs mb-0.5" style={{color:'var(--color-text-sub)'}}>Stock</p>
+                      <div className="rounded-xl p-2.5 text-center bg-canvas">
+                        <p className="text-xs mb-0.5 text-ink-secondary">Stock</p>
                         <p className="text-sm font-bold" style={{color: isLow ? '#ef4444' : 'var(--color-text)'}}>{Number(p.stock_qty).toLocaleString()}</p>
                       </div>
                     </div>
@@ -284,36 +272,36 @@ export default function AdminProductsPage() {
               border:'1px solid var(--color-border)',
               boxShadow:'0 4px 20px rgba(0,0,0,0.06), 0 1px 4px rgba(0,0,0,0.04)'
             }}>
-              <div className="p-4 border-b" style={{background:'var(--color-bg)', borderColor:'var(--color-border)'}}>
-                <h2 className="font-bold" style={{color:'var(--color-text)'}}>🛒 {(t as any).prod_list_title || 'Product List'}</h2>
+              <div className="p-4 border-b bg-canvas border-line">
+                <h2 className="font-bold text-ink">🛒 {(t as any).prod_list_title || 'Product List'}</h2>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
-                  <thead style={{backgroundColor:'var(--color-bg)', borderBottom:'1px solid var(--color-border)'}}>
+                  <thead className="bg-canvas border-b border-line">
                     <tr>
-                      <th className="text-left p-3 font-semibold" style={{color:'var(--color-text-sub)'}}>{t.col_name}</th>
-                      <th className="text-left p-3 font-semibold" style={{color:'var(--color-text-sub)'}}>{t.prod_col_category}</th>
-                      <th className="text-right p-3 font-semibold" style={{color:'var(--color-text-sub)'}}>{t.prod_col_sell_price}</th>
-                      <th className="text-right p-3 font-semibold" style={{color:'var(--color-text-sub)'}}>{t.prod_col_cost}</th>
-                      <th className="text-right p-3 font-semibold" style={{color:'var(--color-text-sub)'}}>{t.prod_col_stock}</th>
-                      <th className="text-center p-3 font-semibold" style={{color:'var(--color-text-sub)'}}>{t.col_action}</th>
+                      <th className="text-left p-3 font-semibold text-ink-secondary">{t.col_name}</th>
+                      <th className="text-left p-3 font-semibold text-ink-secondary">{t.prod_col_category}</th>
+                      <th className="text-right p-3 font-semibold text-ink-secondary">{t.prod_col_sell_price}</th>
+                      <th className="text-right p-3 font-semibold text-ink-secondary">{t.prod_col_cost}</th>
+                      <th className="text-right p-3 font-semibold text-ink-secondary">{t.prod_col_stock}</th>
+                      <th className="text-center p-3 font-semibold text-ink-secondary">{t.col_action}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {filtered.map(p => {
                       const isLow = Number(p.stock_qty) <= Number(p.reorder_level)
                       return (
-                        <tr key={p.id} data-vocab-row="product" className="transition-colors cursor-pointer"
-                          style={{borderBottom:'1px solid var(--color-border)'}}
+                        <tr key={p.id} data-vocab-row="product" className="transition-colors cursor-pointer border-b border-line"
+
                           onMouseEnter={e => e.currentTarget.style.background = 'var(--color-bg)'}
                           onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
                           <td className="p-3">
-                            <p className="font-medium" style={{color:'var(--color-text)'}}>{p.name}</p>
-                            <p className="text-xs mt-0.5" style={{color:'var(--color-text-sub)'}}>{p.sku} · {p.unit}</p>
+                            <p className="font-medium text-ink">{p.name}</p>
+                            <p className="text-xs mt-0.5 text-ink-secondary">{p.sku} · {p.unit}</p>
                           </td>
-                          <td className="p-3 text-xs" style={{color:'var(--color-text-sub)'}}>{getCatName(p.category_id)}</td>
-                          <td className="p-3 text-right font-bold" style={{color:'var(--color-primary)'}}>K {Number(p.selling_price).toLocaleString()}</td>
-                          <td className="p-3 text-right" style={{color:'var(--color-text-sub)'}}>K {Number(p.base_cost).toLocaleString()}</td>
+                          <td className="p-3 text-xs text-ink-secondary">{getCatName(p.category_id)}</td>
+                          <td className="p-3 text-right font-bold text-[var(--color-primary)]">K {Number(p.selling_price).toLocaleString()}</td>
+                          <td className="p-3 text-right text-ink-secondary">K {Number(p.base_cost).toLocaleString()}</td>
                           <td className="p-3 text-right font-bold" style={{color: isLow ? '#ef4444' : 'var(--color-text)'}}>
                             {Number(p.stock_qty).toLocaleString()}
                             {isLow && <span className="ml-1 text-xs">⚠️</span>}
@@ -321,11 +309,11 @@ export default function AdminProductsPage() {
                           <td className="p-3 text-center">
                             <div className="flex gap-1.5 justify-center">
                               <button onClick={() => openEdit(p)} 
-                                className="px-3 py-1.5 rounded-lg text-xs font-medium text-white transition-colors hover:opacity-90" 
-                                style={{backgroundColor:'#f59e0b'}}>{t.btn_edit}</button>
+                                className="px-3 py-1.5 rounded-lg text-xs font-medium text-white transition-colors hover:opacity-90 bg-amber-500 min-h-11"
+                               >{t.btn_edit}</button>
                               <button onClick={() => handleDelete(p.id)} 
-                                className="px-3 py-1.5 rounded-lg text-xs font-medium text-white transition-colors hover:opacity-90" 
-                                style={{backgroundColor:'#ef4444'}}>{t.btn_delete}</button>
+                                className="px-3 py-1.5 rounded-lg text-xs font-medium text-white transition-colors hover:opacity-90 bg-red-500 min-h-11"
+                               >{t.btn_delete}</button>
                             </div>
                           </td>
                         </tr>
@@ -342,23 +330,19 @@ export default function AdminProductsPage() {
       {/* Add/Edit Modal - Enhanced Style */}
       <ERPModal open={!!modal.open}>{modal.open && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-end md:items-center justify-center z-50 p-0 md:p-4">
-          <div className="payment-task erp-mobile-form-sheet w-full md:max-w-md max-h-[92vh] overflow-y-auto rounded-t-2xl md:rounded-2xl p-5"
-            style={{
-              backgroundColor:'var(--color-card)', 
-              color:'var(--color-text)',
-              boxShadow: '0 25px 50px -12px rgba(0,0,0,0.25)'
-            }}>
+          <div className="payment-task erp-mobile-form-sheet w-full md:max-w-md max-h-[92vh] overflow-y-auto rounded-t-2xl md:rounded-2xl p-5 bg-surface-1 text-ink shadow-2xl"
+           >
             <h2 className="text-lg font-bold mb-4">{modal.mode === 'add' ? t.prod_modal_add : t.prod_modal_edit}</h2>
             <div className="space-y-3">
               <div>
-                <label className="block text-xs font-medium mb-1" style={{color:'var(--color-text-sub)'}}>{t.prod_field_name}</label>
+                <label className="block text-xs font-medium mb-1 text-ink-secondary">{t.prod_field_name}</label>
                 <input type="text" value={modal.data.name || ''} data-vocab-input="product" onChange={e => setModal(m => ({ ...m, data: { ...m.data, name: e.target.value } }))}
-                  className="pos-search w-full min-h-[48px] p-3 rounded-xl text-sm outline-none transition-all focus:ring-2 focus:ring-blue-500"
-                  style={{backgroundColor:'var(--color-bg)', border:'1px solid var(--color-border)', color:'var(--color-text)'}}
+                  className="pos-search w-full min-h-[48px] p-3 rounded-xl text-sm outline-none transition-all focus:ring-2 focus:ring-blue-500 bg-canvas border border-line text-ink"
+
                   placeholder={t.prod_name_placeholder} />
               </div>
               <div>
-                <label className="block text-xs font-medium mb-1" style={{color:'var(--color-text-sub)'}}>{t.prod_field_category}</label>
+                <label className="block text-xs font-medium mb-1 text-ink-secondary">{t.prod_field_category}</label>
                 <ERPSelect value={modal.data.category_id || ''} onChange={e => setModal(m => ({ ...m, data: { ...m.data, category_id: e.target.value || null } }))}
                   className="pos-search w-full min-h-[48px] p-3 rounded-xl text-sm outline-none transition-all"
                   style={{backgroundColor:'var(--color-bg)', border:'1px solid var(--color-border)', color:'var(--color-text)'}}>
@@ -368,35 +352,35 @@ export default function AdminProductsPage() {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium mb-1" style={{color:'var(--color-text-sub)'}}>{t.prod_field_sell_price}</label>
+                  <label className="block text-xs font-medium mb-1 text-ink-secondary">{t.prod_field_sell_price}</label>
                   <input type="text" inputMode="numeric" value={modal.data.selling_price || ''} onChange={e => setModal(m => ({ ...m, data: { ...m.data, selling_price: Number(toEngNum(e.target.value)) } }))}
-                    className="w-full p-2.5 rounded-xl text-sm outline-none transition-all focus:ring-2 focus:ring-blue-500"
-                    style={{backgroundColor:'var(--color-bg)', border:'1px solid var(--color-border)', color:'var(--color-text)'}} placeholder="0" />
+                    className="w-full p-2.5 rounded-xl text-sm outline-none transition-all focus:ring-2 focus:ring-blue-500 bg-canvas border border-line text-ink"
+                    placeholder="0" />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium mb-1" style={{color:'var(--color-text-sub)'}}>{t.prod_field_cost}</label>
+                  <label className="block text-xs font-medium mb-1 text-ink-secondary">{t.prod_field_cost}</label>
                   <input type="text" inputMode="numeric" value={modal.data.base_cost || ''} onChange={e => setModal(m => ({ ...m, data: { ...m.data, base_cost: Number(toEngNum(e.target.value)) } }))}
-                    className="w-full p-2.5 rounded-xl text-sm outline-none transition-all focus:ring-2 focus:ring-blue-500"
-                    style={{backgroundColor:'var(--color-bg)', border:'1px solid var(--color-border)', color:'var(--color-text)'}} placeholder="0" />
+                    className="w-full p-2.5 rounded-xl text-sm outline-none transition-all focus:ring-2 focus:ring-blue-500 bg-canvas border border-line text-ink"
+                    placeholder="0" />
                 </div>
               </div>
               {modal.mode === 'add' && (
                 <div>
-                  <label className="block text-xs font-medium mb-1" style={{color:'var(--color-text-sub)'}}>{t.prod_field_initial_stock}</label>
+                  <label className="block text-xs font-medium mb-1 text-ink-secondary">{t.prod_field_initial_stock}</label>
                   <input type="text" inputMode="numeric" value={modal.data.stock_qty || ''} onChange={e => setModal(m => ({ ...m, data: { ...m.data, stock_qty: Number(toEngNum(e.target.value)) } }))}
-                    className="w-full p-2.5 rounded-xl text-sm outline-none transition-all focus:ring-2 focus:ring-blue-500"
-                    style={{backgroundColor:'var(--color-bg)', border:'1px solid var(--color-border)', color:'var(--color-text)'}} placeholder="0" />
+                    className="w-full p-2.5 rounded-xl text-sm outline-none transition-all focus:ring-2 focus:ring-blue-500 bg-canvas border border-line text-ink"
+                    placeholder="0" />
                 </div>
               )}
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium mb-1" style={{color:'var(--color-text-sub)'}}>{t.prod_field_reorder}</label>
+                  <label className="block text-xs font-medium mb-1 text-ink-secondary">{t.prod_field_reorder}</label>
                   <input type="text" inputMode="numeric" value={modal.data.reorder_level || ''} onChange={e => setModal(m => ({ ...m, data: { ...m.data, reorder_level: Number(toEngNum(e.target.value)) } }))}
-                    className="w-full p-2.5 rounded-xl text-sm outline-none transition-all focus:ring-2 focus:ring-blue-500"
-                    style={{backgroundColor:'var(--color-bg)', border:'1px solid var(--color-border)', color:'var(--color-text)'}} placeholder="5" />
+                    className="w-full p-2.5 rounded-xl text-sm outline-none transition-all focus:ring-2 focus:ring-blue-500 bg-canvas border border-line text-ink"
+                    placeholder="5" />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium mb-1" style={{color:'var(--color-text-sub)'}}>{t.prod_field_unit}</label>
+                  <label className="block text-xs font-medium mb-1 text-ink-secondary">{t.prod_field_unit}</label>
                   <ERPSelect value={modal.data.unit || 'ခု'} onChange={e => setModal(m => ({ ...m, data: { ...m.data, unit: e.target.value } }))}
                     className="w-full p-2.5 rounded-xl text-sm outline-none transition-all"
                     style={{backgroundColor:'var(--color-bg)', border:'1px solid var(--color-border)', color:'var(--color-text)'}}>
@@ -405,12 +389,12 @@ export default function AdminProductsPage() {
                 </div>
               </div>
             </div>
-            {msg && <p className={'text-sm mt-3 ' + (msg.includes('✅') ? 'text-green-600' : 'text-red-500')}>{msg}</p>}
+            {msg && <p className={'text-sm mt-3 ' + (msg.includes('✅') ? 'text-success' : 'text-danger')}>{msg}</p>}
             <div className="flex gap-2 mt-4">
-              <button onClick={() => !saving && closeModal()} disabled={saving} className="material-control flex-1 min-h-[52px] disabled:opacity-50 py-2.5 rounded-xl text-sm font-medium transition-colors"
-                style={{border:'1px solid var(--color-border)', color:'var(--color-text)'}}>{t.btn_cancel}</button>
-              <button onClick={handleSave} disabled={saving} className="material-control flex-1 min-h-[52px] py-2.5 rounded-xl text-sm font-medium text-white disabled:opacity-50 transition-colors hover:opacity-90"
-                style={{backgroundColor:'var(--color-primary)'}}>
+              <button onClick={() => !saving && closeModal()} disabled={saving} className="material-control flex-1 min-h-[52px] disabled:opacity-50 py-2.5 rounded-xl text-sm font-medium transition-colors border border-line text-ink"
+               >{t.btn_cancel}</button>
+              <button onClick={handleSave} disabled={saving} className="material-control flex-1 min-h-[52px] py-2.5 rounded-xl text-sm font-medium text-white disabled:opacity-50 transition-colors hover:opacity-90 bg-[var(--color-primary)]"
+               >
                 {saving ? t.loading : '✅ ' + t.btn_save}
               </button>
             </div>
@@ -421,35 +405,31 @@ export default function AdminProductsPage() {
       {/* Category Modal - Enhanced Style */}
       <ERPModal open={showCatModal}>{showCatModal && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div className="payment-task erp-mobile-form-sheet rounded-t-2xl sm:rounded-2xl p-5 w-full max-w-sm"
-            style={{
-              backgroundColor:'var(--color-card)', 
-              color:'var(--color-text)',
-              boxShadow: '0 25px 50px -12px rgba(0,0,0,0.25)'
-            }}>
+          <div className="payment-task erp-mobile-form-sheet rounded-t-2xl sm:rounded-2xl p-5 w-full max-w-sm bg-surface-1 text-ink shadow-2xl"
+           >
             <h2 className="text-lg font-bold mb-4">{t.prod_cat_modal_title}</h2>
             <div className="flex gap-2 mb-4">
               <input type="text" value={newCatName} onChange={e => setNewCatName(e.target.value)}
                 placeholder={t.prod_cat_placeholder}
-                className="pos-search flex-1 min-h-[48px] p-3 rounded-xl text-sm outline-none transition-all focus:ring-2 focus:ring-purple-500"
-                style={{backgroundColor:'var(--color-bg)', border:'1px solid var(--color-border)', color:'var(--color-text)'}} />
+                className="pos-search flex-1 min-h-[48px] p-3 rounded-xl text-sm outline-none transition-all focus:ring-2 focus:ring-purple-500 bg-canvas border border-line text-ink"
+                />
               <button onClick={handleAddCategory} disabled={categorySaving || !newCatName.trim()}
-                className="material-control min-h-[48px] px-4 py-2.5 rounded-xl text-sm font-medium text-white transition-colors hover:opacity-90"
-                style={{backgroundColor:'#9333ea'}}>{categorySaving ? t.loading : t.prod_cat_add_btn}</button>
+                className="material-control min-h-[48px] px-4 py-2.5 rounded-xl text-sm font-medium text-white transition-colors hover:opacity-90 bg-purple-600"
+               >{categorySaving ? t.loading : t.prod_cat_add_btn}</button>
             </div>
             <div className="space-y-2 max-h-48 overflow-y-auto">
               {categories.length === 0 ? (
-                <p className="text-sm text-center py-4" style={{color:'var(--color-text-sub)'}}>{t.prod_cat_empty}</p>
+                <p className="text-sm text-center py-4 text-ink-secondary">{t.prod_cat_empty}</p>
               ) : categories.map(c => (
-                <div key={c.id} className="flex items-center p-3 rounded-xl"
-                  style={{backgroundColor:'var(--color-bg)'}}>
-                  <span className="text-sm" style={{color:'var(--color-text)'}}>{c.name}</span>
+                <div key={c.id} className="flex items-center p-3 rounded-xl bg-canvas"
+                 >
+                  <span className="text-sm text-ink">{c.name}</span>
                 </div>
               ))}
             </div>
             <button onClick={() => setShowCatModal(false)}
-              className="material-control mt-4 w-full min-h-[52px] py-2.5 rounded-xl text-sm font-medium transition-colors"
-              style={{border:'1px solid var(--color-border)', color:'var(--color-text)'}}>{t.prod_cat_close}</button>
+              className="material-control mt-4 w-full min-h-[52px] py-2.5 rounded-xl text-sm font-medium transition-colors border border-line text-ink"
+             >{t.prod_cat_close}</button>
           </div>
         </div>
       )}</ERPModal>

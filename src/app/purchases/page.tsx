@@ -237,14 +237,14 @@ export default function PurchasesPage() {
   return (
     <AppLayout>
       <div className="px-3 py-4 md:p-6 max-w-6xl mx-auto">
-        <header className="mb-4"><div className="flex items-center justify-between gap-3"><div><h1 className="text-xl md:text-2xl font-bold tracking-tight" style={{color:'var(--color-text)'}}>ဝယ်ယူမှု</h1></div><button onClick={openAdd} className="material-control min-h-[48px] px-4 rounded-xl text-sm font-semibold" style={{background:'var(--color-primary)',color:'#fff'}}>{t.pur_add_btn}</button></div></header>
+        <header className="mb-4"><div className="flex items-center justify-between gap-3"><div><h1 className="text-xl md:text-2xl font-bold tracking-tight text-ink">ဝယ်ယူမှု</h1></div><button onClick={openAdd} className="material-control min-h-[48px] px-4 rounded-xl text-sm font-semibold bg-[var(--color-primary)] text-white">{t.pur_add_btn}</button></div></header>
 
-        {loadError && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</div>}
+        {loadError && <div role="alert" className="mb-4 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger">{loadError}</div>}
 
         {/* Mobile Card View */}
         <div className="md:hidden space-y-3">
-          {loading ? <p className="text-center text-gray-400 py-8">{t.loading}</p>
-          : purchases.length===0 ? <p className="text-center text-gray-400 py-8">{t.pur_no_data}</p>
+          {loading ? <p className="text-center text-ink-muted py-8">{t.loading}</p>
+          : purchases.length===0 ? <p className="text-center text-ink-muted py-8">{t.pur_no_data}</p>
           : purchases.map(p=>{
             const bal = Number(p.grand_total)-Number(p.amount_paid)
             const expanded = expandedId === p.id
@@ -252,29 +252,29 @@ export default function PurchasesPage() {
             const orderedQty = (p.items||[]).reduce((sum:number,it:any)=>sum+Number(it.qty||0),0)
             const hasReceipt = receivedQty > 0
             return (
-              <div key={p.id} className="rounded-xl overflow-hidden border border-gray-100 bg-white">
+              <div key={p.id} className="rounded-xl overflow-hidden border border-gray-100 bg-surface-1">
                 <div className="p-4" onClick={()=>setExpandedId(expanded?null:p.id)}>
                   <div className="flex justify-between items-start">
                     <div>
-                      <p className="font-bold text-gray-800">{p.supplier?.contact_name||'Supplier မရှိ'}</p>
-                      <p className="text-xs text-gray-500">{new Date(p.created_at).toLocaleDateString()}</p>
+                      <p className="font-bold text-ink">{p.supplier?.contact_name||'Supplier မရှိ'}</p>
+                      <p className="text-xs text-ink-muted">{new Date(p.created_at).toLocaleDateString()}</p>
                     </div>
                     <div className="text-right">
-                      <p className="font-bold text-gray-800">K {Number(p.grand_total).toLocaleString()}</p>
-                      {bal > 0 && <p className="text-xs text-red-500">ကြွေး K {bal.toLocaleString()}</p>}
+                      <p className="font-bold text-ink">K {Number(p.grand_total).toLocaleString()}</p>
+                      {bal > 0 && <p className="text-xs text-danger">ကြွေး K {bal.toLocaleString()}</p>}
                     </div>
                   </div>
                   <div className="flex justify-between items-center mt-2">
-                    <span className="text-xs text-gray-400">{p.is_received ? '✅ လက်ခံပြီး' : hasReceipt ? `🟡 တစ်စိတ်တစ်ပိုင်း လက်ခံပြီး (${receivedQty}/${orderedQty})` : '⏳ မလက်ခံရသေး'} · {(p.items||[]).length} မျိုး {expanded?'▲':'▼'}</span>
+                    <span className="text-xs text-ink-muted">{p.is_received ? '✅ လက်ခံပြီး' : hasReceipt ? `🟡 တစ်စိတ်တစ်ပိုင်း လက်ခံပြီး (${receivedQty}/${orderedQty})` : '⏳ မလက်ခံရသေး'} · {(p.items||[]).length} မျိုး {expanded?'▲':'▼'}</span>
                     <div className="flex gap-2">
                       {!p.is_received && <a href="/grn" onClick={e=>e.stopPropagation()} className="material-control inline-flex items-center justify-center min-h-9 px-3 py-1 bg-green-600 text-white rounded-lg text-xs font-medium transition-transform active:scale-95">GRN ဖြင့်လက်ခံ</a>}
-                      {!p.is_received && !hasReceipt && <button onClick={e=>{e.stopPropagation();openEdit(p)}} className="px-3 py-1 bg-yellow-500 text-white rounded text-xs">ပြင်</button>}
-                      {!p.is_received && !hasReceipt && <button onClick={e=>{e.stopPropagation();handleDelete(p.id)}} className="px-3 py-1 bg-red-500 text-white rounded text-xs">ဖျက်</button>}
+                      {!p.is_received && !hasReceipt && <button onClick={e=>{e.stopPropagation();openEdit(p)}} className="px-3 py-1 bg-yellow-500 text-white rounded text-xs min-h-11">ပြင်</button>}
+                      {!p.is_received && !hasReceipt && <button onClick={e=>{e.stopPropagation();handleDelete(p.id)}} className="px-3 py-1 bg-red-500 text-white rounded text-xs min-h-11">ဖျက်</button>}
                     </div>
                   </div>
                 </div>
                 {expanded && (
-                  <div className="border-t px-4 pb-3 bg-gray-50">
+                  <div className="border-t px-4 pb-3 bg-surface-2">
                     {(p.items||[]).map((it:any,i:number)=>(
                       <div key={i} className="flex justify-between text-xs py-1 border-b last:border-0">
                         <span>{it.product?.name||'?'}</span>
@@ -282,7 +282,7 @@ export default function PurchasesPage() {
                       </div>
                     ))}
                     <div className="flex justify-between text-xs mt-2 font-bold">
-                      <span>{t.pur_col_paid}</span><span className="text-green-600">K {Number(p.amount_paid).toLocaleString()}</span>
+                      <span>{t.pur_col_paid}</span><span className="text-success">K {Number(p.amount_paid).toLocaleString()}</span>
                     </div>
                   </div>
                 )}
@@ -292,40 +292,40 @@ export default function PurchasesPage() {
         </div>
 
         {/* Desktop Table */}
-        <div className="hidden md:block bg-white rounded-xl shadow-sm overflow-hidden">
+        <div className="hidden md:block bg-surface-1 rounded-xl shadow-sm overflow-hidden">
           <table className="w-full text-sm">
-            <thead className="bg-gray-50 border-b">
+            <thead className="bg-surface-2 border-b">
               <tr>
-                <th className="text-left p-3 font-semibold text-gray-600">{t.col_date}</th>
-                <th className="text-left p-3 font-semibold text-gray-600">{t.pur_col_supplier}</th>
-                <th className="text-left p-3 font-semibold text-gray-600">{t.pur_col_items}</th>
-                <th className="text-right p-3 font-semibold text-gray-600">{t.col_total}</th>
-                <th className="text-right p-3 font-semibold text-gray-600">{t.pur_col_paid}</th>
-                <th className="text-right p-3 font-semibold text-gray-600">{t.col_balance}</th>
-                <th className="text-center p-3 font-semibold text-gray-600">{t.col_action}</th>
+                <th className="text-left p-3 font-semibold text-ink-muted">{t.col_date}</th>
+                <th className="text-left p-3 font-semibold text-ink-muted">{t.pur_col_supplier}</th>
+                <th className="text-left p-3 font-semibold text-ink-muted">{t.pur_col_items}</th>
+                <th className="text-right p-3 font-semibold text-ink-muted">{t.col_total}</th>
+                <th className="text-right p-3 font-semibold text-ink-muted">{t.pur_col_paid}</th>
+                <th className="text-right p-3 font-semibold text-ink-muted">{t.col_balance}</th>
+                <th className="text-center p-3 font-semibold text-ink-muted">{t.col_action}</th>
               </tr>
             </thead>
             <tbody>
-              {loading?(<tr><td colSpan={7} className="text-center p-8 text-gray-400">{t.loading}</td></tr>)
-              :purchases.length===0?(<tr><td colSpan={7} className="text-center p-8 text-gray-400">{t.pur_no_data}</td></tr>)
+              {loading?(<tr><td colSpan={7} className="text-center p-8 text-ink-muted">{t.loading}</td></tr>)
+              :purchases.length===0?(<tr><td colSpan={7} className="text-center p-8 text-ink-muted">{t.pur_no_data}</td></tr>)
               :purchases.map(p=>{
                 const bal=Number(p.grand_total)-Number(p.amount_paid)
                 return(
-                  <tr key={p.id} className="border-b hover:bg-gray-50">
-                    <td className="p-3 text-xs text-gray-500">{new Date(p.created_at).toLocaleDateString()}</td>
+                  <tr key={p.id} className="border-b hover:bg-surface-2">
+                    <td className="p-3 text-xs text-ink-muted">{new Date(p.created_at).toLocaleDateString()}</td>
                     <td className="p-3">{p.supplier?.contact_name||'-'}<div className="text-xs mt-1">{p.is_received ? '✅ လက်ခံပြီး' : (p.items||[]).some((it:any)=>Number(it.received_qty||0)>0) ? '🟡 တစ်စိတ်တစ်ပိုင်း လက်ခံပြီး' : '⏳ မလက်ခံရသေး'}</div></td>
-                    <td className="p-3 text-xs text-gray-600">
+                    <td className="p-3 text-xs text-ink-muted">
                       {(p.items||[]).map((it:any,i:number)=>(
                         <div key={i}>{it.product?.name||'?'} × {it.qty} {it.product?.unit||'ခု'} (လက်ခံ {Number(it.received_qty||0)})</div>
                       ))}
                     </td>
                     <td className="p-3 text-right font-bold">K {Number(p.grand_total).toLocaleString()}</td>
-                    <td className="p-3 text-right text-green-600">K {Number(p.amount_paid).toLocaleString()}</td>
-                    <td className="p-3 text-right font-bold text-red-500">K {bal.toLocaleString()}</td>
+                    <td className="p-3 text-right text-success">K {Number(p.amount_paid).toLocaleString()}</td>
+                    <td className="p-3 text-right font-bold text-danger">K {bal.toLocaleString()}</td>
                     <td className="p-3 text-center">
                       <div className="flex gap-1 justify-center">
-                        {!p.is_received && !(p.items||[]).some((it:any)=>Number(it.received_qty||0)>0) && <button onClick={()=>openEdit(p)} className="px-2 py-1 bg-yellow-500 text-white rounded text-xs">ပြင်</button>}
-                        {!p.is_received && !(p.items||[]).some((it:any)=>Number(it.received_qty||0)>0) && <button onClick={()=>handleDelete(p.id)} className="px-2 py-1 bg-red-500 text-white rounded text-xs">ဖျက်</button>}
+                        {!p.is_received && !(p.items||[]).some((it:any)=>Number(it.received_qty||0)>0) && <button onClick={()=>openEdit(p)} className="px-2 py-1 bg-yellow-500 text-white rounded text-xs min-h-11">ပြင်</button>}
+                        {!p.is_received && !(p.items||[]).some((it:any)=>Number(it.received_qty||0)>0) && <button onClick={()=>handleDelete(p.id)} className="px-2 py-1 bg-red-500 text-white rounded text-xs min-h-11">ဖျက်</button>}
                         {!p.is_received && <a href="/grn" className="material-control inline-flex items-center justify-center min-h-8 px-3 py-1 bg-green-600 text-white rounded-lg text-xs font-medium transition-transform active:scale-95">GRN လက်ခံ</a>}
                       </div>
                     </td>
@@ -346,7 +346,7 @@ export default function PurchasesPage() {
 
             {/* Supplier */}
             <div className="mb-3">
-              <label className="block text-xs font-medium text-gray-700 mb-1">{t.pur_col_supplier}</label>
+              <label className="block text-xs font-medium text-ink-secondary mb-1">{t.pur_col_supplier}</label>
               <ERPSelect value={supplierId} onChange={e=>setSupplierId(e.target.value)}
                 className="material-control min-h-[48px] w-full p-2.5 rounded-xl text-sm">
                 <option value="">{t.pur_no_supplier}</option>
@@ -356,10 +356,10 @@ export default function PurchasesPage() {
 
             {/* Lines */}
             <div className="mb-3">
-              <label className="block text-xs font-medium text-gray-700 mb-2">{t.pur_items_label}</label>
+              <label className="block text-xs font-medium text-ink-secondary mb-2">{t.pur_items_label}</label>
               <div className="space-y-2">
                 {lines.map((l,i)=>(
-                  <div key={i} className="border rounded-lg p-3 bg-gray-50">
+                  <div key={i} className="border rounded-lg p-3 bg-surface-2">
                     <div className="flex gap-2 mb-2">
                       <ERPSelect value={l.isNew?'__new__':l.product_id}
                         onChange={e=>{
@@ -381,7 +381,7 @@ export default function PurchasesPage() {
                       </ERPSelect>
                       {lines.length>1&&(
                         <button onClick={()=>updateLines(lines.filter((_,idx)=>idx!==i))}
-                          className="px-2 py-1 bg-red-500 text-white rounded text-xs">✕</button>
+                          className="px-2 py-1 bg-red-500 text-white rounded text-xs min-h-11 min-w-11">✕</button>
                       )}
                     </div>
                     {l.isNew&&(
@@ -391,26 +391,26 @@ export default function PurchasesPage() {
                     )}
                     <div className="grid grid-cols-3 gap-2">
                       <div>
-                        <label className="text-xs text-gray-500">{t.pur_qty_label}</label>
+                        <label className="text-xs text-ink-muted">{t.pur_qty_label}</label>
                         <input type="text" value={l.qty}
                           onChange={e=>{const v=toEnglishNumber(e.target.value);if(/^\d*\.?\d*$/.test(v))updateLine(i,'qty',v)}}
                           className="pos-search min-h-[48px] w-full p-2 rounded-xl text-sm" placeholder={t.pur_qty_ph} />
                       </div>
                       <div>
-                        <label className="text-xs text-gray-500">{t.pur_unit_label}</label>
+                        <label className="text-xs text-ink-muted">{t.pur_unit_label}</label>
                         <ERPSelect value={l.unit||'ခု'} onChange={e=>updateLine(i,'unit',e.target.value)}
                           className="w-full p-2 border rounded text-sm">
                           {uoms.map(u=><option key={u} value={u}>{u}</option>)}
                         </ERPSelect>
                       </div>
                       <div>
-                        <label className="text-xs text-gray-500">{t.pur_cost_label}</label>
+                        <label className="text-xs text-ink-muted">{t.pur_cost_label}</label>
                         <input type="text" value={l.unit_price}
                           onChange={e=>{const v=toEnglishNumber(e.target.value);if(/^\d*\.?\d*$/.test(v))updateLine(i,'unit_price',v)}}
                           className="w-full p-2 border rounded text-sm" placeholder={t.pur_cost_ph} />
                       </div>
                     </div>
-                    <p className="text-xs text-right text-gray-500 mt-1">
+                    <p className="text-xs text-right text-ink-muted mt-1">
                       ပေါင်း: K {(Number(l.qty||0)*Number(l.unit_price||0)).toLocaleString()}
                     </p>
                   </div>
@@ -423,39 +423,39 @@ export default function PurchasesPage() {
             </div>
 
             {/* Payment */}
-            <div className="border rounded-lg p-3 bg-blue-50 mb-3">
+            <div className="border rounded-lg p-3 bg-info-bg mb-3">
               <p className="font-bold text-sm mb-2">💰 {t.pur_payment_section} — {t.pur_total_label}: K {itemsTotal.toLocaleString()}</p>
               <div className="flex gap-2 mb-2">
                 <button onClick={()=>setPayType('cash')}
-                  className={`flex-1 py-2 rounded-lg text-sm font-medium ${payType==='cash'?'bg-green-500 text-white':'bg-white border'}`}>
+                  className={`flex-1 py-2 rounded-lg text-sm font-medium ${payType==='cash'?'bg-green-500 text-white':'bg-surface-1 border'}`}>
                   {t.pur_cash}
                 </button>
                 <button onClick={()=>setPayType('credit')}
-                  className={`flex-1 py-2 rounded-lg text-sm font-medium ${payType==='credit'?'bg-orange-500 text-white':'bg-white border'}`}>
+                  className={`flex-1 py-2 rounded-lg text-sm font-medium ${payType==='credit'?'bg-orange-500 text-white':'bg-surface-1 border'}`}>
                   {t.pur_credit}
                 </button>
               </div>
               {payType==='cash'&&(
                 <div>
-                  <label className="text-xs text-gray-600">ပေးချေသောငွေ (K)</label>
+                  <label className="text-xs text-ink-muted">ပေးချေသောငွေ (K)</label>
                   <input ref={amountPaidInputRef} data-purchase-amount="true" type="text" inputMode="decimal" value={amountPaidEditing || amountPaidTouched ? amountPaid : (itemsTotal > 0 ? String(itemsTotal) : '')}
                     onFocus={()=>{setAmountPaidEditing(true);if(!amountPaidTouched)setAmountPaid(String(itemsTotal||''))}}
                     onChange={e=>{const v=toEnglishNumber(e.target.value);if(/^\d*\.?\d*$/.test(v))setAmountPaid(v)}}
                     onBlur={e=>{if(e.relatedTarget)commitCashAmountEdit()}}
                     className="w-full p-2 border rounded-lg text-sm mt-1" placeholder={t.pur_amount_ph} />
                   <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
-                    <p className="text-green-700">လက်ငင်းပေးချေမည့်ငွေ: <strong>K {paidAmt.toLocaleString()}</strong></p>
+                    <p className="text-success">လက်ငင်းပေးချေမည့်ငွေ: <strong>K {paidAmt.toLocaleString()}</strong></p>
                     <p className="text-orange-700">{t.pur_balance_label}: <strong>K {balance.toLocaleString()}</strong></p>
                   </div>
-                  {balance < 0 && <p role="alert" className="text-xs text-red-600 mt-1">ပေးချေငွေသည် စုစုပေါင်းထက် မပိုရပါ။</p>}
+                  {balance < 0 && <p role="alert" className="text-xs text-danger mt-1">ပေးချေငွေသည် စုစုပေါင်းထက် မပိုရပါ။</p>}
                 </div>
               )}
               {payType==='credit'&&(
-                <p className="text-xs text-orange-600">အကုန်လုံး ကြွေးအဖြစ် မှတ်မည် — K {itemsTotal.toLocaleString()}</p>
+                <p className="text-xs text-warning">အကုန်လုံး ကြွေးအဖြစ် မှတ်မည် — K {itemsTotal.toLocaleString()}</p>
               )}
             </div>
 
-            {msg&&<p className={'text-sm mb-3 '+(msg.includes('✅')?'text-green-600':'text-red-500')}>{msg}</p>}
+            {msg&&<p className={'text-sm mb-3 '+(msg.includes('✅')?'text-success':'text-danger')}>{msg}</p>}
             <div className="flex gap-2">
               <button onClick={()=>!saving && setModal(null)} disabled={saving} className="material-control flex-1 min-h-[52px] rounded-xl text-sm disabled:opacity-50">{t.btn_cancel}</button>
               <Button variant="primary" size="lg" onClick={handleSave} disabled={saving} className="flex-1">

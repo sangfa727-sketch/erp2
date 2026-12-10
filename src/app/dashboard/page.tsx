@@ -407,16 +407,16 @@ export default function DashboardPage() {
 
   return (
     <AppLayout>
-      <div className="min-h-screen p-4 md:p-6" style={{ backgroundColor: 'var(--color-bg)' }}>
+      <div className="min-h-screen p-4 md:p-6 bg-canvas">
 
         <header className="mb-4 md:mb-5">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.16em]" style={{ color: 'var(--color-text-secondary)' }}>Stailla • {dateStr}</p>
-              <h1 className="mt-1 text-2xl md:text-3xl font-bold tracking-tight" style={{ color: 'var(--color-text)' }}>Dashboard</h1>
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-ink-secondary">Stailla • {dateStr}</p>
+              <h1 className="mt-1 text-2xl md:text-3xl font-bold tracking-tight text-ink">Dashboard</h1>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <div role="group" aria-label={t.dash_date_range} className="flex rounded-full p-1" style={{ background: 'var(--surface-2)', border: '1px solid var(--color-border)' }}>
+              <div role="group" aria-label={t.dash_date_range} className="flex rounded-full p-1 bg-surface-2 border border-line">
                 {rangeOptions.map(option => (
                   <button
                     key={option.value}
@@ -432,7 +432,7 @@ export default function DashboardPage() {
                   </button>
                 ))}
               </div>
-              <div className="hidden sm:flex items-center gap-2 rounded-full px-3 min-h-[44px] text-xs font-semibold" style={{ background: 'var(--surface-1)', border: '1px solid var(--color-border)', color: 'var(--color-text-secondary)' }}>
+              <div className="hidden sm:flex items-center gap-2 rounded-full px-3 min-h-[44px] text-xs font-semibold bg-surface-1 border border-line text-ink-secondary">
                 <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />{t.live}
               </div>
             </div>
@@ -450,36 +450,36 @@ export default function DashboardPage() {
                   <ArrowRight size={14} aria-hidden="true" className="opacity-50 group-hover:opacity-100" />
                 </div>
                 <div>
-                  <div className="text-sm font-bold" style={{ color: 'var(--color-text)' }}>{title}</div>
-                  <div className="mt-0.5 text-xs leading-4 line-clamp-1" style={{ color: 'var(--color-text-secondary)' }}>{hint}</div>
+                  <div className="text-sm font-bold text-ink">{title}</div>
+                  <div className="mt-0.5 text-xs leading-4 line-clamp-1 text-ink-secondary">{hint}</div>
                 </div>
               </Link>
             ))}
           </div>
           {!isAdmin && permissionsReady && !permissions.includes('all') && !['pos', 'inventory', 'products', 'expenses', 'ar', 'ap', 'bank_accounts', 'money_flow', 'reports'].some(key => permissions.includes(key)) && (
-            <p role="status" className="mt-3 rounded-xl px-4 py-3 text-sm" style={{ background: 'var(--surface-1)', border: '1px solid var(--color-border)', color: 'var(--color-text-secondary)' }}>
+            <p role="status" className="mt-3 rounded-xl px-4 py-3 text-sm bg-surface-1 border border-line text-ink-secondary">
               Dashboard မှာ ကြည့်ရှုနိုင်တဲ့ Feature ခွင့်ပြုချက် မရရှိသေးပါ။ Admin ထံမှ လိုအပ်တဲ့ Permission ကို တောင်းခံပါ။
             </p>
           )}
-          {isAdmin && <div className="mt-3 rounded-xl px-4 py-3 flex items-center gap-3" style={{ background: 'var(--color-info-bg)', border: '1px solid var(--color-info-border)' }}>
-            <span className="flex items-center justify-center" style={{ color: 'var(--color-info)' }}><Sparkles size={18} aria-hidden="true" /></span>
+          {isAdmin && <div className="mt-3 rounded-xl px-4 py-3 flex items-center gap-3 bg-info-bg border border-info-border">
+            <span className="flex items-center justify-center text-info"><Sparkles size={18} aria-hidden="true" /></span>
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold" style={{ color: 'var(--color-text)' }}>မသိတာရှိရင် AI ကို မေးပါ</p>
-              <p className="text-xs truncate" style={{ color: 'var(--color-text-secondary)' }}>“ဒီနေ့ sales ဘယ်လောက်လဲ?” “Stock နည်းတာ ဘာတွေရှိလဲ?”</p>
+              <p className="text-sm font-semibold text-ink">မသိတာရှိရင် AI ကို မေးပါ</p>
+              <p className="text-xs truncate text-ink-secondary">“ဒီနေ့ sales ဘယ်လောက်လဲ?” “Stock နည်းတာ ဘာတွေရှိလဲ?”</p>
             </div>
-            <span className="inline-flex items-center gap-1 text-xs font-semibold whitespace-nowrap" style={{ color: 'var(--color-primary)' }}>AI <ArrowRight size={12} aria-hidden="true" /></span>
+            <span className="inline-flex items-center gap-1 text-xs font-semibold whitespace-nowrap text-[var(--color-primary)]">AI <ArrowRight size={12} aria-hidden="true" /></span>
           </div>}
         </section>
 
         {dashLoading ? (
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             {[...Array(8)].map((_, i) => (
-              <div key={i} className="h-32 rounded-2xl animate-pulse" style={{ backgroundColor: 'var(--color-border)' }} />
+              <div key={i} className="h-32 rounded-2xl animate-pulse bg-[color:var(--color-border)]" />
             ))}
           </div>
         ) : loadError ? (
-          <div role="alert" className="rounded-2xl border p-6 text-center" style={{ background: 'var(--color-card)', borderColor: 'var(--color-border)' }}>
-            <p className="font-semibold" style={{ color: 'var(--color-text)' }}>{loadError}</p>
+          <div role="alert" className="rounded-2xl border p-6 text-center bg-surface-1 border-line">
+            <p className="font-semibold text-ink">{loadError}</p>
             <Button variant="primary" size="md" onClick={() => void refresh()} className="mt-4">
               ပြန်ကြိုးစားရန်
             </Button>
@@ -494,7 +494,7 @@ export default function DashboardPage() {
                     activeAccounts={dashData.activeAccounts}
                   />
                 )}
-                <div className="mt-2 flex flex-wrap gap-2 text-xs" style={{ color: 'var(--color-text-secondary)' }}>
+                <div className="mt-2 flex flex-wrap gap-2 text-xs text-ink-secondary">
                   {canView('bank_accounts') && <Link href="/finance/bank-accounts" className="material-control inline-flex min-h-[44px] items-center gap-1 rounded-full px-3 py-2"><Landmark size={12} aria-hidden="true" /> Accounts</Link>}
                   {canView('money_flow') && <Link href="/finance/money-flow" className="material-control inline-flex min-h-[44px] items-center gap-1 rounded-full px-3 py-2"><Banknote size={12} aria-hidden="true" /> Money Flow</Link>}
                   {canView('ar') && <Link href="/finance/ar" className="material-control inline-flex min-h-[44px] items-center gap-1 rounded-full px-3 py-2"><ArrowUpRight size={12} aria-hidden="true" /> AR Money In</Link>}
@@ -529,13 +529,13 @@ export default function DashboardPage() {
               <Card className="mb-5">
                 <CardHeader>
                   <div className="flex items-center justify-between">
-                    <h2 className="font-bold" style={{ color: 'var(--color-text)' }}>{t.dash_trend}</h2>
+                    <h2 className="font-bold text-ink">{t.dash_trend}</h2>
                     <Badge tone="info">{rangeLabel}</Badge>
                   </div>
                 </CardHeader>
                 <CardBody>
                   {dashData.trend.every(p => p.value <= 0) ? (
-                    <div className="flex flex-col items-center justify-center gap-2 py-8 text-center" style={{ color: 'var(--color-text-secondary)' }}>
+                    <div className="flex flex-col items-center justify-center gap-2 py-8 text-center text-ink-secondary">
                       <TrendingUp size={28} aria-hidden="true" />
                       <p className="text-sm">{t.dash_no_trend}</p>
                     </div>
@@ -554,13 +554,13 @@ export default function DashboardPage() {
                 {canView('reports') && <Card>
                   <CardHeader>
                     <div className="flex items-center justify-between">
-                      <h2 className="font-bold flex items-center gap-2" style={{ color: 'var(--color-text)' }}><Trophy size={16} aria-hidden="true" /> {t.top_products}</h2>
+                      <h2 className="font-bold flex items-center gap-2 text-ink"><Trophy size={16} aria-hidden="true" /> {t.top_products}</h2>
                       <Badge tone="info">{rangeLabel}</Badge>
                     </div>
                   </CardHeader>
                   <CardBody>
                     {dashData.topProducts.length === 0 ? (
-                      <div className="flex flex-col items-center justify-center gap-2 py-10 text-center" style={{ color: 'var(--color-text-secondary)' }}>
+                      <div className="flex flex-col items-center justify-center gap-2 py-10 text-center text-ink-secondary">
                         <Inbox size={28} aria-hidden="true" />
                         <p className="text-sm">{(t as any).dash_no_sales || 'No sales data yet'}</p>
                       </div>
@@ -572,10 +572,7 @@ export default function DashboardPage() {
                           const topRevenue = (dashData.topProducts[0] as TopProduct).revenue || 0
                           const pct = topRevenue > 0 ? Math.round((p.revenue / topRevenue) * 100) : 0
                           return (
-                            <div key={i} className="rounded-xl p-3" style={{
-                              background: 'var(--surface-2)',
-                              border: '1px solid var(--color-border)',
-                            }}>
+                            <div key={i} className="rounded-xl p-3 bg-surface-2 border border-line">
                               <div className="flex items-center justify-between mb-2">
                                 <div className="flex items-center gap-2">
                                   <span className="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold"
@@ -585,16 +582,16 @@ export default function DashboardPage() {
                                     }}>
                                     {i + 1}
                                   </span>
-                                  <span className="text-sm font-semibold truncate max-w-[140px]" style={{ color: 'var(--color-text)' }}>
+                                  <span className="text-sm font-semibold truncate max-w-[140px] text-ink">
                                     {p.name}
                                   </span>
                                 </div>
                                 <div className="text-right">
-                                  <div className="text-sm font-bold" style={{ color: 'var(--color-text)' }}>K {Number(p.revenue).toLocaleString()}</div>
-                                  <div className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>{p.qty} {(t as any).dash_units || 'units'}</div>
+                                  <div className="text-sm font-bold text-ink">K {Number(p.revenue).toLocaleString()}</div>
+                                  <div className="text-xs text-ink-secondary">{p.qty} {(t as any).dash_units || 'units'}</div>
                                 </div>
                               </div>
-                              <div className="w-full rounded-full h-1.5 overflow-hidden" style={{ backgroundColor: 'var(--surface-3)' }}>
+                              <div className="w-full rounded-full h-1.5 overflow-hidden bg-surface-3">
                                 <div className="h-full rounded-full transition-all duration-500"
                                   style={{ width: `${pct}%`, backgroundColor: 'var(--color-primary)' }} />
                               </div>
@@ -610,7 +607,7 @@ export default function DashboardPage() {
                 {canView('inventory') && <Card>
                   <CardHeader>
                     <div className="flex items-center justify-between">
-                      <h2 className="font-bold flex items-center gap-2" style={{ color: 'var(--color-text)' }}><Package size={16} aria-hidden="true" /> {t.stock_alerts}</h2>
+                      <h2 className="font-bold flex items-center gap-2 text-ink"><Package size={16} aria-hidden="true" /> {t.stock_alerts}</h2>
                       <Link href="/inventory" className="transition-all hover:scale-105">
                         <Badge tone="info">{(t as any).dash_view_all || 'View all'}</Badge>
                       </Link>
@@ -618,15 +615,12 @@ export default function DashboardPage() {
                   </CardHeader>
                   <CardBody>
                     {dashData.lowStockItems.length === 0 ? (
-                      <div className="flex flex-col items-center justify-center py-8 gap-3 rounded-xl" style={{
-                        background: 'var(--color-success-bg)',
-                        border: '1px solid var(--color-success-border)',
-                      }}>
-                        <div className="w-14 h-14 rounded-full flex items-center justify-center"
-                          style={{ backgroundColor: 'var(--surface-1)', border: '2px solid var(--color-success-border)', color: 'var(--color-success)' }}>
+                      <div className="flex flex-col items-center justify-center py-8 gap-3 rounded-xl bg-success-bg border border-success-border">
+                        <div className="w-14 h-14 rounded-full flex items-center justify-center bg-surface-1 border-2 border-success-border text-success"
+                         >
                           <CircleCheck size={26} aria-hidden="true" />
                         </div>
-                        <p className="font-semibold text-sm" style={{ color: 'var(--color-success)' }}>{(t as any).dash_stock_healthy || 'All stock levels healthy'}</p>
+                        <p className="font-semibold text-sm text-success">{(t as any).dash_stock_healthy || 'All stock levels healthy'}</p>
                       </div>
                     ) : (
                       <div className="space-y-2">

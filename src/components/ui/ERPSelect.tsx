@@ -166,10 +166,8 @@ export default function ERPSelect({
       {name && <input type="hidden" name={name} value={String(value ?? '')} disabled={disabled} />}
       {open && anchor && typeof document !== 'undefined' && createPortal(
         <div
-          className="erp-picker-overlay"
-          style={{
-            background: 'transparent',
-          }}
+          className="erp-picker-overlay bg-transparent"
+
           onMouseDown={() => setOpen(false)}
           onTouchStart={event => {
             if (event.target === event.currentTarget) setOpen(false)
