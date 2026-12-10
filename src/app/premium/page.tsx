@@ -9,9 +9,9 @@ import {
 import { useI18n } from '@/lib/i18n'
 import './landing-journey.css'
 
-/* Premium landing — CSS/SVG motion journey.
+/* Premium landing — CSS/SVG motion story.
    Scroll story: sky → clouds → warehouse → port → shop → counter.
-   No new libraries. The hero also plays a cinematic drone video loop
+   No new libraries. The hero also plays a cinematic 3D drone video loop
    (sky → warehouse → port → shop → counter) hosted outside the repo —
    repo push is UTF-8 snapshot only, so a binary video file cannot travel
    with a PR. If the video fails to load, errors, or the user prefers
@@ -22,17 +22,20 @@ import './landing-journey.css'
    sales returns / shipments), finance (AR/AP, bank accounts, money flow,
    expenses), customers & suppliers with credit balances, reports (sales,
    gross profit on the dashboard, low-stock alerts), staff management, and
-   the in-app voice + AI assistant. No invented features or fake numbers. */
+   the in-app voice + AI assistant. No invented features or fake numbers.
+   Page background is a silver metallic tone with a slow sheen sweep. */
 
 /* TEMPORARY video host — Muse built-in storage link, expires
-   2026-12-12T06:14:23Z (48 h). No Vercel Blob store exists for this repo
-   yet, so this is not permanent. Before it expires, upload the video to
-   a permanent host (e.g. set up Vercel Blob) and replace this URL — the
-   local file is kept at
-   workspace/goals/erp2-premium-ui-ux-redesign/hidden_files/landing-hero-video/.
+   2026-12-12T06:47:58Z (48 h). No Vercel Blob store exists for this repo
+   yet, so this is not permanent. Before it expires, replace this URL with
+   a permanent one — either set up Vercel Blob, or upload the video file
+   to the repo's public/ folder via the GitHub web UI (drag-drop) and use
+   the local path /hero-video.mp4 instead. The local file is kept at
+   workspace/goals/erp2-premium-ui-ux-redesign/hidden_files/landing-hero-video/
+   (media-generation-landing-hero-video-3d-0-*.mp4, 3D CGI version).
    If the link is dead, the hero shows the CSS sky scene instead. */
 const HERO_VIDEO_URL =
-  'https://muse.ai/files/1427892977082986/1087891847643455/tmfmg74byewf6u5tndg873em/media-generation-landing-hero-video-0-3999e6f2-3702-4c30-9c08-c9d55797f767.mp4'
+  'https://muse.ai/files/1427892977082986/4203737336423270/c489u9mfrf0v8szjjnngenr7/media-generation-landing-hero-video-3d-0-d5c462de-9aac-429b-9f83-a49d5c1d27ab.mp4'
 
 const LANGS = [
   { code: 'en', label: 'EN' },
@@ -41,6 +44,32 @@ const LANGS = [
 ] as const
 
 const STEP_IDS = ['step-1', 'step-2', 'step-3', 'step-4', 'step-5'] as const
+
+/* Stillastock studio logo mark — layered "S" of stacked goods on a
+   metallic silver-blue tile, drawn as SVG so it stays crisp at any size. */
+function LogoMark({ size = 36 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden="true" className="shrink-0 drop-shadow-sm">
+      <defs>
+        <linearGradient id="pj-logo-metal" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#f8fafc" />
+          <stop offset="38%" stopColor="#cbd5e1" />
+          <stop offset="62%" stopColor="#7d9cc4" />
+          <stop offset="100%" stopColor="#1d4ed8" />
+        </linearGradient>
+        <linearGradient id="pj-logo-sheen" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#ffffff" stopOpacity=".55" />
+          <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <rect x="1" y="1" width="38" height="38" rx="11" fill="url(#pj-logo-metal)" />
+      <rect x="1" y="1" width="38" height="19" rx="11" fill="url(#pj-logo-sheen)" />
+      {/* stacked-goods "S": three rounded layers flowing into one another */}
+      <path d="M27 11.5c-2.4-2-7.6-2.4-10-0.6-2.2 1.7-1.4 4.6 1.4 5.4l4.4 1.2c3 0.9 4.6 2.6 3.6 5.2-1 2.8-6.2 3.4-9.6 1.6" fill="none" stroke="#ffffff" strokeWidth="3.6" strokeLinecap="round" />
+      <circle cx="28.6" cy="29.4" r="1.8" fill="#ffffff" />
+    </svg>
+  )
+}
 
 function CloudShape({ className, style }: { className?: string; style?: React.CSSProperties }) {
   return (
@@ -193,6 +222,26 @@ export default function PremiumLandingPage() {
   const railRef = useRef<HTMLDivElement>(null)
   const [videoFailed, setVideoFailed] = useState(false)
   const [reducedMotion, setReducedMotion] = useState(false)
+  const [langOpen, setLangOpen] = useState(false)
+  const langMenuRef = useRef<HTMLDivElement>(null)
+  const activeLang = LANGS.find((l) => l.code === lang) ?? LANGS[0]
+
+  // Close the language menu on outside tap/click or Escape.
+  useEffect(() => {
+    if (!langOpen) return
+    const onPointer = (e: PointerEvent) => {
+      if (langMenuRef.current && !langMenuRef.current.contains(e.target as Node)) setLangOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLangOpen(false)
+    }
+    document.addEventListener('pointerdown', onPointer)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('pointerdown', onPointer)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [langOpen])
 
   // Hero video plays only when it can load and the user has not asked for
   // reduced motion; otherwise the CSS sky scene behind it stays visible.
@@ -244,37 +293,55 @@ export default function PremiumLandingPage() {
   const s5 = scene(5)
 
   return (
-    <div className="min-h-screen font-sans scheme-light bg-slate-50 text-[#0f172a]">
+    <div className="pj-silver-bg min-h-screen font-sans scheme-light text-[#0f172a]">
       {/* Nav */}
-      <nav className="flex justify-between items-center px-4 md:px-8 py-4 sticky top-0 z-50 bg-white/85 backdrop-blur-md border-b border-slate-100">
-        <div className="flex items-center gap-2">
-          <div className="w-9 h-9 bg-blue-600 rounded-xl flex items-center justify-center text-white font-bold text-lg shadow-sm">S</div>
-          <span className="text-xl font-bold text-slate-800">Stillastock</span>
-        </div>
+      <nav className="flex justify-between items-center px-4 md:px-8 py-4 sticky top-0 z-50 bg-white/85 backdrop-blur-md border-b border-slate-200/70">
+        <Link href="/" className="flex items-center gap-2.5" aria-label="Stillastock home">
+          <LogoMark size={36} />
+          <span className="text-xl font-extrabold tracking-tight text-slate-800">Stillastock</span>
+        </Link>
         <div className="flex items-center gap-2 md:gap-4">
-          <div className="flex items-center gap-1 bg-slate-100 rounded-xl p-1" role="group" aria-label="Language">
-            {LANGS.map((l) => (
-              <button
-                key={l.code}
-                onClick={() => setLang(l.code)}
-                className={
-                  'min-h-8 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all duration-150 ' +
-                  (lang === l.code ? 'bg-white shadow text-blue-600' : 'text-slate-500 hover:text-slate-700')
-                }
-              >
-                {l.label}
-              </button>
-            ))}
+          <div ref={langMenuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setLangOpen((v) => !v)}
+              aria-haspopup="menu"
+              aria-expanded={langOpen}
+              className="min-h-11 min-w-11 px-3 inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white/90 text-sm font-semibold text-slate-700 shadow-sm hover:border-slate-300 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-600 transition-colors"
+            >
+              {activeLang.label}
+              <ChevronDown size={15} aria-hidden="true" className={'transition-transform duration-200 ' + (langOpen ? 'rotate-180' : '')} />
+            </button>
+            {langOpen && (
+              <div role="menu" aria-label="Language" className="absolute right-0 mt-2 w-36 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl py-1 z-50">
+                {LANGS.map((l) => (
+                  <button
+                    key={l.code}
+                    type="button"
+                    role="menuitem"
+                    onClick={() => { setLang(l.code); setLangOpen(false) }}
+                    aria-current={lang === l.code}
+                    className={
+                      'w-full min-h-11 px-3.5 text-left text-sm font-semibold transition-colors ' +
+                      (lang === l.code ? 'bg-blue-50 text-blue-700' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900')
+                    }
+                  >
+                    {l.label}
+                    {lang === l.code ? ' ✓' : ''}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
           <Link href="/signup" className="hidden sm:block text-slate-600 hover:text-blue-600 text-sm font-medium transition-colors">{t.plj_get_started}</Link>
-          <Link href="/login" className="min-h-11 px-4 py-2 bg-[var(--color-primary)] text-white text-sm font-semibold rounded-xl hover:brightness-110 transition-all shadow-sm inline-flex items-center">
+          <Link href="/login" className="min-h-11 px-5 py-2 bg-gradient-to-b from-blue-500 via-blue-600 to-blue-700 text-white text-sm font-semibold rounded-xl shadow-md shadow-blue-600/30 ring-1 ring-white/30 hover:brightness-110 hover:shadow-lg active:brightness-95 focus-visible:outline-2 focus-visible:outline-blue-800 transition-all inline-flex items-center">
             {t.plj_login}
             <ArrowRight size={15} className="ml-1" aria-hidden="true" />
           </Link>
         </div>
       </nav>
 
-      {/* Journey rail — desktop only */}
+      {/* Step rail — desktop only */}
       <div ref={railRef} aria-hidden="true" className="hidden lg:flex fixed left-5 top-1/2 -translate-y-1/2 z-40 flex-col items-center gap-3">
         {STEP_IDS.map((id, i) => (
           <a key={id} href={`#${id}`} tabIndex={-1} className="group flex items-center gap-2">
@@ -284,7 +351,7 @@ export default function PremiumLandingPage() {
             } />
           </a>
         ))}
-        <span className="mt-1 text-[10px] font-semibold tracking-widest text-slate-400 [writing-mode:vertical-rl]">JOURNEY</span>
+        <span className="mt-1 text-[10px] font-semibold tracking-widest text-slate-400 [writing-mode:vertical-rl]">FEATURES</span>
       </div>
 
       {/* Hero — the sky (cinematic video loop over the CSS sky scene) */}
@@ -320,10 +387,13 @@ export default function PremiumLandingPage() {
             onStalled={() => setVideoFailed(true)}
           />
         )}
-        {/* Light wash over the video so the dark headline stays readable
-            on every frame (bright sky and darker warehouse/port shots). */}
+        {/* Silver sheen sweep across the hero (transform-only, subtle). */}
+        <div aria-hidden="true" className="pj-sheen pointer-events-none absolute inset-0 overflow-hidden" />
+        {/* Silver-tinted wash over the video so the dark headline stays
+            readable on every frame (bright sky and darker warehouse/port
+            shots), in the same silver tone as the page background. */}
         {showVideo && (
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/70 via-white/35 to-white/85" />
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#eef2f7]/75 via-[#e8edf3]/40 to-[#f1f4f8]/90" />
         )}
         <div className="relative max-w-6xl mx-auto px-4 md:px-8 pt-16 pb-20 md:pt-24 md:pb-28 text-center">
           <div className="landing-hero-rise inline-flex items-center gap-2 px-4 py-2 bg-white/80 text-blue-700 rounded-full text-sm font-medium border border-blue-200 shadow-sm">
@@ -353,7 +423,7 @@ export default function PremiumLandingPage() {
       </header>
 
       {/* Step 1 — From the sky: dashboard overview */}
-      <section id="step-1" className="relative overflow-hidden bg-gradient-to-b from-white via-sky-50 to-sky-100">
+      <section id="step-1" className="relative overflow-hidden bg-gradient-to-b from-[#f7f9fc] via-[#edf2f7] to-[#dfe8f1]">
         <div aria-hidden="true" className="pj-parallax pointer-events-none absolute inset-0">
           <CloudShape className="pj-cloud-slow absolute top-10 left-0" style={{ animationDelay: '-70s' }} />
           <CloudShape className="pj-cloud absolute top-40 left-0" style={{ animationDelay: '-20s', transform: 'scale(.8)' }} />
@@ -394,7 +464,7 @@ export default function PremiumLandingPage() {
       </section>
 
       {/* Step 2 — The warehouse: inventory */}
-      <section id="step-2" className="relative overflow-hidden bg-gradient-to-b from-sky-100 via-stone-100 to-stone-200">
+      <section id="step-2" className="relative overflow-hidden bg-gradient-to-b from-[#dfe8f1] via-[#e9ebef] to-[#d5dbe3]">
         <div className="relative max-w-6xl mx-auto px-4 md:px-8 py-20 md:py-28 grid md:grid-cols-2 gap-10 items-center">
           <div className="landing-scroll order-2 md:order-1">
             <WarehouseArt />
@@ -410,7 +480,7 @@ export default function PremiumLandingPage() {
       </section>
 
       {/* Step 3 — The port: suppliers & shipments */}
-      <section id="step-3" className="relative overflow-hidden bg-gradient-to-b from-stone-200 via-teal-50 to-teal-100">
+      <section id="step-3" className="relative overflow-hidden bg-gradient-to-b from-[#d5dbe3] via-[#e6efef] to-[#d3e5e3]">
         <div className="relative max-w-6xl mx-auto px-4 md:px-8 py-20 md:py-28 grid md:grid-cols-2 gap-10 items-center">
           <div className="landing-scroll">
             <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-teal-100 text-teal-700 rounded-full text-xs font-bold tracking-wide border border-teal-200">
@@ -426,7 +496,7 @@ export default function PremiumLandingPage() {
       </section>
 
       {/* Step 4 — The shop: POS */}
-      <section id="step-4" className="relative overflow-hidden bg-gradient-to-b from-teal-100 via-amber-50 to-amber-100">
+      <section id="step-4" className="relative overflow-hidden bg-gradient-to-b from-[#d3e5e3] via-[#f0ede6] to-[#e6dfcf]">
         <div className="relative max-w-6xl mx-auto px-4 md:px-8 py-20 md:py-28 grid md:grid-cols-2 gap-10 items-center">
           <div className="landing-scroll order-2 md:order-1">
             <ShopArt />
@@ -522,7 +592,7 @@ export default function PremiumLandingPage() {
       <footer className="bg-slate-900 text-slate-400">
         <div className="max-w-6xl mx-auto px-4 md:px-8 py-10 flex flex-col md:flex-row justify-between items-center gap-4">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center text-white font-bold shadow-sm">S</div>
+            <LogoMark size={32} />
             <span className="font-bold text-white">Stillastock</span>
             <span className="text-sm hidden sm:inline">· {t.plj_footer_tag}</span>
           </div>
