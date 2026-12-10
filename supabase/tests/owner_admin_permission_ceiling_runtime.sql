@@ -92,7 +92,7 @@ begin
   -- Admin may promote a Staff profile, but the promoted account must inherit
   -- the shared ceiling and must not retain a Staff role template or custom grants.
   update public.profiles
-  set login_pin = null, role = 'Admin', role_id = null, permissions = null
+  set role = 'Admin', role_id = null, permissions = null
   where id = '20000000-0000-4000-8000-000000000003';
   if not found then raise exception 'RBAC: Staff to Admin promotion did not persist'; end if;
 
