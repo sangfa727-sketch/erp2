@@ -15,11 +15,11 @@
 //       - YES/NO words still trigger pending CONFIRM cards
 //   • VAD (Voice Activity Detection) auto-stops recording on 2s silence
 //   • Editable transcript: voice output goes into input box for user review
-//   • Sticky language: user-selected language is sent explicitly and persists
+//   • Language follows the system/app language (top-bar i18n); no own switcher
 //   • Modern UI: glassmorphism, smooth animations, wave-bar mic indicator,
 //     refined typography and spacing
 //   • PRESERVED: CONFIRM:{tool,args} parsing, /api/ai/execute flow, drag-to-move,
-//     session persistence, language switcher, new-chat button
+//     session persistence, new-chat button
 // =============================================================================
 
 'use client';
@@ -40,6 +40,7 @@ import {
   ModeIndicatorButton,
 } from './ModeSelector';
 import { VoiceModeChat } from './VoiceModeChat';
+import { useI18n } from '@/lib/i18n';
 import {
   loadSession,
   saveSession,
@@ -342,6 +343,9 @@ function detectCommand(text: string, hasPendingConfirm: boolean): Command {
 export default function ChatBubble() {
   const router = useRouter();
 
+  // System language (top-bar i18n) — the bubble follows it; no own switcher.
+  const { lang: sysLang } = useI18n();
+
   const [session, setSession] = useState<ChatSession | null>(null);
   const [mounted, setMounted] = useState(false);
   const [inputText, setInputText] = useState('');
@@ -389,6 +393,15 @@ export default function ChatBubble() {
     const h = window.innerHeight;
     setPosition({ x: w - 80, y: h - 100 });
   }, []);
+
+  // Follow the system language: whenever it changes (or a stored session
+  // still carries an older language), sync session.language. Guarded so it
+  // never loops — setLanguage only fires while the two differ.
+  useEffect(() => {
+    if (session && session.language !== sysLang) {
+      setSession(setLanguage(session, sysLang));
+    }
+  }, [session, sysLang]);
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -1011,9 +1024,6 @@ export default function ChatBubble() {
     setErrorMsg(null);
     setConfirmStatus({});
   };
-  const handleLanguageChange = (lang: Lang) =>
-    session && setSession(setLanguage(session, lang));
-
   const handleSubmit = (e?: React.FormEvent) => {
     e?.preventDefault();
     if (pendingConfirm) {
@@ -1095,10 +1105,9 @@ export default function ChatBubble() {
           borderRadius: '50%',
           border: 'none',
           cursor: isDragging ? 'grabbing' : 'grab',
-          background:
-            'linear-gradient(135deg, #6366f1 0%, #8b5cf6 50%, #ec4899 100%)',
+          background: 'var(--color-primary)',
           boxShadow:
-            '0 10px 30px rgba(99, 102, 241, 0.4), 0 4px 8px rgba(0,0,0,0.1)',
+            '0 10px 30px rgba(15, 23, 42, 0.25), 0 4px 8px rgba(0,0,0,0.1)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
@@ -1137,7 +1146,7 @@ export default function ChatBubble() {
         bottom: 20,
         zIndex: 9999,
         width: 'min(420px, calc(100vw - 24px))',
-        height: 'min(640px, calc(100vh - 40px))',
+        height: 'min(640px, calc(100dvh - 40px))',
         background: 'var(--color-card, rgba(255,255,255,0.98))',
         backdropFilter: 'blur(20px)',
         WebkitBackdropFilter: 'blur(20px)',
@@ -1148,15 +1157,14 @@ export default function ChatBubble() {
         flexDirection: 'column',
         overflow: 'hidden',
         border: '1px solid var(--color-border, rgba(0,0,0,0.06))',
-        animation: 'cbSlideUp 0.25s ease-out',
+        animation: 'cbSlideUp 200ms ease-out',
       }}
     >
       {/* Header */}
       <div
         style={{
           padding: '14px 18px',
-          background:
-            'linear-gradient(135deg, #6366f1 0%, #8b5cf6 50%, #ec4899 100%)',
+          background: 'var(--color-primary)',
           color: 'white',
           display: 'flex',
           alignItems: 'center',
@@ -1177,21 +1185,6 @@ export default function ChatBubble() {
             Stillastock ERP
           </div>
         </div>
-        <select className="bg-[rgba(255,255,255,0.18)] text-white border-0 rounded-sm py-[5px] px-2 text-xs cursor-pointer font-medium"
-          value={session.language}
-          onChange={e => handleLanguageChange(e.target.value as Lang)}
-
-        >
-          <option className="text-[#111]" value="my">
-            🇲🇲 MM
-          </option>
-          <option className="text-[#111]" value="en">
-            🇺🇸 EN
-          </option>
-          <option className="text-[#111]" value="th">
-            🇹🇭 TH
-          </option>
-        </select>
         <ModeIndicatorButton mode={mode} onReset={() => setMode(null)} />
         <IconButton onClick={handleNewChat} title={t.newChat}>
           <PlusIcon />
@@ -1256,24 +1249,19 @@ export default function ChatBubble() {
       {/* Status banner */}
       {(recState !== 'idle' || errorMsg || flashMsg) && (
         <div
+          className={
+            errorMsg
+              ? 'bg-danger-bg text-danger'
+              : recState === 'transcribing'
+              ? 'bg-warning-bg text-warning'
+              : flashMsg
+              ? 'bg-success-bg text-success'
+              : 'bg-info-bg text-info'
+          }
           style={{
             padding: '8px 14px',
             fontSize: 12,
             fontWeight: 500,
-            background: errorMsg
-              ? '#fee2e2'
-              : recState === 'transcribing'
-              ? '#fef3c7'
-              : flashMsg
-              ? '#dcfce7'
-              : '#e0e7ff',
-            color: errorMsg
-              ? '#991b1b'
-              : recState === 'transcribing'
-              ? '#854d0e'
-              : flashMsg
-              ? '#166534'
-              : '#3730a3',
             borderTop: '1px solid var(--color-border, #e5e7eb)',
             display: 'flex',
             alignItems: 'center',
@@ -1300,7 +1288,7 @@ export default function ChatBubble() {
       )}
 
       {/* Input */}
-      <form className="p-3 border-t border-line bg-surface-1 flex gap-2 items-end"
+      <form className="p-3 pb-[max(12px,env(safe-area-inset-bottom))] border-t border-line bg-surface-1 flex gap-2 items-end"
         onSubmit={handleSubmit}
 
       >
@@ -1313,7 +1301,7 @@ export default function ChatBubble() {
           rows={1}
           disabled={isSending}
 
-          onFocus={e => (e.currentTarget.style.borderColor = '#6366f1')}
+          onFocus={e => (e.currentTarget.style.borderColor = 'var(--color-primary)')}
           onBlur={e =>
             (e.currentTarget.style.borderColor =
               'var(--color-border, #e5e7eb)')
@@ -1333,10 +1321,10 @@ export default function ChatBubble() {
             cursor: 'pointer',
             background:
               recState === 'recording'
-                ? 'linear-gradient(135deg, #ef4444, #dc2626)'
+                ? 'var(--color-danger)'
                 : recState === 'transcribing'
-                ? 'linear-gradient(135deg, #f59e0b, #d97706)'
-                : 'linear-gradient(135deg, #6366f1, #8b5cf6)',
+                ? 'var(--color-warning)'
+                : 'var(--color-primary)',
             color: 'white',
             display: 'flex',
             alignItems: 'center',
@@ -1344,8 +1332,8 @@ export default function ChatBubble() {
             flexShrink: 0,
             boxShadow:
               recState === 'recording'
-                ? '0 0 0 4px rgba(239, 68, 68, 0.2)'
-                : '0 4px 8px rgba(99, 102, 241, 0.25)',
+                ? '0 0 0 4px color-mix(in srgb, var(--color-danger) 20%, transparent)'
+                : '0 4px 8px color-mix(in srgb, var(--color-primary) 25%, transparent)',
             transition: 'box-shadow 0.2s, background 0.2s',
             animation: recState === 'recording' ? 'cbMicPulse 1.2s infinite' : 'none',
           }}
@@ -1365,7 +1353,7 @@ export default function ChatBubble() {
             cursor: inputText.trim() && !isSending ? 'pointer' : 'not-allowed',
             background:
               inputText.trim() && !isSending
-                ? 'linear-gradient(135deg, #10b981, #059669)'
+                ? 'var(--color-primary)'
                 : 'var(--color-border, #d1d5db)',
             color: 'white',
             display: 'flex',
@@ -1374,7 +1362,7 @@ export default function ChatBubble() {
             flexShrink: 0,
             boxShadow:
               inputText.trim() && !isSending
-                ? '0 4px 8px rgba(16, 185, 129, 0.25)'
+                ? '0 4px 8px color-mix(in srgb, var(--color-primary) 25%, transparent)'
                 : 'none',
             transition: 'background 0.2s',
           }}
@@ -1422,7 +1410,7 @@ function MessageBubble({
         padding: payload ? '12px 14px' : '10px 14px',
         borderRadius: 16,
         background: isUser
-          ? 'linear-gradient(135deg, #6366f1, #8b5cf6)'
+          ? 'var(--color-primary)'
           : 'var(--color-card, #ffffff)',
         color: isUser ? 'white' : 'var(--color-text, #111827)',
         fontSize: 14,
@@ -1430,7 +1418,7 @@ function MessageBubble({
         whiteSpace: 'pre-wrap',
         wordBreak: 'break-word',
         boxShadow: isUser
-          ? '0 4px 10px rgba(99, 102, 241, 0.25)'
+          ? '0 4px 10px rgba(37, 99, 235, 0.25)'
           : '0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04)',
         border: isUser ? 'none' : '1px solid var(--color-border, #e5e7eb)',
         animation: 'cbMsgIn 0.2s ease-out',
@@ -1515,7 +1503,7 @@ function IconButton({
   title: string;
 }) {
   return (
-    <button className="bg-[rgba(255,255,255,0.18)] border-0 rounded-sm w-7.5 h-7.5 cursor-pointer text-white flex items-center justify-center transition-colors duration-micro"
+    <button className="bg-[rgba(255,255,255,0.18)] border-0 rounded-lg w-10 h-10 min-w-10 min-h-10 cursor-pointer text-white flex items-center justify-center transition-colors duration-micro"
       onClick={onClick}
       title={title}
       aria-label={title}
@@ -1548,7 +1536,7 @@ function WaveBars({ level }: { level: number }) {
               display: 'inline-block',
               width: 3,
               height: h,
-              background: '#3730a3',
+              background: 'currentColor',
               borderRadius: 2,
               transition: 'height 0.06s linear',
             }}
@@ -1713,12 +1701,12 @@ if (
       to { transform: rotate(360deg); }
     }
     @keyframes cbPulse {
-      0%, 100% { transform: scale(1); box-shadow: 0 10px 30px rgba(99,102,241,0.4), 0 4px 8px rgba(0,0,0,0.1); }
-      50% { transform: scale(1.05); box-shadow: 0 14px 40px rgba(139,92,246,0.5), 0 6px 12px rgba(0,0,0,0.12); }
+      0%, 100% { transform: scale(1); box-shadow: 0 10px 30px rgba(15,23,42,0.25), 0 4px 8px rgba(0,0,0,0.1); }
+      50% { transform: scale(1.05); box-shadow: 0 14px 40px rgba(15,23,42,0.3), 0 6px 12px rgba(0,0,0,0.12); }
     }
     @keyframes cbMicPulse {
-      0%, 100% { box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.2); }
-      50% { box-shadow: 0 0 0 8px rgba(239, 68, 68, 0.35); }
+      0%, 100% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-danger) 20%, transparent); }
+      50% { box-shadow: 0 0 0 8px color-mix(in srgb, var(--color-danger) 35%, transparent); }
     }
     @keyframes cbSlideUp {
       from { transform: translateY(20px); opacity: 0; }
@@ -1758,7 +1746,7 @@ if (
     }
 
     @media (prefers-reduced-motion: reduce) {
-      .erp2-chatbubble-panel * { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+      .erp2-chatbubble-launcher, .erp2-chatbubble-panel, .erp2-chatbubble-panel * { animation: none !important; transition: none !important; }
     }
   `;
   document.head.appendChild(style);

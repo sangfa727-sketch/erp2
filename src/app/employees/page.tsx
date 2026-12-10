@@ -163,7 +163,7 @@ export default function EmployeesPage() {
           <Button variant="primary" size="md" onClick={()=>setModal({...EMPTY})}>{tAny.emp_add_btn}</Button>
         </div>
 
-        {loadError && <div role="alert" className="mb-4 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger">{loadError}</div>}
+        {loadError && <div role="alert" className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger"><span>{loadError}</span><button type="button" onClick={fetchAll} disabled={loading} className="shrink-0 px-3 py-1.5 rounded-lg bg-danger text-white text-xs font-medium min-h-11 active:scale-95 hover:brightness-110 disabled:opacity-50">{tAny.retry || 'ပြန်ကြိုးစားပါ'}</button></div>}
 
         <div className="mb-4">
           <input type="text" aria-label={tAny.search_placeholder||'ရှာပါ...'} placeholder={tAny.search_placeholder||'ရှာပါ...'} value={search}
@@ -255,7 +255,7 @@ export default function EmployeesPage() {
       </div>
 
       {/* Employee Modal */}
-      <ERPModal open={!!modal} onClose={() => setModal(null)} ariaLabel={modal.id ? tAny.emp_edit_title : tAny.emp_add_title}>{modal&&(
+      <ERPModal open={!!modal} onClose={() => setModal(null)} ariaLabel={modal?.id ? tAny.emp_edit_title : tAny.emp_add_title}>{modal&&(
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-end md:items-center justify-center z-50">
           <div className="erp-mobile-form-sheet bg-surface-1 rounded-t-2xl md:rounded-xl p-5 w-full md:max-w-md shadow-xl max-h-[90vh] overflow-y-auto">
             <h2 className="text-lg font-bold mb-4">{modal.id?tAny.emp_edit_title:tAny.emp_add_title}</h2>
