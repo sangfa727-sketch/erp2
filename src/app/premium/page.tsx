@@ -11,31 +11,31 @@ import './landing-journey.css'
 
 /* Premium landing — CSS/SVG motion story.
    Scroll story: sky → clouds → warehouse → port → shop → counter.
-   No new libraries. The hero also plays a cinematic 3D drone video loop
-   (sky → warehouse → port → shop → counter) hosted outside the repo —
-   repo push is UTF-8 snapshot only, so a binary video file cannot travel
-   with a PR. If the video fails to load, errors, or the user prefers
-   reduced motion, the hero falls back to the CSS sky scene, so the hero
-   is never empty. Copy lives in the global i18n JSON (plj_* keys,
-   en/my/th identical sets). Every claim describes a module that actually
-   exists in the app: POS (+ voice POS), inventory (GRN / damaged stock /
-   sales returns / shipments), finance (AR/AP, bank accounts, money flow,
-   expenses), customers & suppliers with credit balances, reports (sales,
-   gross profit on the dashboard, low-stock alerts), staff management, and
-   the in-app voice + AI assistant. No invented features or fake numbers.
+   No new libraries. The journey now also plays local 3D video loops from
+   the repo's public/ folder (permanent files the user uploaded via the
+   GitHub web UI): hero /hero-video.mp4 (sky → port), step 3
+   /landing-distribution1.mp4 (inland transport), step 4 /shop-sell.mp4
+   (camera entering the shop) and /landing-pos.mp4 (POS + AI selling).
+   Section videos load lazily — they mount only when scrolled near — and
+   every video falls back to its CSS art if it fails to load or the user
+   prefers reduced motion, so no scene is ever empty. Copy lives in the
+   global i18n JSON (plj_* keys, en/my/th identical sets). Every claim
+   describes a module that actually exists in the app: POS (+ voice POS),
+   inventory (GRN / damaged stock / sales returns / shipments), finance
+   (AR/AP, bank accounts, money flow, expenses), customers & suppliers
+   with credit balances, reports (sales, gross profit on the dashboard,
+   low-stock alerts), staff management, and the in-app voice + AI
+   assistant. No invented features or fake numbers.
    Page background is a silver metallic tone with a slow sheen sweep. */
 
-/* TEMPORARY video host — Muse built-in storage link, expires
-   2026-12-12T06:47:58Z (48 h). No Vercel Blob store exists for this repo
-   yet, so this is not permanent. Before it expires, replace this URL with
-   a permanent one — either set up Vercel Blob, or upload the video file
-   to the repo's public/ folder via the GitHub web UI (drag-drop) and use
-   the local path /hero-video.mp4 instead. The local file is kept at
-   workspace/goals/erp2-premium-ui-ux-redesign/hidden_files/landing-hero-video/
-   (media-generation-landing-hero-video-3d-0-*.mp4, 3D CGI version).
-   If the link is dead, the hero shows the CSS sky scene instead. */
-const HERO_VIDEO_URL =
-  'https://muse.ai/files/1427892977082986/4203737336423270/c489u9mfrf0v8szjjnngenr7/media-generation-landing-hero-video-3d-0-d5c462de-9aac-429b-9f83-a49d5c1d27ab.mp4'
+/* Hero video — local file in the repo's public/ folder (permanent).
+   The user uploaded the hero as two clips via the GitHub web UI:
+   /hero-video.mp4 is the first part (sky → port) and plays here;
+   /shop-sell.mp4 is the second part (camera entering the shop) and
+   plays in step 4. The old temporary 48 h Muse storage link is gone.
+   If the local file is missing, the hero falls back to the CSS sky
+   scene, so the hero is never empty. */
+const HERO_VIDEO_URL = '/hero-video.mp4'
 
 const LANGS = [
   { code: 'en', label: 'EN' },
@@ -212,6 +212,66 @@ function ShopArt() {
         </svg>
       </div>
       <div className="h-2 rounded-full bg-slate-300/70" aria-hidden="true" />
+    </div>
+  )
+}
+
+/* Lazy section video: the <video> mounts only once the scene scrolls
+   near (IntersectionObserver, 200px margin) so the page stays light
+   despite four local videos (~23 MB total). It plays on top of the CSS
+   art passed as children, which stays underneath as the poster — any
+   load/playback failure hides the video and the art stays visible.
+   Reduced-motion users never get the video at all. */
+function SectionVideo({
+  src,
+  reducedMotion,
+  children,
+  className,
+}: {
+  src: string
+  reducedMotion: boolean
+  children: React.ReactNode
+  className?: string
+}) {
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const [near, setNear] = useState(false)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    const el = wrapRef.current
+    if (!el) return
+    const obs = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting) {
+          setNear(true)
+          obs.disconnect()
+        }
+      },
+      { rootMargin: '200px 0px' }
+    )
+    obs.observe(el)
+    return () => obs.disconnect()
+  }, [])
+
+  const showVideo = near && !failed && !reducedMotion
+
+  return (
+    <div ref={wrapRef} className={'relative overflow-hidden rounded-3xl ' + (className ?? '')}>
+      {children}
+      {showVideo && (
+        <video
+          aria-hidden="true"
+          className="absolute inset-0 h-full w-full object-cover"
+          src={src}
+          autoPlay
+          muted
+          loop
+          playsInline
+          preload="none"
+          onError={() => setFailed(true)}
+          onStalled={() => setFailed(true)}
+        />
+      )}
     </div>
   )
 }
@@ -490,7 +550,9 @@ export default function PremiumLandingPage() {
             <p className="text-lg text-slate-600 leading-relaxed mt-4">{s3.desc}</p>
           </div>
           <div className="landing-scroll" style={{ animationDelay: '80ms' }}>
-            <PortArt />
+            <SectionVideo src="/landing-distribution1.mp4" reducedMotion={reducedMotion}>
+              <PortArt />
+            </SectionVideo>
           </div>
         </div>
       </section>
@@ -499,7 +561,20 @@ export default function PremiumLandingPage() {
       <section id="step-4" className="relative overflow-hidden bg-gradient-to-b from-[#d3e5e3] via-[#f0ede6] to-[#e6dfcf]">
         <div className="relative max-w-6xl mx-auto px-4 md:px-8 py-20 md:py-28 grid md:grid-cols-2 gap-10 items-center">
           <div className="landing-scroll order-2 md:order-1">
-            <ShopArt />
+            <SectionVideo src="/shop-sell.mp4" reducedMotion={reducedMotion}>
+              <ShopArt />
+            </SectionVideo>
+            {/* POS + AI selling, second visual in the shop scene. The
+                fallback card keeps the same shape when the video is not
+                loaded yet, fails, or reduced motion is on. */}
+            <SectionVideo src="/landing-pos.mp4" reducedMotion={reducedMotion} className="mt-4 shadow-lg">
+              <div className="flex aspect-video w-full items-center justify-center gap-3 bg-gradient-to-br from-blue-50 to-slate-100">
+                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-600 text-white shadow-md">
+                  <Receipt size={22} aria-hidden="true" />
+                </span>
+                <span className="text-sm font-bold text-slate-700">POS</span>
+              </div>
+            </SectionVideo>
           </div>
           <div className="landing-scroll order-1 md:order-2" style={{ animationDelay: '80ms' }}>
             <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-amber-100 text-amber-700 rounded-full text-xs font-bold tracking-wide border border-amber-200">
