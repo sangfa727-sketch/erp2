@@ -127,13 +127,13 @@ export default function DashboardPage() {
         setIsOwner(context.isOwner)
         setCompanyId(context.companyId)
       } catch (error) {
-        if (!cancelled && requestId !== permissionRequest) {
+        if (!cancelled && requestId === permissionRequest) {
           console.error('[Dashboard] permission lookup failed:', error)
           setPermissions([])
           setIsAdmin(false)
         }
       } finally {
-        if (!cancelled && requestId !== permissionRequest) setPermissionsReady(true)
+        if (!cancelled && requestId === permissionRequest) setPermissionsReady(true)
       }
     }
 
