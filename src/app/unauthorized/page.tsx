@@ -11,7 +11,7 @@ export default function UnauthorizedPage() {
         </p>
         <a
           href="/dashboard"
-          className="mt-6 inline-flex rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
+          className="mt-6 inline-flex rounded-xl bg-[var(--color-primary)] px-5 py-2.5 text-sm font-semibold text-white hover:brightness-110"
         >
           Dashboard သို့ ပြန်သွားရန်
         </a>

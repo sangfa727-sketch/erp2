@@ -24,7 +24,7 @@ const SIZES: Record<ButtonSize, string> = {
 
 /**
  * Shared ERP button (P1 design system). All primary actions go through this
- * instead of copy-pasted `bg-blue-600` classes, so the accent, touch target
+ * instead of copy-pasted accent classes, so the accent, touch target
  * (44px) and motion stay consistent. Colors resolve through theme CSS vars,
  * so the button is dark/classic-safe.
  */

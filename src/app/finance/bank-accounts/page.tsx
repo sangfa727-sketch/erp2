@@ -363,7 +363,7 @@ export default function BankAccountsPage() {
               <div className="flex items-center justify-between p-3 bg-gray-50 rounded-xl">
                 <span className="text-sm text-gray-700">{(t as any).bank_active}</span>
                 <button onClick={() => setModal(m => ({ ...m, data: { ...m.data, is_active: !m.data.is_active } }))}
-                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${d.is_active ? 'bg-blue-600' : 'bg-gray-300'}`}>
+                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${d.is_active ? 'bg-[var(--color-primary)]' : 'bg-gray-300'}`}>
                   <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${d.is_active ? 'translate-x-6' : 'translate-x-1'}`}/>
                 </button>
               </div>

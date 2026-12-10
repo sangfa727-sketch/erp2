@@ -46,65 +46,65 @@ export default function SignupPage() {
 
   const inp: React.CSSProperties = {
     width: '100%', padding: '12px 16px', borderRadius: '12px',
-    border: '2px solid #e2e8f0', fontSize: '0.9rem',
-    color: '#0f172a', backgroundColor: '#ffffff',
+    border: '2px solid var(--color-input-border)', fontSize: '0.9rem',
+    color: 'var(--color-input-text)', backgroundColor: 'var(--color-input-bg)',
     outline: 'none', boxSizing: 'border-box',
   }
 
   return (
-    <div style={{minHeight:'100vh',display:'flex',alignItems:'center',justifyContent:'center',background:'linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%)',fontFamily:'Inter, system-ui, sans-serif'}}>
-      <div style={{backgroundColor:'#ffffff',padding:'2.5rem',borderRadius:'1.5rem',boxShadow:'0 20px 60px rgba(0,0,0,0.1)',width:'100%',maxWidth:'420px',margin:'1rem'}}>
+    <div style={{minHeight:'100vh',display:'flex',alignItems:'center',justifyContent:'center',background:'var(--auth-gradient)',fontFamily:'Inter, system-ui, sans-serif'}}>
+      <div style={{backgroundColor:'var(--color-card)',padding:'2.5rem',borderRadius:'1.5rem',boxShadow:'0 20px 60px rgba(0,0,0,0.1)',width:'100%',maxWidth:'420px',margin:'1rem'}}>
         <div style={{textAlign:'center',marginBottom:'2rem'}}>
-          <div style={{width:'56px',height:'56px',backgroundColor:'#2563eb',borderRadius:'16px',display:'flex',alignItems:'center',justifyContent:'center',margin:'0 auto 12px'}}>
+          <div style={{width:'56px',height:'56px',backgroundColor:'var(--color-primary)',borderRadius:'16px',display:'flex',alignItems:'center',justifyContent:'center',margin:'0 auto 12px'}}>
             <span style={{color:'#fff',fontWeight:'bold',fontSize:'24px'}}>S</span>
           </div>
-          <h1 style={{fontSize:'1.5rem',fontWeight:'700',color:'#0f172a',margin:0}}>Stillastock</h1>
-          <p style={{fontSize:'0.875rem',color:'#64748b',marginTop:'4px'}}>အကောင့်အသစ် ဖွင့်ပါ</p>
+          <h1 style={{fontSize:'1.5rem',fontWeight:'700',color:'var(--color-text)',margin:0}}>Stillastock</h1>
+          <p style={{fontSize:'0.875rem',color:'var(--color-text-secondary)',marginTop:'4px'}}>အကောင့်အသစ် ဖွင့်ပါ</p>
         </div>
 
         {success ? (
-          <div style={{backgroundColor:'#f0fdf4',border:'1px solid #86efac',borderRadius:'12px',padding:'20px',textAlign:'center'}}>
+          <div style={{backgroundColor:'var(--color-success-bg)',border:'1px solid var(--color-success-border)',borderRadius:'12px',padding:'20px',textAlign:'center'}}>
             <div style={{fontSize:'2rem',marginBottom:'8px'}}>✅</div>
-            <p style={{color:'#16a34a',fontWeight:'600',fontSize:'0.95rem'}}>အကောင့် တည်ဆောက်ပြီးပါပြီ!</p>
-            <p style={{color:'#64748b',fontSize:'0.8rem',marginTop:'4px'}}>Login page သို့ ပြန်သွားနေသည်...</p>
+            <p style={{color:'var(--color-success)',fontWeight:'600',fontSize:'0.95rem'}}>အကောင့် တည်ဆောက်ပြီးပါပြီ!</p>
+            <p style={{color:'var(--color-text-secondary)',fontSize:'0.8rem',marginTop:'4px'}}>Login page သို့ ပြန်သွားနေသည်...</p>
           </div>
         ) : (
           <>
             {error && (
-              <div style={{backgroundColor:'#fef2f2',border:'1px solid #fecaca',borderRadius:'10px',padding:'12px',marginBottom:'1rem',color:'#dc2626',fontSize:'0.85rem'}}>
+              <div style={{backgroundColor:'var(--color-danger-bg)',border:'1px solid var(--color-danger-border)',borderRadius:'10px',padding:'12px',marginBottom:'1rem',color:'var(--color-danger)',fontSize:'0.85rem'}}>
                 {error}
               </div>
             )}
             <form onSubmit={handleSignup}>
               <div style={{marginBottom:'1rem'}}>
-                <label style={{display:'block',fontSize:'0.8rem',fontWeight:'600',color:'#374151',marginBottom:'6px'}}>Company နာမည် *</label>
+                <label style={{display:'block',fontSize:'0.8rem',fontWeight:'600',color:'var(--color-text)',marginBottom:'6px'}}>Company နာမည် *</label>
                 <input type="text" value={companyName} onChange={e => setCompanyName(e.target.value)} required style={inp}
                   placeholder="ဥပမာ: Star Light Trading" />
               </div>
               <div style={{marginBottom:'1rem'}}>
-                <label style={{display:'block',fontSize:'0.8rem',fontWeight:'600',color:'#374151',marginBottom:'6px'}}>Email *</label>
+                <label style={{display:'block',fontSize:'0.8rem',fontWeight:'600',color:'var(--color-text)',marginBottom:'6px'}}>Email *</label>
                 <input type="email" value={email} onChange={e => setEmail(e.target.value)} required style={inp}
                   placeholder="admin@company.com" />
               </div>
               <div style={{marginBottom:'1rem'}}>
-                <label style={{display:'block',fontSize:'0.8rem',fontWeight:'600',color:'#374151',marginBottom:'6px'}}>Password *</label>
+                <label style={{display:'block',fontSize:'0.8rem',fontWeight:'600',color:'var(--color-text)',marginBottom:'6px'}}>Password *</label>
                 <input type="password" value={password} onChange={e => setPassword(e.target.value)} required style={inp}
                   placeholder="အနည်းဆုံး ၆ လုံး" />
               </div>
               <div style={{marginBottom:'1.5rem'}}>
-                <label style={{display:'block',fontSize:'0.8rem',fontWeight:'600',color:'#374151',marginBottom:'6px'}}>Password အတည်ပြု *</label>
+                <label style={{display:'block',fontSize:'0.8rem',fontWeight:'600',color:'var(--color-text)',marginBottom:'6px'}}>Password အတည်ပြု *</label>
                 <input type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} required style={inp}
                   placeholder="Password ထပ်ရိုက်ပါ" />
               </div>
               <button type="submit" disabled={loading}
-                style={{width:'100%',padding:'14px',borderRadius:'12px',backgroundColor:loading?'#93c5fd':'#2563eb',color:'#ffffff',fontWeight:'700',fontSize:'0.95rem',border:'none',cursor:loading?'not-allowed':'pointer'}}>
+                style={{width:'100%',padding:'14px',borderRadius:'12px',backgroundColor:loading?'#93c5fd':'var(--color-primary)',color:'#ffffff',fontWeight:'700',fontSize:'0.95rem',border:'none',cursor:loading?'not-allowed':'pointer'}}>
                 {loading ? 'တည်ဆောက်နေသည်...' : '🚀 အကောင့် ဖွင့်မည်'}
               </button>
             </form>
-            <div style={{marginTop:'1.5rem',paddingTop:'1rem',borderTop:'1px solid #e2e8f0',textAlign:'center'}}>
-              <span style={{fontSize:'0.8rem',color:'#64748b'}}>အကောင့် ရှိပြီးသားလား? </span>
+            <div style={{marginTop:'1.5rem',paddingTop:'1rem',borderTop:'1px solid var(--color-border)',textAlign:'center'}}>
+              <span style={{fontSize:'0.8rem',color:'var(--color-text-secondary)'}}>အကောင့် ရှိပြီးသားလား? </span>
               <a href="/login" onClick={e=>{e.preventDefault();window.location.replace('/login')}}
-                style={{fontSize:'0.8rem',color:'#2563eb',fontWeight:'600',textDecoration:'none'}}>
+                style={{fontSize:'0.8rem',color:'var(--color-primary)',fontWeight:'600',textDecoration:'none'}}>
                 Login ဝင်ပါ →
               </a>
             </div>

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useRouter } from 'next/navigation'
 import { useI18n } from '@/lib/i18n'
+import Button from '@/components/ui/Button'
 
 interface ReceiptItem { name: string; quantity: number; unit_price: number; subtotal: number }
 interface ReceiptData {
@@ -53,7 +54,7 @@ export default function ReceiptPage() {
         <div className="fixed top-4 right-4 no-print flex gap-2 z-10">
           {['receipt','a4','letter','legal'].map(s => (
             <button key={s} onClick={() => { setPrintSize(s); localStorage.setItem('print_size', s) }}
-              className={`px-3 py-1 rounded text-xs font-medium border ${printSize === s ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-600 border-gray-300'}`}>
+              className={`px-3 py-1 rounded text-xs font-medium border ${printSize === s ? 'bg-[var(--color-primary)] text-white border-[var(--color-primary)]' : 'bg-white text-gray-600 border-gray-300'}`}>
               {s === 'receipt' ? '🧾 Receipt' : s.toUpperCase()}
             </button>
           ))}
@@ -97,7 +98,7 @@ export default function ReceiptPage() {
             <div className="border-t border-dashed border-gray-400 my-3" />
             <p className="text-center text-xs">{t.receipt_thank_you}</p>
             <div className="flex gap-2 mt-4 no-print">
-              <button onClick={() => window.print()} className="flex-1 bg-blue-600 text-white py-2 rounded text-xs">🖨️ {t.receipt_print}</button>
+              <Button size="sm" onClick={() => window.print()} className="flex-1">🖨️ {t.receipt_print}</Button>
               <button onClick={() => router.push('/pos')} className="flex-1 bg-gray-600 text-white py-2 rounded text-xs">{t.receipt_new_sale}</button>
             </div>
           </div>
@@ -165,7 +166,7 @@ export default function ReceiptPage() {
               <p>{t.receipt_thank_you}</p>
             </div>
             <div className="flex gap-3 mt-6 no-print">
-              <button onClick={() => window.print()} className="flex-1 bg-blue-600 text-white py-2 rounded-lg text-sm">🖨️ {t.receipt_print_invoice}</button>
+              <Button size="sm" onClick={() => window.print()} className="flex-1">🖨️ {t.receipt_print_invoice}</Button>
               <button onClick={() => router.push('/pos')} className="flex-1 bg-gray-600 text-white py-2 rounded-lg text-sm">{t.receipt_new_sale}</button>
             </div>
           </div>

@@ -12,11 +12,8 @@ export default function StaffLoginPage() {
   const { t } = useI18n()
 
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', 'light')
-    document.documentElement.style.colorScheme = 'light'
+    // P2: staff login follows the saved theme instead of forcing light mode.
     document.body.classList.add('auth-page')
-    document.body.style.backgroundColor = '#f8fafc'
-    document.body.style.color = '#0f172a'
     return () => {
       document.body.classList.remove('auth-page')
     }
@@ -151,14 +148,14 @@ export default function StaffLoginPage() {
   }
 
   if (pageLoading) return (
-    <div className="auth-entry min-h-screen flex items-center justify-center" style={{background:'linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%)'}}>
+    <div className="auth-entry min-h-screen flex items-center justify-center" style={{background:'var(--auth-gradient)'}}>
       <div className="w-8 h-8 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"/>
     </div>
   )
 
   return (
     <div className="auth-entry min-h-screen flex flex-col items-center justify-center px-4"
-      style={{background:'linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%)', fontFamily:'Inter, system-ui, sans-serif'}}>
+      style={{background:'var(--auth-gradient)', fontFamily:'Inter, system-ui, sans-serif'}}>
 
       {/* Logo */}
       <div className="mb-8 text-center">
@@ -171,30 +168,30 @@ export default function StaffLoginPage() {
             </span>
           </div>
         )}
-        <h1 className="text-2xl font-bold text-slate-800">{companyName || 'Stillastock'}</h1>
-        <p className="text-slate-500 text-sm mt-1">
+        <h1 className="text-2xl font-bold text-[var(--color-text)]">{companyName || 'Stillastock'}</h1>
+        <p className="text-[var(--color-text-secondary)] text-sm mt-1">
           {step === 'email' ? 'Company Email ထည့်ပါ' : 'Staff Login'}
         </p>
       </div>
 
-      <div className="auth-card bg-white rounded-3xl shadow-xl w-full max-w-sm overflow-hidden">
+      <div className="auth-card bg-[var(--color-card)] border border-[var(--color-border)] rounded-3xl shadow-xl w-full max-w-sm overflow-hidden">
 
         {/* Step 1: Email */}
         {step === 'email' && (
           <div className="auth-panel p-8">
             <div className="mb-6">
-              <label className="block text-sm font-semibold text-slate-700 mb-2">Company Email or Name</label>
+              <label className="block text-sm font-semibold text-[var(--color-text)] mb-2">Company Email or Name</label>
               <input
                 type="text"
                 value={adminEmail}
                 onChange={e => setAdminEmail(e.target.value)}
                 onKeyDown={e => e.key === 'Enter' && handleEmailSubmit()}
                 placeholder="company name or owner@company.com"
-                className="w-full px-4 py-3 border-2 border-slate-200 rounded-xl text-sm focus:border-blue-500 focus:outline-none transition-colors"
+                className="w-full px-4 py-3 border-2 border-[var(--color-input-border)] bg-[var(--color-input-bg)] text-[var(--color-input-text)] rounded-xl text-sm focus:border-[var(--color-primary)] focus:outline-none transition-colors"
                 autoFocus
               />
               {emailError && <p className="text-red-500 text-xs mt-2">{emailError}</p>}
-              <p className="text-slate-400 text-xs mt-2">Company Email သို့မဟုတ် Company Name ကို ထည့်ပါ</p>
+              <p className="text-[var(--color-text-secondary)] text-xs mt-2">Company Email သို့မဟုတ် Company Name ကို ထည့်ပါ</p>
             </div>
             <Button variant="primary" size="lg" onClick={handleEmailSubmit} disabled={emailLoading || !adminEmail.trim()} className="w-full">
               {emailLoading ? (
@@ -211,45 +208,45 @@ export default function StaffLoginPage() {
         {step === 'login' && (
           <div className="auth-panel p-6">
             {/* Company badge */}
-            <div className="flex items-center justify-between mb-5 px-3 py-2 bg-blue-50 rounded-xl border border-blue-100">
+            <div className="flex items-center justify-between mb-5 px-3 py-2 rounded-xl border bg-[var(--color-info-bg)] border-[var(--color-info-border)]">
               <div className="flex items-center gap-2">
-                <span className="text-blue-500 text-sm">🏢</span>
-                <span className="text-blue-700 text-sm font-medium">{companyName || adminEmail}</span>
+                <span className="text-[var(--color-info)] text-sm">🏢</span>
+                <span className="text-[var(--color-info)] text-sm font-medium">{companyName || adminEmail}</span>
               </div>
-              <button onClick={handleChangeCompany} className="text-xs text-slate-400 hover:text-red-500 transition-colors">
+              <button onClick={handleChangeCompany} className="text-xs text-[var(--color-text-secondary)] hover:text-[var(--color-danger)] transition-colors">
                 ပြောင်း
               </button>
             </div>
 
             {/* Username */}
             <div className="mb-4">
-              <label className="block text-xs font-semibold text-slate-600 mb-1.5">Username</label>
+              <label className="block text-xs font-semibold text-[var(--color-text-secondary)] mb-1.5">Username</label>
               <input
                 type="text"
                 value={username}
                 onChange={e => setUsername(e.target.value)}
                 placeholder="ဝန်ထမ်း နာမည် / Username"
-                className="w-full px-4 py-2.5 border-2 border-slate-200 rounded-xl text-sm focus:border-blue-500 focus:outline-none transition-colors"
+                className="w-full px-4 py-2.5 border-2 border-[var(--color-input-border)] bg-[var(--color-input-bg)] text-[var(--color-input-text)] rounded-xl text-sm focus:border-[var(--color-primary)] focus:outline-none transition-colors"
                 autoFocus
               />
             </div>
 
             {/* PIN Display */}
             <div className="mb-4">
-              <label className="block text-xs font-semibold text-slate-600 mb-1.5">PIN</label>
+              <label className="block text-xs font-semibold text-[var(--color-text-secondary)] mb-1.5">PIN</label>
               <div className="flex justify-center gap-3 py-3">
                 {[0,1,2,3].map(i => (
                   <div key={i} className={`w-12 h-12 rounded-xl border-2 flex items-center justify-center transition-all ${
-                    pin.length > i ? 'border-blue-500 bg-blue-50' : 'border-slate-200 bg-slate-50'
+                    pin.length > i ? 'border-[var(--color-primary)] bg-[var(--color-info-bg)]' : 'border-[var(--color-border)] bg-[var(--surface-2)]'
                   }`}>
-                    {pin.length > i && <div className="w-3 h-3 bg-blue-600 rounded-full"/>}
+                    {pin.length > i && <div className="w-3 h-3 bg-[var(--color-primary)] rounded-full"/>}
                   </div>
                 ))}
               </div>
             </div>
 
             {error && (
-              <div className="mb-3 px-3 py-2 bg-red-50 border border-red-200 rounded-xl text-red-600 text-xs text-center">
+              <div className="mb-3 px-3 py-2 rounded-xl text-xs text-center border bg-[var(--color-danger-bg)] border-[var(--color-danger-border)] text-[var(--color-danger)]">
                 {error}
               </div>
             )}
@@ -258,29 +255,29 @@ export default function StaffLoginPage() {
             <div className="grid grid-cols-3 gap-2">
               {[1,2,3,4,5,6,7,8,9].map(n => (
                 <button key={n} onClick={() => handlePinInput(n.toString())} disabled={loading}
-                  className="h-12 rounded-xl bg-slate-50 hover:bg-blue-50 active:bg-blue-100 active:scale-95
-                    border border-slate-200 text-slate-700 font-semibold text-lg transition-all disabled:opacity-50">
+                  className="h-12 rounded-xl bg-[var(--surface-2)] hover:bg-[var(--color-info-bg)] active:bg-[var(--color-info-bg)] active:scale-95
+                    border border-[var(--color-border)] text-[var(--color-text)] font-semibold text-lg transition-all disabled:opacity-50">
                   {n}
                 </button>
               ))}
               <button onClick={handleClear} disabled={loading}
-                className="h-12 rounded-xl bg-slate-50 hover:bg-red-50 active:scale-95 border border-slate-200 text-slate-400 text-sm font-medium transition-all">
+                className="h-12 rounded-xl bg-[var(--surface-2)] hover:bg-[var(--color-danger-bg)] active:scale-95 border border-[var(--color-border)] text-[var(--color-text-secondary)] text-sm font-medium transition-all">
                 CLR
               </button>
               <button onClick={() => handlePinInput('0')} disabled={loading}
-                className="h-12 rounded-xl bg-slate-50 hover:bg-blue-50 active:bg-blue-100 active:scale-95
-                  border border-slate-200 text-slate-700 font-semibold text-lg transition-all disabled:opacity-50">
+                className="h-12 rounded-xl bg-[var(--surface-2)] hover:bg-[var(--color-info-bg)] active:bg-[var(--color-info-bg)] active:scale-95
+                  border border-[var(--color-border)] text-[var(--color-text)] font-semibold text-lg transition-all disabled:opacity-50">
                 0
               </button>
               <button onClick={handleDelete} disabled={loading}
-                className="h-12 rounded-xl bg-slate-50 hover:bg-orange-50 active:scale-95 border border-slate-200 text-slate-400 text-xl transition-all">
+                className="h-12 rounded-xl bg-[var(--surface-2)] hover:bg-[var(--color-warning-bg)] active:scale-95 border border-[var(--color-border)] text-[var(--color-text-secondary)] text-xl transition-all">
                 ⌫
               </button>
             </div>
 
             {loading && (
-              <div className="mt-4 flex items-center justify-center gap-2 text-blue-600 text-sm">
-                <span className="w-4 h-4 border-2 border-blue-500 border-t-transparent rounded-full animate-spin"/>
+              <div className="mt-4 flex items-center justify-center gap-2 text-[var(--color-primary)] text-sm">
+                <span className="w-4 h-4 border-2 border-[var(--color-primary)] border-t-transparent rounded-full animate-spin"/>
                 စစ်ဆေးနေသည်...
               </div>
             )}
@@ -288,8 +285,8 @@ export default function StaffLoginPage() {
         )}
       </div>
 
-      <p className="mt-6 text-slate-400 text-xs">Secure staff session</p>
-      <a href="/login" onClick={(e:any)=>{e.preventDefault();window.location.replace("/login")}} className="mt-2 text-xs text-slate-400 hover:text-blue-600 transition-colors">
+      <p className="mt-6 text-[var(--color-text-secondary)] text-xs">Secure staff session</p>
+      <a href="/login" onClick={(e:any)=>{e.preventDefault();window.location.replace("/login")}} className="mt-2 text-xs text-[var(--color-text-secondary)] hover:text-[var(--color-primary)] transition-colors">
         Admin Login →
       </a>
     </div>

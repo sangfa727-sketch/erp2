@@ -1,5 +1,6 @@
 'use client'
 import ERPModal from '@/components/ui/ERPModal'
+import Button from '@/components/ui/Button'
 import { useEffect, useState, type FormEvent } from 'react'
 import { createClient } from '@/lib/supabase'
 import { getCompanyId } from '@/lib/getCompanyId'
@@ -215,7 +216,7 @@ export default function DamagedStockPage() {
                 {item.status === 'pending' && Number(item.qty_remaining ?? item.qty ?? 0) > 0 && ['quarantine','partially_disposed'].includes(item.disposition) && (
                   <div className="flex flex-wrap gap-2">
                     {item.supplier_id && <button onClick={() => openSupplierReturn(item)} className="px-3 py-2 rounded-lg bg-amber-600 text-white text-xs font-semibold">Supplier Return</button>}
-                    <button onClick={() => openDiscountedResale(item)} className="px-3 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold">Discounted Resale</button>
+                    <Button size="sm" onClick={() => openDiscountedResale(item)}>Discounted Resale</Button>
                   </div>
                 )}
               </div>
@@ -256,7 +257,7 @@ export default function DamagedStockPage() {
                     {item.status === 'pending' && Number(item.qty_remaining ?? item.qty ?? 0) > 0 && ['quarantine','partially_disposed'].includes(item.disposition) ? (
                       <div className="flex flex-wrap justify-end gap-2">
                         {item.supplier_id && <button onClick={() => openSupplierReturn(item)} className="px-3 py-2 rounded-lg bg-amber-600 text-white text-xs font-semibold">Supplier Return</button>}
-                        <button onClick={() => openDiscountedResale(item)} className="px-3 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold">Discounted Resale</button>
+                        <Button size="sm" onClick={() => openDiscountedResale(item)}>Discounted Resale</Button>
                       </div>
                     ) : <span className="text-xs text-gray-400">—</span>}
                   </td>
@@ -305,10 +306,9 @@ export default function DamagedStockPage() {
               <button type="button" disabled={reselling}
                 onClick={()=>{setResellingItem(null);setResaleRequestKey('');setResaleAttempted(false);void fetchAll()}}
                 className="px-4 py-2 rounded-lg border border-gray-300 text-gray-700">ပယ်ဖျက်</button>
-              <button type="submit" disabled={reselling}
-                className="px-4 py-2 rounded-lg bg-blue-600 text-white font-semibold disabled:opacity-50">
+              <Button type="submit" disabled={reselling}>
                 {reselling ? 'လုပ်ဆောင်နေသည်…' : 'Discounted Resale အတည်ပြုမည်'}
-              </button>
+              </Button>
             </div>
           </form>
         </div>

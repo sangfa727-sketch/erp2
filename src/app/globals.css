@@ -236,22 +236,9 @@ body {
   box-shadow: 0 4px 24px rgba(0,0,0,0.5);
 }
 
-/* ── Auth pages - always light regardless of theme ── */
-body.auth-page,
-body.auth-page input,
-body.auth-page textarea,
-body.auth-page select {
-  background-color: initial !important;
-  color: initial !important;
-  border-color: initial !important;
-}
-
-body.auth-page [data-theme="dark"] input,
-body.auth-page [data-theme="dark"] textarea {
-  background-color: #f8fafc !important;
-  color: #0f172a !important;
-  border-color: #e2e8f0 !important;
-}
+/* ── Auth pages follow the active theme (P2) — the old "always light"
+   override made login/signup/staff-login a bright screen in dark mode.
+   Auth inputs use the theme input tokens like everywhere else. */
 
 
 /* ── Premium ERP UI foundation ─────────────────────────────────────────────

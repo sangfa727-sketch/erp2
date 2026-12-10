@@ -22,6 +22,9 @@ export interface KpiCardProps {
   tone?: KpiTone
   /** Percent change vs the previous period (e.g. 12.5 or -4). Null hides it. */
   delta?: number | null
+  /** Text shown instead of a percentage when there is no previous baseline
+      (e.g. "New") — a fake +100% would be misleading. */
+  deltaText?: string
   deltaLabel?: string
   /** True when the direction is good (for expenses a negative delta is good). */
   deltaGood?: boolean
@@ -32,10 +35,11 @@ export interface KpiCardProps {
 /** Shared dashboard KPI card: icon + value + delta + sparkline, all theme-var driven (dark-safe). */
 export default function KpiCard({
   label, value, sub, href, icon: Icon, tone = 'neutral',
-  delta = null, deltaLabel, deltaGood, sparkline,
+  delta = null, deltaText, deltaLabel, deltaGood, sparkline,
 }: KpiCardProps) {
   const toneVars = TONE_VARS[tone]
   const showDelta = typeof delta === 'number' && Number.isFinite(delta)
+  const showDeltaText = !showDelta && typeof deltaText === 'string' && deltaText.length > 0
   const good = deltaGood ?? (showDelta ? (delta as number) >= 0 : true)
   const DeltaIcon = !showDelta ? Minus : (delta as number) > 0 ? ArrowUpRight : (delta as number) < 0 ? ArrowDownRight : Minus
 
@@ -77,7 +81,7 @@ export default function KpiCard({
       </div>
       <div className="mt-0.5 flex items-center justify-between gap-2">
         <div className="text-xs truncate" style={{ color: 'var(--color-text-secondary)' }}>{sub}</div>
-        {showDelta && (
+        {(showDelta || showDeltaText) && (
           <span
             className="inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-0.5 text-xs font-semibold"
             style={{
@@ -86,8 +90,8 @@ export default function KpiCard({
             }}
             title={deltaLabel}
           >
-            <DeltaIcon size={12} aria-hidden="true" />
-            {`${(delta as number) > 0 ? '+' : ''}${(delta as number).toFixed(1)}%`}
+            {showDelta && <DeltaIcon size={12} aria-hidden="true" />}
+            {showDelta ? `${(delta as number) > 0 ? '+' : ''}${(delta as number).toFixed(1)}%` : deltaText}
           </span>
         )}
       </div>

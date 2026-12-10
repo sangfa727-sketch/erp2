@@ -1,5 +1,6 @@
 'use client'
 import ERPModal from '@/components/ui/ERPModal'
+import Button from '@/components/ui/Button'
 import Image from 'next/image'
 import ERPSelect from '@/components/ui/ERPSelect'
 import { useEffect, useState } from 'react'
@@ -451,7 +452,7 @@ export default function SettingsPage() {
     <AppLayout>
       <div className="p-6 max-w-5xl mx-auto">
         <div className="flex items-center justify-between mb-6">
-          <h1 className="text-2xl font-bold" style={{color:'var(--color-text)'}}>{t.settings_title}</h1>
+          <h1 className="text-2xl font-bold text-[var(--color-text)]">{t.settings_title}</h1>
           <div className="flex items-center gap-2">
             {/* Logout button */}
             <button onClick={() => setShowLogout(true)}
@@ -503,7 +504,7 @@ export default function SettingsPage() {
           <div className="absolute inset-0 bg-black/40" onClick={() => setTab(null)} />
           <div className="relative w-full max-w-lg bg-white shadow-2xl flex flex-col h-full" style={{backgroundColor:'var(--color-card)'}}>
             <div className="flex items-center justify-between px-6 py-4 border-b flex-shrink-0" style={{borderColor:'var(--color-border)'}}>
-              <h2 className="font-bold text-lg" style={{color:'var(--color-text)'}}>{TABS.find(tb => tb.id === tab)?.label}</h2>
+              <h2 className="font-bold text-lg text-[var(--color-text)]">{TABS.find(tb => tb.id === tab)?.label}</h2>
               <button onClick={() => setTab(null)} className="w-9 h-9 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-500 text-lg">✕</button>
             </div>
             <div className="flex-1 overflow-y-auto p-6 space-y-4">
@@ -559,15 +560,15 @@ export default function SettingsPage() {
                         <p className="text-xs text-gray-500 mt-0.5">{t.settings_allow_price_edit_desc}</p>
                       </div>
                       <button onClick={() => setCompany({...company, allow_price_edit: !company.allow_price_edit})}
-                        className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${company.allow_price_edit ? 'bg-blue-600' : 'bg-gray-300'}`}>
+                        className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${company.allow_price_edit ? 'bg-[var(--color-primary)]' : 'bg-gray-300'}`}>
                         <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${company.allow_price_edit ? 'translate-x-6' : 'translate-x-1'}`} />
                       </button>
                     </div>
                   </div>
                   {msg && <p className={'text-sm ' + (msg.includes('✅') ? 'text-green-600' : 'text-red-500')}>{msg}</p>}
-                  <button onClick={async () => { await saveCompany(); setTab(null) }} disabled={compSaving} className="w-full py-2.5 bg-blue-600 text-white rounded-xl text-sm font-medium disabled:opacity-50">
+                  <Button onClick={async () => { await saveCompany(); setTab(null) }} disabled={compSaving} className="w-full">
                     {compSaving ? t.settings_saving : '💾 ' + t.save}
-                  </button>
+                  </Button>
                 </div>
               )}
 
@@ -575,7 +576,7 @@ export default function SettingsPage() {
                 <div className="space-y-3">
                   <div className="flex justify-between items-center">
                     <p className="text-sm text-gray-500">{t.settings_users}</p>
-                    <button onClick={() => setUserModal({ full_name: '', username: '', role: 'Sales', role_id: null, permissions: null })} className="px-3 py-2 bg-blue-600 text-white rounded-lg text-sm">{t.settings_user_add}</button>
+                    <Button size="sm" onClick={() => setUserModal({ full_name: '', username: '', role: 'Sales', role_id: null, permissions: null })}>{t.settings_user_add}</Button>
                   </div>
                   {users.map(u => (
                     <div key={u.id} className="flex items-center justify-between p-3 border rounded-xl hover:bg-gray-50">
@@ -613,7 +614,7 @@ export default function SettingsPage() {
                       className="w-full p-2 border rounded-lg text-sm tracking-widest text-center text-xl" placeholder="ဂဏန်း ၄ လုံးသာ" />
                   </div>
                   {pinMsg && <p className={'text-sm ' + (pinMsg.includes('✅') ? 'text-green-600' : 'text-red-500')}>{pinMsg}</p>}
-                  <button onClick={savePin} disabled={pinSaving || newPin.length !== 4} className="w-full py-2.5 bg-blue-600 text-white rounded-xl text-sm font-medium disabled:opacity-50">{pinSaving ? t.settings_saving : t.settings_pin_btn}</button>
+                  <Button onClick={savePin} disabled={pinSaving || newPin.length !== 4} className="w-full">{pinSaving ? t.settings_saving : t.settings_pin_btn}</Button>
                 </div>
               )}
 
@@ -632,7 +633,7 @@ export default function SettingsPage() {
                     <label htmlFor="show_logo" className="text-sm text-gray-700">{t.settings_receipt_show_logo}</label>
                   </div>
                   {msg && <p className="text-sm text-green-600">{msg}</p>}
-                  <button onClick={async () => {
+                  <Button onClick={async () => {
                     setRcptSaving(true); setMsg('')
                     const rcptCompId = await getCompanyId()
                     const existing = await supabase.from('receipt_settings').select('id').maybeSingle()
@@ -643,9 +644,9 @@ export default function SettingsPage() {
                     }
                     localStorage.setItem('receipt_settings', JSON.stringify(receipt))
                     setMsg('✅ ' + t.save); setRcptSaving(false); setTimeout(() => setMsg(''), 2000)
-                  }} disabled={rcptSaving} className="w-full py-2.5 bg-blue-600 text-white rounded-xl text-sm font-medium disabled:opacity-50">
+                  }} disabled={rcptSaving} className="w-full">
                     {rcptSaving ? t.settings_saving : '💾 ' + t.save}
-                  </button>
+                  </Button>
                 </div>
               )}
 
@@ -655,7 +656,7 @@ export default function SettingsPage() {
                     <input type="text" value={newUom} onChange={e => setNewUom(e.target.value)}
                       className="flex-1 p-2 border rounded-lg text-sm" placeholder={t.settings_uom_placeholder}
                       onKeyDown={e => e.key === 'Enter' && addUom()} />
-                    <button onClick={addUom} className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm">{t.add}</button>
+                    <Button size="sm" onClick={addUom}>{t.add}</Button>
                   </div>
                   {uomMsg && <p className={'text-sm ' + (uomMsg.includes('✅') ? 'text-green-600' : 'text-red-500')}>{uomMsg}</p>}
                   <div className="grid grid-cols-2 gap-2">
@@ -714,7 +715,7 @@ export default function SettingsPage() {
                         <input type="checkbox" id="auto_print_b" checked={printer.auto_print} onChange={e => setPrinter({...printer, auto_print: e.target.checked})} className="w-4 h-4" />
                         <label htmlFor="auto_print_b" className="text-sm text-gray-700">{t.settings_printer_auto}</label>
                       </div>
-                      <button onClick={() => window.print()} className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm">{t.settings_printer_test}</button>
+                      <Button size="sm" onClick={() => window.print()}>{t.settings_printer_test}</Button>
                     </div>
                   )}
                   <div>
@@ -727,9 +728,9 @@ export default function SettingsPage() {
                     </ERPSelect>
                   </div>
                   {printerMsg && <p className={'text-sm ' + (printerMsg.includes('✅') ? 'text-green-600' : 'text-red-500')}>{printerMsg}</p>}
-                  <button onClick={savePrinter} disabled={printerSaving} className="w-full py-2.5 bg-blue-600 text-white rounded-xl text-sm font-medium disabled:opacity-50">
+                  <Button onClick={savePrinter} disabled={printerSaving} className="w-full">
                     {printerSaving ? t.settings_saving : t.settings_printer_save}
-                  </button>
+                  </Button>
                 </div>
               )}
 
@@ -751,7 +752,7 @@ export default function SettingsPage() {
                   <div>
                     <label className="block text-sm font-semibold text-gray-700 mb-3">{t.primary_color}</label>
                     <div className="flex gap-3 flex-wrap">
-                      {([['blue','#2563eb','Blue'],['green','#16a34a','Green'],['purple','#9333ea','Purple'],['orange','#f97316','Orange'],['red','#dc2626','Red'],['teal','#0d9488','Teal']] as [string,string,string][]).map(([val,hex,label]) => (
+                      {([['blue','#2563eb','Blue'],['green','#16a34a','Green'],['purple','#9333ea','Purple'],['orange','#f97316','Orange'],['red','#dc2626','Red']] as [string,string,string][]).map(([val,hex,label]) => (
                         <button key={val} onClick={() => setAppTheme(prev => ({...prev, primaryColor: val}))}
                           className={`flex flex-col items-center gap-1 p-2 rounded-xl border-2 transition-all ${appTheme.primaryColor === val ? 'border-gray-800 scale-110' : 'border-transparent hover:border-gray-300'}`}>
                           <div className="w-10 h-10 rounded-full shadow-md" style={{backgroundColor: hex}} />
@@ -772,7 +773,7 @@ export default function SettingsPage() {
                     </div>
                   </div>
                   {appearanceMsg && <p className="text-sm text-green-600">{appearanceMsg}</p>}
-                  <button onClick={() => {
+                  <Button onClick={() => {
                     localStorage.setItem('app_theme', JSON.stringify(appTheme))
                     document.documentElement.setAttribute('data-theme', appTheme.mode)
                     const colors: Record<string,string> = {blue:'#2563eb',green:'#16a34a',purple:'#9333ea',orange:'#f97316',red:'#dc2626',teal:'#0d9488'}
@@ -791,8 +792,8 @@ export default function SettingsPage() {
                     root.style.setProperty('--color-border', theme.border)
                     root.style.setProperty('--color-sidebar', theme.sidebar)
                     const sv: Record<string,Record<string,string>> = {
-                      light:{'--sidebar-text':'#000000','--sidebar-hover-bg':'#F1F5F9','--sidebar-hover-text':'#0F172A','--sidebar-active-bg':'#0D9488','--sidebar-active-text':'#FFFFFF','--sidebar-border':'#CBD5E1','--sidebar-group-text':'#374151','--sidebar-title':'#000000','--sidebar-icon':'#374151'},
-                      dark:{'--sidebar-text':'#CBD5E1','--sidebar-hover-bg':'#1f2937','--sidebar-hover-text':'#FFFFFF','--sidebar-active-bg':'#0D9488','--sidebar-active-text':'#FFFFFF','--sidebar-border':'#374151','--sidebar-group-text':'#6B7280','--sidebar-title':'#FFFFFF','--sidebar-icon':'#9CA3AF'},
+                      light:{'--sidebar-text':'#000000','--sidebar-hover-bg':'#F1F5F9','--sidebar-hover-text':'#0F172A','--sidebar-active-bg':colors[appTheme.primaryColor],'--sidebar-active-text':'#FFFFFF','--sidebar-border':'#CBD5E1','--sidebar-group-text':'#374151','--sidebar-title':'#000000','--sidebar-icon':'#374151'},
+                      dark:{'--sidebar-text':'#CBD5E1','--sidebar-hover-bg':'#1f2937','--sidebar-hover-text':'#FFFFFF','--sidebar-active-bg':colors[appTheme.primaryColor],'--sidebar-active-text':'#FFFFFF','--sidebar-border':'#374151','--sidebar-group-text':'#6B7280','--sidebar-title':'#FFFFFF','--sidebar-icon':'#9CA3AF'},
                       classic:{'--sidebar-text':'#e8d5c4','--sidebar-hover-bg':'#5c4033','--sidebar-hover-text':'#fefcf8','--sidebar-active-bg':'#8b4513','--sidebar-active-text':'#FFFFFF','--sidebar-border':'#5c4033','--sidebar-group-text':'#a0836e','--sidebar-title':'#fefcf8','--sidebar-icon':'#a0836e'},
                     }
                     Object.entries(sv[appTheme.mode] || sv.light).forEach(([k,v]) => root.style.setProperty(k,v))
@@ -802,9 +803,9 @@ export default function SettingsPage() {
                     window.dispatchEvent(new Event('theme-updated'))
                     setAppearanceMsg('✅ ' + t.appearance_saved)
                     setTimeout(() => setAppearanceMsg(''), 2000)
-                  }} className="w-full py-2.5 bg-blue-600 text-white rounded-xl text-sm font-medium">
+                  }} className="w-full">
                     💾 {t.btn_save}
-                  </button>
+                  </Button>
                 </div>
               )}
 
@@ -833,14 +834,14 @@ export default function SettingsPage() {
                     })}
                   </div>
                   {menuControlMsg && <p className="text-sm text-green-600">{menuControlMsg}</p>}
-                  <button onClick={() => {
+                  <Button onClick={() => {
                     localStorage.setItem('hidden_menus', JSON.stringify(hiddenMenus))
                     window.dispatchEvent(new Event('menu-updated'))
                     setMenuControlMsg('✅ ' + t.menu_control_saved)
                     setTimeout(() => setMenuControlMsg(''), 2000)
-                  }} className="w-full py-2.5 bg-blue-600 text-white rounded-xl text-sm font-medium">
+                  }} className="w-full">
                     💾 {t.btn_save}
-                  </button>
+                  </Button>
                 </div>
               )}
 
@@ -848,7 +849,7 @@ export default function SettingsPage() {
                 <div className="space-y-3">
                   <div className="flex justify-between items-center">
                     <p className="text-sm text-gray-500">{t.settings_role_title}</p>
-                    <button onClick={() => setRoleModal({ name: '', permissions: [] })} className="px-3 py-2 bg-blue-600 text-white rounded-lg text-sm">{t.settings_role_add}</button>
+                    <Button size="sm" onClick={() => setRoleModal({ name: '', permissions: [] })}>{t.settings_role_add}</Button>
                   </div>
                   {roles.map(r => (
                     <div key={r.id} className="border rounded-xl p-4 flex items-start justify-between">
@@ -942,9 +943,9 @@ export default function SettingsPage() {
             </div>
             <div className="flex gap-2 mt-5">
               <button onClick={() => setUserModal(null)} className="flex-1 py-2 border rounded-lg text-sm">{t.cancel}</button>
-              <button onClick={saveUser} disabled={userSaving} className="flex-1 py-2 bg-blue-600 text-white rounded-lg text-sm disabled:opacity-50">
+              <Button onClick={saveUser} disabled={userSaving} className="flex-1">
                 {userSaving ? t.settings_saving : '✅ ' + t.save}
-              </button>
+              </Button>
             </div>
           </div>
         </div>
@@ -971,9 +972,9 @@ export default function SettingsPage() {
             </div>
             <div className="flex gap-2">
               <button onClick={() => setRoleModal(null)} className="flex-1 py-2 border rounded-lg text-sm">{t.cancel}</button>
-              <button onClick={saveRole} disabled={roleSaving || !roleModal.name} className="flex-1 py-2 bg-blue-600 text-white rounded-lg text-sm disabled:opacity-50">
+              <Button onClick={saveRole} disabled={roleSaving || !roleModal.name} className="flex-1">
                 {roleSaving ? t.settings_saving : '✅ ' + t.save}
-              </button>
+              </Button>
             </div>
           </div>
         </div>
@@ -984,7 +985,7 @@ export default function SettingsPage() {
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[70] p-4">
           <div className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-2xl text-center">
             <div className="text-5xl mb-3">🚪</div>
-            <h2 className="font-bold text-lg mb-2" style={{color:'var(--color-text)'}}>{t.logout_confirm}</h2>
+            <h2 className="font-bold text-lg mb-2 text-[var(--color-text)]">{t.logout_confirm}</h2>
             <p className="text-sm text-gray-400 mb-5">{t.logout_confirm_desc}</p>
             <div className="flex gap-3">
               <button onClick={() => setShowLogout(false)}

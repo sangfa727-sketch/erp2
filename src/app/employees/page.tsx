@@ -322,7 +322,7 @@ export default function EmployeesPage() {
                 <div className="flex gap-2">
                   {(['salary','bonus','deduction'] as const).map(v=>(
                     <button key={v} onClick={()=>setSalaryModal({...salaryModal,type:v})}
-                      className={`flex-1 py-2 rounded-lg text-xs font-medium border ${salaryModal.type===v?'bg-blue-600 text-white border-blue-600':'bg-white'}`}>
+                      className={`flex-1 py-2 rounded-lg text-xs font-medium border ${salaryModal.type===v?'bg-[var(--color-primary)] text-white border-[var(--color-primary)]':'bg-white'}`}>
                       {v==='salary'?tAny.emp_pay_salary:v==='bonus'?tAny.emp_pay_bonus:tAny.emp_pay_deduction}
                     </button>
                   ))}
