@@ -100,12 +100,7 @@ export default function BarcodeScanner({ onScan, onClose }: BarcodeScannerProps)
         <div className="grid grid-cols-2 gap-2 mb-4">
           {(['usb','camera'] as const).map(m => (
             <button key={m} onClick={() => { setMode(m); setError('') }}
-              className="py-2.5 rounded-xl text-sm font-medium transition-all"
-              style={{
-                backgroundColor: mode === m ? 'var(--color-primary, #2563eb)' : 'var(--color-bg, #f9fafb)',
-                color: mode === m ? '#fff' : 'var(--color-text-sub, #6b7280)',
-                border: '1px solid var(--color-border, #e5e7eb)',
-              }}>
+              className={`py-2.5 rounded-xl text-sm font-medium transition-all min-h-11 border border-line ${mode === m ? 'bg-primary text-white' : 'bg-canvas text-ink-secondary'}`}>
               {m === 'usb' ? '🔌 USB Scanner' : '📷 Camera'}
             </button>
           ))}

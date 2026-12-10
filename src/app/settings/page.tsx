@@ -521,7 +521,7 @@ export default function SettingsPage() {
                           }} />
                         <label htmlFor="logo_upload" className="cursor-pointer px-4 py-2 bg-surface-3 hover:bg-surface-3 text-ink-secondary rounded-lg text-sm inline-block">{t.settings_logo_select}</label>
                         {company.logo_url && (
-                          <button onClick={() => setCompany({ ...company, logo_url: null })} className="ml-2 px-3 py-2 bg-danger-bg text-danger rounded-lg text-sm">{t.settings_logo_delete}</button>
+                          <button onClick={() => setCompany({ ...company, logo_url: null })} className="ml-2 px-3 py-2 bg-danger-bg text-danger rounded-lg text-sm min-h-11">{t.settings_logo_delete}</button>
                         )}
                         <p className="text-xs text-ink-muted mt-1">{t.settings_logo_hint}</p>
                       </div>
@@ -575,7 +575,7 @@ export default function SettingsPage() {
                       <div>
                         <p className="font-medium text-sm">{u.full_name}</p>
                         <div className="flex items-center gap-2 mt-0.5">
-                          <span className={`px-2 py-0.5 rounded-full text-xs ${String(u.role || '').trim().toLowerCase() === 'admin' ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'}`}>{u.role}</span>
+                          <span className={`px-2 py-0.5 rounded-full text-xs ${String(u.role || '').trim().toLowerCase() === 'admin' ? 'bg-violet-bg text-violet' : 'bg-info-bg text-info'}`}>{u.role}</span>
                           <span className="text-xs text-ink-muted">
                             {['admin', 'owner'].includes(String(u.role || '').toLowerCase()) ? '📧 Admin' : '🔑 Staff PIN'}
                           </span>
@@ -890,7 +890,7 @@ export default function SettingsPage() {
                 <label className="block text-xs font-medium text-ink-secondary mb-2">{t.settings_user_role}</label>
                 <div className="flex gap-2 flex-wrap mb-3">
                   <button onClick={() => setUserModal({...userModal, role: 'Admin', role_id: null, permissions: ['all']})}
-                    className={'px-3 py-1.5 min-h-11 rounded-lg text-xs font-medium border-2 transition-all ' + (String(userModal.role || '').trim().toLowerCase()==='admin' ? 'border-purple-500 bg-purple-50 text-purple-700' : 'border-line text-ink-muted')}>
+                    className={'px-3 py-1.5 min-h-11 rounded-lg text-xs font-medium border-2 transition-all ' + (String(userModal.role || '').trim().toLowerCase()==='admin' ? 'border-violet-border bg-violet-bg text-violet' : 'border-line text-ink-muted')}>
                     🔑 Admin
                   </button>
                   {roles.map((r:any) => (
@@ -934,7 +934,7 @@ export default function SettingsPage() {
               </div>
             </div>
             <div className="flex gap-2 mt-5">
-              <button onClick={() => setUserModal(null)} className="flex-1 py-2 border rounded-lg text-sm">{t.cancel}</button>
+              <button onClick={() => setUserModal(null)} className="flex-1 py-2 border border-line rounded-lg text-sm min-h-11">{t.cancel}</button>
               <Button onClick={saveUser} disabled={userSaving} className="flex-1">
                 {userSaving ? t.settings_saving : '✅ ' + t.save}
               </Button>
@@ -963,7 +963,7 @@ export default function SettingsPage() {
               </div>
             </div>
             <div className="flex gap-2">
-              <button onClick={() => setRoleModal(null)} className="flex-1 py-2 border rounded-lg text-sm">{t.cancel}</button>
+              <button onClick={() => setRoleModal(null)} className="flex-1 py-2 border border-line rounded-lg text-sm min-h-11">{t.cancel}</button>
               <Button onClick={saveRole} disabled={roleSaving || !roleModal.name} className="flex-1">
                 {roleSaving ? t.settings_saving : '✅ ' + t.save}
               </Button>

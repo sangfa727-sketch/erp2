@@ -198,9 +198,9 @@ export default function AdminProductsPage() {
             <div className="text-xs font-medium mb-1 truncate text-ink-secondary">{(t as any).prod_stock_value || 'Stock Value'}</div>
             <div className="text-lg md:text-xl font-semibold tabular-nums truncate text-ink">K {totalValue.toLocaleString()}</div>
           </div>
-          <div className="min-w-0 rounded-xl border p-3 md:p-4" style={{backgroundColor:'var(--color-card)',borderColor:lowStockCount > 0 ? '#fecaca' : 'var(--color-border)'}}>
-            <div className="text-xs font-medium mb-1 truncate" style={{color:lowStockCount > 0 ? '#dc2626' : 'var(--color-text-sub)'}}>{(t as any).prod_low_stock || 'Low Stock'}</div>
-            <div className="text-xl md:text-2xl font-semibold tabular-nums" style={{color:lowStockCount > 0 ? '#dc2626' : 'var(--color-text)'}}>{lowStockCount}</div>
+          <div className={`min-w-0 rounded-xl border p-3 md:p-4 bg-surface-1 ${lowStockCount > 0 ? 'border-danger-border' : 'border-line'}`}>
+            <div className={`text-xs font-medium mb-1 truncate ${lowStockCount > 0 ? 'text-danger' : 'text-ink-secondary'}`}>{(t as any).prod_low_stock || 'Low Stock'}</div>
+            <div className={`text-xl md:text-2xl font-semibold tabular-nums ${lowStockCount > 0 ? 'text-danger' : 'text-ink'}`}>{lowStockCount}</div>
           </div>
         </div>
 
@@ -226,13 +226,7 @@ export default function AdminProductsPage() {
               {filtered.map(p => {
                 const isLow = Number(p.stock_qty) <= Number(p.reorder_level)
                 return (
-                  <div key={p.id} data-vocab-row="product" className="material-control rounded-xl p-4 transition-all active:scale-[0.99]"
-                    style={{
-                      backgroundColor:'var(--color-card)', 
-                      border:'1px solid var(--color-border)',
-                      borderLeft: `4px solid ${isLow ? '#ef4444' : '#22c55e'}`,
-                      boxShadow:'0 4px 20px rgba(0,0,0,0.06), 0 1px 4px rgba(0,0,0,0.04)'
-                    }}>
+                  <div key={p.id} data-vocab-row="product" className={`material-control rounded-xl p-4 transition-all active:scale-[0.99] bg-surface-1 border border-line border-l-4 shadow-md ${isLow ? 'border-l-danger' : 'border-l-success'}`}>
                     <div className="flex items-start justify-between mb-3">
                       <div className="flex-1 min-w-0 pr-2">
                         <p className="font-bold text-sm text-ink">{p.name}</p>
@@ -258,7 +252,7 @@ export default function AdminProductsPage() {
                       </div>
                       <div className="rounded-xl p-2.5 text-center bg-canvas">
                         <p className="text-xs mb-0.5 text-ink-secondary">Stock</p>
-                        <p className="text-sm font-bold" style={{color: isLow ? '#ef4444' : 'var(--color-text)'}}>{Number(p.stock_qty).toLocaleString()}</p>
+                        <p className={`text-sm font-bold ${isLow ? 'text-danger' : 'text-ink'}`}>{Number(p.stock_qty).toLocaleString()}</p>
                       </div>
                     </div>
                   </div>
@@ -267,11 +261,7 @@ export default function AdminProductsPage() {
             </div>
 
             {/* Desktop: Table view - Floating Style */}
-            <div className="hidden md:block material-control rounded-xl overflow-hidden" style={{
-              backgroundColor:'var(--color-card)', 
-              border:'1px solid var(--color-border)',
-              boxShadow:'0 4px 20px rgba(0,0,0,0.06), 0 1px 4px rgba(0,0,0,0.04)'
-            }}>
+            <div className="hidden md:block material-control rounded-xl overflow-hidden bg-surface-1 border border-line shadow-md">
               <div className="p-4 border-b bg-canvas border-line">
                 <h2 className="font-bold text-ink">🛒 {(t as any).prod_list_title || 'Product List'}</h2>
               </div>
@@ -302,7 +292,7 @@ export default function AdminProductsPage() {
                           <td className="p-3 text-xs text-ink-secondary">{getCatName(p.category_id)}</td>
                           <td className="p-3 text-right font-bold text-[var(--color-primary)]">K {Number(p.selling_price).toLocaleString()}</td>
                           <td className="p-3 text-right text-ink-secondary">K {Number(p.base_cost).toLocaleString()}</td>
-                          <td className="p-3 text-right font-bold" style={{color: isLow ? '#ef4444' : 'var(--color-text)'}}>
+                          <td className={`p-3 text-right font-bold ${isLow ? 'text-danger' : 'text-ink'}`}>
                             {Number(p.stock_qty).toLocaleString()}
                             {isLow && <span className="ml-1 text-xs">⚠️</span>}
                           </td>
@@ -344,8 +334,8 @@ export default function AdminProductsPage() {
               <div>
                 <label className="block text-xs font-medium mb-1 text-ink-secondary">{t.prod_field_category}</label>
                 <ERPSelect value={modal.data.category_id || ''} onChange={e => setModal(m => ({ ...m, data: { ...m.data, category_id: e.target.value || null } }))}
-                  className="pos-search w-full min-h-[48px] p-3 rounded-xl text-sm outline-none transition-all"
-                  style={{backgroundColor:'var(--color-bg)', border:'1px solid var(--color-border)', color:'var(--color-text)'}}>
+                  className="pos-search w-full min-h-[48px] p-3 rounded-xl text-sm outline-none transition-all bg-canvas border border-line text-ink"
+                 >
                   <option value="">{t.prod_no_category}</option>
                   {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </ERPSelect>
@@ -382,8 +372,8 @@ export default function AdminProductsPage() {
                 <div>
                   <label className="block text-xs font-medium mb-1 text-ink-secondary">{t.prod_field_unit}</label>
                   <ERPSelect value={modal.data.unit || 'ခု'} onChange={e => setModal(m => ({ ...m, data: { ...m.data, unit: e.target.value } }))}
-                    className="w-full p-2.5 rounded-xl text-sm outline-none transition-all"
-                    style={{backgroundColor:'var(--color-bg)', border:'1px solid var(--color-border)', color:'var(--color-text)'}}>
+                    className="w-full p-2.5 rounded-xl text-sm outline-none transition-all bg-canvas border border-line text-ink"
+                   >
                     {uoms.map(u => <option key={u} value={u}>{u}</option>)}
                   </ERPSelect>
                 </div>

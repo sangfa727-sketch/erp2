@@ -99,7 +99,7 @@ export default function ReceiptPage() {
             <p className="text-center text-xs">{t.receipt_thank_you}</p>
             <div className="flex gap-2 mt-4 no-print">
               <Button size="sm" onClick={() => window.print()} className="flex-1">🖨️ {t.receipt_print}</Button>
-              <button onClick={() => router.push('/pos')} className="flex-1 bg-gray-600 text-white py-2 rounded text-xs">{t.receipt_new_sale}</button>
+              <button onClick={() => router.push('/pos')} className="flex-1 bg-gray-600 text-white py-2 rounded text-xs min-h-11">{t.receipt_new_sale}</button>
             </div>
           </div>
         )}
@@ -167,7 +167,7 @@ export default function ReceiptPage() {
             </div>
             <div className="flex gap-3 mt-6 no-print">
               <Button size="sm" onClick={() => window.print()} className="flex-1">🖨️ {t.receipt_print_invoice}</Button>
-              <button onClick={() => router.push('/pos')} className="flex-1 bg-gray-600 text-white py-2 rounded-lg text-sm">{t.receipt_new_sale}</button>
+              <button onClick={() => router.push('/pos')} className="flex-1 bg-gray-600 text-white py-2 rounded-lg text-sm min-h-11">{t.receipt_new_sale}</button>
             </div>
           </div>
         )}

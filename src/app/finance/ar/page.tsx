@@ -454,11 +454,7 @@ export default function ARPage() {
         {loadError && <div role="alert" className="mb-4 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger">{loadError}</div>}
 
         {/* Total AR */}
-        <div className="material-control rounded-xl p-4 mb-4" style={{
-          background:'var(--tint-warning-gradient)',
-          border:'1px solid var(--color-warning-border)',
-          boxShadow:'0 4px 20px rgba(249,115,22,0.1), 0 1px 4px rgba(0,0,0,0.05)'
-        }}>
+        <div className="material-control rounded-xl p-4 mb-4 bg-[var(--tint-warning-gradient)] border border-warning-border shadow-[0_4px_20px_rgba(249,115,22,0.1),0_1px_4px_rgba(0,0,0,0.05)]">
           <div className="flex items-center justify-between">
             <div>
               <div className="text-sm font-medium mb-1 text-[var(--color-warning)]">📨 {t.ar_total}</div>
@@ -474,11 +470,7 @@ export default function ARPage() {
 
         {!filterCustomer ? (
           /* Customer List */
-          <div className="material-control rounded-xl overflow-hidden mb-6" style={{
-          background:'var(--color-card)',
-          border:'1px solid var(--color-border)',
-          boxShadow:'0 4px 20px rgba(0,0,0,0.06), 0 1px 4px rgba(0,0,0,0.04)'
-        }}>
+          <div className="material-control rounded-xl overflow-hidden mb-6 bg-surface-1 border border-line shadow-md">
             <div className="p-4 border-b bg-canvas border-line">
               <h2 className="font-bold text-[var(--color-text)]">{t.ar_customer_list}</h2>
             </div>
@@ -696,8 +688,8 @@ export default function ARPage() {
             </div>
             {msg && <p className={'text-sm mt-3 '+(msg.includes('✅')?'text-success':'text-danger')}>{msg}</p>}
             <div className="flex gap-2 mt-4">
-              <button onClick={() => { discardUnsubmittedRequest('erp2:ar:pending:' + (receiveModal.txn?.id || ''), requestKey); setReceiveModal({open:false,txn:null}); setRequestKey(null); setMsg('') }} disabled={saving} className="flex-1 py-2 border rounded-lg text-sm">{t.btn_cancel}</button>
-              <button onClick={handleReceive} disabled={saving} className="flex-1 py-2 bg-green-600 text-white rounded-lg text-sm disabled:opacity-50">
+              <button onClick={() => { discardUnsubmittedRequest('erp2:ar:pending:' + (receiveModal.txn?.id || ''), requestKey); setReceiveModal({open:false,txn:null}); setRequestKey(null); setMsg('') }} disabled={saving} className="flex-1 py-2 border border-line rounded-lg text-sm min-h-11">{t.btn_cancel}</button>
+              <button onClick={handleReceive} disabled={saving} className="flex-1 py-2 bg-green-600 text-white rounded-lg text-sm disabled:opacity-50 min-h-11">
                 {saving ? t.loading : t.ar_confirm_btn}
               </button>
             </div>
@@ -738,8 +730,8 @@ export default function ARPage() {
             </div>
             {msg && <p className={'text-sm mt-3 '+(msg.includes('✅')?'text-success':'text-danger')}>{msg}</p>}
             <div className="flex gap-2 mt-4">
-              <button onClick={() => { discardUnsubmittedRequest('erp2:ar:manual:pending', manualARRequestKey); setAddModal(false); setManualARRequestKey(null); setMsg('') }} disabled={saving} className="flex-1 py-2 border rounded-lg text-sm">{t.btn_cancel}</button>
-              <button onClick={handleAddManualAR} disabled={saving} className="flex-1 py-2 bg-orange-500 text-white rounded-lg text-sm disabled:opacity-50">
+              <button onClick={() => { discardUnsubmittedRequest('erp2:ar:manual:pending', manualARRequestKey); setAddModal(false); setManualARRequestKey(null); setMsg('') }} disabled={saving} className="flex-1 py-2 border border-line rounded-lg text-sm min-h-11">{t.btn_cancel}</button>
+              <button onClick={handleAddManualAR} disabled={saving} className="flex-1 py-2 bg-orange-500 text-white rounded-lg text-sm disabled:opacity-50 min-h-11">
                 {saving ? t.loading : t.ar_add_debt_confirm}
               </button>
             </div>

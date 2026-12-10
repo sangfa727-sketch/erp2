@@ -135,22 +135,20 @@ export default function InventoryPage() {
               {filtered.map(p => {
                 const isLow = p.stock_qty <= p.reorder_level
                 return (
-                  <div key={p.id} className="material-control rounded-xl p-4"
-                    style={{backgroundColor:'var(--color-card)', border:`1px solid ${isLow ? '#fecaca' : 'var(--color-border)'}`, boxShadow:'0 1px 3px rgba(0,0,0,0.05)'}}>
+                  <div key={p.id} className={`material-control rounded-xl p-4 bg-surface-1 border shadow-sm ${isLow ? 'border-danger-border' : 'border-line'}`}>
                     <div className="flex items-start justify-between mb-3">
                       <div className="flex-1 min-w-0 pr-2">
                         <p className="font-semibold text-sm text-ink">{p.name}</p>
                         <p className="text-xs mt-0.5 font-mono text-ink-secondary">{p.sku}</p>
                       </div>
-                      <span className={`text-xs px-2 py-1 rounded-full font-medium`}
-                        style={{backgroundColor: isLow ? '#fee2e2' : '#dcfce7', color: isLow ? '#dc2626' : '#16a34a'}}>
+                      <span className={`text-xs px-2 py-1 rounded-full font-medium ${isLow ? 'bg-danger-bg text-danger' : 'bg-success-bg text-success'}`}>
                         {isLow ? t.inv_status_low : t.inv_status_ok}
                       </span>
                     </div>
                     <div className="grid grid-cols-2 gap-2 mb-3">
                       <div className="rounded-lg p-2 text-center bg-canvas">
                         <p className="text-xs text-ink-secondary">Stock</p>
-                        <p className="text-lg font-bold" style={{color: isLow ? '#dc2626' : 'var(--color-text)'}}>{Number(p.stock_qty).toLocaleString()}</p>
+                        <p className={`text-lg font-bold ${isLow ? 'text-danger' : 'text-ink'}`}>{Number(p.stock_qty).toLocaleString()}</p>
                       </div>
                       <div className="rounded-lg p-2 text-center bg-canvas">
                         <p className="text-xs text-ink-secondary">Reorder</p>
@@ -196,9 +194,7 @@ export default function InventoryPage() {
                       <td className="p-3 text-right font-bold text-ink">{Number(p.stock_qty).toLocaleString()}</td>
                       <td className="p-3 text-right text-ink-secondary">{Number(p.reorder_level).toLocaleString()}</td>
                       <td className="p-3 text-center">
-                        <span className="text-xs px-2 py-1 rounded-full font-medium"
-                          style={{backgroundColor: p.stock_qty <= p.reorder_level ? '#fee2e2' : '#dcfce7',
-                            color: p.stock_qty <= p.reorder_level ? '#dc2626' : '#16a34a'}}>
+                        <span className={`text-xs px-2 py-1 rounded-full font-medium ${p.stock_qty <= p.reorder_level ? 'bg-danger-bg text-danger' : 'bg-success-bg text-success'}`}>
                           {p.stock_qty <= p.reorder_level ? t.inv_status_low : t.inv_status_ok}
                         </span>
                       </td>

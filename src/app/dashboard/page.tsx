@@ -442,9 +442,9 @@ export default function DashboardPage() {
         <section aria-label="Quick actions" className="mb-5">
           <div className="erp-stagger grid grid-cols-2 md:grid-cols-4 gap-2.5 md:gap-3">
             {quickActions.filter(item => canView(item.permission)).map(({ href, icon: Icon, title, hint }, i) => (
-              <Link key={href} href={href} className="material-control group min-h-[104px] md:min-h-[116px] rounded-xl p-4 flex flex-col justify-between" style={{ background: i === 0 ? 'var(--surface-1)' : 'var(--surface-2)', borderColor: i === 0 ? 'var(--color-primary)' : 'var(--color-border)' }}>
+              <Link key={href} href={href} className={`material-control group min-h-[104px] md:min-h-[116px] rounded-xl p-4 flex flex-col justify-between border ${i === 0 ? 'bg-surface-1 border-primary' : 'bg-surface-2 border-line'}`}>
                 <div className="flex items-center justify-between">
-                  <span className="flex items-center justify-center" style={{ color: i === 0 ? 'var(--color-primary)' : 'var(--color-text)' }}>
+                  <span className={`flex items-center justify-center ${i === 0 ? 'text-primary' : 'text-ink'}`}>
                     <Icon size={20} aria-hidden="true" />
                   </span>
                   <ArrowRight size={14} aria-hidden="true" className="opacity-50 group-hover:opacity-100" />
@@ -575,11 +575,7 @@ export default function DashboardPage() {
                             <div key={i} className="rounded-xl p-3 bg-surface-2 border border-line">
                               <div className="flex items-center justify-between mb-2">
                                 <div className="flex items-center gap-2">
-                                  <span className="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold"
-                                    style={{
-                                      backgroundColor: i === 0 ? 'var(--color-primary)' : 'var(--surface-3)',
-                                      color: i === 0 ? '#FFFFFF' : 'var(--color-text-secondary)',
-                                    }}>
+                                  <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${i === 0 ? 'bg-primary text-white' : 'bg-surface-3 text-ink-secondary'}`}>
                                     {i + 1}
                                   </span>
                                   <span className="text-sm font-semibold truncate max-w-[140px] text-ink">
@@ -628,19 +624,14 @@ export default function DashboardPage() {
                           const isOut = Number(p.stock_qty) <= 0
                           return (
                             <Link key={p.id} href="/inventory">
-                              <div className="flex items-center justify-between px-4 py-3 rounded-xl cursor-pointer transition-all hover:scale-[1.01]"
-                                style={{
-                                  background: isOut ? 'var(--color-danger-bg)' : 'var(--color-warning-bg)',
-                                  border: `1px solid ${isOut ? 'var(--color-danger-border)' : 'var(--color-warning-border)'}`,
-                                }}>
+                              <div className={`flex items-center justify-between px-4 py-3 rounded-xl cursor-pointer transition-all hover:scale-[1.01] border ${isOut ? 'bg-danger-bg border-danger-border' : 'bg-warning-bg border-warning-border'}`}>
                                 <div className="flex items-center gap-2">
-                                  <TriangleAlert size={18} aria-hidden="true" style={{ color: isOut ? 'var(--color-danger)' : 'var(--color-warning)' }} />
-                                  <span className="text-sm font-medium truncate" style={{ color: isOut ? 'var(--color-danger)' : 'var(--color-warning)' }}>
+                                  <TriangleAlert size={18} aria-hidden="true" className={isOut ? 'text-danger' : 'text-warning'} />
+                                  <span className={`text-sm font-medium truncate ${isOut ? 'text-danger' : 'text-warning'}`}>
                                     {p.name}
                                   </span>
                                 </div>
-                                <span className="text-xs font-bold px-3 py-1 rounded-full text-white"
-                                  style={{ backgroundColor: isOut ? 'var(--color-danger)' : 'var(--color-warning)' }}>
+                                <span className={`text-xs font-bold px-3 py-1 rounded-full text-white ${isOut ? 'bg-danger' : 'bg-warning'}`}>
                                   {isOut ? 'OUT' : `${p.stock_qty} left`}
                                 </span>
                               </div>

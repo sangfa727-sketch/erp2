@@ -165,7 +165,7 @@ export default function CustomersPage() {
             </div>
             <div className="text-right min-w-0">
               <div className="text-xs text-ink-secondary">{totalWithDebt > 0 ? ((t as any).cust_debt_count || 'With debt') : ((t as any).cust_no_debt || 'No debt')}</div>
-              <div className="text-sm font-semibold tabular-nums" style={{color:totalWithDebt > 0 ? '#d97706' : 'var(--color-text)'}}>{totalWithDebt > 0 ? `${totalWithDebt} · K ${totalBalance.toLocaleString()}` : '—'}</div>
+              <div className={`text-sm font-semibold tabular-nums ${totalWithDebt > 0 ? 'text-warning' : 'text-ink'}`}>{totalWithDebt > 0 ? `${totalWithDebt} · K ${totalBalance.toLocaleString()}` : '—'}</div>
             </div>
           </div>
         </div>
@@ -199,13 +199,7 @@ export default function CustomersPage() {
             </div>
           ) : filtered.map(c => (
             <div key={c.id} 
-              className="erp-mobile-record-card material-control rounded-xl p-4 transition-all active:scale-[0.99]"
-              style={{
-                background: 'var(--color-card)',
-                border: '1px solid var(--color-border)',
-                borderLeft: `4px solid ${c.is_blacklisted ? '#ef4444' : Number(c.current_balance) > 0 ? '#f59e0b' : '#22c55e'}`,
-                boxShadow: '0 4px 20px rgba(0,0,0,0.06), 0 1px 4px rgba(0,0,0,0.04)'
-              }}>
+              className={`erp-mobile-record-card material-control rounded-xl p-4 transition-all active:scale-[0.99] bg-surface-1 border border-line border-l-4 shadow-md ${c.is_blacklisted ? 'border-l-danger' : Number(c.current_balance) > 0 ? 'border-l-warning' : 'border-l-success'}`}>
               <div className="flex justify-between items-start mb-3">
                 <div>
                   <p className="font-bold text-ink">{c.contact_name}</p>
@@ -255,11 +249,7 @@ export default function CustomersPage() {
         </div>
 
         {/* Desktop Table - Floating Style */}
-        <div className="material-control hidden md:block rounded-xl overflow-hidden" style={{
-          background: 'var(--color-card)',
-          border: '1px solid var(--color-border)',
-          boxShadow: '0 4px 20px rgba(0,0,0,0.06), 0 1px 4px rgba(0,0,0,0.04)'
-        }}>
+        <div className="material-control hidden md:block rounded-xl overflow-hidden bg-surface-1 border border-line shadow-md">
           <div className="p-4 border-b bg-canvas border-line">
             <h2 className="font-bold text-ink">👤 {(t as any).cust_list_title || 'Customer List'}</h2>
           </div>

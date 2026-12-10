@@ -56,6 +56,11 @@ const config: Config = {
           bg: 'var(--color-info-bg)',
           border: 'var(--color-info-border)',
         },
+        violet: {
+          DEFAULT: 'var(--color-violet)',
+          bg: 'var(--color-violet-bg)',
+          border: 'var(--color-violet-border)',
+        },
       },
       borderRadius: {
         sm: 'var(--radius-sm)',

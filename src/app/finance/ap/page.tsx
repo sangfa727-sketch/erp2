@@ -408,8 +408,8 @@ export default function APPage() {
             </div>
             {msg && <p className={'text-sm mt-3 ' + (msg.includes('✅')?'text-success':'text-danger')}>{msg}</p>}
             <div className="flex gap-2 mt-4">
-              <button onClick={() => { discardUnsubmittedRequest('erp2:ap:pending:' + (modal.purchase?.id || ''), requestKey); setModal({open:false,purchase:null}); setRequestKey(null); setMsg('') }} disabled={saving} className="flex-1 py-2 border rounded-lg text-sm">{t.btn_cancel}</button>
-              <button onClick={handleSave} disabled={saving} className="flex-1 py-2 bg-orange-600 text-white rounded-lg text-sm disabled:opacity-50">
+              <button onClick={() => { discardUnsubmittedRequest('erp2:ap:pending:' + (modal.purchase?.id || ''), requestKey); setModal({open:false,purchase:null}); setRequestKey(null); setMsg('') }} disabled={saving} className="flex-1 py-2 border border-line rounded-lg text-sm min-h-11">{t.btn_cancel}</button>
+              <button onClick={handleSave} disabled={saving} className="flex-1 py-2 bg-orange-600 text-white rounded-lg text-sm disabled:opacity-50 min-h-11">
                 {saving ? t.loading : t.ap_confirm_btn}
               </button>
             </div>

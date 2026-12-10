@@ -3,12 +3,12 @@ import type { ReactNode } from 'react'
 export type BadgeTone = 'success' | 'warning' | 'danger' | 'info' | 'neutral' | 'accent'
 
 const TONES: Record<BadgeTone, { bg: string; border: string; color: string }> = {
-  success: { bg: 'var(--color-success-bg)', border: 'var(--color-success-border)', color: 'var(--color-success)' },
-  warning: { bg: 'var(--color-warning-bg)', border: 'var(--color-warning-border)', color: 'var(--color-warning)' },
-  danger: { bg: 'var(--color-danger-bg)', border: 'var(--color-danger-border)', color: 'var(--color-danger)' },
-  info: { bg: 'var(--color-info-bg)', border: 'var(--color-info-border)', color: 'var(--color-info)' },
-  neutral: { bg: 'var(--surface-2)', border: 'var(--color-border)', color: 'var(--color-text-secondary)' },
-  accent: { bg: 'var(--color-info-bg)', border: 'var(--color-info-border)', color: 'var(--color-primary)' },
+  success: { bg: 'bg-success-bg', border: 'border-success-border', color: 'text-success' },
+  warning: { bg: 'bg-warning-bg', border: 'border-warning-border', color: 'text-warning' },
+  danger: { bg: 'bg-danger-bg', border: 'border-danger-border', color: 'text-danger' },
+  info: { bg: 'bg-info-bg', border: 'border-info-border', color: 'text-info' },
+  neutral: { bg: 'bg-surface-2', border: 'border-line', color: 'text-ink-secondary' },
+  accent: { bg: 'bg-info-bg', border: 'border-info-border', color: 'text-primary' },
 }
 
 /** Shared ERP badge (P1 design system): status tones from the token system. */
@@ -20,8 +20,7 @@ export default function Badge({ tone = 'neutral', children, className = '' }: {
   const t = TONES[tone]
   return (
     <span
-      style={{ background: t.bg, border: `1px solid ${t.border}`, color: t.color }}
-      className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap ${className}`}
+      className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap border ${t.bg} ${t.border} ${t.color} ${className}`}
     >
       {children}
     </span>

@@ -301,7 +301,7 @@ export default function EmployeesPage() {
             </div>
             {msg&&<p className={'text-sm mt-3 '+(msg.includes('✅')?'text-success':'text-danger')}>{msg}</p>}
             <div className="flex gap-2 mt-4">
-              <button onClick={()=>!saving && (setModal(null),setMsg(''))} disabled={saving} className="flex-1 py-2.5 border rounded-lg text-sm disabled:opacity-50">{t.btn_cancel}</button>
+              <button onClick={()=>!saving && (setModal(null),setMsg(''))} disabled={saving} className="flex-1 py-2.5 border rounded-lg text-sm disabled:opacity-50 min-h-11">{t.btn_cancel}</button>
               <Button variant="primary" size="md" onClick={handleSave} disabled={saving} className="flex-1">
                 {saving?t.settings_saving:'✅ '+t.btn_save}
               </Button>
@@ -359,8 +359,8 @@ export default function EmployeesPage() {
             </div>
             {msg&&<p className={'text-sm mt-3 '+(msg.includes('✅')?'text-success':'text-danger')}>{msg}</p>}
             <div className="flex gap-2 mt-4">
-              <button onClick={()=>!saving && (setSalaryModal(null),setMsg(''))} disabled={saving} className="flex-1 py-2.5 border rounded-lg text-sm disabled:opacity-50">{t.btn_cancel}</button>
-              <button onClick={handlePaySalary} disabled={saving} className="flex-1 py-2.5 bg-green-600 text-white rounded-lg text-sm disabled:opacity-50">
+              <button onClick={()=>!saving && (setSalaryModal(null),setMsg(''))} disabled={saving} className="flex-1 py-2.5 border rounded-lg text-sm disabled:opacity-50 min-h-11">{t.btn_cancel}</button>
+              <button onClick={handlePaySalary} disabled={saving} className="flex-1 py-2.5 bg-green-600 text-white rounded-lg text-sm disabled:opacity-50 min-h-11">
                 {saving?t.settings_saving:tAny.emp_pay_confirm}
               </button>
             </div>

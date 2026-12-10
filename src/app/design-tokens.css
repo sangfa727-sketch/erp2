@@ -39,6 +39,9 @@
   --tint-neutral-gradient: linear-gradient(135deg, #f8fafc, #f1f5f9);
   --tint-violet-gradient: linear-gradient(135deg, #f5f3ff, #ede9fe);
   --tint-violet-border: #ddd6fe;
+  --color-violet: #7c3aed;
+  --color-violet-bg: #f5f3ff;
+  --color-violet-border: #ddd6fe;
   /* Status tones — dark-safe via --color-*-bg/border pairs, used by cards/alerts. */
   --color-success: #15803d;
   --color-success-bg: #dcfce7;
@@ -112,6 +115,9 @@
   --tint-neutral-gradient: linear-gradient(135deg, var(--surface-2), var(--surface-3));
   --tint-violet-gradient: linear-gradient(135deg, rgba(139,92,246,.22), rgba(139,92,246,.10));
   --tint-violet-border: rgba(139,92,246,.35);
+  --color-violet: #c4b5fd;
+  --color-violet-bg: rgba(139,92,246,.18);
+  --color-violet-border: rgba(139,92,246,.35);
   --shadow-md: 0 4px 20px rgba(0,0,0,.5);
   --shadow-lg: 0 10px 32px rgba(0,0,0,.55);
 }
@@ -161,4 +167,7 @@
   --tint-neutral-gradient: linear-gradient(135deg, #F5F0E8, #EDE8DE);
   --tint-violet-gradient: linear-gradient(135deg, #f5f3ff, #ede9fe);
   --tint-violet-border: #ddd6fe;
+  --color-violet: #7c3aed;
+  --color-violet-bg: #f5f3ff;
+  --color-violet-border: #ddd6fe;
 }

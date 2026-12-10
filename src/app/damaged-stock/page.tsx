@@ -215,7 +215,7 @@ export default function DamagedStockPage() {
                 <span className="text-xs text-ink-muted">{new Date(item.created_at).toLocaleDateString()}</span>
                 {item.status === 'pending' && Number(item.qty_remaining ?? item.qty ?? 0) > 0 && ['quarantine','partially_disposed'].includes(item.disposition) && (
                   <div className="flex flex-wrap gap-2">
-                    {item.supplier_id && <button onClick={() => openSupplierReturn(item)} className="px-3 py-2 rounded-lg bg-amber-600 text-white text-xs font-semibold">Supplier Return</button>}
+                    {item.supplier_id && <button onClick={() => openSupplierReturn(item)} className="px-3 py-2 rounded-lg bg-amber-600 text-white text-xs font-semibold min-h-11">Supplier Return</button>}
                     <Button size="sm" onClick={() => openDiscountedResale(item)}>Discounted Resale</Button>
                   </div>
                 )}
@@ -256,7 +256,7 @@ export default function DamagedStockPage() {
                   <td className="p-3 text-right">
                     {item.status === 'pending' && Number(item.qty_remaining ?? item.qty ?? 0) > 0 && ['quarantine','partially_disposed'].includes(item.disposition) ? (
                       <div className="flex flex-wrap justify-end gap-2">
-                        {item.supplier_id && <button onClick={() => openSupplierReturn(item)} className="px-3 py-2 rounded-lg bg-amber-600 text-white text-xs font-semibold">Supplier Return</button>}
+                        {item.supplier_id && <button onClick={() => openSupplierReturn(item)} className="px-3 py-2 rounded-lg bg-amber-600 text-white text-xs font-semibold min-h-11">Supplier Return</button>}
                         <Button size="sm" onClick={() => openDiscountedResale(item)}>Discounted Resale</Button>
                       </div>
                     ) : <span className="text-xs text-ink-muted">—</span>}
@@ -305,7 +305,7 @@ export default function DamagedStockPage() {
             <div className="flex justify-end gap-2">
               <button type="button" disabled={reselling}
                 onClick={()=>{setResellingItem(null);setResaleRequestKey('');setResaleAttempted(false);void fetchAll()}}
-                className="px-4 py-2 rounded-lg border border-line text-ink-secondary">ပယ်ဖျက်</button>
+                className="px-4 py-2 rounded-lg border border-line text-ink-secondary min-h-11">ပယ်ဖျက်</button>
               <Button type="submit" disabled={reselling}>
                 {reselling ? 'လုပ်ဆောင်နေသည်…' : 'Discounted Resale အတည်ပြုမည်'}
               </Button>
@@ -342,7 +342,7 @@ export default function DamagedStockPage() {
             {returnError && <p className="text-sm text-danger">{returnError}</p>}
             <div className="flex justify-end gap-2">
               <button type="button" disabled={returning} onClick={()=>{setReturningItem(null);setReturnRequestKey('');setReturnAttempted(false);void fetchAll()}}
-                className="px-4 py-2 rounded-lg border border-line text-ink-secondary">ပယ်ဖျက်</button>
+                className="px-4 py-2 rounded-lg border border-line text-ink-secondary min-h-11">ပယ်ဖျက်</button>
               <button type="submit" disabled={returning}
                 className="px-4 py-2 rounded-lg bg-amber-600 text-white font-semibold disabled:opacity-50">
                 {returning ? 'လုပ်ဆောင်နေသည်…' : 'Supplier Return အတည်ပြုမည်'}

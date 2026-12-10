@@ -370,7 +370,7 @@ export default function BankAccountsPage() {
             </div>
             {msg && <p className="mt-3 text-sm text-danger">{msg}</p>}
             <div className="flex gap-2 mt-5">
-              <button onClick={() => !saving && closeModal()} disabled={saving} className="flex-1 py-2 border rounded-xl text-sm disabled:opacity-50">{t.cancel}</button>
+              <button onClick={() => !saving && closeModal()} disabled={saving} className="flex-1 py-2 border border-line rounded-xl text-sm disabled:opacity-50 min-h-11">{t.cancel}</button>
               <Button variant="primary" size="md" onClick={handleSave} disabled={saving} className="flex-1">
                 {saving ? t.settings_saving : '💾 '+t.save}
               </Button>

@@ -13,6 +13,17 @@ const TONE_VARS: Record<KpiTone, { color: string; bg: string }> = {
   neutral: { color: 'var(--color-text-secondary)', bg: 'var(--surface-2)' },
 }
 
+/** Same tones as Tailwind classes (for className use; the SVG sparkline
+    still needs the raw var() values from TONE_VARS above). */
+const TONE_CLASSES: Record<KpiTone, { color: string; bg: string }> = {
+  success: { color: 'text-success', bg: 'bg-success-bg' },
+  info: { color: 'text-info', bg: 'bg-info-bg' },
+  warning: { color: 'text-warning', bg: 'bg-warning-bg' },
+  danger: { color: 'text-danger', bg: 'bg-danger-bg' },
+  accent: { color: 'text-primary', bg: 'bg-info-bg' },
+  neutral: { color: 'text-ink-secondary', bg: 'bg-surface-2' },
+}
+
 export interface KpiCardProps {
   label: string
   value: string
@@ -38,6 +49,7 @@ export default function KpiCard({
   delta = null, deltaText, deltaLabel, deltaGood, sparkline,
 }: KpiCardProps) {
   const toneVars = TONE_VARS[tone]
+  const toneClasses = TONE_CLASSES[tone]
   const showDelta = typeof delta === 'number' && Number.isFinite(delta)
   const showDeltaText = !showDelta && typeof deltaText === 'string' && deltaText.length > 0
   const good = deltaGood ?? (showDelta ? (delta as number) >= 0 : true)
@@ -61,8 +73,7 @@ export default function KpiCard({
   return (
     <Link
       href={href}
-      className="material-control rounded-xl p-3.5 md:p-4 block transition-transform duration-150 hover:-translate-y-0.5"
-      style={{ background: 'var(--surface-1)', borderColor: 'var(--color-border)' }}
+      className="material-control rounded-xl p-3.5 md:p-4 block transition-transform duration-150 hover:-translate-y-0.5 bg-surface-1"
     >
       <div className="flex items-start justify-between gap-2">
         <div className="text-xs font-semibold uppercase tracking-wide text-ink-secondary">
@@ -70,8 +81,7 @@ export default function KpiCard({
         </div>
         <span
           aria-hidden="true"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
-          style={{ background: toneVars.bg, color: toneVars.color }}
+          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${toneClasses.bg} ${toneClasses.color}`}
         >
           <Icon size={18} strokeWidth={2} aria-hidden="true" />
         </span>
@@ -83,11 +93,7 @@ export default function KpiCard({
         <div className="text-xs truncate text-ink-secondary">{sub}</div>
         {(showDelta || showDeltaText) && (
           <span
-            className="inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-0.5 text-xs font-semibold"
-            style={{
-              background: good ? 'var(--color-success-bg)' : 'var(--color-danger-bg)',
-              color: good ? 'var(--color-success)' : 'var(--color-danger)',
-            }}
+            className={`inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-0.5 text-xs font-semibold ${good ? 'bg-success-bg text-success' : 'bg-danger-bg text-danger'}`}
             title={deltaLabel}
           >
             {showDelta && <DeltaIcon size={12} aria-hidden="true" />}

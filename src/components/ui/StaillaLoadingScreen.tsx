@@ -82,7 +82,7 @@ export default function StaillaLoadingScreen({ phase }: StaillaLoadingScreenProp
           <span className="stailla-loading-progress" />
         </div>
         {isAuthenticating && (
-          <div className="mt-4 flex items-center justify-center gap-2 text-[10px] font-semibold uppercase tracking-[.19em] text-ink-muted">
+          <div className="mt-4 flex items-center justify-center gap-2 text-xs font-semibold uppercase tracking-[.19em] text-ink-muted">
             <span className="stailla-status-dot" />
             Secure authentication
           </div>

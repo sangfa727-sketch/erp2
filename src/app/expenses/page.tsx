@@ -381,7 +381,7 @@ export default function ExpensesPage() {
                     <button type="button" onClick={() => {
                       setCustomCats(prev => prev.filter(c => c !== d.category))
                       setModal(m => ({ ...m, data: { ...m.data, category: CATEGORIES[0] } }))
-                    }} className="px-3 py-2 bg-red-500 text-white rounded-lg text-lg font-bold hover:bg-red-600">−</button>
+                    }} className="px-3 py-2 bg-red-500 text-white rounded-lg text-lg font-bold hover:bg-red-600 min-h-11">−</button>
                   )}
                 </div>
               </div>
@@ -397,9 +397,9 @@ export default function ExpensesPage() {
                       setModal(m => ({ ...m, data: { ...m.data, category: newCat.trim() } }))
                     }
                     setNewCat(''); setShowNewCat(false)
-                  }} className="px-3 py-2 bg-green-500 text-white rounded-lg text-sm">{t.exp_new_cat_add}</button>
+                  }} className="px-3 py-2 bg-green-500 text-white rounded-lg text-sm min-h-11">{t.exp_new_cat_add}</button>
                   <button type="button" onClick={() => { setNewCat(''); setShowNewCat(false) }}
-                    className="px-3 py-2 bg-gray-300 rounded-lg text-sm">{t.exp_new_cat_cancel}</button>
+                    className="px-3 py-2 bg-surface-3 text-ink rounded-lg text-sm min-h-11">{t.exp_new_cat_cancel}</button>
                 </div>
               )}
 
