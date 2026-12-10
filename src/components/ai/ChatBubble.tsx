@@ -2117,14 +2117,17 @@ function Dot({ delay }: { delay: number }) {
 
 // ───────────────── Inline SVG icons ─────────────────
 // ChipIcon — AI Assistant mark (FAB + chat header).
-// A modern logo-style chip, not a robot: a square processor with pins
-// on all four sides and circuit traces running out to nodes, drawn as
-// a clean white mark on the primary circle. Electricity runs through
-// it: two glowing pulses travel the traces (horizontal + vertical,
-// SMIL animateMotion, offset by half a cycle) and the cyan core
-// breathes (cbChipCore). The small variant drops the pulse halos —
-// at 30px they muddy the mark. Sizes: 56px in the 60px FAB (thin
-// blue rim, as set in PR #59), 30px in the header avatar.
+// A modern logo-style chip, not a robot: a wide processor body with
+// pins on all four sides and circuit traces running out to nodes,
+// drawn as a clean white mark on the primary circle. "Stailla" is
+// embossed on the chip face in silver metal: a vertical silver
+// gradient fill over a dark offset copy, so the letters look raised
+// like stamped metal. Electricity still runs through it: two glowing
+// pulses travel the traces (horizontal + vertical, SMIL
+// animateMotion, offset by half a cycle). The small variant drops
+// the text and the pulse halos — at 30px the letters would be an
+// unreadable smudge. Sizes: 56px in the 60px FAB (thin blue rim,
+// as set in PR #59), 30px in the header avatar.
 function ChipIcon({ small = false }: { small?: boolean }) {
   const size = small ? 30 : 56;
   return (
@@ -2134,9 +2137,18 @@ function ChipIcon({ small = false }: { small?: boolean }) {
       viewBox="0 0 24 24"
       aria-hidden="true"
     >
+      <defs>
+        <linearGradient id="erp2-silver" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#f1f5f9" />
+          <stop offset="35%" stopColor="#ffffff" />
+          <stop offset="55%" stopColor="#cbd5e1" />
+          <stop offset="80%" stopColor="#94a3b8" />
+          <stop offset="100%" stopColor="#e2e8f0" />
+        </linearGradient>
+      </defs>
       {/* circuit traces + end nodes */}
       <path
-        d="M2.2 12H5.8M18.2 12H21.8M12 2.2V5.8M12 18.2V21.8"
+        d="M2.2 12H3.3M20.7 12H21.8M12 2.2V4.8M12 19.2V21.8"
         stroke="white"
         strokeWidth={1.1}
         strokeLinecap="round"
@@ -2146,30 +2158,51 @@ function ChipIcon({ small = false }: { small?: boolean }) {
       <circle cx="12" cy="2.2" r="0.9" fill="white" />
       <circle cx="12" cy="21.8" r="0.9" fill="white" />
       {/* pins (3 per side) */}
-      <rect x="5.8" y="9.2" width="2.7" height="1.3" rx="0.65" fill="white" />
-      <rect x="5.8" y="11.35" width="2.7" height="1.3" rx="0.65" fill="white" />
-      <rect x="5.8" y="13.5" width="2.7" height="1.3" rx="0.65" fill="white" />
-      <rect x="15.5" y="9.2" width="2.7" height="1.3" rx="0.65" fill="white" />
-      <rect x="15.5" y="11.35" width="2.7" height="1.3" rx="0.65" fill="white" />
-      <rect x="15.5" y="13.5" width="2.7" height="1.3" rx="0.65" fill="white" />
-      <rect x="9.2" y="5.8" width="1.3" height="2.7" rx="0.65" fill="white" />
-      <rect x="11.35" y="5.8" width="1.3" height="2.7" rx="0.65" fill="white" />
-      <rect x="13.5" y="5.8" width="1.3" height="2.7" rx="0.65" fill="white" />
-      <rect x="9.2" y="15.5" width="1.3" height="2.7" rx="0.65" fill="white" />
-      <rect x="11.35" y="15.5" width="1.3" height="2.7" rx="0.65" fill="white" />
-      <rect x="13.5" y="15.5" width="1.3" height="2.7" rx="0.65" fill="white" />
-      {/* chip body */}
-      <rect x="8.5" y="8.5" width="7" height="7" rx="1.8" fill="white" />
-      {/* core (breathing cyan) */}
-      <rect
-        x="10.8"
-        y="10.8"
-        width="2.4"
-        height="2.4"
-        rx="0.7"
-        fill="#54d9ff"
-        className="erp2-chip-core"
-      />
+      <rect x="3.3" y="9.2" width="2.7" height="1.3" rx="0.65" fill="white" />
+      <rect x="3.3" y="11.35" width="2.7" height="1.3" rx="0.65" fill="white" />
+      <rect x="3.3" y="13.5" width="2.7" height="1.3" rx="0.65" fill="white" />
+      <rect x="18" y="9.2" width="2.7" height="1.3" rx="0.65" fill="white" />
+      <rect x="18" y="11.35" width="2.7" height="1.3" rx="0.65" fill="white" />
+      <rect x="18" y="13.5" width="2.7" height="1.3" rx="0.65" fill="white" />
+      <rect x="8.2" y="4.8" width="1.3" height="2.7" rx="0.65" fill="white" />
+      <rect x="11.35" y="4.8" width="1.3" height="2.7" rx="0.65" fill="white" />
+      <rect x="14.5" y="4.8" width="1.3" height="2.7" rx="0.65" fill="white" />
+      <rect x="8.2" y="16.5" width="1.3" height="2.7" rx="0.65" fill="white" />
+      <rect x="11.35" y="16.5" width="1.3" height="2.7" rx="0.65" fill="white" />
+      <rect x="14.5" y="16.5" width="1.3" height="2.7" rx="0.65" fill="white" />
+      {/* chip body (wider so the word fits) */}
+      <rect x="6" y="7.5" width="12" height="9" rx="1.6" fill="white" />
+      {/* "Stailla" embossed in silver: dark offset copy underneath
+          gives the raised-metal relief, gradient fill gives the sheen */}
+      {!small && (
+        <g>
+          <text
+            x="12"
+            y="12.9"
+            textAnchor="middle"
+            fontSize="2.5"
+            fontWeight="700"
+            fontFamily="system-ui, sans-serif"
+            letterSpacing="0.1"
+            fill="#64748b"
+            transform="translate(0.18 0.18)"
+          >
+            Stailla
+          </text>
+          <text
+            x="12"
+            y="12.9"
+            textAnchor="middle"
+            fontSize="2.5"
+            fontWeight="700"
+            fontFamily="system-ui, sans-serif"
+            letterSpacing="0.1"
+            fill="url(#erp2-silver)"
+          >
+            Stailla
+          </text>
+        </g>
+      )}
       {/* travelling pulses: current flowing through the chip.
           Halo is white so the pulse reads on the blue traces; the
           cyan core reads while it crosses the white chip body. */}
@@ -2297,11 +2330,6 @@ if (
       50% { transform: scaleY(1); }
     }
     /* Chip mark: the cyan core breathes (electricity alive in the chip). */
-    @keyframes cbChipCore {
-      0%, 100% { opacity: 0.55; }
-      50% { opacity: 1; }
-    }
-    .erp2-chip-core { animation: cbChipCore 2.4s ease-in-out infinite; }
     .erp2-chatbubble-picker { animation: cbPickerIn 200ms ease-out both; }
     .erp2-voicecircle { animation: cbPickerIn 200ms ease-out both; }
     /* Voice orb (voice-orb-live): same 200ms pop as the picker/panel.
