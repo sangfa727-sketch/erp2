@@ -1,0 +1,102 @@
+/* Premium landing journey — CSS/SVG motion only, no new libraries.
+   All animations are transform/opacity only (GPU-friendly, mobile-light).
+   Scroll-reveal captions reuse .landing-scroll from globals.css
+   (animation-timeline: view(); falls back to visible where unsupported).
+   Every animation is disabled under prefers-reduced-motion. */
+
+@keyframes pj-cloud-drift {
+  from { transform: translateX(-12vw); }
+  to { transform: translateX(112vw); }
+}
+@keyframes pj-cloud-drift-slow {
+  from { transform: translateX(108vw); }
+  to { transform: translateX(-18vw); }
+}
+@keyframes pj-sun-glow {
+  0%, 100% { opacity: .55; transform: scale(1); }
+  50% { opacity: .85; transform: scale(1.08); }
+}
+@keyframes pj-bird-drift {
+  from { transform: translateX(-6vw) translateY(0); }
+  50% { transform: translateX(50vw) translateY(-14px); }
+  to { transform: translateX(106vw) translateY(0); }
+}
+@keyframes pj-plane-fly {
+  0% { transform: translate(4vw, 26vh) rotate(8deg); opacity: 0; }
+  8% { opacity: 1; }
+  92% { opacity: 1; }
+  100% { transform: translate(96vw, 6vh) rotate(8deg); opacity: 0; }
+}
+@keyframes pj-conveyor {
+  from { transform: translateX(-140px); }
+  to { transform: translateX(340px); }
+}
+@keyframes pj-crane-sway {
+  0%, 100% { transform: rotate(-2.5deg); }
+  50% { transform: rotate(2.5deg); }
+}
+@keyframes pj-hook-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(10px); }
+}
+@keyframes pj-ship-bob {
+  0%, 100% { transform: translateY(0) rotate(-1deg); }
+  50% { transform: translateY(-7px) rotate(1.2deg); }
+}
+@keyframes pj-wave-slide {
+  from { transform: translateX(0); }
+  to { transform: translateX(-120px); }
+}
+@keyframes pj-truck-drive {
+  0% { transform: translateX(-22vw); }
+  55% { transform: translateX(58vw); }
+  60% { transform: translateX(58vw); }
+  100% { transform: translateX(122vw); }
+}
+@keyframes pj-receipt-print {
+  0% { transform: translateY(-34px); opacity: 0; }
+  12% { opacity: 1; }
+  70% { transform: translateY(26px); opacity: 1; }
+  85%, 100% { transform: translateY(26px); opacity: 0; }
+}
+@keyframes pj-bar-grow {
+  from { transform: scaleY(.15); }
+  to { transform: scaleY(1); }
+}
+@keyframes pj-scroll-hint {
+  0%, 100% { transform: translateY(0); opacity: .9; }
+  50% { transform: translateY(7px); opacity: .5; }
+}
+@keyframes pj-parallax-down {
+  from { transform: translateY(-46px); }
+  to { transform: translateY(46px); }
+}
+
+.pj-cloud { animation: pj-cloud-drift 90s linear infinite; will-change: transform; }
+.pj-cloud-slow { animation: pj-cloud-drift-slow 130s linear infinite; will-change: transform; }
+.pj-sun { animation: pj-sun-glow 7s ease-in-out infinite; }
+.pj-bird { animation: pj-bird-drift 46s linear infinite; will-change: transform; }
+.pj-plane { animation: pj-plane-fly 26s linear infinite; will-change: transform; }
+.pj-conveyor-box { animation: pj-conveyor 9s linear infinite; will-change: transform; }
+.pj-crane-hook { transform-origin: top center; animation: pj-crane-sway 5.5s ease-in-out infinite; }
+.pj-hook-cable { animation: pj-hook-bob 5.5s ease-in-out infinite; }
+.pj-ship { animation: pj-ship-bob 4.5s ease-in-out infinite; will-change: transform; }
+.pj-wave { animation: pj-wave-slide 7s linear infinite; will-change: transform; }
+.pj-truck { animation: pj-truck-drive 14s linear infinite; will-change: transform; }
+.pj-receipt { animation: pj-receipt-print 5s ease-in-out infinite; will-change: transform, opacity; }
+.pj-bar { transform-origin: bottom; animation: pj-bar-grow 900ms var(--motion-ease, cubic-bezier(.2,.8,.2,1)) both; }
+.pj-scroll-hint { animation: pj-scroll-hint 1.8s ease-in-out infinite; }
+
+/* Subtle scroll-linked parallax for scene art layers (Chromium only;
+   harmless no-op elsewhere — art simply stays put). */
+@supports (animation-timeline: view()) {
+  .pj-parallax { animation: pj-parallax-down linear both; animation-timeline: view(); animation-range: entry exit; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pj-cloud, .pj-cloud-slow, .pj-sun, .pj-bird, .pj-plane,
+  .pj-conveyor-box, .pj-crane-hook, .pj-hook-cable, .pj-ship,
+  .pj-wave, .pj-truck, .pj-receipt, .pj-bar, .pj-scroll-hint,
+  .pj-parallax { animation: none !important; }
+  .pj-plane, .pj-bird { opacity: .35; }
+}
