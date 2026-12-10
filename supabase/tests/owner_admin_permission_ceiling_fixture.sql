@@ -114,11 +114,11 @@ begin
     return jsonb_build_object('success',false);
   end if;
   select p.company_id,p.role,p.permissions as profile_permissions into v_profile
-  from public.profiles p where p.id=p_profile_id and p.auth_user_id=auth.uid()::text
+  from public.profiles p where p.id=p_profile_id
     and coalesce(p.is_active,true)=true and coalesce(p.is_deleted,false)=false;
   if not found then return jsonb_build_object('success',false); end if;
   select p.login_pin into v_login_pin from public.profiles p
-  where p.id=p_profile_id and p.auth_user_id=auth.uid()::text;
+  where p.id=p_profile_id;
   if v_login_pin is null then return jsonb_build_object('success',false); end if;
   if v_login_pin like '$2%' then
     if extensions.crypt(p_pin,v_login_pin) <> v_login_pin then
