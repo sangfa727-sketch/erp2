@@ -2102,22 +2102,22 @@ function Dot({ delay }: { delay: number }) {
 
 // ───────────────── Inline SVG icons ─────────────────
 // RobotIcon — AI Assistant mascot (FAB + chat header).
-// FIX (robot looked see-through): the old icon was outline-only — the
-// <svg> had fill="none" and the body <rect> had no fill at all — so the
-// body was literally transparent: whatever sat behind the button (page
-// content, sidebar, cards) showed straight through the robot's chest,
-// and the 1px arm/leg stubs + tipless antenna made it read as a broken
-// wireframe. Every body part below is now a solid white fill, so the
-// silhouette is fully opaque on any background; face details (eyes,
-// smile, chest light) are knocked out in the theme primary so they
-// always contrast with the white body.
-// Proportions (24x24 grid): antenna ball + stem, big rounded head with
-// ears, small chest body, arms kept apart from the body by a gap, short
-// feet. Head-dominant on purpose so the face still reads at 20px
-// (header avatar size).
+// A1-style 2D mascot: the same face as the Assistant A1 3D robot —
+// dark visor display on a white head, glowing cyan eyes, pink cheeks,
+// white smile, cyan antenna tip + chest core (A1 cyan #54d9ff,
+// pink #ff8fcf, dark visor #20262b). Every part below is a solid fill,
+// so the silhouette stays fully opaque on the primary FAB (see PR #56:
+// the old outline-only icon was literally see-through).
+// Proportions (24x24 grid): antenna ball + stem, round ears, big
+// rounded head with visor, small chest body, arms kept apart from the
+// body by a gap, short feet. Head-dominant on purpose so the face still
+// reads at 20px (header avatar size). The small variant drops the glow
+// halos and cheeks — at 20px they muddy the face.
 function RobotIcon({ small = false }: { small?: boolean }) {
   const size = small ? 20 : 30;
-  const face = 'var(--color-primary, #2563eb)';
+  const cyan = '#54d9ff';
+  const pink = '#ff8fcf';
+  const visor = '#20262b';
   return (
     <svg
       width={size}
@@ -2125,8 +2125,9 @@ function RobotIcon({ small = false }: { small?: boolean }) {
       viewBox="0 0 24 24"
       aria-hidden="true"
     >
-      {/* antenna: ball + stem */}
-      <circle cx="12" cy="2" r="1.3" fill="white" />
+      {/* antenna: glowing cyan tip + stem */}
+      {!small && <circle cx="12" cy="2" r="2.1" fill={cyan} opacity={0.35} />}
+      <circle cx="12" cy="2" r="1.3" fill={cyan} />
       <path
         d="M12 3.3V5.2"
         stroke="white"
@@ -2134,24 +2135,40 @@ function RobotIcon({ small = false }: { small?: boolean }) {
         strokeLinecap="round"
       />
       {/* ears */}
-      <rect x="3.8" y="8.2" width="1.7" height="3.6" rx="0.85" fill="white" />
-      <rect x="18.5" y="8.2" width="1.7" height="3.6" rx="0.85" fill="white" />
+      <circle cx="4.6" cy="10" r="1.4" fill="white" />
+      <circle cx="19.4" cy="10" r="1.4" fill="white" />
       {/* head */}
       <rect x="5.5" y="5.2" width="13" height="9.3" rx="3" fill="white" />
-      {/* eyes + smile (primary on white) */}
-      <circle cx="9.6" cy="9.6" r="1.35" style={{ fill: face }} />
-      <circle cx="14.4" cy="9.6" r="1.35" style={{ fill: face }} />
+      {/* visor (dark display) */}
+      <rect x="6.9" y="6.7" width="10.2" height="5.5" rx="2.2" fill={visor} />
+      {/* eyes: glow halo + core */}
+      {!small && (
+        <>
+          <circle cx="9.7" cy="9.4" r="1.9" fill={cyan} opacity={0.35} />
+          <circle cx="14.3" cy="9.4" r="1.9" fill={cyan} opacity={0.35} />
+        </>
+      )}
+      <circle cx="9.7" cy="9.4" r="1.25" fill={cyan} />
+      <circle cx="14.3" cy="9.4" r="1.25" fill={cyan} />
+      {/* cheeks + smile */}
+      {!small && (
+        <>
+          <circle cx="8.4" cy="11.3" r="0.7" fill={pink} />
+          <circle cx="15.6" cy="11.3" r="0.7" fill={pink} />
+        </>
+      )}
       <path
-        d="M10.2 12.3Q12 13.7 13.8 12.3"
+        d="M10.5 11.4Q12 12.4 13.5 11.4"
         fill="none"
-        strokeWidth={1.3}
+        stroke="white"
+        strokeWidth={1.1}
         strokeLinecap="round"
-        style={{ stroke: face }}
       />
       {/* neck + body */}
       <rect x="10.5" y="14.5" width="3" height="1.2" fill="white" />
       <rect x="6.5" y="15.4" width="11" height="5.2" rx="2.2" fill="white" />
-      <circle cx="12" cy="18" r="1.1" style={{ fill: face }} />
+      {!small && <circle cx="12" cy="18" r="1.7" fill={cyan} opacity={0.3} />}
+      <circle cx="12" cy="18" r="1.1" fill={cyan} />
       {/* arms (gap from the body so they read as separate parts) */}
       <rect x="3.6" y="16" width="2" height="4.4" rx="1" fill="white" />
       <rect x="18.4" y="16" width="2" height="4.4" rx="1" fill="white" />
