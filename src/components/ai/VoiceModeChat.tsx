@@ -63,6 +63,7 @@ interface PendingConfirm {
 
 interface VoiceModeChatProps {
   onExit: () => void;
+  onSwitchToChat: () => void;
   lang: Lang;
   session: ChatSession;
   sendMessage: (text: string) => Promise<void>;
@@ -76,7 +77,6 @@ interface VoiceModeChatProps {
   cancelConfirm: (messageId: string) => void;
 }
 
-const HEADER_OFFSET = 64;
 const TRANSCRIBE_ENDPOINT = '/api/voice/gemini-transcribe';
 
 // =============================================================================
@@ -104,14 +104,15 @@ const STATUS_LABEL: Record<Lang, Record<VoiceStatus, string>> = {
 };
 
 const STATUS_COLOR: Record<VoiceStatus, string> = {
-  idle: '#9ca3af',
-  listening: '#ec4899',
-  thinking: '#8b5cf6',
-  speaking: '#6366f1',
+  idle: 'var(--color-text-muted)',
+  listening: 'var(--color-danger)',
+  thinking: 'var(--color-primary)',
+  speaking: 'var(--color-success)',
 };
 
 interface LabelSet {
-  back: string;
+  close: string;
+  switchToChat: string;
   hint: string;
   tapToStart: string;
   tapToStop: string;
@@ -128,7 +129,8 @@ interface LabelSet {
 
 const LABELS: Record<Lang, LabelSet> = {
   my: {
-    back: '← Mode ပြန်ရွေး',
+    close: 'ပိတ်ပါ',
+    switchToChat: 'Chat Mode မှာ အတည်ပြုရန်',
     hint: 'အသံဖြင့် ERP ကို ဆက်သွယ်ပါ။ Mic နှိပ်ပြီး ပြောပါ။',
     tapToStart: 'စတင်ရန်နှိပ်ပါ',
     tapToStop: 'ရပ်ရန်နှိပ်ပါ',
@@ -144,7 +146,8 @@ const LABELS: Record<Lang, LabelSet> = {
     awaitingConfirm: 'ဟုတ် / မဟုတ် ဖြေပါ',
   },
   en: {
-    back: '← Back',
+    close: 'Close',
+    switchToChat: 'Confirm in Chat Mode',
     hint: 'Speak to interact with ERP. Tap the mic to begin.',
     tapToStart: 'Tap to start',
     tapToStop: 'Tap to stop',
@@ -159,7 +162,8 @@ const LABELS: Record<Lang, LabelSet> = {
     awaitingConfirm: 'Say yes or no',
   },
   th: {
-    back: '← กลับ',
+    close: 'ปิด',
+    switchToChat: 'ยืนยันในโหมดแชท',
     hint: 'พูดเพื่อสั่งงาน ERP แตะไมค์เพื่อเริ่มต้น',
     tapToStart: 'แตะเพื่อเริ่ม',
     tapToStop: 'แตะเพื่อหยุด',
@@ -200,6 +204,7 @@ function isVoiceConfirmSafe(payload: ParsedConfirm): boolean {
 // =============================================================================
 export function VoiceModeChat({
   onExit,
+  onSwitchToChat,
   lang,
   session,
   sendMessage,
@@ -445,67 +450,73 @@ export function VoiceModeChat({
   })();
 
   const promptColor = voiceError
-    ? '#dc2626'
+    ? 'var(--color-danger)'
     : voiceInfo && status === 'listening'
-      ? '#8b5cf6'
-      : '#6b7280';
+      ? 'var(--color-primary)'
+      : 'var(--color-text-muted)';
 
+  // Circular live-voice HUD: fixed full-screen overlay (scrim + centered
+  // circle), NOT a rectangular panel. Close (X) is top-right, 44px.
   return (
-    <div style={containerStyle}>
-      {/* Top bar */}
-      <div style={topBarStyle}>
-        <button
-          onClick={onExit}
-          style={backButtonStyle}
-          onMouseEnter={(e) => {
-            (e.currentTarget as HTMLElement).style.background = '#f9fafb';
-          }}
-          onMouseLeave={(e) => {
-            (e.currentTarget as HTMLElement).style.background = 'transparent';
-          }}
-        >
-          {labels.back}
-        </button>
-        <div style={statusPillStyle(statusColor)}>
-          <span style={statusDotStyle(statusColor, isActive)} />
-          {statusText}
-        </div>
+    <div
+      style={containerStyle}
+      className="erp2-voicecircle"
+      role="dialog"
+      aria-label={statusText}
+    >
+      <button
+        onClick={onExit}
+        aria-label={labels.close}
+        style={closeButtonStyle}
+      >
+        <CloseIcon />
+      </button>
+
+      <div style={statusPillStyle(statusColor)}>
+        <span style={statusDotStyle(statusColor, isActive)} />
+        {statusText}
       </div>
 
-      {/* Center */}
-      <div style={centerStyle}>
-        <div style={waveContainerStyle}>
-          {isActive && (
-            <div className="flex gap-1 items-center">
-              {[0, 1, 2, 3, 4].map((i) => (
-                <div key={i} style={waveBarStyle(statusColor, i)} />
-              ))}
-            </div>
-          )}
-        </div>
-
+      {/* Circle: pulsing rings while listening + mic */}
+      <div style={circleWrapStyle}>
+        {status === 'listening' && (
+          <>
+            <span style={voiceRingStyle(0)} />
+            <span style={voiceRingStyle(1)} />
+          </>
+        )}
         <button
           onClick={handleMicClick}
           disabled={status === 'thinking' || status === 'speaking'}
-          style={micButtonStyle(isActive, statusColor, status)}
+          style={micButtonStyle(status)}
           aria-label={
             status === 'listening' ? labels.tapToStop : labels.tapToStart
           }
         >
           <MicIcon />
         </button>
-
-        <div
-          style={{
-            ...promptStyle,
-            color: promptColor,
-          }}
-        >
-          {promptText}
-        </div>
       </div>
 
-      {/* Transcripts */}
+      <div style={waveContainerStyle}>
+        {isActive && (
+          <div className="flex gap-1 items-center">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <div key={i} style={waveBarStyle(statusColor, i)} />
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div
+        style={{
+          ...promptStyle,
+          color: promptColor,
+        }}
+      >
+        {promptText}
+      </div>
+
+      {/* Compact transcripts (last exchange only) */}
       <div style={transcriptStyle}>
         <div style={transcriptRowStyle}>
           <div style={transcriptLabelStyle}>{labels.youSaid}</div>
@@ -520,6 +531,13 @@ export function VoiceModeChat({
           </div>
         </div>
       </div>
+
+      {/* Pending confirm: tap-confirm lives in Chat Mode (safety rule). */}
+      {pendingConfirm && (
+        <button onClick={onSwitchToChat} style={switchToChatStyle}>
+          {labels.switchToChat}
+        </button>
+      )}
 
       <div style={hintStyle}>{labels.hint}</div>
 
@@ -568,56 +586,101 @@ function MicIcon() {
 }
 
 function EmptyDash() {
-  return <span className="text-[#9ca3af] italic">—</span>;
+  return (
+    <span style={{ color: 'var(--color-text-muted)' }} className="italic">
+      —
+    </span>
+  );
+}
+
+function CloseIcon() {
+  return (
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+    >
+      <path
+        d="M6 6l12 12M18 6L6 18"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
 }
 
 // =============================================================================
 // Styles
 // =============================================================================
 const containerStyle: CSSProperties = {
-  position: 'absolute',
-  left: 0,
-  right: 0,
-  top: HEADER_OFFSET,
-  bottom: 0,
-  background:
-    'linear-gradient(180deg, var(--color-bg, #fafbfc) 0%, var(--color-bg, #f5f6f9) 100%)',
+  position: 'fixed',
+  inset: 0,
+  zIndex: 9998,
+  background: 'rgba(15, 23, 42, 0.45)',
+  backdropFilter: 'blur(6px)',
+  WebkitBackdropFilter: 'blur(6px)',
   display: 'flex',
   flexDirection: 'column',
-  zIndex: 10,
-  padding: '14px 16px 14px',
-  gap: 12,
+  alignItems: 'center',
+  justifyContent: 'center',
+  padding: '24px 16px calc(24px + env(safe-area-inset-bottom))',
+  gap: 16,
 };
 
-const topBarStyle: CSSProperties = {
+const closeButtonStyle: CSSProperties = {
+  position: 'fixed',
+  top: 'max(16px, env(safe-area-inset-top))',
+  right: 'max(16px, env(safe-area-inset-right))',
+  width: 44,
+  height: 44,
+  borderRadius: '50%',
+  border: '1px solid var(--color-border)',
+  background: 'var(--color-card)',
+  color: 'var(--color-text)',
+  cursor: 'pointer',
   display: 'flex',
   alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: 8,
+  justifyContent: 'center',
+  boxShadow: '0 4px 16px rgba(0,0,0,0.15)',
+  zIndex: 1,
 };
 
-const backButtonStyle: CSSProperties = {
-  padding: '6px 12px',
-  background: 'transparent',
-  border: '1px solid #d1d5db',
-  borderRadius: 8,
-  fontSize: 12,
-  color: '#374151',
-  cursor: 'pointer',
-  fontFamily: 'inherit',
-  transition: 'background 0.15s',
+const circleWrapStyle: CSSProperties = {
+  position: 'relative',
+  width: 88,
+  height: 88,
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  flexShrink: 0,
 };
+
+function voiceRingStyle(delay: number): CSSProperties {
+  return {
+    position: 'absolute',
+    inset: 0,
+    borderRadius: '50%',
+    border: '2px solid var(--color-danger)',
+    opacity: 0.45,
+    animation: `cbVoiceRing 1.8s ease-out ${delay * 0.9}s infinite`,
+    pointerEvents: 'none',
+  };
+}
 
 function statusPillStyle(color: string): CSSProperties {
   return {
     display: 'flex',
     alignItems: 'center',
     gap: 6,
-    padding: '5px 10px',
-    background: `${color}15`,
-    border: `1px solid ${color}30`,
+    padding: '5px 12px',
+    background: `color-mix(in srgb, ${color} 10%, transparent)`,
+    border: `1px solid color-mix(in srgb, ${color} 25%, transparent)`,
     borderRadius: 999,
-    fontSize: 11,
+    fontSize: 12,
     color,
     fontWeight: 600,
     transition: 'all 0.2s',
@@ -634,15 +697,6 @@ function statusDotStyle(color: string, isActive: boolean): CSSProperties {
   };
 }
 
-const centerStyle: CSSProperties = {
-  flex: 1,
-  display: 'flex',
-  flexDirection: 'column',
-  alignItems: 'center',
-  justifyContent: 'center',
-  gap: 14,
-};
-
 const waveContainerStyle: CSSProperties = {
   height: 32,
   display: 'flex',
@@ -657,45 +711,47 @@ function waveBarStyle(color: string, idx: number): CSSProperties {
     background: color,
     borderRadius: 2,
     opacity: 0.7,
+    transformOrigin: 'center',
+    animation: `cbVoiceBar 0.9s ease-in-out ${idx * 0.12}s infinite`,
   };
 }
 
-function micButtonStyle(
-  isActive: boolean,
-  color: string,
-  status: VoiceStatus
-): CSSProperties {
+function micButtonStyle(status: VoiceStatus): CSSProperties {
   const disabled = status === 'thinking' || status === 'speaking';
+  const listening = status === 'listening';
   return {
     width: 88,
     height: 88,
     borderRadius: '50%',
     border: 'none',
-    background: isActive
-      ? `linear-gradient(135deg, ${color} 0%, #8b5cf6 100%)`
-      : 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 50%, #ec4899 100%)',
+    // System theme: primary solid; danger red while live-listening
+    // (same convention as the Voice POS page mic).
+    background: listening ? 'var(--color-danger)' : 'var(--color-primary)',
     color: 'white',
     cursor: disabled ? 'wait' : 'pointer',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    boxShadow: isActive
-      ? `0 0 0 8px ${color}20, 0 8px 24px ${color}40`
-      : '0 6px 20px rgba(139, 92, 246, 0.3)',
+    boxShadow: listening
+      ? '0 0 0 8px color-mix(in srgb, var(--color-danger) 20%, transparent), 0 8px 24px color-mix(in srgb, var(--color-danger) 40%, transparent)'
+      : '0 6px 20px color-mix(in srgb, var(--color-primary) 35%, transparent)',
     transition: 'all 0.2s ease',
     padding: 0,
     fontFamily: 'inherit',
     opacity: disabled ? 0.85 : 1,
+    position: 'relative',
+    zIndex: 1,
   };
 }
 
 const promptStyle: CSSProperties = {
   fontSize: 13,
-  color: '#6b7280',
+  color: 'var(--color-text-muted)',
   textAlign: 'center',
   minHeight: 18,
   fontWeight: 500,
   padding: '0 8px',
+  maxWidth: 360,
 };
 
 const transcriptStyle: CSSProperties = {
@@ -703,9 +759,12 @@ const transcriptStyle: CSSProperties = {
   flexDirection: 'column',
   gap: 8,
   padding: '10px 12px',
-  background: 'white',
-  border: '1px solid #e5e7eb',
+  background: 'var(--color-card)',
+  border: '1px solid var(--color-border)',
   borderRadius: 10,
+  width: '100%',
+  maxWidth: 360,
+  boxSizing: 'border-box',
 };
 
 const transcriptRowStyle: CSSProperties = {
@@ -716,7 +775,7 @@ const transcriptRowStyle: CSSProperties = {
 
 const transcriptLabelStyle: CSSProperties = {
   fontSize: 9,
-  color: '#9ca3af',
+  color: 'var(--color-text-muted)',
   fontWeight: 700,
   textTransform: 'uppercase',
   letterSpacing: 0.6,
@@ -724,16 +783,30 @@ const transcriptLabelStyle: CSSProperties = {
 
 const transcriptContentStyle: CSSProperties = {
   fontSize: 13,
-  color: '#374151',
+  color: 'var(--color-text)',
   lineHeight: 1.4,
   minHeight: 18,
   whiteSpace: 'pre-wrap',
   wordBreak: 'break-word',
 };
 
+const switchToChatStyle: CSSProperties = {
+  padding: '10px 18px',
+  minHeight: 44,
+  borderRadius: 12,
+  border: 'none',
+  background: 'var(--color-primary)',
+  color: 'white',
+  fontSize: 14,
+  fontWeight: 600,
+  cursor: 'pointer',
+  fontFamily: 'inherit',
+};
+
 const hintStyle: CSSProperties = {
   fontSize: 10,
-  color: '#9ca3af',
+  color: 'var(--color-text-muted)',
   textAlign: 'center',
   lineHeight: 1.4,
+  maxWidth: 360,
 };

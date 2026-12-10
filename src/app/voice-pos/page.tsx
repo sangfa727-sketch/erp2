@@ -361,8 +361,12 @@ export default function VoicePosPage() {
     return { label: '?', color: 'bg-danger-bg text-danger border border-danger-border' }
   }
 
+  // Root fills the AppLayout scroll container exactly (min-h-full, NOT
+  // min-h-dvh): <main> is already viewport-minus-topbar, so min-h-dvh made
+  // the page ~48px taller than the visible area and pushed the sticky
+  // bottom bar below the fold (cut off in screenshots).
   return (
-    <div className="min-h-dvh bg-canvas text-ink flex flex-col">
+    <div className="min-h-full bg-canvas text-ink flex flex-col">
       {/* Header */}
       <header className="px-4 py-3 flex items-center justify-between border-b border-line shrink-0">
         <button
@@ -377,8 +381,9 @@ export default function VoicePosPage() {
         </button>
       </header>
 
-      {/* Main content */}
-      <main className="flex-1 flex flex-col items-center justify-center px-6 py-8 pb-28 relative">
+      {/* Main content — pb-6 only: the bottom bar is in-flow (flex child),
+          so no clearance padding is needed. */}
+      <main className="flex-1 flex flex-col items-center justify-center px-6 py-8 pb-6 relative">
         {/* IDLE STATE */}
         {mode === 'idle' && !preview && (
           <div className="flex flex-col items-center text-center gap-8 max-w-sm">

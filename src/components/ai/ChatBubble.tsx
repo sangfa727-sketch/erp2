@@ -32,12 +32,13 @@ import {
   useState,
   type CSSProperties,
 } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { SpeakButton } from './SpeakButton';
 import { useChatMode } from '@/hooks/useChatMode';
 import {
-  ModeSelector,
   ModeIndicatorButton,
+  MODE_CARDS,
+  MODE_HEADING,
 } from './ModeSelector';
 import { VoiceModeChat } from './VoiceModeChat';
 import { useI18n } from '@/lib/i18n';
@@ -366,6 +367,11 @@ export default function ChatBubble() {
   // E2a: Chat/Voice mode (persisted in localStorage)
   const [mode, setMode] = useChatMode();
 
+  // Mode-picker pop-up: FAB tap shows the Chat/Voice choice instead of
+  // opening the panel directly. Route-aware FAB lift for /voice-pos.
+  const pathname = usePathname() || '';
+  const [pickerOpen, setPickerOpen] = useState(false);
+
   // Drag state
   const [position, setPosition] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
@@ -393,6 +399,27 @@ export default function ChatBubble() {
     const h = window.innerHeight;
     setPosition({ x: w - 80, y: h - 100 });
   }, []);
+
+  // /voice-pos: keep the FAB above the bottom action bar (~110px tall) on
+  // desktop, where the FAB is positioned from JS state. Mobile is handled
+  // by the .erp2-chatbubble-launcher--voice-pos CSS rule.
+  useEffect(() => {
+    if (pathname !== '/voice-pos') return;
+    setPosition((p) => {
+      const liftY = window.innerHeight - 230;
+      return p.y > liftY ? { ...p, y: liftY } : p;
+    });
+  }, [pathname]);
+
+  // Escape closes the mode picker.
+  useEffect(() => {
+    if (!pickerOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPickerOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [pickerOpen]);
 
   // Follow the system language: whenever it changes (or a stored session
   // still carries an older language), sync session.language. Guarded so it
@@ -1008,11 +1035,36 @@ export default function ChatBubble() {
   }, [recState, startRecording, stopRecordingInternal]);
 
   // ───────────────── UI handlers ─────────────────
-  const handleOpen = () => session && setSession(setBubbleOpen(session, true));
+  // FAB tap toggles the mode picker (Chat / Voice); picking a mode opens
+  // its UI — chat panel for Chat, circular voice HUD for Voice.
+  const handleFabTap = () => setPickerOpen((v) => !v);
+  const handlePickChat = () => {
+    setPickerOpen(false);
+    setMode('chat');
+    if (session) setSession(setBubbleOpen(session, true));
+  };
+  const handlePickVoice = () => {
+    setPickerOpen(false);
+    setMode('voice');
+    if (session) setSession(setBubbleOpen(session, true));
+  };
+  // Voice circle exit: back to FAB (mode cleared; picker stays closed).
+  const handleVoiceExit = () => {
+    setMode(null);
+    if (session) setSession(setBubbleOpen(session, false));
+  };
+  // Voice → Chat (e.g. to tap-confirm a pending action): panel opens.
+  const handleVoiceToChat = () => setMode('chat');
+  // Header mode indicator: close the panel and offer the picker again.
+  const handleSwitchMode = () => {
+    handleClose();
+    setPickerOpen(true);
+  };
   const handleClose = () => {
     if (!session) return;
     stopRecordingInternal(false);
     setRecState('idle');
+    setPickerOpen(false);
     setSession(setBubbleOpen(session, false));
   };
   const handleNewChat = () => {
@@ -1083,8 +1135,18 @@ export default function ChatBubble() {
   const t = L[session.language];
   const hasMessages = session.messages.length > 0;
 
+  // Mode-picker anchor: above the FAB, clamped inside the viewport.
+  const pickerW = 248;
+  const pickerH = 172;
+  const pickerX = Math.max(
+    12,
+    Math.min(position.x - 94, window.innerWidth - pickerW - 12),
+  );
+  const pickerY = Math.max(12, position.y - pickerH - 12);
+
   if (!session.isOpen) {
     return (
+      <>
       <button
         onPointerDown={handleDragStart}
         onPointerMove={handleDragMove}
@@ -1092,9 +1154,14 @@ export default function ChatBubble() {
           handleDragEnd(e);
           const dx = Math.abs(e.clientX - dragStartRef.current.x);
           const dy = Math.abs(e.clientY - dragStartRef.current.y);
-          if (dx < 5 && dy < 5) handleOpen();
+          if (dx < 5 && dy < 5) handleFabTap();
         }}
-        className="erp2-chatbubble-launcher"
+        className={
+          'erp2-chatbubble-launcher' +
+          (pathname === '/voice-pos'
+            ? ' erp2-chatbubble-launcher--voice-pos'
+            : '')
+        }
         style={{
           position: 'fixed',
           left: position.x,
@@ -1134,6 +1201,142 @@ export default function ChatBubble() {
           />
         )}
       </button>
+        {/* Mode picker pop-up: Chat / Voice stacked above the FAB. Outside
+            tap or Escape closes it; picking a mode opens its UI. */}
+        {pickerOpen && (
+          <>
+            <div
+              aria-hidden="true"
+              onClick={() => setPickerOpen(false)}
+              style={{
+                position: 'fixed',
+                inset: 0,
+                zIndex: 9998,
+                background: 'transparent',
+              }}
+            />
+            <div
+              role="menu"
+              aria-label={MODE_HEADING[session.language]}
+              className="erp2-chatbubble-picker"
+              style={{
+                position: 'fixed',
+                left: pickerX,
+                top: pickerY,
+                zIndex: 9999,
+                width: 248,
+                background: 'var(--color-card)',
+                border: '1px solid var(--color-border)',
+                borderRadius: 16,
+                boxShadow:
+                  '0 16px 40px rgba(0,0,0,0.20), 0 4px 12px rgba(0,0,0,0.08)',
+                padding: 8,
+              }}
+            >
+              <div
+                style={{
+                  padding: '6px 10px 8px',
+                  fontSize: 13,
+                  fontWeight: 600,
+                  color: 'var(--color-text-muted)',
+                }}
+              >
+                {MODE_HEADING[session.language]}
+              </div>
+              {MODE_CARDS.map((card) => (
+                <button
+                  key={card.mode}
+                  role="menuitem"
+                  onClick={() =>
+                    card.mode === 'chat' ? handlePickChat() : handlePickVoice()
+                  }
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 12,
+                    width: '100%',
+                    padding: '10px 12px',
+                    borderRadius: 12,
+                    border: 'none',
+                    cursor: 'pointer',
+                    background: 'transparent',
+                    textAlign: 'left',
+                  }}
+                  onMouseEnter={(e) => {
+                    (e.currentTarget as HTMLElement).style.background =
+                      'var(--color-surface-2, rgba(0,0,0,0.04))';
+                  }}
+                  onMouseLeave={(e) => {
+                    (e.currentTarget as HTMLElement).style.background =
+                      'transparent';
+                  }}
+                >
+                  <span
+                    style={{
+                      width: 36,
+                      height: 36,
+                      borderRadius: 10,
+                      background:
+                        'color-mix(in srgb, var(--color-primary) 12%, transparent)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <card.icon
+                      width={18}
+                      height={18}
+                      style={{ color: 'var(--color-primary)' }}
+                      aria-hidden="true"
+                    />
+                  </span>
+                  <span style={{ minWidth: 0 }}>
+                    <span
+                      style={{
+                        display: 'block',
+                        fontSize: 14,
+                        fontWeight: 600,
+                        color: 'var(--color-text)',
+                      }}
+                    >
+                      {card.title[session.language]}
+                    </span>
+                    <span
+                      style={{
+                        display: 'block',
+                        fontSize: 12,
+                        lineHeight: 1.4,
+                        color: 'var(--color-text-muted)',
+                      }}
+                    >
+                      {card.desc[session.language]}
+                    </span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+      </>
+    );
+  }
+
+  // Voice mode: circular live-voice HUD (no rectangular chat panel).
+  if (mode === 'voice') {
+    return (
+      <VoiceModeChat
+        onExit={handleVoiceExit}
+        onSwitchToChat={handleVoiceToChat}
+        lang={session.language}
+        session={session}
+        sendMessage={sendMessage}
+        isSending={isSending}
+        errorMsg={errorMsg}
+        pendingConfirm={pendingConfirm}
+        executeConfirm={executeConfirm}
+        cancelConfirm={cancelConfirm}
+      />
     );
   }
 
@@ -1185,7 +1388,7 @@ export default function ChatBubble() {
             Stillastock ERP
           </div>
         </div>
-        <ModeIndicatorButton mode={mode} onReset={() => setMode(null)} />
+        <ModeIndicatorButton mode={mode} onReset={handleSwitchMode} />
         <IconButton onClick={handleNewChat} title={t.newChat}>
           <PlusIcon />
         </IconButton>
@@ -1193,24 +1396,6 @@ export default function ChatBubble() {
           <CloseIcon />
         </IconButton>
       </div>
-
-      {/* E2a: mode selector / voice placeholder overlays */}
-      {mode === null && (
-        <ModeSelector onSelect={setMode} lang={session.language} />
-      )}
-      {mode === 'voice' && (
-        <VoiceModeChat
-          onExit={() => setMode(null)}
-          lang={session.language}
-          session={session}
-          sendMessage={sendMessage}
-          isSending={isSending}
-          errorMsg={errorMsg}
-          pendingConfirm={pendingConfirm}
-          executeConfirm={executeConfirm}
-          cancelConfirm={cancelConfirm}
-        />
-      )}
 
       {/* Messages */}
       <div
@@ -1712,6 +1897,22 @@ if (
       from { transform: translateY(20px); opacity: 0; }
       to   { transform: translateY(0);    opacity: 1; }
     }
+    /* Mode-picker pop-up: same 200ms pop as the panel; voice circle rings
+       pulse outward while listening (driven by CSS, not audio level). */
+    @keyframes cbPickerIn {
+      from { transform: translateY(8px) scale(0.96); opacity: 0; }
+      to   { transform: translateY(0) scale(1); opacity: 1; }
+    }
+    @keyframes cbVoiceRing {
+      from { transform: scale(1); opacity: 0.45; }
+      to   { transform: scale(1.7); opacity: 0; }
+    }
+    @keyframes cbVoiceBar {
+      0%, 100% { transform: scaleY(0.3); }
+      50% { transform: scaleY(1); }
+    }
+    .erp2-chatbubble-picker { animation: cbPickerIn 200ms ease-out both; }
+    .erp2-voicecircle { animation: cbPickerIn 200ms ease-out both; }
     /* Mobile: compact bottom-sheet interaction; keep the launcher reachable above browser UI. */
     @media (max-width: 640px) {
       .erp2-chatbubble-launcher {
@@ -1722,6 +1923,11 @@ if (
         width: 56px !important;
         height: 56px !important;
         touch-action: manipulation !important;
+      }
+      /* /voice-pos: lift the FAB above the bottom action bar (~110px) so it
+         never overlaps the bar on mobile. */
+      .erp2-chatbubble-launcher.erp2-chatbubble-launcher--voice-pos {
+        bottom: calc(118px + max(16px, env(safe-area-inset-bottom))) !important;
       }
       .erp2-chatbubble-panel {
         left: 0 !important;
@@ -1746,7 +1952,7 @@ if (
     }
 
     @media (prefers-reduced-motion: reduce) {
-      .erp2-chatbubble-launcher, .erp2-chatbubble-panel, .erp2-chatbubble-panel * { animation: none !important; transition: none !important; }
+      .erp2-chatbubble-launcher, .erp2-chatbubble-panel, .erp2-chatbubble-panel *, .erp2-chatbubble-picker, .erp2-voicecircle, .erp2-voicecircle * { animation: none !important; transition: none !important; }
     }
   `;
   document.head.appendChild(style);

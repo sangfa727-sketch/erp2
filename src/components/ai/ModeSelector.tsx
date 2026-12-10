@@ -62,6 +62,10 @@ const HEADING: Record<Lang, string> = {
   th: 'เลือกโหมด',
 };
 
+// Reused by the ChatBubble mode-picker pop-up (same titles/descs, one source).
+export const MODE_HEADING = HEADING;
+export const MODE_CARDS = CARDS;
+
 export function ModeSelector({ onSelect, lang }: ModeSelectorProps) {
   return (
     <div style={overlayStyle}>
