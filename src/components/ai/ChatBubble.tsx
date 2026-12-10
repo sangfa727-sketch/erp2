@@ -1457,7 +1457,7 @@ export default function ChatBubble() {
         }}
         aria-label={t.title}
       >
-        <RobotIcon />
+        <ChipIcon />
         {hasMessages && (
           <span
             style={{
@@ -1702,13 +1702,13 @@ export default function ChatBubble() {
           position: 'relative',
         }}
       >
-        {/* Header avatar: solid primary, like the FAB — the digital
-            face (white eyes on blue) needs the same surface here. A
-            translucent-white disc would wash the white eyes out. */}
+        {/* Header avatar: solid primary, like the FAB — the white chip
+            mark needs the same surface here. A translucent-white disc
+            would wash the white mark out. */}
         <div className="w-9 h-9 rounded-full bg-[var(--color-primary)] flex items-center justify-center"
 
         >
-          <RobotIcon small />
+          <ChipIcon small />
         </div>
         <div className="flex-1 min-w-0">
           <div className="text-[15px] font-semibold tracking-[0.2px]">
@@ -2116,21 +2116,17 @@ function Dot({ delay }: { delay: number }) {
 }
 
 // ───────────────── Inline SVG icons ─────────────────
-// RobotIcon — AI Assistant mascot (FAB + chat header).
-// The classic robot symbol, back to the original: antenna ball +
-// stem, big rounded head with ears, small chest body, arms kept apart
-// from the body by a gap, short feet. Every body part is a solid
-// white fill, so the silhouette is fully opaque on the primary FAB
-// (see PR #56: the old outline-only icon was literally see-through);
-// face details (eyes, smile, chest light) are knocked out in the
-// theme primary so they always contrast with the white body.
-// Head-dominant on purpose so the face still reads at 30px (header
-// avatar size). No blink, no moods — a plain symbol, as it was.
-// Sizes: 56px in the 60px FAB (thin blue rim, as set in PR #59),
-// 30px in the header avatar.
-function RobotIcon({ small = false }: { small?: boolean }) {
+// ChipIcon — AI Assistant mark (FAB + chat header).
+// A modern logo-style chip, not a robot: a square processor with pins
+// on all four sides and circuit traces running out to nodes, drawn as
+// a clean white mark on the primary circle. Electricity runs through
+// it: two glowing pulses travel the traces (horizontal + vertical,
+// SMIL animateMotion, offset by half a cycle) and the cyan core
+// breathes (cbChipCore). The small variant drops the pulse halos —
+// at 30px they muddy the mark. Sizes: 56px in the 60px FAB (thin
+// blue rim, as set in PR #59), 30px in the header avatar.
+function ChipIcon({ small = false }: { small?: boolean }) {
   const size = small ? 30 : 56;
-  const face = 'var(--color-primary, #2563eb)';
   return (
     <svg
       width={size}
@@ -2138,39 +2134,65 @@ function RobotIcon({ small = false }: { small?: boolean }) {
       viewBox="0 0 24 24"
       aria-hidden="true"
     >
-      {/* antenna: ball + stem */}
-      <circle cx="12" cy="2" r="1.3" fill="white" />
+      {/* circuit traces + end nodes */}
       <path
-        d="M12 3.3V5.2"
+        d="M2.2 12H5.8M18.2 12H21.8M12 2.2V5.8M12 18.2V21.8"
         stroke="white"
-        strokeWidth={1.6}
+        strokeWidth={1.1}
         strokeLinecap="round"
       />
-      {/* ears */}
-      <rect x="3.8" y="8.2" width="1.7" height="3.6" rx="0.85" fill="white" />
-      <rect x="18.5" y="8.2" width="1.7" height="3.6" rx="0.85" fill="white" />
-      {/* head */}
-      <rect x="5.5" y="5.2" width="13" height="9.3" rx="3" fill="white" />
-      {/* eyes + smile (primary on white) */}
-      <circle cx="9.6" cy="9.6" r="1.35" style={{ fill: face }} />
-      <circle cx="14.4" cy="9.6" r="1.35" style={{ fill: face }} />
-      <path
-        d="M10.2 12.3Q12 13.7 13.8 12.3"
-        fill="none"
-        strokeWidth={1.3}
-        strokeLinecap="round"
-        style={{ stroke: face }}
+      <circle cx="2.2" cy="12" r="0.9" fill="white" />
+      <circle cx="21.8" cy="12" r="0.9" fill="white" />
+      <circle cx="12" cy="2.2" r="0.9" fill="white" />
+      <circle cx="12" cy="21.8" r="0.9" fill="white" />
+      {/* pins (3 per side) */}
+      <rect x="5.8" y="9.2" width="2.7" height="1.3" rx="0.65" fill="white" />
+      <rect x="5.8" y="11.35" width="2.7" height="1.3" rx="0.65" fill="white" />
+      <rect x="5.8" y="13.5" width="2.7" height="1.3" rx="0.65" fill="white" />
+      <rect x="15.5" y="9.2" width="2.7" height="1.3" rx="0.65" fill="white" />
+      <rect x="15.5" y="11.35" width="2.7" height="1.3" rx="0.65" fill="white" />
+      <rect x="15.5" y="13.5" width="2.7" height="1.3" rx="0.65" fill="white" />
+      <rect x="9.2" y="5.8" width="1.3" height="2.7" rx="0.65" fill="white" />
+      <rect x="11.35" y="5.8" width="1.3" height="2.7" rx="0.65" fill="white" />
+      <rect x="13.5" y="5.8" width="1.3" height="2.7" rx="0.65" fill="white" />
+      <rect x="9.2" y="15.5" width="1.3" height="2.7" rx="0.65" fill="white" />
+      <rect x="11.35" y="15.5" width="1.3" height="2.7" rx="0.65" fill="white" />
+      <rect x="13.5" y="15.5" width="1.3" height="2.7" rx="0.65" fill="white" />
+      {/* chip body */}
+      <rect x="8.5" y="8.5" width="7" height="7" rx="1.8" fill="white" />
+      {/* core (breathing cyan) */}
+      <rect
+        x="10.8"
+        y="10.8"
+        width="2.4"
+        height="2.4"
+        rx="0.7"
+        fill="#54d9ff"
+        className="erp2-chip-core"
       />
-      {/* neck + body */}
-      <rect x="10.5" y="14.5" width="3" height="1.2" fill="white" />
-      <rect x="6.5" y="15.4" width="11" height="5.2" rx="2.2" fill="white" />
-      <circle cx="12" cy="18" r="1.1" style={{ fill: face }} />
-      {/* arms (gap from the body so they read as separate parts) */}
-      <rect x="3.6" y="16" width="2" height="4.4" rx="1" fill="white" />
-      <rect x="18.4" y="16" width="2" height="4.4" rx="1" fill="white" />
-      {/* feet */}
-      <rect x="9" y="20.6" width="2.2" height="1.9" rx="1" fill="white" />
-      <rect x="12.8" y="20.6" width="2.2" height="1.9" rx="1" fill="white" />
+      {/* travelling pulses: current flowing through the chip.
+          Halo is white so the pulse reads on the blue traces; the
+          cyan core reads while it crosses the white chip body. */}
+      <g>
+        {!small && (
+          <circle r="2" fill="white" opacity={0.45}>
+            <animateMotion dur="2.4s" repeatCount="indefinite" path="M2.2 12H21.8" />
+          </circle>
+        )}
+        <circle r="1.05" fill="#54d9ff">
+          <animateMotion dur="2.4s" repeatCount="indefinite" path="M2.2 12H21.8" />
+        </circle>
+      </g>
+      <g>
+        {!small && (
+          <circle r="2" fill="white" opacity={0.45}>
+            <animateMotion dur="2.4s" begin="1.2s" repeatCount="indefinite" path="M12 2.2V21.8" />
+          </circle>
+        )}
+        <circle r="1.05" fill="#54d9ff">
+          <animateMotion dur="2.4s" begin="1.2s" repeatCount="indefinite" path="M12 2.2V21.8" />
+        </circle>
+      </g>
     </svg>
   );
 }
@@ -2274,6 +2296,12 @@ if (
       0%, 100% { transform: scaleY(0.3); }
       50% { transform: scaleY(1); }
     }
+    /* Chip mark: the cyan core breathes (electricity alive in the chip). */
+    @keyframes cbChipCore {
+      0%, 100% { opacity: 0.55; }
+      50% { opacity: 1; }
+    }
+    .erp2-chip-core { animation: cbChipCore 2.4s ease-in-out infinite; }
     .erp2-chatbubble-picker { animation: cbPickerIn 200ms ease-out both; }
     .erp2-voicecircle { animation: cbPickerIn 200ms ease-out both; }
     /* Voice orb (voice-orb-live): same 200ms pop as the picker/panel.
