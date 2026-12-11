@@ -1305,3 +1305,22 @@ select:focus-visible {
   }
 }
 
+
+
+/* Shared modal portal transition states. The portal wraps fixed modal content,
+   so opacity transitions cover the complete overlay without moving layout. */
+.erp-modal-portal {
+  position: relative;
+  z-index: 150;
+  opacity: 1;
+  transition: opacity 150ms ease;
+}
+.erp-modal-portal.is-opening,
+.erp-modal-portal.is-closing {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .erp-modal-portal {
+    transition: none;
+  }
+}

@@ -8,6 +8,7 @@ export type AuthProfileContext = {
   roleId: string | null
   permissions: string[]
   isAdmin: boolean
+  isOwner: boolean
 }
 
 const CACHE_TTL_MS = 15_000
@@ -93,22 +94,36 @@ export async function getAuthProfileContext(force = false): Promise<AuthProfileC
       if (profileError || !profile?.company_id) return null
 
       const role = String(profile.role || '').trim().toLowerCase()
-      const isAdmin = role === 'admin' || role === 'owner'
+      const isOwner = role === 'owner'
+      const isAdmin = role === 'admin'
       let permissions: string[] = []
 
-      if (!isAdmin && Array.isArray(profile.permissions)) {
-        permissions = profile.permissions.filter((value: unknown): value is string => typeof value === 'string')
-      } else if (!isAdmin && profile.role_id) {
-        const { data: assignedRole, error: roleError } = await supabase
-          .from('roles')
-          .select('permissions')
-          .eq('id', profile.role_id)
-          .or(`company_id.eq.${profile.company_id},company_id.is.null`)
+      if (isOwner) {
+        permissions = ['all']
+      } else {
+        const { data: company, error: companyError } = await supabase
+          .from('companies')
+          .select('admin_permission_ceiling')
+          .eq('id', profile.company_id)
           .maybeSingle()
-
-        if (!roleError && Array.isArray(assignedRole?.permissions)) {
-          permissions = assignedRole.permissions.filter((value: unknown): value is string => typeof value === 'string')
+        if (companyError || !Array.isArray(company?.admin_permission_ceiling)) return null
+        const ceiling = company.admin_permission_ceiling.filter((value: unknown): value is string => typeof value === 'string' && value !== 'all' && value !== 'dashboard')
+        let assignedPermissions: string[] = []
+        if (Array.isArray(profile.permissions)) {
+          assignedPermissions = profile.permissions.filter((value: unknown): value is string => typeof value === 'string')
+        } else if (profile.role_id) {
+          const { data: assignedRole, error: roleError } = await supabase
+            .from('roles')
+            .select('permissions')
+            .eq('id', profile.role_id)
+            .or(`company_id.eq.${profile.company_id},company_id.is.null`)
+            .maybeSingle()
+          if (roleError) return null
+          if (Array.isArray(assignedRole?.permissions)) {
+            assignedPermissions = assignedRole.permissions.filter((value: unknown): value is string => typeof value === 'string')
+          }
         }
+        permissions = ['dashboard', ...assignedPermissions.filter(permission => ceiling.includes(permission))]
       }
 
       return {
@@ -119,6 +134,7 @@ export async function getAuthProfileContext(force = false): Promise<AuthProfileC
         roleId: profile.role_id || null,
         permissions,
         isAdmin,
+        isOwner,
       }
     })()
 

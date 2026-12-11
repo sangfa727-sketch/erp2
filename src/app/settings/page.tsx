@@ -13,7 +13,15 @@ import { useI18n } from '@/lib/i18n'
 import { getCompanyId } from '@/lib/getCompanyId'
 import { LogOut, Trash2, Mail, KeyRound, Lock, AlertTriangle, Building2, Users, Hash, Receipt, Ruler, Printer, Palette, Menu, ShieldCheck, Globe, Wifi, Sun, Moon, Landmark, LayoutDashboard, ShoppingCart, Package, Factory, PackagePlus, User, Store, ShoppingBag, Truck, Wallet, TrendingUp, Undo2, ArrowDownLeft, ArrowUpRight, Banknote, Settings, MessageCircle, Ticket, Clock, Bot, Contact } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import { invalidateAuthProfileContext } from '@/lib/auth-profile-context'
+import { getAuthProfileContext, invalidateAuthProfileContext } from '@/lib/auth-profile-context'
+
+const ADMIN_PERMISSION_TEMPLATES: Record<string, { label: string; permissions: string[] }> = {
+  operations: { label: 'Operations Admin', permissions: ['pos','products','inventory','customers','suppliers','purchases','grn','shipments','sales_return','damaged_stock','employees'] },
+  hr: { label: 'HR Admin', permissions: ['employees'] },
+  finance: { label: 'Finance Admin', permissions: ['expenses','reports','ar','ap','bank_accounts','money_flow'] },
+  support: { label: 'Support Admin', permissions: ['support_chat','support_tickets','support_orders','support_contacts'] },
+  custom: { label: 'Custom', permissions: [] },
+}
 
 const ALL_PAGES = [
   { key: 'pos', icon: ShoppingCart, label: 'POS' },
@@ -90,6 +98,8 @@ export default function SettingsPage() {
   const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
 
   const [company, setCompany] = useState<any>(null)
+  const [actorIsOwner, setActorIsOwner] = useState(false)
+  const [ceilingSaving, setCeilingSaving] = useState(false)
   const [compSaving, setCompSaving] = useState(false)
   const [users, setUsers] = useState<any[]>([])
   const [userModal, setUserModal] = useState<any>(null)
@@ -151,6 +161,8 @@ export default function SettingsPage() {
     setFetchError('')
     const cid = await getCompanyId()
     if (!cid) { console.warn('No company_id found'); return }
+    const actorContext = await getAuthProfileContext(true)
+    setActorIsOwner(actorContext?.isOwner === true)
     const supabaseClient = createClient()
     const [compRes, usrsRes, uomRes, rolesRes, printerRes, rcptRes] = await Promise.all([
       supabaseClient.from('companies').select('*').eq('id', cid).maybeSingle(),
@@ -161,7 +173,20 @@ export default function SettingsPage() {
       supabaseClient.from('receipt_settings').select('*').eq('company_id', cid).maybeSingle(),
     ])
     setCompany(compRes.data)
-    setUsers(usrsRes.data || [])
+    let profileRows = usrsRes.data || []
+    // Keep the existing Staff list usable on Preview environments where the
+    // new migration has not been applied yet; saved templates load when present.
+    const templateRes = await supabaseClient.from('profiles')
+      .select('id,admin_permission_template')
+      .eq('company_id', cid)
+      .eq('is_deleted', false)
+    if (!templateRes.error && Array.isArray(templateRes.data)) {
+      const templateById = new Map(templateRes.data.map((row: any) => [row.id, row.admin_permission_template]))
+      profileRows = profileRows.map((row: any) => ({ ...row, admin_permission_template: templateById.get(row.id) || 'custom' }))
+    } else {
+      profileRows = profileRows.map((row: any) => ({ ...row, admin_permission_template: 'custom' }))
+    }
+    setUsers(profileRows)
     setUoms(uomRes.data || [])
     setRoles(rolesRes.data || [])
     if (printerRes.data) setPrinter(printerRes.data)
@@ -198,6 +223,35 @@ export default function SettingsPage() {
     } catch {}
   }, [])
 
+  const saveAdminCeiling = async () => {
+    if (!actorIsOwner || ceilingSaving || !company?.id) return
+    setCeilingSaving(true)
+    setMsg('')
+    try {
+      const ceiling = Array.isArray(company.admin_permission_ceiling)
+        ? company.admin_permission_ceiling.filter((permission: unknown): permission is string =>
+            typeof permission === 'string' && permission !== 'all' && permission !== 'dashboard'
+          )
+        : []
+      const { data, error } = await supabase.from('companies')
+        .update({ admin_permission_ceiling: ceiling })
+        .eq('id', company.id)
+        .select('id,admin_permission_ceiling')
+        .maybeSingle()
+      if (error || !data) throw error || new Error('Permission Ceiling သိမ်းဆည်းမှုကို အတည်မပြုနိုင်ပါ')
+      setCompany((current: any) => ({ ...current, admin_permission_ceiling: data.admin_permission_ceiling }))
+      invalidateAuthProfileContext()
+      window.dispatchEvent(new Event('permissions-updated'))
+      setMsg('✓ Admin Permission Ceiling သိမ်းဆည်းပြီးပါပြီ')
+    } catch (error) {
+      console.error('[Settings] Admin ceiling update failed:', error)
+      const reason = error instanceof Error ? error.message : 'Unknown database error'
+      setMsg(`✗ Admin Permission Ceiling မသိမ်းနိုင်ပါ: ${reason}`)
+    } finally {
+      setCeilingSaving(false)
+    }
+  }
+
   const saveCompany = async () => {
     if (compSaving || !company?.id) return
     setCompSaving(true)
@@ -228,8 +282,8 @@ export default function SettingsPage() {
     setMsg('')
     const u = userModal
     const normalizedUsername = String(u.username || '').trim().toLowerCase()
-    const isStaffRole = !['admin', 'owner'].includes(String(u.role || '').trim().toLowerCase())
-    if (isStaffRole && !normalizedUsername) {
+    const requiresUsername = String(u.role || '').trim().toLowerCase() !== 'owner'
+    if (requiresUsername && !normalizedUsername) {
       setMsg('✗ Staff Login ဝင်ရန် Username မဖြစ်မနေ ထည့်ပေးပါ။')
       setUserSaving(false)
       return
@@ -252,7 +306,8 @@ export default function SettingsPage() {
           username: normalizedUsername || null,
           role: u.role,
           role_id: u.role_id || null,
-          permissions: String(u.role || '').trim().toLowerCase() === 'admin' ? null : (Array.isArray(u.permissions) ? u.permissions.filter((permission: string) => permission !== 'dashboard') : (u.permissions ?? null)),
+          permissions: Array.isArray(u.permissions) ? u.permissions.filter((permission: string) => permission !== 'dashboard') : (u.permissions ?? null),
+          ...(String(u.role || '').trim().toLowerCase() === 'admin' ? { admin_permission_template: u.admin_permission_template || 'custom' } : {}),
         }).eq('id', u.id).eq('company_id', companyId).select('id').maybeSingle()
         if (error) {
           setMsg('✗ Staff data မသိမ်းနိုင်ပါ: ' + error.message)
@@ -269,7 +324,8 @@ export default function SettingsPage() {
           username: normalizedUsername || null,
           role: u.role,
           role_id: u.role_id || null,
-          permissions: String(u.role || '').trim().toLowerCase() === 'admin' ? null : (Array.isArray(u.permissions) ? u.permissions.filter((permission: string) => permission !== 'dashboard') : (u.permissions ?? null)),
+          permissions: Array.isArray(u.permissions) ? u.permissions.filter((permission: string) => permission !== 'dashboard') : (u.permissions ?? null),
+          ...(String(u.role || '').trim().toLowerCase() === 'admin' ? { admin_permission_template: u.admin_permission_template || 'custom' } : {}),
           // Auth identity is provisioned securely by the server on the staff member's first login.
           auth_user_id: null,
         }).select('id').single()
@@ -308,6 +364,10 @@ export default function SettingsPage() {
       const companyId = await getCompanyId()
       if (!companyId) {
         setMsg('✗ Company context မရရှိပါ')
+        return
+      }
+      if (String(r.name || '').trim().toLowerCase() === 'admin') {
+        setMsg('✗ Admin သည် သီးခြား System Role ဖြစ်သောကြောင့် Role Template အဖြစ် ဖန်တီး/ပြင်ဆင်၍မရပါ။')
         return
       }
       if (r.id) {
@@ -352,6 +412,9 @@ export default function SettingsPage() {
       await supabase.from('roles').delete().eq('id', id); await fetchAll()
     })
   }
+
+  // Admin is a reserved system role, not a company-defined Role Template.
+  const selectableRoles = roles.filter((role: any) => String(role.name || '').trim().toLowerCase() !== 'admin')
 
   const getEffectiveUserPermissions = (): string[] => {
     if (userModal?.permissions !== null && userModal?.permissions !== undefined) {
@@ -565,6 +628,45 @@ export default function SettingsPage() {
                     </div>
                   </div>
                   {msg && <p className={'text-sm ' + (msg.includes('✓') ? 'text-success' : 'text-danger')}>{msg}</p>}
+                  {!actorIsOwner && (
+                    <div role="status" className="rounded-xl border border-warning-border bg-warning-bg p-3 text-xs text-amber-900">
+                      Admin Permission Ceiling ကို ပြင်ဆင်ရန် Owner အကောင့်ဖြင့် ဝင်ထားရပါမည်။ Owner ဖြစ်ပါက အကောင့်အခန်းကဏ္ဍကို အတည်ပြုမရခြင်း သို့မဟုတ် လိုအပ်သော Database migration မရှိသေးခြင်းကို စစ်ဆေးပါ။
+                    </div>
+                  )}
+                  {actorIsOwner && !Array.isArray(company.admin_permission_ceiling) && (
+                    <div role="alert" className="rounded-xl border border-danger-border bg-danger-bg p-3 text-xs text-danger">
+                      Admin Permission Ceiling Database schema မရရှိသေးပါ။ Permission များကို လုံခြုံရေးအရ ပိတ်ထားသည်။ Migration history ကို စစ်ဆေးပြီးမှ ပြင်ဆင်နိုင်ပါမည်။
+                    </div>
+                  )}
+                  {actorIsOwner && (
+                    <section className="rounded-xl border border-violet-200 bg-violet-50/50 p-4 space-y-3">
+                      <div>
+                        <h3 className="text-sm font-semibold text-violet-900">Admin Permission Ceiling</h3>
+                        <p className="mt-1 text-xs text-violet-800">Admin အားလုံးအတွက် Owner က သတ်မှတ်ပေးသော တူညီသည့် အများဆုံးလုပ်ပိုင်ခွင့်ဖြစ်သည်။ Dashboard ကို အလိုအလျောက် ခွင့်ပြုထားသည်။</p>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {ALL_PAGES.filter(page => !['dashboard','support_ai'].includes(page.key)).map(page => (
+                          <label key={page.key} className="flex items-center gap-2 rounded-lg bg-white px-3 py-2 text-sm">
+                            <input
+                              type="checkbox"
+                              checked={Array.isArray(company.admin_permission_ceiling) && company.admin_permission_ceiling.includes(page.key)}
+                              onChange={event => {
+                                const current = Array.isArray(company.admin_permission_ceiling) ? company.admin_permission_ceiling : []
+                                const next = event.target.checked
+                                  ? Array.from(new Set([...current, page.key]))
+                                  : current.filter((permission: string) => permission !== page.key)
+                                setCompany({ ...company, admin_permission_ceiling: next })
+                              }}
+                            />
+                            <span>{page.label}</span>
+                          </label>
+                        ))}
+                      </div>
+                      <Button onClick={saveAdminCeiling} disabled={ceilingSaving} className="w-full">
+                        {ceilingSaving ? t.settings_saving : 'Admin Permission Ceiling သိမ်းမည်'}
+                      </Button>
+                    </section>
+                  )}
                   <Button onClick={async () => { await saveCompany(); setTab(null) }} disabled={compSaving} className="w-full">
                     {compSaving ? t.settings_saving : t.save}
                   </Button>
@@ -586,13 +688,13 @@ export default function SettingsPage() {
                         <div className="flex items-center gap-2 mt-0.5">
                           <span className={`px-2 py-0.5 rounded-full text-xs ${String(u.role || '').trim().toLowerCase() === 'admin' ? 'bg-violet-bg text-violet' : 'bg-info-bg text-info'}`}>{u.role}</span>
                           <span className="text-xs text-ink-muted">
-                            {['admin', 'owner'].includes(String(u.role || '').toLowerCase()) ? <><Mail className="inline w-3.5 h-3.5 mr-1" />Admin</> : <><KeyRound className="inline w-3.5 h-3.5 mr-1" />Staff PIN</>}
+                            {String(u.role || '').trim().toLowerCase() === 'owner' ? <><Mail className="inline w-3.5 h-3.5 mr-1" />Owner Email/Password</> : <><KeyRound className="inline w-3.5 h-3.5 mr-1" />PIN Login</>}
                           </span>
                         </div>
                       </div>
                       <div className="flex gap-1">
-                        <button onClick={() => setUserModal({id: u.id, full_name: u.full_name, username: u.username || '', role: u.role, role_id: u.role_id, permissions: u.permissions})} className="px-2 py-1 bg-yellow-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110">{t.settings_user_edit}</button>
-                        <button onClick={() => deleteUser(u.id)} className="px-2 py-1 bg-red-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110">{t.settings_user_delete}</button>
+                        <button disabled={String(u.role || '').trim().toLowerCase() === 'admin' && !actorIsOwner} onClick={() => setUserModal({id: u.id, full_name: u.full_name, username: u.username || '', role: u.role, role_id: u.role_id, permissions: u.permissions, admin_permission_template: u.admin_permission_template || 'custom'})} className="px-2 py-1 bg-yellow-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed">{t.settings_user_edit}</button>
+                        <button disabled={String(u.role || '').trim().toLowerCase() === 'admin' && !actorIsOwner} onClick={() => deleteUser(u.id)} className="px-2 py-1 bg-red-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed">{t.settings_user_delete}</button>
                       </div>
                     </div>
                   ))}
@@ -852,7 +954,7 @@ export default function SettingsPage() {
                     <p className="text-sm text-ink-muted">{t.settings_role_title}</p>
                     <Button size="sm" onClick={() => setRoleModal({ name: '', permissions: [] })}>{t.settings_role_add}</Button>
                   </div>
-                  {roles.map(r => (
+                  {selectableRoles.map(r => (
                     <div key={r.id} className="border rounded-xl p-4 flex items-start justify-between">
                       <div>
                         <p className="font-bold text-ink">{r.name}</p>
@@ -886,23 +988,23 @@ export default function SettingsPage() {
                 <input type="text" value={userModal.full_name} onChange={e => setUserModal({...userModal, full_name: e.target.value})} className="w-full p-2 border rounded-lg text-sm" />
               </div>
               <div>
-                <label className="block text-xs font-medium text-ink-secondary mb-1">Login ဝင်ရန် Username{!['admin', 'owner'].includes(String(userModal.role || '').trim().toLowerCase()) ? ' *' : ''}</label>
+                <label className="block text-xs font-medium text-ink-secondary mb-1">Login ဝင်ရန် Username{String(userModal.role || '').trim().toLowerCase() !== 'owner' ? ' *' : ''}</label>
                 <input type="text" value={userModal.username || ''} onChange={e => setUserModal({...userModal, username: e.target.value})} className="w-full p-2 border rounded-lg text-sm" placeholder="ဥပမာ - staff, staff0001" autoCapitalize="none" autoCorrect="off" />
-                <p className="text-xs text-ink-muted mt-1">ဒီ Username ကို Staff Login ဝင်ရာတွင် အသုံးပြုပါ။ Staff Name သည် စာရင်းနှင့် Accounting History တွင် လုပ်ဆောင်သူကို ဖော်ပြရန်သာ ဖြစ်ပြီး Name ဖြင့် Login ဝင်၍မရပါ။ Username သည် Company တစ်ခုအတွင်း မတူညီရပါ။</p>
+                <p className="text-xs text-ink-muted mt-1">ဒီ Username ကို Staff/Admin PIN Login ဝင်ရာတွင် အသုံးပြုပါ။ Name သည် စာရင်းနှင့် Accounting History တွင် လုပ်ဆောင်သူကို ဖော်ပြရန်သာ ဖြစ်သည်။ Username သည် Company တစ်ခုအတွင်း မတူညီရပါ။</p>
               </div>
               {!userModal.id && (
                 <p className="text-xs text-ink-muted">
-                  ဝန်ထမ်းအကောင့်ကို သိမ်းပြီးနောက် Settings → PIN tab မှာ PIN သတ်မှတ်ပေးပါ။
+                  Staff/Admin အကောင့်ကို သိမ်းပြီးနောက် Settings → PIN tab မှာ PIN သတ်မှတ်ပေးပါ။
                 </p>
               )}
               <div>
                 <label className="block text-xs font-medium text-ink-secondary mb-2">{t.settings_user_role}</label>
                 <div className="flex gap-2 flex-wrap mb-3">
-                  <button onClick={() => setUserModal({...userModal, role: 'Admin', role_id: null, permissions: ['all']})}
+                  <button disabled={!actorIsOwner} onClick={() => setUserModal({...userModal, role: 'Admin', role_id: null, permissions: [], admin_permission_template: 'custom'})}
                     className={'px-3 py-1.5 min-h-11 rounded-lg text-xs font-medium border-2 transition-all ' + (String(userModal.role || '').trim().toLowerCase()==='admin' ? 'border-violet-border bg-violet-bg text-violet' : 'border-line text-ink-muted')}>
                     <KeyRound className="inline w-4 h-4 mr-1" />Admin
                   </button>
-                  {roles.map((r:any) => (
+                  {selectableRoles.map((r:any) => (
                     <button key={r.id} onClick={() => setUserModal({...userModal, role: r.name, role_id: r.id, permissions: null})}
                       className={'px-3 py-1.5 min-h-11 rounded-lg text-xs font-medium border-2 transition-all ' + (userModal.role_id===r.id ? 'border-blue-500 bg-info-bg text-blue-700' : 'border-line text-ink-muted')}>
                       {r.name}
@@ -923,23 +1025,71 @@ export default function SettingsPage() {
                     </button>
                   </div>
                 )}
-                <div className={'grid grid-cols-2 gap-2 ' + (String(userModal.role || '').trim().toLowerCase()==='admin' ? 'opacity-40 pointer-events-none' : '')}>
-                  {ALL_PAGES.map((p:any) => {
-                    const perms = getEffectiveUserPermissions()
-                    const checked = perms.includes('all') || perms.includes(p.key)
-                    return (
-                      <label key={p.key} className="flex items-center gap-2 p-2 border rounded-lg cursor-pointer hover:bg-surface-2">
-                        <input type="checkbox" checked={checked}
-                          onChange={() => {
-                            const cur = getEffectiveUserPermissions()
-                            const updated = cur.includes(p.key) ? cur.filter((x:string) => x !== p.key) : [...cur, p.key]
-                            setUserModal({...userModal, permissions: updated})
-                          }} className="w-4 h-4" />
-                        <p.icon className="w-4 h-4 shrink-0" /><span className="text-xs">{p.label}</span>
-                      </label>
-                    )
-                  })}
-                </div>
+                {String(userModal.role || '').trim().toLowerCase() === 'admin' ? (
+                  <div className="space-y-3 rounded-lg border border-violet-200 bg-violet-50 p-3">
+                    <div>
+                      <p className="text-xs font-semibold text-violet-900">Admin Template</p>
+                      <select value={userModal.admin_permission_template || 'custom'} disabled={!actorIsOwner}
+                        onChange={event => {
+                          const template = event.target.value
+                          const ceiling = Array.isArray(company?.admin_permission_ceiling) ? company.admin_permission_ceiling : []
+                          const preset = ADMIN_PERMISSION_TEMPLATES[template]?.permissions || []
+                          setUserModal({ ...userModal, admin_permission_template: template, permissions: preset.filter(permission => ceiling.includes(permission)) })
+                        }} className="mt-1 w-full rounded-lg border border-violet-200 bg-white p-2 text-sm">
+                        {Object.entries(ADMIN_PERMISSION_TEMPLATES).map(([key, template]) => <option key={key} value={key}>{template.label}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <p className="text-xs font-semibold text-violet-900">Individual Permission</p>
+                      <p className="mt-1 mb-2 text-xs text-violet-800">Company Permission Ceiling အတွင်းရှိ ခွင့်ပြုချက်များကိုသာ ရွေးနိုင်သည်။ Dashboard ကို အလိုအလျောက် ခွင့်ပြုထားသည်။</p>
+                      {!actorIsOwner && (
+                        <p role="status" className="mb-2 rounded-lg border border-warning-border bg-warning-bg p-2 text-xs text-amber-900">
+                          Admin Permission ပြင်ဆင်ခွင့်သည် Owner သာဖြစ်သည်။ Owner အကောင့်ဖြင့် ဝင်ထားကြောင်း စစ်ဆေးပါ။
+                        </p>
+                      )}
+                      {actorIsOwner && !Array.isArray(company?.admin_permission_ceiling) && (
+                        <p role="alert" className="mb-2 rounded-lg border border-danger-border bg-danger-bg p-2 text-xs text-danger">
+                          Database Permission Ceiling schema မရှိသေးသောကြောင့် Checkbox များကို ပိတ်ထားသည်။ Migration မပြီးမချင်း Permission များကို မဖွင့်နိုင်ပါ။
+                        </p>
+                      )}
+                      <div className="grid grid-cols-2 gap-2">
+                        {ALL_PAGES.filter((page:any) => page.key !== 'support_ai').map((page:any) => {
+                          const ceiling = Array.isArray(company?.admin_permission_ceiling) ? company.admin_permission_ceiling : []
+                          const selected = Array.isArray(userModal.permissions) ? userModal.permissions : []
+                          const allowed = ceiling.includes(page.key)
+                          return (
+                            <label key={page.key} className={`flex items-center gap-2 rounded-lg border px-2 py-2 text-xs ${allowed ? 'bg-white' : 'bg-surface-2 opacity-50'}`}>
+                              <input type="checkbox" disabled={!actorIsOwner || !allowed} checked={selected.includes(page.key)}
+                                onChange={event => {
+                                  const next = event.target.checked ? [...selected, page.key] : selected.filter((permission:string) => permission !== page.key)
+                                  setUserModal({ ...userModal, permissions: Array.from(new Set(next)), admin_permission_template: 'custom' })
+                                }} />
+                              <page.icon className="h-4 w-4 shrink-0" /><span>{page.label}</span>
+                            </label>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2">
+                    {ALL_PAGES.map((p:any) => {
+                      const perms = getEffectiveUserPermissions()
+                      const checked = perms.includes('all') || perms.includes(p.key)
+                      return (
+                        <label key={p.key} className="flex items-center gap-2 p-2 border rounded-lg cursor-pointer hover:bg-surface-2">
+                          <input type="checkbox" checked={checked}
+                            onChange={() => {
+                              const cur = getEffectiveUserPermissions()
+                              const updated = cur.includes(p.key) ? cur.filter((x:string) => x !== p.key) : [...cur, p.key]
+                              setUserModal({...userModal, permissions: updated})
+                            }} className="w-4 h-4" />
+                          <p.icon className="w-4 h-4 shrink-0" /><span className="text-xs">{p.label}</span>
+                        </label>
+                      )
+                    })}
+                  </div>
+                )}
               </div>
             </div>
             <div className="flex gap-2 mt-5">

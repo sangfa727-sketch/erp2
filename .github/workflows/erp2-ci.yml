@@ -179,9 +179,6 @@ jobs:
       - name: API security source contract
         run: node scripts/api-security-contract.mjs
 
-      - name: Purchase edit identity contract
-        run: node scripts/purchase-edit-contract.mjs
-
 
       - name: Owner-only company deletion migration and runtime contract
         env:
@@ -206,8 +203,24 @@ jobs:
       - name: Owner signup source contract
         run: node scripts/owner-signup-contract.mjs
 
+      - name: Owner/Admin permission ceiling migration and runtime contract
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/owner_admin_permission_test
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres owner_admin_permission_test || true
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/owner_admin_permission_ceiling_fixture.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261210100000_owner_admin_permission_ceiling.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261210110000_company_admin_permission_ceiling.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261211120000_individual_admin_permissions.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/owner_admin_permission_ceiling_runtime.sql
+          node scripts/owner-admin-permission-contract.mjs
+
       - name: Type check
         run: npx tsc --noEmit
 
       - name: Next build
         run: npm run build
+
+      - name: Purchase edit identity contract
+        run: node scripts/purchase-edit-contract.mjs

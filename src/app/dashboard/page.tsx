@@ -46,14 +46,6 @@ const EMPTY_DATA: DashboardData = {
   topProducts: [], lowStockItems: [], trend: [], profitSeries: [], expenseSeries: [],
 }
 
-// Bounded per-query row caps: dashboard totals stay fast even for large tenants.
-// A server-side aggregate RPC is the follow-up if a tenant exceeds these caps.
-const TXN_LIMIT = 2000
-const ITEM_LIMIT = 2000
-const CONTACT_LIMIT = 2000
-const EXPENSE_LIMIT = 2000
-const INVENTORY_LIMIT = 5000
-
 function startOfDay(d: Date): Date { const x = new Date(d); x.setHours(0, 0, 0, 0); return x }
 function addDays(d: Date, n: number): Date { const x = new Date(d); x.setDate(x.getDate() + n); return x }
 
@@ -91,11 +83,12 @@ export default function DashboardPage() {
   const [permissions, setPermissions] = useState<string[]>([])
   const [companyId, setCompanyId] = useState('')
   const [isAdmin, setIsAdmin] = useState(false)
+  const [isOwner, setIsOwner] = useState(false)
   const [permissionsReady, setPermissionsReady] = useState(false)
   const supabase = createClient()
   const { t } = useI18n()
   const canView = (key: string) =>
-    isAdmin || permissions.includes('all') || permissions.includes(key)
+    isOwner || permissions.includes('all') || permissions.includes(key)
 
   // Sidebar and Dashboard share one verified, session-scoped profile lookup.
   useEffect(() => {
@@ -108,28 +101,36 @@ export default function DashboardPage() {
       const requestId = ++permissionRequest
       setPermissionsReady(false)
       setIsAdmin(false)
+      setIsOwner(false)
       try {
-        const context = await getAuthProfileContext()
+        // A stalled profile lookup must not leave the dashboard skeleton active forever.
+        // Resolve to a safe no-context state; a full reload retries session/profile resolution.
+        const context = await Promise.race([
+          getAuthProfileContext(),
+          new Promise<null>(resolve => window.setTimeout(() => resolve(null), 12_000)),
+        ])
         if (cancelled || requestId !== permissionRequest) return
         if (!context) {
           activeAuthUserId = null
           setPermissions([])
           setIsAdmin(false)
+          setIsOwner(false)
           setCompanyId('')
           return
         }
         activeAuthUserId = context.userId
         setPermissions(context.permissions)
         setIsAdmin(context.isAdmin)
+        setIsOwner(context.isOwner)
         setCompanyId(context.companyId)
       } catch (error) {
-        if (!cancelled && requestId !== permissionRequest) {
+        if (!cancelled && requestId === permissionRequest) {
           console.error('[Dashboard] permission lookup failed:', error)
           setPermissions([])
           setIsAdmin(false)
         }
       } finally {
-        if (!cancelled && requestId !== permissionRequest) setPermissionsReady(true)
+        if (!cancelled && requestId === permissionRequest) setPermissionsReady(true)
       }
     }
 
@@ -142,6 +143,7 @@ export default function DashboardPage() {
       permissionRequest += 1
       setPermissions([])
       setIsAdmin(false)
+      setIsOwner(false)
       setCompanyId('')
       setPermissionsReady(false)
       if (authReloadTimer) clearTimeout(authReloadTimer)
@@ -156,7 +158,7 @@ export default function DashboardPage() {
 
   const permKey = permissions.slice().sort().join(',')
   const cacheKey = permissionsReady && companyId
-    ? `dashboard:${companyId}:${range}:${isAdmin ? 'admin' : 'staff'}:${permKey}`
+    ? `dashboard:${companyId}:${range}:${isOwner ? 'owner' : isAdmin ? 'admin' : 'staff'}:${permKey}`
     : 'dashboard:pending'
 
   // Dashboard data via the shared 30s cache (lib/cache.ts useCachedFetch):
@@ -193,20 +195,34 @@ export default function DashboardPage() {
       // Also avoid fetching data for modules this Staff account cannot view.
       const scoped = (table: string) => client.from(table)
       const empty = Promise.resolve({ data: [], error: null, count: 0 })
+      // Supabase's REST row cap can silently truncate dashboard totals. Page
+      // every detail query in stable ID order so accounting figures use all rows.
+      const paged = (build: (from: number, to: number) => any) => (async () => {
+        const rows: any[] = []
+        const pageSize = 1000
+        for (let from = 0; ; from += pageSize) {
+          const { data: page, error } = await build(from, from + pageSize - 1)
+          if (error) return { data: null, error, count: null }
+          const batch = page || []
+          rows.push(...batch)
+          if (batch.length < pageSize) break
+        }
+        return { data: rows, error: null, count: rows.length }
+      })()
       const results = await withTimeout(Promise.all([
-        canReports ? scoped('transactions').select('total_amount,created_at').eq('company_id', cid).gte('created_at', startIso).lt('created_at', endIso).order('created_at').limit(TXN_LIMIT) : empty,
-        canReports ? scoped('transactions').select('total_amount').eq('company_id', cid).gte('created_at', prevStartIso).lt('created_at', prevEndIso).limit(TXN_LIMIT) : empty,
-        canReports ? scoped('transaction_items').select('product_id,quantity,unit_price,cost_at_sale,products(name),transactions!inner(company_id,created_at)').eq('transactions.company_id', cid).gte('transactions.created_at', startIso).lt('transactions.created_at', endIso).limit(ITEM_LIMIT) : empty,
-        canReports ? scoped('transaction_items').select('quantity,cost_at_sale,transactions!inner(company_id,created_at)').eq('transactions.company_id', cid).gte('transactions.created_at', prevStartIso).lt('transactions.created_at', prevEndIso).limit(ITEM_LIMIT) : empty,
+        canReports ? paged((from, to) => scoped('transactions').select('id,total_amount,created_at').eq('company_id', cid).gte('created_at', startIso).lt('created_at', endIso).order('created_at').order('id').range(from, to)) : empty,
+        canReports ? paged((from, to) => scoped('transactions').select('id,total_amount').eq('company_id', cid).gte('created_at', prevStartIso).lt('created_at', prevEndIso).order('id').range(from, to)) : empty,
+        canReports ? paged((from, to) => scoped('transaction_items').select('id,product_id,quantity,unit_price,cost_at_sale,products(name),transactions!inner(company_id,created_at)').eq('transactions.company_id', cid).gte('transactions.created_at', startIso).lt('transactions.created_at', endIso).order('id').range(from, to)) : empty,
+        canReports ? paged((from, to) => scoped('transaction_items').select('id,quantity,cost_at_sale,transactions!inner(company_id,created_at)').eq('transactions.company_id', cid).gte('transactions.created_at', prevStartIso).lt('transactions.created_at', prevEndIso).order('id').range(from, to)) : empty,
         canProducts ? scoped('products').select('id', { count: 'exact', head: true }).eq('company_id', cid).eq('is_deleted', false) : empty,
-        canInventory ? scoped('products').select('stock_qty,reorder_level').eq('company_id', cid).eq('is_deleted', false).limit(INVENTORY_LIMIT) : empty,
-        canInventory ? scoped('products').select('id,name,stock_qty,reorder_level').eq('company_id', cid).eq('is_deleted', false).lt('stock_qty', 10).order('stock_qty').limit(5) : empty,
-        canAR ? scoped('contacts').select('current_balance').eq('company_id', cid).eq('is_deleted', false).in('contact_type', ['Customer', 'Both']).limit(CONTACT_LIMIT) : empty,
-        canAP ? scoped('contacts').select('current_balance').eq('company_id', cid).eq('is_deleted', false).in('contact_type', ['Supplier', 'Both']).limit(CONTACT_LIMIT) : empty,
-        canExpenses ? scoped('expenses').select('amount,created_at').eq('company_id', cid).gte('created_at', startIso).lt('created_at', endIso).limit(EXPENSE_LIMIT) : empty,
-        canExpenses ? scoped('expenses').select('amount').eq('company_id', cid).gte('created_at', prevStartIso).lt('created_at', prevEndIso).limit(EXPENSE_LIMIT) : empty,
-        canBankAccounts ? scoped('bank_accounts').select('current_balance,is_active,is_deleted').eq('company_id', cid).limit(100) : empty,
-      ]), 20000, 'Dashboard data request timed out')
+        canInventory ? paged((from, to) => scoped('products').select('id,stock_qty,reorder_level').eq('company_id', cid).eq('is_deleted', false).order('id').range(from, to)) : empty,
+        canInventory ? scoped('products').select('id,name,stock_qty,reorder_level').eq('company_id', cid).eq('is_deleted', false).lt('stock_qty', 10).order('stock_qty').order('id').limit(5) : empty,
+        canAR ? paged((from, to) => scoped('contacts').select('id,current_balance').eq('company_id', cid).eq('is_deleted', false).in('contact_type', ['Customer', 'Both']).order('id').range(from, to)) : empty,
+        canAP ? paged((from, to) => scoped('contacts').select('id,current_balance').eq('company_id', cid).eq('is_deleted', false).in('contact_type', ['Supplier', 'Both']).order('id').range(from, to)) : empty,
+        canExpenses ? paged((from, to) => scoped('expenses').select('id,amount,created_at').eq('company_id', cid).gte('created_at', startIso).lt('created_at', endIso).order('id').range(from, to)) : empty,
+        canExpenses ? paged((from, to) => scoped('expenses').select('id,amount').eq('company_id', cid).gte('created_at', prevStartIso).lt('created_at', prevEndIso).order('id').range(from, to)) : empty,
+        canBankAccounts ? paged((from, to) => scoped('bank_accounts').select('id,current_balance,is_active,is_deleted').eq('company_id', cid).order('id').range(from, to)) : empty,
+      ]), 12_000, 'Dashboard data request timed out')
 
       const failed = results.find((result: any) => result.error)
       if (failed?.error) throw failed.error
@@ -302,7 +318,10 @@ export default function DashboardPage() {
     if (!permissionsReady || dashLoading) return
     // Finish the post-login gate only after the first dashboard request settles,
     // including handled empty/error states, so users never see a partial shell.
-    const timer = window.setTimeout(() => window.dispatchEvent(new Event('stailla_dashboard_ready')), 0)
+    const timer = window.setTimeout(() => {
+      try { sessionStorage.setItem('stailla_dashboard_ready', '1') } catch {}
+      window.dispatchEvent(new Event('stailla_dashboard_ready'))
+    }, 0)
     return () => window.clearTimeout(timer)
   }, [permissionsReady, dashLoading])
 
@@ -480,7 +499,10 @@ export default function DashboardPage() {
         ) : loadError ? (
           <div role="alert" className="rounded-2xl border p-6 text-center bg-surface-1 border-line">
             <p className="font-semibold text-ink">{loadError}</p>
-            <Button variant="primary" size="md" onClick={() => void refresh()} className="mt-4">
+            <Button variant="primary" size="md" onClick={() => {
+              if (!companyId) window.location.reload()
+              else void refresh()
+            }} className="mt-4">
               ပြန်ကြိုးစားရန်
             </Button>
           </div>
