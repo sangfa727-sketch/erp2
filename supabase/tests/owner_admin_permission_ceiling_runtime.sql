@@ -109,6 +109,14 @@ begin
   end;
 
   begin
+    update public.profiles set permissions = array['products']::text[]
+    where id = '20000000-0000-4000-8000-000000000002';
+    raise exception 'RBAC: Admin changed an Admin individual permission grant';
+  exception when sqlstate '42501' then
+    null;
+  end;
+
+  begin
     insert into public.profiles(id,company_id,full_name,role,role_id,permissions)
     values ('20000000-0000-4000-8000-000000000005',
       '10000000-0000-4000-8000-000000000001','Forbidden Owner','Owner',null,array['all']);
@@ -163,6 +171,21 @@ begin
   update public.companies set allow_price_edit = true
   where id = '10000000-0000-4000-8000-000000000001';
 
+  -- Owner appoints the Staff account as an Admin and explicitly narrows both
+  -- Admin accounts before reducing the company ceiling.
+  update public.profiles
+  set role = 'Admin', role_id = null, permissions = array['pos']::text[],
+      admin_permission_template = 'operations'
+  where id = '20000000-0000-4000-8000-000000000003';
+  if not found then raise exception 'RBAC: Owner Staff to Admin promotion did not persist'; end if;
+  v_result := public.set_staff_pin('20000000-0000-4000-8000-000000000003','6666');
+  if v_result->>'success' <> 'true' then
+    raise exception 'RBAC: Owner could not set the initial PIN for a newly appointed Admin';
+  end if;
+  update public.profiles set permissions = array['pos']::text[],
+      admin_permission_template = 'custom'
+  where id = '20000000-0000-4000-8000-000000000002';
+
   -- Shared ceiling cannot be reduced below permissions already granted to Staff.
   begin
     update public.companies set admin_permission_ceiling = array['products']::text[]
@@ -179,16 +202,16 @@ begin
     raise exception 'RBAC: Owner shared ceiling update did not persist';
   end if;
 
-  -- Owner may appoint an Admin with explicit grants bounded by the new ceiling.
-  update public.profiles
-  set role = 'Admin', role_id = null, permissions = array['pos']::text[],
-      admin_permission_template = 'operations'
-  where id = '20000000-0000-4000-8000-000000000003';
-  if not found then raise exception 'RBAC: Owner Staff to Admin promotion did not persist'; end if;
-  v_result := public.set_staff_pin('20000000-0000-4000-8000-000000000003','6666');
-  if v_result->>'success' <> 'true' then
-    raise exception 'RBAC: Owner could not set the initial PIN for a newly appointed Admin';
-  end if;
+  begin
+    update public.profiles set permissions = array['products']::text[]
+    where id = '20000000-0000-4000-8000-000000000002';
+    raise exception 'RBAC: Owner granted an Admin permission outside the company ceiling';
+  exception when sqlstate '42501' then
+    null;
+  end;
+  update public.profiles set permissions = array['pos']::text[]
+  where id = '20000000-0000-4000-8000-000000000002';
+
   v_result := public.verify_staff_pin('20000000-0000-4000-8000-000000000002','2222');
   if v_result->'permissions' <> to_jsonb(array['pos']::text[]) then
     raise exception 'RBAC: PIN unlock returned stale per-profile Admin permissions: %',v_result;
