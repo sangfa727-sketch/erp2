@@ -22,7 +22,10 @@ end;
 $constraint$;
 
 -- Existing Admin grants are narrowed to the intersection during rollout so
--- every legacy Admin remains editable and no permission is widened.
+-- every legacy Admin remains editable and no permission is widened. The prior
+-- guard requires an end-user JWT, so disable only that trigger during this
+-- trusted schema backfill; transaction rollback restores it on failure.
+alter table public.profiles disable trigger trg_profiles_guard_owner_role;
 update public.profiles p
 set permissions = coalesce((
       select array_agg(distinct lower(btrim(granted.permission)) order by lower(btrim(granted.permission)))
@@ -34,6 +37,7 @@ set permissions = coalesce((
     ), array[]::text[]),
     admin_permission_template = coalesce(nullif(p.admin_permission_template,''),'custom')
 where lower(btrim(coalesce(p.role,''))) = 'admin';
+alter table public.profiles enable trigger trg_profiles_guard_owner_role;
 
 -- Admin effective access is the intersection of the Owner's ceiling and the
 -- explicit profile grants. An empty grant list means dashboard only.
