@@ -36,11 +36,15 @@ begin
 end;
 $function$;
 
+-- Seed the initial ceiling without taking away any existing explicit Staff
+-- or assigned Role Template module grants. Existing Admin grants contribute only
+-- their intersection across all active Admins; NULL/wildcard Admin grants do not
+-- widen the ceiling. This also handles companies that have no Admin account yet.
 update public.companies c
 set admin_permission_ceiling = coalesce((
-  select array_agg(candidate.permission order by candidate.permission)
+  select array_agg(distinct seed.permission order by seed.permission)
   from (
-    select distinct lower(btrim(granted.permission)) as permission
+    select lower(btrim(granted.permission)) as permission
     from public.profiles first_admin
     cross join lateral unnest(coalesce(first_admin.permissions,array[]::text[])) granted(permission)
     where first_admin.company_id = c.id
@@ -55,9 +59,53 @@ set admin_permission_ceiling = coalesce((
           and lower(btrim(coalesce(other_admin.role,''))) = 'admin'
           and coalesce(other_admin.is_active,true) = true
           and coalesce(other_admin.is_deleted,false) = false
-          and not (lower(btrim(granted.permission)) = any(coalesce(other_admin.permissions,array[]::text[])))
+          and (
+            other_admin.permissions is null
+            or not exists (
+              select 1
+              from unnest(other_admin.permissions) other_grant(permission)
+              where lower(btrim(other_grant.permission)) = lower(btrim(granted.permission))
+            )
+          )
       )
-  ) candidate
+
+    union
+
+    -- Preserve currently assigned non-Owner/non-Admin Staff grants.
+    select lower(btrim(granted.permission)) as permission
+    from public.profiles staff
+    left join public.roles assigned_role
+      on assigned_role.id = staff.role_id
+      and (assigned_role.company_id = staff.company_id or assigned_role.company_id is null)
+    cross join lateral (
+      select case
+        when staff.permissions is not null then staff.permissions
+        when jsonb_typeof(assigned_role.permissions) = 'array'
+          then array(select jsonb_array_elements_text(assigned_role.permissions))
+        else array[]::text[]
+      end as effective_permissions
+    ) effective
+    cross join lateral unnest(effective.effective_permissions) granted(permission)
+    where staff.company_id = c.id
+      and lower(btrim(coalesce(staff.role,''))) not in ('admin','owner')
+      and coalesce(staff.is_active,true) = true
+      and coalesce(staff.is_deleted,false) = false
+      and lower(btrim(granted.permission)) not in ('all','dashboard')
+
+    union
+
+    -- Keep company-owned Role Templates assignable without silently stripping
+    -- their existing module grants. Global templates are covered when assigned
+    -- to an active Staff profile above.
+    select lower(btrim(granted.permission)) as permission
+    from public.roles role_template
+    cross join lateral jsonb_array_elements_text(
+      case when jsonb_typeof(role_template.permissions) = 'array'
+        then role_template.permissions else '[]'::jsonb end
+    ) granted(permission)
+    where role_template.company_id = c.id
+      and lower(btrim(granted.permission)) not in ('all','dashboard')
+  ) seed
 ), array[]::text[]);
 
 -- Stop treating individual Admin profile.permission arrays as the authority.
