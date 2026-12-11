@@ -89,19 +89,15 @@ begin
     raise exception 'RBAC: Admin with employees permission could not set Staff PIN';
   end if;
 
-  -- Admin may promote a Staff profile, but the promoted account must inherit
-  -- the shared ceiling and must not retain a Staff role template or custom grants.
-  update public.profiles
-  set role = 'Admin', role_id = null, permissions = null
-  where id = '20000000-0000-4000-8000-000000000003';
-  if not found then raise exception 'RBAC: Staff to Admin promotion did not persist'; end if;
-
-  v_result := public.set_staff_pin(
-    '20000000-0000-4000-8000-000000000003','6666'
-  );
-  if v_result->>'success' <> 'true' then
-    raise exception 'RBAC: Admin could not set the initial PIN for a newly appointed Admin';
-  end if;
+  -- Admin cannot promote Staff into an Admin account; only the Owner may do so.
+  begin
+    update public.profiles
+    set role = 'Admin', role_id = null, permissions = array[]::text[]
+    where id = '20000000-0000-4000-8000-000000000003';
+    raise exception 'RBAC: Admin promoted Staff into an Admin account';
+  exception when sqlstate '42501' then
+    null;
+  end;
 
   begin
     perform public.set_staff_pin(
@@ -182,9 +178,25 @@ begin
       where id = '10000000-0000-4000-8000-000000000001') <> array['pos']::text[] then
     raise exception 'RBAC: Owner shared ceiling update did not persist';
   end if;
+
+  -- Owner may appoint an Admin with explicit grants bounded by the new ceiling.
+  update public.profiles
+  set role = 'Admin', role_id = null, permissions = array['pos']::text[],
+      admin_permission_template = 'operations'
+  where id = '20000000-0000-4000-8000-000000000003';
+  if not found then raise exception 'RBAC: Owner Staff to Admin promotion did not persist'; end if;
+  v_result := public.set_staff_pin('20000000-0000-4000-8000-000000000003','6666');
+  if v_result->>'success' <> 'true' then
+    raise exception 'RBAC: Owner could not set the initial PIN for a newly appointed Admin';
+  end if;
   v_result := public.verify_staff_pin('20000000-0000-4000-8000-000000000002','2222');
   if v_result->'permissions' <> to_jsonb(array['pos']::text[]) then
     raise exception 'RBAC: PIN unlock returned stale per-profile Admin permissions: %',v_result;
+  end if;
+  v_result := public.verify_staff_pin('20000000-0000-4000-8000-000000000003','6666');
+  if v_result->>'success' <> 'true'
+     or v_result->'permissions' <> to_jsonb(array['pos']::text[]) then
+    raise exception 'RBAC: newly appointed Admin PIN unlock ignored individual grants or ceiling: %',v_result;
   end if;
   if not public.fn_has_manual_permission(array['pos']::text[]) then
     raise exception 'RBAC: Owner lost implicit full module access after ceiling update';
