@@ -307,7 +307,10 @@ export default function DashboardPage() {
     if (!permissionsReady || dashLoading) return
     // Finish the post-login gate only after the first dashboard request settles,
     // including handled empty/error states, so users never see a partial shell.
-    const timer = window.setTimeout(() => window.dispatchEvent(new Event('stailla_dashboard_ready')), 0)
+    const timer = window.setTimeout(() => {
+      try { sessionStorage.setItem('stailla_dashboard_ready', '1') } catch {}
+      window.dispatchEvent(new Event('stailla_dashboard_ready'))
+    }, 0)
     return () => window.clearTimeout(timer)
   }, [permissionsReady, dashLoading])
 
