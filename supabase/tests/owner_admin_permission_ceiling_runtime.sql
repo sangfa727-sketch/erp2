@@ -183,6 +183,10 @@ begin
     null;
   end;
 
+  -- Owner first aligns the legacy over-ceiling Staff grant, then can safely lower the ceiling.
+  update public.profiles set permissions = array['pos']::text[]
+  where id = '20000000-0000-4000-8000-000000000006';
+
   update public.companies set admin_permission_ceiling = array['pos']::text[]
   where id = '10000000-0000-4000-8000-000000000001';
   if (select admin_permission_ceiling from public.companies
