@@ -111,7 +111,12 @@ export default function DashboardPage() {
       setIsAdmin(false)
       setIsOwner(false)
       try {
-        const context = await getAuthProfileContext()
+        // A stalled profile lookup must not leave the dashboard skeleton active forever.
+        // Resolve to a safe no-context state; a full reload retries session/profile resolution.
+        const context = await Promise.race([
+          getAuthProfileContext(),
+          new Promise<null>(resolve => window.setTimeout(() => resolve(null), 12_000)),
+        ])
         if (cancelled || requestId !== permissionRequest) return
         if (!context) {
           activeAuthUserId = null
@@ -211,7 +216,7 @@ export default function DashboardPage() {
         canExpenses ? scoped('expenses').select('amount,created_at').eq('company_id', cid).gte('created_at', startIso).lt('created_at', endIso).limit(EXPENSE_LIMIT) : empty,
         canExpenses ? scoped('expenses').select('amount').eq('company_id', cid).gte('created_at', prevStartIso).lt('created_at', prevEndIso).limit(EXPENSE_LIMIT) : empty,
         canBankAccounts ? scoped('bank_accounts').select('current_balance,is_active,is_deleted').eq('company_id', cid).limit(100) : empty,
-      ]), 20000, 'Dashboard data request timed out')
+      ]), 12_000, 'Dashboard data request timed out')
 
       const failed = results.find((result: any) => result.error)
       if (failed?.error) throw failed.error
@@ -488,7 +493,10 @@ export default function DashboardPage() {
         ) : loadError ? (
           <div role="alert" className="rounded-2xl border p-6 text-center bg-surface-1 border-line">
             <p className="font-semibold text-ink">{loadError}</p>
-            <Button variant="primary" size="md" onClick={() => void refresh()} className="mt-4">
+            <Button variant="primary" size="md" onClick={() => {
+              if (!companyId) window.location.reload()
+              else void refresh()
+            }} className="mt-4">
               ပြန်ကြိုးစားရန်
             </Button>
           </div>
