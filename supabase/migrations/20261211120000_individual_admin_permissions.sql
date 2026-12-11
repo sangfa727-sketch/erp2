@@ -75,13 +75,14 @@ begin
   if v_company_id is null then return false; end if;
   if v_role = 'owner' then return true; end if;
 
+  select c.admin_permission_ceiling into v_admin_ceiling
+  from public.companies c where c.id = v_company_id;
+  if v_admin_ceiling is null or 'all' = any(v_admin_ceiling) then return false; end if;
+
   if v_role = 'admin' then
     if v_profile_permissions is null or 'all' = any(v_profile_permissions) then
       return false;
     end if;
-    select c.admin_permission_ceiling into v_admin_ceiling
-    from public.companies c where c.id = v_company_id;
-    if v_admin_ceiling is null or 'all' = any(v_admin_ceiling) then return false; end if;
     return exists (
       select 1
       from unnest(v_profile_permissions) individual(permission)
@@ -92,19 +93,25 @@ begin
     );
   end if;
 
+  -- Existing Staff profile grants and role-template grants are intersected
+  -- with the same company ceiling, including legacy grants already in the DB.
   if v_profile_permissions is not null then
-    if 'all' = any(v_profile_permissions) then return true; end if;
     return exists (
-      select 1 from unnest(v_profile_permissions) granted(permission)
+      select 1
+      from unnest(v_profile_permissions) granted(permission)
+      join unnest(v_admin_ceiling) ceiling(permission)
+        on lower(granted.permission) = lower(ceiling.permission)
       join unnest(p_required_permissions) required(permission)
         on lower(granted.permission) = lower(required.permission)
     );
   end if;
 
   if jsonb_typeof(v_role_permissions) = 'array' then
-    if v_role_permissions ? 'all' then return true; end if;
     return exists (
-      select 1 from jsonb_array_elements_text(v_role_permissions) granted(permission)
+      select 1
+      from jsonb_array_elements_text(v_role_permissions) granted(permission)
+      join unnest(v_admin_ceiling) ceiling(permission)
+        on lower(granted.permission) = lower(ceiling.permission)
       join unnest(p_required_permissions) required(permission)
         on lower(granted.permission) = lower(required.permission)
     );
