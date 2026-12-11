@@ -46,14 +46,6 @@ const EMPTY_DATA: DashboardData = {
   topProducts: [], lowStockItems: [], trend: [], profitSeries: [], expenseSeries: [],
 }
 
-// Bounded per-query row caps: dashboard totals stay fast even for large tenants.
-// A server-side aggregate RPC is the follow-up if a tenant exceeds these caps.
-const TXN_LIMIT = 2000
-const ITEM_LIMIT = 2000
-const CONTACT_LIMIT = 2000
-const EXPENSE_LIMIT = 2000
-const INVENTORY_LIMIT = 5000
-
 function startOfDay(d: Date): Date { const x = new Date(d); x.setHours(0, 0, 0, 0); return x }
 function addDays(d: Date, n: number): Date { const x = new Date(d); x.setDate(x.getDate() + n); return x }
 
