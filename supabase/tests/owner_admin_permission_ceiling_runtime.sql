@@ -73,6 +73,18 @@ begin
     null;
   end;
 
+  insert into public.roles(id,company_id,name,permissions)
+  values ('a0000000-0000-4000-8000-000000000002',
+    '10000000-0000-4000-8000-000000000001','Within-admin-grants',
+    '["pos"]'::jsonb);
+  if not exists (
+    select 1 from public.roles
+    where id = 'a0000000-0000-4000-8000-000000000002'
+      and permissions = '["pos"]'::jsonb
+  ) then
+    raise exception 'RBAC: Admin could not create a Staff role within individual grants and company ceiling';
+  end if;
+
   begin
     update public.companies set allow_price_edit = true
     where id = '10000000-0000-4000-8000-000000000001';
