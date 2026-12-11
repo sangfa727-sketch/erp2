@@ -47,13 +47,26 @@ export default function StaillaTransitionGate() {
       startedAt = Date.now()
       sidebarReady = false
       dashboardReady = false
+      if (nextPhase === 'auth') {
+        try {
+          sessionStorage.removeItem('stailla_sidebar_ready')
+          sessionStorage.removeItem('stailla_dashboard_ready')
+        } catch {}
+      }
       currentPhase = nextPhase
       setPhase(nextPhase)
       scheduleSafetyTimeout()
     }
 
     const maybeFinish = () => {
-      if (!active || currentPhase !== 'workspace' || !sidebarReady || !dashboardReady || finishTimer) return
+      if (!active || currentPhase !== 'workspace' || finishTimer) return
+      // Readiness events can fire before this parent gate's passive effect subscribes.
+      // Persist the signals in sessionStorage so the transition cannot wait for the 60s fallback.
+      try {
+        sidebarReady = sidebarReady || sessionStorage.getItem('stailla_sidebar_ready') === '1'
+        dashboardReady = dashboardReady || sessionStorage.getItem('stailla_dashboard_ready') === '1'
+      } catch {}
+      if (!sidebarReady || !dashboardReady) return
       const remaining = Math.max(0, 900 - (Date.now() - startedAt))
       finishTimer = setTimeout(() => {
         active = false
@@ -105,7 +118,10 @@ export default function StaillaTransitionGate() {
     window.addEventListener('stailla_sidebar_ready', onSidebarReady)
     window.addEventListener('stailla_dashboard_ready', onDashboardReady)
 
-    if (sessionStorage.getItem('stailla_workspace_boot') === '1') begin('workspace')
+    if (sessionStorage.getItem('stailla_workspace_boot') === '1') {
+      begin('workspace')
+      maybeFinish()
+    }
 
     return () => {
       active = false
