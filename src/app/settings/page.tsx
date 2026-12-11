@@ -1029,7 +1029,7 @@ export default function SettingsPage() {
                               <input type="checkbox" disabled={!actorIsOwner || !allowed} checked={selected.includes(page.key)}
                                 onChange={event => {
                                   const next = event.target.checked ? [...selected, page.key] : selected.filter((permission:string) => permission !== page.key)
-                                  setUserModal({ ...userModal, permissions: Array.from(new Set(next)) })
+                                  setUserModal({ ...userModal, permissions: Array.from(new Set(next)), admin_permission_template: 'custom' })
                                 }} />
                               <page.icon className="h-4 w-4 shrink-0" /><span>{page.label}</span>
                             </label>
