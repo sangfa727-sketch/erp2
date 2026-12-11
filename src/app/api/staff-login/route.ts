@@ -185,9 +185,9 @@ export async function POST(req: NextRequest) {
       if (companyError || !Array.isArray(company?.admin_permission_ceiling)) {
         return json({ error: 'Admin Permission ကို စစ်ဆေး၍မရပါ' }, 503)
       }
-      effectivePermissions = ['dashboard', ...company.admin_permission_ceiling.filter((permission: unknown): permission is string =>
-        typeof permission === 'string' && permission !== 'all' && permission !== 'dashboard'
-      )]
+      const ceiling = company.admin_permission_ceiling.filter((permission: unknown): permission is string => typeof permission === 'string' && permission !== 'all' && permission !== 'dashboard')
+      const individual = Array.isArray(profile.permissions) ? profile.permissions.filter((permission: unknown): permission is string => typeof permission === 'string') : []
+      effectivePermissions = ['dashboard', ...individual.filter(permission => ceiling.includes(permission))]
     }
     if (normalizedRole !== 'admin') {
       if (profile.permissions !== null && profile.permissions !== undefined) {
