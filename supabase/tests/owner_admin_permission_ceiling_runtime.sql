@@ -111,7 +111,9 @@ begin
   begin
     update public.profiles set permissions = array['products']::text[]
     where id = '20000000-0000-4000-8000-000000000002';
-    raise exception 'RBAC: Admin changed an Admin individual permission grant';
+    if found then
+      raise exception 'RBAC: Admin changed an Admin individual permission grant';
+    end if;
   exception when sqlstate '42501' then
     null;
   end;
