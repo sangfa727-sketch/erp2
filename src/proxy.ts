@@ -174,7 +174,7 @@ export async function proxy(request: NextRequest) {
       ? assignedRole.permissions.filter((permission: unknown): permission is string => typeof permission === 'string')
       : []
   }
-  permissions = ['dashboard', ...assignedPermissions.filter(permission => ceiling.includes(permission))]
+  const permissions = ['dashboard', ...assignedPermissions.filter(permission => ceiling.includes(permission))]
 
   const hasRequiredPermission = role === 'admin' && permissionKey === 'settings'
     ? permissions.includes('employees')
