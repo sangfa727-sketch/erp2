@@ -107,9 +107,9 @@ export async function getAuthProfileContext(force = false): Promise<AuthProfileC
           .eq('id', profile.company_id)
           .maybeSingle()
         if (companyError || !Array.isArray(company?.admin_permission_ceiling)) return null
-        permissions = ['dashboard', ...company.admin_permission_ceiling.filter((value: unknown): value is string =>
-          typeof value === 'string' && value !== 'all' && value !== 'dashboard'
-        )]
+        const ceiling = company.admin_permission_ceiling.filter((value: unknown): value is string => typeof value === 'string' && value !== 'all' && value !== 'dashboard')
+        const individual = Array.isArray(profile.permissions) ? profile.permissions.filter((value: unknown): value is string => typeof value === 'string') : []
+        permissions = ['dashboard', ...individual.filter(permission => ceiling.includes(permission))]
       } else if (Array.isArray(profile.permissions)) {
         permissions = profile.permissions.filter((value: unknown): value is string => typeof value === 'string')
       } else if (!isAdmin && profile.role_id) {
