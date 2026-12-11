@@ -670,8 +670,8 @@ export default function SettingsPage() {
                         </div>
                       </div>
                       <div className="flex gap-1">
-                        <button onClick={() => setUserModal({id: u.id, full_name: u.full_name, username: u.username || '', role: u.role, role_id: u.role_id, permissions: u.permissions, admin_permission_template: u.admin_permission_template || 'custom'})} className="px-2 py-1 bg-yellow-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110">{t.settings_user_edit}</button>
-                        <button onClick={() => deleteUser(u.id)} className="px-2 py-1 bg-red-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110">{t.settings_user_delete}</button>
+                        <button disabled={String(u.role || '').trim().toLowerCase() === 'admin' && !actorIsOwner} onClick={() => setUserModal({id: u.id, full_name: u.full_name, username: u.username || '', role: u.role, role_id: u.role_id, permissions: u.permissions, admin_permission_template: u.admin_permission_template || 'custom'})} className="px-2 py-1 bg-yellow-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed">{t.settings_user_edit}</button>
+                        <button disabled={String(u.role || '').trim().toLowerCase() === 'admin' && !actorIsOwner} onClick={() => deleteUser(u.id)} className="px-2 py-1 bg-red-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed">{t.settings_user_delete}</button>
                       </div>
                     </div>
                   ))}
@@ -977,7 +977,7 @@ export default function SettingsPage() {
               <div>
                 <label className="block text-xs font-medium text-ink-secondary mb-2">{t.settings_user_role}</label>
                 <div className="flex gap-2 flex-wrap mb-3">
-                  <button onClick={() => setUserModal({...userModal, role: 'Admin', role_id: null, permissions: [], admin_permission_template: 'custom'})}
+                  <button disabled={!actorIsOwner} onClick={() => setUserModal({...userModal, role: 'Admin', role_id: null, permissions: [], admin_permission_template: 'custom'})}
                     className={'px-3 py-1.5 min-h-11 rounded-lg text-xs font-medium border-2 transition-all ' + (String(userModal.role || '').trim().toLowerCase()==='admin' ? 'border-violet-border bg-violet-bg text-violet' : 'border-line text-ink-muted')}>
                     <KeyRound className="inline w-4 h-4 mr-1" />Admin
                   </button>
