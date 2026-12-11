@@ -98,9 +98,10 @@ begin
   if v_company_id is null then return false; end if;
   if v_role = 'owner' then return true; end if;
 
+  select c.admin_permission_ceiling into v_admin_ceiling
+  from public.companies c where c.id = v_company_id;
+
   if v_role = 'admin' then
-    select c.admin_permission_ceiling into v_admin_ceiling
-    from public.companies c where c.id = v_company_id;
     if v_admin_ceiling is null or 'all' = any(v_admin_ceiling) then return false; end if;
     return exists (
       select 1
