@@ -48,7 +48,7 @@ begin
 
   begin
     update public.profiles
-    set permissions = array['products']::text[]
+    set permissions = array['inventory']::text[]
     where id = '20000000-0000-4000-8000-000000000003';
     raise exception 'RBAC: Admin granted Staff permission outside the shared company ceiling';
   exception when sqlstate '42501' then
@@ -137,8 +137,8 @@ declare v_count bigint;
 begin
   if not public.fn_has_manual_permission(array['pos']::text[])
      or public.fn_has_manual_permission(array['support_tickets']::text[])
-     or public.fn_has_manual_permission(array['products']::text[]) then
-    raise exception 'RBAC: Staff grants were not intersected with the shared company ceiling';
+     or not public.fn_has_manual_permission(array['products']::text[]) then
+    raise exception 'RBAC: existing Staff grants were not preserved inside the seeded shared company ceiling';
   end if;
   select count(*) into v_count from public.support_tickets;
   if v_count <> 0 then
@@ -146,6 +146,19 @@ begin
   end if;
 end;
 $staff_contract$;
+
+-- A company with no Admin must retain existing Staff permissions after ceiling seeding.
+select set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000007',false);
+do $no_admin_company_contract$
+begin
+  if not public.fn_has_manual_permission(array['pos','products']::text[]) then
+    raise exception 'RBAC: company without an Admin lost existing Staff module permissions during ceiling backfill';
+  end if;
+  if public.fn_has_manual_permission(array['support_tickets']::text[]) then
+    raise exception 'RBAC: no-Admin company received an ungranted module permission';
+  end if;
+end;
+$no_admin_company_contract$;
 
 -- Owner has full access and can change critical company controls and Admin grants.
 select set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000001',false);
