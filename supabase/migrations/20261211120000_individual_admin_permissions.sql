@@ -21,6 +21,20 @@ begin
 end;
 $constraint$;
 
+-- Existing Admin grants are narrowed to the intersection during rollout so
+-- every legacy Admin remains editable and no permission is widened.
+update public.profiles p
+set permissions = coalesce((
+      select array_agg(distinct lower(btrim(granted.permission)) order by lower(btrim(granted.permission)))
+      from unnest(coalesce(p.permissions,array[]::text[])) granted(permission)
+      join public.companies c on c.id = p.company_id
+      cross join lateral unnest(c.admin_permission_ceiling) allowed(permission)
+      where lower(btrim(granted.permission)) = lower(btrim(allowed.permission))
+        and lower(btrim(granted.permission)) not in ('all','dashboard')
+    ), array[]::text[]),
+    admin_permission_template = coalesce(nullif(p.admin_permission_template,''),'custom')
+where lower(btrim(coalesce(p.role,''))) = 'admin';
+
 -- Admin effective access is the intersection of the Owner's ceiling and the
 -- explicit profile grants. An empty grant list means dashboard only.
 create or replace function public.fn_has_manual_permission(p_required_permissions text[])
@@ -135,23 +149,25 @@ begin
   if v_actor_company is null or new.company_id <> v_actor_company then
     raise exception 'Admin profile must belong to the Owner company' using errcode = '42501';
   end if;
-  if new.role_id is not null then
-    raise exception 'Admin accounts cannot use Staff role templates' using errcode = '22023';
-  end if;
-  if new.permissions is null or 'all' = any(new.permissions) then
-    raise exception 'Admin permissions must be an explicit list' using errcode = '22023';
-  end if;
-  if exists (
-    select 1 from unnest(new.permissions) requested(permission)
-    where lower(requested.permission) <> 'dashboard'
-      and not exists (
-        select 1 from public.companies c
-        cross join lateral unnest(c.admin_permission_ceiling) allowed(permission)
-        where c.id = new.company_id
-          and lower(allowed.permission) = lower(requested.permission)
-      )
-  ) then
-    raise exception 'Admin permissions cannot exceed the Owner permission ceiling' using errcode = '42501';
+  if lower(btrim(coalesce(new.role,''))) = 'admin' then
+    if new.role_id is not null then
+      raise exception 'Admin accounts cannot use Staff role templates' using errcode = '22023';
+    end if;
+    if new.permissions is null or 'all' = any(new.permissions) then
+      raise exception 'Admin permissions must be an explicit list' using errcode = '22023';
+    end if;
+    if exists (
+      select 1 from unnest(new.permissions) requested(permission)
+      where lower(requested.permission) <> 'dashboard'
+        and not exists (
+          select 1 from public.companies c
+          cross join lateral unnest(c.admin_permission_ceiling) allowed(permission)
+          where c.id = new.company_id
+            and lower(allowed.permission) = lower(requested.permission)
+        )
+    ) then
+      raise exception 'Admin permissions cannot exceed the Owner permission ceiling' using errcode = '42501';
+    end if;
   end if;
   return new;
 end;
