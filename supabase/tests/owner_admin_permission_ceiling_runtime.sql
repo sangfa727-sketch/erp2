@@ -136,8 +136,9 @@ do $staff_contract$
 declare v_count bigint;
 begin
   if not public.fn_has_manual_permission(array['pos']::text[])
-     or public.fn_has_manual_permission(array['support_tickets']::text[]) then
-    raise exception 'RBAC: Staff module permission evaluation is incorrect';
+     or public.fn_has_manual_permission(array['support_tickets']::text[])
+     or public.fn_has_manual_permission(array['products']::text[]) then
+    raise exception 'RBAC: Staff grants were not intersected with the shared company ceiling';
   end if;
   select count(*) into v_count from public.support_tickets;
   if v_count <> 0 then
