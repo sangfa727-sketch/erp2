@@ -36,6 +36,9 @@ assert.match(login, /Owner အကောင့်သည် Company Email နှ�
 assert.match(login, /admin_permission_ceiling/)
 assert.match(login, /normalizedRole === 'admin'/)
 assert.match(login, /individual\.filter\(permission => ceiling\.includes\(permission\)\)/)
+assert.match(auth, /assignedPermissions\.filter\(permission => ceiling\.includes\(permission\)\)/)
+assert.match(proxy, /assignedPermissions\.filter\(permission => ceiling\.includes\(permission\)\)/)
+assert.match(login, /assignedPermissions\.filter\(permission => ceiling\.includes\(permission\)\)/)
 
 for (const required of [
   'fn_has_manual_permission',
