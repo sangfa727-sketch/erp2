@@ -199,7 +199,7 @@ export async function POST(req: NextRequest) {
         ? assignedRole.permissions.filter((permission: unknown): permission is string => typeof permission === 'string')
         : []
     }
-    effectivePermissions = ['dashboard', ...assignedPermissions.filter(permission => ceiling.includes(permission))]
+    const effectivePermissions = ['dashboard', ...assignedPermissions.filter(permission => ceiling.includes(permission))]
 
     // Ensure each active staff profile has its own Supabase Auth identity.
     // Legacy profiles without an auth.users row receive a non-deliverable internal identity.
