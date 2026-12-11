@@ -158,9 +158,9 @@ export async function proxy(request: NextRequest) {
     if (companyError || !Array.isArray(company?.admin_permission_ceiling)) {
       return new NextResponse('Permission service is unavailable', { status: 503 })
     }
-    permissions = ['dashboard', ...company.admin_permission_ceiling.filter((permission: unknown): permission is string =>
-      typeof permission === 'string' && permission !== 'all' && permission !== 'dashboard'
-    )]
+    const ceiling = company.admin_permission_ceiling.filter((permission: unknown): permission is string => typeof permission === 'string' && permission !== 'all' && permission !== 'dashboard')
+    const individual = Array.isArray(profile.permissions) ? profile.permissions.filter((permission: unknown): permission is string => typeof permission === 'string') : []
+    permissions = ['dashboard', ...individual.filter(permission => ceiling.includes(permission))]
   } else if (profile.permissions !== null && profile.permissions !== undefined) {
     permissions = Array.isArray(profile.permissions)
       ? profile.permissions.filter((permission: unknown): permission is string => typeof permission === 'string')
