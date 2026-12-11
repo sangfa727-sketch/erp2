@@ -100,7 +100,7 @@ export async function getAuthProfileContext(force = false): Promise<AuthProfileC
 
       if (isOwner) {
         permissions = ['all']
-      } else if (isAdmin) {
+      } else {
         const { data: company, error: companyError } = await supabase
           .from('companies')
           .select('admin_permission_ceiling')
@@ -108,21 +108,22 @@ export async function getAuthProfileContext(force = false): Promise<AuthProfileC
           .maybeSingle()
         if (companyError || !Array.isArray(company?.admin_permission_ceiling)) return null
         const ceiling = company.admin_permission_ceiling.filter((value: unknown): value is string => typeof value === 'string' && value !== 'all' && value !== 'dashboard')
-        const individual = Array.isArray(profile.permissions) ? profile.permissions.filter((value: unknown): value is string => typeof value === 'string') : []
-        permissions = ['dashboard', ...individual.filter(permission => ceiling.includes(permission))]
-      } else if (Array.isArray(profile.permissions)) {
-        permissions = profile.permissions.filter((value: unknown): value is string => typeof value === 'string')
-      } else if (!isAdmin && profile.role_id) {
-        const { data: assignedRole, error: roleError } = await supabase
-          .from('roles')
-          .select('permissions')
-          .eq('id', profile.role_id)
-          .or(`company_id.eq.${profile.company_id},company_id.is.null`)
-          .maybeSingle()
-
-        if (!roleError && Array.isArray(assignedRole?.permissions)) {
-          permissions = assignedRole.permissions.filter((value: unknown): value is string => typeof value === 'string')
+        let assignedPermissions: string[] = []
+        if (Array.isArray(profile.permissions)) {
+          assignedPermissions = profile.permissions.filter((value: unknown): value is string => typeof value === 'string')
+        } else if (profile.role_id) {
+          const { data: assignedRole, error: roleError } = await supabase
+            .from('roles')
+            .select('permissions')
+            .eq('id', profile.role_id)
+            .or(`company_id.eq.${profile.company_id},company_id.is.null`)
+            .maybeSingle()
+          if (roleError) return null
+          if (Array.isArray(assignedRole?.permissions)) {
+            assignedPermissions = assignedRole.permissions.filter((value: unknown): value is string => typeof value === 'string')
+          }
         }
+        permissions = ['dashboard', ...assignedPermissions.filter(permission => ceiling.includes(permission))]
       }
 
       return {
