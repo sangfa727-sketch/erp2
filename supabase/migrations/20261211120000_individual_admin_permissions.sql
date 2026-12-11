@@ -233,7 +233,6 @@ $old$;
     cross join lateral unnest(c.admin_permission_ceiling) allowed(permission)
     where lower(granted.permission) = lower(allowed.permission)
       and lower(granted.permission) <> 'all';
-    v_permissions := array_prepend('dashboard', array_remove(v_permissions,'dashboard'));
 $new$;
 begin
   select pg_get_functiondef('public.verify_staff_pin(uuid,text)'::regprocedure)
