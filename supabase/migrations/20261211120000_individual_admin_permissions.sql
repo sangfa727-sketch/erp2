@@ -121,6 +121,85 @@ begin
 end;
 $function$;
 
+-- Admins may manage Staff only within BOTH their own individual grants and
+-- the Owner's company-wide ceiling. The company ceiling alone is not sufficient:
+-- otherwise an Admin with employees permission could delegate modules they do
+-- not personally possess to Staff or create over-privileged Role Templates.
+create or replace function public.fn_admin_permission_ceiling_allows(p_requested_permissions text[])
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = pg_catalog, public, pg_temp
+as $function$
+declare
+  v_role text;
+  v_company_id uuid;
+  v_individual_permissions text[];
+  v_company_ceiling text[];
+begin
+  if auth.uid() is null or p_requested_permissions is null then return false; end if;
+  if 'all' = any(p_requested_permissions) then return false; end if;
+
+  select p.company_id, lower(btrim(coalesce(p.role,''))), p.permissions
+    into v_company_id, v_role, v_individual_permissions
+  from public.profiles p
+  where p.auth_user_id = auth.uid()::text
+    and coalesce(p.is_deleted,false) = false
+    and coalesce(p.is_active,true) = true
+  order by p.created_at nulls last, p.id
+  limit 1;
+
+  if v_role = 'owner' then return true; end if;
+  if v_role is distinct from 'admin' or v_company_id is null
+     or v_individual_permissions is null
+     or 'all' = any(v_individual_permissions) then
+    return false;
+  end if;
+  if not public.fn_has_manual_permission(array['employees']::text[]) then return false; end if;
+
+  select c.admin_permission_ceiling into v_company_ceiling
+  from public.companies c where c.id = v_company_id;
+  if v_company_ceiling is null or 'all' = any(v_company_ceiling) then return false; end if;
+
+  return not exists (
+    select 1
+    from unnest(p_requested_permissions) requested(permission)
+    where lower(btrim(requested.permission)) <> 'dashboard'
+      and (
+        not exists (
+          select 1 from unnest(v_individual_permissions) individual(permission)
+          where lower(btrim(individual.permission)) = lower(btrim(requested.permission))
+        )
+        or not exists (
+          select 1 from unnest(v_company_ceiling) ceiling(permission)
+          where lower(btrim(ceiling.permission)) = lower(btrim(requested.permission))
+        )
+      )
+  );
+end;
+$function$;
+
+create or replace function public.fn_admin_role_permission_ceiling_allows(p_permissions jsonb)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = pg_catalog, public, pg_temp
+as $function$
+declare
+  v_requested text[];
+begin
+  if p_permissions is null or jsonb_typeof(p_permissions) <> 'array' then
+    return false;
+  end if;
+  select coalesce(array_agg(value), array[]::text[])
+    into v_requested
+  from jsonb_array_elements_text(p_permissions) as item(value);
+  return public.fn_admin_permission_ceiling_allows(v_requested);
+end;
+$function$;
+
 -- A non-Owner cannot create, promote, edit, or change credentials/grants of an
 -- Admin profile. Existing Admin-to-Staff restrictions remain in the prior guard.
 create or replace function public.fn_guard_admin_profile_owner_only()
