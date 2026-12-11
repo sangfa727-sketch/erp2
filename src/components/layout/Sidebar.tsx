@@ -240,7 +240,10 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
 
   useEffect(() => {
     if (!permissionsReady || !companyReady) return
-    const timer = window.setTimeout(() => window.dispatchEvent(new Event('stailla_sidebar_ready')), 0)
+    const timer = window.setTimeout(() => {
+      try { sessionStorage.setItem('stailla_sidebar_ready', '1') } catch {}
+      window.dispatchEvent(new Event('stailla_sidebar_ready'))
+    }, 0)
     return () => window.clearTimeout(timer)
   }, [permissionsReady, companyReady])
 
