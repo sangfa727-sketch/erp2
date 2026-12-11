@@ -16,7 +16,7 @@ import type { LucideIcon } from 'lucide-react'
 import { getAuthProfileContext, invalidateAuthProfileContext } from '@/lib/auth-profile-context'
 
 const ADMIN_PERMISSION_TEMPLATES: Record<string, { label: string; permissions: string[] }> = {
-  operations: { label: 'Operations Admin', permissions: ['pos','products','inventory','customers','suppliers','purchases','grn','shipments','sales_return','damaged_stock'] },
+  operations: { label: 'Operations Admin', permissions: ['pos','products','inventory','customers','suppliers','purchases','grn','shipments','sales_return','damaged_stock','employees'] },
   hr: { label: 'HR Admin', permissions: ['employees'] },
   finance: { label: 'Finance Admin', permissions: ['expenses','reports','ar','ap','bank_accounts','money_flow'] },
   support: { label: 'Support Admin', permissions: ['support_chat','support_tickets','support_orders','support_contacts'] },
