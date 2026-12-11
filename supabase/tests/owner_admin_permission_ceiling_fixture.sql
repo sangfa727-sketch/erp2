@@ -177,6 +177,12 @@ insert into public.profiles(id,company_id,auth_user_id,full_name,role,permission
 ('20000000-0000-4000-8000-000000000003','10000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000003','Staff','Sales',array['pos'],'3333'),
 ('20000000-0000-4000-8000-000000000004','10000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000004','Inactive Admin','Admin',null,'4444'),
 ('20000000-0000-4000-8000-000000000006','10000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000006','Second Staff','Sales',array['pos','products'],'8888');
+-- Regression tenant with no Owner/Admin: current Staff permissions must seed
+-- the initial ceiling instead of becoming inaccessible after migration.
+insert into public.companies(id,name) values
+('10000000-0000-4000-8000-000000000002','No Admin Fixture');
+insert into public.profiles(id,company_id,auth_user_id,full_name,role,permissions,login_pin) values
+('20000000-0000-4000-8000-000000000007','10000000-0000-4000-8000-000000000002','30000000-0000-4000-8000-000000000007','No Admin Staff','Sales',array['pos','products'],'7777');
 update public.profiles set is_active=false where id='20000000-0000-4000-8000-000000000004';
 insert into public.support_conversations(id,company_id) values
 ('40000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001');
