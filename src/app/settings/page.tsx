@@ -628,6 +628,16 @@ export default function SettingsPage() {
                     </div>
                   </div>
                   {msg && <p className={'text-sm ' + (msg.includes('✓') ? 'text-success' : 'text-danger')}>{msg}</p>}
+                  {!actorIsOwner && (
+                    <div role="status" className="rounded-xl border border-warning-border bg-warning-bg p-3 text-xs text-amber-900">
+                      Admin Permission Ceiling ကို ပြင်ဆင်ရန် Owner အကောင့်ဖြင့် ဝင်ထားရပါမည်။ Owner ဖြစ်ပါက အကောင့်အခန်းကဏ္ဍကို အတည်ပြုမရခြင်း သို့မဟုတ် လိုအပ်သော Database migration မရှိသေးခြင်းကို စစ်ဆေးပါ။
+                    </div>
+                  )}
+                  {actorIsOwner && !Array.isArray(company.admin_permission_ceiling) && (
+                    <div role="alert" className="rounded-xl border border-danger-border bg-danger-bg p-3 text-xs text-danger">
+                      Admin Permission Ceiling Database schema မရရှိသေးပါ။ Permission များကို လုံခြုံရေးအရ ပိတ်ထားသည်။ Migration history ကို စစ်ဆေးပြီးမှ ပြင်ဆင်နိုင်ပါမည်။
+                    </div>
+                  )}
                   {actorIsOwner && (
                     <section className="rounded-xl border border-violet-200 bg-violet-50/50 p-4 space-y-3">
                       <div>
@@ -1032,6 +1042,16 @@ export default function SettingsPage() {
                     <div>
                       <p className="text-xs font-semibold text-violet-900">Individual Permission</p>
                       <p className="mt-1 mb-2 text-xs text-violet-800">Company Permission Ceiling အတွင်းရှိ ခွင့်ပြုချက်များကိုသာ ရွေးနိုင်သည်။ Dashboard ကို အလိုအလျောက် ခွင့်ပြုထားသည်။</p>
+                      {!actorIsOwner && (
+                        <p role="status" className="mb-2 rounded-lg border border-warning-border bg-warning-bg p-2 text-xs text-amber-900">
+                          Admin Permission ပြင်ဆင်ခွင့်သည် Owner သာဖြစ်သည်။ Owner အကောင့်ဖြင့် ဝင်ထားကြောင်း စစ်ဆေးပါ။
+                        </p>
+                      )}
+                      {actorIsOwner && !Array.isArray(company?.admin_permission_ceiling) && (
+                        <p role="alert" className="mb-2 rounded-lg border border-danger-border bg-danger-bg p-2 text-xs text-danger">
+                          Database Permission Ceiling schema မရှိသေးသောကြောင့် Checkbox များကို ပိတ်ထားသည်။ Migration မပြီးမချင်း Permission များကို မဖွင့်နိုင်ပါ။
+                        </p>
+                      )}
                       <div className="grid grid-cols-2 gap-2">
                         {ALL_PAGES.filter((page:any) => page.key !== 'support_ai').map((page:any) => {
                           const ceiling = Array.isArray(company?.admin_permission_ceiling) ? company.admin_permission_ceiling : []
