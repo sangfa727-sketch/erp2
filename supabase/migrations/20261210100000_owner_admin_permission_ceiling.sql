@@ -3,20 +3,41 @@
 
 begin;
 
--- Preserve existing Admin access during the transition, but replace the reserved
--- wildcard with the current manual module list. Owners remain implicitly unrestricted.
+-- Never infer a broad permission grant from legacy NULL or wildcard Admin
+-- grants. Existing explicit module arrays are preserved; NULL/'all' becomes
+-- dashboard-only until the verified Owner explicitly grants individual access.
+-- The legacy profile trigger requires an end-user JWT, so disable only that
+-- trigger for this trusted migration backfill and restore it immediately.
+do $disable_legacy_profile_guard$
+begin
+  if exists (
+    select 1 from pg_trigger
+    where tgrelid = 'public.profiles'::regclass
+      and tgname = 'trg_profiles_guard_owner_role'
+      and not tgisinternal
+  ) then
+    alter table public.profiles disable trigger trg_profiles_guard_owner_role;
+  end if;
+end;
+$disable_legacy_profile_guard$;
+
 update public.profiles
-set permissions = case
-  when coalesce(is_active,true) = true and coalesce(is_deleted,false) = false then array[
-    'pos','products','inventory','customers','suppliers','purchases','grn',
-    'shipments','expenses','reports','sales_return','damaged_stock','ar','ap',
-    'bank_accounts','money_flow','employees','settings','support_chat',
-    'support_tickets','support_orders','support_ai','support_contacts'
-  ]::text[]
-  else array[]::text[]
-end
+set permissions = array[]::text[]
 where lower(btrim(coalesce(role,''))) = 'admin'
   and (permissions is null or 'all' = any(permissions));
+
+do $restore_legacy_profile_guard$
+begin
+  if exists (
+    select 1 from pg_trigger
+    where tgrelid = 'public.profiles'::regclass
+      and tgname = 'trg_profiles_guard_owner_role'
+      and not tgisinternal
+  ) then
+    alter table public.profiles enable trigger trg_profiles_guard_owner_role;
+  end if;
+end;
+$restore_legacy_profile_guard$;
 
 create or replace function public.fn_has_manual_permission(p_required_permissions text[])
 returns boolean
