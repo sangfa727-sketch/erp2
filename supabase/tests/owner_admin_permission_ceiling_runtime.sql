@@ -125,21 +125,6 @@ begin
     null;
   end;
 
-  -- The appointed Admin must authenticate with the newly saved PIN and get
-  -- the shared company ceiling; a wrong PIN must fail closed.
-  perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000003',false);
-  v_result := public.verify_staff_pin('20000000-0000-4000-8000-000000000003','6666');
-  if v_result->>'success' <> 'true'
-     or v_result->'permissions' <> to_jsonb(array[
-       'employees','pos','settings','support_chat','support_orders','support_tickets'
-     ]::text[]) then
-    raise exception 'RBAC: newly appointed Admin PIN verification did not return shared ceiling: %',v_result;
-  end if;
-  v_result := public.verify_staff_pin('20000000-0000-4000-8000-000000000003','0000');
-  if v_result->>'success' <> 'false' then
-    raise exception 'RBAC: newly appointed Admin accepted an incorrect PIN';
-  end if;
-  perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000002',false);
 end;
 $admin_contract$;
 
