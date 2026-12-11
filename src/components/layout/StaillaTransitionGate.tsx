@@ -38,7 +38,10 @@ export default function StaillaTransitionGate() {
         sessionStorage.removeItem('stailla_workspace_boot')
         setPhase(null)
         window.dispatchEvent(new Event('stailla_workspace_ready'))
-      }, 60_000)
+      // Never trap the user behind a transition overlay when a slow or
+      // unavailable sidebar/profile request cannot emit its ready signal.
+      // Dashboard keeps its own skeleton/error/retry state after this overlay.
+      }, nextPhase === 'workspace' ? 15_000 : 25_000)
     }
 
     const begin = (nextPhase: Exclude<Phase, null>) => {
