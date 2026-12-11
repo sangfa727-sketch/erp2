@@ -212,6 +212,7 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/owner_admin_permission_ceiling_fixture.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261210100000_owner_admin_permission_ceiling.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261210110000_company_admin_permission_ceiling.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261211120000_individual_admin_permissions.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/owner_admin_permission_ceiling_runtime.sql
           node scripts/owner-admin-permission-contract.mjs
 
