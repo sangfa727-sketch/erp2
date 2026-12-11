@@ -115,7 +115,6 @@ $function$;
 create or replace function public.fn_guard_admin_profile_owner_only()
 returns trigger
 language plpgsql
-security definer
 set search_path = pg_catalog, public, pg_temp
 as $function$
 declare
@@ -183,7 +182,6 @@ for each row execute function public.fn_guard_admin_profile_owner_only();
 create or replace function public.fn_guard_admin_grants_within_ceiling()
 returns trigger
 language plpgsql
-security definer
 set search_path = pg_catalog, public, pg_temp
 as $function$
 declare
