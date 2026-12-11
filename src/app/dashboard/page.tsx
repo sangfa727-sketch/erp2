@@ -203,19 +203,33 @@ export default function DashboardPage() {
       // Also avoid fetching data for modules this Staff account cannot view.
       const scoped = (table: string) => client.from(table)
       const empty = Promise.resolve({ data: [], error: null, count: 0 })
+      // Supabase's REST row cap can silently truncate dashboard totals. Page
+      // every detail query in stable ID order so accounting figures use all rows.
+      const paged = (build: (from: number, to: number) => any) => (async () => {
+        const rows: any[] = []
+        const pageSize = 1000
+        for (let from = 0; ; from += pageSize) {
+          const { data: page, error } = await build(from, from + pageSize - 1)
+          if (error) return { data: null, error, count: null }
+          const batch = page || []
+          rows.push(...batch)
+          if (batch.length < pageSize) break
+        }
+        return { data: rows, error: null, count: rows.length }
+      })()
       const results = await withTimeout(Promise.all([
-        canReports ? scoped('transactions').select('total_amount,created_at').eq('company_id', cid).gte('created_at', startIso).lt('created_at', endIso).order('created_at').limit(TXN_LIMIT) : empty,
-        canReports ? scoped('transactions').select('total_amount').eq('company_id', cid).gte('created_at', prevStartIso).lt('created_at', prevEndIso).limit(TXN_LIMIT) : empty,
-        canReports ? scoped('transaction_items').select('product_id,quantity,unit_price,cost_at_sale,products(name),transactions!inner(company_id,created_at)').eq('transactions.company_id', cid).gte('transactions.created_at', startIso).lt('transactions.created_at', endIso).limit(ITEM_LIMIT) : empty,
-        canReports ? scoped('transaction_items').select('quantity,cost_at_sale,transactions!inner(company_id,created_at)').eq('transactions.company_id', cid).gte('transactions.created_at', prevStartIso).lt('transactions.created_at', prevEndIso).limit(ITEM_LIMIT) : empty,
+        canReports ? paged((from, to) => scoped('transactions').select('id,total_amount,created_at').eq('company_id', cid).gte('created_at', startIso).lt('created_at', endIso).order('created_at').order('id').range(from, to)) : empty,
+        canReports ? paged((from, to) => scoped('transactions').select('id,total_amount').eq('company_id', cid).gte('created_at', prevStartIso).lt('created_at', prevEndIso).order('id').range(from, to)) : empty,
+        canReports ? paged((from, to) => scoped('transaction_items').select('id,product_id,quantity,unit_price,cost_at_sale,products(name),transactions!inner(company_id,created_at)').eq('transactions.company_id', cid).gte('transactions.created_at', startIso).lt('transactions.created_at', endIso).order('id').range(from, to)) : empty,
+        canReports ? paged((from, to) => scoped('transaction_items').select('id,quantity,cost_at_sale,transactions!inner(company_id,created_at)').eq('transactions.company_id', cid).gte('transactions.created_at', prevStartIso).lt('transactions.created_at', prevEndIso).order('id').range(from, to)) : empty,
         canProducts ? scoped('products').select('id', { count: 'exact', head: true }).eq('company_id', cid).eq('is_deleted', false) : empty,
-        canInventory ? scoped('products').select('stock_qty,reorder_level').eq('company_id', cid).eq('is_deleted', false).limit(INVENTORY_LIMIT) : empty,
-        canInventory ? scoped('products').select('id,name,stock_qty,reorder_level').eq('company_id', cid).eq('is_deleted', false).lt('stock_qty', 10).order('stock_qty').limit(5) : empty,
-        canAR ? scoped('contacts').select('current_balance').eq('company_id', cid).eq('is_deleted', false).in('contact_type', ['Customer', 'Both']).limit(CONTACT_LIMIT) : empty,
-        canAP ? scoped('contacts').select('current_balance').eq('company_id', cid).eq('is_deleted', false).in('contact_type', ['Supplier', 'Both']).limit(CONTACT_LIMIT) : empty,
-        canExpenses ? scoped('expenses').select('amount,created_at').eq('company_id', cid).gte('created_at', startIso).lt('created_at', endIso).limit(EXPENSE_LIMIT) : empty,
-        canExpenses ? scoped('expenses').select('amount').eq('company_id', cid).gte('created_at', prevStartIso).lt('created_at', prevEndIso).limit(EXPENSE_LIMIT) : empty,
-        canBankAccounts ? scoped('bank_accounts').select('current_balance,is_active,is_deleted').eq('company_id', cid).limit(100) : empty,
+        canInventory ? paged((from, to) => scoped('products').select('id,stock_qty,reorder_level').eq('company_id', cid).eq('is_deleted', false).order('id').range(from, to)) : empty,
+        canInventory ? scoped('products').select('id,name,stock_qty,reorder_level').eq('company_id', cid).eq('is_deleted', false).lt('stock_qty', 10).order('stock_qty').order('id').limit(5) : empty,
+        canAR ? paged((from, to) => scoped('contacts').select('id,current_balance').eq('company_id', cid).eq('is_deleted', false).in('contact_type', ['Customer', 'Both']).order('id').range(from, to)) : empty,
+        canAP ? paged((from, to) => scoped('contacts').select('id,current_balance').eq('company_id', cid).eq('is_deleted', false).in('contact_type', ['Supplier', 'Both']).order('id').range(from, to)) : empty,
+        canExpenses ? paged((from, to) => scoped('expenses').select('id,amount,created_at').eq('company_id', cid).gte('created_at', startIso).lt('created_at', endIso).order('id').range(from, to)) : empty,
+        canExpenses ? paged((from, to) => scoped('expenses').select('id,amount').eq('company_id', cid).gte('created_at', prevStartIso).lt('created_at', prevEndIso).order('id').range(from, to)) : empty,
+        canBankAccounts ? paged((from, to) => scoped('bank_accounts').select('id,current_balance,is_active,is_deleted').eq('company_id', cid).order('id').range(from, to)) : empty,
       ]), 12_000, 'Dashboard data request timed out')
 
       const failed = results.find((result: any) => result.error)
