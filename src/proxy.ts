@@ -148,23 +148,18 @@ export async function proxy(request: NextRequest) {
   const role = String(profile.role || '').trim().toLowerCase()
   if (role === 'owner') return response
 
-  let permissions: string[] = []
-  if (role === 'admin') {
-    const { data: company, error: companyError } = await supabase
-      .from('companies')
-      .select('admin_permission_ceiling')
-      .eq('id', profile.company_id)
-      .maybeSingle()
-    if (companyError || !Array.isArray(company?.admin_permission_ceiling)) {
-      return new NextResponse('Permission service is unavailable', { status: 503 })
-    }
-    const ceiling = company.admin_permission_ceiling.filter((permission: unknown): permission is string => typeof permission === 'string' && permission !== 'all' && permission !== 'dashboard')
-    const individual = Array.isArray(profile.permissions) ? profile.permissions.filter((permission: unknown): permission is string => typeof permission === 'string') : []
-    permissions = ['dashboard', ...individual.filter(permission => ceiling.includes(permission))]
-  } else if (profile.permissions !== null && profile.permissions !== undefined) {
-    permissions = Array.isArray(profile.permissions)
-      ? profile.permissions.filter((permission: unknown): permission is string => typeof permission === 'string')
-      : []
+  const { data: company, error: companyError } = await supabase
+    .from('companies')
+    .select('admin_permission_ceiling')
+    .eq('id', profile.company_id)
+    .maybeSingle()
+  if (companyError || !Array.isArray(company?.admin_permission_ceiling)) {
+    return new NextResponse('Permission service is unavailable', { status: 503 })
+  }
+  const ceiling = company.admin_permission_ceiling.filter((permission: unknown): permission is string => typeof permission === 'string' && permission !== 'all' && permission !== 'dashboard')
+  let assignedPermissions: string[] = []
+  if (Array.isArray(profile.permissions)) {
+    assignedPermissions = profile.permissions.filter((permission: unknown): permission is string => typeof permission === 'string')
   } else if (profile.role_id) {
     const { data: assignedRole, error: roleError } = await supabase
       .from('roles')
@@ -172,14 +167,14 @@ export async function proxy(request: NextRequest) {
       .eq('id', profile.role_id)
       .or(`company_id.eq.${profile.company_id},company_id.is.null`)
       .maybeSingle()
-
     if (roleError) {
       return new NextResponse('Permission service is unavailable', { status: 503 })
     }
-    permissions = Array.isArray(assignedRole?.permissions)
+    assignedPermissions = Array.isArray(assignedRole?.permissions)
       ? assignedRole.permissions.filter((permission: unknown): permission is string => typeof permission === 'string')
       : []
   }
+  permissions = ['dashboard', ...assignedPermissions.filter(permission => ceiling.includes(permission))]
 
   const hasRequiredPermission = role === 'admin' && permissionKey === 'settings'
     ? permissions.includes('employees')
