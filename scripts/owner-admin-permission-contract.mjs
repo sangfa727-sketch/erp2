@@ -82,5 +82,5 @@ assert.match(individual, /individual\.permission\) = lower\(ceiling\.permission/
 assert.match(individual, /verify_staff_pin_individual_admin/)
 assert.match(individual, /Existing Staff profile grants and role-template grants are intersected/)
 assert.match(individual, /join unnest\(v_admin_ceiling\) ceiling\(permission\)/)
-assert.match(runtime, /Staff grants were not intersected with the shared company ceiling/)
+assert.match(runtime, /existing Staff grants were not preserved inside the seeded shared company ceiling/)
 console.log('Owner/Admin individual permission ceiling contract: PASS')
