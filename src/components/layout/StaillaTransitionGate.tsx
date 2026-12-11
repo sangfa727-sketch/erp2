@@ -41,7 +41,7 @@ export default function StaillaTransitionGate() {
       // Never trap the user behind a transition overlay when a slow or
       // unavailable sidebar/profile request cannot emit its ready signal.
       // Dashboard keeps its own skeleton/error/retry state after this overlay.
-      }, nextPhase === 'workspace' ? 15_000 : 25_000)
+      }, currentPhase === 'workspace' ? 15_000 : 25_000)
     }
 
     const begin = (nextPhase: Exclude<Phase, null>) => {
