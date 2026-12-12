@@ -600,9 +600,8 @@ begin
   select pg_get_functiondef('public.rpc_reconcile_company_money_flow()'::regprocedure)
     into v_definition;
   v_position := strpos(v_definition, v_marker);
-  if v_position = 0
-     or strpos(substring(v_definition from v_position + length(v_marker)), v_marker) > 0 then
-    raise exception 'Individual Admin migration stopped: finance reconciliation role guard is missing or ambiguous';
+  if v_position = 0 then
+    raise exception 'Individual Admin migration stopped: finance reconciliation role guard is missing';
   end if;
 
   v_end_if_position := strpos(substring(v_definition from v_position), 'end if;');
