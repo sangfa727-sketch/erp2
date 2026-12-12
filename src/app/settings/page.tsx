@@ -99,6 +99,8 @@ export default function SettingsPage() {
 
   const [company, setCompany] = useState<any>(null)
   const [actorIsOwner, setActorIsOwner] = useState(false)
+  const [actorIsAdmin, setActorIsAdmin] = useState(false)
+  const [actorPermissions, setActorPermissions] = useState<string[]>([])
   const [ceilingSaving, setCeilingSaving] = useState(false)
   const [compSaving, setCompSaving] = useState(false)
   const [users, setUsers] = useState<any[]>([])
@@ -134,6 +136,8 @@ export default function SettingsPage() {
     { id: 'menu_control', icon: Menu, label: t.menu_control },
     { id: 'roles', icon: ShieldCheck, label: t.role_management },
   ]
+  const canManageStaff = actorIsOwner || (actorIsAdmin && actorPermissions.includes('employees'))
+  const visibleTabs = TABS.filter(tab => !['users', 'pin', 'roles'].includes(tab.id) || canManageStaff)
 
   const savePrinter = async () => {
     setPrinterSaving(true); setPrinterMsg('')
@@ -163,6 +167,8 @@ export default function SettingsPage() {
     if (!cid) { console.warn('No company_id found'); return }
     const actorContext = await getAuthProfileContext(true)
     setActorIsOwner(actorContext?.isOwner === true)
+    setActorIsAdmin(actorContext?.isAdmin === true)
+    setActorPermissions(Array.isArray(actorContext?.permissions) ? actorContext.permissions : [])
     const supabaseClient = createClient()
     const [compRes, usrsRes, uomRes, rolesRes, printerRes, rcptRes] = await Promise.all([
       supabaseClient.from('companies').select('*').eq('id', cid).maybeSingle(),
@@ -546,7 +552,7 @@ export default function SettingsPage() {
         </div>
         {fetchError && <div role="alert" className="mb-4 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger">{fetchError}</div>}
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
-          {TABS.map(tab_ => {
+          {visibleTabs.map(tab_ => {
             const TabIcon = tab_.icon
             return (
               <button key={tab_.id} onClick={() => setTab(tab_.id)} aria-label={tab_.label}
@@ -675,7 +681,7 @@ export default function SettingsPage() {
 
               {tab === 'company' && !company && (<p className="text-sm text-ink-muted py-8 text-center">{t.loading}</p>)}
 
-              {tab === 'users' && (
+              {tab === 'users' && canManageStaff && (
                 <div className="space-y-3">
                   <div className="flex justify-between items-center">
                     <p className="text-sm text-ink-muted">{t.settings_users}</p>
@@ -701,7 +707,7 @@ export default function SettingsPage() {
                 </div>
               )}
 
-              {tab === 'pin' && (
+              {tab === 'pin' && canManageStaff && (
                 <div className="space-y-3">
                   <div>
                     <label className="block text-xs font-medium text-ink-secondary mb-1">{t.settings_pin_select}</label>
@@ -948,7 +954,7 @@ export default function SettingsPage() {
                 </div>
               )}
 
-              {tab === 'roles' && (
+              {tab === 'roles' && canManageStaff && (
                 <div className="space-y-3">
                   <div className="flex justify-between items-center">
                     <p className="text-sm text-ink-muted">{t.settings_role_title}</p>
