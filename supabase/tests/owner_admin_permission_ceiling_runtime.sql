@@ -78,7 +78,7 @@ begin
   end;
 end;
 
-select set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000002',false);
+perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000002',false);
 
   begin
     perform public.rpc_reconcile_company_money_flow();
