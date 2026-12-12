@@ -14,7 +14,7 @@ reset role;
 set role authenticated;
 
 -- Admin has POS, employees and settings; it does not have products or money_flow.
-select set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000002',false);
+perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000002',false);
 
 do $admin_contract$
 declare
@@ -49,8 +49,7 @@ begin
   -- on the guard and does not model a complete financial posting.
 
 -- An active Admin with no individual POS grant must be denied by the RPC itself.
-select set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000008',false);
-do $admin_without_pos$
+perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000008',false);
 begin
   begin
     perform public.rpc_reverse_pos_sale(
@@ -63,11 +62,9 @@ begin
     if sqlerrm <> 'Admin lacks POS permission' then raise; end if;
   end;
 end;
-$admin_without_pos$;
 
 -- Owner remains the highest authority and does not need an individual grant.
-select set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000001',false);
-do $owner_pos_override$
+perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000001',false);
 begin
   begin
     perform public.rpc_reverse_pos_sale(
@@ -80,7 +77,6 @@ begin
     if sqlerrm <> 'Transaction not found or missing ledger group' then raise; end if;
   end;
 end;
-$owner_pos_override$;
 
 select set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000002',false);
 
