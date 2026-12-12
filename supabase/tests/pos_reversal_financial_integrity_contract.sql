@@ -26,8 +26,12 @@ begin
   end if;
   if position('for update' in v_definition) = 0
      or position('is_reversed=true' in v_definition) = 0
-     or position('admin only reversal' in v_definition) = 0 then
-    raise exception 'POS REVERSAL: locking, one-time reversal, or admin authorization contract is missing';
+     or position('admin only reversal' in v_definition) = 0
+     or position('fn_has_manual_permission' in v_definition) = 0
+     or position('array[''pos'']' in v_definition) = 0
+     or position('v_actor_role = ''admin''' in v_definition) = 0
+     or position('v_actor_role not in (''admin'',''owner'')' in v_definition) = 0 then
+    raise exception 'POS REVERSAL: locking, one-time reversal, Admin POS grant, or Owner authorization contract is missing';
   end if;
 
   if position('v_original_ledger_rows' in v_definition) = 0
