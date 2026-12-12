@@ -286,7 +286,7 @@ end;
 $owner_contract$;
 
 -- Admin loses employee-management rights immediately after Owner reduces the ceiling.
-perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000002',false);
+select set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000002',false);
 do $reduced_admin_contract$
 begin
   if public.fn_has_manual_permission(array['employees']::text[]) then
