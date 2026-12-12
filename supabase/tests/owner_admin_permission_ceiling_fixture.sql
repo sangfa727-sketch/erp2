@@ -12,6 +12,21 @@ create schema if not exists extensions;
 create extension if not exists pgcrypto with schema extensions;
 create extension if not exists "uuid-ossp" with schema extensions;
 
+-- Minimal transaction shape lets the authorization test prove Owner reaches
+-- transaction lookup without constructing a complete financial posting fixture.
+create table if not exists public.transactions (
+  id uuid primary key,
+  company_id uuid not null,
+  ledger_entry_group_id uuid,
+  total_amount numeric(18,2),
+  amount_received numeric(18,2),
+  customer_id uuid,
+  is_posted boolean,
+  is_reversed boolean,
+  payment_type text,
+  bank_account_id uuid
+);
+
 create or replace function auth.uid()
 returns uuid language sql stable as $fn$
   select nullif(current_setting('request.jwt.claim.sub', true),'')::uuid
