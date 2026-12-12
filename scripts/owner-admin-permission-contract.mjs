@@ -91,4 +91,7 @@ assert.match(individual, /Recreate the canonical financial-integrity RPC with th
 assert.match(individual, /v_actor_role text := lower\(btrim\(coalesce\(public.current_user_role\(\),''\)\)\)/)
 assert.match(runtime, /Admin without POS permission reversed a sale/)
 assert.match(runtime, /Owner override/)
+assert.match(individual, /rpc_reconcile_company_money_flow/)
+assert.match(individual, /Admin lacks Money Flow permission/)
+assert.match(runtime, /Admin lacks Money Flow permission/)
 console.log('Owner/Admin individual permission ceiling contract: PASS')
