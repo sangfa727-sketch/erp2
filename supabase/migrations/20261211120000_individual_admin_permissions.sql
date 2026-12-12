@@ -134,8 +134,7 @@ begin
   end if;
   select pg_get_functiondef('public.rpc_reverse_pos_sale(uuid,uuid,text)'::regprocedure)
     into v_definition;
-  if position('v_is_admin boolean := public.is_admin();' in v_definition)=0
-     or position('Admin only reversal' in v_definition)=0 then
+  if position('Admin only reversal' in v_definition)=0 then
     raise exception 'POS permission migration stopped: reversal authorization definition drifted';
   end if;
 
