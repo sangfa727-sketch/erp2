@@ -4,7 +4,7 @@
 set role service_role;
 insert into public.profiles(id,company_id,auth_user_id,full_name,role,permissions,login_pin)
 values (
-  '20000000-0000-4000-8000-000000000008',
+  '20000000-0000-4000-8000-000000000009',
   '10000000-0000-4000-8000-000000000001',
   '30000000-0000-4000-8000-000000000008',
   'Admin without POS','Admin',array[]::text[],'8888'
@@ -214,7 +214,7 @@ end;
 $no_admin_company_contract$;
 
 -- Owner-less Admins must not inherit Owner authority or retain legacy wildcard access.
-select set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000008',false);
+select set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000009',false);
 do $ownerless_admin_contract$
 declare
   v_result jsonb;
@@ -234,7 +234,7 @@ begin
   end if;
 
   v_result := public.verify_staff_pin(
-    '20000000-0000-4000-8000-000000000008','9999'
+    '20000000-0000-4000-8000-000000000009','9999'
   );
   if v_result->>'success' <> 'true'
      or coalesce(jsonb_array_length(v_result->'permissions'),-1) <> 0 then
@@ -243,13 +243,13 @@ begin
 
   update public.profiles
   set role='Owner', permissions=array['all']::text[]
-  where id='20000000-0000-4000-8000-000000000008';
+  where id='20000000-0000-4000-8000-000000000009';
   if found then
     raise exception 'RBAC: Owner-less Admin self-promoted to Owner';
   end if;
 
   select role into v_role from public.profiles
-  where id='20000000-0000-4000-8000-000000000008';
+  where id='20000000-0000-4000-8000-000000000009';
   if lower(v_role) <> 'admin' then
     raise exception 'RBAC: Owner-less Admin role changed unexpectedly: %',v_role;
   end if;
