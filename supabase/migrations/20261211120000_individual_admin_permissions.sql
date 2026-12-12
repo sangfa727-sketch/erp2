@@ -128,34 +128,39 @@ $function$;
 do $pos_reversal_admin_permission$
 declare
   v_definition text;
-  v_old_declaration text := $old_decl$  v_is_admin boolean := public.is_admin();$old_decl$;
-  v_new_declaration text := $new_decl$  v_actor_role text := lower(btrim(coalesce(public.current_user_role(),'')));$new_decl$;
-  v_old_guard text := $old_guard$  if not v_is_admin then raise exception 'Admin only reversal' using errcode='42501'; end if;$old_guard$;
-  v_new_guard text := $new_guard$
-  if v_actor_role not in ('admin','owner') then
-    raise exception 'Admin only reversal' using errcode='42501';
-  end if;
-  if v_actor_role = 'admin'
-     and not public.fn_has_manual_permission(array['pos']::text[]) then
-    raise exception 'Admin lacks POS permission' using errcode='42501';
-  end if;
-$new_guard$;
 begin
   if to_regprocedure('public.rpc_reverse_pos_sale(uuid,uuid,text)') is null then
     raise exception 'POS permission migration stopped: reversal RPC is missing';
   end if;
   select pg_get_functiondef('public.rpc_reverse_pos_sale(uuid,uuid,text)'::regprocedure)
     into v_definition;
-  if position(v_old_declaration in v_definition)=0
-     or position(v_old_guard in v_definition)=0 then
+  if position('v_is_admin boolean := public.is_admin();' in v_definition)=0
+     or position('Admin only reversal' in v_definition)=0 then
     raise exception 'POS permission migration stopped: reversal authorization definition drifted';
   end if;
-  v_definition := replace(v_definition,v_old_declaration,v_new_declaration);
-  v_definition := replace(v_definition,v_old_guard,v_new_guard);
-  if position(v_old_declaration in v_definition)>0
-     or position(v_old_guard in v_definition)>0
+
+  -- Match the guard independent of source indentation/line wrapping. Keep the
+  -- existing Admin-only restriction, add the individual POS grant, and allow
+  -- Owner explicitly even if the legacy is_admin() helper excludes Owner.
+  v_definition := regexp_replace(
+    v_definition,
+    $pattern$if not v_is_admin then[[:space:]]*raise exception 'Admin only reversal' using errcode='42501';[[:space:]]*end if;$pattern$,
+    $replacement$
+      if lower(btrim(coalesce(public.current_user_role(),''))) not in ('admin','owner') then
+        raise exception 'Admin only reversal' using errcode='42501';
+      end if;
+      if lower(btrim(coalesce(public.current_user_role(),''))) = 'admin'
+         and not public.fn_has_manual_permission(array['pos']::text[]) then
+        raise exception 'Admin lacks POS permission' using errcode='42501';
+      end if;
+$replacement$,
+    'g'
+  );
+
+  if position('if not v_is_admin then' in v_definition)>0
      or position('fn_has_manual_permission' in v_definition)=0
-     or position('Admin lacks POS permission' in v_definition)=0 then
+     or position('Admin lacks POS permission' in v_definition)=0
+     or position('not in (''admin'',''owner'')' in v_definition)=0 then
     raise exception 'POS permission migration stopped: replacement verification failed';
   end if;
   execute v_definition;
