@@ -176,9 +176,11 @@ export async function proxy(request: NextRequest) {
   }
   const permissions = ['dashboard', ...assignedPermissions.filter(permission => ceiling.includes(permission))]
 
-  const hasRequiredPermission = role === 'admin' && permissionKey === 'settings'
-    ? permissions.includes('employees')
-    : permissions.includes('all') || permissions.includes(permissionKey)
+  // Settings is available through its own grant; Admins with employees
+  // permission may also open it to manage Staff. Sidebar uses the same rule.
+  const hasRequiredPermission = permissions.includes('all')
+    || permissions.includes(permissionKey)
+    || (role === 'admin' && permissionKey === 'settings' && permissions.includes('employees'))
   if (!hasRequiredPermission) {
     const redirect = NextResponse.redirect(new URL('/unauthorized', request.url))
     return copyCookies(response, redirect)
