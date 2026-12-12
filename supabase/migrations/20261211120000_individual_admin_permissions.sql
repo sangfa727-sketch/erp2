@@ -580,45 +580,4 @@ begin
 end;
 $verify_staff_pin_individual_admin$;
 
--- Role-only Admin checks are insufficient for financial reconciliation.
--- Insert after the existing role gate using its unique error marker; this avoids
--- depending on pg_get_functiondef whitespace/formatting.
-do $reconcile_money_flow_permission$
-declare
-  v_definition text;
-  v_marker text := 'Only a company admin can reconcile financial data';
-  v_position integer;
-  v_end_if_position integer;
-  v_insert_position integer;
-  v_insert text := $insert$
-  if lower(coalesce(public.current_user_role(), '')) = 'admin'
-     and not public.fn_has_manual_permission(array['money_flow']::text[]) then
-    raise exception 'Admin lacks Money Flow permission' using errcode = '42501';
-  end if;
-$insert$;
-begin
-  select pg_get_functiondef('public.rpc_reconcile_company_money_flow()'::regprocedure)
-    into v_definition;
-  v_position := strpos(v_definition, v_marker);
-  if v_position = 0 then
-    raise exception 'Individual Admin migration stopped: finance reconciliation role guard is missing';
-  end if;
-
-  v_end_if_position := strpos(substring(v_definition from v_position), 'end if;');
-  if v_end_if_position = 0 then
-    raise exception 'Individual Admin migration stopped: finance reconciliation role guard terminator is missing';
-  end if;
-  v_insert_position := v_position + v_end_if_position - 1 + length('end if;');
-  if position('Admin lacks Money Flow permission' in v_definition) > 0 then
-    raise exception 'Individual Admin migration stopped: finance permission guard already exists';
-  end if;
-
-  v_definition := overlay(v_definition placing v_insert from v_insert_position for 0);
-  if position('Admin lacks Money Flow permission' in v_definition) = 0 then
-    raise exception 'Individual Admin migration stopped: finance permission guard insertion failed';
-  end if;
-  execute v_definition;
-end;
-$reconcile_money_flow_permission$;
-
 commit;
