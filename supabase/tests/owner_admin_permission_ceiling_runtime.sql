@@ -4,7 +4,7 @@
 set role service_role;
 insert into public.profiles(id,company_id,auth_user_id,full_name,role,permissions,login_pin)
 values (
-  '20000000-0000-4000-8000-000000000009',
+  '20000000-0000-4000-8000-000000000008',
   '10000000-0000-4000-8000-000000000001',
   '30000000-0000-4000-8000-000000000008',
   'Admin without POS','Admin',array[]::text[],'8888'
