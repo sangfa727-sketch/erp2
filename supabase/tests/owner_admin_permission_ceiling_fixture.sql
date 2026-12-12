@@ -180,6 +180,8 @@ $fn$;
 grant select,insert,update,delete on public.profiles,public.roles,public.companies,
   public.support_conversations,public.support_messages,public.support_tickets,
   public.support_pending_orders to authenticated;
+-- Test-only trusted identity seeding; mirrors server-side service_role bypass.
+grant insert on public.profiles to service_role;
 grant execute on function public.set_staff_pin(uuid,text) to authenticated;
 grant execute on function public.verify_staff_pin(uuid,text) to authenticated;
 grant execute on function public.rpc_reverse_pos_sale(uuid,uuid,text) to authenticated;
