@@ -14,7 +14,7 @@ reset role;
 set role authenticated;
 
 -- Admin has POS, employees and settings; it does not have products or money_flow.
-perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000002',false);
+select set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000002',false);
 
 do $admin_contract$
 declare
