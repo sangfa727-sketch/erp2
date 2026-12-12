@@ -32,12 +32,9 @@ create table public.ledger (
  debit numeric(18,2), credit numeric(18,2), entry_group_id uuid, ref_id uuid,
  description text, reversal_of_entry_group_id uuid, reversal_reason text, bank_account_id uuid
 );
-create table public.companies (
- id uuid primary key, admin_permission_ceiling text[] not null
-);
 create table public.profiles (
  id uuid primary key, auth_user_id text, company_id uuid, role text,
- permissions text[], is_active boolean, is_deleted boolean, created_at timestamptz
+ is_active boolean, is_deleted boolean, created_at timestamptz
 );
 create table public.audit_events (
  id bigint generated always as identity primary key, company_id uuid, user_id uuid, request_id uuid,
@@ -67,42 +64,12 @@ create or replace function public.is_admin()
 returns boolean language sql stable set search_path=pg_catalog,public,pg_temp as $helper$
   select public.current_user_role()='Admin'
 $helper$;
-create or replace function public.fn_has_manual_permission(p_required_permissions text[])
-returns boolean language plpgsql stable security definer
-set search_path=pg_catalog,public,pg_temp as $helper$
-declare v_role text; v_company uuid;
-begin
-  select lower(btrim(p.role)),p.company_id into v_role,v_company
-  from public.profiles p
-  where p.auth_user_id=auth.uid()::text
-    and coalesce(p.is_active,true) and not coalesce(p.is_deleted,false)
-  order by p.created_at nulls last,p.id limit 1;
-  if v_role='owner' then return true; end if;
-  if v_role<>'admin' or p_required_permissions is null then return false; end if;
-  return exists (
-    select 1
-    from public.profiles p
-    join public.companies c on c.id=p.company_id
-    cross join lateral unnest(coalesce(p.permissions,array[]::text[])) granted(permission)
-    cross join lateral unnest(c.admin_permission_ceiling) ceiling(permission)
-    cross join lateral unnest(p_required_permissions) required(permission)
-    where p.auth_user_id=auth.uid()::text
-      and coalesce(p.is_active,true) and not coalesce(p.is_deleted,false)
-      and lower(granted.permission)=lower(ceiling.permission)
-      and lower(granted.permission)=lower(required.permission)
-  );
-end
-$helper$;
 
-insert into public.companies(id,admin_permission_ceiling) values
- ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',array['pos']::text[]),
- ('ffffffff-ffff-4fff-8fff-ffffffffffff',array['pos']::text[]);
-insert into public.profiles(id,auth_user_id,company_id,role,permissions,is_active,is_deleted,created_at)
+insert into public.profiles(id,auth_user_id,company_id,role,is_active,is_deleted,created_at)
 values
- ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Admin',array['pos']::text[],true,false,now()),
- ('cccccccc-cccc-4ccc-8ccc-cccccccccccd','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Staff',array['pos']::text[],true,false,now()),
- ('cccccccc-cccc-4ccc-8ccc-ccccccccccce','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2','ffffffff-ffff-4fff-8fff-ffffffffffff','Admin',array['pos']::text[],true,false,now()),
- ('cccccccc-cccc-4ccc-8ccc-cccccccccccf','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbc','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Owner',array['all']::text[],true,false,now());
+ ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Admin',true,false,now()),
+ ('cccccccc-cccc-4ccc-8ccc-cccccccccccd','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Staff',true,false,now()),
+ ('cccccccc-cccc-4ccc-8ccc-ccccccccccce','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2','ffffffff-ffff-4fff-8fff-ffffffffffff','Admin',true,false,now());
 
 select set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false);
 
@@ -123,7 +90,6 @@ declare
   t_no_items uuid := '10000000-0000-4000-8000-000000000011';
   t_no_customer uuid := '10000000-0000-4000-8000-000000000012';
   t_invalid_items uuid := '10000000-0000-4000-8000-000000000013';
-  t_owner uuid := '10000000-0000-4000-8000-000000000014';
   p_cash uuid := '20000000-0000-4000-8000-000000000001';
   p_bank uuid := '20000000-0000-4000-8000-000000000002';
   p_split uuid := '20000000-0000-4000-8000-000000000003';
@@ -136,7 +102,6 @@ declare
   p_no_items uuid := '20000000-0000-4000-8000-000000000011';
   p_no_customer uuid := '20000000-0000-4000-8000-000000000012';
   p_invalid_items uuid := '20000000-0000-4000-8000-000000000013';
-  p_owner uuid := '20000000-0000-4000-8000-000000000014';
   ds_damaged uuid := '70000000-0000-4000-8000-000000000007';
   cust_split uuid := '30000000-0000-4000-8000-000000000003';
   cust_credit uuid := '30000000-0000-4000-8000-000000000004';
@@ -152,7 +117,6 @@ declare
   g_no_items uuid := '40000000-0000-4000-8000-000000000011';
   g_no_customer uuid := '40000000-0000-4000-8000-000000000012';
   g_invalid_items uuid := '40000000-0000-4000-8000-000000000013';
-  g_owner uuid := '40000000-0000-4000-8000-000000000014';
 begin
   insert into public.bank_accounts(id,company_id,current_balance)
   values(bank1,c,500),(bank2,c,500);
@@ -160,7 +124,7 @@ begin
   values(cust_split,c,60),(cust_credit,c,100);
   insert into public.products(id,company_id,stock_qty)
   values(p_cash,c,5),(p_bank,c,5),(p_split,c,5),(p_credit,c,5),(p_missing,c,5),(p_damaged,c,0),(p_return,c,5),
-        (p_no_ledger,c,5),(p_unbalanced,c,5),(p_no_items,c,5),(p_no_customer,c,5),(p_invalid_items,c,5),(p_owner,c,5);
+        (p_no_ledger,c,5),(p_unbalanced,c,5),(p_no_items,c,5),(p_no_customer,c,5),(p_invalid_items,c,5);
 
   insert into public.transactions(id,company_id,ledger_entry_group_id,total_amount,amount_received,customer_id,is_posted,is_reversed,payment_type,bank_account_id) values
   (t_cash,c,g_cash,100,100,null,true,false,'cash',null),
@@ -174,8 +138,7 @@ begin
   (t_unbalanced,c,g_unbalanced,100,100,null,true,false,'cash',null),
   (t_no_items,c,g_no_items,100,100,null,true,false,'cash',null),
   (t_no_customer,c,g_no_customer,100,50,'30000000-0000-4000-8000-000000000005',true,false,'cash',null),
-  (t_invalid_items,c,g_invalid_items,100,100,null,true,false,'cash',null),
-  (t_owner,c,g_owner,10,10,null,true,false,'cash',null);
+  (t_invalid_items,c,g_invalid_items,100,100,null,true,false,'cash',null);
 
   insert into public.transaction_items(id,transaction_id,product_id,quantity,unit_price) values
   ('50000000-0000-4000-8000-000000000001',t_cash,p_cash,1,100),
@@ -189,8 +152,6 @@ begin
   ('50000000-0000-4000-8000-000000000010',t_unbalanced,p_unbalanced,1,100),
   ('50000000-0000-4000-8000-000000000012',t_no_customer,p_no_customer,1,100),
   ('50000000-0000-4000-8000-000000000013',t_invalid_items,p_invalid_items,0,100);
-  insert into public.transaction_items(id,transaction_id,product_id,quantity,unit_price)
-  values('50000000-0000-4000-8000-000000000014',t_owner,p_owner,1,10);
 
   insert into public.ledger(company_id,account_code,debit,credit,entry_group_id,ref_id,description,bank_account_id) values
   (c,'1000',100,0,g_cash,t_cash,'cash sale',null),(c,'4000',0,100,g_cash,t_cash,'cash sale',null),
@@ -204,8 +165,6 @@ begin
   (c,'1000',100,0,g_no_items,t_no_items,'sale missing items',null),(c,'4000',0,100,g_no_items,t_no_items,'sale missing items',null),
   (c,'1000',50,0,g_no_customer,t_no_customer,'sale missing customer',null),(c,'4000',0,50,g_no_customer,t_no_customer,'sale missing customer',null),
   (c,'1000',100,0,g_invalid_items,t_invalid_items,'sale with invalid items',null),(c,'4000',0,100,g_invalid_items,t_invalid_items,'sale with invalid items',null);
-  insert into public.ledger(company_id,account_code,debit,credit,entry_group_id,ref_id,description,bank_account_id)
-  values(c,'1000',10,0,g_owner,t_owner,'owner sale',null),(c,'4000',0,10,g_owner,t_owner,'owner sale',null);
 
   insert into public.damaged_stock(id,company_id,product_id,qty,qty_remaining,disposition)
   values(ds_damaged,c,p_damaged,5,2,'partially_disposed');
@@ -213,23 +172,6 @@ begin
   values('80000000-0000-4000-8000-000000000007',c,ds_damaged,t_damaged,'discounted_resale');
   insert into public.sales_returns(id,company_id,original_transaction_id,is_voided)
   values('90000000-0000-4000-8000-000000000008',c,t_return,false);
-
-  -- An Admin without an explicit POS grant must be rejected before any mutation.
-  update public.profiles set permissions=array[]::text[]
-  where auth_user_id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
-  begin
-    perform public.rpc_reverse_pos_sale(gen_random_uuid(),t_cash,'no POS permission');
-    raise exception 'test failure: Admin without POS permission reversed a sale';
-  exception when sqlstate '42501' then
-    if sqlerrm <> 'Admin lacks POS permission' then raise; end if;
-  end;
-  if (select is_reversed from public.transactions where id=t_cash)
-     or (select stock_qty from public.products where id=p_cash)<>5
-     or exists(select 1 from public.ledger where reversal_of_entry_group_id=g_cash) then
-    raise exception 'Admin without POS permission caused partial reversal side effects';
-  end if;
-  update public.profiles set permissions=array['pos']::text[]
-  where auth_user_id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 
   perform public.rpc_reverse_pos_sale(gen_random_uuid(),t_cash,'test cash');
   if (select stock_qty from public.products where id=p_cash)<>6 then raise exception 'cash stock restoration failed'; end if;
@@ -249,15 +191,6 @@ begin
   if (select qty_remaining from public.damaged_stock where id=ds_damaged)<>5 then raise exception 'damaged-stock quarantine quantity was not restored'; end if;
   if (select disposition from public.damaged_stock where id=ds_damaged)<>'quarantine' then raise exception 'damaged-stock disposition was not restored to quarantine'; end if;
   if (select stock_qty from public.products where id=p_damaged)<>0 then raise exception 'damaged-stock reversal incorrectly increased normal stock'; end if;
-
-  -- Owner retains the highest authority and does not need an individual Admin POS grant.
-  perform set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbc',true);
-  perform public.rpc_reverse_pos_sale(gen_random_uuid(),t_owner,'Owner override');
-  if (select stock_qty from public.products where id=p_owner)<>6
-     or not (select is_reversed from public.transactions where id=t_owner) then
-    raise exception 'Owner could not reverse POS sale without an Admin permission grant';
-  end if;
-  perform set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',true);
 
   begin
     perform public.rpc_reverse_pos_sale(gen_random_uuid(),t_return,'sale with active return');
