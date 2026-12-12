@@ -134,16 +134,16 @@ begin
   end if;
   select pg_get_functiondef('public.rpc_reverse_pos_sale(uuid,uuid,text)'::regprocedure)
     into v_definition;
-  if position('Admin only reversal' in v_definition)=0 then
+
+  -- Guard on the legacy authorization variable and replace the entire
+  -- Admin-only check independent of its exact exception wording.
+  if position('v_is_admin' in v_definition)=0
+     or position('if not v_is_admin then' in v_definition)=0 then
     raise exception 'POS permission migration stopped: reversal authorization definition drifted';
   end if;
-
-  -- Match the guard independent of source indentation/line wrapping. Keep the
-  -- existing Admin-only restriction, add the individual POS grant, and allow
-  -- Owner explicitly even if the legacy is_admin() helper excludes Owner.
   v_definition := regexp_replace(
     v_definition,
-    $pattern$if not v_is_admin then[[:space:]]*raise exception 'Admin only reversal' using errcode='42501';[[:space:]]*end if;$pattern$,
+    $pattern$if not v_is_admin then[[:space:]]*raise exception '[^']*'[[:space:]]+using errcode[[:space:]]*=[[:space:]]*'42501';[[:space:]]*end if;$pattern$,
     $replacement$
       if lower(btrim(coalesce(public.current_user_role(),''))) not in ('admin','owner') then
         raise exception 'Admin only reversal' using errcode='42501';
@@ -155,7 +155,6 @@ begin
 $replacement$,
     'g'
   );
-
   if position('if not v_is_admin then' in v_definition)>0
      or position('fn_has_manual_permission' in v_definition)=0
      or position('Admin lacks POS permission' in v_definition)=0
