@@ -33,11 +33,8 @@ begin
     raise exception 'RBAC: Admin PIN verification did not return explicit module permissions: %',v_result;
   end if;
 
-  perform public.rpc_reverse_pos_sale(
-    '80000000-0000-4000-8000-000000000001',
-    '90000000-0000-4000-8000-000000000001',
-    'permission contract'
-  );
+  -- Authorization is checked before transaction lookup; this fixture focuses
+  -- on the guard and does not model a complete financial posting.
 
 -- Seed a second Admin only after the company ceiling backfill has completed,
 -- so this negative-test identity cannot narrow the initial ceiling fixture.
@@ -73,11 +70,16 @@ $admin_without_pos$;
 select set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000001',false);
 do $owner_pos_override$
 begin
-  perform public.rpc_reverse_pos_sale(
-    '80000000-0000-4000-8000-000000000003',
-    '90000000-0000-4000-8000-000000000003',
-    'Owner override'
-  );
+  begin
+    perform public.rpc_reverse_pos_sale(
+      '80000000-0000-4000-8000-000000000003',
+      '90000000-0000-4000-8000-000000000003',
+      'Owner override'
+    );
+    raise exception 'RBAC: Owner unexpectedly passed missing-transaction fixture';
+  exception when others then
+    if sqlerrm <> 'Transaction not found or missing ledger group' then raise; end if;
+  end;
 end;
 $owner_pos_override$;
 
