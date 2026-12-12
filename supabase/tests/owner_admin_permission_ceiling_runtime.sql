@@ -1,14 +1,15 @@
 -- Runtime regression contract for Owner/Admin permission separation.
--- Seed the extra negative-test identity as the migration/test owner before
--- switching to authenticated. SET ROLE inside a DO block does not provide a
--- reliable privilege boundary for fixture setup.
+-- Seed the extra negative-test identity through the same trusted role used
+-- by server-side Auth/profile provisioning. This is fixture-only privilege.
+set role service_role;
 insert into public.profiles(id,company_id,auth_user_id,full_name,role,permissions,login_pin)
 values (
   '20000000-0000-4000-8000-000000000008',
   '10000000-0000-4000-8000-000000000001',
   '30000000-0000-4000-8000-000000000008',
   'Admin without POS','Admin',array[]::text[],'8888'
-);
+ );
+reset role;
 
 set role authenticated;
 
