@@ -12,7 +12,7 @@ set search_path = pg_catalog, extensions, public, pg_temp
 as $function$
 declare
   v_company_id uuid := public.current_company_id();
-  v_actor_role text := lower(btrim(coalesce(public.current_user_role(),'')));
+  v_is_admin boolean := public.is_admin();
   v_entry_group_id uuid;
   v_rev_group_id uuid := uuid_generate_v4();
   v_total numeric(18,2);
@@ -39,13 +39,7 @@ begin
   if v_company_id is null then raise exception 'No company context'; end if;
   if p_request_id is null then raise exception 'request_id is required'; end if;
   if p_transaction_id is null then raise exception 'transaction_id is required'; end if;
-  if v_actor_role not in ('admin','owner') then
-    raise exception 'Admin only reversal' using errcode='42501';
-  end if;
-  if v_actor_role = 'admin'
-     and not public.fn_has_manual_permission(array['pos']::text[]) then
-    raise exception 'Admin lacks POS permission' using errcode='42501';
-  end if;
+  if not v_is_admin then raise exception 'Admin only reversal' using errcode='42501'; end if;
 
   select ledger_entry_group_id,total_amount,amount_received,customer_id,
          is_posted,coalesce(is_reversed,false),payment_type,bank_account_id
