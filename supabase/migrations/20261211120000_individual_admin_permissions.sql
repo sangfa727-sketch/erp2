@@ -580,4 +580,38 @@ begin
 end;
 $verify_staff_pin_individual_admin$;
 
+-- Role-only Admin checks are insufficient for financial reconciliation.
+-- Require the explicit Money Flow module grant for Admins; Owners retain override.
+do $reconcile_money_flow_permission$
+declare
+  v_definition text;
+  v_old text := $old$
+  if lower(coalesce(public.current_user_role(), '')) not in ('admin', 'owner') then
+    raise exception 'Only a company admin can reconcile financial data' using errcode = '42501';
+  end if;
+$old$;
+  v_new text := $new$
+  if lower(coalesce(public.current_user_role(), '')) not in ('admin', 'owner') then
+    raise exception 'Only a company admin can reconcile financial data' using errcode = '42501';
+  end if;
+  if lower(coalesce(public.current_user_role(), '')) = 'admin'
+     and not public.fn_has_manual_permission(array['money_flow']::text[]) then
+    raise exception 'Admin lacks Money Flow permission' using errcode = '42501';
+  end if;
+$new$;
+begin
+  select pg_get_functiondef('public.rpc_reconcile_company_money_flow()'::regprocedure)
+    into v_definition;
+  if position(v_old in v_definition) = 0 then
+    raise exception 'Individual Admin migration stopped: finance reconciliation guard changed';
+  end if;
+  v_definition := replace(v_definition, v_old, v_new);
+  if position(v_old in v_definition) > 0
+     or position(v_new in v_definition) = 0 then
+    raise exception 'Individual Admin migration stopped: finance permission replacement verification failed';
+  end if;
+  execute v_definition;
+end;
+$reconcile_money_flow_permission$;
+
 commit;
