@@ -137,7 +137,13 @@ export default function SettingsPage() {
     { id: 'roles', icon: ShieldCheck, label: t.role_management },
   ]
   const canManageStaff = actorIsOwner || (actorIsAdmin && actorPermissions.includes('employees'))
-  const visibleTabs = TABS.filter(tab => !['users', 'pin', 'roles'].includes(tab.id) || canManageStaff)
+  const visibleTabs = TABS.filter(tab => {
+    if (['users', 'pin', 'roles'].includes(tab.id)) return canManageStaff
+    // Admins who can open Settings only through the employees exception must not
+    // inherit access to company, receipt, printer, UOM, appearance, or menu controls.
+    if (actorIsAdmin && !actorPermissions.includes('settings')) return false
+    return true
+  })
 
   const savePrinter = async () => {
     setPrinterSaving(true); setPrinterMsg('')
