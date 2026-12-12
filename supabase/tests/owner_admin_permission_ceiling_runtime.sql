@@ -39,6 +39,37 @@ begin
     'permission contract'
   );
 
+-- An active Admin with no individual POS grant must be denied by the RPC itself.
+select set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000008',false);
+do $admin_without_pos$
+begin
+  begin
+    perform public.rpc_reverse_pos_sale(
+      '80000000-0000-4000-8000-000000000002',
+      '90000000-0000-4000-8000-000000000002',
+      'no POS grant'
+    );
+    raise exception 'RBAC: Admin without POS permission reversed a sale';
+  exception when sqlstate '42501' then
+    if sqlerrm <> 'Admin lacks POS permission' then raise; end if;
+  end;
+end;
+$admin_without_pos$;
+
+-- Owner remains the highest authority and does not need an individual grant.
+select set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000001',false);
+do $owner_pos_override$
+begin
+  perform public.rpc_reverse_pos_sale(
+    '80000000-0000-4000-8000-000000000003',
+    '90000000-0000-4000-8000-000000000003',
+    'Owner override'
+  );
+end;
+$owner_pos_override$;
+
+select set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000002',false);
+
   begin
     perform public.rpc_reconcile_company_money_flow();
     raise exception 'RBAC: Admin without money_flow permission reconciled finance';
