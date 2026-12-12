@@ -38,7 +38,7 @@ begin
 
 -- Seed a second Admin only after the company ceiling backfill has completed,
 -- so this negative-test identity cannot narrow the initial ceiling fixture.
-reset role;
+set local role service_role;
 insert into public.profiles(id,company_id,auth_user_id,full_name,role,permissions,login_pin)
 values (
   '20000000-0000-4000-8000-000000000008',
