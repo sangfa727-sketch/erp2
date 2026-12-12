@@ -7,6 +7,9 @@ begin
 end
 $roles$;
 
+-- Match Supabase's trusted service_role behavior in the isolated test DB.
+alter role service_role bypassrls;
+
 create schema if not exists auth;
 create schema if not exists extensions;
 create extension if not exists pgcrypto with schema extensions;
