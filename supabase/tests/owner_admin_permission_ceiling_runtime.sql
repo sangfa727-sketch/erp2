@@ -213,6 +213,49 @@ begin
 end;
 $no_admin_company_contract$;
 
+-- Owner-less Admins must not inherit Owner authority or retain legacy wildcard access.
+select set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000008',false);
+do $ownerless_admin_contract$
+declare
+  v_result jsonb;
+  v_role text;
+  v_ceiling text[];
+begin
+  if public.fn_has_manual_permission(array['pos']::text[])
+     or public.fn_has_manual_permission(array['employees']::text[]) then
+    raise exception 'RBAC: Owner-less Admin retained module access after fail-closed backfill';
+  end if;
+
+  select admin_permission_ceiling into v_ceiling
+  from public.companies
+  where id='10000000-0000-4000-8000-000000000003';
+  if coalesce(cardinality(v_ceiling),0) <> 0 then
+    raise exception 'RBAC: Owner-less Admin tenant received an inferred company permission ceiling';
+  end if;
+
+  v_result := public.verify_staff_pin(
+    '20000000-0000-4000-8000-000000000008','9999'
+  );
+  if v_result->>'success' <> 'true'
+     or coalesce(jsonb_array_length(v_result->'permissions'),-1) <> 0 then
+    raise exception 'RBAC: Owner-less Admin PIN unlock did not remain dashboard-only: %',v_result;
+  end if;
+
+  update public.profiles
+  set role='Owner', permissions=array['all']::text[]
+  where id='20000000-0000-4000-8000-000000000008';
+  if found then
+    raise exception 'RBAC: Owner-less Admin self-promoted to Owner';
+  end if;
+
+  select role into v_role from public.profiles
+  where id='20000000-0000-4000-8000-000000000008';
+  if lower(v_role) <> 'admin' then
+    raise exception 'RBAC: Owner-less Admin role changed unexpectedly: %',v_role;
+  end if;
+end;
+$ownerless_admin_contract$;
+
 -- Owner has full access and can change critical company controls and Admin grants.
 select set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000001',false);
 do $owner_contract$
