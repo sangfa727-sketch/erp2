@@ -183,6 +183,8 @@ insert into public.companies(id,name) values
 ('10000000-0000-4000-8000-000000000002','No Admin Fixture');
 insert into public.profiles(id,company_id,auth_user_id,full_name,role,permissions,login_pin) values
 ('20000000-0000-4000-8000-000000000007','10000000-0000-4000-8000-000000000002','30000000-0000-4000-8000-000000000007','No Admin Staff','Sales',array['pos','products'],'7777');
+insert into public.profiles(id,company_id,auth_user_id,full_name,role,permissions,login_pin) values
+('20000000-0000-4000-8000-000000000008','10000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000008','Admin without POS','Admin',array[]::text[],'8888');
 update public.profiles set is_active=false where id='20000000-0000-4000-8000-000000000004';
 insert into public.support_conversations(id,company_id) values
 ('40000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001');
