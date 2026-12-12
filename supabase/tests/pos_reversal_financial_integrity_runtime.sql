@@ -32,9 +32,12 @@ create table public.ledger (
  debit numeric(18,2), credit numeric(18,2), entry_group_id uuid, ref_id uuid,
  description text, reversal_of_entry_group_id uuid, reversal_reason text, bank_account_id uuid
 );
+create table public.companies (
+ id uuid primary key, admin_permission_ceiling text[] not null
+);
 create table public.profiles (
  id uuid primary key, auth_user_id text, company_id uuid, role text,
- is_active boolean, is_deleted boolean, created_at timestamptz
+ permissions text[], is_active boolean, is_deleted boolean, created_at timestamptz
 );
 create table public.audit_events (
  id bigint generated always as identity primary key, company_id uuid, user_id uuid, request_id uuid,
@@ -64,12 +67,42 @@ create or replace function public.is_admin()
 returns boolean language sql stable set search_path=pg_catalog,public,pg_temp as $helper$
   select public.current_user_role()='Admin'
 $helper$;
+create or replace function public.fn_has_manual_permission(p_required_permissions text[])
+returns boolean language plpgsql stable security definer
+set search_path=pg_catalog,public,pg_temp as $helper$
+declare v_role text; v_company uuid;
+begin
+  select lower(btrim(p.role)),p.company_id into v_role,v_company
+  from public.profiles p
+  where p.auth_user_id=auth.uid()::text
+    and coalesce(p.is_active,true) and not coalesce(p.is_deleted,false)
+  order by p.created_at nulls last,p.id limit 1;
+  if v_role='owner' then return true; end if;
+  if v_role<>'admin' or p_required_permissions is null then return false; end if;
+  return exists (
+    select 1
+    from public.profiles p
+    join public.companies c on c.id=p.company_id
+    cross join lateral unnest(coalesce(p.permissions,array[]::text[])) granted(permission)
+    cross join lateral unnest(c.admin_permission_ceiling) ceiling(permission)
+    cross join lateral unnest(p_required_permissions) required(permission)
+    where p.auth_user_id=auth.uid()::text
+      and coalesce(p.is_active,true) and not coalesce(p.is_deleted,false)
+      and lower(granted.permission)=lower(ceiling.permission)
+      and lower(granted.permission)=lower(required.permission)
+  );
+end
+$helper$;
 
-insert into public.profiles(id,auth_user_id,company_id,role,is_active,is_deleted,created_at)
+insert into public.companies(id,admin_permission_ceiling) values
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',array['pos']::text[]),
+ ('ffffffff-ffff-4fff-8fff-ffffffffffff',array['pos']::text[]);
+insert into public.profiles(id,auth_user_id,company_id,role,permissions,is_active,is_deleted,created_at)
 values
- ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Admin',true,false,now()),
- ('cccccccc-cccc-4ccc-8ccc-cccccccccccd','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Staff',true,false,now()),
- ('cccccccc-cccc-4ccc-8ccc-ccccccccccce','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2','ffffffff-ffff-4fff-8fff-ffffffffffff','Admin',true,false,now());
+ ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Admin',array['pos']::text[],true,false,now()),
+ ('cccccccc-cccc-4ccc-8ccc-cccccccccccd','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Staff',array['pos']::text[],true,false,now()),
+ ('cccccccc-cccc-4ccc-8ccc-ccccccccccce','bbbbbbbb-bbbb-4bbb-8bbb-ccccccccccce','ffffffff-ffff-4fff-8fff-ffffffffffff','Admin',array['pos']::text[],true,false,now()),
+ ('cccccccc-cccc-4ccc-8ccc-cccccccccccf','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbc','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Owner',array['all']::text[],true,false,now());
 
 select set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false);
 
@@ -172,6 +205,23 @@ begin
   values('80000000-0000-4000-8000-000000000007',c,ds_damaged,t_damaged,'discounted_resale');
   insert into public.sales_returns(id,company_id,original_transaction_id,is_voided)
   values('90000000-0000-4000-8000-000000000008',c,t_return,false);
+
+  -- An Admin without an explicit POS grant must be rejected before any mutation.
+  update public.profiles set permissions=array[]::text[]
+  where auth_user_id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  begin
+    perform public.rpc_reverse_pos_sale(gen_random_uuid(),t_cash,'no POS permission');
+    raise exception 'test failure: Admin without POS permission reversed a sale';
+  exception when sqlstate '42501' then
+    if sqlerrm <> 'Admin lacks POS permission' then raise; end if;
+  end;
+  if (select is_reversed from public.transactions where id=t_cash)
+     or (select stock_qty from public.products where id=p_cash)<>5
+     or exists(select 1 from public.ledger where reversal_of_entry_group_id=g_cash) then
+    raise exception 'Admin without POS permission caused partial reversal side effects';
+  end if;
+  update public.profiles set permissions=array['pos']::text[]
+  where auth_user_id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 
   perform public.rpc_reverse_pos_sale(gen_random_uuid(),t_cash,'test cash');
   if (select stock_qty from public.products where id=p_cash)<>6 then raise exception 'cash stock restoration failed'; end if;
