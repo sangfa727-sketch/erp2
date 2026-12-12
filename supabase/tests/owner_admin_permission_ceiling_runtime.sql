@@ -39,6 +39,19 @@ begin
     'permission contract'
   );
 
+-- Seed a second Admin only after the company ceiling backfill has completed,
+-- so this negative-test identity cannot narrow the initial ceiling fixture.
+reset role;
+insert into public.profiles(id,company_id,auth_user_id,full_name,role,permissions,login_pin)
+values (
+  '20000000-0000-4000-8000-000000000008',
+  '10000000-0000-4000-8000-000000000001',
+  '30000000-0000-4000-8000-000000000008',
+  'Admin without POS','Admin',array[]::text[],'8888'
+);
+set role authenticated;
+
+
 -- An active Admin with no individual POS grant must be denied by the RPC itself.
 select set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000008',false);
 do $admin_without_pos$
