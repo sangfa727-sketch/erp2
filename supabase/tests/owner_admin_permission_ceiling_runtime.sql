@@ -84,7 +84,7 @@ perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000002
     perform public.rpc_reconcile_company_money_flow();
     raise exception 'RBAC: Admin without money_flow permission reconciled finance';
   exception when sqlstate '42501' then
-    if sqlerrm <> 'Admin lacks Money Flow permission' then raise; end if;
+    if sqlerrm <> 'Permission denied' then raise; end if;
   end;
 
   begin
