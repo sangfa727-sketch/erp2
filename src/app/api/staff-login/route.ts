@@ -175,15 +175,18 @@ export async function POST(req: NextRequest) {
       return json({ error: 'Owner အကောင့်သည် Company Email နှင့် Password ဖြင့် ဝင်ရောက်ပါ' }, 403)
     }
 
-    const { data: company, error: companyError } = await admin
-      .from('companies')
-      .select('admin_permission_ceiling')
-      .eq('id', profile.company_id)
-      .maybeSingle()
-    if (companyError || !Array.isArray(company?.admin_permission_ceiling)) {
-      return json({ error: 'Permission ကို စစ်ဆေး၍မရပါ' }, 503)
+    let ceiling: string[] = []
+    if (normalizedRole === 'admin') {
+      const { data: company, error: companyError } = await admin
+        .from('companies')
+        .select('admin_permission_ceiling')
+        .eq('id', profile.company_id)
+        .maybeSingle()
+      if (companyError || !Array.isArray(company?.admin_permission_ceiling)) {
+        return json({ error: 'Permission ကို စစ်ဆေး၍မရပါ' }, 503)
+      }
+      ceiling = company.admin_permission_ceiling.filter((permission: unknown): permission is string => typeof permission === 'string' && permission !== 'all' && permission !== 'dashboard')
     }
-    const ceiling = company.admin_permission_ceiling.filter((permission: unknown): permission is string => typeof permission === 'string' && permission !== 'all' && permission !== 'dashboard')
     let assignedPermissions: string[] = []
     if (Array.isArray(profile.permissions)) {
       assignedPermissions = profile.permissions.filter((permission: unknown): permission is string => typeof permission === 'string')
@@ -199,7 +202,9 @@ export async function POST(req: NextRequest) {
         ? assignedRole.permissions.filter((permission: unknown): permission is string => typeof permission === 'string')
         : []
     }
-    const effectivePermissions = ['dashboard', ...assignedPermissions.filter(permission => ceiling.includes(permission))]
+    const effectivePermissions = normalizedRole === 'admin'
+      ? ['dashboard', ...assignedPermissions.filter(permission => ceiling.includes(permission))]
+      : ['dashboard', ...assignedPermissions]
 
     // Ensure each active staff profile has its own Supabase Auth identity.
     // Legacy profiles without an auth.users row receive a non-deliverable internal identity.
