@@ -139,6 +139,7 @@ export default function SettingsPage() {
     { id: 'roles', icon: ShieldCheck, label: t.role_management },
   ]
   const canManageStaff = actorIsOwner || (actorIsAdmin && actorPermissions.includes('employees'))
+  const canAssignPermission = (permission: string) => actorIsOwner || (actorIsAdmin && (actorPermissions.includes('all') || actorPermissions.includes(permission)))
   const getPermissionLabel = (key: string) => {
     const localizedLabel = (t as any)[key]
     return localizedLabel || ALL_PAGES.find(page => page.key === key)?.label || key
@@ -1132,9 +1133,10 @@ export default function SettingsPage() {
                     {ALL_PAGES.map((p:any) => {
                       const perms = getEffectiveUserPermissions()
                       const checked = perms.includes('all') || perms.includes(p.key)
+                      const allowed = canAssignPermission(p.key)
                       return (
-                        <label key={p.key} className="flex items-center gap-2 p-2 border rounded-lg cursor-pointer hover:bg-surface-2">
-                          <input type="checkbox" checked={checked}
+                        <label key={p.key} className={`flex items-center gap-2 p-2 border rounded-lg ${allowed ? 'cursor-pointer hover:bg-surface-2' : 'opacity-50'}`}>
+                          <input type="checkbox" checked={checked} disabled={!allowed && !checked}
                             onChange={() => {
                               const cur = getEffectiveUserPermissions()
                               const updated = cur.includes(p.key) ? cur.filter((x:string) => x !== p.key) : [...cur, p.key]
@@ -1169,12 +1171,16 @@ export default function SettingsPage() {
             <div className="mb-4">
               <label className="block text-xs font-medium text-ink-secondary mb-2">{t.settings_role_permissions}</label>
               <div className="grid grid-cols-2 gap-2">
-                {ALL_PAGES.map(p => (
-                  <label key={p.key} className="flex items-center gap-2 p-2 border rounded-lg cursor-pointer hover:bg-surface-2">
-                    <input type="checkbox" checked={(roleModal.permissions || []).includes(p.key)} onChange={() => togglePerm(p.key)} className="w-4 h-4" />
-                    <p.icon className="w-4 h-4 shrink-0" /><span className="text-sm">{p.label}</span>
-                  </label>
-                ))}
+                {ALL_PAGES.map(p => {
+                  const checked = (roleModal.permissions || []).includes(p.key)
+                  const allowed = canAssignPermission(p.key)
+                  return (
+                    <label key={p.key} className={`flex items-center gap-2 p-2 border rounded-lg ${allowed ? 'cursor-pointer hover:bg-surface-2' : 'opacity-50'}`}>
+                      <input type="checkbox" checked={checked} disabled={!allowed && !checked} onChange={() => togglePerm(p.key)} className="w-4 h-4" />
+                      <p.icon className="w-4 h-4 shrink-0" /><span className="text-sm">{p.label}</span>
+                    </label>
+                  )
+                })}
               </div>
             </div>
             <div className="flex gap-2">
