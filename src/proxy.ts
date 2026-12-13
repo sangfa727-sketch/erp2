@@ -9,6 +9,8 @@ const PUBLIC_PATHS = [
   '/forgot-password',
   '/reset-password',
   '/signup',
+  '/premium',
+  '/classic',
   '/unauthorized',
 ]
 

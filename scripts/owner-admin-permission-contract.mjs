@@ -43,6 +43,8 @@ assert.match(auth, /assignedPermissions\.filter\(permission => ceiling\.includes
 assert.ok(auth.includes('permissions = isAdmin') && auth.includes(": ['dashboard', ...assignedPermissions]"), 'Staff permissions must not be intersected with the Admin ceiling')
 assert.match(auth, /value !== 'all'/)
 assert.match(proxy, /if \(role === 'owner'\) return response/)
+assert.match(proxy, /PUBLIC_PATHS = \[[\s\S]*'\/premium'[\s\S]*'\/classic'/)
+
 assert.match(proxy, /DISABLED_AI_PAGE_PREFIXES = \['\/support\/ai-config', '\/voice-pos'\]/)
 assert.match(chatBubbleGate, /const AI_FEATURES_ENABLED = false/)
 assert.match(chatBubbleGate, /if \(!AI_FEATURES_ENABLED\) return null/)
