@@ -12,6 +12,8 @@ alter role service_role bypassrls;
 
 create schema if not exists auth;
 create schema if not exists extensions;
+create extension if not exists pgcrypto with schema extensions;
+create extension if not exists "uuid-ossp" with schema extensions;
 
 create table auth.users (
   id uuid primary key,
@@ -29,8 +31,6 @@ create table public.audit_events (
   payload_json jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now()
 );
-create extension if not exists pgcrypto with schema extensions;
-create extension if not exists "uuid-ossp" with schema extensions;
 
 -- Minimal transaction shape lets the authorization test prove Owner reaches
 -- transaction lookup without constructing a complete financial posting fixture.
