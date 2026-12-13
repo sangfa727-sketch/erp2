@@ -6,6 +6,7 @@ import StaillaTransitionGate from './StaillaTransitionGate'
 
 const STANDALONE_ROUTES = new Set([
   '/',
+  '/premium',
   '/login',
   '/staff-login',
   '/signup',
