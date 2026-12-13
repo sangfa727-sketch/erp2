@@ -307,7 +307,8 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
         const { error: localSignOutError } = await client.auth.signOut({ scope: 'local' })
         if (localSignOutError) throw localSignOutError
       }
-      localStorage.removeItem('erp_manual_logout')
+      // Keep the explicit-logout marker until the login page mounts. This prevents
+      // the persistent shell's SIGNED_OUT listener from converting logout into PIN lock.
       window.location.replace('/login')
     } catch (error) {
       console.error('[Sidebar] sign-out failed:', error)

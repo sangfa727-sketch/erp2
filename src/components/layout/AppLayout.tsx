@@ -441,9 +441,10 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
                 const supabase = createClient()
                 localStorage.setItem('erp_manual_logout', '1')
                 try {
-                  await supabase.auth.signOut()
+                  const { error } = await supabase.auth.signOut()
+                  if (error) await supabase.auth.signOut({ scope: 'local' })
                 } finally {
-                  localStorage.removeItem('erp_manual_logout')
+                  // Keep the marker until /login mounts so SIGNED_OUT cannot trigger PIN lock.
                   window.location.replace('/login')
                 }
               }}

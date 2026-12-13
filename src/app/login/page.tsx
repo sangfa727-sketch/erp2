@@ -22,6 +22,8 @@ export default function LoginPage() {
     // The server middleware validates the cookie-backed session. A stale local
     // session can otherwise bounce /login -> /dashboard -> /staff-login.
     localStorage.removeItem('staff_session')
+    localStorage.removeItem('erp_manual_logout')
+    localStorage.removeItem('pin_lock_active')
     document.cookie = 'staff_session=; path=/; max-age=0'
   }, [])
   const { t } = useI18n()

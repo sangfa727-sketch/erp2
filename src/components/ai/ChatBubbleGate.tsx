@@ -4,12 +4,20 @@ import { useEffect, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import { createClient } from '@/lib/supabase'
 
+// AI remains disabled while Stailla ships manual-first.
+const AI_FEATURES_ENABLED = false
+
 // Keep the voice/AI bundle out of public and pre-auth pages.
 const ChatBubble = dynamic(() => import('./ChatBubble'), { ssr: false })
 
 const PUBLIC_ROUTES = ['/login', '/signup', '/forgot-password', '/reset-password', '/staff-login', '/landing', '/premium', '/classic', '/unauthorized', '/']
 
 export default function ChatBubbleGate() {
+  if (!AI_FEATURES_ENABLED) return null
+  return <EnabledChatBubbleGate />
+}
+
+function EnabledChatBubbleGate() {
   const pathname = usePathname() || ''
   const [hasSession, setHasSession] = useState<boolean | null>(null)
   const [isAppLoading, setIsAppLoading] = useState(false)

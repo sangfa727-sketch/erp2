@@ -67,8 +67,22 @@ export default function SettingsPage() {
   const handleLogout = async () => {
     localStorage.removeItem('staff_session')
     localStorage.removeItem('pin_lock_active')
-    await supabase.auth.signOut()
-    window.location.replace('/login')
+    localStorage.setItem('erp_manual_logout', '1')
+    window.dispatchEvent(new CustomEvent('erp_manual_logout_started'))
+    try {
+      const { error } = await supabase.auth.signOut()
+      if (error) {
+        const { error: localError } = await supabase.auth.signOut({ scope: 'local' })
+        if (localError) throw localError
+      }
+      // Keep the marker until /login mounts; SIGNED_OUT must not activate PIN lock.
+      window.location.replace('/login')
+    } catch (error) {
+      console.error('[Settings] sign-out failed:', error)
+      localStorage.removeItem('erp_manual_logout')
+      window.dispatchEvent(new CustomEvent('erp_manual_logout_failed'))
+      setMsg('✗ အကောင့်ထွက်၍မရပါ။ ပြန်ကြိုးစားပါ။')
+    }
   }
 
   const handleDeleteAccount = async () => {
@@ -93,6 +107,7 @@ export default function SettingsPage() {
   }
   const [msg, setMsg] = useState('')
   const [fetchError, setFetchError] = useState('')
+  const [settingsLoading, setSettingsLoading] = useState(true)
   const [confirmState, setConfirmState] = useState<{open:boolean;msg:string;cb:()=>void}>({open:false,msg:'',cb:()=>{}})
   const showConfirm = (msg: string, cb: ()=>void) => setConfirmState({open:true,msg,cb})
   const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
@@ -101,6 +116,8 @@ export default function SettingsPage() {
   const [actorIsOwner, setActorIsOwner] = useState(false)
   const [actorIsAdmin, setActorIsAdmin] = useState(false)
   const [actorPermissions, setActorPermissions] = useState<string[]>([])
+  const [actorAssignedPermissions, setActorAssignedPermissions] = useState<string[]>([])
+  const [actorPermissionCeiling, setActorPermissionCeiling] = useState<string[]>([])
   const [ceilingSaving, setCeilingSaving] = useState(false)
   const [compSaving, setCompSaving] = useState(false)
   const [users, setUsers] = useState<any[]>([])
@@ -137,6 +154,12 @@ export default function SettingsPage() {
     { id: 'roles', icon: ShieldCheck, label: t.role_management },
   ]
   const canManageStaff = actorIsOwner || (actorIsAdmin && actorPermissions.includes('employees'))
+  const canAssignPermission = (permission: string) => actorIsOwner || (actorIsAdmin && (actorPermissions.includes('all') || actorPermissions.includes(permission)))
+  const getPermissionLabel = (key: string) => {
+    const localizedLabel = (t as any)[key]
+    return localizedLabel || ALL_PAGES.find(page => page.key === key)?.label || key
+  }
+
   const visibleTabs = TABS.filter(tab => {
     if (['users', 'pin', 'roles'].includes(tab.id)) return canManageStaff
     // Admins who can open Settings only through the employees exception must not
@@ -167,6 +190,7 @@ export default function SettingsPage() {
   }
 
   const fetchAll = async () => {
+    setSettingsLoading(true)
     try {
     setFetchError('')
     const cid = await getCompanyId()
@@ -175,24 +199,23 @@ export default function SettingsPage() {
     setActorIsOwner(actorContext?.isOwner === true)
     setActorIsAdmin(actorContext?.isAdmin === true)
     setActorPermissions(Array.isArray(actorContext?.permissions) ? actorContext.permissions : [])
+    setActorAssignedPermissions(Array.isArray(actorContext?.assignedPermissions) ? actorContext.assignedPermissions : [])
+    setActorPermissionCeiling(Array.isArray(actorContext?.permissionCeiling) ? actorContext.permissionCeiling : [])
     const supabaseClient = createClient()
-    const [compRes, usrsRes, uomRes, rolesRes, printerRes, rcptRes] = await Promise.all([
+    const [compRes, usrsRes, uomRes, rolesRes, printerRes, rcptRes, templateRes] = await Promise.all([
       supabaseClient.from('companies').select('*').eq('id', cid).maybeSingle(),
       supabaseClient.from('profiles').select('id,full_name,username,role,role_id,permissions,auth_user_id,is_active,company_id').eq('company_id', cid).eq('is_deleted', false).order('full_name'),
       supabaseClient.from('uom').select('*').or(`company_id.is.null,company_id.eq.${cid}`).order('name'),
       supabaseClient.from('roles').select('*').eq('company_id', cid).order('name'),
       supabaseClient.from('printer_settings').select('*').eq('company_id', cid).maybeSingle(),
       supabaseClient.from('receipt_settings').select('*').eq('company_id', cid).maybeSingle(),
+      supabaseClient.from('profiles').select('id,admin_permission_template').eq('company_id', cid).eq('is_deleted', false),
     ])
     setCompany(compRes.data)
     let profileRows = usrsRes.data || []
     // Keep the existing Staff list usable on Preview environments where the
     // new migration has not been applied yet; saved templates load when present.
-    const templateRes = await supabaseClient.from('profiles')
-      .select('id,admin_permission_template')
-      .eq('company_id', cid)
-      .eq('is_deleted', false)
-    if (!templateRes.error && Array.isArray(templateRes.data)) {
+    if (!templateRes?.error && Array.isArray(templateRes?.data)) {
       const templateById = new Map(templateRes.data.map((row: any) => [row.id, row.admin_permission_template]))
       profileRows = profileRows.map((row: any) => ({ ...row, admin_permission_template: templateById.get(row.id) || 'custom' }))
     } else {
@@ -216,6 +239,7 @@ export default function SettingsPage() {
       } as any))
     }
     } catch (e) { console.error('Settings load failed', e); setFetchError('Settings ကို load လုပ်၍မရပါ။ ပြန်ကြိုးစားပါ။') }
+    finally { setSettingsLoading(false) }
   }
   useEffect(() => { fetchAll() }, [])
   useEffect(() => {
@@ -293,6 +317,8 @@ export default function SettingsPage() {
     setUserSaving(true)
     setMsg('')
     const u = userModal
+    const requestedPin = String(u.pin || '').trim()
+    const pinConfirmation = String(u.pin_confirmation || '').trim()
     const normalizedUsername = String(u.username || '').trim().toLowerCase()
     const requiresUsername = String(u.role || '').trim().toLowerCase() !== 'owner'
     if (requiresUsername && !normalizedUsername) {
@@ -305,6 +331,16 @@ export default function SettingsPage() {
       setUserSaving(false)
       return
     }
+    if ((!u.id || requestedPin) && !/^\d{4}$/.test(requestedPin)) {
+      setMsg('✗ PIN သည် ဂဏန်း ၄ လုံး ဖြစ်ရမည်။')
+      setUserSaving(false)
+      return
+    }
+    if (requestedPin !== pinConfirmation) {
+      setMsg('✗ PIN နှင့် အတည်ပြု PIN မကိုက်ညီပါ။')
+      setUserSaving(false)
+      return
+    }
     try {
       const companyId = await getCompanyId()
       if (!companyId) {
@@ -312,6 +348,37 @@ export default function SettingsPage() {
         return
       }
 
+      // Owner-selected Admin permissions are authoritative. Expand the tenant
+      // ceiling before saving the individual grants; this widens only the
+      // maximum boundary and grants no access without an individual profile grant.
+      if (actorIsOwner && String(u.role || '').trim().toLowerCase() === 'admin') {
+        const selectedAdminPermissions = Array.isArray(u.permissions)
+          ? u.permissions.filter((permission: unknown): permission is string =>
+              typeof permission === 'string' && permission !== 'dashboard' && permission !== 'all'
+            )
+          : []
+        const existingCeiling = Array.isArray(company?.admin_permission_ceiling)
+          ? company.admin_permission_ceiling.filter((permission: unknown): permission is string =>
+              typeof permission === 'string' && permission !== 'dashboard' && permission !== 'all'
+            )
+          : []
+        const expandedCeiling = Array.from(new Set([...existingCeiling, ...selectedAdminPermissions]))
+        if (expandedCeiling.length !== existingCeiling.length) {
+          const { data: ceilingData, error: ceilingError } = await supabase
+            .from('companies')
+            .update({ admin_permission_ceiling: expandedCeiling })
+            .eq('id', companyId)
+            .select('id,admin_permission_ceiling')
+            .maybeSingle()
+          if (ceilingError || !ceilingData) {
+            setMsg('✗ Admin Permission Ceiling မတိုးနိုင်ပါ: ' + (ceilingError?.message || 'Company permission update ကို အတည်မပြုနိုင်ပါ'))
+            return
+          }
+          setCompany((current: any) => ({ ...current, admin_permission_ceiling: ceilingData.admin_permission_ceiling }))
+        }
+      }
+
+      let savedProfileId = u.id || null
       if (u.id) {
         const { data, error } = await supabase.from('profiles').update({
           full_name: (u.full_name || '').trim(),
@@ -329,6 +396,7 @@ export default function SettingsPage() {
           setMsg('✗ Staff record မပြောင်းလဲပါ။ Company/Profile ကို ပြန်စစ်ပါ။')
           return
         }
+        savedProfileId = data.id
       } else {
         const { data, error } = await supabase.from('profiles').insert({
           company_id: companyId,
@@ -338,8 +406,8 @@ export default function SettingsPage() {
           role_id: u.role_id || null,
           permissions: Array.isArray(u.permissions) ? u.permissions.filter((permission: string) => permission !== 'dashboard') : (u.permissions ?? null),
           ...(String(u.role || '').trim().toLowerCase() === 'admin' ? { admin_permission_template: u.admin_permission_template || 'custom' } : {}),
-          // Auth identity is provisioned securely by the server on the staff member's first login.
-          auth_user_id: null,
+          // Omit auth_user_id entirely: authenticated INSERT is intentionally
+          // limited to non-secret columns; the trusted server links Auth later.
         }).select('id').single()
         if (error) {
           setMsg('✗ Staff account မဖန်တီးနိုင်ပါ: ' + error.message)
@@ -349,14 +417,28 @@ export default function SettingsPage() {
           setMsg('✗ Staff account အသစ်၏ Database record ကို အတည်မပြုနိုင်ပါ။')
           return
         }
-        setMsg('ဝန်ထမ်းအကောင့် ဖန်တီးပြီးပါပြီ။ Login မလုပ်မီ PIN သတ်မှတ်ပေးပါ။')
+        savedProfileId = data.id
+      }
+      if (requestedPin) {
+        if (!savedProfileId) throw new Error('Staff profile ID မရရှိပါ')
+        const { data: pinResult, error: pinError } = await supabase.rpc('set_staff_pin', {
+          p_profile_id: savedProfileId,
+          p_pin: requestedPin,
+        })
+        if (pinError) throw new Error('PIN မသိမ်းနိုင်ပါ: ' + pinError.message)
+        if (pinResult?.success !== true || pinResult?.profile_id !== savedProfileId) {
+          throw new Error('Database က PIN ပြောင်းလဲမှုကို အတည်မပြုနိုင်ပါ။')
+        }
       }
       invalidateAuthProfileContext()
       window.dispatchEvent(new Event('permissions-updated'))
-      setUserModal(null)
       await fetchAll()
+      setMsg(u.id ? '✓ Admin/Staff Permission များ သိမ်းဆည်းပြီးပါပြီ။' : '✓ ဝန်ထမ်းအကောင့် ဖန်တီးပြီးပါပြီ။ PIN သတ်မှတ်ပေးပါ။')
+      setUserModal(null)
     } catch (error) {
-      setMsg('✗ ' + (error instanceof Error ? error.message : 'လုပ်ဆောင်မှု မအောင်မြင်ပါ'))
+      const reason = error instanceof Error ? error.message : 'လုပ်ဆောင်မှု မအောင်မြင်ပါ'
+      console.error('[Settings] user/profile permission save failed:', error)
+      setMsg('✗ ' + reason)
     } finally {
       setUserSaving(false)
     }
@@ -426,7 +508,16 @@ export default function SettingsPage() {
   }
 
   // Admin is a reserved system role, not a company-defined Role Template.
-  const selectableRoles = roles.filter((role: any) => String(role.name || '').trim().toLowerCase() !== 'admin')
+  const selectableRoles = roles
+    .filter((role: any) => String(role.name || '').trim().toLowerCase() !== 'admin')
+    .filter((role: any) => actorIsOwner || (
+      actorIsAdmin &&
+      Array.isArray(role.permissions) &&
+      role.permissions.every((permission: unknown) =>
+        typeof permission === 'string' &&
+        (permission === 'dashboard' || actorPermissions.includes(permission))
+      )
+    ))
 
   const getEffectiveUserPermissions = (): string[] => {
     if (userModal?.permissions !== null && userModal?.permissions !== undefined) {
@@ -548,28 +639,76 @@ export default function SettingsPage() {
               <LogOut className="w-4 h-4" />
               <span className="hidden sm:inline">{t.logout}</span>
             </button>
-            {/* Delete account button */}
-            <button onClick={() => { setDeleteConfirmText(''); setDeleteCompanyConfirmText(''); setShowDeleteAccount(true) }}
-              className="flex items-center gap-1.5 px-3 py-2 md:px-4 rounded-xl text-sm font-medium transition-all active:scale-95 border-[1.5px] border-danger-border text-danger bg-transparent hover:bg-danger-bg">
-              <Trash2 className="w-4 h-4" />
-              <span className="hidden sm:inline">{t.delete_company}</span>
-            </button>
+            {/* Company deletion is an Owner-only destructive operation. */}
+            {actorIsOwner && (
+              <button onClick={() => { setDeleteConfirmText(''); setDeleteCompanyConfirmText(''); setShowDeleteAccount(true) }}
+                className="flex items-center gap-1.5 px-3 py-2 md:px-4 rounded-xl text-sm font-medium transition-all active:scale-95 border-[1.5px] border-danger-border text-danger bg-transparent hover:bg-danger-bg">
+                <Trash2 className="w-4 h-4" />
+                <span className="hidden sm:inline">{t.delete_company}</span>
+              </button>
+            )}
           </div>
         </div>
+        {actorIsAdmin && (
+          <section aria-label="Admin လုပ်ပိုင်ခွင့်အခြေအနေ" className="mb-5 rounded-xl border border-violet-200 bg-violet-50/60 p-4 space-y-3">
+            <div>
+              <h2 className="text-sm font-bold text-violet-950">သင့် Admin အကောင့်၏ လုပ်ပိုင်ခွင့်များ</h2>
+              <p className="mt-1 text-xs text-violet-800">Owner က သတ်မှတ်ထားသော Ceiling နှင့် သင့်အကောင့်သို့ ပေးအပ်ထားသော Permission နှစ်ခုလုံးကို ဖြတ်သန်းပြီး လက်ရှိအသုံးပြုနိုင်သည့် လုပ်ဆောင်ချက်များဖြစ်သည်။</p>
+            </div>
+            <div>
+              <p className="mb-2 text-xs font-semibold text-violet-900">လက်ရှိ အသုံးပြုနိုင်သည်</p>
+              <div className="flex flex-wrap gap-2">
+                {actorPermissions.filter((key) => key !== 'dashboard' && key !== 'all').map((key) => (
+                  <span key={key} className="rounded-full border border-violet-200 bg-white px-3 py-1 text-xs font-medium text-violet-950">{getPermissionLabel(key)}</span>
+                ))}
+                {actorPermissions.filter((key) => key !== 'dashboard' && key !== 'all').length === 0 && (
+                  <span className="text-xs text-violet-800">Dashboard သာ အသုံးပြုနိုင်ပါသည်။</span>
+                )}
+              </div>
+            </div>
+            <details className="border-t border-violet-200 pt-2">
+              <summary className="cursor-pointer text-xs font-medium text-violet-900">သတ်မှတ်ပေးထားသော Permission နှင့် Ceiling ကန့်သတ်ချက်ကို ကြည့်ရန်</summary>
+              <div className="mt-3 space-y-2">
+                <div>
+                  <p className="mb-1 text-xs font-semibold text-violet-900">Admin အကောင့်သို့ ပေးအပ်ထားသော Permission</p>
+                  <p className="text-xs text-violet-800">{actorAssignedPermissions.filter(key => key !== 'dashboard' && key !== 'all').map(getPermissionLabel).join('၊ ') || 'မရှိသေးပါ'}</p>
+                </div>
+                <div>
+                  <p className="mb-1 text-xs font-semibold text-violet-900">Owner သတ်မှတ်ထားသော Permission Ceiling</p>
+                  <p className="text-xs text-violet-800">{actorPermissionCeiling.map(getPermissionLabel).join('၊ ') || 'ခွင့်ပြုထားသော Module မရှိသေးပါ'}</p>
+                </div>
+                <p className="text-xs text-violet-800">လက်ရှိအသုံးပြုနိုင်သည့်စာရင်းသည် Admin ကိုယ်တိုင်ရရှိထားသော Permission နှင့် Owner သတ်မှတ်ထားသော Ceiling နှစ်ခုလုံး၏ ဆုံချက်ဖြစ်သည်။</p>
+              </div>
+            </details>
+          </section>
+        )}
         {fetchError && <div role="alert" className="mb-4 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger">{fetchError}</div>}
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
-          {visibleTabs.map(tab_ => {
-            const TabIcon = tab_.icon
-            return (
-              <button key={tab_.id} onClick={() => setTab(tab_.id)} aria-label={tab_.label}
-                className="flex flex-col items-center gap-3 p-5 rounded-2xl border-2 border-line bg-surface-1 hover:border-blue-400 hover:bg-info-bg hover:shadow-lg transition-all duration-150 active:scale-95 group">
-                <TabIcon className="w-8 h-8 text-ink-muted group-hover:text-info group-hover:scale-110 transition-all" />
-                <span className="text-xs font-semibold text-ink-muted group-hover:text-info text-center">{tab_.label}</span>
-                <span className="text-xs text-ink-muted group-hover:text-info">tap to open</span>
-              </button>
-            )
-          })}
-        </div>
+        {settingsLoading ? (
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4" role="status" aria-live="polite" aria-label="Settings အချက်အလက်များ ဖတ်နေသည်" aria-busy="true">
+            {Array.from({ length: 9 }, (_, index) => (
+              <div key={index} className="min-h-[132px] rounded-2xl border-2 border-line bg-surface-1 p-5 flex flex-col items-center justify-center gap-3">
+                <div className="h-8 w-8 rounded-lg bg-surface-3 animate-pulse" />
+                <div className="h-3 w-20 max-w-full rounded bg-surface-3 animate-pulse" />
+                <div className="h-2 w-14 rounded bg-surface-3 animate-pulse" />
+              </div>
+            ))}
+            <p className="col-span-full text-center text-xs text-ink-muted">သင့်အကောင့်၏ လုပ်ပိုင်ခွင့်နှင့် Settings များကို စစ်ဆေးနေသည်...</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4" aria-busy="false">
+            {visibleTabs.map(tab_ => {
+              const TabIcon = tab_.icon
+              return (
+                <button key={tab_.id} onClick={() => setTab(tab_.id)} aria-label={tab_.label}
+                  className="flex flex-col items-center gap-3 p-5 rounded-2xl border-2 border-line bg-surface-1 hover:border-blue-400 hover:bg-info-bg hover:shadow-lg transition-all duration-150 active:scale-95 group">
+                  <TabIcon className="w-8 h-8 text-ink-muted group-hover:text-info group-hover:scale-110 transition-all" />
+                  <span className="text-xs font-semibold text-ink-muted group-hover:text-info text-center">{tab_.label}</span>
+                  <span className="text-xs text-ink-muted group-hover:text-info">tap to open</span>
+                </button>
+              )
+            })}
+          </div>
+        )}
       </div>
 
       {tab && (
@@ -691,9 +830,16 @@ export default function SettingsPage() {
                 <div className="space-y-3">
                   <div className="flex justify-between items-center">
                     <p className="text-sm text-ink-muted">{t.settings_users}</p>
-                    <Button size="sm" onClick={() => setUserModal({ full_name: '', username: '', role: 'Sales', role_id: null, permissions: null })}>{t.settings_user_add}</Button>
+                    <Button size="sm" disabled={settingsLoading} onClick={() => setUserModal({ full_name: '', username: '', role: 'Sales', role_id: null, permissions: null })}>{t.settings_user_add}</Button>
                   </div>
-                  {users.map(u => (
+                  {settingsLoading ? (
+                    <div className="space-y-2" role="status" aria-label="ဝန်ထမ်းစာရင်း ဖတ်နေသည်">
+                      {[0, 1, 2].map(item => <div key={item} className="h-[68px] rounded-xl border border-line bg-surface-2 animate-pulse" />)}
+                      <p className="text-xs text-ink-muted text-center">ဝန်ထမ်းအချက်အလက်များ ဖတ်နေသည်...</p>
+                    </div>
+                  ) : users.length === 0 ? (
+                    <p className="py-8 text-center text-sm text-ink-muted">ဝန်ထမ်းအကောင့် မရှိသေးပါ။</p>
+                  ) : users.map(u => (
                     <div key={u.id} className="flex items-center justify-between p-3 border rounded-xl hover:bg-surface-2">
                       <div>
                         <p className="font-medium text-sm">{u.full_name}</p>
@@ -983,11 +1129,23 @@ export default function SettingsPage() {
                 <input type="text" value={userModal.username || ''} onChange={e => setUserModal({...userModal, username: e.target.value})} className="w-full p-2 border rounded-lg text-sm" placeholder="ဥပမာ - staff, staff0001" autoCapitalize="none" autoCorrect="off" />
                 <p className="text-xs text-ink-muted mt-1">ဒီ Username ကို Staff/Admin PIN Login ဝင်ရာတွင် အသုံးပြုပါ။ Name သည် စာရင်းနှင့် Accounting History တွင် လုပ်ဆောင်သူကို ဖော်ပြရန်သာ ဖြစ်သည်။ Username သည် Company တစ်ခုအတွင်း မတူညီရပါ။</p>
               </div>
-              {!userModal.id && (
-                <p className="text-xs text-ink-muted">
-                  Staff/Admin အကောင့်ကို သိမ်းပြီးနောက် Settings → PIN tab မှာ PIN သတ်မှတ်ပေးပါ။
-                </p>
-              )}
+              <div className="rounded-lg border border-line bg-surface-2 p-3 space-y-3">
+                <div>
+                  <label className="block text-xs font-medium text-ink-secondary mb-1">{userModal.id ? 'PIN အသစ် (မပြောင်းလိုပါက အလွတ်ထားပါ)' : 'PIN သတ်မှတ်ရန် *'}</label>
+                  <input type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="new-password"
+                    value={userModal.pin || ''}
+                    onChange={e => setUserModal({ ...userModal, pin: toEnglishNumber(e.target.value).replace(/\D/g, '').slice(0, 4) })}
+                    className="w-full p-2 border rounded-lg text-sm tracking-widest text-center" placeholder="ဂဏန်း ၄ လုံး" />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-ink-secondary mb-1">PIN အတည်ပြုရန်{!userModal.id ? ' *' : ''}</label>
+                  <input type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="new-password"
+                    value={userModal.pin_confirmation || ''}
+                    onChange={e => setUserModal({ ...userModal, pin_confirmation: toEnglishNumber(e.target.value).replace(/\D/g, '').slice(0, 4) })}
+                    className="w-full p-2 border rounded-lg text-sm tracking-widest text-center" placeholder="PIN ကို ထပ်ထည့်ပါ" />
+                </div>
+                <p className="text-xs text-ink-muted">လက်ရှိ PIN ကို ပြန်မဖော်ပြပါ။ PIN အသစ်မထည့်ပါက လက်ရှိ PIN မပြောင်းလဲပါ။</p>
+              </div>
               <div>
                 <label className="block text-xs font-medium text-ink-secondary mb-2">{t.settings_user_role}</label>
                 <div className="flex gap-2 flex-wrap mb-3">
@@ -1025,14 +1183,18 @@ export default function SettingsPage() {
                           const template = event.target.value
                           const ceiling = Array.isArray(company?.admin_permission_ceiling) ? company.admin_permission_ceiling : []
                           const preset = ADMIN_PERMISSION_TEMPLATES[template]?.permissions || []
-                          setUserModal({ ...userModal, admin_permission_template: template, permissions: preset.filter(permission => ceiling.includes(permission)) })
+                          setUserModal({
+                            ...userModal,
+                            admin_permission_template: template,
+                            permissions: actorIsOwner ? preset : preset.filter(permission => ceiling.includes(permission)),
+                          })
                         }} className="mt-1 w-full rounded-lg border border-[color:var(--color-violet-border)] bg-surface-1 p-2 text-sm">
                         {Object.entries(ADMIN_PERMISSION_TEMPLATES).map(([key, template]) => <option key={key} value={key}>{template.label}</option>)}
                       </select>
                     </div>
                     <div>
                       <p className="text-xs font-semibold text-[color:var(--color-violet)]">Individual Permission</p>
-                      <p className="mt-1 mb-2 text-xs text-[color:var(--color-violet)]">Company Permission Ceiling အတွင်းရှိ ခွင့်ပြုချက်များကိုသာ ရွေးနိုင်သည်။ Dashboard ကို အလိုအလျောက် ခွင့်ပြုထားသည်။</p>
+                      <p className="mt-1 mb-2 text-xs text-[color:var(--color-violet)]">{actorIsOwner ? 'Owner သည် System Permission အားလုံးကို Admin တစ်ဦးချင်းစီအတွက် လွတ်လပ်စွာ ရွေးချယ်နိုင်သည်။ သိမ်းဆည်းသော Permission များကို Company Ceiling ထဲသို့ လုံခြုံစွာ ထည့်သွင်းပြီး Admin အကောင့်သို့သာ တစ်ဦးချင်း ခွင့်ပြုမည်။' : 'Owner က သင့် Admin အကောင့်သို့ ခွင့်ပြုထားသော Permission များကိုသာ ရွေးနိုင်သည်။ Dashboard ကို အလိုအလျောက် ခွင့်ပြုထားသည်။'}</p>
                       {!actorIsOwner && (
                         <p role="status" className="mb-2 rounded-lg border border-warning-border bg-warning-bg p-2 text-xs text-warning">
                           Admin Permission ပြင်ဆင်ခွင့်သည် Owner သာဖြစ်သည်။ Owner အကောင့်ဖြင့် ဝင်ထားကြောင်း စစ်ဆေးပါ။
@@ -1047,7 +1209,7 @@ export default function SettingsPage() {
                         {ALL_PAGES.filter((page:any) => page.key !== 'support_ai').map((page:any) => {
                           const ceiling = Array.isArray(company?.admin_permission_ceiling) ? company.admin_permission_ceiling : []
                           const selected = Array.isArray(userModal.permissions) ? userModal.permissions : []
-                          const allowed = ceiling.includes(page.key)
+                          const allowed = actorIsOwner || ceiling.includes(page.key)
                           return (
                             <label key={page.key} className={`flex items-center gap-2 rounded-lg border px-2 py-2 text-xs ${allowed ? 'bg-surface-1' : 'bg-surface-2 opacity-50'}`}>
                               <input type="checkbox" disabled={!actorIsOwner || !allowed} checked={selected.includes(page.key)}
@@ -1067,9 +1229,10 @@ export default function SettingsPage() {
                     {ALL_PAGES.map((p:any) => {
                       const perms = getEffectiveUserPermissions()
                       const checked = perms.includes('all') || perms.includes(p.key)
+                      const allowed = canAssignPermission(p.key)
                       return (
-                        <label key={p.key} className="flex items-center gap-2 p-2 border rounded-lg cursor-pointer hover:bg-surface-2">
-                          <input type="checkbox" checked={checked}
+                        <label key={p.key} className={`flex items-center gap-2 p-2 border rounded-lg ${allowed ? 'cursor-pointer hover:bg-surface-2' : 'opacity-50'}`}>
+                          <input type="checkbox" checked={checked} disabled={!allowed && !checked}
                             onChange={() => {
                               const cur = getEffectiveUserPermissions()
                               const updated = cur.includes(p.key) ? cur.filter((x:string) => x !== p.key) : [...cur, p.key]
@@ -1083,6 +1246,11 @@ export default function SettingsPage() {
                 )}
               </div>
             </div>
+            {msg && (
+              <p role="status" aria-live="polite" className={'mt-3 rounded-lg border px-3 py-2 text-sm ' + (msg.startsWith('✗') ? 'border-danger-border bg-danger-bg text-danger' : 'border-success-border bg-success-bg text-success')}>
+                {msg}
+              </p>
+            )}
             <div className="flex gap-2 mt-5">
               <button onClick={() => setUserModal(null)} className="flex-1 py-2 border border-line rounded-lg text-sm min-h-11">{t.cancel}</button>
               <Button onClick={saveUser} disabled={userSaving} className="flex-1">
@@ -1104,12 +1272,16 @@ export default function SettingsPage() {
             <div className="mb-4">
               <label className="block text-xs font-medium text-ink-secondary mb-2">{t.settings_role_permissions}</label>
               <div className="grid grid-cols-2 gap-2">
-                {ALL_PAGES.map(p => (
-                  <label key={p.key} className="flex items-center gap-2 p-2 border rounded-lg cursor-pointer hover:bg-surface-2">
-                    <input type="checkbox" checked={(roleModal.permissions || []).includes(p.key)} onChange={() => togglePerm(p.key)} className="w-4 h-4" />
-                    <p.icon className="w-4 h-4 shrink-0" /><span className="text-sm">{p.label}</span>
-                  </label>
-                ))}
+                {ALL_PAGES.map(p => {
+                  const checked = (roleModal.permissions || []).includes(p.key)
+                  const allowed = canAssignPermission(p.key)
+                  return (
+                    <label key={p.key} className={`flex items-center gap-2 p-2 border rounded-lg ${allowed ? 'cursor-pointer hover:bg-surface-2' : 'opacity-50'}`}>
+                      <input type="checkbox" checked={checked} disabled={!allowed && !checked} onChange={() => togglePerm(p.key)} className="w-4 h-4" />
+                      <p.icon className="w-4 h-4 shrink-0" /><span className="text-sm">{p.label}</span>
+                    </label>
+                  )
+                })}
               </div>
             </div>
             <div className="flex gap-2">

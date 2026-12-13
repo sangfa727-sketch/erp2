@@ -18,7 +18,7 @@ const checks = [
   ['API deny rule runs before the generic API bypass', apiBlockIndex >= 0 && apiBypassIndex > apiBlockIndex],
   ['disabled API prefixes enforce a path boundary', proxy.includes("normalizedPath === prefix || normalizedPath.startsWith(prefix + '/')")],
   ['disabled API responses are non-cacheable 404s', proxy.includes("status: 404, headers: { 'Cache-Control': 'no-store' }")],
-  ['AI configuration page is blocked before authenticated page routing', proxy.includes("const DISABLED_AI_PAGE_PREFIXES = ['/support/ai-config']") && pageBlockIndex >= 0 && pageBlockIndex < supabaseAuthIndex],
+  ['AI configuration and Voice POS pages are blocked before authenticated page routing', proxy.includes("const DISABLED_AI_PAGE_PREFIXES = ['/support/ai-config', '/voice-pos']") && pageBlockIndex >= 0 && pageBlockIndex < supabaseAuthIndex],
   ['AI configuration page is removed from the support navigation', !sidebar.includes("href: '/support/ai-config'")],
   ['support APIs remain covered by the global proxy matcher', proxy.includes("matcher: ['/((?!_next/static|_next/image|favicon.ico).*)']")],
   ['AI config, inbound support message, and pending-order handlers still exist for controlled future re-enablement', supportRoutes.every(source => source.includes('export async function'))],
