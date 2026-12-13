@@ -1,81 +1,195 @@
-import { NextResponse } from 'next/server'
+import { createHash } from 'crypto'
+import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
+import { readBoundedRequestBody } from '@/lib/read-bounded-request-body'
 
+export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
-export async function POST(req: Request) {
+function getAdminClient() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY
+  if (!url || !key) return null
+  return createClient(url, key, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  })
+}
+
+function hashKey(value: string) {
+  return createHash('sha256').update(value).digest('hex')
+}
+
+function getClientIp(req: NextRequest) {
+  // Vercel overwrites these forwarding headers at the trusted edge.
+  return req.headers.get('x-real-ip')
+    || req.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
+    || 'unknown'
+}
+
+function isDuplicateAuthIdentityError(error: any) {
+  return error?.code === 'email_exists'
+    || /already (?:been )?registered|already exists/i.test(String(error?.message || ''))
+}
+
+function json(data: unknown, status = 200) {
+  return NextResponse.json(data, {
+    status,
+    headers: { 'Cache-Control': 'no-store, max-age=0', Pragma: 'no-cache' },
+  })
+}
+
+async function removeAuthUser(admin: ReturnType<typeof getAdminClient>, userId: string) {
+  if (!admin) return
+  const { error } = await admin.auth.admin.deleteUser(userId)
+  if (error) console.error('[signup] Auth cleanup failed:', error.code || 'unknown')
+}
+
+export async function POST(req: NextRequest) {
   try {
-    const { email, password, companyName } = await req.json()
-
-    if (!email || !password || !companyName) {
-      return NextResponse.json({ error: 'All fields are required' }, { status: 400 })
-    }
-    if (password.length < 6) {
-      return NextResponse.json({ error: 'Password must be at least 6 characters' }, { status: 400 })
-    }
-
-    const normalizedEmail = email.trim().toLowerCase()
-
-    const supabaseAdmin = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!,
-      { auth: { autoRefreshToken: false, persistSession: false } }
-    )
-
-    // 1. Check if email already exists
-    const { data: existingAuth } = await supabaseAdmin.auth.admin.listUsers()
-    const emailExists = existingAuth?.users?.some(u => u.email?.toLowerCase() === normalizedEmail)
-    if (emailExists) {
-      return NextResponse.json({ error: 'This email is already registered' }, { status: 409 })
+    const origin = req.headers.get('origin')
+    if (origin) {
+      try {
+        if (new URL(origin).origin !== req.nextUrl.origin) {
+          return json({ error: 'Invalid request origin' }, 403)
+        }
+      } catch {
+        return json({ error: 'Invalid request origin' }, 403)
+      }
     }
 
-    // 2. Create company FIRST
-    const { data: company, error: compError } = await supabaseAdmin
-      .from('companies')
-      .insert({ name: companyName.trim() })
-      .select('id, name')
-      .single()
-
-    if (compError || !company) {
-      return NextResponse.json({ error: 'Company creation failed: ' + (compError?.message || 'unknown') }, { status: 500 })
+    if (!req.headers.get('content-type')?.toLowerCase().includes('application/json')) {
+      return json({ error: 'Invalid request' }, 415)
     }
 
-    // 3. Create auth user
-    const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
-      email: normalizedEmail,
+    const contentLength = Number(req.headers.get('content-length') || 0)
+    if (!Number.isFinite(contentLength) || contentLength > 4096) {
+      return json({ error: 'Invalid request size' }, 413)
+    }
+
+    const rawBody = await readBoundedRequestBody(req, 4096)
+    if (rawBody === null) return json({ error: 'Invalid request size' }, 413)
+    if (!rawBody) return json({ error: 'Invalid request' }, 400)
+
+    let body: any
+    try {
+      body = JSON.parse(rawBody)
+    } catch {
+      return json({ error: 'Invalid request' }, 400)
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return json({ error: 'Invalid request' }, 400)
+    }
+
+    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : ''
+    const password = typeof body.password === 'string' ? body.password : ''
+    const companyName = typeof body.companyName === 'string' ? body.companyName.trim() : ''
+
+    if (
+      !email ||
+      email.length > 254 ||
+      /[\u0000-\u0020\u007F]/.test(email) ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+    ) {
+      return json({ error: 'Email အချက်အလက် မမှန်ကန်ပါ' }, 400)
+    }
+    if (password.length < 6 || password.length > 128) {
+      return json({ error: 'Password အနည်းဆုံး ၆ လုံးနှင့် အများဆုံး ၁၂၈ လုံး ထည့်ပါ' }, 400)
+    }
+    if (
+      companyName.length < 2 ||
+      companyName.length > 120 ||
+      /[\u0000-\u001F\u007F]/.test(companyName)
+    ) {
+      return json({ error: 'Company နာမည် အချက်အလက် မမှန်ကန်ပါ' }, 400)
+    }
+
+    const admin = getAdminClient()
+    if (!admin) {
+      console.error('[signup] server configuration missing: service-role credentials')
+      return json({ error: 'Signup ဝန်ဆောင်မှုကို ယခုမရရှိနိုင်ပါ' }, 503)
+    }
+
+    const ip = getClientIp(req)
+    const rateKeys = [hashKey('company-signup-email:' + email)]
+    if (ip !== 'unknown') rateKeys.push(hashKey('company-signup-ip:' + ip))
+
+    const { data: limit, error: limitError } = await admin.rpc('rpc_staff_login_rate_limit', {
+      p_keys: rateKeys,
+      p_max_attempts: 6,
+      p_window_seconds: 900,
+    })
+    if (limitError) {
+      console.error('[signup] rate limiter unavailable:', limitError.code || 'unknown')
+      return json({ error: 'Signup ဝန်ဆောင်မှုကို ယခုမရရှိနိုင်ပါ' }, 503)
+    }
+    if (limit?.allowed === false) {
+      return json({
+        error: 'ကြိုးစားမှုများလွန်းသည်။ ၁၅ မိနစ်ခန့်စောင့်ပြီး ပြန်ကြိုးစားပါ',
+        retryAfter: limit.retry_after || 900,
+      }, 429)
+    }
+
+    // Create the Auth identity first; the trusted server path below creates
+    // the company and Owner profile. The app_metadata marker prevents a
+    // future attached Auth trigger from creating a duplicate default company.
+    const { data: authData, error: authError } = await admin.auth.admin.createUser({
+      email,
       password,
       email_confirm: true,
+      user_metadata: { full_name: companyName + ' Owner' },
+      app_metadata: { erp2_signup_flow: 'api' },
     })
 
     if (authError || !authData?.user) {
-      await supabaseAdmin.from('companies').delete().eq('id', company.id)
-      return NextResponse.json({ error: 'Auth creation failed: ' + (authError?.message || 'unknown') }, { status: 500 })
+      if (isDuplicateAuthIdentityError(authError)) {
+        return json({ error: 'ဤ Email ဖြင့် အကောင့်ရှိပြီးသားဖြစ်သည်' }, 409)
+      }
+      console.error('[signup] Auth user creation failed:', authError?.code || 'unknown')
+      return json({ error: 'Auth အကောင့်ဖန်တီး၍မရပါ။ ပြန်ကြိုးစားပါ' }, 503)
     }
 
-    // 4. Create profile
-    const { error: profileError } = await supabaseAdmin
+    const { data: company, error: companyError } = await admin
+      .from('companies')
+      .insert({ name: companyName })
+      .select('id')
+      .single()
+
+    if (companyError || !company?.id) {
+      await removeAuthUser(admin, authData.user.id)
+      console.error('[signup] company creation failed:', companyError?.code || 'unknown')
+      return json({ error: 'Company ဖန်တီး၍မရပါ။ ပြန်ကြိုးစားပါ' }, 503)
+    }
+
+    const { error: profileError } = await admin
       .from('profiles')
       .insert({
         auth_user_id: authData.user.id,
         company_id: company.id,
-        full_name: companyName.trim() + ' Owner',
+        full_name: companyName + ' Owner',
         role: 'Owner',
+        role_id: null,
+        permissions: ['all'],
+        admin_permission_template: 'custom',
+        login_pin: null,
         is_active: true,
         is_deleted: false,
       })
 
     if (profileError) {
-      await supabaseAdmin.auth.admin.deleteUser(authData.user.id)
-      await supabaseAdmin.from('companies').delete().eq('id', company.id)
-      return NextResponse.json({ error: 'Profile creation failed: ' + profileError.message }, { status: 500 })
+      const { error: companyCleanupError } = await admin.from('companies').delete().eq('id', company.id)
+      if (companyCleanupError) console.error('[signup] company cleanup failed:', companyCleanupError.code || 'unknown')
+      await removeAuthUser(admin, authData.user.id)
+      console.error('[signup] Owner profile creation failed:', profileError.code || 'unknown')
+      return json({ error: 'Owner အကောင့်ကို ပြီးစီးအောင် ဖန်တီး၍မရပါ။ ပြန်ကြိုးစားပါ' }, 503)
     }
 
-    return NextResponse.json({
+    return json({
       success: true,
       company_id: company.id,
-      user_id: authData.user.id
+      user_id: authData.user.id,
     })
-  } catch (err: any) {
-    return NextResponse.json({ error: 'Server error: ' + err.message }, { status: 500 })
+  } catch (error) {
+    console.error('[signup] request failed:', error instanceof Error ? error.message : 'unknown')
+    return json({ error: 'Signup မအောင်မြင်ပါ။ ပြန်ကြိုးစားပါ' }, 500)
   }
 }

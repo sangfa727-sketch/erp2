@@ -62,7 +62,8 @@ CREATE TABLE auth.users (
   id uuid PRIMARY KEY,
   email text NOT NULL,
   email_confirmed_at timestamptz DEFAULT now(),
-  raw_user_meta_data jsonb DEFAULT '{}'::jsonb
+  raw_user_meta_data jsonb DEFAULT '{}'::jsonb,
+  raw_app_meta_data jsonb DEFAULT '{}'::jsonb
 );
 
 -- Existing Admin data must survive this migration unchanged.

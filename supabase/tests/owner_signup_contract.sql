@@ -5,6 +5,9 @@ DECLARE
   v_pin text;
   v_permissions text[];
   v_auth_id uuid := 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+  v_api_auth_id uuid := 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+  v_company_count_before integer;
+  v_profile_count_before integer;
 BEGIN
   -- The legacy trusted signup RPC must establish an unrestricted Owner.
   v_company_id := public.fn_signup_create_company(
@@ -51,6 +54,23 @@ BEGIN
       AND login_pin IS NULL
   ) THEN
     RAISE EXCEPTION 'OWNER SIGNUP: Auth trigger Owner permissions/PIN policy is incorrect';
+  END IF;
+
+  -- The trusted API flow owns company/profile provisioning; a future attached
+  -- Auth trigger must not create a second default company for that identity.
+  SELECT count(*) INTO v_company_count_before FROM public.companies;
+  SELECT count(*) INTO v_profile_count_before FROM public.profiles;
+  INSERT INTO auth.users(id, email, raw_user_meta_data, raw_app_meta_data)
+  VALUES (
+    v_api_auth_id,
+    'api-owner@example.invalid',
+    '{"full_name":"API Owner"}'::jsonb,
+    '{"erp2_signup_flow":"api"}'::jsonb
+  );
+  IF (SELECT count(*) FROM public.companies) <> v_company_count_before
+     OR (SELECT count(*) FROM public.profiles) <> v_profile_count_before
+     OR EXISTS (SELECT 1 FROM public.profiles WHERE auth_user_id = v_api_auth_id::text) THEN
+    RAISE EXCEPTION 'OWNER SIGNUP: API signup marker did not prevent duplicate trigger provisioning';
   END IF;
 
   -- Existing delegated Admin identities must remain unchanged.

@@ -56,6 +56,12 @@ declare
   v_company_id uuid;
   v_company_name text;
 begin
+  -- The trusted /api/signup route provisions its company and Owner profile
+  -- explicitly. Do not let a future attached Auth trigger create a duplicate.
+  if coalesce(new.raw_app_meta_data->>'erp2_signup_flow', '') = 'api' then
+    return new;
+  end if;
+
   v_company_name := split_part(new.email, '@', 1) || '''s Company';
 
   insert into public.companies(name, created_at)
