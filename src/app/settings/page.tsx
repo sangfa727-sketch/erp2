@@ -548,12 +548,14 @@ export default function SettingsPage() {
               <LogOut className="w-4 h-4" />
               <span className="hidden sm:inline">{t.logout}</span>
             </button>
-            {/* Delete account button */}
-            <button onClick={() => { setDeleteConfirmText(''); setDeleteCompanyConfirmText(''); setShowDeleteAccount(true) }}
-              className="flex items-center gap-1.5 px-3 py-2 md:px-4 rounded-xl text-sm font-medium transition-all active:scale-95 border-[1.5px] border-danger-border text-danger bg-transparent hover:bg-danger-bg">
-              <Trash2 className="w-4 h-4" />
-              <span className="hidden sm:inline">{t.delete_company}</span>
-            </button>
+            {/* Company deletion is an Owner-only destructive operation. */}
+            {actorIsOwner && (
+              <button onClick={() => { setDeleteConfirmText(''); setDeleteCompanyConfirmText(''); setShowDeleteAccount(true) }}
+                className="flex items-center gap-1.5 px-3 py-2 md:px-4 rounded-xl text-sm font-medium transition-all active:scale-95 border-[1.5px] border-danger-border text-danger bg-transparent hover:bg-danger-bg">
+                <Trash2 className="w-4 h-4" />
+                <span className="hidden sm:inline">{t.delete_company}</span>
+              </button>
+            )}
           </div>
         </div>
         {fetchError && <div role="alert" className="mb-4 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger">{fetchError}</div>}
