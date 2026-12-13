@@ -202,7 +202,7 @@ export default function SettingsPage() {
     setActorAssignedPermissions(Array.isArray(actorContext?.assignedPermissions) ? actorContext.assignedPermissions : [])
     setActorPermissionCeiling(Array.isArray(actorContext?.permissionCeiling) ? actorContext.permissionCeiling : [])
     const supabaseClient = createClient()
-    const [compRes, usrsRes, uomRes, rolesRes, printerRes, rcptRes] = await Promise.all([
+    const [compRes, usrsRes, uomRes, rolesRes, printerRes, rcptRes, templateRes] = await Promise.all([
       supabaseClient.from('companies').select('*').eq('id', cid).maybeSingle(),
       supabaseClient.from('profiles').select('id,full_name,username,role,role_id,permissions,auth_user_id,is_active,company_id').eq('company_id', cid).eq('is_deleted', false).order('full_name'),
       supabaseClient.from('uom').select('*').or(`company_id.is.null,company_id.eq.${cid}`).order('name'),
@@ -215,7 +215,6 @@ export default function SettingsPage() {
     let profileRows = usrsRes.data || []
     // Keep the existing Staff list usable on Preview environments where the
     // new migration has not been applied yet; saved templates load when present.
-    const templateRes = arguments.length === -1 ? null : null
     if (!templateRes?.error && Array.isArray(templateRes?.data)) {
       const templateById = new Map(templateRes.data.map((row: any) => [row.id, row.admin_permission_template]))
       profileRows = profileRows.map((row: any) => ({ ...row, admin_permission_template: templateById.get(row.id) || 'custom' }))
