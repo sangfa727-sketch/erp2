@@ -189,6 +189,45 @@ begin
 end;
 $function$;
 
+
+-- Persist every profile role assignment/change in the company audit stream.
+create or replace function public.fn_audit_profile_role_change()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog, public, pg_temp
+as $function$
+begin
+  if tg_op = 'UPDATE' and old.role is not distinct from new.role then
+    return new;
+  end if;
+
+  insert into public.audit_events(company_id, user_id, event_name, payload_json)
+  values (
+    new.company_id,
+    auth.uid(),
+    case when tg_op = 'INSERT' then 'profile.role_assigned' else 'profile.role_changed' end,
+    jsonb_build_object(
+      'target_profile_id', new.id,
+      'target_auth_user_id', new.auth_user_id,
+      'previous_role', case when tg_op = 'UPDATE' then old.role else null end,
+      'new_role', new.role,
+      'actor_type', case when auth.uid() is null then 'trusted_backend' else 'authenticated_user' end
+    )
+  );
+
+  return new;
+end;
+$function$;
+
+revoke all on function public.fn_audit_profile_role_change()
+  from public, anon, authenticated, service_role;
+
+drop trigger if exists trg_profiles_audit_role_change on public.profiles;
+create trigger trg_profiles_audit_role_change
+after insert or update of role on public.profiles
+for each row execute function public.fn_audit_profile_role_change();
+
 -- The one-time recovery path is retired: all approved promotions are complete.
 revoke all on function public.rpc_recover_company_owner(uuid, uuid, text)
   from public, anon, authenticated, service_role;
