@@ -18,7 +18,7 @@ begin
     into v_actor_role
   from public.profiles p
   where p.auth_user_id = auth.uid()::text
-    and p.company_id = case when tg_op = 'DELETE' then old.company_id else old.company_id end
+    and p.company_id = old.company_id
     and coalesce(p.is_active,true)
     and not coalesce(p.is_deleted,false)
   order by p.created_at nulls last,p.id
