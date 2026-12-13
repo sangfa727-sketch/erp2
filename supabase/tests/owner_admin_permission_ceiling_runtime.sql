@@ -322,6 +322,14 @@ begin
     null;
   end;
 
+  -- Owner may grant a Staff user a system permission outside the shared Admin ceiling.
+  update public.profiles set permissions = array['products']::text[]
+  where id = '20000000-0000-4000-8000-000000000006';
+  if not found or (select permissions from public.profiles
+      where id='20000000-0000-4000-8000-000000000006') <> array['products']::text[] then
+    raise exception 'RBAC: Owner could not grant Staff a permission outside the Admin ceiling';
+  end if;
+
   -- Owner first aligns the legacy over-ceiling Staff grant, then can safely lower the ceiling.
   update public.profiles set permissions = array['pos']::text[]
   where id = '20000000-0000-4000-8000-000000000006';
