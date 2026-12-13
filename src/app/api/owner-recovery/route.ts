@@ -23,6 +23,7 @@ function json(body: unknown, status = 200) {
 
 export async function POST(request: NextRequest) {
   const origin = request.headers.get('origin')
+  if (!origin) return json({ error: 'Request origin is required' }, 403)
   if (origin) {
     try {
       if (new URL(origin).origin !== request.nextUrl.origin) return json({ error: 'Invalid request origin' }, 403)
