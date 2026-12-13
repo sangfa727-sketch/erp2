@@ -109,5 +109,5 @@ assert.match(migration, /fn_assert_manual_permission\(array\['money_flow'\]::tex
 assert.match(runtime, /Permission denied/)
 assert.match(authority, /Staff access is based on the exact grants assigned/)
 assert.match(authority, /if v_role = 'admin' then/)
-assert.match(authority, /Staff permission evaluator/) 
+assert.match(runtime, /Staff permission evaluator/)
 console.log('Owner/Admin individual permission ceiling contract: PASS')
