@@ -333,6 +333,13 @@ begin
     raise exception 'RBAC: Owner could not grant Staff a permission outside the Admin ceiling';
   end if;
 
+  -- Staff must be able to use an Owner grant even when it is outside Admin ceiling.
+  perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000006',false);
+  if not public.fn_has_manual_permission(array['products']::text[]) then
+    raise exception 'RBAC: Staff permission evaluator incorrectly applied the Admin ceiling';
+  end if;
+  perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000001',false);
+
   -- Owner first aligns the legacy over-ceiling Staff grant, then can safely lower the ceiling.
   update public.profiles set permissions = array['pos']::text[]
   where id = '20000000-0000-4000-8000-000000000006';
