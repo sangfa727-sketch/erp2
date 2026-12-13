@@ -25,7 +25,8 @@ begin
   limit 1;
 
   if v_actor_role = 'admin'
-     and lower(btrim(coalesce(old.role,''))) in ('admin','owner') then
+     and lower(btrim(coalesce(old.role,''))) in ('admin','owner')
+     and (tg_op = 'DELETE' or old.auth_user_id is distinct from auth.uid()::text) then
     raise exception 'Admins cannot manage Owner or Admin profiles'
       using errcode = '42501';
   end if;
@@ -70,6 +71,7 @@ declare
   v_company_id uuid := public.current_company_id();
   v_role text;
   v_target_role text;
+  v_target_auth_user_id text;
   v_updated_rows integer;
 begin
   if auth.uid() is null then
@@ -98,7 +100,7 @@ begin
     raise exception 'Admin requires employees permission to change Staff PINs' using errcode = '42501';
   end if;
 
-  select lower(btrim(coalesce(p.role,''))) into v_target_role
+  select lower(btrim(coalesce(p.role,''))), p.auth_user_id into v_target_role, v_target_auth_user_id
   from public.profiles p
   where p.id = p_profile_id
     and p.company_id = v_company_id
@@ -109,7 +111,8 @@ begin
   if not found then
     raise exception 'Staff profile not found in your company' using errcode = '42501';
   end if;
-  if v_target_role in ('admin','owner') and v_role <> 'owner' then
+  if v_target_role in ('admin','owner') and v_role <> 'owner'
+     and (v_target_role = 'owner' or v_target_auth_user_id is distinct from auth.uid()::text) then
     raise exception 'Only the company Owner may change an Admin or Owner PIN' using errcode = '42501';
   end if;
 
