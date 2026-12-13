@@ -303,6 +303,8 @@ export default function SettingsPage() {
     setUserSaving(true)
     setMsg('')
     const u = userModal
+    const requestedPin = String(u.pin || '').trim()
+    const pinConfirmation = String(u.pin_confirmation || '').trim()
     const normalizedUsername = String(u.username || '').trim().toLowerCase()
     const requiresUsername = String(u.role || '').trim().toLowerCase() !== 'owner'
     if (requiresUsername && !normalizedUsername) {
@@ -312,6 +314,16 @@ export default function SettingsPage() {
     }
     if (normalizedUsername && !/^[a-z0-9][a-z0-9._-]{0,49}$/.test(normalizedUsername)) {
       setMsg('✗ Username သည် အင်္ဂလိပ်အက္ခရာ၊ ဂဏန်း၊ dot, underscore, hyphen များဖြင့် ၁ မှ ၅၀ လုံး ဖြစ်ရမည်။')
+      setUserSaving(false)
+      return
+    }
+    if ((!u.id || requestedPin) && !/^\\d{4}$/.test(requestedPin)) {
+      setMsg('✗ PIN သည် ဂဏန်း ၄ လုံး ဖြစ်ရမည်။')
+      setUserSaving(false)
+      return
+    }
+    if (requestedPin !== pinConfirmation) {
+      setMsg('✗ PIN နှင့် အတည်ပြု PIN မကိုက်ညီပါ။')
       setUserSaving(false)
       return
     }
@@ -352,6 +364,7 @@ export default function SettingsPage() {
         }
       }
 
+      let savedProfileId = u.id || null
       if (u.id) {
         const { data, error } = await supabase.from('profiles').update({
           full_name: (u.full_name || '').trim(),
@@ -369,6 +382,7 @@ export default function SettingsPage() {
           setMsg('✗ Staff record မပြောင်းလဲပါ။ Company/Profile ကို ပြန်စစ်ပါ။')
           return
         }
+        savedProfileId = data.id
       } else {
         const { data, error } = await supabase.from('profiles').insert({
           company_id: companyId,
@@ -389,7 +403,18 @@ export default function SettingsPage() {
           setMsg('✗ Staff account အသစ်၏ Database record ကို အတည်မပြုနိုင်ပါ။')
           return
         }
-        setMsg('ဝန်ထမ်းအကောင့် ဖန်တီးပြီးပါပြီ။ Login မလုပ်မီ PIN သတ်မှတ်ပေးပါ။')
+        savedProfileId = data.id
+      }
+      if (requestedPin) {
+        if (!savedProfileId) throw new Error('Staff profile ID မရရှိပါ')
+        const { data: pinResult, error: pinError } = await supabase.rpc('set_staff_pin', {
+          p_profile_id: savedProfileId,
+          p_pin: requestedPin,
+        })
+        if (pinError) throw new Error('PIN မသိမ်းနိုင်ပါ: ' + pinError.message)
+        if (pinResult?.success !== true || pinResult?.profile_id !== savedProfileId) {
+          throw new Error('Database က PIN ပြောင်းလဲမှုကို အတည်မပြုနိုင်ပါ။')
+        }
       }
       invalidateAuthProfileContext()
       window.dispatchEvent(new Event('permissions-updated'))
@@ -1070,11 +1095,23 @@ export default function SettingsPage() {
                 <input type="text" value={userModal.username || ''} onChange={e => setUserModal({...userModal, username: e.target.value})} className="w-full p-2 border rounded-lg text-sm" placeholder="ဥပမာ - staff, staff0001" autoCapitalize="none" autoCorrect="off" />
                 <p className="text-xs text-ink-muted mt-1">ဒီ Username ကို Staff/Admin PIN Login ဝင်ရာတွင် အသုံးပြုပါ။ Name သည် စာရင်းနှင့် Accounting History တွင် လုပ်ဆောင်သူကို ဖော်ပြရန်သာ ဖြစ်သည်။ Username သည် Company တစ်ခုအတွင်း မတူညီရပါ။</p>
               </div>
-              {!userModal.id && (
-                <p className="text-xs text-ink-muted">
-                  Staff/Admin အကောင့်ကို သိမ်းပြီးနောက် Settings → PIN tab မှာ PIN သတ်မှတ်ပေးပါ။
-                </p>
-              )}
+              <div className="rounded-lg border border-line bg-surface-2 p-3 space-y-3">
+                <div>
+                  <label className="block text-xs font-medium text-ink-secondary mb-1">{userModal.id ? 'PIN အသစ် (မပြောင်းလိုပါက အလွတ်ထားပါ)' : 'PIN သတ်မှတ်ရန် *'}</label>
+                  <input type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="new-password"
+                    value={userModal.pin || ''}
+                    onChange={e => setUserModal({ ...userModal, pin: toEnglishNumber(e.target.value).replace(/\\D/g, '').slice(0, 4) })}
+                    className="w-full p-2 border rounded-lg text-sm tracking-widest text-center" placeholder="ဂဏန်း ၄ လုံး" />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-ink-secondary mb-1">PIN အတည်ပြုရန်{!userModal.id ? ' *' : ''}</label>
+                  <input type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="new-password"
+                    value={userModal.pin_confirmation || ''}
+                    onChange={e => setUserModal({ ...userModal, pin_confirmation: toEnglishNumber(e.target.value).replace(/\\D/g, '').slice(0, 4) })}
+                    className="w-full p-2 border rounded-lg text-sm tracking-widest text-center" placeholder="PIN ကို ထပ်ထည့်ပါ" />
+                </div>
+                <p className="text-xs text-ink-muted">လက်ရှိ PIN ကို ပြန်မဖော်ပြပါ။ PIN အသစ်မထည့်ပါက လက်ရှိ PIN မပြောင်းလဲပါ။</p>
+              </div>
               <div>
                 <label className="block text-xs font-medium text-ink-secondary mb-2">{t.settings_user_role}</label>
                 <div className="flex gap-2 flex-wrap mb-3">
