@@ -393,10 +393,13 @@ export default function SettingsPage() {
       }
       invalidateAuthProfileContext()
       window.dispatchEvent(new Event('permissions-updated'))
-      setUserModal(null)
       await fetchAll()
+      setMsg(u.id ? '✓ Admin/Staff Permission များ သိမ်းဆည်းပြီးပါပြီ။' : '✓ ဝန်ထမ်းအကောင့် ဖန်တီးပြီးပါပြီ။ PIN သတ်မှတ်ပေးပါ။')
+      setUserModal(null)
     } catch (error) {
-      setMsg('✗ ' + (error instanceof Error ? error.message : 'လုပ်ဆောင်မှု မအောင်မြင်ပါ'))
+      const reason = error instanceof Error ? error.message : 'လုပ်ဆောင်မှု မအောင်မြင်ပါ'
+      console.error('[Settings] user/profile permission save failed:', error)
+      setMsg('✗ ' + reason)
     } finally {
       setUserSaving(false)
     }
@@ -1172,8 +1175,13 @@ export default function SettingsPage() {
                 )}
               </div>
             </div>
+            {msg && (
+              <p role="status" aria-live="polite" className={'mt-3 rounded-lg border px-3 py-2 text-sm ' + (msg.startsWith('✗') ? 'border-danger-border bg-danger-bg text-danger' : 'border-success-border bg-success-bg text-success')}>
+                {msg}
+              </p>
+            )}
             <div className="flex gap-2 mt-5">
-              <button onClick={() => setUserModal(null)} className="flex-1 py-2 border border-line rounded-lg text-sm min-h-11">{t.cancel}</button>
+              <button onClick={() => setUserModal(null)} className="flex-1 py-2 border border-line rounded-lg text-sm min-h-11">
               <Button onClick={saveUser} disabled={userSaving} className="flex-1">
                 {userSaving ? t.settings_saving : t.save}
               </Button>
