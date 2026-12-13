@@ -683,19 +683,32 @@ export default function SettingsPage() {
           </section>
         )}
         {fetchError && <div role="alert" className="mb-4 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger">{fetchError}</div>}
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
-          {visibleTabs.map(tab_ => {
-            const TabIcon = tab_.icon
-            return (
-              <button key={tab_.id} onClick={() => setTab(tab_.id)} aria-label={tab_.label}
-                className="flex flex-col items-center gap-3 p-5 rounded-2xl border-2 border-line bg-surface-1 hover:border-blue-400 hover:bg-info-bg hover:shadow-lg transition-all duration-150 active:scale-95 group">
-                <TabIcon className="w-8 h-8 text-ink-muted group-hover:text-info group-hover:scale-110 transition-all" />
-                <span className="text-xs font-semibold text-ink-muted group-hover:text-info text-center">{tab_.label}</span>
-                <span className="text-xs text-ink-muted group-hover:text-info">tap to open</span>
-              </button>
-            )
-          })}
-        </div>
+        {settingsLoading ? (
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4" role="status" aria-live="polite" aria-label="Settings အချက်အလက်များ ဖတ်နေသည်" aria-busy="true">
+            {Array.from({ length: 9 }, (_, index) => (
+              <div key={index} className="min-h-[132px] rounded-2xl border-2 border-line bg-surface-1 p-5 flex flex-col items-center justify-center gap-3">
+                <div className="h-8 w-8 rounded-lg bg-surface-3 animate-pulse" />
+                <div className="h-3 w-20 max-w-full rounded bg-surface-3 animate-pulse" />
+                <div className="h-2 w-14 rounded bg-surface-3 animate-pulse" />
+              </div>
+            ))}
+            <p className="col-span-full text-center text-xs text-ink-muted">သင့်အကောင့်၏ လုပ်ပိုင်ခွင့်နှင့် Settings များကို စစ်ဆေးနေသည်...</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4" aria-busy="false">
+            {visibleTabs.map(tab_ => {
+              const TabIcon = tab_.icon
+              return (
+                <button key={tab_.id} onClick={() => setTab(tab_.id)} aria-label={tab_.label}
+                  className="flex flex-col items-center gap-3 p-5 rounded-2xl border-2 border-line bg-surface-1 hover:border-blue-400 hover:bg-info-bg hover:shadow-lg transition-all duration-150 active:scale-95 group">
+                  <TabIcon className="w-8 h-8 text-ink-muted group-hover:text-info group-hover:scale-110 transition-all" />
+                  <span className="text-xs font-semibold text-ink-muted group-hover:text-info text-center">{tab_.label}</span>
+                  <span className="text-xs text-ink-muted group-hover:text-info">tap to open</span>
+                </button>
+              )
+            })}
+          </div>
+        )}
       </div>
 
       {tab && (
