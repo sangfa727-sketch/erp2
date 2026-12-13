@@ -580,4 +580,67 @@ begin
 end;
 $verify_staff_pin_individual_admin$;
 
+
+-- Preserve at least one active Owner per company. The current Owner may edit
+-- their own profile, so this guard prevents accidental self-demotion/deactivation
+-- or deletion from leaving the tenant permanently ownerless. Trusted account
+-- deletion and migration operations run as postgres/service_role and bypass it.
+create or replace function public.fn_guard_last_active_company_owner()
+returns trigger
+language plpgsql
+set search_path = pg_catalog, public, pg_temp
+as $function$
+declare
+  v_other_owner_count bigint;
+  v_removes_owner boolean := false;
+begin
+  if current_user in ('service_role','postgres','supabase_admin') then
+    if tg_op = 'DELETE' then return old; end if;
+    return new;
+  end if;
+
+  if lower(btrim(coalesce(old.role,''))) <> 'owner'
+     or not coalesce(old.is_active,true)
+     or coalesce(old.is_deleted,false) then
+    if tg_op = 'DELETE' then return old; end if;
+    return new;
+  end if;
+
+  if tg_op = 'DELETE' then
+    v_removes_owner := true;
+  elsif tg_op = 'UPDATE' then
+    v_removes_owner :=
+      lower(btrim(coalesce(new.role,''))) <> 'owner'
+      or not coalesce(new.is_active,true)
+      or coalesce(new.is_deleted,false);
+  end if;
+
+  if not v_removes_owner then return new; end if;
+
+  select count(*) into v_other_owner_count
+  from public.profiles p
+  where p.company_id = old.company_id
+    and p.id <> old.id
+    and lower(btrim(coalesce(p.role,''))) = 'owner'
+    and coalesce(p.is_active,true)
+    and not coalesce(p.is_deleted,false);
+
+  if v_other_owner_count = 0 then
+    raise exception 'A company must retain at least one active Owner. Appoint another Owner before removing this one.'
+      using errcode = '42501';
+  end if;
+
+  if tg_op = 'DELETE' then return old; end if;
+  return new;
+end;
+$function$;
+
+drop trigger if exists trg_profiles_preserve_last_owner on public.profiles;
+create trigger trg_profiles_preserve_last_owner
+before update or delete on public.profiles
+for each row execute function public.fn_guard_last_active_company_owner();
+
+revoke all on function public.fn_guard_last_active_company_owner() from public, anon;
+grant execute on function public.fn_guard_last_active_company_owner() to authenticated, service_role;
+
 commit;
