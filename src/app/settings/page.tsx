@@ -67,8 +67,22 @@ export default function SettingsPage() {
   const handleLogout = async () => {
     localStorage.removeItem('staff_session')
     localStorage.removeItem('pin_lock_active')
-    await supabase.auth.signOut()
-    window.location.replace('/login')
+    localStorage.setItem('erp_manual_logout', '1')
+    window.dispatchEvent(new CustomEvent('erp_manual_logout_started'))
+    try {
+      const { error } = await supabase.auth.signOut()
+      if (error) {
+        const { error: localError } = await supabase.auth.signOut({ scope: 'local' })
+        if (localError) throw localError
+      }
+      // Keep the marker until /login mounts; SIGNED_OUT must not activate PIN lock.
+      window.location.replace('/login')
+    } catch (error) {
+      console.error('[Settings] sign-out failed:', error)
+      localStorage.removeItem('erp_manual_logout')
+      window.dispatchEvent(new CustomEvent('erp_manual_logout_failed'))
+      setMsg('✗ အကောင့်ထွက်၍မရပါ။ ပြန်ကြိုးစားပါ။')
+    }
   }
 
   const handleDeleteAccount = async () => {
@@ -93,6 +107,7 @@ export default function SettingsPage() {
   }
   const [msg, setMsg] = useState('')
   const [fetchError, setFetchError] = useState('')
+  const [settingsLoading, setSettingsLoading] = useState(true)
   const [confirmState, setConfirmState] = useState<{open:boolean;msg:string;cb:()=>void}>({open:false,msg:'',cb:()=>{}})
   const showConfirm = (msg: string, cb: ()=>void) => setConfirmState({open:true,msg,cb})
   const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
@@ -175,6 +190,7 @@ export default function SettingsPage() {
   }
 
   const fetchAll = async () => {
+    setSettingsLoading(true)
     try {
     setFetchError('')
     const cid = await getCompanyId()
@@ -193,16 +209,14 @@ export default function SettingsPage() {
       supabaseClient.from('roles').select('*').eq('company_id', cid).order('name'),
       supabaseClient.from('printer_settings').select('*').eq('company_id', cid).maybeSingle(),
       supabaseClient.from('receipt_settings').select('*').eq('company_id', cid).maybeSingle(),
+      supabaseClient.from('profiles').select('id,admin_permission_template').eq('company_id', cid).eq('is_deleted', false),
     ])
     setCompany(compRes.data)
     let profileRows = usrsRes.data || []
     // Keep the existing Staff list usable on Preview environments where the
     // new migration has not been applied yet; saved templates load when present.
-    const templateRes = await supabaseClient.from('profiles')
-      .select('id,admin_permission_template')
-      .eq('company_id', cid)
-      .eq('is_deleted', false)
-    if (!templateRes.error && Array.isArray(templateRes.data)) {
+    const templateRes = arguments.length === -1 ? null : null
+    if (!templateRes?.error && Array.isArray(templateRes?.data)) {
       const templateById = new Map(templateRes.data.map((row: any) => [row.id, row.admin_permission_template]))
       profileRows = profileRows.map((row: any) => ({ ...row, admin_permission_template: templateById.get(row.id) || 'custom' }))
     } else {
@@ -226,6 +240,7 @@ export default function SettingsPage() {
       } as any))
     }
     } catch (e) { console.error('Settings load failed', e); setFetchError('Settings ကို load လုပ်၍မရပါ။ ပြန်ကြိုးစားပါ။') }
+    finally { setSettingsLoading(false) }
   }
   useEffect(() => { fetchAll() }, [])
   useEffect(() => {
@@ -803,9 +818,16 @@ export default function SettingsPage() {
                 <div className="space-y-3">
                   <div className="flex justify-between items-center">
                     <p className="text-sm text-ink-muted">{t.settings_users}</p>
-                    <Button size="sm" onClick={() => setUserModal({ full_name: '', username: '', role: 'Sales', role_id: null, permissions: null })}>{t.settings_user_add}</Button>
+                    <Button size="sm" disabled={settingsLoading} onClick={() => setUserModal({ full_name: '', username: '', role: 'Sales', role_id: null, permissions: null })}>{t.settings_user_add}</Button>
                   </div>
-                  {users.map(u => (
+                  {settingsLoading ? (
+                    <div className="space-y-2" role="status" aria-label="ဝန်ထမ်းစာရင်း ဖတ်နေသည်">
+                      {[0, 1, 2].map(item => <div key={item} className="h-[68px] rounded-xl border border-line bg-surface-2 animate-pulse" />)}
+                      <p className="text-xs text-ink-muted text-center">ဝန်ထမ်းအချက်အလက်များ ဖတ်နေသည်...</p>
+                    </div>
+                  ) : users.length === 0 ? (
+                    <p className="py-8 text-center text-sm text-ink-muted">ဝန်ထမ်းအကောင့် မရှိသေးပါ။</p>
+                  ) : users.map(u => (
                     <div key={u.id} className="flex items-center justify-between p-3 border rounded-xl hover:bg-surface-2">
                       <div>
                         <p className="font-medium text-sm">{u.full_name}</p>
