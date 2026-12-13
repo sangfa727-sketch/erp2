@@ -475,17 +475,50 @@ end;
 $recovery_privilege_contract$;
 
 
--- Regression: Admin cannot appoint another Admin by setting permissions to NULL.
--- The NULL grant bypassed the previous structural guard and must be rejected.
-set role authenticated;
+-- Trigger-level defense: bypass RLS as the test database owner, but keep the
+-- authenticated Admin JWT. The canonical profile trigger must still reject it.
+reset role;
 select set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000002',false);
-do $admin_appointment_escalation$
+do $admin_appointment_trigger_guard$
+declare
+  v_rows integer;
 begin
   begin
     update public.profiles
     set role='Admin', role_id=null, permissions=null
     where id='20000000-0000-4000-8000-000000000006';
-    raise exception 'RBAC: Admin promoted Staff to Admin using NULL permissions';
+    get diagnostics v_rows = row_count;
+    if v_rows <> 1 then
+      raise exception 'RBAC TEST SETUP: expected one Staff row for trigger-level escalation test';
+    end if;
+    raise exception 'RBAC: Admin promoted Staff to Admin after bypassing RLS';
+  exception when sqlstate '42501' then
+    null;
+  end;
+end;
+$admin_appointment_trigger_guard$;
+
+-- RLS-level defense: run as authenticated so restrictive policies must reject
+-- the same NULL-permissions escalation even if trigger checks are bypassed.
+set role authenticated;
+do $admin_appointment_escalation$
+declare
+  v_rows integer;
+begin
+  if current_user <> 'authenticated'
+     or auth.uid() is distinct from '30000000-0000-4000-8000-000000000002'::uuid
+     or lower(btrim(coalesce(public.current_user_role(),''))) <> 'admin' then
+    raise exception 'RBAC TEST SETUP: expected the authenticated Admin actor';
+  end if;
+
+  begin
+    update public.profiles
+    set role='Admin', role_id=null, permissions=null
+    where id='20000000-0000-4000-8000-000000000006';
+    get diagnostics v_rows = row_count;
+    if v_rows > 0 then
+      raise exception 'RBAC: Admin promoted Staff to Admin using NULL permissions';
+    end if;
   exception when sqlstate '42501' then
     null;
   end;
@@ -505,3 +538,16 @@ begin
 end;
 $admin_appointment_escalation$;
 reset role;
+
+do $admin_appointment_no_side_effect$
+begin
+  if (select lower(role) from public.profiles
+      where id='20000000-0000-4000-8000-000000000006') <> 'sales' then
+    raise exception 'RBAC: failed Admin appointment changed the Staff role';
+  end if;
+  if exists (select 1 from public.profiles
+      where id='20000000-0000-4000-8000-000000000010') then
+    raise exception 'RBAC: Admin-created profile persisted despite denial';
+  end if;
+end;
+$admin_appointment_no_side_effect$;
