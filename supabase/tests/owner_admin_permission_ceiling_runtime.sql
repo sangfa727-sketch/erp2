@@ -498,8 +498,10 @@ begin
 end;
 $admin_appointment_trigger_guard$;
 
--- RLS-level defense: run as authenticated so restrictive policies must reject
--- the same NULL-permissions escalation even if trigger checks are bypassed.
+-- RLS-level defense: temporarily disable table triggers in this isolated test
+-- database, then verify restrictive policies independently as authenticated.
+reset role;
+alter table public.profiles disable trigger user;
 set role authenticated;
 do $admin_appointment_escalation$
 declare
@@ -538,6 +540,7 @@ begin
 end;
 $admin_appointment_escalation$;
 reset role;
+alter table public.profiles enable trigger user;
 
 do $admin_appointment_no_side_effect$
 begin
