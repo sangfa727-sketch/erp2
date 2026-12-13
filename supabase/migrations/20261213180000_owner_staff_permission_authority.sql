@@ -109,4 +109,94 @@ begin
 end;
 $function$;
 
+
+-- Effective authorization follows the role hierarchy:
+-- Owner: unrestricted in the active company.
+-- Admin: intersection of individual grants and the Owner's company ceiling.
+-- Staff: exact grants assigned by Owner/Admin; never inherit the Admin ceiling.
+create or replace function public.fn_has_manual_permission(p_required_permissions text[])
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = pg_catalog, public, pg_temp
+as $function$
+declare
+  v_company_id uuid := public.current_company_id();
+  v_role text;
+  v_profile_permissions text[];
+  v_role_permissions jsonb;
+  v_admin_ceiling text[];
+begin
+  if auth.uid() is null or v_company_id is null
+     or p_required_permissions is null
+     or cardinality(p_required_permissions) = 0 then
+    return false;
+  end if;
+
+  select lower(btrim(coalesce(p.role,''))),
+         p.permissions,
+         r.permissions
+    into v_role, v_profile_permissions, v_role_permissions
+  from public.profiles p
+  left join public.roles r on r.id = p.role_id
+    and (r.company_id = p.company_id or r.company_id is null)
+  where p.auth_user_id = auth.uid()::text
+    and p.company_id = v_company_id
+    and coalesce(p.is_deleted,false) = false
+    and coalesce(p.is_active,true) = true
+  order by p.created_at nulls last, p.id
+  limit 1;
+
+  if v_role is null then return false; end if;
+  if v_role = 'owner' then return true; end if;
+
+  if v_role = 'admin' then
+    select c.admin_permission_ceiling into v_admin_ceiling
+    from public.companies c where c.id = v_company_id;
+    if v_admin_ceiling is null or 'all' = any(v_admin_ceiling)
+       or v_profile_permissions is null
+       or 'all' = any(v_profile_permissions) then
+      return false;
+    end if;
+
+    return exists (
+      select 1
+      from unnest(v_profile_permissions) granted(permission)
+      join unnest(v_admin_ceiling) ceiling(permission)
+        on lower(granted.permission) = lower(ceiling.permission)
+      join unnest(p_required_permissions) required(permission)
+        on lower(granted.permission) = lower(required.permission)
+    );
+  end if;
+
+  -- Staff access is based on the exact grants assigned to the Staff profile
+  -- or its company/global role template. Owner grants are not capped by Admin.
+  if v_profile_permissions is not null then
+    return exists (
+      select 1
+      from unnest(v_profile_permissions) granted(permission)
+      join unnest(p_required_permissions) required(permission)
+        on lower(granted.permission) = lower(required.permission)
+        or lower(granted.permission) = 'all'
+    );
+  end if;
+
+  if jsonb_typeof(v_role_permissions) = 'array' then
+    return exists (
+      select 1
+      from jsonb_array_elements_text(v_role_permissions) granted(permission)
+      join unnest(p_required_permissions) required(permission)
+        on lower(granted.permission) = lower(required.permission)
+        or lower(granted.permission) = 'all'
+    );
+  end if;
+
+  return false;
+end;
+$function$;
+
+revoke all on function public.fn_has_manual_permission(text[]) from public, anon;
+grant execute on function public.fn_has_manual_permission(text[]) to authenticated, service_role;
+
 commit;
