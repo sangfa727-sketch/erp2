@@ -18,12 +18,12 @@ reset role;
 -- restores the known fixture PIN after proving the Admin caller is denied.
 select set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000001',false);
 update public.profiles set login_pin = null
-where id='20000000-0000-4000-8000-000000000002';
+where id='20000000-0000-4000-8000-000000000008';
 select set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000002',false);
 do $admin_cannot_initialize_admin_pin$
 begin
   begin
-    perform public.set_staff_pin('20000000-0000-4000-8000-000000000002','7777');
+    perform public.set_staff_pin('20000000-0000-4000-8000-000000000008','7777');
     raise exception 'RBAC: Admin initialized another Admin PIN while the target PIN was NULL';
   exception when sqlstate '42501' then
     null;
@@ -31,7 +31,7 @@ begin
 end;
 $admin_cannot_initialize_admin_pin$;
 select set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000001',false);
-select public.set_staff_pin('20000000-0000-4000-8000-000000000002','2222');
+select public.set_staff_pin('20000000-0000-4000-8000-000000000008','8888');
 
 set role authenticated;
 
