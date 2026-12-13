@@ -12,7 +12,9 @@ declare
   v_company_id uuid;
   v_actor_role text;
 begin
-  if current_user in ('postgres', 'service_role', 'supabase_auth_admin') then
+  -- Trusted Auth/signup and service-role provisioning run without an end-user JWT.
+  -- Never trust current_user alone here: trigger execution can retain the table owner.
+  if auth.uid() is null then
     return new;
   end if;
 
