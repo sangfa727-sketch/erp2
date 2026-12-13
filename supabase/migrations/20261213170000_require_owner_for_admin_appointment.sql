@@ -65,19 +65,17 @@ for each row execute function public.fn_require_owner_for_admin_appointment();
 do $patch_profile_role_guard$
 declare
   v_definition text;
-  v_old text := $old$
-  if v_actor_role = 'owner' then return new; end if;
-$old$;
-  v_new text := $new$
-  if v_actor_role = 'owner' then return new; end if;
+  v_old text := 'if v_actor_role = ''owner'' then return new; end if;';
+  v_new text := $replacement$
+if v_actor_role = 'owner' then return new; end if;
 
-  if v_actor_role = 'admin'
-     and lower(btrim(coalesce(new.role,''))) = 'admin'
-     and (tg_op = 'INSERT' or lower(btrim(coalesce(old.role,''))) <> 'admin') then
-    raise exception 'Only the company Owner may appoint or promote an Admin'
-      using errcode = '42501';
-  end if;
-$new$;
+if v_actor_role = 'admin'
+   and lower(btrim(coalesce(new.role,''))) = 'admin'
+   and (tg_op = 'INSERT' or lower(btrim(coalesce(old.role,''))) <> 'admin') then
+  raise exception 'Only the company Owner may appoint or promote an Admin'
+    using errcode = '42501';
+end if;
+$replacement$;
 begin
   select pg_get_functiondef('public.fn_guard_profile_role_changes()'::regprocedure)
     into v_definition;
