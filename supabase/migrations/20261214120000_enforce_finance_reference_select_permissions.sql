@@ -32,12 +32,16 @@ using (
   ]::text[])
 );
 
--- Global and company-specific account-type choices are still module protected.
+-- Account types are embedded in bank-account lookups from POS, AR/AP, expenses,
+-- returns and purchases. Mirror the same module gate so nested relation reads work.
 create policy bank_account_types_select on public.bank_account_types
 for select to authenticated
 using (
   (company_id is null or company_id = public.get_my_company_id())
-  and public.fn_has_manual_permission(array['bank_accounts']::text[])
+  and public.fn_has_manual_permission(array[
+    'bank_accounts', 'money_flow', 'pos', 'ar', 'ap',
+    'expenses', 'sales_return', 'purchases'
+  ]::text[])
 );
 
 -- Ledger is an accounting audit surface and must be restricted to Money Flow.
