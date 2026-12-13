@@ -45,6 +45,150 @@ revoke all on function public.fn_signup_create_company(text, text, text)
 grant execute on function public.fn_signup_create_company(text, text, text)
   to service_role;
 
+-- Owner profile management is tenant-scoped. Only trusted server operations
+-- may assign the Owner role; an Owner may manage Admin/Staff in their company.
+create or replace function public.fn_guard_profile_role_changes()
+returns trigger
+language plpgsql
+set search_path = pg_catalog, extensions, public, pg_temp
+as $function$
+declare
+  v_actor_company uuid;
+  v_actor_role text;
+  v_role_permissions jsonb;
+begin
+  if new.role_id is not null and not exists (
+    select 1 from public.roles r
+    where r.id = new.role_id
+      and (r.company_id is null or r.company_id = new.company_id)
+  ) then
+    raise exception 'Role must belong to this company or be a global role'
+      using errcode = '42501';
+  end if;
+
+  if current_user = 'service_role' then return new; end if;
+
+  if tg_op = 'INSERT' and new.auth_user_id is not null then
+    raise exception 'Only trusted server operations can link a profile to an Auth identity'
+      using errcode = '42501';
+  elsif tg_op = 'UPDATE' and new.auth_user_id is distinct from old.auth_user_id then
+    raise exception 'Only trusted server operations can change a profile Auth identity'
+      using errcode = '42501';
+  end if;
+
+  if auth.uid() is null then
+    raise exception 'Authentication required' using errcode = '42501';
+  end if;
+
+  if tg_op = 'UPDATE' and old.auth_user_id = auth.uid()::text then
+    v_actor_company := old.company_id;
+    v_actor_role := lower(btrim(coalesce(old.role,'')));
+  else
+    select p.company_id, lower(btrim(coalesce(p.role,'')))
+      into v_actor_company, v_actor_role
+    from public.profiles p
+    where p.auth_user_id = auth.uid()::text
+      and coalesce(p.is_deleted,false) = false
+      and coalesce(p.is_active,true) = true
+    order by p.created_at nulls last, p.id
+    limit 1;
+  end if;
+
+  if v_actor_company is null or v_actor_role not in ('admin','owner') then
+    raise exception 'Only an active company Admin or Owner can manage staff profiles'
+      using errcode = '42501';
+  end if;
+
+  if v_actor_role = 'owner' then
+    if new.company_id <> v_actor_company
+       or (tg_op = 'UPDATE' and old.company_id <> v_actor_company) then
+      raise exception 'Owners may manage profiles only inside their own company'
+        using errcode = '42501';
+    end if;
+
+    if tg_op = 'INSERT' and lower(btrim(coalesce(new.role,''))) = 'owner' then
+      raise exception 'Only trusted server operations can assign the Owner role'
+        using errcode = '42501';
+    elsif tg_op = 'UPDATE' then
+      if lower(btrim(coalesce(new.role,''))) = 'owner'
+         and lower(btrim(coalesce(old.role,''))) <> 'owner' then
+        raise exception 'Only trusted server operations can promote a profile to Owner'
+          using errcode = '42501';
+      end if;
+      if lower(btrim(coalesce(old.role,''))) = 'owner'
+         and old.auth_user_id <> auth.uid()::text then
+        raise exception 'Owners cannot modify another Owner profile'
+          using errcode = '42501';
+      end if;
+      if lower(btrim(coalesce(old.role,''))) = 'owner'
+         and lower(btrim(coalesce(new.role,''))) <> 'owner' then
+        raise exception 'An Owner cannot demote their own account'
+          using errcode = '42501';
+      end if;
+    end if;
+    return new;
+  end if;
+
+  if not public.fn_has_manual_permission(array['employees']::text[]) then
+    raise exception 'Admin requires employees permission to manage staff profiles'
+      using errcode = '42501';
+  end if;
+
+  -- set_staff_pin may initialize a newly appointed Admin PIN only.
+  if tg_op = 'UPDATE'
+     and lower(btrim(coalesce(old.role,''))) = 'admin'
+     and lower(btrim(coalesce(new.role,''))) = 'admin'
+     and old.company_id = v_actor_company
+     and old.login_pin is null
+     and new.login_pin is not null
+     and (to_jsonb(new) - 'login_pin') = (to_jsonb(old) - 'login_pin') then
+    return new;
+  end if;
+
+  if tg_op = 'INSERT' then
+    if new.company_id <> v_actor_company
+       or lower(btrim(coalesce(new.role,''))) = 'owner' then
+      raise exception 'Company admins cannot create Owner or cross-tenant profiles'
+        using errcode = '42501';
+    end if;
+  elsif tg_op = 'UPDATE' then
+    if old.company_id <> v_actor_company or new.company_id <> v_actor_company
+       or lower(btrim(coalesce(old.role,''))) in ('admin','owner')
+       or lower(btrim(coalesce(new.role,''))) = 'owner' then
+      raise exception 'Company admins cannot modify privileged targets, create Owners, or cross tenants'
+        using errcode = '42501';
+    end if;
+  end if;
+
+  if lower(btrim(coalesce(new.role,''))) = 'admin' then
+    if new.role_id is not null or new.permissions is not null then
+      raise exception 'Admin profiles must use the shared company permission ceiling'
+        using errcode = '42501';
+    end if;
+    new.login_pin := null;
+  else
+    if new.permissions is not null
+       and not public.fn_admin_permission_ceiling_allows(new.permissions) then
+      raise exception 'Staff permissions cannot exceed the Admin permission ceiling'
+        using errcode = '42501';
+    end if;
+  end if;
+
+  if new.role_id is not null then
+    select r.permissions into v_role_permissions
+    from public.roles r
+    where r.id = new.role_id
+      and (r.company_id is null or r.company_id = new.company_id);
+    if not public.fn_admin_role_permission_ceiling_allows(v_role_permissions) then
+      raise exception 'Assigned role permissions exceed the Admin permission ceiling'
+        using errcode = '42501';
+    end if;
+  end if;
+
+  return new;
+end;
+$function$;
+
 -- The one-time recovery path is retired: all approved promotions are complete.
 revoke all on function public.rpc_recover_company_owner(uuid, uuid, text)
   from public, anon, authenticated, service_role;
