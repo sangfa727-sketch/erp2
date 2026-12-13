@@ -14,7 +14,7 @@ const PUBLIC_PATHS = [
 
 // AI and voice automation remain disabled while Stailla ships manual-first.
 const DISABLED_AI_API_PREFIXES = ['/api/ai', '/api/voice', '/api/stt', '/api/support']
-const DISABLED_AI_PAGE_PREFIXES = ['/support/ai-config']
+const DISABLED_AI_PAGE_PREFIXES = ['/support/ai-config', '/voice-pos']
 
 const ROUTE_PERMISSIONS: Array<[string, string]> = [
   ['/pos', 'pos'],

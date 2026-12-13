@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8')
 const auth = read('../src/lib/auth-profile-context.ts')
 const proxy = read('../src/proxy.ts')
+const chatBubbleGate = read('../src/components/ai/ChatBubbleGate.tsx')
 const dashboard = read('../src/app/dashboard/page.tsx')
 const sidebar = read('../src/components/layout/Sidebar.tsx')
 const settings = read('../src/app/settings/page.tsx')
@@ -42,6 +43,10 @@ assert.match(auth, /assignedPermissions\.filter\(permission => ceiling\.includes
 assert.ok(auth.includes('permissions = isAdmin') && auth.includes(": ['dashboard', ...assignedPermissions]"), 'Staff permissions must not be intersected with the Admin ceiling')
 assert.match(auth, /value !== 'all'/)
 assert.match(proxy, /if \(role === 'owner'\) return response/)
+assert.match(proxy, /DISABLED_AI_PAGE_PREFIXES = \['\/support\/ai-config', '\/voice-pos'\]/)
+assert.match(chatBubbleGate, /const AI_FEATURES_ENABLED = false/)
+assert.match(chatBubbleGate, /if \(!AI_FEATURES_ENABLED\) return null/)
+
 assert.match(proxy, /admin_permission_ceiling/)
 assert.match(proxy, /assignedPermissions\.filter\(permission => ceiling\.includes\(permission\)\)/)
 assert.ok(proxy.includes("const permissions = role === 'admin'") && proxy.includes(": ['dashboard', ...assignedPermissions]"), 'Staff route permissions must not be intersected with the Admin ceiling')
