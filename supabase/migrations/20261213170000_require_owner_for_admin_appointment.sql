@@ -12,14 +12,9 @@ declare
   v_company_id uuid;
   v_actor_role text;
 begin
-  -- Trusted server-side provisioning may bypass only when there is no
-  -- end-user JWT AND execution is under a trusted database role. Never bypass
-  -- merely because a SECURITY DEFINER trigger runs with its owner privileges.
-  if auth.uid() is null
-     and lower(coalesce(current_setting('role', true), ''))
-       in ('service_role', 'postgres', 'supabase_auth_admin') then
-    return new;
-  end if;
+  -- No service-role bypass: Admin appointment is always an explicit
+  -- same-tenant Owner action, including inserts performed by server workflows.
+  -- Trusted signup creates Owners, not Admins, so it does not need an exception.
 
   if lower(btrim(coalesce(new.role, ''))) <> 'admin' then
     return new;
