@@ -202,7 +202,8 @@ grant select,insert,update,delete on public.profiles,public.roles,public.compani
   public.support_pending_orders to authenticated;
 -- Test-only trusted identity seeding; mirrors server-side service_role bypass.
 grant insert, update, select on public.profiles to service_role;
-grant select on public.companies, auth.users to service_role;
+grant select, update on public.companies to service_role;
+grant select on auth.users to service_role;
 grant insert, select on public.audit_events to service_role;
 grant usage on schema auth to service_role;
 grant execute on function public.set_staff_pin(uuid,text) to authenticated;
