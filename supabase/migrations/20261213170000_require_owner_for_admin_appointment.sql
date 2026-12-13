@@ -55,7 +55,7 @@ revoke all on function public.fn_require_owner_for_admin_appointment()
 
 drop trigger if exists trg_profiles_admin_appointment_owner_only on public.profiles;
 create trigger trg_profiles_admin_appointment_owner_only
-before insert or update of role on public.profiles
+before insert or update on public.profiles
 for each row execute function public.fn_require_owner_for_admin_appointment();
 
 
@@ -111,8 +111,11 @@ create policy profiles_admin_role_guard_insert on public.profiles
 as restrictive
 for insert to authenticated
 with check (
-  lower(btrim(coalesce(public.current_user_role(),''))) = 'owner'
-  or lower(btrim(coalesce(role,''))) not in ('admin','owner')
+  company_id = public.get_my_company_id()
+  and (
+    lower(btrim(coalesce(public.current_user_role(),''))) = 'owner'
+    or lower(btrim(coalesce(role,''))) not in ('admin','owner')
+  )
 );
 
 drop policy if exists profiles_admin_role_guard_update on public.profiles;
@@ -120,12 +123,18 @@ create policy profiles_admin_role_guard_update on public.profiles
 as restrictive
 for update to authenticated
 using (
-  lower(btrim(coalesce(public.current_user_role(),''))) = 'owner'
-  or lower(btrim(coalesce(role,''))) not in ('admin','owner')
+  company_id = public.get_my_company_id()
+  and (
+    lower(btrim(coalesce(public.current_user_role(),''))) = 'owner'
+    or lower(btrim(coalesce(role,''))) not in ('admin','owner')
+  )
 )
 with check (
-  lower(btrim(coalesce(public.current_user_role(),''))) = 'owner'
-  or lower(btrim(coalesce(role,''))) not in ('admin','owner')
+  company_id = public.get_my_company_id()
+  and (
+    lower(btrim(coalesce(public.current_user_role(),''))) = 'owner'
+    or lower(btrim(coalesce(role,''))) not in ('admin','owner')
+  )
 );
 
 commit;
