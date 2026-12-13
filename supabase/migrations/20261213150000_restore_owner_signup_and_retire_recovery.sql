@@ -229,8 +229,14 @@ after insert or update of role on public.profiles
 for each row execute function public.fn_audit_profile_role_change();
 
 -- The one-time recovery path is retired: all approved promotions are complete.
-revoke all on function public.rpc_recover_company_owner(uuid, uuid, text)
-  from public, anon, authenticated, service_role;
-drop function public.rpc_recover_company_owner(uuid, uuid, text);
+do $retire_recovery$
+begin
+  if to_regprocedure('public.rpc_recover_company_owner(uuid,uuid,text)') is not null then
+    revoke all on function public.rpc_recover_company_owner(uuid, uuid, text)
+      from public, anon, authenticated, service_role;
+    drop function public.rpc_recover_company_owner(uuid, uuid, text);
+  end if;
+end;
+$retire_recovery$;
 
 commit;
