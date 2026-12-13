@@ -59,6 +59,40 @@ before insert or update on public.profiles
 for each row execute function public.fn_require_owner_for_admin_appointment();
 
 
+-- Harden the already-attached canonical profile guard as well. This is
+-- intentionally independent of RLS evaluation and prevents the NULL-grant
+-- escalation even if a legacy policy or privileged table owner bypass exists.
+do $patch_profile_role_guard$
+declare
+  v_definition text;
+  v_old text := $old$
+  if v_actor_role = 'owner' then return new; end if;
+$old$;
+  v_new text := $new$
+  if v_actor_role = 'owner' then return new; end if;
+
+  if v_actor_role = 'admin'
+     and lower(btrim(coalesce(new.role,''))) = 'admin'
+     and (tg_op = 'INSERT' or lower(btrim(coalesce(old.role,''))) <> 'admin') then
+    raise exception 'Only the company Owner may appoint or promote an Admin'
+      using errcode = '42501';
+  end if;
+$new$;
+begin
+  select pg_get_functiondef('public.fn_guard_profile_role_changes()'::regprocedure)
+    into v_definition;
+  if position(v_old in v_definition) = 0 then
+    raise exception 'Owner appointment guard stopped: canonical profile guard definition changed';
+  end if;
+  v_definition := replace(v_definition, v_old, v_new);
+  if position(v_old in v_definition) > 0 or position(v_new in v_definition) = 0 then
+    raise exception 'Owner appointment guard stopped: profile guard patch verification failed';
+  end if;
+  execute v_definition;
+end;
+$patch_profile_role_guard$;
+
+
 -- RLS must independently prevent Admins from inserting or promoting another
 -- Admin. The previous WITH CHECK allowed role='Admin' when role_id and
 -- permissions were NULL, which is exactly the escalation shape tested below.
