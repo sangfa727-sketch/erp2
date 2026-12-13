@@ -12,9 +12,11 @@ declare
   v_company_id uuid;
   v_actor_role text;
 begin
-  -- Trusted server-side provisioning runs as a privileged database role.
-  -- Ordinary authenticated requests must pass the Owner check below.
-  if current_user in ('service_role', 'postgres', 'supabase_auth_admin') then
+  -- Trusted server-side provisioning may bypass only when there is no
+  -- end-user JWT AND execution is under a trusted database role. Never bypass
+  -- merely because a SECURITY DEFINER trigger runs with its owner privileges.
+  if auth.uid() is null
+     and current_user in ('service_role', 'postgres', 'supabase_auth_admin') then
     return new;
   end if;
 
