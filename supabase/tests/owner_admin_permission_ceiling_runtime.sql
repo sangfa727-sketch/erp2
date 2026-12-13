@@ -194,7 +194,7 @@ perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000002
   end;
 
   begin
-    delete from public.profiles where id='20000000-0000-4000-8000-000000000002';
+    delete from public.profiles where id='20000000-0000-4000-8000-000000000008';
     if found then
       raise exception 'RBAC: Admin deleted another Admin through profiles_delete RLS';
     end if;
@@ -525,8 +525,16 @@ begin
   end;
 
   begin
+    update public.profiles set full_name='Unauthorized Admin edit'
+    where id='20000000-0000-4000-8000-000000000008';
+    raise exception 'RBAC: Admin modified another Admin after bypassing RLS';
+  exception when sqlstate '42501' then
+    null;
+  end;
+
+  begin
     delete from public.profiles
-    where id='20000000-0000-4000-8000-000000000002';
+    where id='20000000-0000-4000-8000-000000000008';
     raise exception 'RBAC: Admin deleted another Admin after bypassing RLS';
   exception when sqlstate '42501' then
     null;
