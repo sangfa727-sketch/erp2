@@ -148,15 +148,18 @@ export async function proxy(request: NextRequest) {
   const role = String(profile.role || '').trim().toLowerCase()
   if (role === 'owner') return response
 
-  const { data: company, error: companyError } = await supabase
-    .from('companies')
-    .select('admin_permission_ceiling')
-    .eq('id', profile.company_id)
-    .maybeSingle()
-  if (companyError || !Array.isArray(company?.admin_permission_ceiling)) {
-    return new NextResponse('Permission service is unavailable', { status: 503 })
+  let ceiling: string[] = []
+  if (role === 'admin') {
+    const { data: company, error: companyError } = await supabase
+      .from('companies')
+      .select('admin_permission_ceiling')
+      .eq('id', profile.company_id)
+      .maybeSingle()
+    if (companyError || !Array.isArray(company?.admin_permission_ceiling)) {
+      return new NextResponse('Permission service is unavailable', { status: 503 })
+    }
+    ceiling = company.admin_permission_ceiling.filter((permission: unknown): permission is string => typeof permission === 'string' && permission !== 'all' && permission !== 'dashboard')
   }
-  const ceiling = company.admin_permission_ceiling.filter((permission: unknown): permission is string => typeof permission === 'string' && permission !== 'all' && permission !== 'dashboard')
   let assignedPermissions: string[] = []
   if (Array.isArray(profile.permissions)) {
     assignedPermissions = profile.permissions.filter((permission: unknown): permission is string => typeof permission === 'string')
@@ -174,7 +177,9 @@ export async function proxy(request: NextRequest) {
       ? assignedRole.permissions.filter((permission: unknown): permission is string => typeof permission === 'string')
       : []
   }
-  const permissions = ['dashboard', ...assignedPermissions.filter(permission => ceiling.includes(permission))]
+  const permissions = role === 'admin'
+    ? ['dashboard', ...assignedPermissions.filter(permission => ceiling.includes(permission))]
+    : ['dashboard', ...assignedPermissions]
 
   // Settings is available through its own grant; Admins with employees
   // permission may also open it to manage Staff. Sidebar uses the same rule.
