@@ -58,4 +58,49 @@ create trigger trg_profiles_admin_appointment_owner_only
 before insert or update of role on public.profiles
 for each row execute function public.fn_require_owner_for_admin_appointment();
 
+
+-- RLS must independently prevent Admins from inserting or promoting another
+-- Admin. The previous WITH CHECK allowed role='Admin' when role_id and
+-- permissions were NULL, which is exactly the escalation shape tested below.
+drop policy if exists profiles_insert on public.profiles;
+create policy profiles_insert on public.profiles
+for insert to authenticated
+with check (
+  company_id = public.get_my_company_id()
+  and (
+    lower(btrim(coalesce(public.current_user_role(),''))) = 'owner'
+    or (
+      lower(btrim(coalesce(public.current_user_role(),''))) = 'admin'
+      and public.fn_has_manual_permission(array['employees']::text[])
+      and lower(btrim(coalesce(role,''))) not in ('admin','owner')
+    )
+  )
+);
+
+drop policy if exists profiles_update on public.profiles;
+create policy profiles_update on public.profiles
+for update to authenticated
+using (
+  company_id = public.get_my_company_id()
+  and (
+    lower(btrim(coalesce(public.current_user_role(),''))) = 'owner'
+    or (
+      lower(btrim(coalesce(public.current_user_role(),''))) = 'admin'
+      and public.fn_has_manual_permission(array['employees']::text[])
+      and lower(btrim(coalesce(role,''))) not in ('admin','owner')
+    )
+  )
+)
+with check (
+  company_id = public.get_my_company_id()
+  and (
+    lower(btrim(coalesce(public.current_user_role(),''))) = 'owner'
+    or (
+      lower(btrim(coalesce(public.current_user_role(),''))) = 'admin'
+      and public.fn_has_manual_permission(array['employees']::text[])
+      and lower(btrim(coalesce(role,''))) not in ('admin','owner')
+    )
+  )
+);
+
 commit;
