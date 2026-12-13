@@ -14,6 +14,26 @@ const fixture = read('../supabase/tests/owner_admin_permission_ceiling_fixture.s
 const runtime = read('../supabase/tests/owner_admin_permission_ceiling_runtime.sql')
 const individual = read('../supabase/migrations/20261211120000_individual_admin_permissions.sql')
 const authority = read('../supabase/migrations/20261213180000_owner_staff_permission_authority.sql')
+const packageJson = JSON.parse(read('../package.json'))
+const packageLock = JSON.parse(read('../package-lock.json'))
+const authSession = read('../src/app/api/auth/session/route.ts')
+const staffSession = read('../src/app/api/staff-login/session/route.ts')
+
+assert.equal(packageJson.dependencies['@supabase/ssr'], '^0.12.7')
+assert.equal(packageJson.dependencies['@supabase/supabase-js'], '^2.120.0')
+assert.equal(packageJson.overrides.cookie, '^1.0.2')
+assert.equal(packageLock.packages['node_modules/@supabase/ssr'].version, '0.12.7')
+assert.equal(packageLock.packages['node_modules/@supabase/supabase-js'].version, '2.120.0')
+for (const [name, source] of [
+  ['proxy', proxy],
+  ['admin login session', authSession],
+  ['staff login session', staffSession],
+]) {
+  assert.match(source, /getAll\(\)/, name + ' must read the complete cookie jar')
+  assert.match(source, /setAll\(cookiesToSet, headers\)/, name + ' must persist all refreshed cookies and cache headers')
+  assert.doesNotMatch(source, /get\(name: string\)|remove\(name: string\)/, name + ' must not use deprecated cookie methods')
+}
+
 
 assert.match(auth, /isOwner: boolean/)
 assert.match(auth, /const isOwner = role === 'owner'/)

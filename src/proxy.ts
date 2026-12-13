@@ -49,6 +49,10 @@ function requiredPermission(pathname: string) {
 
 function copyCookies(from: NextResponse, to: NextResponse) {
   from.cookies.getAll().forEach(cookie => to.cookies.set(cookie))
+  for (const header of ['Cache-Control', 'Expires', 'Pragma']) {
+    const value = from.headers.get(header)
+    if (value) to.headers.set(header, value)
+  }
   return to
 }
 
@@ -93,22 +97,15 @@ export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request })
   const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
     cookies: {
-      // Keep this adapter compatible with the repository's pinned @supabase/ssr 0.3.x.
-      get(name: string) {
-        return request.cookies.get(name)?.value
+      getAll() {
+        return request.cookies.getAll()
       },
-      set(name: string, value: string, options: any) {
-        request.cookies.set(name, value)
+      setAll(cookiesToSet, headers) {
+        cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value))
         const nextResponse = NextResponse.next({ request })
         response.cookies.getAll().forEach(cookie => nextResponse.cookies.set(cookie))
-        nextResponse.cookies.set(name, value, options)
-        response = nextResponse
-      },
-      remove(name: string, options: any) {
-        request.cookies.delete(name)
-        const nextResponse = NextResponse.next({ request })
-        response.cookies.getAll().forEach(cookie => nextResponse.cookies.set(cookie))
-        nextResponse.cookies.set(name, '', { ...options, maxAge: 0 })
+        cookiesToSet.forEach(({ name, value, options }) => nextResponse.cookies.set(name, value, options))
+        Object.entries(headers ?? {}).forEach(([name, value]) => nextResponse.headers.set(name, value))
         response = nextResponse
       },
     },
