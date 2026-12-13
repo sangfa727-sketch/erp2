@@ -60,7 +60,7 @@ begin
       using errcode = '42501';
   end if;
 
-  select count(*)::integer, min(p.id), min(p.role)
+  select count(*)::integer, (array_agg(p.id))[1], (array_agg(p.role))[1]
     into v_profile_count, v_profile_id, v_old_role
   from public.profiles p
   where p.company_id = p_company_id
