@@ -322,6 +322,36 @@ export default function SettingsPage() {
         return
       }
 
+      // Owner-selected Admin permissions are authoritative. Expand the tenant
+      // ceiling before saving the individual grants; this widens only the
+      // maximum boundary and grants no access without an individual profile grant.
+      if (actorIsOwner && String(u.role || '').trim().toLowerCase() === 'admin') {
+        const selectedAdminPermissions = Array.isArray(u.permissions)
+          ? u.permissions.filter((permission: unknown): permission is string =>
+              typeof permission === 'string' && permission !== 'dashboard' && permission !== 'all'
+            )
+          : []
+        const existingCeiling = Array.isArray(company?.admin_permission_ceiling)
+          ? company.admin_permission_ceiling.filter((permission: unknown): permission is string =>
+              typeof permission === 'string' && permission !== 'dashboard' && permission !== 'all'
+            )
+          : []
+        const expandedCeiling = Array.from(new Set([...existingCeiling, ...selectedAdminPermissions]))
+        if (expandedCeiling.length !== existingCeiling.length) {
+          const { data: ceilingData, error: ceilingError } = await supabase
+            .from('companies')
+            .update({ admin_permission_ceiling: expandedCeiling })
+            .eq('id', companyId)
+            .select('id,admin_permission_ceiling')
+            .maybeSingle()
+          if (ceilingError || !ceilingData) {
+            setMsg('✗ Admin Permission Ceiling မတိုးနိုင်ပါ: ' + (ceilingError?.message || 'Company permission update ကို အတည်မပြုနိုင်ပါ'))
+            return
+          }
+          setCompany((current: any) => ({ ...current, admin_permission_ceiling: ceilingData.admin_permission_ceiling }))
+        }
+      }
+
       if (u.id) {
         const { data, error } = await supabase.from('profiles').update({
           full_name: (u.full_name || '').trim(),
@@ -1079,14 +1109,18 @@ export default function SettingsPage() {
                           const template = event.target.value
                           const ceiling = Array.isArray(company?.admin_permission_ceiling) ? company.admin_permission_ceiling : []
                           const preset = ADMIN_PERMISSION_TEMPLATES[template]?.permissions || []
-                          setUserModal({ ...userModal, admin_permission_template: template, permissions: preset.filter(permission => ceiling.includes(permission)) })
+                          setUserModal({
+                            ...userModal,
+                            admin_permission_template: template,
+                            permissions: actorIsOwner ? preset : preset.filter(permission => ceiling.includes(permission)),
+                          })
                         }} className="mt-1 w-full rounded-lg border border-[color:var(--color-violet-border)] bg-surface-1 p-2 text-sm">
                         {Object.entries(ADMIN_PERMISSION_TEMPLATES).map(([key, template]) => <option key={key} value={key}>{template.label}</option>)}
                       </select>
                     </div>
                     <div>
                       <p className="text-xs font-semibold text-[color:var(--color-violet)]">Individual Permission</p>
-                      <p className="mt-1 mb-2 text-xs text-[color:var(--color-violet)]">Company Permission Ceiling အတွင်းရှိ ခွင့်ပြုချက်များကိုသာ ရွေးနိုင်သည်။ Dashboard ကို အလိုအလျောက် ခွင့်ပြုထားသည်။</p>
+                      <p className="mt-1 mb-2 text-xs text-[color:var(--color-violet)]">{actorIsOwner ? 'Owner သည် System Permission အားလုံးကို Admin တစ်ဦးချင်းစီအတွက် လွတ်လပ်စွာ ရွေးချယ်နိုင်သည်။ သိမ်းဆည်းသော Permission များကို Company Ceiling ထဲသို့ လုံခြုံစွာ ထည့်သွင်းပြီး Admin အကောင့်သို့သာ တစ်ဦးချင်း ခွင့်ပြုမည်။' : 'Owner က သင့် Admin အကောင့်သို့ ခွင့်ပြုထားသော Permission များကိုသာ ရွေးနိုင်သည်။ Dashboard ကို အလိုအလျောက် ခွင့်ပြုထားသည်။'}</p>
                       {!actorIsOwner && (
                         <p role="status" className="mb-2 rounded-lg border border-warning-border bg-warning-bg p-2 text-xs text-warning">
                           Admin Permission ပြင်ဆင်ခွင့်သည် Owner သာဖြစ်သည်။ Owner အကောင့်ဖြင့် ဝင်ထားကြောင်း စစ်ဆေးပါ။
@@ -1101,7 +1135,7 @@ export default function SettingsPage() {
                         {ALL_PAGES.filter((page:any) => page.key !== 'support_ai').map((page:any) => {
                           const ceiling = Array.isArray(company?.admin_permission_ceiling) ? company.admin_permission_ceiling : []
                           const selected = Array.isArray(userModal.permissions) ? userModal.permissions : []
-                          const allowed = ceiling.includes(page.key)
+                          const allowed = actorIsOwner || ceiling.includes(page.key)
                           return (
                             <label key={page.key} className={`flex items-center gap-2 rounded-lg border px-2 py-2 text-xs ${allowed ? 'bg-surface-1' : 'bg-surface-2 opacity-50'}`}>
                               <input type="checkbox" disabled={!actorIsOwner || !allowed} checked={selected.includes(page.key)}
