@@ -103,4 +103,29 @@ with check (
   )
 );
 
+-- Restrictive policies are required because permissive policies combine with OR.
+-- These restrictions are ANDed with every permissive policy, including legacy
+-- policies whose names may differ from the current canonical policy names.
+drop policy if exists profiles_admin_role_guard_insert on public.profiles;
+create policy profiles_admin_role_guard_insert on public.profiles
+as restrictive
+for insert to authenticated
+with check (
+  lower(btrim(coalesce(public.current_user_role(),''))) = 'owner'
+  or lower(btrim(coalesce(role,''))) not in ('admin','owner')
+);
+
+drop policy if exists profiles_admin_role_guard_update on public.profiles;
+create policy profiles_admin_role_guard_update on public.profiles
+as restrictive
+for update to authenticated
+using (
+  lower(btrim(coalesce(public.current_user_role(),''))) = 'owner'
+  or lower(btrim(coalesce(role,''))) not in ('admin','owner')
+)
+with check (
+  lower(btrim(coalesce(public.current_user_role(),''))) = 'owner'
+  or lower(btrim(coalesce(role,''))) not in ('admin','owner')
+);
+
 commit;
