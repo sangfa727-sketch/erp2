@@ -436,7 +436,16 @@ export default function SettingsPage() {
   }
 
   // Admin is a reserved system role, not a company-defined Role Template.
-  const selectableRoles = roles.filter((role: any) => String(role.name || '').trim().toLowerCase() !== 'admin')
+  const selectableRoles = roles
+    .filter((role: any) => String(role.name || '').trim().toLowerCase() !== 'admin')
+    .filter((role: any) => actorIsOwner || (
+      actorIsAdmin &&
+      Array.isArray(role.permissions) &&
+      role.permissions.every((permission: unknown) =>
+        typeof permission === 'string' &&
+        (permission === 'dashboard' || actorPermissions.includes(permission))
+      )
+    ))
 
   const getEffectiveUserPermissions = (): string[] => {
     if (userModal?.permissions !== null && userModal?.permissions !== undefined) {
