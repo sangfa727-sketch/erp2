@@ -1181,7 +1181,7 @@ export default function SettingsPage() {
               </p>
             )}
             <div className="flex gap-2 mt-5">
-              <button onClick={() => setUserModal(null)} className="flex-1 py-2 border border-line rounded-lg text-sm min-h-11">
+              <button onClick={() => setUserModal(null)} className="flex-1 py-2 border border-line rounded-lg text-sm min-h-11">{t.cancel}</button>
               <Button onClick={saveUser} disabled={userSaving} className="flex-1">
                 {userSaving ? t.settings_saving : t.save}
               </Button>
