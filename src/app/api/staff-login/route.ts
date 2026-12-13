@@ -168,19 +168,25 @@ export async function POST(req: NextRequest) {
       return json({ error: 'အကောင့်ကို အသုံးပြု၍မရပါ' }, 403)
     }
 
-    // Resolve effective permissions using the same precedence as Sidebar and DB:
-    // Admin/Owner => all; non-NULL profile array (including []) => explicit override;
-    // otherwise inherit the role's permissions within the same company.
+    // Owner keeps the existing email/password login. Admin uses the same
+    // company-email + username + PIN flow as Staff, limited to the Owner's ceiling.
     const normalizedRole = String(profile.role || '').trim().toLowerCase()
-    if (normalizedRole === 'admin' || normalizedRole === 'owner') {
-      return json({ error: 'ဤအကောင့်သည် Admin/Owner ဖြစ်သောကြောင့် Staff Login ကို အသုံးမပြုနိုင်ပါ' }, 403)
+    if (normalizedRole === 'owner') {
+      return json({ error: 'Owner အကောင့်သည် Company Email နှင့် Password ဖြင့် ဝင်ရောက်ပါ' }, 403)
     }
 
-    let effectivePermissions: string[] = []
-    if (profile.permissions !== null && profile.permissions !== undefined) {
-      effectivePermissions = Array.isArray(profile.permissions)
-        ? profile.permissions.filter((permission: unknown): permission is string => typeof permission === 'string')
-        : []
+    const { data: company, error: companyError } = await admin
+      .from('companies')
+      .select('admin_permission_ceiling')
+      .eq('id', profile.company_id)
+      .maybeSingle()
+    if (companyError || !Array.isArray(company?.admin_permission_ceiling)) {
+      return json({ error: 'Permission ကို စစ်ဆေး၍မရပါ' }, 503)
+    }
+    const ceiling = company.admin_permission_ceiling.filter((permission: unknown): permission is string => typeof permission === 'string' && permission !== 'all' && permission !== 'dashboard')
+    let assignedPermissions: string[] = []
+    if (Array.isArray(profile.permissions)) {
+      assignedPermissions = profile.permissions.filter((permission: unknown): permission is string => typeof permission === 'string')
     } else if (profile.role_id) {
       const { data: assignedRole, error: roleError } = await admin
         .from('roles')
@@ -189,10 +195,11 @@ export async function POST(req: NextRequest) {
         .or(`company_id.eq.${profile.company_id},company_id.is.null`)
         .maybeSingle()
       if (roleError) return json({ error: 'Staff permissions ကို စစ်ဆေး၍မရပါ' }, 503)
-      effectivePermissions = Array.isArray(assignedRole?.permissions)
+      assignedPermissions = Array.isArray(assignedRole?.permissions)
         ? assignedRole.permissions.filter((permission: unknown): permission is string => typeof permission === 'string')
         : []
     }
+    const effectivePermissions = ['dashboard', ...assignedPermissions.filter(permission => ceiling.includes(permission))]
 
     // Ensure each active staff profile has its own Supabase Auth identity.
     // Legacy profiles without an auth.users row receive a non-deliverable internal identity.

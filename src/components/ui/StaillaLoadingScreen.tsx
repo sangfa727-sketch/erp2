@@ -15,6 +15,7 @@ export default function StaillaLoadingScreen({ phase }: StaillaLoadingScreenProp
   return (
     <main
       className="stailla-transition-motion fixed inset-0 z-[500] flex min-h-[100dvh] items-center justify-center overflow-hidden px-5 py-8"
+      data-stailla-transition
       role="status"
       aria-live="polite"
       aria-label={isAuthenticating ? 'Authenticating securely' : 'Loading workspace'}

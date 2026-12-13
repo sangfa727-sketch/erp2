@@ -442,7 +442,9 @@ export default function PremiumLandingPage() {
             muted
             loop
             playsInline
-            preload="auto"
+            // Avoid eagerly downloading the full hero video on mobile/slow links.
+            // The browser fetches metadata first; playback can buffer progressively.
+            preload="metadata"
             onError={() => setVideoFailed(true)}
             onStalled={() => setVideoFailed(true)}
           />

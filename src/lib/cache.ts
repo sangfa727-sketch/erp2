@@ -47,7 +47,9 @@ export function useCachedFetch<T>(
       }).catch(err => {
         if (!cancelled) console.error('[useCachedFetch] background refresh failed:', err)
       })
-      return
+      // A cached request is still in flight: cancel its state writes when the
+      // tenant/range changes or the component unmounts.
+      return () => { cancelled = true }
     }
     setLoading(true)
     setError(null)
