@@ -100,7 +100,11 @@ begin
       using errcode = '42501';
   end if;
 
-  if current_user = 'service_role' then return new; end if;
+  -- SECURITY DEFINER signup helpers execute as their trusted owner (postgres),
+  -- while direct PostgREST service-role writes execute as service_role.
+  if current_user = 'service_role' or current_user = 'postgres' or current_user = 'supabase_auth_admin' then
+    return new;
+  end if;
 
   if tg_op = 'INSERT' and new.auth_user_id is not null then
     raise exception 'Only trusted server operations can link a profile to an Auth identity'
