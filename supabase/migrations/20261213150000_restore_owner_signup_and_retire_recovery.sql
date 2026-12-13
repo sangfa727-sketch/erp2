@@ -32,8 +32,7 @@ begin
   )
   values (
     p_auth_user_id, v_company_id, btrim(p_full_name), 'Owner', null,
-    array['all']::text[], 'custom',
-    extensions.crypt('0000', extensions.gen_salt('bf')), true, false
+    array['all']::text[], 'custom', null, true, false
   );
 
   return v_company_id;
@@ -188,7 +187,6 @@ begin
   return new;
 end;
 $function$;
-
 
 -- Persist every profile role assignment/change in the company audit stream.
 create or replace function public.fn_audit_profile_role_change()
