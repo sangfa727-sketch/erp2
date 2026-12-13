@@ -199,4 +199,68 @@ $function$;
 revoke all on function public.fn_has_manual_permission(text[]) from public, anon;
 grant execute on function public.fn_has_manual_permission(text[]) to authenticated, service_role;
 
+
+-- Resolve Admin grants only inside the authenticated active tenant. This
+-- prevents a multi-company identity from borrowing another tenant's grants.
+create or replace function public.fn_admin_permission_ceiling_allows(p_requested_permissions text[])
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = pg_catalog, public, pg_temp
+as $function$
+declare
+  v_company_id uuid := public.current_company_id();
+  v_role text;
+  v_individual_permissions text[];
+  v_company_ceiling text[];
+begin
+  if auth.uid() is null or v_company_id is null or p_requested_permissions is null then
+    return false;
+  end if;
+  if 'all' = any(p_requested_permissions) then return false; end if;
+
+  select lower(btrim(coalesce(p.role,''))), p.permissions
+    into v_role, v_individual_permissions
+  from public.profiles p
+  where p.auth_user_id = auth.uid()::text
+    and p.company_id = v_company_id
+    and coalesce(p.is_deleted,false) = false
+    and coalesce(p.is_active,true) = true
+  order by p.created_at nulls last, p.id
+  limit 1;
+
+  if v_role = 'owner' then return true; end if;
+  if v_role is distinct from 'admin'
+     or v_individual_permissions is null
+     or 'all' = any(v_individual_permissions) then
+    return false;
+  end if;
+  if not public.fn_has_manual_permission(array['employees']::text[]) then return false; end if;
+
+  select c.admin_permission_ceiling into v_company_ceiling
+  from public.companies c where c.id = v_company_id;
+  if v_company_ceiling is null or 'all' = any(v_company_ceiling) then return false; end if;
+
+  return not exists (
+    select 1
+    from unnest(p_requested_permissions) requested(permission)
+    where lower(btrim(requested.permission)) <> 'dashboard'
+      and (
+        not exists (
+          select 1 from unnest(v_individual_permissions) individual(permission)
+          where lower(btrim(individual.permission)) = lower(btrim(requested.permission))
+        )
+        or not exists (
+          select 1 from unnest(v_company_ceiling) ceiling(permission)
+          where lower(btrim(ceiling.permission)) = lower(btrim(requested.permission))
+        )
+      )
+  );
+end;
+$function$;
+
+revoke all on function public.fn_admin_permission_ceiling_allows(text[]) from public, anon;
+grant execute on function public.fn_admin_permission_ceiling_allows(text[]) to authenticated, service_role;
+
 commit;
