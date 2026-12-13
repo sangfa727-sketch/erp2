@@ -1,0 +1,66 @@
+-- Only an Owner may appoint or promote an Admin in the active tenant.
+-- This independent trigger closes the NULL-permissions escalation path even if
+-- the existing profile guard accepts a structurally valid Admin profile.
+begin;
+
+create or replace function public.fn_require_owner_for_admin_appointment()
+returns trigger
+language plpgsql
+set search_path = pg_catalog, public, pg_temp
+as $function$
+declare
+  v_company_id uuid;
+  v_actor_role text;
+begin
+  if current_user in ('postgres', 'service_role', 'supabase_auth_admin') then
+    return new;
+  end if;
+
+  if lower(btrim(coalesce(new.role, ''))) <> 'admin' then
+    return new;
+  end if;
+
+  if tg_op = 'UPDATE'
+     and lower(btrim(coalesce(old.role, ''))) = 'admin' then
+    return new;
+  end if;
+
+  if auth.uid() is null then
+    raise exception 'Authentication required to appoint an Admin'
+      using errcode = '42501';
+  end if;
+
+  v_company_id := public.current_company_id();
+  if v_company_id is null or new.company_id <> v_company_id then
+    raise exception 'Admin appointment must remain inside the active company'
+      using errcode = '42501';
+  end if;
+
+  select lower(btrim(coalesce(p.role, '')))
+    into v_actor_role
+  from public.profiles p
+  where p.auth_user_id = auth.uid()::text
+    and p.company_id = v_company_id
+    and coalesce(p.is_active, true) = true
+    and coalesce(p.is_deleted, false) = false
+  order by p.created_at nulls last, p.id
+  limit 1;
+
+  if v_actor_role is distinct from 'owner' then
+    raise exception 'Only the active company Owner may appoint or promote an Admin'
+      using errcode = '42501';
+  end if;
+
+  return new;
+end;
+$function$;
+
+revoke all on function public.fn_require_owner_for_admin_appointment()
+  from public, anon, authenticated, service_role;
+
+drop trigger if exists trg_profiles_admin_appointment_owner_only on public.profiles;
+create trigger trg_profiles_admin_appointment_owner_only
+before insert or update of role on public.profiles
+for each row execute function public.fn_require_owner_for_admin_appointment();
+
+commit;
