@@ -101,6 +101,7 @@ export default function SettingsPage() {
   const [actorIsOwner, setActorIsOwner] = useState(false)
   const [actorIsAdmin, setActorIsAdmin] = useState(false)
   const [actorPermissions, setActorPermissions] = useState<string[]>([])
+  const [actorAssignedPermissions, setActorAssignedPermissions] = useState<string[]>([])
   const [ceilingSaving, setCeilingSaving] = useState(false)
   const [compSaving, setCompSaving] = useState(false)
   const [users, setUsers] = useState<any[]>([])
@@ -175,6 +176,7 @@ export default function SettingsPage() {
     setActorIsOwner(actorContext?.isOwner === true)
     setActorIsAdmin(actorContext?.isAdmin === true)
     setActorPermissions(Array.isArray(actorContext?.permissions) ? actorContext.permissions : [])
+    setActorAssignedPermissions(Array.isArray(actorContext?.assignedPermissions) ? actorContext.assignedPermissions : [])
     const supabaseClient = createClient()
     const [compRes, usrsRes, uomRes, rolesRes, printerRes, rcptRes] = await Promise.all([
       supabaseClient.from('companies').select('*').eq('id', cid).maybeSingle(),
@@ -558,6 +560,41 @@ export default function SettingsPage() {
             )}
           </div>
         </div>
+        {actorIsAdmin && (
+          <section aria-label="Admin လုပ်ပိုင်ခွင့်အခြေအနေ" className="mb-5 rounded-xl border border-violet-200 bg-violet-50/60 p-4 space-y-3">
+            <div>
+              <h2 className="text-sm font-bold text-violet-950">သင့် Admin အကောင့်၏ လုပ်ပိုင်ခွင့်များ</h2>
+              <p className="mt-1 text-xs text-violet-800">Owner က သတ်မှတ်ထားသော Ceiling နှင့် သင့်အကောင့်သို့ ပေးအပ်ထားသော Permission နှစ်ခုလုံးကို ဖြတ်သန်းပြီး လက်ရှိအသုံးပြုနိုင်သည့် လုပ်ဆောင်ချက်များဖြစ်သည်။</p>
+            </div>
+            <div>
+              <p className="mb-2 text-xs font-semibold text-violet-900">လက်ရှိ အသုံးပြုနိုင်သည်</p>
+              <div className="flex flex-wrap gap-2">
+                {actorPermissions.filter((key) => key !== 'dashboard' && key !== 'all').map((key) => {
+                  const labels: Record<string, string> = {
+                    pos: t.pos, products: t.products, inventory: t.inventory, grn: t.grn,
+                    customers: t.customers, suppliers: t.suppliers, purchases: t.purchases,
+                    shipments: t.shipments, expenses: t.expenses, reports: t.reports,
+                  }
+                  const label = labels[key] || ALL_PAGES.find(page => page.key === key)?.label || key
+                  return <span key={key} className="rounded-full border border-violet-200 bg-white px-3 py-1 text-xs font-medium text-violet-950">{label}</span>
+                })}
+                {actorPermissions.filter((key) => key !== 'dashboard' && key !== 'all').length === 0 && (
+                  <span className="text-xs text-violet-800">Dashboard သာ အသုံးပြုနိုင်ပါသည်။</span>
+                )}
+              </div>
+            </div>
+            <details className="border-t border-violet-200 pt-2">
+              <summary className="cursor-pointer text-xs font-medium text-violet-900">သတ်မှတ်ပေးထားသော Permission နှင့် Ceiling ကန့်သတ်ချက်ကို ကြည့်ရန်</summary>
+              <div className="mt-3 space-y-2">
+                <div>
+                  <p className="mb-1 text-xs font-semibold text-violet-900">Admin အကောင့်သို့ ပေးအပ်ထားသော Permission</p>
+                  <p className="text-xs text-violet-800">{actorAssignedPermissions.filter(key => key !== 'dashboard' && key !== 'all').map(key => ALL_PAGES.find(page => page.key === key)?.label || key).join('၊ ') || 'မရှိသေးပါ'}</p>
+                </div>
+                <p className="text-xs text-violet-800">လက်ရှိအသုံးပြုခွင့်သည် အထက်ပါ Permission များနှင့် Owner သတ်မှတ်ထားသော Ceiling တို့၏ ဆုံချက်ဖြစ်သည်။ Ceiling ပြင်ပ Permission များကို အသုံးမပြုနိုင်ပါ။</p>
+              </div>
+            </details>
+          </section>
+        )}
         {fetchError && <div role="alert" className="mb-4 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger">{fetchError}</div>}
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
           {visibleTabs.map(tab_ => {
