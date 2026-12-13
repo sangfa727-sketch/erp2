@@ -466,7 +466,7 @@ begin
   begin
     update public.profiles
     set role='Admin', role_id=null, permissions=null
-    where id='20000000-0000-4000-8000-000000000003';
+    where id='20000000-0000-4000-8000-000000000006';
     raise exception 'RBAC: Admin promoted Staff to Admin using NULL permissions';
   exception when sqlstate '42501' then
     null;
