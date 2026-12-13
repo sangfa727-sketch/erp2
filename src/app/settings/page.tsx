@@ -139,14 +139,10 @@ export default function SettingsPage() {
   ]
   const canManageStaff = actorIsOwner || (actorIsAdmin && actorPermissions.includes('employees'))
   const getPermissionLabel = (key: string) => {
-    const labels: Record<string, string> = {
-      pos: t.pos, products: t.products, inventory: t.inventory, grn: t.grn,
-      customers: t.customers, suppliers: t.suppliers, purchases: t.purchases,
-      shipments: t.shipments, expenses: t.expenses, reports: t.reports,
-      employees: t.staff, settings: t.settings_title,
-    }
-    return labels[key] || ALL_PAGES.find(page => page.key === key)?.label || key
+    const localizedLabels = t as Record<string, string>
+    return localizedLabels[key] || ALL_PAGES.find(page => page.key === key)?.label || key
   }
+
   const visibleTabs = TABS.filter(tab => {
     if (['users', 'pin', 'roles'].includes(tab.id)) return canManageStaff
     // Admins who can open Settings only through the employees exception must not
