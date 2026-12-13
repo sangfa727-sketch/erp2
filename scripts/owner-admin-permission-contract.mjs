@@ -70,6 +70,7 @@ assert.match(settings, /const allowed = actorIsOwner \|\| ceiling\.includes\(pag
 assert.match(settings, /selectedAdminPermissions/, 'Owner-selected Admin grants must expand the company ceiling before saving individual grants')
 assert.match(settings, /permissions: actorIsOwner \? preset : preset\.filter/, 'Owner Admin templates must not be silently filtered by the prior ceiling')
 assert.match(settings, /ADMIN_PERMISSION_TEMPLATES/)
+assert.doesNotMatch(settings, /auth_user_id:\s*null/, 'Authenticated profile INSERT must omit the protected auth_user_id column entirely')
 assert.match(settings, /Individual Permission/)
 assert.doesNotMatch(settings, /permissions: String\(u\.role[^\n]+\? null/)
 assert.match(settings, /admin_permission_ceiling: ceiling/)
