@@ -16,6 +16,12 @@ CREATE TABLE public.companies (
   created_at timestamptz DEFAULT now()
 );
 
+CREATE TABLE public.roles (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  company_id uuid REFERENCES public.companies(id),
+  permissions jsonb
+);
+
 CREATE TABLE public.profiles (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   auth_user_id text NOT NULL,
