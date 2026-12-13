@@ -253,7 +253,7 @@ export default function PurchasesPage() {
             const orderedQty = (p.items||[]).reduce((sum:number,it:any)=>sum+Number(it.qty||0),0)
             const hasReceipt = receivedQty > 0
             return (
-              <div key={p.id} className="rounded-xl overflow-hidden border border-gray-100 bg-surface-1">
+              <div key={p.id} className="rounded-xl overflow-hidden border border-line bg-surface-1">
                 <div className="p-4" onClick={()=>setExpandedId(expanded?null:p.id)}>
                   <div className="flex justify-between items-start">
                     <div>

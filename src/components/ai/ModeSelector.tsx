@@ -69,7 +69,7 @@ export const MODE_CARDS = CARDS;
 export function ModeSelector({ onSelect, lang }: ModeSelectorProps) {
   return (
     <div style={overlayStyle}>
-      <div className="text-[15px] font-semibold text-[#374151] mb-2 tracking-[0.2px]"
+      <div className="text-[15px] font-semibold text-ink mb-2 tracking-[0.2px]"
 
       >
         {HEADING[lang]}
@@ -78,7 +78,7 @@ export function ModeSelector({ onSelect, lang }: ModeSelectorProps) {
         <button
           key={card.mode}
           onClick={() => onSelect(card.mode)}
-          className="mode-card w-full max-w-[340px] p-[14px_16px] bg-white rounded-[14px] flex items-center gap-3.5 cursor-pointer shadow-[0_2px_6px_rgba(0,0,0,0.05)] font-inherit"
+          className="mode-card w-full max-w-[340px] p-[14px_16px] bg-surface-1 rounded-[14px] flex items-center gap-3.5 cursor-pointer shadow-[0_2px_6px_rgba(0,0,0,0.05)] font-inherit"
           style={{ '--accent': card.accent, border: `2px solid ${card.accent}30` } as CSSProperties}
         >
           <card.icon className="w-8 h-8 shrink-0" style={{ color: card.accent }} aria-hidden="true" />
@@ -93,7 +93,7 @@ export function ModeSelector({ onSelect, lang }: ModeSelectorProps) {
             >
               {card.title[lang]}
             </div>
-            <div className="text-xs leading-[1.45] text-[#6b7280]"
+            <div className="text-xs leading-[1.45] text-ink-secondary"
 
             >
               {card.desc[lang]}
@@ -141,12 +141,12 @@ export function VoiceModePlaceholder({ onExit, lang }: VoicePlaceholderProps) {
       <div className="text-[28px] font-bold text-[#ec4899]">
         <Mic className="inline w-7 h-7 mr-2 align-[-4px]" aria-hidden="true" />{t.heading}
       </div>
-      <div className="text-[13px] text-[#6b7280] text-center leading-[1.55] max-w-75"
+      <div className="text-[13px] text-ink-secondary text-center leading-[1.55] max-w-75"
 
       >
         {t.body}
       </div>
-      <button className="mt-3 py-[9px] px-4.5 min-h-11 bg-transparent border border-line rounded-sm text-[13px] text-[#374151] cursor-pointer font-inherit transition-all duration-micro hover:bg-surface-2"
+      <button className="mt-3 py-[9px] px-4.5 min-h-11 bg-transparent border border-line rounded-sm text-[13px] text-ink cursor-pointer font-inherit transition-all duration-micro hover:bg-surface-2"
         onClick={onExit}
       >
         {t.back}

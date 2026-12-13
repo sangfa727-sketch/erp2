@@ -237,7 +237,7 @@ export default function POSPage() {
               <button onClick={() => setShowMobileCart(true)}
                 className="material-control w-full py-4 min-h-[52px] bg-[var(--color-primary)] text-white font-bold rounded-2xl text-base flex items-center justify-between px-5 shadow-lg">
                 <span><ShoppingCart className="inline w-4 h-4 mr-1" />Cart ကြည့်မည်</span>
-                <span className="bg-white text-[var(--color-primary)] px-3 py-1 rounded-xl text-sm font-bold">
+                <span className="bg-[#ffffff] text-[var(--color-primary)] px-3 py-1 rounded-xl text-sm font-bold">
                   K {totalAmount.toLocaleString()}
                 </span>
               </button>

@@ -544,7 +544,7 @@ export default function SettingsPage() {
           <div className="flex items-center gap-2">
             {/* Logout button */}
             <button onClick={() => setShowLogout(true)}
-              className="flex items-center gap-1.5 px-3 py-2 md:px-4 rounded-xl text-sm font-medium transition-all active:scale-95 border-[1.5px] border-warning-border text-[#ea580c] bg-transparent hover:bg-warning-bg">
+              className="flex items-center gap-1.5 px-3 py-2 md:px-4 rounded-xl text-sm font-medium transition-all active:scale-95 border-[1.5px] border-warning-border text-warning bg-transparent hover:bg-warning-bg">
               <LogOut className="w-4 h-4" />
               <span className="hidden sm:inline">{t.logout}</span>
             </button>
@@ -564,7 +564,7 @@ export default function SettingsPage() {
               <button key={tab_.id} onClick={() => setTab(tab_.id)} aria-label={tab_.label}
                 className="flex flex-col items-center gap-3 p-5 rounded-2xl border-2 border-line bg-surface-1 hover:border-blue-400 hover:bg-info-bg hover:shadow-lg transition-all duration-150 active:scale-95 group">
                 <TabIcon className="w-8 h-8 text-ink-muted group-hover:text-info group-hover:scale-110 transition-all" />
-                <span className="text-xs font-semibold text-ink-muted group-hover:text-blue-700 text-center">{tab_.label}</span>
+                <span className="text-xs font-semibold text-ink-muted group-hover:text-info text-center">{tab_.label}</span>
                 <span className="text-xs text-ink-muted group-hover:text-info">tap to open</span>
               </button>
             )
@@ -641,7 +641,7 @@ export default function SettingsPage() {
                   </div>
                   {msg && <p className={'text-sm ' + (msg.includes('✓') ? 'text-success' : 'text-danger')}>{msg}</p>}
                   {!actorIsOwner && (
-                    <div role="status" className="rounded-xl border border-warning-border bg-warning-bg p-3 text-xs text-amber-900">
+                    <div role="status" className="rounded-xl border border-warning-border bg-warning-bg p-3 text-xs text-warning">
                       Admin Permission Ceiling ကို ပြင်ဆင်ရန် Owner အကောင့်ဖြင့် ဝင်ထားရပါမည်။ Owner ဖြစ်ပါက အကောင့်အခန်းကဏ္ဍကို အတည်ပြုမရခြင်း သို့မဟုတ် လိုအပ်သော Database migration မရှိသေးခြင်းကို စစ်ဆေးပါ။
                     </div>
                   )}
@@ -651,14 +651,14 @@ export default function SettingsPage() {
                     </div>
                   )}
                   {actorIsOwner && (
-                    <section className="rounded-xl border border-violet-200 bg-violet-50/50 p-4 space-y-3">
+                    <section className="rounded-xl border border-[color:var(--color-violet-border)] bg-[color:var(--color-violet-bg)] p-4 space-y-3">
                       <div>
-                        <h3 className="text-sm font-semibold text-violet-900">Admin Permission Ceiling</h3>
-                        <p className="mt-1 text-xs text-violet-800">Admin အားလုံးအတွက် Owner က သတ်မှတ်ပေးသော တူညီသည့် အများဆုံးလုပ်ပိုင်ခွင့်ဖြစ်သည်။ Dashboard ကို အလိုအလျောက် ခွင့်ပြုထားသည်။</p>
+                        <h3 className="text-sm font-semibold text-[color:var(--color-violet)]">Admin Permission Ceiling</h3>
+                        <p className="mt-1 text-xs text-[color:var(--color-violet)]">Admin အားလုံးအတွက် Owner က သတ်မှတ်ပေးသော တူညီသည့် အများဆုံးလုပ်ပိုင်ခွင့်ဖြစ်သည်။ Dashboard ကို အလိုအလျောက် ခွင့်ပြုထားသည်။</p>
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         {ALL_PAGES.filter(page => !['dashboard','support_ai'].includes(page.key)).map(page => (
-                          <label key={page.key} className="flex items-center gap-2 rounded-lg bg-white px-3 py-2 text-sm">
+                          <label key={page.key} className="flex items-center gap-2 rounded-lg bg-surface-1 px-3 py-2 text-sm">
                             <input
                               type="checkbox"
                               checked={Array.isArray(company.admin_permission_ceiling) && company.admin_permission_ceiling.includes(page.key)}
@@ -802,7 +802,7 @@ export default function SettingsPage() {
                         { type: 'escpos', icon: Receipt, label: t.settings_printer_escpos, desc: 'USB Thermal' },
                       ] as {type:string;icon:LucideIcon;label:string;desc:string}[]).map(p => (
                         <button key={p.type} onClick={() => setPrinter({...printer, printer_type: p.type})}
-                          className={`p-4 rounded-xl border-2 text-center transition-all ${printer.printer_type === p.type ? 'border-blue-500 bg-info-bg' : 'border-line hover:border-line'}`}>
+                          className={`p-4 rounded-xl border-2 text-center transition-all ${printer.printer_type === p.type ? 'border-info bg-info-bg' : 'border-line hover:border-line'}`}>
                           <p.icon className="w-6 h-6 mx-auto mb-1" />
                           <div className="font-medium text-xs">{p.label}</div>
                           <div className="text-xs text-ink-muted mt-1">{p.desc}</div>
@@ -856,7 +856,7 @@ export default function SettingsPage() {
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       {([['light',Sun,t.theme_light,'#f9fafb'],['dark',Moon,t.theme_dark,'#1f2937'],['classic',Landmark,t.theme_classic,'#f5f0e8']] as [string,LucideIcon,string,string][]).map(([val,Icon,label,bg]) => (
                         <button key={val} onClick={() => setAppTheme(prev => ({...prev, mode: val}))}
-                          className={`p-4 rounded-xl border-2 text-center transition-all ${appTheme.mode === val ? 'border-blue-500 ring-2 ring-blue-300' : 'border-line'}`}
+                          className={`p-4 rounded-xl border-2 text-center transition-all ${appTheme.mode === val ? 'border-info ring-2 ring-info-border' : 'border-line'}`}
                           style={{backgroundColor: bg}}>
                           <Icon className="w-6 h-6 mx-auto mb-1" />
                           <div className="font-medium text-sm">{label}</div>
@@ -869,7 +869,7 @@ export default function SettingsPage() {
                     <div className="flex gap-3 flex-wrap">
                       {([['blue','#2563eb','Blue'],['green','#16a34a','Green'],['purple','#9333ea','Purple'],['orange','#f97316','Orange'],['red','#dc2626','Red']] as [string,string,string][]).map(([val,hex,label]) => (
                         <button key={val} onClick={() => setAppTheme(prev => ({...prev, primaryColor: val}))}
-                          className={`flex flex-col items-center gap-1 p-2 min-h-11 rounded-xl border-2 transition-all ${appTheme.primaryColor === val ? 'border-gray-800 scale-110' : 'border-transparent hover:border-line'}`}>
+                          className={`flex flex-col items-center gap-1 p-2 min-h-11 rounded-xl border-2 transition-all ${appTheme.primaryColor === val ? 'border-ink scale-110' : 'border-transparent hover:border-line'}`}>
                           <div className="w-10 h-10 rounded-full shadow-md" style={{backgroundColor: hex}} />
                           <span className="text-xs font-medium text-ink-muted">{label}</span>
                         </button>
@@ -881,7 +881,7 @@ export default function SettingsPage() {
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       {([['small',t.font_small,'text-sm'],['medium',t.font_medium,'text-base'],['large',t.font_large,'text-lg']] as [string,string,string][]).map(([val,label,cls]) => (
                         <button key={val} onClick={() => setAppTheme(prev => ({...prev, fontSize: val}))}
-                          className={`p-4 rounded-xl border-2 text-center transition-all ${appTheme.fontSize === val ? 'border-blue-500 bg-info-bg' : 'border-line'}`}>
+                          className={`p-4 rounded-xl border-2 text-center transition-all ${appTheme.fontSize === val ? 'border-info bg-info-bg' : 'border-line'}`}>
                           <span className={'font-medium ' + cls}>{label}</span>
                         </button>
                       ))}
@@ -889,32 +889,11 @@ export default function SettingsPage() {
                   </div>
                   {appearanceMsg && <p className="text-sm text-success">{appearanceMsg}</p>}
                   <Button onClick={() => {
+                    // ThemeApplier owns the palette (canonical values in
+                    // src/lib/theme.ts). Saving only persists the choice and
+                    // notifies it — a second, divergent palette here used to
+                    // leave mixed colors until the next full reload.
                     localStorage.setItem('app_theme', JSON.stringify(appTheme))
-                    document.documentElement.setAttribute('data-theme', appTheme.mode)
-                    const colors: Record<string,string> = {blue:'#2563eb',green:'#16a34a',purple:'#9333ea',orange:'#f97316',red:'#dc2626',teal:'#0d9488'}
-                    const fonts: Record<string,string> = {small:'13px',medium:'15px',large:'17px'}
-                    const themes: Record<string,{bg:string;card:string;text:string;border:string;sidebar:string}> = {
-                      light:{bg:'#f9fafb',card:'#ffffff',text:'#111827',border:'#e5e7eb',sidebar:'#111827'},
-                      dark:{bg:'#1f2937',card:'#374151',text:'#f9fafb',border:'#4b5563',sidebar:'#030712'},
-                      classic:{bg:'#f5f0e8',card:'#fefcf8',text:'#2c1a0e',border:'#d4b896',sidebar:'#3d2b1f'},
-                    }
-                    const theme = themes[appTheme.mode]
-                    const root = document.documentElement
-                    root.style.setProperty('--color-primary', colors[appTheme.primaryColor])
-                    root.style.setProperty('--color-bg', theme.bg)
-                    root.style.setProperty('--color-card', theme.card)
-                    root.style.setProperty('--color-text', theme.text)
-                    root.style.setProperty('--color-border', theme.border)
-                    root.style.setProperty('--color-sidebar', theme.sidebar)
-                    const sv: Record<string,Record<string,string>> = {
-                      light:{'--sidebar-text':'#000000','--sidebar-hover-bg':'#F1F5F9','--sidebar-hover-text':'#0F172A','--sidebar-active-bg':colors[appTheme.primaryColor],'--sidebar-active-text':'#FFFFFF','--sidebar-border':'#CBD5E1','--sidebar-group-text':'#374151','--sidebar-title':'#000000','--sidebar-icon':'#374151'},
-                      dark:{'--sidebar-text':'#CBD5E1','--sidebar-hover-bg':'#1f2937','--sidebar-hover-text':'#FFFFFF','--sidebar-active-bg':colors[appTheme.primaryColor],'--sidebar-active-text':'#FFFFFF','--sidebar-border':'#374151','--sidebar-group-text':'#6B7280','--sidebar-title':'#FFFFFF','--sidebar-icon':'#9CA3AF'},
-                      classic:{'--sidebar-text':'#e8d5c4','--sidebar-hover-bg':'#5c4033','--sidebar-hover-text':'#fefcf8','--sidebar-active-bg':'#8b4513','--sidebar-active-text':'#FFFFFF','--sidebar-border':'#5c4033','--sidebar-group-text':'#a0836e','--sidebar-title':'#fefcf8','--sidebar-icon':'#a0836e'},
-                    }
-                    Object.entries(sv[appTheme.mode] || sv.light).forEach(([k,v]) => root.style.setProperty(k,v))
-                    document.body.style.fontSize = fonts[appTheme.fontSize]
-                    document.body.style.backgroundColor = theme.bg
-                    document.body.style.color = theme.text
                     window.dispatchEvent(new Event('theme-updated'))
                     setAppearanceMsg('✓ ' + t.appearance_saved)
                     setTimeout(() => setAppearanceMsg(''), 2000)
@@ -1018,44 +997,44 @@ export default function SettingsPage() {
                   </button>
                   {selectableRoles.map((r:any) => (
                     <button key={r.id} onClick={() => setUserModal({...userModal, role: r.name, role_id: r.id, permissions: null})}
-                      className={'px-3 py-1.5 min-h-11 rounded-lg text-xs font-medium border-2 transition-all ' + (userModal.role_id===r.id ? 'border-blue-500 bg-info-bg text-blue-700' : 'border-line text-ink-muted')}>
+                      className={'px-3 py-1.5 min-h-11 rounded-lg text-xs font-medium border-2 transition-all ' + (userModal.role_id===r.id ? 'border-info bg-info-bg text-info' : 'border-line text-ink-muted')}>
                       {r.name}
                     </button>
                   ))}
                 </div>
                 {userModal.role_id && userModal.permissions !== null && userModal.permissions !== undefined && (
                   <div className="mb-3 rounded-lg border border-warning-border bg-warning-bg p-3">
-                    <p className="text-xs text-amber-900">
+                    <p className="text-xs text-warning">
                       ဤဝန်ထမ်းသည် Role Default Permission မဟုတ်ဘဲ သီးခြား Permission များကို အသုံးပြုနေသည်။ Role Permission ပြောင်းလဲမှုများသည် ဤဝန်ထမ်းထံ အလိုအလျောက် မသက်ရောက်ပါ။
                     </p>
                     <button
                       type="button"
                       onClick={() => setUserModal({ ...userModal, permissions: null })}
-                      className="mt-2 rounded-md border border-amber-300 bg-surface-1 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 min-h-11"
+                      className="mt-2 rounded-md border border-warning-border bg-surface-1 px-3 py-1.5 text-xs font-semibold text-warning hover:bg-warning-bg min-h-11"
                     >
                       Role Default Permission သို့ ပြန်ထားမည်
                     </button>
                   </div>
                 )}
                 {String(userModal.role || '').trim().toLowerCase() === 'admin' ? (
-                  <div className="space-y-3 rounded-lg border border-violet-200 bg-violet-50 p-3">
+                  <div className="space-y-3 rounded-lg border border-[color:var(--color-violet-border)] bg-[color:var(--color-violet-bg)] p-3">
                     <div>
-                      <p className="text-xs font-semibold text-violet-900">Admin Template</p>
+                      <p className="text-xs font-semibold text-[color:var(--color-violet)]">Admin Template</p>
                       <select value={userModal.admin_permission_template || 'custom'} disabled={!actorIsOwner}
                         onChange={event => {
                           const template = event.target.value
                           const ceiling = Array.isArray(company?.admin_permission_ceiling) ? company.admin_permission_ceiling : []
                           const preset = ADMIN_PERMISSION_TEMPLATES[template]?.permissions || []
                           setUserModal({ ...userModal, admin_permission_template: template, permissions: preset.filter(permission => ceiling.includes(permission)) })
-                        }} className="mt-1 w-full rounded-lg border border-violet-200 bg-white p-2 text-sm">
+                        }} className="mt-1 w-full rounded-lg border border-[color:var(--color-violet-border)] bg-surface-1 p-2 text-sm">
                         {Object.entries(ADMIN_PERMISSION_TEMPLATES).map(([key, template]) => <option key={key} value={key}>{template.label}</option>)}
                       </select>
                     </div>
                     <div>
-                      <p className="text-xs font-semibold text-violet-900">Individual Permission</p>
-                      <p className="mt-1 mb-2 text-xs text-violet-800">Company Permission Ceiling အတွင်းရှိ ခွင့်ပြုချက်များကိုသာ ရွေးနိုင်သည်။ Dashboard ကို အလိုအလျောက် ခွင့်ပြုထားသည်။</p>
+                      <p className="text-xs font-semibold text-[color:var(--color-violet)]">Individual Permission</p>
+                      <p className="mt-1 mb-2 text-xs text-[color:var(--color-violet)]">Company Permission Ceiling အတွင်းရှိ ခွင့်ပြုချက်များကိုသာ ရွေးနိုင်သည်။ Dashboard ကို အလိုအလျောက် ခွင့်ပြုထားသည်။</p>
                       {!actorIsOwner && (
-                        <p role="status" className="mb-2 rounded-lg border border-warning-border bg-warning-bg p-2 text-xs text-amber-900">
+                        <p role="status" className="mb-2 rounded-lg border border-warning-border bg-warning-bg p-2 text-xs text-warning">
                           Admin Permission ပြင်ဆင်ခွင့်သည် Owner သာဖြစ်သည်။ Owner အကောင့်ဖြင့် ဝင်ထားကြောင်း စစ်ဆေးပါ။
                         </p>
                       )}
@@ -1070,7 +1049,7 @@ export default function SettingsPage() {
                           const selected = Array.isArray(userModal.permissions) ? userModal.permissions : []
                           const allowed = ceiling.includes(page.key)
                           return (
-                            <label key={page.key} className={`flex items-center gap-2 rounded-lg border px-2 py-2 text-xs ${allowed ? 'bg-white' : 'bg-surface-2 opacity-50'}`}>
+                            <label key={page.key} className={`flex items-center gap-2 rounded-lg border px-2 py-2 text-xs ${allowed ? 'bg-surface-1' : 'bg-surface-2 opacity-50'}`}>
                               <input type="checkbox" disabled={!actorIsOwner || !allowed} checked={selected.includes(page.key)}
                                 onChange={event => {
                                   const next = event.target.checked ? [...selected, page.key] : selected.filter((permission:string) => permission !== page.key)

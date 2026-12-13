@@ -9,9 +9,9 @@ import { useI18n } from '@/lib/i18n'
 import { StickyNote } from 'lucide-react'
 
 const STATUS_COLORS: Record<string,string> = {
-  pending: 'bg-yellow-100 text-yellow-700',
-  posted: 'bg-green-100 text-green-700',
-  void: 'bg-red-100 text-red-600',
+  pending: 'bg-warning-bg text-warning',
+  posted: 'bg-success-bg text-success',
+  void: 'bg-danger-bg text-danger',
 }
 
 export default function DamagedStockPage() {
@@ -180,12 +180,12 @@ export default function DamagedStockPage() {
           <div>
             <h1 className="text-xl md:text-2xl font-bold text-ink">{tAny.dmg_title}</h1>
           </div>
-          <span className="text-xs px-3 py-2 rounded-lg bg-warning-bg text-amber-800 border border-warning-border">GRN မှ အလိုအလျောက်မှတ်တမ်းတင်သည်</span>
+          <span className="text-xs px-3 py-2 rounded-lg bg-warning-bg text-warning border border-warning-border">GRN မှ အလိုအလျောက်မှတ်တမ်းတင်သည်</span>
         </div>
 
         {loadError && <div role="alert" className="mb-4 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger">{loadError}</div>}
 
-        <div className="mb-4 rounded-xl border border-info-border bg-info-bg p-3 text-sm text-blue-800">
+        <div className="mb-4 rounded-xl border border-info-border bg-info-bg p-3 text-sm text-info">
           ပျက်စီးပစ္စည်းများကို GRN လက်ခံစဉ် Quarantine အဖြစ် အလိုအလျောက်သိမ်းဆည်းထားသည်။ ဤတန်ဖိုးသည် ဆုံးရှုံးမှုမဟုတ်သေးဘဲ သီးခြားထိန်းသိမ်းထားသော Inventory Asset ဖြစ်သည်။ Supplier AP ထပ်မတိုးစေရန် ဤစာမျက်နှာတွင် တိုက်ရိုက်ထည့်/ပြင်ခြင်းကို ပိတ်ထားသည်။ Supplier Return ကို အရေအတွက်တစ်စိတ်တစ်ပိုင်းစီ ပြန်ပို့နိုင်ပြီး Supplier AP နှင့် မပြန်ရနိုင်သော သယ်ယူစရိတ်ကို သီးခြားစာရင်းသွင်းသည်။
         </div>
 
@@ -291,7 +291,7 @@ export default function DamagedStockPage() {
                 onChange={e=>setResalePrice(e.target.value)}
                 required className="mt-1 w-full rounded-lg border border-line px-3 py-2" />
             </label>
-            <div className="rounded-lg bg-info-bg border border-info-border p-3 text-sm text-blue-900">
+            <div className="rounded-lg bg-info-bg border border-info-border p-3 text-sm text-info">
               ရောင်းရငွေ: K {(Math.round(Number(resaleQuantity||0)*Number(resalePrice||0)*100)/100).toLocaleString()}<br/>
               Landed cost: K {(Math.round(Number(resaleQuantity||0)*Number(resellingItem.landed_unit_cost||0)*100)/100).toLocaleString()}<br/>
               ခန့်မှန်းအမြတ်/အရှုံး: K {((Math.round(Number(resaleQuantity||0)*Number(resalePrice||0)*100)/100)-(Math.round(Number(resaleQuantity||0)*Number(resellingItem.landed_unit_cost||0)*100)/100)).toLocaleString()}
@@ -331,7 +331,7 @@ export default function DamagedStockPage() {
                 required className="mt-1 w-full rounded-lg border border-line px-3 py-2"
               />
             </label>
-            <div className="rounded-lg bg-warning-bg border border-warning-border p-3 text-sm text-amber-900">
+            <div className="rounded-lg bg-warning-bg border border-warning-border p-3 text-sm text-warning">
               Supplier AP လျှော့မည့်တန်ဖိုး: K {(Math.round(Number(returnQuantity||0) * Number(returningItem.unit_cost||0) * 100) / 100).toLocaleString()}<br/>
               ပြန်မရနိုင်သော သယ်ယူစရိတ်: K {((Math.round(Number(returnQuantity||0) * Number(returningItem.landed_unit_cost||0) * 100) / 100) - (Math.round(Number(returnQuantity||0) * Number(returningItem.unit_cost||0) * 100) / 100)).toLocaleString()}
             </div>

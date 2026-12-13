@@ -324,7 +324,7 @@ export default function AIConfigPage() {
                       </div>
                       <input value={faq.q} onChange={e=>setFaq(i,'q',e.target.value)} className="w-full text-xs px-3 py-2 rounded-xl mb-2 border border-line bg-surface-1 text-ink" placeholder={t.faqQPlaceholder}/>
                       <div className="flex items-center gap-2 mb-2">
-                        <span className="text-xs px-2 py-0.5 rounded-lg font-semibold bg-success-bg text-[#065f46]">{t.faqA}</span>
+                        <span className="text-xs px-2 py-0.5 rounded-lg font-semibold bg-success-bg text-success">{t.faqA}</span>
                       </div>
                       <textarea value={faq.a} onChange={e=>setFaq(i,'a',e.target.value)} rows={2} className="w-full text-xs px-3 py-2 rounded-xl resize-none border border-line bg-surface-1 text-ink" placeholder={t.faqAPlaceholder}/>
                     </div>

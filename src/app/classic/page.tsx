@@ -196,8 +196,18 @@ export default function LandingPage() {
     const saved = localStorage.getItem('app_lang') as 'en'|'my'|'th'|null
     if (saved && ['en','my','th'].includes(saved)) setLang(saved)
     const root = document.documentElement
+    // Classic landing is a fixed light design, but the forced light theme
+    // must not leak into the next page: restore the saved theme on unmount,
+    // otherwise dark-theme users get a mixed palette on /login and beyond.
+    const prevTheme = root.getAttribute('data-theme')
+    const prevColorScheme = root.style.colorScheme
     root.setAttribute('data-theme', 'light')
     root.style.colorScheme = 'light'
+    return () => {
+      if (prevTheme) root.setAttribute('data-theme', prevTheme)
+      else root.removeAttribute('data-theme')
+      root.style.colorScheme = prevColorScheme
+    }
   }, [])
 
   const switchLang = (l: 'en'|'my'|'th') => {

@@ -366,7 +366,7 @@ export default function BankAccountsPage() {
               <div className="flex items-center justify-between p-3 bg-surface-2 rounded-xl">
                 <span className="text-sm text-ink-secondary">{(t as any).bank_active}</span>
                 <button onClick={() => setModal(m => ({ ...m, data: { ...m.data, is_active: !m.data.is_active } }))}
-                  role="switch" aria-checked={d.is_active} aria-label={(t as any).bank_active} className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${d.is_active ? 'bg-[var(--color-primary)]' : 'bg-gray-300'}`}>
+                  role="switch" aria-checked={d.is_active} aria-label={(t as any).bank_active} className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${d.is_active ? 'bg-[var(--color-primary)]' : 'bg-[color:var(--color-border)]'}`}>
                   <span className={`inline-block h-4 w-4 transform rounded-full bg-surface-1 transition-transform ${d.is_active ? 'translate-x-6' : 'translate-x-1'}`}/>
                 </button>
               </div>

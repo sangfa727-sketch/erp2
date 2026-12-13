@@ -484,7 +484,7 @@ export default function ARPage() {
 
                   onClick={()=>setFilterCustomer(c.id)}>
                   <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold bg-[rgba(249,115,22,0.12)] text-[#ea580c]"
+                    <div className="w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold bg-[rgba(249,115,22,0.12)] text-warning"
                      >
                       {c.name.charAt(0)}
                     </div>
@@ -517,7 +517,7 @@ export default function ARPage() {
                   <tr><td colSpan={4} className="text-center p-8 text-ink-muted">{t.ar_no_debt}</td></tr>
                 ) : customerList.map(c => (
                   <tr key={c.id} data-pressable className="border-b hover:bg-surface-2 cursor-pointer" onClick={() => setFilterCustomer(c.id)}>
-                    <td className="p-3 font-medium text-blue-700">{c.name}</td>
+                    <td className="p-3 font-medium text-info">{c.name}</td>
                     <td className="p-3 text-center text-ink-muted">{c.sales.length} {t.ar_times}</td>
                     <td className="p-3 text-right font-bold text-warning">K {c.totalDebt.toLocaleString()}</td>
                     <td className="p-3 text-center">
@@ -575,7 +575,7 @@ export default function ARPage() {
                               <div key={i} className="flex items-center gap-1 text-xs min-w-0">
                                 <span className="font-medium text-ink truncate">{(item.product as any)?.name||'-'}</span>
                                 <span className="text-ink-muted">×</span>
-                                <span className="text-blue-700 font-bold">{item.quantity} {(item.product as any)?.unit||'ခု'}</span>
+                                <span className="text-info font-bold">{item.quantity} {(item.product as any)?.unit||'ခု'}</span>
                                 <span className="text-ink-muted">@ K {Number(item.unit_price).toLocaleString()}</span>
                               </div>
                             ))}
@@ -795,7 +795,7 @@ export default function ARPage() {
             <div className="grid grid-cols-3 gap-2 mb-4">
               {([['cash','Cash'],['bank','Bank'],['split','Split']] as [string,string][]).map(([val,label]) => (
                 <button key={val} onClick={() => setBatchPayMethod(val as any)} disabled={!!batchPlan}
-                  className={"p-2 min-h-11 rounded-xl border-2 text-center text-xs font-medium transition-all disabled:opacity-50 " + (batchPayMethod===val ? "border-blue-500 bg-info-bg text-blue-700" : "border-line")}>
+                  className={"p-2 min-h-11 rounded-xl border-2 text-center text-xs font-medium transition-all disabled:opacity-50 " + (batchPayMethod===val ? "border-info bg-info-bg text-info" : "border-line")}>
                   {label}
                 </button>
               ))}

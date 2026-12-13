@@ -1,6 +1,6 @@
 'use client'
 import { useEffect } from 'react'
-import { FONT_SIZES, PRIMARY_COLORS, STATUS_TOKENS, THEMES, type ThemeMode } from '@/lib/theme'
+import { EXTENDED_TOKENS, FONT_SIZES, PRIMARY_COLORS, STATUS_TOKENS, THEMES, type ThemeMode } from '@/lib/theme'
 
 // ThemeApplier owns the pre-hydration palette. All token values come from the
 // single canonical source in src/lib/theme.ts (THEMES / STATUS_TOKENS /
@@ -39,7 +39,19 @@ export default function ThemeApplier() {
         root.style.setProperty('--sidebar-active-text', '#FFFFFF')
         // Canonical secondary-text name (used ~105x across src) + status tones.
         root.style.setProperty('--color-text-secondary', theme.textSub)
+        // Every palette variable must be applied inline here. Anything left
+        // to the [data-theme] stylesheet (--surface-1 and --auth-gradient
+        // were missing) breaks when a page temporarily flips data-theme:
+        // inline vars stay on the saved theme while stylesheet vars follow
+        // the flipped attribute, producing e.g. a white login card with
+        // near-white dark-theme text.
+        root.style.setProperty('--surface-1', theme.card)
+        root.style.setProperty('--color-text-sub', theme.textSub)
+        root.style.setProperty('--color-nav-active', theme.navActive)
         Object.entries(STATUS_TOKENS[mode]).forEach(([variable, value]) => {
+          root.style.setProperty(variable, value)
+        })
+        Object.entries(EXTENDED_TOKENS[mode]).forEach(([variable, value]) => {
           root.style.setProperty(variable, value)
         })
 
