@@ -22,15 +22,40 @@ CREATE TABLE public.profiles (
   company_id uuid NOT NULL REFERENCES public.companies(id),
   full_name text NOT NULL,
   role text NOT NULL,
+  role_id uuid,
+  permissions text[],
+  admin_permission_template text,
   login_pin text,
   is_active boolean DEFAULT true,
   is_deleted boolean DEFAULT false,
   created_at timestamptz DEFAULT now()
 );
 
+CREATE TABLE public.audit_events (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  company_id uuid NOT NULL REFERENCES public.companies(id),
+  user_id uuid,
+  request_id uuid,
+  event_name text NOT NULL,
+  payload_json jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE OR REPLACE FUNCTION auth.uid()
+RETURNS uuid LANGUAGE sql STABLE AS $
+  SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+$;
+
+CREATE OR REPLACE FUNCTION public.fn_guard_profile_role_changes()
+RETURNS trigger LANGUAGE plpgsql AS $ BEGIN RETURN NEW; END $;
+CREATE TRIGGER trg_profiles_guard_owner_role
+BEFORE INSERT OR UPDATE ON public.profiles
+FOR EACH ROW EXECUTE FUNCTION public.fn_guard_profile_role_changes();
+
 CREATE TABLE auth.users (
   id uuid PRIMARY KEY,
   email text NOT NULL,
+  email_confirmed_at timestamptz DEFAULT now(),
   raw_user_meta_data jsonb DEFAULT '{}'::jsonb
 );
 
