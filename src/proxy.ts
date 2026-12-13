@@ -123,6 +123,11 @@ export async function proxy(request: NextRequest) {
     return copyCookies(response, redirect)
   }
 
+  // Authenticated workspace pages contain tenant-specific data. Prevent the
+  // browser from treating protected HTML as a reusable HTTP cache entry.
+  response.headers.set('Cache-Control', 'private, no-store, no-cache, must-revalidate, max-age=0')
+  response.headers.set('Pragma', 'no-cache')
+
   const permissionKey = requiredPermission(pathname)
   if (!permissionKey) return response
 
