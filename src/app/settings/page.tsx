@@ -138,6 +138,15 @@ export default function SettingsPage() {
     { id: 'roles', icon: ShieldCheck, label: t.role_management },
   ]
   const canManageStaff = actorIsOwner || (actorIsAdmin && actorPermissions.includes('employees'))
+  const getPermissionLabel = (key: string) => {
+    const labels: Record<string, string> = {
+      pos: t.pos, products: t.products, inventory: t.inventory, grn: t.grn,
+      customers: t.customers, suppliers: t.suppliers, purchases: t.purchases,
+      shipments: t.shipments, expenses: t.expenses, reports: t.reports,
+      employees: t.staff, settings: t.settings_title,
+    }
+    return labels[key] || ALL_PAGES.find(page => page.key === key)?.label || key
+  }
   const visibleTabs = TABS.filter(tab => {
     if (['users', 'pin', 'roles'].includes(tab.id)) return canManageStaff
     // Admins who can open Settings only through the employees exception must not
@@ -569,15 +578,9 @@ export default function SettingsPage() {
             <div>
               <p className="mb-2 text-xs font-semibold text-violet-900">လက်ရှိ အသုံးပြုနိုင်သည်</p>
               <div className="flex flex-wrap gap-2">
-                {actorPermissions.filter((key) => key !== 'dashboard' && key !== 'all').map((key) => {
-                  const labels: Record<string, string> = {
-                    pos: t.pos, products: t.products, inventory: t.inventory, grn: t.grn,
-                    customers: t.customers, suppliers: t.suppliers, purchases: t.purchases,
-                    shipments: t.shipments, expenses: t.expenses, reports: t.reports,
-                  }
-                  const label = labels[key] || ALL_PAGES.find(page => page.key === key)?.label || key
-                  return <span key={key} className="rounded-full border border-violet-200 bg-white px-3 py-1 text-xs font-medium text-violet-950">{label}</span>
-                })}
+                {actorPermissions.filter((key) => key !== 'dashboard' && key !== 'all').map((key) => (
+                  <span key={key} className="rounded-full border border-violet-200 bg-white px-3 py-1 text-xs font-medium text-violet-950">{getPermissionLabel(key)}</span>
+                ))}
                 {actorPermissions.filter((key) => key !== 'dashboard' && key !== 'all').length === 0 && (
                   <span className="text-xs text-violet-800">Dashboard သာ အသုံးပြုနိုင်ပါသည်။</span>
                 )}
@@ -588,7 +591,7 @@ export default function SettingsPage() {
               <div className="mt-3 space-y-2">
                 <div>
                   <p className="mb-1 text-xs font-semibold text-violet-900">Admin အကောင့်သို့ ပေးအပ်ထားသော Permission</p>
-                  <p className="text-xs text-violet-800">{actorAssignedPermissions.filter(key => key !== 'dashboard' && key !== 'all').map(key => ALL_PAGES.find(page => page.key === key)?.label || key).join('၊ ') || 'မရှိသေးပါ'}</p>
+                  <p className="text-xs text-violet-800">{actorAssignedPermissions.filter(key => key !== 'dashboard' && key !== 'all').map(getPermissionLabel).join('၊ ') || 'မရှိသေးပါ'}</p>
                 </div>
                 <p className="text-xs text-violet-800">လက်ရှိအသုံးပြုခွင့်သည် အထက်ပါ Permission များနှင့် Owner သတ်မှတ်ထားသော Ceiling တို့၏ ဆုံချက်ဖြစ်သည်။ Ceiling ပြင်ပ Permission များကို အသုံးမပြုနိုင်ပါ။</p>
               </div>
