@@ -12,6 +12,23 @@ alter role service_role bypassrls;
 
 create schema if not exists auth;
 create schema if not exists extensions;
+
+create table auth.users (
+  id uuid primary key,
+  email text not null,
+  email_confirmed_at timestamptz,
+  created_at timestamptz default now()
+);
+
+create table public.audit_events (
+  id uuid primary key default extensions.gen_random_uuid(),
+  company_id uuid not null,
+  user_id uuid,
+  request_id text,
+  event_name text not null,
+  payload_json jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
 create extension if not exists pgcrypto with schema extensions;
 create extension if not exists "uuid-ossp" with schema extensions;
 
@@ -184,7 +201,10 @@ grant select,insert,update,delete on public.profiles,public.roles,public.compani
   public.support_conversations,public.support_messages,public.support_tickets,
   public.support_pending_orders to authenticated;
 -- Test-only trusted identity seeding; mirrors server-side service_role bypass.
-grant insert on public.profiles to service_role;
+grant insert, update, select on public.profiles to service_role;
+grant select on public.companies, auth.users to service_role;
+grant insert, select on public.audit_events to service_role;
+grant usage on schema auth to service_role;
 grant execute on function public.set_staff_pin(uuid,text) to authenticated;
 grant execute on function public.verify_staff_pin(uuid,text) to authenticated;
 grant execute on function public.rpc_reverse_pos_sale(uuid,uuid,text) to authenticated;
