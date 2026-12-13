@@ -59,6 +59,14 @@ BEGIN
     RAISE EXCEPTION 'OWNER PROTECTION: obsolete recovery RPC still exists';
   END IF;
 
+  -- Owner actions must remain tenant-scoped and cannot self-appoint other Owners.
+  IF position('Owners may manage profiles only inside their own company' in
+       pg_get_functiondef('public.fn_guard_profile_role_changes()'::regprocedure)) = 0
+     OR position('Only trusted server operations can promote a profile to Owner' in
+       pg_get_functiondef('public.fn_guard_profile_role_changes()'::regprocedure)) = 0 THEN
+    RAISE EXCEPTION 'OWNER PROTECTION: role guard is missing Owner tenant/role boundaries';
+  END IF;
+
   -- Role protections must remain enabled after the one-time promotion.
   IF NOT EXISTS (
     SELECT 1 FROM pg_trigger t
