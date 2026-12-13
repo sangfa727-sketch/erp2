@@ -455,3 +455,35 @@ begin
   end if;
 end;
 $recovery_privilege_contract$;
+
+
+-- Regression: Admin cannot appoint another Admin by setting permissions to NULL.
+-- The NULL grant bypassed the previous structural guard and must be rejected.
+set role authenticated;
+select set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000002',false);
+do $admin_appointment_escalation$
+begin
+  begin
+    update public.profiles
+    set role='Admin', role_id=null, permissions=null
+    where id='20000000-0000-4000-8000-000000000003';
+    raise exception 'RBAC: Admin promoted Staff to Admin using NULL permissions';
+  exception when sqlstate '42501' then
+    null;
+  end;
+
+  begin
+    insert into public.profiles(
+      id,company_id,auth_user_id,full_name,role,role_id,permissions
+    ) values (
+      '20000000-0000-4000-8000-000000000010',
+      '10000000-0000-4000-8000-000000000001',
+      null,'Admin created by Admin','Admin',null,null
+    );
+    raise exception 'RBAC: Admin created another Admin profile';
+  exception when sqlstate '42501' then
+    null;
+  end;
+end;
+$admin_appointment_escalation$;
+reset role;
