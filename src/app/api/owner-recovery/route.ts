@@ -4,8 +4,6 @@ import { NextRequest, NextResponse } from 'next/server'
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
-const OPERATOR_AUTH_ID = '29d00970-86e9-476e-bf30-939d0de22a20'
-const OPERATOR_EMAIL = 'sangfa727@gmail.com'
 const TARGET_EMAILS = new Set([
   'hnin08576@gmail.com',
   'jnsaiifa@gmail.com',
@@ -24,12 +22,10 @@ function json(body: unknown, status = 200) {
 export async function POST(request: NextRequest) {
   const origin = request.headers.get('origin')
   if (!origin) return json({ error: 'Request origin is required' }, 403)
-  if (origin) {
-    try {
-      if (new URL(origin).origin !== request.nextUrl.origin) return json({ error: 'Invalid request origin' }, 403)
-    } catch {
-      return json({ error: 'Invalid request origin' }, 403)
-    }
+  try {
+    if (new URL(origin).origin !== request.nextUrl.origin) return json({ error: 'Invalid request origin' }, 403)
+  } catch {
+    return json({ error: 'Invalid request origin' }, 403)
   }
 
   if (!request.headers.get('content-type')?.toLowerCase().includes('application/json')) {
@@ -66,18 +62,17 @@ export async function POST(request: NextRequest) {
   })
 
   const { data: { user }, error: userError } = await supabase.auth.getUser()
-  if (userError || !user || user.id !== OPERATOR_AUTH_ID ||
-      user.email?.toLowerCase() !== OPERATOR_EMAIL) {
-    return json({ error: 'Operator account is not authorized' }, 403)
+  if (userError || !user || user.email?.toLowerCase() !== email) {
+    return json({ error: 'Sign in with the target company account to continue' }, 403)
   }
   const { data: { session }, error: sessionError } = await supabase.auth.getSession()
   if (sessionError || !session?.access_token) return json({ error: 'Active login session required' }, 401)
 
   try {
-    const response = await fetch(`${url}/functions/v1/trusted-owner-promotion`, {
+    const response = await fetch(url + '/functions/v1/trusted-owner-promotion', {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${session.access_token}`,
+        Authorization: 'Bearer ' + session.access_token,
         apikey: anonKey,
         'Content-Type': 'application/json',
       },
