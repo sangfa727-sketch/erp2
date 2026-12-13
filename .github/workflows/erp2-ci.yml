@@ -188,6 +188,7 @@ jobs:
           createdb -h localhost -U postgres owner_delete_test || true
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/owner_only_company_deletion_fixture.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261208130000_owner_only_company_deletion.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213160000_scope_company_deletion_to_active_owner.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/owner_only_company_deletion_contract.sql
 
       - name: New company Owner signup migration and runtime contract
@@ -198,6 +199,7 @@ jobs:
           createdb -h localhost -U postgres owner_signup_test || true
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/owner_signup_fixture.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261208150000_create_new_companies_with_owner_role.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213150000_restore_owner_signup_and_retire_recovery.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/owner_signup_contract.sql
 
       - name: Owner signup source contract
@@ -214,6 +216,8 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261210110000_company_admin_permission_ceiling.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261211120000_individual_admin_permissions.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213130000_trusted_owner_recovery.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213170000_require_owner_for_admin_appointment.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213180000_owner_staff_permission_authority.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/owner_admin_permission_ceiling_runtime.sql
           node scripts/owner-admin-permission-contract.mjs
 

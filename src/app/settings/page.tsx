@@ -101,6 +101,8 @@ export default function SettingsPage() {
   const [actorIsOwner, setActorIsOwner] = useState(false)
   const [actorIsAdmin, setActorIsAdmin] = useState(false)
   const [actorPermissions, setActorPermissions] = useState<string[]>([])
+  const [actorAssignedPermissions, setActorAssignedPermissions] = useState<string[]>([])
+  const [actorPermissionCeiling, setActorPermissionCeiling] = useState<string[]>([])
   const [ceilingSaving, setCeilingSaving] = useState(false)
   const [compSaving, setCompSaving] = useState(false)
   const [users, setUsers] = useState<any[]>([])
@@ -137,6 +139,12 @@ export default function SettingsPage() {
     { id: 'roles', icon: ShieldCheck, label: t.role_management },
   ]
   const canManageStaff = actorIsOwner || (actorIsAdmin && actorPermissions.includes('employees'))
+  const canAssignPermission = (permission: string) => actorIsOwner || (actorIsAdmin && (actorPermissions.includes('all') || actorPermissions.includes(permission)))
+  const getPermissionLabel = (key: string) => {
+    const localizedLabel = (t as any)[key]
+    return localizedLabel || ALL_PAGES.find(page => page.key === key)?.label || key
+  }
+
   const visibleTabs = TABS.filter(tab => {
     if (['users', 'pin', 'roles'].includes(tab.id)) return canManageStaff
     // Admins who can open Settings only through the employees exception must not
@@ -175,6 +183,8 @@ export default function SettingsPage() {
     setActorIsOwner(actorContext?.isOwner === true)
     setActorIsAdmin(actorContext?.isAdmin === true)
     setActorPermissions(Array.isArray(actorContext?.permissions) ? actorContext.permissions : [])
+    setActorAssignedPermissions(Array.isArray(actorContext?.assignedPermissions) ? actorContext.assignedPermissions : [])
+    setActorPermissionCeiling(Array.isArray(actorContext?.permissionCeiling) ? actorContext.permissionCeiling : [])
     const supabaseClient = createClient()
     const [compRes, usrsRes, uomRes, rolesRes, printerRes, rcptRes] = await Promise.all([
       supabaseClient.from('companies').select('*').eq('id', cid).maybeSingle(),
@@ -426,7 +436,16 @@ export default function SettingsPage() {
   }
 
   // Admin is a reserved system role, not a company-defined Role Template.
-  const selectableRoles = roles.filter((role: any) => String(role.name || '').trim().toLowerCase() !== 'admin')
+  const selectableRoles = roles
+    .filter((role: any) => String(role.name || '').trim().toLowerCase() !== 'admin')
+    .filter((role: any) => actorIsOwner || (
+      actorIsAdmin &&
+      Array.isArray(role.permissions) &&
+      role.permissions.every((permission: unknown) =>
+        typeof permission === 'string' &&
+        (permission === 'dashboard' || actorPermissions.includes(permission))
+      )
+    ))
 
   const getEffectiveUserPermissions = (): string[] => {
     if (userModal?.permissions !== null && userModal?.permissions !== undefined) {
@@ -548,14 +567,49 @@ export default function SettingsPage() {
               <LogOut className="w-4 h-4" />
               <span className="hidden sm:inline">{t.logout}</span>
             </button>
-            {/* Delete account button */}
-            <button onClick={() => { setDeleteConfirmText(''); setDeleteCompanyConfirmText(''); setShowDeleteAccount(true) }}
-              className="flex items-center gap-1.5 px-3 py-2 md:px-4 rounded-xl text-sm font-medium transition-all active:scale-95 border-[1.5px] border-danger-border text-danger bg-transparent hover:bg-danger-bg">
-              <Trash2 className="w-4 h-4" />
-              <span className="hidden sm:inline">{t.delete_company}</span>
-            </button>
+            {/* Company deletion is an Owner-only destructive operation. */}
+            {actorIsOwner && (
+              <button onClick={() => { setDeleteConfirmText(''); setDeleteCompanyConfirmText(''); setShowDeleteAccount(true) }}
+                className="flex items-center gap-1.5 px-3 py-2 md:px-4 rounded-xl text-sm font-medium transition-all active:scale-95 border-[1.5px] border-danger-border text-danger bg-transparent hover:bg-danger-bg">
+                <Trash2 className="w-4 h-4" />
+                <span className="hidden sm:inline">{t.delete_company}</span>
+              </button>
+            )}
           </div>
         </div>
+        {actorIsAdmin && (
+          <section aria-label="Admin လုပ်ပိုင်ခွင့်အခြေအနေ" className="mb-5 rounded-xl border border-violet-200 bg-violet-50/60 p-4 space-y-3">
+            <div>
+              <h2 className="text-sm font-bold text-violet-950">သင့် Admin အကောင့်၏ လုပ်ပိုင်ခွင့်များ</h2>
+              <p className="mt-1 text-xs text-violet-800">Owner က သတ်မှတ်ထားသော Ceiling နှင့် သင့်အကောင့်သို့ ပေးအပ်ထားသော Permission နှစ်ခုလုံးကို ဖြတ်သန်းပြီး လက်ရှိအသုံးပြုနိုင်သည့် လုပ်ဆောင်ချက်များဖြစ်သည်။</p>
+            </div>
+            <div>
+              <p className="mb-2 text-xs font-semibold text-violet-900">လက်ရှိ အသုံးပြုနိုင်သည်</p>
+              <div className="flex flex-wrap gap-2">
+                {actorPermissions.filter((key) => key !== 'dashboard' && key !== 'all').map((key) => (
+                  <span key={key} className="rounded-full border border-violet-200 bg-white px-3 py-1 text-xs font-medium text-violet-950">{getPermissionLabel(key)}</span>
+                ))}
+                {actorPermissions.filter((key) => key !== 'dashboard' && key !== 'all').length === 0 && (
+                  <span className="text-xs text-violet-800">Dashboard သာ အသုံးပြုနိုင်ပါသည်။</span>
+                )}
+              </div>
+            </div>
+            <details className="border-t border-violet-200 pt-2">
+              <summary className="cursor-pointer text-xs font-medium text-violet-900">သတ်မှတ်ပေးထားသော Permission နှင့် Ceiling ကန့်သတ်ချက်ကို ကြည့်ရန်</summary>
+              <div className="mt-3 space-y-2">
+                <div>
+                  <p className="mb-1 text-xs font-semibold text-violet-900">Admin အကောင့်သို့ ပေးအပ်ထားသော Permission</p>
+                  <p className="text-xs text-violet-800">{actorAssignedPermissions.filter(key => key !== 'dashboard' && key !== 'all').map(getPermissionLabel).join('၊ ') || 'မရှိသေးပါ'}</p>
+                </div>
+                <div>
+                  <p className="mb-1 text-xs font-semibold text-violet-900">Owner သတ်မှတ်ထားသော Permission Ceiling</p>
+                  <p className="text-xs text-violet-800">{actorPermissionCeiling.map(getPermissionLabel).join('၊ ') || 'ခွင့်ပြုထားသော Module မရှိသေးပါ'}</p>
+                </div>
+                <p className="text-xs text-violet-800">လက်ရှိအသုံးပြုနိုင်သည့်စာရင်းသည် Admin ကိုယ်တိုင်ရရှိထားသော Permission နှင့် Owner သတ်မှတ်ထားသော Ceiling နှစ်ခုလုံး၏ ဆုံချက်ဖြစ်သည်။</p>
+              </div>
+            </details>
+          </section>
+        )}
         {fetchError && <div role="alert" className="mb-4 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger">{fetchError}</div>}
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
           {visibleTabs.map(tab_ => {
@@ -1067,9 +1121,10 @@ export default function SettingsPage() {
                     {ALL_PAGES.map((p:any) => {
                       const perms = getEffectiveUserPermissions()
                       const checked = perms.includes('all') || perms.includes(p.key)
+                      const allowed = canAssignPermission(p.key)
                       return (
-                        <label key={p.key} className="flex items-center gap-2 p-2 border rounded-lg cursor-pointer hover:bg-surface-2">
-                          <input type="checkbox" checked={checked}
+                        <label key={p.key} className={`flex items-center gap-2 p-2 border rounded-lg ${allowed ? 'cursor-pointer hover:bg-surface-2' : 'opacity-50'}`}>
+                          <input type="checkbox" checked={checked} disabled={!allowed && !checked}
                             onChange={() => {
                               const cur = getEffectiveUserPermissions()
                               const updated = cur.includes(p.key) ? cur.filter((x:string) => x !== p.key) : [...cur, p.key]
@@ -1104,12 +1159,16 @@ export default function SettingsPage() {
             <div className="mb-4">
               <label className="block text-xs font-medium text-ink-secondary mb-2">{t.settings_role_permissions}</label>
               <div className="grid grid-cols-2 gap-2">
-                {ALL_PAGES.map(p => (
-                  <label key={p.key} className="flex items-center gap-2 p-2 border rounded-lg cursor-pointer hover:bg-surface-2">
-                    <input type="checkbox" checked={(roleModal.permissions || []).includes(p.key)} onChange={() => togglePerm(p.key)} className="w-4 h-4" />
-                    <p.icon className="w-4 h-4 shrink-0" /><span className="text-sm">{p.label}</span>
-                  </label>
-                ))}
+                {ALL_PAGES.map(p => {
+                  const checked = (roleModal.permissions || []).includes(p.key)
+                  const allowed = canAssignPermission(p.key)
+                  return (
+                    <label key={p.key} className={`flex items-center gap-2 p-2 border rounded-lg ${allowed ? 'cursor-pointer hover:bg-surface-2' : 'opacity-50'}`}>
+                      <input type="checkbox" checked={checked} disabled={!allowed && !checked} onChange={() => togglePerm(p.key)} className="w-4 h-4" />
+                      <p.icon className="w-4 h-4 shrink-0" /><span className="text-sm">{p.label}</span>
+                    </label>
+                  )
+                })}
               </div>
             </div>
             <div className="flex gap-2">

@@ -1,6 +1,9 @@
 -- Runtime regression contract for Owner/Admin permission separation.
 -- Seed the extra negative-test identity through the same trusted role used
 -- by server-side Auth/profile provisioning. This is fixture-only privilege.
+-- Simulate the trusted Owner-authorized provisioning context for this fixture.
+select set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000001',false);
+select set_config('test.company_id','10000000-0000-4000-8000-000000000001',false);
 set role service_role;
 insert into public.profiles(id,company_id,auth_user_id,full_name,role,permissions,login_pin)
 values (
@@ -322,6 +325,21 @@ begin
     null;
   end;
 
+  -- Owner may grant a Staff user a system permission outside the shared Admin ceiling.
+  update public.profiles set permissions = array['products']::text[]
+  where id = '20000000-0000-4000-8000-000000000006';
+  if not found or (select permissions from public.profiles
+      where id='20000000-0000-4000-8000-000000000006') <> array['products']::text[] then
+    raise exception 'RBAC: Owner could not grant Staff a permission outside the Admin ceiling';
+  end if;
+
+  -- Staff must be able to use an Owner grant even when it is outside Admin ceiling.
+  perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000006',false);
+  if not public.fn_has_manual_permission(array['products']::text[]) then
+    raise exception 'RBAC: Staff permission evaluator incorrectly applied the Admin ceiling';
+  end if;
+  perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000001',false);
+
   -- Owner first aligns the legacy over-ceiling Staff grant, then can safely lower the ceiling.
   update public.profiles set permissions = array['pos']::text[]
   where id = '20000000-0000-4000-8000-000000000006';
@@ -455,3 +473,84 @@ begin
   end if;
 end;
 $recovery_privilege_contract$;
+
+
+-- Trigger-level defense: bypass RLS as the test database owner, but keep the
+-- authenticated Admin JWT. The canonical profile trigger must still reject it.
+reset role;
+select set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000002',false);
+do $admin_appointment_trigger_guard$
+declare
+  v_rows integer;
+begin
+  begin
+    update public.profiles
+    set role='Admin', role_id=null, permissions=null
+    where id='20000000-0000-4000-8000-000000000006';
+    get diagnostics v_rows = row_count;
+    if v_rows <> 1 then
+      raise exception 'RBAC TEST SETUP: expected one Staff row for trigger-level escalation test';
+    end if;
+    raise exception 'RBAC: Admin promoted Staff to Admin after bypassing RLS';
+  exception when sqlstate '42501' then
+    null;
+  end;
+end;
+$admin_appointment_trigger_guard$;
+
+-- RLS-level defense: temporarily disable table triggers in this isolated test
+-- database, then verify restrictive policies independently as authenticated.
+reset role;
+alter table public.profiles disable trigger user;
+set role authenticated;
+do $admin_appointment_escalation$
+declare
+  v_rows integer;
+begin
+  if current_user <> 'authenticated'
+     or auth.uid() is distinct from '30000000-0000-4000-8000-000000000002'::uuid
+     or lower(btrim(coalesce(public.current_user_role(),''))) <> 'admin' then
+    raise exception 'RBAC TEST SETUP: expected the authenticated Admin actor';
+  end if;
+
+  begin
+    update public.profiles
+    set role='Admin', role_id=null, permissions=null
+    where id='20000000-0000-4000-8000-000000000006';
+    get diagnostics v_rows = row_count;
+    if v_rows > 0 then
+      raise exception 'RBAC: Admin promoted Staff to Admin using NULL permissions';
+    end if;
+  exception when sqlstate '42501' then
+    null;
+  end;
+
+  begin
+    insert into public.profiles(
+      id,company_id,auth_user_id,full_name,role,role_id,permissions
+    ) values (
+      '20000000-0000-4000-8000-000000000010',
+      '10000000-0000-4000-8000-000000000001',
+      null,'Admin created by Admin','Admin',null,null
+    );
+    raise exception 'RBAC: Admin created another Admin profile';
+  exception when sqlstate '42501' then
+    null;
+  end;
+end;
+$admin_appointment_escalation$;
+reset role;
+alter table public.profiles enable trigger user;
+
+do $admin_appointment_no_side_effect$
+begin
+  if (select lower(role) from public.profiles
+      where id='20000000-0000-4000-8000-000000000006') <> 'sales' then
+    raise exception 'RBAC: failed Admin appointment changed the Staff role';
+  end if;
+  if exists (select 1 from public.profiles
+      where id='20000000-0000-4000-8000-000000000010') then
+    raise exception 'RBAC: Admin-created profile persisted despite denial';
+  end if;
+end;
+$admin_appointment_no_side_effect$;

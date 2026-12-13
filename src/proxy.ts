@@ -49,6 +49,10 @@ function requiredPermission(pathname: string) {
 
 function copyCookies(from: NextResponse, to: NextResponse) {
   from.cookies.getAll().forEach(cookie => to.cookies.set(cookie))
+  for (const header of ['Cache-Control', 'Expires', 'Pragma']) {
+    const value = from.headers.get(header)
+    if (value) to.headers.set(header, value)
+  }
   return to
 }
 
@@ -93,22 +97,15 @@ export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request })
   const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
     cookies: {
-      // Keep this adapter compatible with the repository's pinned @supabase/ssr 0.3.x.
-      get(name: string) {
-        return request.cookies.get(name)?.value
+      getAll() {
+        return request.cookies.getAll()
       },
-      set(name: string, value: string, options: any) {
-        request.cookies.set(name, value)
+      setAll(cookiesToSet, headers) {
+        cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value))
         const nextResponse = NextResponse.next({ request })
         response.cookies.getAll().forEach(cookie => nextResponse.cookies.set(cookie))
-        nextResponse.cookies.set(name, value, options)
-        response = nextResponse
-      },
-      remove(name: string, options: any) {
-        request.cookies.delete(name)
-        const nextResponse = NextResponse.next({ request })
-        response.cookies.getAll().forEach(cookie => nextResponse.cookies.set(cookie))
-        nextResponse.cookies.set(name, '', { ...options, maxAge: 0 })
+        cookiesToSet.forEach(({ name, value, options }) => nextResponse.cookies.set(name, value, options))
+        Object.entries(headers ?? {}).forEach(([name, value]) => nextResponse.headers.set(name, value))
         response = nextResponse
       },
     },
@@ -148,15 +145,18 @@ export async function proxy(request: NextRequest) {
   const role = String(profile.role || '').trim().toLowerCase()
   if (role === 'owner') return response
 
-  const { data: company, error: companyError } = await supabase
-    .from('companies')
-    .select('admin_permission_ceiling')
-    .eq('id', profile.company_id)
-    .maybeSingle()
-  if (companyError || !Array.isArray(company?.admin_permission_ceiling)) {
-    return new NextResponse('Permission service is unavailable', { status: 503 })
+  let ceiling: string[] = []
+  if (role === 'admin') {
+    const { data: company, error: companyError } = await supabase
+      .from('companies')
+      .select('admin_permission_ceiling')
+      .eq('id', profile.company_id)
+      .maybeSingle()
+    if (companyError || !Array.isArray(company?.admin_permission_ceiling)) {
+      return new NextResponse('Permission service is unavailable', { status: 503 })
+    }
+    ceiling = company.admin_permission_ceiling.filter((permission: unknown): permission is string => typeof permission === 'string' && permission !== 'all' && permission !== 'dashboard')
   }
-  const ceiling = company.admin_permission_ceiling.filter((permission: unknown): permission is string => typeof permission === 'string' && permission !== 'all' && permission !== 'dashboard')
   let assignedPermissions: string[] = []
   if (Array.isArray(profile.permissions)) {
     assignedPermissions = profile.permissions.filter((permission: unknown): permission is string => typeof permission === 'string')
@@ -174,7 +174,9 @@ export async function proxy(request: NextRequest) {
       ? assignedRole.permissions.filter((permission: unknown): permission is string => typeof permission === 'string')
       : []
   }
-  const permissions = ['dashboard', ...assignedPermissions.filter(permission => ceiling.includes(permission))]
+  const permissions = role === 'admin'
+    ? ['dashboard', ...assignedPermissions.filter(permission => ceiling.includes(permission))]
+    : ['dashboard', ...assignedPermissions]
 
   // Settings is available through its own grant; Admins with employees
   // permission may also open it to manage Staff. Sidebar uses the same rule.
