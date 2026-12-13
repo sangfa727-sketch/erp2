@@ -20,8 +20,8 @@ BEGIN
   IF v_permissions IS NULL OR NOT ('all' = ANY(v_permissions)) THEN
     RAISE EXCEPTION 'OWNER SIGNUP: Owner does not have full company permissions';
   END IF;
-  IF v_pin IS NULL OR v_pin = '0000' OR v_pin NOT LIKE '$2%' THEN
-    RAISE EXCEPTION 'OWNER SIGNUP: initial PIN is not bcrypt-hashed';
+  IF v_pin IS NOT NULL THEN
+    RAISE EXCEPTION 'OWNER SIGNUP: signup must not assign a shared/default PIN';
   END IF;
 
   IF NOT EXISTS (
@@ -43,6 +43,14 @@ BEGIN
 
   IF v_role <> 'Owner' THEN
     RAISE EXCEPTION 'OWNER SIGNUP: Auth trigger did not create Owner role';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.profiles
+    WHERE auth_user_id = v_auth_id::text
+      AND permissions @> ARRAY['all']::text[]
+      AND login_pin IS NULL
+  ) THEN
+    RAISE EXCEPTION 'OWNER SIGNUP: Auth trigger Owner permissions/PIN policy is incorrect';
   END IF;
 
   -- Existing delegated Admin identities must remain unchanged.
