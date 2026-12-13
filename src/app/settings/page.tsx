@@ -102,6 +102,7 @@ export default function SettingsPage() {
   const [actorIsAdmin, setActorIsAdmin] = useState(false)
   const [actorPermissions, setActorPermissions] = useState<string[]>([])
   const [actorAssignedPermissions, setActorAssignedPermissions] = useState<string[]>([])
+  const [actorPermissionCeiling, setActorPermissionCeiling] = useState<string[]>([])
   const [ceilingSaving, setCeilingSaving] = useState(false)
   const [compSaving, setCompSaving] = useState(false)
   const [users, setUsers] = useState<any[]>([])
@@ -139,8 +140,8 @@ export default function SettingsPage() {
   ]
   const canManageStaff = actorIsOwner || (actorIsAdmin && actorPermissions.includes('employees'))
   const getPermissionLabel = (key: string) => {
-    const localizedLabels = t as Record<string, string>
-    return localizedLabels[key] || ALL_PAGES.find(page => page.key === key)?.label || key
+    const localizedLabel = (t as any)[key]
+    return localizedLabel || ALL_PAGES.find(page => page.key === key)?.label || key
   }
 
   const visibleTabs = TABS.filter(tab => {
@@ -182,6 +183,7 @@ export default function SettingsPage() {
     setActorIsAdmin(actorContext?.isAdmin === true)
     setActorPermissions(Array.isArray(actorContext?.permissions) ? actorContext.permissions : [])
     setActorAssignedPermissions(Array.isArray(actorContext?.assignedPermissions) ? actorContext.assignedPermissions : [])
+    setActorPermissionCeiling(Array.isArray(actorContext?.permissionCeiling) ? actorContext.permissionCeiling : [])
     const supabaseClient = createClient()
     const [compRes, usrsRes, uomRes, rolesRes, printerRes, rcptRes] = await Promise.all([
       supabaseClient.from('companies').select('*').eq('id', cid).maybeSingle(),
@@ -589,7 +591,11 @@ export default function SettingsPage() {
                   <p className="mb-1 text-xs font-semibold text-violet-900">Admin အကောင့်သို့ ပေးအပ်ထားသော Permission</p>
                   <p className="text-xs text-violet-800">{actorAssignedPermissions.filter(key => key !== 'dashboard' && key !== 'all').map(getPermissionLabel).join('၊ ') || 'မရှိသေးပါ'}</p>
                 </div>
-                <p className="text-xs text-violet-800">လက်ရှိအသုံးပြုခွင့်သည် အထက်ပါ Permission များနှင့် Owner သတ်မှတ်ထားသော Ceiling တို့၏ ဆုံချက်ဖြစ်သည်။ Ceiling ပြင်ပ Permission များကို အသုံးမပြုနိုင်ပါ။</p>
+                <div>
+                  <p className="mb-1 text-xs font-semibold text-violet-900">Owner သတ်မှတ်ထားသော Permission Ceiling</p>
+                  <p className="text-xs text-violet-800">{actorPermissionCeiling.map(getPermissionLabel).join('၊ ') || 'ခွင့်ပြုထားသော Module မရှိသေးပါ'}</p>
+                </div>
+                <p className="text-xs text-violet-800">လက်ရှိအသုံးပြုနိုင်သည့်စာရင်းသည် Admin ကိုယ်တိုင်ရရှိထားသော Permission နှင့် Owner သတ်မှတ်ထားသော Ceiling နှစ်ခုလုံး၏ ဆုံချက်ဖြစ်သည်။</p>
               </div>
             </details>
           </section>
