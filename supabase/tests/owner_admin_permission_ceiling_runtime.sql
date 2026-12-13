@@ -385,3 +385,73 @@ end;
 $owner_finance_contract$;
 
 reset role;
+
+-- Trusted recovery promotes only the confirmed Auth identity in an Owner-less company.
+insert into auth.users(id,email,email_confirmed_at)
+values (
+  '30000000-0000-4000-8000-000000000009',
+  'ownerless@example.test',
+  now()
+);
+
+set role service_role;
+do $trusted_recovery_contract$
+declare
+  v_result jsonb;
+  v_role text;
+  v_permissions text[];
+  v_audit_count integer;
+begin
+  v_result := public.rpc_recover_company_owner(
+    '10000000-0000-4000-8000-000000000003',
+    '30000000-0000-4000-8000-000000000009',
+    'ownerless@example.test'
+  );
+  if v_result->>'success' <> 'true' then
+    raise exception 'Owner recovery did not return success: %', v_result;
+  end if;
+
+  select role, permissions into v_role, v_permissions
+  from public.profiles
+  where id='20000000-0000-4000-8000-000000000009';
+  if lower(v_role) <> 'owner' or v_permissions <> array['all']::text[] then
+    raise exception 'Owner recovery did not persist full Owner role and permissions';
+  end if;
+
+  select count(*)::integer into v_audit_count
+  from public.audit_events
+  where company_id='10000000-0000-4000-8000-000000000003'
+    and event_name='company.owner_recovered'
+    and user_id is null
+    and payload_json->>'verified_email'='ownerless@example.test';
+  if v_audit_count <> 1 then
+    raise exception 'Owner recovery audit event missing or misattributed';
+  end if;
+
+  begin
+    perform public.rpc_recover_company_owner(
+      '10000000-0000-4000-8000-000000000003',
+      '30000000-0000-4000-8000-000000000009',
+      'wrong@example.test'
+    );
+    raise exception 'Owner recovery accepted an email mismatch or an already-owned company';
+  exception when sqlstate '42501' then
+    null;
+  end;
+end;
+$trusted_recovery_contract$;
+reset role;
+
+-- Client roles must not be able to execute the trusted recovery function.
+do $recovery_privilege_contract$
+begin
+  if has_function_privilege('authenticated',
+    'public.rpc_recover_company_owner(uuid,uuid,text)', 'EXECUTE') then
+    raise exception 'Authenticated role can execute trusted Owner recovery';
+  end if;
+  if has_function_privilege('anon',
+    'public.rpc_recover_company_owner(uuid,uuid,text)', 'EXECUTE') then
+    raise exception 'Anon role can execute trusted Owner recovery';
+  end if;
+end;
+$recovery_privilege_contract$;
