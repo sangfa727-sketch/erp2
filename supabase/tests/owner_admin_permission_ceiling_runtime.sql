@@ -1,6 +1,9 @@
 -- Runtime regression contract for Owner/Admin permission separation.
 -- Seed the extra negative-test identity through the same trusted role used
 -- by server-side Auth/profile provisioning. This is fixture-only privilege.
+-- Simulate the trusted Owner-authorized provisioning context for this fixture.
+select set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000001',false);
+select set_config('test.company_id','10000000-0000-4000-8000-000000000001',false);
 set role service_role;
 insert into public.profiles(id,company_id,auth_user_id,full_name,role,permissions,login_pin)
 values (
