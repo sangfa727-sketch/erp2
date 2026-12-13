@@ -42,12 +42,12 @@ CREATE TABLE public.audit_events (
 );
 
 CREATE OR REPLACE FUNCTION auth.uid()
-RETURNS uuid LANGUAGE sql STABLE AS $
+RETURNS uuid LANGUAGE sql STABLE AS $function$
   SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
-$;
+$function$;
 
 CREATE OR REPLACE FUNCTION public.fn_guard_profile_role_changes()
-RETURNS trigger LANGUAGE plpgsql AS $ BEGIN RETURN NEW; END $;
+RETURNS trigger LANGUAGE plpgsql AS $function$ BEGIN RETURN NEW; END $function$;
 CREATE TRIGGER trg_profiles_guard_owner_role
 BEFORE INSERT OR UPDATE ON public.profiles
 FOR EACH ROW EXECUTE FUNCTION public.fn_guard_profile_role_changes();
@@ -79,8 +79,8 @@ AS $function$
 DECLARE v_company_id uuid;
 BEGIN
   INSERT INTO public.companies(name) VALUES (p_company_name) RETURNING id INTO v_company_id;
-  INSERT INTO public.profiles(auth_user_id, company_id, full_name, role, login_pin, is_active)
-  VALUES (p_auth_user_id, v_company_id, p_full_name, 'Admin', extensions.crypt('0000', extensions.gen_salt('bf')), true);
+  INSERT INTO public.profiles(auth_user_id, company_id, full_name, role, login_pin)
+  VALUES (p_auth_user_id, v_company_id, p_full_name, 'Admin', extensions.crypt('0000', extensions.gen_salt('bf')));
   RETURN v_company_id;
 END;
 $function$;
