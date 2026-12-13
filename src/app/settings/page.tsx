@@ -317,7 +317,7 @@ export default function SettingsPage() {
       setUserSaving(false)
       return
     }
-    if ((!u.id || requestedPin) && !/^\\d{4}$/.test(requestedPin)) {
+    if ((!u.id || requestedPin) && !/^\d{4}$/.test(requestedPin)) {
       setMsg('✗ PIN သည် ဂဏန်း ၄ လုံး ဖြစ်ရမည်။')
       setUserSaving(false)
       return
@@ -1100,14 +1100,14 @@ export default function SettingsPage() {
                   <label className="block text-xs font-medium text-ink-secondary mb-1">{userModal.id ? 'PIN အသစ် (မပြောင်းလိုပါက အလွတ်ထားပါ)' : 'PIN သတ်မှတ်ရန် *'}</label>
                   <input type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="new-password"
                     value={userModal.pin || ''}
-                    onChange={e => setUserModal({ ...userModal, pin: toEnglishNumber(e.target.value).replace(/\\D/g, '').slice(0, 4) })}
+                    onChange={e => setUserModal({ ...userModal, pin: toEnglishNumber(e.target.value).replace(/\D/g, '').slice(0, 4) })}
                     className="w-full p-2 border rounded-lg text-sm tracking-widest text-center" placeholder="ဂဏန်း ၄ လုံး" />
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-ink-secondary mb-1">PIN အတည်ပြုရန်{!userModal.id ? ' *' : ''}</label>
                   <input type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} autoComplete="new-password"
                     value={userModal.pin_confirmation || ''}
-                    onChange={e => setUserModal({ ...userModal, pin_confirmation: toEnglishNumber(e.target.value).replace(/\\D/g, '').slice(0, 4) })}
+                    onChange={e => setUserModal({ ...userModal, pin_confirmation: toEnglishNumber(e.target.value).replace(/\D/g, '').slice(0, 4) })}
                     className="w-full p-2 border rounded-lg text-sm tracking-widest text-center" placeholder="PIN ကို ထပ်ထည့်ပါ" />
                 </div>
                 <p className="text-xs text-ink-muted">လက်ရှိ PIN ကို ပြန်မဖော်ပြပါ။ PIN အသစ်မထည့်ပါက လက်ရှိ PIN မပြောင်းလဲပါ။</p>
