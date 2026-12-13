@@ -108,6 +108,10 @@ export default function SettingsPage() {
   const [msg, setMsg] = useState('')
   const [fetchError, setFetchError] = useState('')
   const [settingsLoading, setSettingsLoading] = useState(true)
+  // The card grid shows skeletons only until the first load resolves. Later
+  // refetches (after saving a user, UOM, role, ...) must not flip the grid
+  // back to skeletons — the revealed cards stay put for a smooth transition.
+  const [cardsRevealed, setCardsRevealed] = useState(false)
   const [confirmState, setConfirmState] = useState<{open:boolean;msg:string;cb:()=>void}>({open:false,msg:'',cb:()=>{}})
   const showConfirm = (msg: string, cb: ()=>void) => setConfirmState({open:true,msg,cb})
   const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
@@ -239,7 +243,7 @@ export default function SettingsPage() {
       } as any))
     }
     } catch (e) { console.error('Settings load failed', e); setFetchError('Settings ကို load လုပ်၍မရပါ။ ပြန်ကြိုးစားပါ။') }
-    finally { setSettingsLoading(false) }
+    finally { setSettingsLoading(false); setCardsRevealed(true) }
   }
   useEffect(() => { fetchAll() }, [])
   useEffect(() => {
@@ -683,7 +687,7 @@ export default function SettingsPage() {
           </section>
         )}
         {fetchError && <div role="alert" className="mb-4 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger">{fetchError}</div>}
-        {settingsLoading ? (
+        {settingsLoading && !cardsRevealed ? (
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4" role="status" aria-live="polite" aria-label="Settings အချက်အလက်များ ဖတ်နေသည်" aria-busy="true">
             {Array.from({ length: 9 }, (_, index) => (
               <div key={index} className="min-h-[132px] rounded-2xl border-2 border-line bg-surface-1 p-5 flex flex-col items-center justify-center gap-3">
@@ -695,7 +699,7 @@ export default function SettingsPage() {
             <p className="col-span-full text-center text-xs text-ink-muted">သင့်အကောင့်၏ လုပ်ပိုင်ခွင့်နှင့် Settings များကို စစ်ဆေးနေသည်...</p>
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4" aria-busy="false">
+          <div className="erp-stagger grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4" aria-busy="false">
             {visibleTabs.map(tab_ => {
               const TabIcon = tab_.icon
               return (
