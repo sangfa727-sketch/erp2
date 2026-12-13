@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 
-const OPERATOR_EMAIL = 'sangfa727@gmail.com'
 const TARGETS = [
   'hnin08576@gmail.com',
   'jnsaiifa@gmail.com',
@@ -13,10 +12,10 @@ const TARGETS = [
 ]
 
 export default function OwnerRecoveryPage() {
-  const [authorized, setAuthorized] = useState(false)
+  const [email, setEmail] = useState('')
   const [checking, setChecking] = useState(true)
-  const [busy, setBusy] = useState<string | null>(null)
-  const [results, setResults] = useState<Record<string, string>>({})
+  const [busy, setBusy] = useState(false)
+  const [complete, setComplete] = useState(false)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -24,16 +23,16 @@ export default function OwnerRecoveryPage() {
     const check = async () => {
       const { data: { user } } = await createClient().auth.getUser()
       if (!active) return
-      setAuthorized(user?.email?.toLowerCase() === OPERATOR_EMAIL)
+      setEmail(user?.email?.toLowerCase() || '')
       setChecking(false)
     }
     void check()
     return () => { active = false }
   }, [])
 
-  const promote = async (email: string) => {
-    if (busy) return
-    setBusy(email)
+  const promote = async () => {
+    if (busy || !TARGETS.includes(email)) return
+    setBusy(true)
     setError('')
     try {
       const response = await fetch('/api/owner-recovery', {
@@ -43,46 +42,42 @@ export default function OwnerRecoveryPage() {
         cache: 'no-store',
       })
       const data = await response.json()
-      if (!response.ok || data.success !== true || data.role !== 'Owner') {
+      if (!response.ok || data.success !== true || data.role !== 'Owner' || data.email !== email) {
         throw new Error(typeof data.error === 'string' ? data.error : 'Owner promotion was not verified')
       }
-      setResults(current => ({ ...current, [email]: 'Owner ပြောင်းလဲမှု အောင်မြင်' }))
+      setComplete(true)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'လုပ်ဆောင်မှု မအောင်မြင်ပါ')
     } finally {
-      setBusy(null)
+      setBusy(false)
     }
   }
 
   if (checking) return <main className="mx-auto max-w-xl p-6">အကောင့်စစ်ဆေးနေသည်…</main>
-  if (!authorized) return <main className="mx-auto max-w-xl p-6"><h1 className="text-xl font-semibold">ခွင့်ပြုချက်မရှိပါ</h1><p className="mt-2 text-sm text-gray-500">Operator အကောင့်ဖြင့် ဝင်ရောက်ပါ။</p></main>
+  if (!email) return <main className="mx-auto max-w-xl p-6"><h1 className="text-xl font-semibold">Login လုပ်ရန်လိုအပ်သည်</h1><p className="mt-2 text-sm text-gray-500">မိမိ Company အကောင့်ဖြင့် ဝင်ရောက်ပြီး ပြန်လည်ကြိုးစားပါ။</p></main>
+  if (!TARGETS.includes(email)) return <main className="mx-auto max-w-xl p-6"><h1 className="text-xl font-semibold">ဤအကောင့်အတွက် Recovery မလိုအပ်ပါ</h1><p className="mt-2 text-sm text-gray-500">ဤလုပ်ငန်းစဉ်သည် သတ်မှတ်ထားသော Company အကောင့် ၅ ခုအတွက်သာ ဖြစ်သည်။</p></main>
 
   return (
     <main className="mx-auto max-w-xl space-y-5 p-4 sm:p-6">
       <header>
-        <h1 className="text-2xl font-semibold">Company Owner Recovery</h1>
-        <p className="mt-2 text-sm text-gray-500">Operator အကောင့်ဖြင့် Email တစ်ခုချင်းစီကို သက်ဆိုင်ရာ Company Owner အဖြစ် သတ်မှတ်ပါ။ တစ်ကြိမ်လျှင် တစ်ခုသာ လုပ်ဆောင်မည်။</p>
+        <h1 className="text-2xl font-semibold">မိမိ Company Owner သတ်မှတ်ခြင်း</h1>
+        <p className="mt-2 text-sm text-gray-500">လက်ရှိဝင်ထားသောအကောင့်: {email}</p>
+        <p className="mt-2 text-sm text-gray-500">ဤအကောင့်သည် မိမိနှင့်ချိတ်ဆက်ထားသော Company တစ်ခုတည်းကိုသာ Owner အဖြစ် ပြောင်းလဲနိုင်သည်။ အခြား Company များကို ဝင်ရောက်ပြောင်းလဲခွင့်မရှိပါ။</p>
       </header>
       <section className="space-y-3 rounded-xl border p-4">
-        {TARGETS.map(email => (
-          <div key={email} className="flex flex-col gap-2 border-b pb-3 last:border-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
-            <div className="min-w-0">
-              <p className="break-all font-medium">{email}</p>
-              <p className="text-sm text-gray-500">{results[email] || 'Owner အဖြစ် အတည်ပြုရန် ကျန်ရှိ'}</p>
-            </div>
-            <button
-              type="button"
-              disabled={!!busy || !!results[email]}
-              onClick={() => void promote(email)}
-              className="rounded-lg border px-4 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {busy === email ? 'လုပ်ဆောင်နေသည်…' : results[email] ? 'ပြီးစီး' : 'Owner သတ်မှတ်ရန်'}
-            </button>
-          </div>
-        ))}
+        <p className="break-all font-medium">{email}</p>
+        <p className="text-sm text-gray-500">{complete ? 'Owner ပြောင်းလဲမှု အောင်မြင်ပါသည်။ Database ကို ထပ်မံအတည်ပြုနေပါသည်။' : 'မိမိ Company အတွက် Owner အဖြစ် အတည်ပြုရန်'}</p>
+        <button
+          type="button"
+          disabled={busy || complete}
+          onClick={() => void promote()}
+          className="w-full rounded-lg border px-4 py-3 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {busy ? 'လုပ်ဆောင်နေသည်…' : complete ? 'ပြီးစီး' : 'မိမိ Company ကို Owner သတ်မှတ်ရန်'}
+        </button>
       </section>
       {error && <p role="alert" className="rounded-lg border border-red-300 p-3 text-sm text-red-700">{error}</p>}
-      <p className="text-xs text-gray-500">အောင်မြင်ကြောင်း Function response ရရှိမှသာ ပြီးစီးဟု ပြမည်။ Database ကို သီးခြားပြန်စစ်ရန် လိုအပ်သည်။</p>
+      <p className="text-xs text-gray-500">အကောင့်အတည်ပြုခြင်း၊ Company ID နှင့် Auth User ID ကို Database ဘက်တွင် ထပ်မံစစ်ဆေးပြီးမှသာ ပြောင်းလဲမည်။</p>
     </main>
   )
 }
