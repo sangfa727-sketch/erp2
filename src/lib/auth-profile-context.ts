@@ -115,7 +115,7 @@ export async function getAuthProfileContext(force = false): Promise<AuthProfileC
         if (companyError || !Array.isArray(company?.admin_permission_ceiling)) return null
         const ceiling = company.admin_permission_ceiling.filter((value: unknown): value is string => typeof value === 'string' && value !== 'all' && value !== 'dashboard')
         permissionCeiling = ceiling
-        let assignedPermissions: string[] = []
+        assignedPermissions = []
         if (Array.isArray(profile.permissions)) {
           assignedPermissions = profile.permissions.filter((value: unknown): value is string => typeof value === 'string')
         } else if (profile.role_id) {
