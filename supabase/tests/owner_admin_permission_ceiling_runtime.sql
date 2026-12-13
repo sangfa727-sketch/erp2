@@ -261,7 +261,37 @@ select set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000001'
 do $owner_contract$
 declare
   v_result jsonb;
+  v_owner_role text;
 begin
+  -- The sole active Owner must not accidentally demote, deactivate, or delete
+  -- their own profile and strand the company without an Owner.
+  begin
+    update public.profiles set role='Admin', permissions=array[]::text[]
+    where id='20000000-0000-4000-8000-000000000001';
+    raise exception 'RBAC: sole Owner demoted their own account';
+  exception when sqlstate '42501' then
+    null;
+  end;
+  begin
+    update public.profiles set is_active=false
+    where id='20000000-0000-4000-8000-000000000001';
+    raise exception 'RBAC: sole Owner deactivated their own account';
+  exception when sqlstate '42501' then
+    null;
+  end;
+  begin
+    delete from public.profiles
+    where id='20000000-0000-4000-8000-000000000001';
+    raise exception 'RBAC: sole Owner deleted their own profile';
+  exception when sqlstate '42501' then
+    null;
+  end;
+  select role into v_owner_role from public.profiles
+  where id='20000000-0000-4000-8000-000000000001';
+  if lower(v_owner_role) <> 'owner' then
+    raise exception 'RBAC: company lost its sole active Owner after rejected self-removal';
+  end if;
+
   if not public.fn_has_manual_permission(array['products','money_flow','employees']::text[]) then
     raise exception 'RBAC: Owner does not have implicit full module access';
   end if;
