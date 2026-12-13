@@ -44,6 +44,41 @@ revoke all on function public.fn_signup_create_company(text, text, text)
 grant execute on function public.fn_signup_create_company(text, text, text)
   to service_role;
 
+-- Keep the legacy Auth trigger aligned with the same Owner provisioning contract.
+-- Never assign a shared/default PIN; the Owner must establish credentials through Auth.
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog, extensions, public, pg_temp
+as $function$
+declare
+  v_company_id uuid;
+  v_company_name text;
+begin
+  v_company_name := split_part(new.email, '@', 1) || '''s Company';
+
+  insert into public.companies(name, created_at)
+  values (v_company_name, now())
+  returning id into v_company_id;
+
+  insert into public.profiles(
+    auth_user_id, company_id, full_name, role, role_id,
+    permissions, admin_permission_template, login_pin,
+    is_active, is_deleted, created_at
+  )
+  values (
+    new.id::text,
+    v_company_id,
+    coalesce(new.raw_user_meta_data->>'full_name', split_part(new.email, '@', 1)),
+    'Owner', null, array['all']::text[], 'custom', null,
+    true, false, now()
+  );
+
+  return new;
+end;
+$function$;
+
 -- Owner profile management is tenant-scoped. Only trusted server operations
 -- may assign the Owner role; an Owner may manage Admin/Staff in their company.
 create or replace function public.fn_guard_profile_role_changes()
