@@ -38,15 +38,19 @@ export async function POST(request: NextRequest) {
   const length = Number(request.headers.get('content-length') || 0)
   if (length > 2048) return json({ error: 'Request too large' }, 413)
 
-  let body: { target_email?: unknown }
+  let parsedBody: unknown
   try {
     const raw = await request.text()
     if (raw.length > 2048) return json({ error: 'Request too large' }, 413)
-    body = JSON.parse(raw)
+    parsedBody = JSON.parse(raw)
   } catch {
     return json({ error: 'Invalid JSON body' }, 400)
   }
-  const email = typeof body.target_email === 'string' ? body.target_email.trim().toLowerCase() : ''
+  if (!parsedBody || typeof parsedBody !== 'object' || Array.isArray(parsedBody)) {
+    return json({ error: 'Invalid request body' }, 400)
+  }
+  const targetEmail = (parsedBody as { target_email?: unknown }).target_email
+  const email = typeof targetEmail === 'string' ? targetEmail.trim().toLowerCase() : ''
   if (!TARGET_EMAILS.has(email)) return json({ error: 'Target is not in the approved list' }, 400)
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
