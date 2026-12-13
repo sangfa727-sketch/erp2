@@ -24,6 +24,15 @@ BEGIN
     RAISE EXCEPTION 'OWNER SIGNUP: initial PIN is not bcrypt-hashed';
   END IF;
 
+  IF NOT EXISTS (
+    SELECT 1 FROM public.audit_events
+    WHERE company_id = v_company_id
+      AND event_name = 'profile.role_assigned'
+      AND payload_json->>'new_role' = 'Owner'
+  ) THEN
+    RAISE EXCEPTION 'OWNER SIGNUP: Owner role assignment was not audited';
+  END IF;
+
   -- The legacy Auth trigger must also create Owner if attached in a deployment.
   INSERT INTO auth.users(id, email, raw_user_meta_data)
   VALUES (v_auth_id, 'trigger-owner@example.invalid', '{"full_name":"Trigger Owner"}'::jsonb);
