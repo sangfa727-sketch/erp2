@@ -215,7 +215,7 @@ export default function CustomersPage() {
                   <span className="text-xs text-ink-secondary">{t.col_balance} </span>
                   {Number(c.current_balance) > 0 ? (
                     <Link href={`/finance/ar?customer=${c.id}`}
-                      className="font-bold text-danger hover:text-red-800 hover:underline cursor-pointer">
+                      className="font-bold text-danger hover:opacity-80 hover:underline cursor-pointer">
                       K {Number(c.current_balance).toLocaleString()} ↗
                     </Link>
                   ) : (
@@ -283,7 +283,7 @@ export default function CustomersPage() {
                     <td className="p-3 text-right">
                       {Number(c.current_balance) > 0 ? (
                         <Link href={`/finance/ar?customer=${c.id}`}
-                          className="font-bold text-danger hover:text-red-800 hover:underline">
+                          className="font-bold text-danger hover:opacity-80 hover:underline">
                           K {Number(c.current_balance).toLocaleString()} ↗
                         </Link>
                       ) : (

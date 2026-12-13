@@ -87,6 +87,55 @@ export const STATUS_TOKENS: Record<ThemeMode, Record<string, string>> = {
   },
 }
 
+/* Extended tokens that used to live only in design-tokens.css [data-theme]
+   blocks. They are applied inline (here and in ThemeApplier) so the whole
+   palette is owned by the saved theme: a page that temporarily flips the
+   data-theme attribute (e.g. the classic landing forcing light) can no
+   longer leave half the variables on the wrong palette — that mixed state
+   produced white cards with near-white text on /login for dark-theme users.
+   design-tokens.css keeps the same values as the pre-JS fallback. */
+export const EXTENDED_TOKENS: Record<ThemeMode, Record<string, string>> = {
+  light: {
+    '--auth-gradient': 'linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%)',
+    '--tint-success-gradient': 'linear-gradient(135deg, #f0fdf4, #dcfce7)',
+    '--tint-warning-gradient': 'linear-gradient(135deg, #fff7ed, #ffedd5)',
+    '--tint-info-gradient': 'linear-gradient(135deg, #eff6ff, #dbeafe)',
+    '--tint-neutral-gradient': 'linear-gradient(135deg, #f8fafc, #f1f5f9)',
+    '--tint-violet-gradient': 'linear-gradient(135deg, #f5f3ff, #ede9fe)',
+    '--tint-violet-border': '#ddd6fe',
+    '--color-violet': '#7c3aed', '--color-violet-bg': '#f5f3ff', '--color-violet-border': '#ddd6fe',
+    '--text-strong': '#0F172A', '--text-muted': '#526176',
+    '--focus-ring': 'rgba(37,99,235,.22)',
+    '--shadow-md': '0 4px 20px rgba(0,0,0,.06)', '--shadow-lg': '0 10px 32px rgba(15,23,42,.12)',
+  },
+  dark: {
+    '--auth-gradient': 'linear-gradient(135deg, #0B1120 0%, #1A2438 100%)',
+    '--tint-success-gradient': 'linear-gradient(135deg, rgba(34,197,94,.20), rgba(34,197,94,.08))',
+    '--tint-warning-gradient': 'linear-gradient(135deg, rgba(245,158,11,.20), rgba(245,158,11,.08))',
+    '--tint-info-gradient': 'linear-gradient(135deg, rgba(59,130,246,.20), rgba(59,130,246,.08))',
+    '--tint-neutral-gradient': 'linear-gradient(135deg, var(--surface-2), var(--surface-3))',
+    '--tint-violet-gradient': 'linear-gradient(135deg, rgba(139,92,246,.22), rgba(139,92,246,.10))',
+    '--tint-violet-border': 'rgba(139,92,246,.35)',
+    '--color-violet': '#c4b5fd', '--color-violet-bg': 'rgba(139,92,246,.18)', '--color-violet-border': 'rgba(139,92,246,.35)',
+    '--text-strong': '#F1F5F9', '--text-muted': '#B6C2D2',
+    '--focus-ring': 'rgba(96,165,250,.28)',
+    '--shadow-md': '0 4px 20px rgba(0,0,0,.5)', '--shadow-lg': '0 10px 32px rgba(0,0,0,.55)',
+  },
+  classic: {
+    '--auth-gradient': 'linear-gradient(135deg, #F5F0E8 0%, #E4D8C8 100%)',
+    '--tint-success-gradient': 'linear-gradient(135deg, #f0fdf4, #dcfce7)',
+    '--tint-warning-gradient': 'linear-gradient(135deg, #fff7ed, #ffedd5)',
+    '--tint-info-gradient': 'linear-gradient(135deg, #eff6ff, #dbeafe)',
+    '--tint-neutral-gradient': 'linear-gradient(135deg, #F5F0E8, #EDE8DE)',
+    '--tint-violet-gradient': 'linear-gradient(135deg, #f5f3ff, #ede9fe)',
+    '--tint-violet-border': '#ddd6fe',
+    '--color-violet': '#7c3aed', '--color-violet-bg': '#f5f3ff', '--color-violet-border': '#ddd6fe',
+    '--text-strong': '#2C1A0E', '--text-muted': '#6B5140',
+    '--focus-ring': 'rgba(139,69,19,.22)',
+    '--shadow-md': '0 4px 20px rgba(0,0,0,.06)', '--shadow-lg': '0 10px 32px rgba(15,23,42,.12)',
+  },
+}
+
 export function applyTheme(theme: AppTheme) {
   const t = THEMES[theme.mode]
   const p = PRIMARY_COLORS[theme.primaryColor]
@@ -105,6 +154,8 @@ export function applyTheme(theme: AppTheme) {
   // it must always be defined, or muted text silently inherits the body color.
   root.style.setProperty('--color-text-secondary', t.textSub)
   Object.entries(STATUS_TOKENS[theme.mode]).forEach(([variable, value]) =>
+    root.style.setProperty(variable, value))
+  Object.entries(EXTENDED_TOKENS[theme.mode]).forEach(([variable, value]) =>
     root.style.setProperty(variable, value))
   root.style.setProperty('--color-input-bg', t.inputBg)
   root.style.setProperty('--color-input-text', t.inputText)

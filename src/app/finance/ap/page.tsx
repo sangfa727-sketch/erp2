@@ -209,7 +209,7 @@ export default function APPage() {
               : supplierList.map(s => (
                 <div key={s.id} data-pressable className="p-4 flex items-center justify-between cursor-pointer hover:bg-surface-2" onClick={()=>setFilterSupplier(s.id)}>
                   <div>
-                    <p className="font-bold text-blue-700">{s.name}</p>
+                    <p className="font-bold text-info">{s.name}</p>
                     <p className="text-xs text-ink-muted">{s.purchases.length} {t.ap_col_times}</p>
                   </div>
                   <div className="text-right">
@@ -236,7 +236,7 @@ export default function APPage() {
                   <tr><td colSpan={4} className="text-center p-8 text-ink-muted">{t.ap_no_debt}</td></tr>
                 ) : supplierList.map(s => (
                   <tr key={s.id} data-pressable className="border-b hover:bg-surface-2 cursor-pointer" onClick={() => setFilterSupplier(s.id)}>
-                    <td className="p-3 font-medium text-blue-700 hover:underline">{s.name}</td>
+                    <td className="p-3 font-medium text-info hover:underline">{s.name}</td>
                     <td className="p-3 text-center text-ink-muted">{s.purchases.length} {t.ap_col_times}</td>
                     <td className="p-3 text-right font-bold text-danger">K {s.totalDebt.toLocaleString()}</td>
                     <td className="p-3 text-center">
@@ -283,7 +283,7 @@ export default function APPage() {
                               <div key={i} className="flex items-center gap-1 text-xs">
                                 <span className="font-medium text-ink">{(item.product as any)?.name || '-'}</span>
                                 <span className="text-ink-muted">×</span>
-                                <span className="text-blue-700 font-bold">{item.qty} {(item.product as any)?.unit || 'ခု'}</span>
+                                <span className="text-info font-bold">{item.qty} {(item.product as any)?.unit || 'ခု'}</span>
                                 <span className="text-ink-muted">@ K {Number(item.unit_price).toLocaleString()}</span>
                               </div>
                             ))}

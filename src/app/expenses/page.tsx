@@ -249,7 +249,7 @@ export default function ExpensesPage() {
         {/* Active filter indicator */}
         {filterCategory && (
           <div className="mb-3 flex items-center gap-2">
-            <span className="text-sm text-blue-700 font-medium bg-info-bg px-3 py-1 rounded-full border border-info-border">
+            <span className="text-sm text-info font-medium bg-info-bg px-3 py-1 rounded-full border border-info-border">
               <Search className="inline w-3.5 h-3.5 mr-1" />{filterCategory}
             </span>
             <button onClick={() => setFilterCategory('')}

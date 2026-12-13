@@ -55,20 +55,20 @@ export default function OwnerRecoveryPage() {
   }
 
   if (checking) return <main className="mx-auto max-w-xl p-6">အကောင့်စစ်ဆေးနေသည်…</main>
-  if (!authorized) return <main className="mx-auto max-w-xl p-6"><h1 className="text-xl font-semibold">ခွင့်ပြုချက်မရှိပါ</h1><p className="mt-2 text-sm text-gray-500">Operator အကောင့်ဖြင့် ဝင်ရောက်ပါ။</p></main>
+  if (!authorized) return <main className="mx-auto max-w-xl p-6"><h1 className="text-xl font-semibold">ခွင့်ပြုချက်မရှိပါ</h1><p className="mt-2 text-sm text-ink-secondary">Operator အကောင့်ဖြင့် ဝင်ရောက်ပါ။</p></main>
 
   return (
     <main className="mx-auto max-w-xl space-y-5 p-4 sm:p-6">
       <header>
         <h1 className="text-2xl font-semibold">Company Owner Recovery</h1>
-        <p className="mt-2 text-sm text-gray-500">Operator အကောင့်ဖြင့် Email တစ်ခုချင်းစီကို သက်ဆိုင်ရာ Company Owner အဖြစ် သတ်မှတ်ပါ။ တစ်ကြိမ်လျှင် တစ်ခုသာ လုပ်ဆောင်မည်။</p>
+        <p className="mt-2 text-sm text-ink-secondary">Operator အကောင့်ဖြင့် Email တစ်ခုချင်းစီကို သက်ဆိုင်ရာ Company Owner အဖြစ် သတ်မှတ်ပါ။ တစ်ကြိမ်လျှင် တစ်ခုသာ လုပ်ဆောင်မည်။</p>
       </header>
-      <section className="space-y-3 rounded-xl border p-4">
+      <section className="space-y-3 rounded-xl border border-line p-4">
         {TARGETS.map(email => (
-          <div key={email} className="flex flex-col gap-2 border-b pb-3 last:border-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
+          <div key={email} className="flex flex-col gap-2 border-b border-line pb-3 last:border-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
               <p className="break-all font-medium">{email}</p>
-              <p className="text-sm text-gray-500">{results[email] || 'Owner အဖြစ် အတည်ပြုရန် ကျန်ရှိ'}</p>
+              <p className="text-sm text-ink-secondary">{results[email] || 'Owner အဖြစ် အတည်ပြုရန် ကျန်ရှိ'}</p>
             </div>
             <button
               type="button"
@@ -81,8 +81,8 @@ export default function OwnerRecoveryPage() {
           </div>
         ))}
       </section>
-      {error && <p role="alert" className="rounded-lg border border-red-300 p-3 text-sm text-red-700">{error}</p>}
-      <p className="text-xs text-gray-500">အောင်မြင်ကြောင်း Function response ရရှိမှသာ ပြီးစီးဟု ပြမည်။ Database ကို သီးခြားပြန်စစ်ရန် လိုအပ်သည်။</p>
+      {error && <p role="alert" className="rounded-lg border border-danger-border bg-danger-bg p-3 text-sm text-danger">{error}</p>}
+      <p className="text-xs text-ink-secondary">အောင်မြင်ကြောင်း Function response ရရှိမှသာ ပြီးစီးဟု ပြမည်။ Database ကို သီးခြားပြန်စစ်ရန် လိုအပ်သည်။</p>
     </main>
   )
 }

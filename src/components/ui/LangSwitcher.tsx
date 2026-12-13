@@ -30,7 +30,7 @@ export default function LangSwitcher() {
         onClick={() => setOpen(!open)}
         aria-expanded={open}
         aria-haspopup="menu"
-        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-all bg-surface-3 border border-line text-[#475569] min-h-11"
+        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-all bg-surface-3 border border-line text-ink-secondary min-h-11"
        >
         <span>{current.flag}</span>
         <span className="font-semibold text-xs">{current.short}</span>

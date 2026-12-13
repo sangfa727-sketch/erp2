@@ -243,7 +243,7 @@ export default function GRNPage() {
                       <div key={i} className="flex items-center gap-2 text-sm">
                         <span className="w-1.5 h-1.5 rounded-full bg-green-400 inline-block"></span>
                         <span className="font-medium text-ink">{item.product?.name}</span>
-                        <span className="text-blue-700 font-bold">လက်ခံ {item.qty_received} {item.product?.unit}</span>
+                        <span className="text-info font-bold">လက်ခံ {item.qty_received} {item.product?.unit}</span>
                         <span className="text-success text-xs">ရောင်းချ {item.qty_good ?? item.qty_received}</span>
                         {Number(item.qty_damaged || 0) > 0 && <span className="text-danger text-xs">ပျက်စီး {item.qty_damaged}</span>}
                         <span className="text-xs bg-surface-3 px-1.5 py-0.5 rounded text-ink-muted">#{item.batch_no}</span>
@@ -352,13 +352,13 @@ export default function GRNPage() {
               </div>
             </div>
 
-            <div className="mb-3 rounded-lg border border-info-border bg-info-bg p-3 text-xs text-blue-800">
+            <div className="mb-3 rounded-lg border border-info-border bg-info-bg p-3 text-xs text-info">
               လက်ခံ Qty ကို ရောင်းချနိုင် Qty နှင့် ပျက်စီး Qty ခွဲထည့်ပါ။ ရောင်းချနိုင်သောပမာဏသာ Sellable Stock ထဲဝင်မည်။ ပျက်စီးပစ္စည်းသည် Quarantine ထဲသီးခြားဝင်မည်ဖြစ်ပြီး Supplier AP ကို ထပ်မံမတိုးပါ။
             </div>
             <div className="bg-info-bg rounded-lg p-3 mb-3 text-sm flex justify-between">
               <span>{t.grn_summary_types}: <strong>{lines.length}</strong></span>
               <span>{t.grn_summary_qty}: <strong>{totalQty}</strong></span>
-              <span>{t.grn_summary_cost}: <strong className="text-blue-700">K {totalCost.toLocaleString()}</strong></span>
+              <span>{t.grn_summary_cost}: <strong className="text-info">K {totalCost.toLocaleString()}</strong></span>
             </div>
             </div>
             ) : (

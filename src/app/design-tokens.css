@@ -1,7 +1,8 @@
 /* Design tokens — canonical values live in src/lib/theme.ts
-   (STATUS_TOKENS / THEMES). This file is the pre-JS fallback so first
-   paint already has the right palette; if a value changes in theme.ts,
-   mirror it here. Imported first by globals.css. */
+   (THEMES / STATUS_TOKENS / EXTENDED_TOKENS) and are applied inline by
+   ThemeApplier. This file is the pre-JS fallback so first paint already
+   has the right palette; if a value changes in theme.ts, mirror it here.
+   Imported first by globals.css. */
 /* ── CSS Variables ── */
 :root {
   --color-primary: #2563eb;

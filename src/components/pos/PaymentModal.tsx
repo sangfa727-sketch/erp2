@@ -238,7 +238,7 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
                 {cashNum >= totalAmount && (
                   <div className="flex justify-between p-2.5 rounded-xl text-sm bg-success-bg border border-success-border"
                    >
-                    <span className="text-[#374151]">{t.payment_change}</span>
+                    <span className="text-ink-secondary">{t.payment_change}</span>
                     <span className="font-bold text-success">K {change.toLocaleString()}</span>
                   </div>
                 )}
@@ -291,8 +291,8 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
 
             <div className="rounded-xl p-3 bg-warning-bg border border-warning-border"
              >
-              <p className="text-sm font-semibold text-[#c2410c]">{t.payment_credit_info}</p>
-              <p className="text-sm mt-1 text-[#374151]">K {totalAmount.toLocaleString()} — ကြွေးစာရင်းသွင်းမည်</p>
+              <p className="text-sm font-semibold text-warning">{t.payment_credit_info}</p>
+              <p className="text-sm mt-1 text-ink-secondary">K {totalAmount.toLocaleString()} — ကြွေးစာရင်းသွင်းမည်</p>
             </div>
           </div>
         )}
@@ -352,12 +352,12 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
               <div className="rounded-xl p-3 space-y-1.5 bg-warning-bg border border-warning-border"
                >
                 <div className="flex justify-between text-sm">
-                  <span className="text-[#374151]">{t.payment_cash}</span>
-                  <span className="font-bold text-[#111827]">K {splitCashNum.toLocaleString()}</span>
+                  <span className="text-ink-secondary">{t.payment_cash}</span>
+                  <span className="font-bold text-ink">K {splitCashNum.toLocaleString()}</span>
                 </div>
                 <div className="flex justify-between text-sm">
-                  <span className="text-[#374151]">{t.payment_split_credit}</span>
-                  <span className="font-bold text-[#c2410c]">K {splitCredit.toLocaleString()}</span>
+                  <span className="text-ink-secondary">{t.payment_split_credit}</span>
+                  <span className="font-bold text-warning">K {splitCredit.toLocaleString()}</span>
                 </div>
               </div>
             )}

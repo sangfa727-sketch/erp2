@@ -12,7 +12,7 @@ export function SkeletonRow({ cols = 4 }: { cols?: number }) {
 
 export function SkeletonCard() {
   return (
-    <div className="bg-surface-1 rounded-xl p-5 border border-gray-100 animate-pulse">
+    <div className="bg-surface-1 rounded-xl p-5 border border-line animate-pulse">
       <div className="h-3 bg-surface-3 rounded w-1/3 mb-3"/>
       <div className="h-7 bg-surface-3 rounded w-1/2 mb-2"/>
       <div className="h-3 bg-surface-3 rounded w-1/4"/>
@@ -22,8 +22,8 @@ export function SkeletonCard() {
 
 export function SkeletonTable({ rows = 5, cols = 4 }: { rows?: number; cols?: number }) {
   return (
-    <div className="bg-surface-1 rounded-xl border border-gray-100 overflow-hidden">
-      <div className="h-10 bg-surface-2 border-b border-gray-100"/>
+    <div className="bg-surface-1 rounded-xl border border-line overflow-hidden">
+      <div className="h-10 bg-surface-2 border-b border-line"/>
       <table className="w-full">
         <tbody>
           {Array.from({length: rows}).map((_, i) => (

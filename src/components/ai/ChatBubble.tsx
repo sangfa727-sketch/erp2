@@ -1979,7 +1979,7 @@ function MessageBubble({
                 </>
               )}
               {confirmStatus === 'executing' && (
-                <span className="text-[13px] text-[#6b7280]">
+                <span className="text-[13px] text-ink-secondary">
                   <Spinner small /> {labels.executing}
                 </span>
               )}

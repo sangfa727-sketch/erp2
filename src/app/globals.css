@@ -13,9 +13,11 @@ body {
   transition: background-color var(--motion-page) var(--motion-ease), color var(--motion-page) var(--motion-ease);
 }
 
-/* ── Dark mode — Card/Panel backgrounds ── */
-[data-theme="dark"] .bg-white,
-[data-theme="dark"] [class*="bg-white"] {
+/* ── Dark mode — Card/Panel backgrounds ──
+   Exact .bg-white only: the old [class*="bg-white"] substring selector also
+   matched translucent bg-white/10 and hover:bg-white/10 (AR batch bar),
+   forcing them to a solid card color in dark mode. */
+[data-theme="dark"] .bg-white {
   background-color: var(--color-card);
 }
 

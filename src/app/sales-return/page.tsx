@@ -193,7 +193,7 @@ export default function SalesReturnPage() {
                       <p className="font-bold text-ink">{r.customer?.contact_name}</p>
                       <p className="text-xs text-ink-muted">{new Date(r.created_at).toLocaleDateString()}</p>
                     </div>
-                    <p className="font-bold text-blue-700">{Number(r.total_amount).toLocaleString()} Ks</p>
+                    <p className="font-bold text-info">{Number(r.total_amount).toLocaleString()} Ks</p>
                   </div>
                   <div className="flex justify-between items-center">
                     <span className="font-mono text-xs text-ink-muted">#{r.id.slice(0,8).toUpperCase()}</span>
@@ -313,7 +313,7 @@ export default function SalesReturnPage() {
                   </div>
                   <div className="mt-3 p-3 bg-info-bg rounded-xl flex justify-between items-center">
                     <span className="text-sm font-medium text-ink-secondary">{tAny.sr_return_total}</span>
-                    <span className="text-lg font-bold text-blue-700">{calcTotal(modal.items).toLocaleString()} Ks</span>
+                    <span className="text-lg font-bold text-info">{calcTotal(modal.items).toLocaleString()} Ks</span>
                   </div>
                 </div>
               )}
@@ -341,7 +341,7 @@ export default function SalesReturnPage() {
               )}
 
               {modal.refund_method==='credit' && modal.customer_id && (
-                <div className="p-3 bg-info-bg rounded-xl text-xs text-blue-700">
+                <div className="p-3 bg-info-bg rounded-xl text-xs text-info">
                   <CreditCard className="inline w-3.5 h-3.5 mr-1" />{tAny.sr_credit_note}: {calcTotal(modal.items).toLocaleString()} Ks
                 </div>
               )}

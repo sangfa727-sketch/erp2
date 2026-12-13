@@ -360,10 +360,10 @@ export default function MoneyFlowLedgerPage() {
           {auditIssues.length > 0 && <div className="mt-3 space-y-1.5">
             {auditIssues.filter(issue => !resolvedIssues.has(issue)).slice(0,6).map((issue,i)=>{
               const meta = issueMeta(issue)
-              return <div key={issue} className="rounded-lg px-3 py-2 bg-warning-bg text-orange-800">
+              return <div key={issue} className="rounded-lg px-3 py-2 bg-warning-bg text-warning">
                 <div className="flex items-start gap-2">
-                  <span className="shrink-0 px-1.5 py-0.5 rounded text-xs font-bold bg-white/70">{meta.severity}</span>
-                  <span className="shrink-0 px-1.5 py-0.5 rounded text-xs font-bold bg-white/70">{meta.type}</span>
+                  <span className="shrink-0 px-1.5 py-0.5 rounded text-xs font-bold bg-surface-1">{meta.severity}</span>
+                  <span className="shrink-0 px-1.5 py-0.5 rounded text-xs font-bold bg-surface-1">{meta.type}</span>
                   <span className="text-xs flex-1">{issue}</span>
                 </div>
                 <div className="mt-2 flex items-center gap-2">

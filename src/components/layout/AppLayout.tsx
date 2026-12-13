@@ -415,7 +415,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
                   className={`h-14 rounded-xl font-semibold text-lg transition-all ${
                     k === '' ? 'invisible' :
                     k === '⌫' ? 'bg-warning-bg hover:bg-warning-bg text-warning' :
-                    'bg-surface-3 hover:bg-info-bg hover:text-blue-700 text-ink'
+                    'bg-surface-3 hover:bg-info-bg hover:text-info text-ink'
                   } disabled:opacity-40`}>
                   {k}
                 </button>
@@ -424,7 +424,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
 
             <button onClick={handlePinUnlock}
               disabled={pinInput.length !== 4 || pinUnlocking}
-              className={`w-full py-3 rounded-xl font-medium text-sm mb-3 transition-all flex items-center justify-center gap-2 disabled:opacity-50 ${pinInput.length === 4 ? 'bg-primary text-white' : 'bg-[#e5e7eb] text-[#9ca3af]'}`}>
+              className={`w-full py-3 rounded-xl font-medium text-sm mb-3 transition-all flex items-center justify-center gap-2 disabled:opacity-50 ${pinInput.length === 4 ? 'bg-primary text-white' : 'bg-surface-3 text-ink-muted'}`}>
               {pinUnlocking ? (
                 <>
                   <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />

@@ -28,10 +28,10 @@ const EMPTY = {
   shipment_date: getLocalDateInput()
 }
 const STATUS_COLORS: Record<string,string> = {
-  pending: 'bg-yellow-100 text-yellow-700',
-  in_transit: 'bg-blue-100 text-blue-700',
-  delivered: 'bg-green-100 text-green-700',
-  cancelled: 'bg-red-100 text-red-700'
+  pending: 'bg-warning-bg text-warning',
+  in_transit: 'bg-info-bg text-info',
+  delivered: 'bg-success-bg text-success',
+  cancelled: 'bg-danger-bg text-danger'
 }
 const getStatusLabels = (t: any) => ({
   pending: t.ship_status_pending,
@@ -221,7 +221,7 @@ export default function ShipmentsPage() {
 
         {filtered.length>0 && (
           <p className="text-sm text-ink-muted mb-3">
-            စုစုပေါင်း {filtered.length} ခု — ကုန်ကျ <span className="font-bold text-blue-700">K {totalCharge.toLocaleString()}</span>
+            စုစုပေါင်း {filtered.length} ခု — ကုန်ကျ <span className="font-bold text-info">K {totalCharge.toLocaleString()}</span>
           </p>
         )}
 
@@ -241,7 +241,7 @@ export default function ShipmentsPage() {
                     </div>
                     <div className="text-right">
                       <span className={`text-xs px-2 py-1 rounded-full ${STATUS_COLORS[s.status]}`}>{STATUS_LABELS[s.status as keyof typeof STATUS_LABELS]}</span>
-                      <p className="font-bold text-blue-700 mt-1">K {Number(s.total_charge).toLocaleString()}</p>
+                      <p className="font-bold text-info mt-1">K {Number(s.total_charge).toLocaleString()}</p>
                     </div>
                   </div>
                   <p className="text-xs text-ink-muted mt-1">
@@ -297,7 +297,7 @@ export default function ShipmentsPage() {
                     {s.vehicle_number&&<div><Car className="inline w-3.5 h-3.5 mr-1" />{s.vehicle_number}</div>}
                     {s.tracking_number&&<div><Package className="inline w-3.5 h-3.5 mr-1" />{s.tracking_number}</div>}
                   </td>
-                  <td className="p-3 text-right font-bold text-blue-700">K {Number(s.total_charge).toLocaleString()}</td>
+                  <td className="p-3 text-right font-bold text-info">K {Number(s.total_charge).toLocaleString()}</td>
                   <td className="p-3 text-center">
                     <span className={`text-xs px-2 py-1 rounded-full ${STATUS_COLORS[s.status]}`}>{STATUS_LABELS[s.status as keyof typeof STATUS_LABELS]}</span>
                   </td>
@@ -424,7 +424,7 @@ export default function ShipmentsPage() {
                   </div>
                 )}
               </div>
-              <div className="p-3 bg-info-bg rounded-lg text-sm font-bold text-blue-700">
+              <div className="p-3 bg-info-bg rounded-lg text-sm font-bold text-info">
                 {t.ship_charge_total}: K {calcTotal(modal).toLocaleString()}
               </div>
               <div className="grid grid-cols-2 gap-3">
@@ -445,7 +445,7 @@ export default function ShipmentsPage() {
                 </div>
               </div>
               {modal.ref_type === 'purchase' && (
-                <div className="rounded-lg border border-info-border bg-info-bg p-3 text-xs text-blue-800">
+                <div className="rounded-lg border border-info-border bg-info-bg p-3 text-xs text-info">
                   Purchase သယ်ယူပို့ဆောင်ရေးအဆင့်အားလုံးကို GRN မတိုင်မီ Delivered သို့မဟုတ် Cancelled လုပ်ပါ။ Delivered ဖြစ်သော Freight ကို Landed Cost ထဲသို့ ထည့်သွင်းပြီး GRN တွင် Inventory သို့ Capitalize လုပ်မည်။
                 </div>
               )}
