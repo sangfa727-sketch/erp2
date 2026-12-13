@@ -392,8 +392,8 @@ export default function SettingsPage() {
           role_id: u.role_id || null,
           permissions: Array.isArray(u.permissions) ? u.permissions.filter((permission: string) => permission !== 'dashboard') : (u.permissions ?? null),
           ...(String(u.role || '').trim().toLowerCase() === 'admin' ? { admin_permission_template: u.admin_permission_template || 'custom' } : {}),
-          // Auth identity is provisioned securely by the server on the staff member's first login.
-          auth_user_id: null,
+          // Omit auth_user_id entirely: authenticated INSERT is intentionally
+          // limited to non-secret columns; the trusted server links Auth later.
         }).select('id').single()
         if (error) {
           setMsg('✗ Staff account မဖန်တီးနိုင်ပါ: ' + error.message)
