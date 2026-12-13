@@ -12,9 +12,9 @@ declare
   v_company_id uuid;
   v_actor_role text;
 begin
-  -- Trusted Auth/signup and service-role provisioning run without an end-user JWT.
-  -- Never trust current_user alone here: trigger execution can retain the table owner.
-  if auth.uid() is null then
+  -- Trusted server-side provisioning runs as a privileged database role.
+  -- Ordinary authenticated requests must pass the Owner check below.
+  if current_user in ('service_role', 'postgres', 'supabase_auth_admin') then
     return new;
   end if;
 
@@ -25,11 +25,6 @@ begin
   if tg_op = 'UPDATE'
      and lower(btrim(coalesce(old.role, ''))) = 'admin' then
     return new;
-  end if;
-
-  if auth.uid() is null then
-    raise exception 'Authentication required to appoint an Admin'
-      using errcode = '42501';
   end if;
 
   v_company_id := public.current_company_id();
