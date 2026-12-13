@@ -65,16 +65,19 @@ for each row execute function public.fn_require_owner_for_admin_appointment();
 do $patch_profile_role_guard$
 declare
   v_definition text;
-  v_old text := 'if v_actor_role = ''owner'' then return new; end if;';
+  -- Migration 1500 already expanded the Owner branch into a tenant-scoped
+  -- block. Anchor after that block, immediately before the Admin employee check,
+  -- so this patch is compatible with the ordered migration chain.
+  v_old text := '  if not public.fn_has_manual_permission(array[''employees'']::text[]) then';
   v_new text := $replacement$
-if v_actor_role = 'owner' then return new; end if;
+  if v_actor_role = 'admin'
+     and lower(btrim(coalesce(new.role,''))) = 'admin'
+     and (tg_op = 'INSERT' or lower(btrim(coalesce(old.role,''))) <> 'admin') then
+    raise exception 'Only the company Owner may appoint or promote an Admin'
+      using errcode = '42501';
+  end if;
 
-if v_actor_role = 'admin'
-   and lower(btrim(coalesce(new.role,''))) = 'admin'
-   and (tg_op = 'INSERT' or lower(btrim(coalesce(old.role,''))) <> 'admin') then
-  raise exception 'Only the company Owner may appoint or promote an Admin'
-    using errcode = '42501';
-end if;
+  if not public.fn_has_manual_permission(array['employees']::text[]) then
 $replacement$;
 begin
   select pg_get_functiondef('public.fn_guard_profile_role_changes()'::regprocedure)
