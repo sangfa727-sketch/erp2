@@ -107,13 +107,16 @@ export async function getAuthProfileContext(force = false): Promise<AuthProfileC
         assignedPermissions = ['all']
         permissionCeiling = ['all']
       } else {
-        const { data: company, error: companyError } = await supabase
-          .from('companies')
-          .select('admin_permission_ceiling')
-          .eq('id', profile.company_id)
-          .maybeSingle()
-        if (companyError || !Array.isArray(company?.admin_permission_ceiling)) return null
-        const ceiling = company.admin_permission_ceiling.filter((value: unknown): value is string => typeof value === 'string' && value !== 'all' && value !== 'dashboard')
+        let ceiling: string[] = []
+        if (isAdmin) {
+          const { data: company, error: companyError } = await supabase
+            .from('companies')
+            .select('admin_permission_ceiling')
+            .eq('id', profile.company_id)
+            .maybeSingle()
+          if (companyError || !Array.isArray(company?.admin_permission_ceiling)) return null
+          ceiling = company.admin_permission_ceiling.filter((value: unknown): value is string => typeof value === 'string' && value !== 'all' && value !== 'dashboard')
+        }
         permissionCeiling = ceiling
         assignedPermissions = []
         if (Array.isArray(profile.permissions)) {
@@ -130,7 +133,9 @@ export async function getAuthProfileContext(force = false): Promise<AuthProfileC
             assignedPermissions = assignedRole.permissions.filter((value: unknown): value is string => typeof value === 'string')
           }
         }
-        permissions = ['dashboard', ...assignedPermissions.filter(permission => ceiling.includes(permission))]
+        permissions = isAdmin
+          ? ['dashboard', ...assignedPermissions.filter(permission => ceiling.includes(permission))]
+          : ['dashboard', ...assignedPermissions]
       }
 
       return {
