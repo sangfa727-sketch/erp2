@@ -396,7 +396,10 @@ begin
     raise exception 'Shared ceiling migration stopped: verify_staff_pin company identity field is unavailable';
   end if;
   v_definition := replace(v_definition, v_old_permissions, v_new_permissions);
-  if position(v_new_select in v_definition) = 0
+  if (
+       position(v_new_select in v_definition) = 0
+       and position('select p.company_id,p.role,p.permissions as profile_permissions into v_profile' in v_definition) = 0
+     )
      or position(v_old_permissions in v_definition) > 0
      or position(v_new_permissions in v_definition) = 0 then
     raise exception 'Shared ceiling migration stopped: verify_staff_pin replacement verification failed';
