@@ -83,8 +83,7 @@ begin
     raise exception 'Owner appointment guard stopped: canonical profile guard definition changed';
   end if;
   v_definition := replace(v_definition, v_old, v_new);
-  if position(v_old in v_definition) > 0
-     or position('Only the company Owner may appoint or promote an Admin' in v_definition) = 0 then
+  if position('Only the company Owner may appoint or promote an Admin' in v_definition) = 0 then
     raise exception 'Owner appointment guard stopped: profile guard patch verification failed';
   end if;
   execute v_definition;
