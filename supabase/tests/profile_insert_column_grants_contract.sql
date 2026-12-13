@@ -10,6 +10,8 @@ grant insert (username) on table public.profiles to authenticated;
 \i supabase/migrations/20261213190000_grant_scoped_profile_insert.sql
 
 do $contract$
+declare
+  column_name text;
 begin
   if has_table_privilege('authenticated','public.profiles','INSERT') then
     raise exception 'SECURITY: authenticated must not receive table-wide profiles INSERT';
