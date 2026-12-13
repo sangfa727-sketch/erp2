@@ -15,7 +15,7 @@ import SalesTrendChart, { type TrendPoint } from '@/components/ui/SalesTrendChar
 import { useCachedFetch } from '@/lib/cache'
 import {
   ArrowDownRight, ArrowRight, ArrowUpRight, Banknote, CircleCheck, Inbox, Landmark,
-  Mail, Package, Plus, Receipt, Send, ShoppingCart, Sparkles, TrendingUp,
+  Mail, Package, Receipt, Send, ShoppingCart, Sparkles, TrendingUp,
   TriangleAlert, Trophy, type LucideIcon,
 } from 'lucide-react'
 
@@ -407,14 +407,17 @@ export default function DashboardPage() {
     },
   ]
 
-  const quickActions: { href: string; icon: LucideIcon; title: string; hint: string; permission: string }[] = [
-    { href: '/pos', icon: Plus, title: 'ရောင်းချမယ်', hint: 'POS ကို တန်းဖွင့်ပြီး စရောင်းပါ', permission: 'pos' },
-    { href: '/inventory', icon: Package, title: 'Stock စစ်မယ်', hint: 'လက်ကျန်နဲ့ reorder ကို တစ်ချက်ကြည့်ပါ', permission: 'inventory' },
-    { href: '/expenses', icon: Receipt, title: 'Expense မှတ်မယ်', hint: 'အသုံးစရိတ်ကို အလွယ်တကူ မှတ်ပါ', permission: 'expenses' },
-    { href: '/finance/ar', icon: Mail, title: 'အကြွေးစစ်မယ်', hint: 'Customer ရရန်ငွေကို စစ်ပါ', permission: 'ar' },
-    { href: '/finance/ap', icon: Send, title: 'ပေးရန်ရှိ စစ်မယ်', hint: 'Supplier ပေးရန်ငွေကို စစ်ပါ', permission: 'ap' },
-    { href: '/finance/bank-accounts', icon: Landmark, title: 'Bank Account', hint: 'ငွေစာရင်းအကောင့်များကို ကြည့်ပါ', permission: 'bank_accounts' },
-    { href: '/finance/money-flow', icon: Banknote, title: 'Money Flow', hint: 'ငွေဝင်ငွေထွက်ကို ကြည့်ပါ', permission: 'money_flow' },
+  // Compact action bar (replaces the old quick-action cards). One deduped
+  // action set: the former cards and the money-flow card's nav links pointed
+  // at the same destinations, so each destination appears exactly once here.
+  const quickActions: { href: string; icon: LucideIcon; title: string; permission: string; primary?: boolean }[] = [
+    { href: '/pos', icon: ShoppingCart, title: t.pos, permission: 'pos', primary: true },
+    { href: '/inventory', icon: Package, title: t.inventory, permission: 'inventory' },
+    { href: '/expenses', icon: Receipt, title: t.expenses, permission: 'expenses' },
+    { href: '/finance/ar', icon: ArrowUpRight, title: t.ar, permission: 'ar' },
+    { href: '/finance/ap', icon: ArrowDownRight, title: t.ap, permission: 'ap' },
+    { href: '/finance/bank-accounts', icon: Landmark, title: t.bank_accounts, permission: 'bank_accounts' },
+    { href: '/finance/money-flow', icon: Banknote, title: t.money_flow_title, permission: 'money_flow' },
   ]
 
   const rangeOptions: { value: DateRange; label: string }[] = [
@@ -459,19 +462,15 @@ export default function DashboardPage() {
         </header>
 
         <section aria-label="Quick actions" className="mb-5">
-          <div className="erp-stagger grid grid-cols-2 lg:grid-cols-4 gap-2.5 md:gap-3">
-            {quickActions.filter(item => canView(item.permission)).map(({ href, icon: Icon, title, hint }, i) => (
-              <Link key={href} href={href} className={`material-control group min-h-[104px] md:min-h-[116px] rounded-xl p-4 flex flex-col justify-between border ${i === 0 ? 'bg-surface-1 border-primary' : 'bg-surface-2 border-line'}`}>
-                <div className="flex items-center justify-between">
-                  <span className={`flex items-center justify-center ${i === 0 ? 'text-primary' : 'text-ink'}`}>
-                    <Icon size={20} aria-hidden="true" />
-                  </span>
-                  <ArrowRight size={14} aria-hidden="true" className="opacity-50 group-hover:opacity-100" />
-                </div>
-                <div>
-                  <div className="text-sm font-bold text-ink">{title}</div>
-                  <div className="mt-0.5 text-xs leading-5 line-clamp-1 text-ink-secondary">{hint}</div>
-                </div>
+          <div className="erp-stagger flex flex-wrap gap-2">
+            {quickActions.filter(item => canView(item.permission)).map(({ href, icon: Icon, title, primary }) => (
+              <Link
+                key={href}
+                href={href}
+                className={`material-control inline-flex min-h-[44px] items-center gap-2 rounded-full border px-4 text-sm font-semibold transition-transform duration-micro ease-erp hover:-translate-y-px active:scale-95 ${primary ? 'bg-primary border-primary text-white' : 'bg-surface-1 border-line text-ink'}`}
+              >
+                <Icon size={16} aria-hidden="true" className={primary ? undefined : 'text-ink-secondary'} />
+                {title}
               </Link>
             ))}
           </div>
@@ -508,21 +507,12 @@ export default function DashboardPage() {
           </div>
         ) : (
           <>
-            {(canView('bank_accounts') || canView('money_flow') || canView('ar') || canView('ap') || canView('expenses')) && (
+            {(canView('bank_accounts') || canView('money_flow')) && (
               <section className="mb-5">
-                {(canView('bank_accounts') || canView('money_flow')) && (
-                  <MoneyFlowOverview
-                    totalBalance={dashData.bankBalance}
-                    activeAccounts={dashData.activeAccounts}
-                  />
-                )}
-                <div className="mt-2 flex flex-wrap gap-2 text-xs text-ink-secondary">
-                  {canView('bank_accounts') && <Link href="/finance/bank-accounts" className="material-control inline-flex min-h-[44px] items-center gap-1 rounded-full px-3 py-2"><Landmark size={12} aria-hidden="true" /> Accounts</Link>}
-                  {canView('money_flow') && <Link href="/finance/money-flow" className="material-control inline-flex min-h-[44px] items-center gap-1 rounded-full px-3 py-2"><Banknote size={12} aria-hidden="true" /> Money Flow</Link>}
-                  {canView('ar') && <Link href="/finance/ar" className="material-control inline-flex min-h-[44px] items-center gap-1 rounded-full px-3 py-2"><ArrowUpRight size={12} aria-hidden="true" /> AR Money In</Link>}
-                  {canView('ap') && <Link href="/finance/ap" className="material-control inline-flex min-h-[44px] items-center gap-1 rounded-full px-3 py-2"><ArrowDownRight size={12} aria-hidden="true" /> AP Money Out</Link>}
-                  {canView('expenses') && <Link href="/expenses" className="material-control inline-flex min-h-[44px] items-center gap-1 rounded-full px-3 py-2"><Receipt size={12} aria-hidden="true" /> Expenses</Link>}
-                </div>
+                <MoneyFlowOverview
+                  totalBalance={dashData.bankBalance}
+                  activeAccounts={dashData.activeAccounts}
+                />
               </section>
             )}
 
