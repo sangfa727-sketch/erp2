@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 const signupPage = readFileSync('src/app/signup/page.tsx', 'utf8')
 const signupRoute = readFileSync('src/app/api/signup/route.ts', 'utf8')
 const signupMigration = readFileSync('supabase/migrations/20261214200000_owner_pin_signup_credentials.sql', 'utf8')
+const signupProvisioningMigration = readFileSync('supabase/migrations/20261213150000_restore_owner_signup_and_retire_recovery.sql', 'utf8')
 const staffLoginRoute = readFileSync('src/app/api/staff-login/route.ts', 'utf8')
 const settingsPage = readFileSync('src/app/settings/page.tsx', 'utf8')
 
@@ -26,7 +27,7 @@ const checks = [
   ['Owner can use the existing Staff PIN login flow', /Owner, Admin, and Staff share the company-email \+ username \+ PIN flow/.test(staffLoginRoute) && !/Owner အကောင့်သည် Company Email နှင့် Password/.test(staffLoginRoute)],
   ['Owner login receives full permission marker', /normalizedRole === 'owner'\s*\? \['all'\]/.test(staffLoginRoute)],
   ['Staff management requires and edits Owner username', /const requiresUsername = true/.test(settingsPage) && /Login ဝင်ရန် Username \*/.test(settingsPage) && /Owner PIN Login/.test(settingsPage)],
-  ['future Auth trigger skips API-provisioned identities', /new\.raw_app_meta_data->>'erp2_signup_flow'/.test(signupMigration)],
+  ['future Auth trigger skips API-provisioned identities', /new\.raw_app_meta_data->>'erp2_signup_flow'/.test(signupProvisioningMigration)],
   ['signup route does not create a new company profile as Admin', !/role:\s*'Admin'/.test(signupRoute)],
 ]
 
