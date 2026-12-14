@@ -649,14 +649,19 @@ declare
   v_ceiling text[];
 begin
   if has_function_privilege('authenticated',
-       'public.fn_recompute_admin_permission_ceiling(uuid)','EXECUTE')
+       'public.fn_recompute_admin_permission_ceiling(uuid,uuid,text[])','EXECUTE')
      or has_function_privilege('anon',
-       'public.fn_recompute_admin_permission_ceiling(uuid)','EXECUTE') then
+       'public.fn_recompute_admin_permission_ceiling(uuid,uuid,text[])','EXECUTE') then
     raise exception 'RBAC: API role can directly execute the internal Admin ceiling recomputation helper';
   end if;
 
+  -- Simulate a legacy dormant peer grant outside the current ceiling. A new
+  -- Staff-only grant must not reactivate it when the ceiling expands.
   update public.profiles
-  set permissions=array['products']::text[]
+  set permissions=array['ar']::text[]
+  where id='20000000-0000-4000-8000-000000000008';
+  update public.profiles
+  set permissions=array['products','ar']::text[]
   where id='20000000-0000-4000-8000-000000000006';
 
   v_result := public.rpc_owner_set_admin_permissions(
@@ -674,6 +679,11 @@ begin
   if public.fn_has_manual_permission(array['products']::text[]) then
     raise exception 'RBAC: Admin inherited a permission granted only to Staff';
   end if;
+  perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000008',false);
+  if public.fn_has_manual_permission(array['ar']::text[])
+     or cardinality((select permissions from public.profiles where id='20000000-0000-4000-8000-000000000008')) <> 0 then
+    raise exception 'RBAC: dormant peer Admin grant was reactivated by an Owner-only Staff grant';
+  end if;
   perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000001',false);
 
   update public.profiles
@@ -686,6 +696,7 @@ begin
   from public.companies where id='10000000-0000-4000-8000-000000000001';
   if not ('damaged_stock'=any(v_ceiling))
      or not ('products'=any(v_ceiling))
+     or not ('ar'=any(v_ceiling))
      or not ('pos'=any(v_ceiling)) then
     raise exception 'RBAC: Admin demotion did not preserve remaining Admin, Staff, and Role Template grants: %',v_ceiling;
   end if;
@@ -708,7 +719,7 @@ begin
 
   select admin_permission_ceiling into v_ceiling
   from public.companies where id='10000000-0000-4000-8000-000000000001';
-  if v_ceiling <> array['damaged_stock','products']::text[] then
+  if v_ceiling <> array['ar','damaged_stock','products']::text[] then
     raise exception 'RBAC: Admin deactivation did not recompute the exact remaining Staff permission ceiling: %',v_ceiling;
   end if;
 
