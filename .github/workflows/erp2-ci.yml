@@ -92,10 +92,10 @@ jobs:
         run: |
           createdb -h localhost -U postgres pos_posting_test
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/pos_posting_production_reference_runtime.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.jwt_role','service_role',false); SELECT set_config('app.current_company_id','10000000-0000-4000-8000-000000000001',false); BEGIN; SELECT public.rpc_post_pos_sale_from_draft('40000000-0000-4000-8000-000000000005','pos-concurrency-key-0005','{\\"totals\\":{\\"grand_total\\":20,\\"amount_paid\\":20},\\"lines\\":[{\\"product_id\\":\\"30000000-0000-4000-8000-000000000004\\",\\"qty\\":1,\\"unit_price\\":20}]}'); SELECT pg_sleep(3); COMMIT;" >/tmp/pos-posting-first.log 2>&1 &
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/pos_posting_concurrency_first.sql >/tmp/pos-posting-first.log 2>&1 &
           first_pid=$!
           sleep 1
-          if psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.jwt_role','service_role',false); SELECT set_config('app.current_company_id','10000000-0000-4000-8000-000000000001',false); SELECT public.rpc_post_pos_sale_from_draft('40000000-0000-4000-8000-000000000006','pos-concurrency-key-0006','{\\"totals\\":{\\"grand_total\\":20,\\"amount_paid\\":20},\\"lines\\":[{\\"product_id\\":\\"30000000-0000-4000-8000-000000000004\\",\\"qty\\":1,\\"unit_price\\":20}]}');" >/tmp/pos-posting-second.log 2>&1; then
+          if psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/pos_posting_concurrency_second.sql >/tmp/pos-posting-second.log 2>&1; then
             wait "$first_pid"
             echo "Second concurrent POS checkout unexpectedly succeeded"
             exit 1
