@@ -148,44 +148,24 @@ export async function POST(req: NextRequest) {
       return json({ error: 'Auth အကောင့်ဖန်တီး၍မရပါ။ ပြန်ကြိုးစားပါ' }, 503)
     }
 
-    const { data: company, error: companyError } = await admin
-      .from('companies')
-      .insert({ name: companyName })
-      .select('id')
-      .single()
+    // Company + Owner profile must commit in one database transaction.
+    // The SECURITY DEFINER RPC is service_role-only and is the canonical
+    // trusted provisioning path; never split these writes across requests.
+    const { data: companyId, error: provisionError } = await admin.rpc('fn_signup_create_company', {
+      p_auth_user_id: authData.user.id,
+      p_company_name: companyName,
+      p_full_name: companyName + ' Owner',
+    })
 
-    if (companyError || !company?.id) {
+    if (provisionError || !companyId) {
       await removeAuthUser(admin, authData.user.id)
-      console.error('[signup] company creation failed:', companyError?.code || 'unknown')
-      return json({ error: 'Company ဖန်တီး၍မရပါ။ ပြန်ကြိုးစားပါ' }, 503)
-    }
-
-    const { error: profileError } = await admin
-      .from('profiles')
-      .insert({
-        auth_user_id: authData.user.id,
-        company_id: company.id,
-        full_name: companyName + ' Owner',
-        role: 'Owner',
-        role_id: null,
-        permissions: ['all'],
-        admin_permission_template: 'custom',
-        login_pin: null,
-        is_active: true,
-        is_deleted: false,
-      })
-
-    if (profileError) {
-      const { error: companyCleanupError } = await admin.from('companies').delete().eq('id', company.id)
-      if (companyCleanupError) console.error('[signup] company cleanup failed:', companyCleanupError.code || 'unknown')
-      await removeAuthUser(admin, authData.user.id)
-      console.error('[signup] Owner profile creation failed:', profileError.code || 'unknown')
+      console.error('[signup] atomic company/Owner provisioning failed:', provisionError?.code || 'unknown')
       return json({ error: 'Owner အကောင့်ကို ပြီးစီးအောင် ဖန်တီး၍မရပါ။ ပြန်ကြိုးစားပါ' }, 503)
     }
 
     return json({
       success: true,
-      company_id: company.id,
+      company_id: companyId,
       user_id: authData.user.id,
     })
   } catch (error) {
