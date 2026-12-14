@@ -111,8 +111,7 @@ begin
   where id=v_company_id;
 
   update public.profiles
-  set permissions=v_requested,
-      admin_permission_template='custom'
+  set permissions=v_requested
   where id=p_profile_id and company_id=v_company_id;
 
   return jsonb_build_object(
