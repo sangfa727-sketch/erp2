@@ -218,6 +218,7 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213130000_trusted_owner_recovery.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213170000_require_owner_for_admin_appointment.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213180000_owner_staff_permission_authority.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261214150000_prevent_admin_managing_admin_profiles.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/profile_insert_column_grants_contract.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/owner_admin_permission_ceiling_runtime.sql
           node scripts/owner-admin-permission-contract.mjs

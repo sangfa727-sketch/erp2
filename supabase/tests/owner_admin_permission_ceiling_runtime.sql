@@ -14,6 +14,25 @@ values (
  );
 reset role;
 
+-- Simulate an Admin target whose PIN has not yet been initialized. The Owner
+-- restores the known fixture PIN after proving the Admin caller is denied.
+select set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000001',false);
+update public.profiles set login_pin = null
+where id='20000000-0000-4000-8000-000000000008';
+select set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000002',false);
+do $admin_cannot_initialize_admin_pin$
+begin
+  begin
+    perform public.set_staff_pin('20000000-0000-4000-8000-000000000008','7777');
+    raise exception 'RBAC: Admin initialized another Admin PIN while the target PIN was NULL';
+  exception when sqlstate '42501' then
+    null;
+  end;
+end;
+$admin_cannot_initialize_admin_pin$;
+select set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000001',false);
+select public.set_staff_pin('20000000-0000-4000-8000-000000000008','8888');
+
 set role authenticated;
 
 -- Admin has POS, employees and settings; it does not have products or money_flow.
@@ -169,6 +188,15 @@ perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000002
     where id = '20000000-0000-4000-8000-000000000002';
     if found then
       raise exception 'RBAC: Admin changed an Admin individual permission grant';
+    end if;
+  exception when sqlstate '42501' then
+    null;
+  end;
+
+  begin
+    delete from public.profiles where id='20000000-0000-4000-8000-000000000008';
+    if found then
+      raise exception 'RBAC: Admin deleted another Admin through profiles_delete RLS';
     end if;
   exception when sqlstate '42501' then
     null;
@@ -492,6 +520,22 @@ begin
       raise exception 'RBAC TEST SETUP: expected one Staff row for trigger-level escalation test';
     end if;
     raise exception 'RBAC: Admin promoted Staff to Admin after bypassing RLS';
+  exception when sqlstate '42501' then
+    null;
+  end;
+
+  begin
+    update public.profiles set full_name='Unauthorized Admin edit'
+    where id='20000000-0000-4000-8000-000000000008';
+    raise exception 'RBAC: Admin modified another Admin after bypassing RLS';
+  exception when sqlstate '42501' then
+    null;
+  end;
+
+  begin
+    delete from public.profiles
+    where id='20000000-0000-4000-8000-000000000008';
+    raise exception 'RBAC: Admin deleted another Admin after bypassing RLS';
   exception when sqlstate '42501' then
     null;
   end;
