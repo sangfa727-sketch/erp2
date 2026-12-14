@@ -10,7 +10,7 @@ values (
   '20000000-0000-4000-8000-000000000008',
   '10000000-0000-4000-8000-000000000001',
   '30000000-0000-4000-8000-000000000008',
-  'Admin without POS','Admin',array[]::text[],'8888'
+  'Admin without POS','Admin',array['damaged_stock']::text[],'8888'
  );
 reset role;
 
@@ -354,9 +354,6 @@ begin
   where id = '20000000-0000-4000-8000-000000000002';
 
   -- A newly granted permission must not activate a dormant peer Admin grant.
-  update public.profiles
-  set permissions=array['damaged_stock']::text[]
-  where id='20000000-0000-4000-8000-000000000008';
   v_result := public.rpc_owner_set_admin_permissions(
     '20000000-0000-4000-8000-000000000002',
     array['pos','damaged_stock']::text[]
