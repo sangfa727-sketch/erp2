@@ -670,9 +670,11 @@ begin
   if not ('products'=any(v_ceiling)) or not ('pos'=any(v_ceiling)) then
     raise exception 'RBAC: Admin grant update discarded an Owner-only Staff permission: %',v_ceiling;
   end if;
+  perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000002',false);
   if public.fn_has_manual_permission(array['products']::text[]) then
     raise exception 'RBAC: Admin inherited a permission granted only to Staff';
   end if;
+  perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000001',false);
 
   update public.profiles
   set role='Sales',role_id=null,permissions=array['damaged_stock']::text[]
@@ -687,9 +689,11 @@ begin
      or not ('pos'=any(v_ceiling)) then
     raise exception 'RBAC: Admin demotion did not preserve remaining Admin, Staff, and Role Template grants: %',v_ceiling;
   end if;
+  perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000002',false);
   if not public.fn_has_manual_permission(array['damaged_stock']::text[]) then
     raise exception 'RBAC: Demoted Admin did not retain its explicitly assigned Staff permission';
   end if;
+  perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000001',false);
 
   update public.roles
   set permissions='[]'::jsonb
