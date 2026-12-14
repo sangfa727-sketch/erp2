@@ -44,6 +44,15 @@ declare
   v_count bigint;
   v_inactive_permissions text[];
 begin
+  begin
+    perform public.rpc_owner_set_admin_permissions(
+      '20000000-0000-4000-8000-000000000008',array['pos']::text[]
+    );
+    raise exception 'RBAC: Admin invoked Owner-only Admin permission RPC';
+  exception when sqlstate '42501' then
+    null;
+  end;
+
   select permissions into v_inactive_permissions
   from public.profiles where id='20000000-0000-4000-8000-000000000004';
   if cardinality(coalesce(v_inactive_permissions,array[]::text[])) <> 0 then
