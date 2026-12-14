@@ -344,6 +344,30 @@ begin
       admin_permission_template = 'custom'
   where id = '20000000-0000-4000-8000-000000000002';
 
+  -- A newly granted permission must not activate a dormant peer Admin grant.
+  update public.profiles
+  set permissions=array['damaged_stock']::text[]
+  where id='20000000-0000-4000-8000-000000000008';
+  v_result := public.rpc_owner_set_admin_permissions(
+    '20000000-0000-4000-8000-000000000002',
+    array['pos','damaged_stock']::text[]
+  );
+  if v_result->>'success' <> 'true'
+     or not public.fn_has_manual_permission(array['damaged_stock']::text[]) then
+    raise exception 'RBAC: Owner could not grant a new module to one Admin';
+  end if;
+  perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000008',false);
+  if public.fn_has_manual_permission(array['damaged_stock']::text[])
+     or cardinality((select permissions from public.profiles where id='20000000-0000-4000-8000-000000000008')) <> 0 then
+    raise exception 'RBAC: dormant peer Admin permission became active';
+  end if;
+  perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000003',false);
+  if not public.fn_has_manual_permission(array['pos']::text[])
+     or public.fn_has_manual_permission(array['damaged_stock']::text[]) then
+    raise exception 'RBAC: Admin permission leaked to peer Admin';
+  end if;
+  perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000001',false);
+
   -- Shared ceiling cannot be reduced below permissions already granted to Staff.
   begin
     update public.companies set admin_permission_ceiling = array['products']::text[]
