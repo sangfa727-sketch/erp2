@@ -862,8 +862,8 @@ export default function SettingsPage() {
                         </div>
                       </div>
                       <div className="flex gap-1">
-                        <button disabled={String(u.role || '').trim().toLowerCase() === 'admin' && !actorIsOwner} onClick={() => setUserModal({id: u.id, full_name: u.full_name, username: u.username || '', role: u.role, role_id: u.role_id, permissions: u.permissions, admin_permission_template: u.admin_permission_template || 'custom'})} className="px-2 py-1 bg-yellow-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed">{t.settings_user_edit}</button>
-                        <button disabled={String(u.role || '').trim().toLowerCase() === 'admin' && !actorIsOwner} onClick={() => deleteUser(u.id)} className="px-2 py-1 bg-red-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed">{t.settings_user_delete}</button>
+                        <button disabled={['admin', 'owner'].includes(String(u.role || '').trim().toLowerCase()) && !actorIsOwner} onClick={() => setUserModal({id: u.id, full_name: u.full_name, username: u.username || '', role: u.role, role_id: u.role_id, permissions: u.permissions, admin_permission_template: u.admin_permission_template || 'custom'})} className="px-2 py-1 bg-yellow-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed">{t.settings_user_edit}</button>
+                        <button disabled={['admin', 'owner'].includes(String(u.role || '').trim().toLowerCase()) && !actorIsOwner} onClick={() => deleteUser(u.id)} className="px-2 py-1 bg-red-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed">{t.settings_user_delete}</button>
                       </div>
                     </div>
                   ))}
@@ -876,7 +876,7 @@ export default function SettingsPage() {
                     <label className="block text-xs font-medium text-ink-secondary mb-1">{t.settings_pin_select}</label>
                     <ERPSelect value={pinUser} onChange={e => setPinUser(e.target.value)} className="w-full p-2 border rounded-lg text-sm">
                       <option value="">{t.settings_pin_select_placeholder}</option>
-                      {users.map(u => <option key={u.id} value={u.id}>{u.full_name} ({u.role})</option>)}
+                      {users.filter(u => actorIsOwner || !['admin', 'owner'].includes(String(u.role || '').trim().toLowerCase())).map(u => <option key={u.id} value={u.id}>{u.full_name} ({u.role})</option>)}
                     </ERPSelect>
                   </div>
                   <div>
