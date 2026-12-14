@@ -33,6 +33,7 @@ CREATE TABLE public.profiles (
   permissions text[],
   admin_permission_template text,
   login_pin text,
+  pin_change_required boolean NOT NULL DEFAULT false,
   is_active boolean DEFAULT true,
   is_deleted boolean DEFAULT false,
   created_at timestamptz DEFAULT now()
