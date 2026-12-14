@@ -81,6 +81,9 @@ RETURNS boolean LANGUAGE sql STABLE AS $function$ SELECT false $function$;
 CREATE OR REPLACE FUNCTION public.set_staff_pin(p_profile_id uuid,p_pin text)
 RETURNS jsonb LANGUAGE sql SECURITY DEFINER AS $function$ SELECT '{}'::jsonb $function$;
 
+CREATE OR REPLACE FUNCTION public.rpc_receive_purchase(p_company_id uuid,p_purchase_id uuid,p_received_by text DEFAULT NULL)
+RETURNS jsonb LANGUAGE sql SECURITY DEFINER AS $function$ SELECT '{}'::jsonb $function$;
+
 CREATE OR REPLACE FUNCTION public.fn_guard_profile_role_changes()
 RETURNS trigger LANGUAGE plpgsql AS $function$ BEGIN RETURN NEW; END $function$;
 CREATE TRIGGER trg_profiles_guard_owner_role
