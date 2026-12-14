@@ -15,6 +15,7 @@ const STANDALONE_ROUTES = new Set([
   '/forgot-password',
   '/reset-password',
   '/unauthorized',
+  '/change-pin',
   '/pos/receipt',
 ])
 

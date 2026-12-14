@@ -94,6 +94,8 @@ export async function getAuthProfileContext(force = false): Promise<AuthProfileC
         .maybeSingle()
 
       if (profileError || !profile?.company_id) return null
+      const { data: pinChangeRequired, error: pinGateError } = await supabase.rpc('fn_is_initial_owner_pin_change_required')
+      if (pinGateError || pinChangeRequired === true) return null
 
       const role = String(profile.role || '').trim().toLowerCase()
       const isOwner = role === 'owner'

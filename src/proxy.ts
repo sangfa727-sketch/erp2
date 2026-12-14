@@ -129,7 +129,6 @@ export async function proxy(request: NextRequest) {
   response.headers.set('Pragma', 'no-cache')
 
   const permissionKey = requiredPermission(pathname)
-  if (!permissionKey) return response
 
   const { data: profile, error: profileError } = await supabase
     .from('profiles')
@@ -150,6 +149,17 @@ export async function proxy(request: NextRequest) {
   }
 
   const role = String(profile.role || '').trim().toLowerCase()
+  const { data: pinChangeRequired, error: pinGateError } = await supabase.rpc('fn_is_initial_owner_pin_change_required')
+  if (pinGateError) return new NextResponse('Authentication security check is unavailable', { status: 503 })
+  if (pinChangeRequired && (role !== 'owner' || normalizedPath !== '/change-pin')) {
+    const redirect = NextResponse.redirect(new URL('/change-pin', request.url))
+    return copyCookies(response, redirect)
+  }
+  if (!pinChangeRequired && normalizedPath === '/change-pin') {
+    const redirect = NextResponse.redirect(new URL('/dashboard', request.url))
+    return copyCookies(response, redirect)
+  }
+  if (normalizedPath === '/change-pin' || !permissionKey) return response
   if (role === 'owner') return response
 
   let ceiling: string[] = []

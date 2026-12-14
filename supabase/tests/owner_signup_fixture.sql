@@ -27,11 +27,13 @@ CREATE TABLE public.profiles (
   auth_user_id text NOT NULL,
   company_id uuid NOT NULL REFERENCES public.companies(id),
   full_name text NOT NULL,
+  username text,
   role text NOT NULL,
   role_id uuid,
   permissions text[],
   admin_permission_template text,
   login_pin text,
+  pin_change_required boolean NOT NULL DEFAULT false,
   is_active boolean DEFAULT true,
   is_deleted boolean DEFAULT false,
   created_at timestamptz DEFAULT now()
@@ -51,6 +53,36 @@ CREATE OR REPLACE FUNCTION auth.uid()
 RETURNS uuid LANGUAGE sql STABLE AS $function$
   SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
 $function$;
+
+CREATE OR REPLACE FUNCTION auth.jwt()
+RETURNS jsonb LANGUAGE sql STABLE AS $function$
+  SELECT coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb, '{}'::jsonb)
+$function$;
+
+CREATE OR REPLACE FUNCTION public.current_company_id()
+RETURNS uuid LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $function$
+  SELECT p.company_id FROM public.profiles p
+  WHERE p.auth_user_id = auth.uid()::text
+    AND coalesce(p.is_active,true) AND NOT coalesce(p.is_deleted,false)
+  ORDER BY p.created_at NULLS LAST,p.id LIMIT 1
+$function$;
+
+CREATE OR REPLACE FUNCTION public.current_user_role()
+RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $function$
+  SELECT p.role FROM public.profiles p
+  WHERE p.auth_user_id = auth.uid()::text
+    AND coalesce(p.is_active,true) AND NOT coalesce(p.is_deleted,false)
+  ORDER BY p.created_at NULLS LAST,p.id LIMIT 1
+$function$;
+
+CREATE OR REPLACE FUNCTION public.fn_has_manual_permission(p_required_permissions text[])
+RETURNS boolean LANGUAGE sql STABLE AS $function$ SELECT false $function$;
+
+CREATE OR REPLACE FUNCTION public.set_staff_pin(p_profile_id uuid,p_pin text)
+RETURNS jsonb LANGUAGE sql SECURITY DEFINER AS $function$ SELECT '{}'::jsonb $function$;
+
+CREATE OR REPLACE FUNCTION public.rpc_receive_purchase(p_company_id uuid,p_purchase_id uuid,p_received_by text DEFAULT NULL)
+RETURNS jsonb LANGUAGE sql SECURITY DEFINER AS $function$ SELECT '{}'::jsonb $function$;
 
 CREATE OR REPLACE FUNCTION public.fn_guard_profile_role_changes()
 RETURNS trigger LANGUAGE plpgsql AS $function$ BEGIN RETURN NEW; END $function$;

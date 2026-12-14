@@ -200,10 +200,16 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/owner_signup_fixture.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261208150000_create_new_companies_with_owner_role.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213150000_restore_owner_signup_and_retire_recovery.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261214200000_owner_pin_signup_credentials.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261215120000_require_initial_owner_pin_change.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261215130000_enforce_owner_initial_pin_change.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/owner_signup_contract.sql
 
       - name: Owner signup source contract
         run: node scripts/owner-signup-contract.mjs
+
+      - name: Mandatory Owner PIN gate source contract
+        run: node scripts/owner-pin-gate-contract.mjs
 
       - name: Owner/Admin permission ceiling migration and runtime contract
         env:
