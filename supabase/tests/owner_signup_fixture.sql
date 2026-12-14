@@ -54,6 +54,33 @@ RETURNS uuid LANGUAGE sql STABLE AS $function$
   SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
 $function$;
 
+CREATE OR REPLACE FUNCTION auth.jwt()
+RETURNS jsonb LANGUAGE sql STABLE AS $function$
+  SELECT coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb, '{}'::jsonb)
+$function$;
+
+CREATE OR REPLACE FUNCTION public.current_company_id()
+RETURNS uuid LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $function$
+  SELECT p.company_id FROM public.profiles p
+  WHERE p.auth_user_id = auth.uid()::text
+    AND coalesce(p.is_active,true) AND NOT coalesce(p.is_deleted,false)
+  ORDER BY p.created_at NULLS LAST,p.id LIMIT 1
+$function$;
+
+CREATE OR REPLACE FUNCTION public.current_user_role()
+RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $function$
+  SELECT p.role FROM public.profiles p
+  WHERE p.auth_user_id = auth.uid()::text
+    AND coalesce(p.is_active,true) AND NOT coalesce(p.is_deleted,false)
+  ORDER BY p.created_at NULLS LAST,p.id LIMIT 1
+$function$;
+
+CREATE OR REPLACE FUNCTION public.fn_has_manual_permission(p_required_permissions text[])
+RETURNS boolean LANGUAGE sql STABLE AS $function$ SELECT false $function$;
+
+CREATE OR REPLACE FUNCTION public.set_staff_pin(p_profile_id uuid,p_pin text)
+RETURNS jsonb LANGUAGE sql SECURITY DEFINER AS $function$ SELECT '{}'::jsonb $function$;
+
 CREATE OR REPLACE FUNCTION public.fn_guard_profile_role_changes()
 RETURNS trigger LANGUAGE plpgsql AS $function$ BEGIN RETURN NEW; END $function$;
 CREATE TRIGGER trg_profiles_guard_owner_role
