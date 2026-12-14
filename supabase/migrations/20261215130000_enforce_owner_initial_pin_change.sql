@@ -161,8 +161,7 @@ begin
 end;
 $function$;
 
--- Reassert the canonical GRN and module-permission boundary in this same transaction.
--- This replaces the interim body above before any session can observe the committed migration.
+-- Purchase receiving must retain tenant, GRN, and module-permission guards.
 create or replace function public.rpc_receive_purchase(
   p_company_id uuid,
   p_purchase_id uuid,
@@ -240,70 +239,6 @@ begin
       where id = p_purchase_id and company_id = p_company_id
     ),
     'note', 'GRN posts stock; Purchase finalization posts the financial batch once'
-  );
-end;
-$function$;
-
--- Purchase receiving historically resolved tenant ownership by reading
--- profiles directly. Rebind it to current_company_id() so the initial PIN gate
--- also blocks this SECURITY DEFINER write path.
-create or replace function public.rpc_receive_purchase(
-  p_company_id uuid,
-  p_purchase_id uuid,
-  p_received_by text default null
-)
-returns jsonb
-language plpgsql
-security definer
-set search_path = pg_catalog, public, pg_temp
-as $function$
-declare
-  v_purchase record;
-  v_now timestamptz := now();
-  v_my_company_id uuid;
-begin
-  if auth.uid() is null then
-    raise exception 'Authentication required' using errcode = '42501';
-  end if;
-
-  v_my_company_id := public.current_company_id();
-  if v_my_company_id is null or p_company_id is null or v_my_company_id <> p_company_id then
-    raise exception 'Forbidden: company context does not match authenticated user' using errcode = '42501';
-  end if;
-
-  if p_purchase_id is null then
-    raise exception 'purchase_id is required' using errcode = '22023';
-  end if;
-
-  select * into v_purchase
-  from public.purchases
-  where id = p_purchase_id and company_id = p_company_id
-  for update;
-
-  if not found then
-    raise exception 'Purchase not found: id=% company=%', p_purchase_id, p_company_id;
-  end if;
-  if coalesce(v_purchase.is_received, false) then
-    raise exception 'Purchase % already received (po_no=%, received_at=%)',
-      p_purchase_id, v_purchase.po_no, v_purchase.received_at;
-  end if;
-
-  update public.purchases
-  set is_received = true, received_at = v_now, received_by = p_received_by
-  where id = p_purchase_id and company_id = p_company_id;
-
-  return jsonb_build_object(
-    'success', true, 'purchase_id', p_purchase_id, 'po_no', v_purchase.po_no,
-    'received_at', v_now, 'received_by', p_received_by,
-    'items_total', v_purchase.items_total, 'transport_fee', coalesce(v_purchase.transport_fee, 0),
-    'grand_total', v_purchase.grand_total,
-    'amount_paid', v_purchase.amount_paid,
-    'ledger_entry_group_id', (
-      select entry_group_id from public.ledger
-      where ref_id = p_purchase_id and company_id = p_company_id
-      order by created_at desc limit 1
-    ),
-    'note', 'Stock + ledger + supplier balance က trg_purchase_master trigger က handle'
   );
 end;
 $function$;
