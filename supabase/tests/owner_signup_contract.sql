@@ -11,6 +11,7 @@ DECLARE
   v_new_company_id uuid;
   v_new_username text;
   v_new_pin text;
+  v_new_pin_change_required boolean;
 BEGIN
   -- The legacy trusted signup RPC must establish an unrestricted Owner.
   v_company_id := public.fn_signup_create_company(
@@ -22,6 +23,9 @@ BEGIN
 
   IF v_role <> 'Owner' THEN
     RAISE EXCEPTION 'OWNER SIGNUP: trusted signup RPC did not create Owner role';
+  END IF;
+  IF (SELECT pin_change_required FROM public.profiles WHERE company_id = v_company_id AND auth_user_id = 'legacy-rpc-auth-id') IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'OWNER SIGNUP: legacy signup profile must keep the safe default flag';
   END IF;
   IF v_permissions IS NULL OR NOT ('all' = ANY(v_permissions)) THEN
     RAISE EXCEPTION 'OWNER SIGNUP: Owner does not have full company permissions';
@@ -35,13 +39,14 @@ BEGIN
   v_new_company_id := public.fn_signup_create_company(
     'new-owner-auth-id', 'New Owner Company', 'New Owner', 'owner01'
   );
-  SELECT username, login_pin INTO v_new_username, v_new_pin
+  SELECT username, login_pin, pin_change_required INTO v_new_username, v_new_pin, v_new_pin_change_required
   FROM public.profiles
   WHERE company_id = v_new_company_id AND auth_user_id = 'new-owner-auth-id';
   IF v_new_username <> 'owner01'
      OR v_new_pin IS NULL
      OR v_new_pin = '0000'
-     OR extensions.crypt('0000', v_new_pin) <> v_new_pin THEN
+     OR extensions.crypt('0000', v_new_pin) <> v_new_pin
+     OR v_new_pin_change_required IS DISTINCT FROM true THEN
     RAISE EXCEPTION 'OWNER SIGNUP: username or hashed initial PIN was not provisioned correctly';
   END IF;
 
