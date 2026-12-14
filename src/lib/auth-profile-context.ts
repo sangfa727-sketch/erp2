@@ -84,7 +84,7 @@ export async function getAuthProfileContext(force = false): Promise<AuthProfileC
 
       const { data: profile, error: profileError } = await supabase
         .from('profiles')
-        .select('company_id,full_name,role,role_id,permissions,pin_change_required')
+        .select('company_id,full_name,role,role_id,permissions')
         .eq('auth_user_id', user.id)
         .eq('is_deleted', false)
         .eq('is_active', true)
@@ -94,7 +94,8 @@ export async function getAuthProfileContext(force = false): Promise<AuthProfileC
         .maybeSingle()
 
       if (profileError || !profile?.company_id) return null
-      if (profile.pin_change_required === true) return null
+      const { data: pinChangeRequired, error: pinGateError } = await supabase.rpc('fn_is_initial_owner_pin_change_required')
+      if (pinGateError || pinChangeRequired === true) return null
 
       const role = String(profile.role || '').trim().toLowerCase()
       const isOwner = role === 'owner'
