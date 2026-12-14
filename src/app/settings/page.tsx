@@ -518,7 +518,33 @@ export default function SettingsPage() {
 
   const deleteRole = (id: string) => {
     showConfirm(t.delete_role_confirm, async () => {
-      await supabase.from('roles').delete().eq('id', id); await fetchAll()
+      try {
+        const companyId = await getCompanyId()
+        if (!companyId) {
+          setMsg('✗ Company ကို အတည်မပြုနိုင်ပါ။ Role မဖျက်ခဲ့ပါ။')
+          return
+        }
+
+        const { data, error } = await supabase.from('roles')
+          .delete()
+          .eq('id', id)
+          .eq('company_id', companyId)
+          .select('id')
+          .maybeSingle()
+
+        if (error) throw error
+        if (!data?.id) {
+          setMsg('✗ Role ကို မဖျက်နိုင်ပါ။ အသုံးပြုနေခြင်း သို့မဟုတ် ခွင့်ပြုချက်မရှိခြင်း ဖြစ်နိုင်သည်။')
+          return
+        }
+
+        invalidateAuthProfileContext()
+        window.dispatchEvent(new Event('permissions-updated'))
+        await fetchAll()
+        setMsg('✓ Role ကို ဖျက်ပြီးပါပြီ။')
+      } catch (error) {
+        setMsg('✗ Role ဖျက်ခြင်း မအောင်မြင်ပါ: ' + (error instanceof Error ? error.message : 'မသိရှိသော Database Error'))
+      }
     })
   }
 
