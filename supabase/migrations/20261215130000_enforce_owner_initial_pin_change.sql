@@ -13,12 +13,11 @@ as $function$
     when auth.jwt() ->> 'role' = 'service_role'
       then nullif(current_setting('app.current_company_id', true), '')::uuid
     else (
-      select p.company_id
+      select case when coalesce(p.pin_change_required,false) then null else p.company_id end
       from public.profiles p
       where p.auth_user_id = auth.uid()::text
         and coalesce(p.is_deleted, false) = false
         and coalesce(p.is_active, true) = true
-        and not coalesce(p.pin_change_required, false)
       order by p.created_at nulls last, p.id
       limit 1
     )
@@ -32,12 +31,11 @@ stable
 security definer
 set search_path = pg_catalog, public, pg_temp
 as $function$
-  select p.role
+  select case when coalesce(p.pin_change_required,false) then null else p.role end
   from public.profiles p
   where p.auth_user_id = auth.uid()::text
     and coalesce(p.is_deleted, false) = false
     and coalesce(p.is_active, true) = true
-    and not coalesce(p.pin_change_required, false)
   order by p.created_at nulls last, p.id
   limit 1;
 $function$;
