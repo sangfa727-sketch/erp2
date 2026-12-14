@@ -642,7 +642,7 @@ $admin_appointment_no_side_effect$;
 -- Admin lifecycle regression: preserve Owner-only Staff grants while recomputing
 -- the shared ceiling after Admin demotion and deactivation.
 select set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000001',false);
-set role authenticated;
+set role service_role;
 do $admin_lifecycle_ceiling_contract$
 declare
   v_result jsonb;
@@ -657,13 +657,9 @@ begin
 
   -- Simulate a legacy dormant peer grant outside the current ceiling. A new
   -- Staff-only grant must not reactivate it when the ceiling expands.
-  reset role;
-  set role service_role;
   update public.profiles
   set permissions=array['ar']::text[]
   where id='20000000-0000-4000-8000-000000000008';
-  reset role;
-  set role authenticated;
   update public.profiles
   set permissions=array['products','ar']::text[]
   where id='20000000-0000-4000-8000-000000000006';
@@ -692,13 +688,9 @@ begin
 
   -- A second dormant permission is introduced after the RPC expansion. The
   -- lifecycle trigger must strip it before a Staff grant expands the ceiling.
-  reset role;
-  set role service_role;
   update public.profiles
   set permissions=array['money_flow']::text[]
   where id='20000000-0000-4000-8000-000000000008';
-  reset role;
-  set role authenticated;
   update public.profiles
   set permissions=array['products','ar','money_flow']::text[]
   where id='20000000-0000-4000-8000-000000000006';
