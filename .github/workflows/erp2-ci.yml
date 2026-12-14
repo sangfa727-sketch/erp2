@@ -201,8 +201,6 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261208150000_create_new_companies_with_owner_role.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213150000_restore_owner_signup_and_retire_recovery.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261214200000_owner_pin_signup_credentials.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261215120000_require_initial_owner_pin_change.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261215130000_enforce_owner_initial_pin_change.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
           CREATE TABLE public.purchases (
             id uuid PRIMARY KEY,
@@ -219,6 +217,10 @@ jobs:
             qty numeric NOT NULL,
             received_qty numeric NOT NULL DEFAULT 0
           );
+          SQL
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261215120000_require_initial_owner_pin_change.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261215130000_enforce_owner_initial_pin_change.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
           CREATE OR REPLACE FUNCTION public.fn_assert_manual_permission(p_required_permissions text[])
           RETURNS void LANGUAGE plpgsql AS $fn$
           BEGIN

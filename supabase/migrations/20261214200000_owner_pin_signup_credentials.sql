@@ -1,7 +1,9 @@
--- Provision Owner with the same username + PIN identity used by Staff Login.
--- The initial PIN is deliberately temporary; force-change enforcement is a separate
--- authenticated-session concern and must not be inferred from this stored hash.
+-- Provision Owner credentials with the mandatory initial PIN-change gate in the same transaction.
+-- This migration remains safe when deployed separately from the follow-up gate migration.
 begin;
+
+alter table public.profiles
+  add column if not exists pin_change_required boolean not null default false;
 
 create or replace function public.fn_signup_create_company(
   p_auth_user_id text,
@@ -32,12 +34,13 @@ begin
 
   insert into public.profiles(
     auth_user_id, company_id, full_name, username, role, role_id,
-    permissions, admin_permission_template, login_pin, is_active, is_deleted
+    permissions, admin_permission_template, login_pin, is_active, is_deleted,
+    pin_change_required
   )
   values (
     p_auth_user_id, v_company_id, btrim(p_full_name), v_owner_username,
     'Owner', null, array['all']::text[], 'custom',
-    extensions.crypt('0000', extensions.gen_salt('bf')), true, false
+    extensions.crypt('0000', extensions.gen_salt('bf')), true, false, true
   );
 
   return v_company_id;

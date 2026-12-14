@@ -14,7 +14,11 @@ begin
     'company_id = p_company_id',
     'received_qty < pi.qty',
     'receive all ordered quantities through grn before finalizing this purchase',
-    'for update'
+    'for update',
+    '''items_total''',
+    '''transport_fee''',
+    '''grand_total''',
+    '''amount_paid'''
   ] loop
     if position(lower(v_required) in v_definition) = 0 then
       raise exception 'PURCHASE RECEIVE SECURITY: missing guard: %', v_required;
