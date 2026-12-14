@@ -15,6 +15,7 @@ DECLARE
   v_new_owner_auth_id uuid := 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
   v_new_owner_profile_id uuid;
   v_other_profile_id uuid;
+  v_secondary_company_id uuid;
 BEGIN
   -- The legacy trusted signup RPC must establish an unrestricted Owner.
   v_company_id := public.fn_signup_create_company(
@@ -61,6 +62,18 @@ BEGIN
   SELECT id INTO v_other_profile_id
   FROM public.profiles
   WHERE auth_user_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
+  -- A later unflagged profile on the same Auth identity must not become a
+  -- fallback tenant while the primary Owner profile still requires PIN change.
+  INSERT INTO public.companies(name)
+  VALUES ('Secondary Linked Company')
+  RETURNING id INTO v_secondary_company_id;
+  INSERT INTO public.profiles(
+    auth_user_id, company_id, full_name, role, is_active, is_deleted, pin_change_required, created_at
+  ) VALUES (
+    v_new_owner_auth_id::text, v_secondary_company_id, 'Secondary Linked Profile',
+    'Staff', true, false, false, now() + interval '1 minute'
+  );
 
   PERFORM set_config('request.jwt.claim.sub', v_new_owner_auth_id::text, false);
   IF public.current_company_id() IS NOT NULL
