@@ -108,7 +108,7 @@ AS $function$
       limit 1
     )
   end;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.current_user_role()
@@ -124,7 +124,7 @@ AS $function$
     and coalesce(p.is_active, true) = true
   order by p.created_at nulls last, p.id
   limit 1;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.fn_assert_same_company(p_table text, p_id uuid, p_company_id uuid)
@@ -148,7 +148,7 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
 END;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.fn_claim_idempotency(p_company_id uuid, p_scope text, p_key text, p_request_id uuid)
@@ -163,7 +163,7 @@ BEGIN
 
   RETURN FOUND;
 END;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.rpc_post_pos_sale_from_draft(p_request_id uuid, p_idempotency_key text, p_draft jsonb)
@@ -361,7 +361,7 @@ EXCEPTION
     );
     RAISE;
 END;
-$function$
+$function$;
 
 
 INSERT INTO public.companies(id, allow_negative_stock) VALUES
