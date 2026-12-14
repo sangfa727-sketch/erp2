@@ -123,6 +123,6 @@ end;
 $function$;
 
 revoke all on function public.rpc_owner_set_admin_permissions(uuid,text[]) from public, anon;
-grant execute on function public.rpc_owner_set_admin_permissions(uuid,text[]) to authenticated, service_role;
+grant execute on function public.rpc_owner_set_admin_permissions(uuid,text[]) to authenticated;
 
 commit;
