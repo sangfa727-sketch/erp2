@@ -91,11 +91,8 @@ begin
     and not coalesce(p.is_deleted,false)
     and p.id <> p_profile_id;
 
-  update public.profiles
-  set permissions=v_requested,
-      admin_permission_template='custom'
-  where id=p_profile_id and company_id=v_company_id;
-
+  -- Expand the shared ceiling only after peer dormant grants have been
+  -- normalized, and before writing the target's newly requested permissions.
   select coalesce(array_agg(distinct permission order by permission),array[]::text[])
     into v_new_ceiling
   from (
@@ -107,11 +104,17 @@ begin
       and lower(btrim(coalesce(p.role,'')))='admin'
       and coalesce(p.is_active,true)
       and not coalesce(p.is_deleted,false)
+      and p.id <> p_profile_id
   ) grants;
 
   update public.companies
   set admin_permission_ceiling=v_new_ceiling
   where id=v_company_id;
+
+  update public.profiles
+  set permissions=v_requested,
+      admin_permission_template='custom'
+  where id=p_profile_id and company_id=v_company_id;
 
   return jsonb_build_object(
     'success',true,
