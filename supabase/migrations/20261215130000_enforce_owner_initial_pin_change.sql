@@ -42,6 +42,24 @@ as $function$
   limit 1;
 $function$;
 
+create or replace function public.fn_is_initial_owner_pin_change_required()
+returns boolean
+language sql
+stable
+security definer
+set search_path = pg_catalog, public, pg_temp
+as $function$
+  select coalesce((
+    select p.pin_change_required
+    from public.profiles p
+    where p.auth_user_id = auth.uid()::text
+      and coalesce(p.is_deleted,false) = false
+      and coalesce(p.is_active,true) = true
+    order by p.created_at nulls last, p.id
+    limit 1
+  ), false);
+$function$;
+
 -- Existing Staff PIN management remains the single PIN update mechanism.
 -- A flagged Owner may use it only for their own profile; hash + gate clear
 -- are committed atomically by this one SECURITY DEFINER transaction.
@@ -145,7 +163,7 @@ begin
 end;
 $function$;
 
-revoke all on function public.current_company_id() from public, anon;
+revoke all on function public.fn_is_initial_owner_pin_change_required() from public, anon;\ngrant execute on function public.fn_is_initial_owner_pin_change_required() to authenticated;\nrevoke all on function public.current_company_id() from public, anon;
 grant execute on function public.current_company_id() to authenticated, service_role;
 revoke all on function public.current_user_role() from public, anon;
 grant execute on function public.current_user_role() to authenticated, service_role;
