@@ -27,7 +27,7 @@ function getClientIp(req: NextRequest) {
 }
 
 function isValidEmail(value: string) {
-  if (!value || value.length > 254 || /[\\u0000-\\u0020\\u007F]/.test(value)) return false
+  if (!value || value.length > 254 || /[\u0000-\u0020\u007F]/.test(value)) return false
   const parts = value.split('@')
   if (parts.length !== 2) return false
   const [local, domain] = parts
@@ -115,7 +115,7 @@ export async function POST(req: NextRequest) {
     if (
       companyName.length < 2 ||
       companyName.length > 120 ||
-      /[\\u0000-\\u001F\\u007F]/.test(companyName)
+      /[\u0000-\u001F\u007F]/.test(companyName)
     ) {
       return json({ error: 'Company နာမည်ကို အနည်းဆုံး ၂ လုံး၊ အများဆုံး ၁၂၀ လုံး ထည့်ပါ' }, 400)
     }
