@@ -63,7 +63,11 @@ before insert or update or delete on public.profiles
 for each row execute function public.fn_lock_company_admin_ceiling_row();
 
 
-create or replace function public.fn_recompute_admin_permission_ceiling(p_company_id uuid)
+create or replace function public.fn_recompute_admin_permission_ceiling(
+  p_company_id uuid,
+  p_preserve_profile_id uuid default null,
+  p_requested_permissions text[] default null
+)
 returns text[]
 language plpgsql
 security definer
@@ -71,6 +75,7 @@ set search_path = pg_catalog, public, pg_temp
 as $function$
 declare
   v_ceiling text[];
+  v_old_ceiling text[];
 begin
   if p_company_id is null then
     raise exception 'Company ID is required' using errcode='22023';
@@ -78,11 +83,30 @@ begin
 
   -- The lifecycle lock is acquired by the BEFORE profile trigger. This lock
   -- also serializes explicit Owner Admin-grant RPC calls.
-  perform 1 from public.companies c where c.id=p_company_id for update;
+  select c.admin_permission_ceiling into v_old_ceiling
+  from public.companies c where c.id=p_company_id for update;
   if not found then
     raise exception 'Company not found while recomputing Admin permission ceiling'
       using errcode='23503';
   end if;
+
+  -- Remove dormant peer grants against the previous ceiling before expanding
+  -- it with Staff/Role Template grants. Otherwise a Staff-only grant could
+  -- accidentally activate a peer Admin's stale individual permission.
+  update public.profiles admin_profile
+  set permissions=coalesce((
+    select array_agg(distinct lower(btrim(granted)) order by lower(btrim(granted)))
+    from unnest(coalesce(admin_profile.permissions,array[]::text[])) granted
+    where exists (
+      select 1 from unnest(coalesce(v_old_ceiling,array[]::text[])) old_grant
+      where lower(btrim(old_grant))=lower(btrim(granted))
+    )
+  ),array[]::text[])
+  where admin_profile.company_id=p_company_id
+    and lower(btrim(coalesce(admin_profile.role,'')))='admin'
+    and coalesce(admin_profile.is_active,true)
+    and not coalesce(admin_profile.is_deleted,false)
+    and (p_preserve_profile_id is null or admin_profile.id<>p_preserve_profile_id);
 
   select coalesce(array_agg(distinct permission order by permission),array[]::text[])
     into v_ceiling
@@ -96,6 +120,12 @@ begin
       and lower(btrim(coalesce(admin_profile.role,'')))='admin'
       and coalesce(admin_profile.is_active,true)
       and not coalesce(admin_profile.is_deleted,false)
+
+    union
+
+    -- A single Owner RPC may be expanding the target Admin's requested grants.
+    select lower(btrim(requested.permission)) as permission
+    from unnest(coalesce(p_requested_permissions,array[]::text[])) requested(permission)
 
     union
 
@@ -143,7 +173,7 @@ begin
 end;
 $function$;
 
-revoke all on function public.fn_recompute_admin_permission_ceiling(uuid)
+revoke all on function public.fn_recompute_admin_permission_ceiling(uuid,uuid,text[])
   from public, anon, authenticated, service_role;
 
 
@@ -210,6 +240,7 @@ declare
   v_old_ceiling text[];
   v_requested text[];
   v_new_ceiling text[];
+  v_target_effective text[];
   v_allowed text[] := array[
     'pos','products','inventory','customers','suppliers','purchases','grn',
     'shipments','expenses','reports','sales_return','damaged_stock','ar','ap',
@@ -280,13 +311,28 @@ begin
     and not coalesce(p.is_deleted,false)
     and p.id<>p_profile_id;
 
-  -- Replace target grants, then compute the union of Admin, Staff, and
-  -- company Role Template grants. Staff grants remain independent of Admin.
+  -- Reduce the target to its currently effective grants before expanding the
+  -- ceiling. The helper preserves this target separately while normalizing peers.
+  select coalesce(array_agg(distinct permission order by permission),array[]::text[])
+    into v_target_effective
+  from unnest(v_requested) permission
+  where exists (
+    select 1 from unnest(v_old_ceiling) old_grant
+    where lower(btrim(old_grant))=lower(btrim(permission))
+  );
+
+  update public.profiles
+  set permissions=v_target_effective
+  where id=p_profile_id and company_id=v_company_id;
+
+  v_new_ceiling := public.fn_recompute_admin_permission_ceiling(
+    v_company_id,p_profile_id,v_requested
+  );
+
+  -- Apply newly requested permissions only after the expanded ceiling exists.
   update public.profiles
   set permissions=v_requested
   where id=p_profile_id and company_id=v_company_id;
-
-  v_new_ceiling := public.fn_recompute_admin_permission_ceiling(v_company_id);
 
   return jsonb_build_object(
     'success',true,
