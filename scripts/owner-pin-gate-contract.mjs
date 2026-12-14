@@ -13,7 +13,7 @@ const checks = [
   ['initial PIN RPC is restricted to the caller Owner profile', /p_profile_id is distinct from v_self_profile_id/i.test(migration)],
   ['temporary PIN 0000 is rejected server-side', /if p_pin = '0000' then/i.test(migration)],
   ['PIN hash and gate clear are atomic', /set login_pin = extensions\.crypt\(p_pin[\s\S]*?pin_change_required = false/i.test(migration)],
-  ['purchase receiving RPC uses the gated tenant context', /rpc_receive_purchase[\\s\\S]*?current_company_id\\(\\)/i.test(migration)],
+  ['purchase receiving RPC uses the gated tenant context', migration.includes('create or replace function public.rpc_receive_purchase') && migration.includes('v_my_company_id := public.current_company_id()')],
   ['proxy fails closed if PIN gate check errors', /pinGateError[\s\S]*?status: 503/i.test(proxy)],
   ['proxy redirects flagged Owner to mandatory PIN route', proxy.includes("normalizedPath !== '/change-pin'") && proxy.includes("new URL('/change-pin'")],
   ['change PIN page reuses existing set_staff_pin RPC', /rpc\('set_staff_pin'/i.test(page)],
