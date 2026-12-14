@@ -1196,7 +1196,7 @@ export default function SettingsPage() {
                         </p>
                       )}
                       <div className="grid grid-cols-2 gap-2">
-                        {ALL_PAGES.filter((page:any) => page.key !== 'support_ai').map((page:any) => {
+                        {ALL_PAGES.map((page:any) => {
                           const ceiling = Array.isArray(company?.admin_permission_ceiling) ? company.admin_permission_ceiling : []
                           const selected = Array.isArray(userModal.permissions) ? userModal.permissions : []
                           const allowed = actorIsOwner || ceiling.includes(page.key)
