@@ -27,7 +27,7 @@ const checks = [
   ['Owner can use the existing Staff PIN login flow', /Owner, Admin, and Staff share the company-email \+ username \+ PIN flow/.test(staffLoginRoute) && !/Owner အကောင့်သည် Company Email နှင့် Password/.test(staffLoginRoute)],
   ['Owner login receives full permission marker', /normalizedRole === 'owner'\s*\? \['all'\]/.test(staffLoginRoute)],
   ['Staff management requires and edits Owner username', /const requiresUsername = true/.test(settingsPage) && /Login ဝင်ရန် Username \*/.test(settingsPage) && /Owner PIN Login/.test(settingsPage)],
-  ['future Auth trigger skips API-provisioned identities', /new\.raw_app_meta_data->>'erp2_signup_flow'/.test(signupProvisioningMigration)],
+  ['future Auth trigger skips API-provisioned identities', signupProvisioningMigration.includes("new.raw_app_meta_data->>'erp2_signup_flow'")],
   ['signup route does not create a new company profile as Admin', !/role:\s*'Admin'/.test(signupRoute)],
 ]
 
