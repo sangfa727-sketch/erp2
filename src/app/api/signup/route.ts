@@ -105,7 +105,11 @@ export async function POST(req: NextRequest) {
     const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : ''
     const password = typeof body.password === 'string' ? body.password : ''
     const companyName = typeof body.companyName === 'string' ? body.companyName.trim() : ''
+    const ownerUsername = typeof body.ownerUsername === 'string' ? body.ownerUsername.trim().toLowerCase() : ''
 
+    if (!/^[a-z0-9][a-z0-9._-]{0,49}$/.test(ownerUsername)) {
+      return json({ error: 'Owner Username မမှန်ပါ။ အင်္ဂလိပ်အက္ခရာ၊ ဂဏန်း၊ dot, underscore, hyphen များဖြင့် ၁ မှ ၅၀ လုံး ထည့်ပါ' }, 400)
+    }
     if (!isValidEmail(email)) {
       return json({ error: 'Email လိပ်စာ မမှန်ပါ။ name@gmail.com သို့မဟုတ် name@company.com ပုံစံဖြင့် ပြန်စစ်ပါ' }, 400)
     }
@@ -170,6 +174,7 @@ export async function POST(req: NextRequest) {
       p_auth_user_id: authData.user.id,
       p_company_name: companyName,
       p_full_name: companyName + ' Owner',
+      p_owner_username: ownerUsername,
     })
 
     if (provisionError || !companyId) {
