@@ -8,6 +8,9 @@ DECLARE
   v_api_auth_id uuid := 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
   v_company_count_before integer;
   v_profile_count_before integer;
+  v_new_company_id uuid;
+  v_new_username text;
+  v_new_pin text;
 BEGIN
   -- The legacy trusted signup RPC must establish an unrestricted Owner.
   v_company_id := public.fn_signup_create_company(
@@ -25,6 +28,21 @@ BEGIN
   END IF;
   IF v_pin IS NOT NULL THEN
     RAISE EXCEPTION 'OWNER SIGNUP: signup must not assign a shared/default PIN';
+  END IF;
+
+  -- The new Staff PIN signup contract provisions a company-scoped Owner username
+  -- and stores the temporary PIN only as a bcrypt hash.
+  v_new_company_id := public.fn_signup_create_company(
+    'new-owner-auth-id', 'New Owner Company', 'New Owner', 'owner01'
+  );
+  SELECT username, login_pin INTO v_new_username, v_new_pin
+  FROM public.profiles
+  WHERE company_id = v_new_company_id AND auth_user_id = 'new-owner-auth-id';
+  IF v_new_username <> 'owner01'
+     OR v_new_pin IS NULL
+     OR v_new_pin = '0000'
+     OR extensions.crypt('0000', v_new_pin) <> v_new_pin THEN
+    RAISE EXCEPTION 'OWNER SIGNUP: username or hashed initial PIN was not provisioned correctly';
   END IF;
 
   IF NOT EXISTS (
@@ -89,6 +107,12 @@ BEGIN
      OR has_function_privilege('authenticated', 'public.fn_signup_create_company(text,text,text)', 'EXECUTE')
      OR NOT has_function_privilege('service_role', 'public.fn_signup_create_company(text,text,text)', 'EXECUTE') THEN
     RAISE EXCEPTION 'OWNER SIGNUP: signup helper is not restricted to service_role';
+  END IF;
+
+  IF has_function_privilege('anon', 'public.fn_signup_create_company(text,text,text,text)', 'EXECUTE')
+     OR has_function_privilege('authenticated', 'public.fn_signup_create_company(text,text,text,text)', 'EXECUTE')
+     OR NOT has_function_privilege('service_role', 'public.fn_signup_create_company(text,text,text,text)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'OWNER SIGNUP: username signup helper is not restricted to service_role';
   END IF;
 
   -- Recovery RPC is no longer an available database API.
