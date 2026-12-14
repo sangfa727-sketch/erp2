@@ -26,6 +26,28 @@ function getClientIp(req: NextRequest) {
     || 'unknown'
 }
 
+function isValidEmail(value: string) {
+  if (!value || value.length > 254 || /[\\u0000-\\u0020\\u007F]/.test(value)) return false
+  const parts = value.split('@')
+  if (parts.length !== 2) return false
+  const [local, domain] = parts
+  if (
+    !local ||
+    local.length > 64 ||
+    local.startsWith('.') ||
+    local.endsWith('.') ||
+    local.includes('..') ||
+    !/^[a-z0-9.!#$%&'*+/=?^`{|}~_-]+$/i.test(local)
+  ) return false
+  if (!domain || domain.length > 253) return false
+  const labels = domain.split('.')
+  if (labels.length < 2 || labels.some(label =>
+    !label || label.length > 63 ||
+    !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i.test(label)
+  )) return false
+  return labels[labels.length - 1].length >= 2
+}
+
 function isDuplicateAuthIdentityError(error: any) {
   return error?.code === 'email_exists'
     || /already (?:been )?registered|already exists/i.test(String(error?.message || ''))
@@ -84,23 +106,18 @@ export async function POST(req: NextRequest) {
     const password = typeof body.password === 'string' ? body.password : ''
     const companyName = typeof body.companyName === 'string' ? body.companyName.trim() : ''
 
-    if (
-      !email ||
-      email.length > 254 ||
-      /[\u0000-\u0020\u007F]/.test(email) ||
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
-    ) {
-      return json({ error: 'Email အချက်အလက် မမှန်ကန်ပါ' }, 400)
+    if (!isValidEmail(email)) {
+      return json({ error: 'Email လိပ်စာ မမှန်ပါ။ name@gmail.com သို့မဟုတ် name@company.com ပုံစံဖြင့် ပြန်စစ်ပါ' }, 400)
     }
     if (password.length < 6 || password.length > 128) {
-      return json({ error: 'Password အနည်းဆုံး ၆ လုံးနှင့် အများဆုံး ၁၂၈ လုံး ထည့်ပါ' }, 400)
+      return json({ error: 'Password ကို အနည်းဆုံး ၆ လုံးနှင့် အများဆုံး ၁၂၈ လုံး ထည့်ပါ' }, 400)
     }
     if (
       companyName.length < 2 ||
       companyName.length > 120 ||
-      /[\u0000-\u001F\u007F]/.test(companyName)
+      /[\\u0000-\\u001F\\u007F]/.test(companyName)
     ) {
-      return json({ error: 'Company နာမည် အချက်အလက် မမှန်ကန်ပါ' }, 400)
+      return json({ error: 'Company နာမည်ကို အနည်းဆုံး ၂ လုံး၊ အများဆုံး ၁၂၀ လုံး ထည့်ပါ' }, 400)
     }
 
     const admin = getAdminClient()
@@ -142,15 +159,13 @@ export async function POST(req: NextRequest) {
 
     if (authError || !authData?.user) {
       if (isDuplicateAuthIdentityError(authError)) {
-        return json({ error: 'ဤ Email ဖြင့် အကောင့်ရှိပြီးသားဖြစ်သည်' }, 409)
+        return json({ error: 'ဤ Email ဖြင့် အကောင့်ရှိပြီးသားဖြစ်သည်။ Login ဝင်ပါ သို့မဟုတ် Password ပြန်သတ်မှတ်ပါ' }, 409)
       }
       console.error('[signup] Auth user creation failed:', authError?.code || 'unknown')
       return json({ error: 'Auth အကောင့်ဖန်တီး၍မရပါ။ ပြန်ကြိုးစားပါ' }, 503)
     }
 
     // Company + Owner profile must commit in one database transaction.
-    // The SECURITY DEFINER RPC is service_role-only and is the canonical
-    // trusted provisioning path; never split these writes across requests.
     const { data: companyId, error: provisionError } = await admin.rpc('fn_signup_create_company', {
       p_auth_user_id: authData.user.id,
       p_company_name: companyName,
