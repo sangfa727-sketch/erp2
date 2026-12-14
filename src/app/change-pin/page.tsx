@@ -60,7 +60,7 @@ export default function ChangeInitialPinPage() {
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
     setError('')
-    if (!/^\\d{4}$/.test(pin)) {
+    if (!/^\d{4}$/.test(pin)) {
       setError('PIN ကို ဂဏန်း ၄ လုံးတိတိ ထည့်ပါ။')
       return
     }
@@ -110,11 +110,11 @@ export default function ChangeInitialPinPage() {
         <form onSubmit={submit} className="space-y-4">
           <div>
             <label htmlFor="new-pin" className="mb-1.5 block text-sm font-medium text-[var(--color-text)]">PIN အသစ် (ဂဏန်း ၄ လုံး)</label>
-            <input id="new-pin" type="password" inputMode="numeric" autoComplete="new-password" maxLength={4} pattern="[0-9]{4}" value={pin} onChange={event => setPin(event.target.value.replace(/\\D/g, '').slice(0, 4))} className="w-full rounded-xl border border-[var(--color-input-border)] bg-[var(--color-input-bg)] px-4 py-3 text-center text-xl tracking-[0.5em] text-[var(--color-input-text)] outline-none focus:border-[var(--color-primary)]" required />
+            <input id="new-pin" type="password" inputMode="numeric" autoComplete="new-password" maxLength={4} pattern="[0-9]{4}" value={pin} onChange={event => setPin(event.target.value.replace(/\D/g, '').slice(0, 4))} className="w-full rounded-xl border border-[var(--color-input-border)] bg-[var(--color-input-bg)] px-4 py-3 text-center text-xl tracking-[0.5em] text-[var(--color-input-text)] outline-none focus:border-[var(--color-primary)]" required />
           </div>
           <div>
             <label htmlFor="confirm-pin" className="mb-1.5 block text-sm font-medium text-[var(--color-text)]">PIN အသစ် ထပ်မံအတည်ပြုပါ</label>
-            <input id="confirm-pin" type="password" inputMode="numeric" autoComplete="new-password" maxLength={4} pattern="[0-9]{4}" value={confirmation} onChange={event => setConfirmation(event.target.value.replace(/\\D/g, '').slice(0, 4))} className="w-full rounded-xl border border-[var(--color-input-border)] bg-[var(--color-input-bg)] px-4 py-3 text-center text-xl tracking-[0.5em] text-[var(--color-input-text)] outline-none focus:border-[var(--color-primary)]" required />
+            <input id="confirm-pin" type="password" inputMode="numeric" autoComplete="new-password" maxLength={4} pattern="[0-9]{4}" value={confirmation} onChange={event => setConfirmation(event.target.value.replace(/\D/g, '').slice(0, 4))} className="w-full rounded-xl border border-[var(--color-input-border)] bg-[var(--color-input-bg)] px-4 py-3 text-center text-xl tracking-[0.5em] text-[var(--color-input-text)] outline-none focus:border-[var(--color-primary)]" required />
           </div>
           {error && <p role="alert" className="rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-600">{error}</p>}
           <button type="submit" disabled={saving || !profileId || pin.length !== 4 || confirmation.length !== 4} className="w-full rounded-xl bg-[var(--color-primary)] px-4 py-3 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">
