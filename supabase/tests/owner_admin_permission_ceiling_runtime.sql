@@ -639,11 +639,19 @@ end;
 $admin_appointment_no_side_effect$;
 
 
--- Admin lifecycle regression: preserve Owner-only Staff grants while recomputing
--- the shared ceiling after Admin demotion and deactivation.
+-- Admin permission-ceiling RPC must preserve Owner-only Staff grants and
+-- strip dormant peer Admin grants before the shared ceiling expands.
 select set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000001',false);
 set role service_role;
-do $admin_lifecycle_ceiling_contract$
+update public.profiles
+set permissions=array['ar']::text[]
+where id='20000000-0000-4000-8000-000000000008';
+update public.profiles
+set permissions=array['products','ar']::text[]
+where id='20000000-0000-4000-8000-000000000006';
+reset role;
+set role authenticated;
+do $admin_rpc_staff_ceiling_contract$
 declare
   v_result jsonb;
   v_ceiling text[];
@@ -655,15 +663,6 @@ begin
     raise exception 'RBAC: API role can directly execute the internal Admin ceiling recomputation helper';
   end if;
 
-  -- Simulate a legacy dormant peer grant outside the current ceiling. A new
-  -- Staff-only grant must not reactivate it when the ceiling expands.
-  update public.profiles
-  set permissions=array['ar']::text[]
-  where id='20000000-0000-4000-8000-000000000008';
-  update public.profiles
-  set permissions=array['products','ar']::text[]
-  where id='20000000-0000-4000-8000-000000000006';
-
   v_result := public.rpc_owner_set_admin_permissions(
     '20000000-0000-4000-8000-000000000002',array['pos']::text[]
   );
@@ -672,9 +671,10 @@ begin
   end if;
   select admin_permission_ceiling into v_ceiling
   from public.companies where id='10000000-0000-4000-8000-000000000001';
-  if not ('products'=any(v_ceiling)) or not ('pos'=any(v_ceiling)) then
+  if not ('products'=any(v_ceiling)) or not ('pos'=any(v_ceiling)) or not ('ar'=any(v_ceiling)) then
     raise exception 'RBAC: Admin grant update discarded an Owner-only Staff permission: %',v_ceiling;
   end if;
+
   perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000002',false);
   if public.fn_has_manual_permission(array['products']::text[]) then
     raise exception 'RBAC: Admin inherited a permission granted only to Staff';
@@ -684,23 +684,33 @@ begin
      or cardinality((select permissions from public.profiles where id='20000000-0000-4000-8000-000000000008')) <> 0 then
     raise exception 'RBAC: dormant peer Admin grant was reactivated by an Owner-only Staff grant';
   end if;
-  perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000001',false);
+end;
+$admin_rpc_staff_ceiling_contract$;
+reset role;
 
-  -- A second dormant permission is introduced after the RPC expansion. The
-  -- lifecycle trigger must strip it before a Staff grant expands the ceiling.
-  update public.profiles
-  set permissions=array['money_flow']::text[]
-  where id='20000000-0000-4000-8000-000000000008';
-  update public.profiles
-  set permissions=array['products','ar','money_flow']::text[]
-  where id='20000000-0000-4000-8000-000000000006';
-
+-- A separate legacy dormant grant is seeded after the RPC test. The lifecycle
+-- trigger must strip it before a Staff grant expands the ceiling.
+select set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000001',false);
+set role service_role;
+update public.profiles
+set permissions=array['money_flow']::text[]
+where id='20000000-0000-4000-8000-000000000008';
+update public.profiles
+set permissions=array['products','ar','money_flow']::text[]
+where id='20000000-0000-4000-8000-000000000006';
+reset role;
+set role authenticated;
+do $admin_lifecycle_ceiling_contract$
+declare
+  v_ceiling text[];
+begin
   update public.profiles
   set role='Sales',role_id=null,permissions=array['damaged_stock']::text[]
   where id='20000000-0000-4000-8000-000000000002';
   if not found then
     raise exception 'RBAC: Owner could not demote the Admin profile';
   end if;
+
   select admin_permission_ceiling into v_ceiling
   from public.companies where id='10000000-0000-4000-8000-000000000001';
   if not ('damaged_stock'=any(v_ceiling))
@@ -710,6 +720,7 @@ begin
      or not ('pos'=any(v_ceiling)) then
     raise exception 'RBAC: Admin demotion did not preserve remaining Admin, Staff, and Role Template grants: %',v_ceiling;
   end if;
+
   perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000002',false);
   if not public.fn_has_manual_permission(array['damaged_stock']::text[]) then
     raise exception 'RBAC: Demoted Admin did not retain its explicitly assigned Staff permission';
