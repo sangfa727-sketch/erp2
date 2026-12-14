@@ -88,8 +88,7 @@ begin
   where p.company_id=v_company_id
     and lower(btrim(coalesce(p.role,'')))='admin'
     and coalesce(p.is_active,true)
-    and not coalesce(p.is_deleted,false)
-    and p.id <> p_profile_id;
+    and not coalesce(p.is_deleted,false);
 
   -- Expand the shared ceiling only after peer dormant grants have been
   -- normalized, and before writing the target's newly requested permissions.
