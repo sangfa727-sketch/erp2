@@ -1,0 +1,155 @@
+-- Enforce mandatory first PIN change for newly provisioned Owner accounts.
+-- The same set_staff_pin RPC is reused; no parallel PIN system is introduced.
+begin;
+
+create or replace function public.current_company_id()
+returns uuid
+language sql
+stable
+security definer
+set search_path = pg_catalog, public, pg_temp
+as $function$
+  select case
+    when auth.jwt() ->> 'role' = 'service_role'
+      then nullif(current_setting('app.current_company_id', true), '')::uuid
+    else (
+      select p.company_id
+      from public.profiles p
+      where p.auth_user_id = auth.uid()::text
+        and coalesce(p.is_deleted, false) = false
+        and coalesce(p.is_active, true) = true
+        and not coalesce(p.pin_change_required, false)
+      order by p.created_at nulls last, p.id
+      limit 1
+    )
+  end;
+$function$;
+
+create or replace function public.current_user_role()
+returns text
+language sql
+stable
+security definer
+set search_path = pg_catalog, public, pg_temp
+as $function$
+  select p.role
+  from public.profiles p
+  where p.auth_user_id = auth.uid()::text
+    and coalesce(p.is_deleted, false) = false
+    and coalesce(p.is_active, true) = true
+    and not coalesce(p.pin_change_required, false)
+  order by p.created_at nulls last, p.id
+  limit 1;
+$function$;
+
+-- Existing Staff PIN management remains the single PIN update mechanism.
+-- A flagged Owner may use it only for their own profile; hash + gate clear
+-- are committed atomically by this one SECURITY DEFINER transaction.
+create or replace function public.set_staff_pin(p_profile_id uuid, p_pin text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, extensions, public, pg_temp
+as $function$
+declare
+  v_company_id uuid := public.current_company_id();
+  v_role text;
+  v_target_role text;
+  v_target_auth_user_id text;
+  v_target_pin text;
+  v_target_requires_change boolean;
+  v_updated_rows integer;
+  v_self_profile_id uuid;
+begin
+  if auth.uid() is null then
+    raise exception 'Authentication required' using errcode = '42501';
+  end if;
+  if p_pin is null or p_pin !~ '^[0-9]{4}$' then
+    raise exception 'PIN must contain exactly four digits' using errcode = '22023';
+  end if;
+
+  -- First-login Owner path: never accept an arbitrary target profile ID.
+  select p.id, lower(btrim(coalesce(p.role,''))), p.pin_change_required
+    into v_self_profile_id, v_role, v_target_requires_change
+  from public.profiles p
+  where p.auth_user_id = auth.uid()::text
+    and coalesce(p.is_deleted,false) = false
+    and coalesce(p.is_active,true) = true
+  order by p.created_at nulls last, p.id
+  limit 1
+  for update;
+
+  if v_self_profile_id is null then
+    raise exception 'Active profile not found' using errcode = '42501';
+  end if;
+
+  if coalesce(v_target_requires_change,false) then
+    if v_role <> 'owner' or p_profile_id is distinct from v_self_profile_id then
+      raise exception 'Initial PIN change is restricted to the signed-in Owner profile' using errcode = '42501';
+    end if;
+    if p_pin = '0000' then
+      raise exception 'Choose a PIN different from the temporary initial PIN' using errcode = '22023';
+    end if;
+
+    update public.profiles
+    set login_pin = extensions.crypt(p_pin, extensions.gen_salt('bf')),
+        pin_change_required = false
+    where id = v_self_profile_id
+      and auth_user_id = auth.uid()::text
+      and coalesce(is_active,true) = true
+      and coalesce(is_deleted,false) = false
+      and pin_change_required = true;
+    get diagnostics v_updated_rows = row_count;
+    if v_updated_rows <> 1 then
+      raise exception 'Initial PIN change did not update exactly one profile' using errcode = '55000';
+    end if;
+    return jsonb_build_object('success',true,'profile_id',v_self_profile_id,'pin_change_required',false);
+  end if;
+
+  if v_company_id is null then
+    raise exception 'Active company profile not found' using errcode = '42501';
+  end if;
+  if v_role not in ('admin','owner') then
+    raise exception 'Only an active company Admin or Owner can change Staff PINs' using errcode = '42501';
+  end if;
+  if v_role = 'admin' and not public.fn_has_manual_permission(array['employees']::text[]) then
+    raise exception 'Admin requires employees permission to change Staff PINs' using errcode = '42501';
+  end if;
+
+  select lower(btrim(coalesce(p.role,''))), p.auth_user_id, p.login_pin
+    into v_target_role, v_target_auth_user_id, v_target_pin
+  from public.profiles p
+  where p.id = p_profile_id
+    and p.company_id = v_company_id
+    and coalesce(p.is_deleted,false) = false
+    and coalesce(p.is_active,true) = true
+  for update;
+
+  if not found then
+    raise exception 'Staff profile not found in your company' using errcode = '42501';
+  end if;
+  if v_target_role in ('admin','owner') and v_role <> 'owner'
+     and (v_target_role = 'owner' or v_target_auth_user_id is distinct from auth.uid()::text or v_target_pin is not null) then
+    raise exception 'Only the company Owner may change an Admin or Owner PIN' using errcode = '42501';
+  end if;
+
+  update public.profiles
+  set login_pin = extensions.crypt(p_pin, extensions.gen_salt('bf'))
+  where id = p_profile_id and company_id = v_company_id;
+  get diagnostics v_updated_rows = row_count;
+  if v_updated_rows <> 1 then
+    raise exception 'Staff PIN update did not affect exactly one profile' using errcode = '55000';
+  end if;
+
+  return jsonb_build_object('success',true,'profile_id',p_profile_id);
+end;
+$function$;
+
+revoke all on function public.current_company_id() from public, anon;
+grant execute on function public.current_company_id() to authenticated, service_role;
+revoke all on function public.current_user_role() from public, anon;
+grant execute on function public.current_user_role() to authenticated, service_role;
+revoke all on function public.set_staff_pin(uuid,text) from public, anon;
+grant execute on function public.set_staff_pin(uuid,text) to authenticated, service_role;
+
+commit;
