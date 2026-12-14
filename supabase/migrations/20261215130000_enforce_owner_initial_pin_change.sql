@@ -163,7 +163,9 @@ begin
 end;
 $function$;
 
-revoke all on function public.fn_is_initial_owner_pin_change_required() from public, anon;\ngrant execute on function public.fn_is_initial_owner_pin_change_required() to authenticated;\nrevoke all on function public.current_company_id() from public, anon;
+revoke all on function public.fn_is_initial_owner_pin_change_required() from public, anon;
+grant execute on function public.fn_is_initial_owner_pin_change_required() to authenticated;
+revoke all on function public.current_company_id() from public, anon;
 grant execute on function public.current_company_id() to authenticated, service_role;
 revoke all on function public.current_user_role() from public, anon;
 grant execute on function public.current_user_role() to authenticated, service_role;
