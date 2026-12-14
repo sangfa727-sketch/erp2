@@ -376,6 +376,15 @@ begin
     raise exception 'RBAC: Admin permission leaked to peer Admin';
   end if;
   perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000001',false);
+  v_result := public.rpc_owner_set_admin_permissions(
+    '20000000-0000-4000-8000-000000000002',
+    array['pos']::text[]
+  );
+  if v_result->>'success' <> 'true'
+     or (select admin_permission_ceiling from public.companies
+         where id='10000000-0000-4000-8000-000000000001') <> array['pos']::text[] then
+    raise exception 'RBAC: Owner could not revoke one Admin grant without affecting peer Admins';
+  end if;
 
   -- Shared ceiling cannot be reduced below permissions already granted to Staff.
   begin
