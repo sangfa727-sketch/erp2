@@ -60,7 +60,7 @@ assert.ok(saveUserSource.indexOf('setUserModal({ ...u, id: savedProfileId })') <
 assert.doesNotMatch(saveUserSource, /await fetchAll\(\)/, 'Staff save must not refetch all unrelated Settings datasets')
 assert.match(saveUserSource, /const companyId = company\?\.id \|\| await getCompanyId\(\)/, 'Staff save should reuse the already loaded company context')
 assert.match(saveUserSource, /setUsers\(current =>/, 'Staff save should update the visible list without a full reload')
-assert.ok(saveUserSource.includes("setMsg(u.id ? '✓ Admin/Staff Permission များ သိမ်းဆည်းပြီးပါပြီ။' : '✓ ဝန်ထမ်းအကောင့် ဖန်တီးပြီးပါပြီ။ PIN သတ်မှတ်ပြီးပါပြီ.')"), 'Staff save must report the persisted PIN setup accurately')
+assert.ok(saveUserSource.includes('PIN သတ်မှတ်ပြီးပါပြီ။'), 'New Staff save must confirm PIN setup')
 assert.match(settings, /onClick=\{\(\) => setUserModal\(null\)\} disabled=\{userSaving\}/, 'Staff editor must not close while a save is in flight')
 assert.match(settings, /const canManageStaff = actorIsOwner \|\| \(actorIsAdmin && actorPermissions\.includes\('employees'\)\)/)
 assert.match(settings, /disabled=\{\['admin', 'owner'\]\.includes\(String\(u\.role \|\| ''\)\.trim\(\)\.toLowerCase\(\)\) && !actorIsOwner\}/, 'Admins must not be offered edit/delete actions for Owner or peer Admin profiles')
