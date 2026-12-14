@@ -435,7 +435,28 @@ export default function SettingsPage() {
   }
   const deleteUser = (id: string) => {
     showConfirm(t.delete_staff_confirm, async () => {
-      await supabase.from('profiles').delete().eq('id', id); await fetchAll()
+      setMsg('')
+      try {
+        const { data, error } = await supabase.from('profiles')
+          .delete()
+          .eq('id', id)
+          .eq('company_id', company?.id)
+          .select('id')
+          .maybeSingle()
+        if (error) throw error
+        if (!data?.id) {
+          throw new Error('Profile ကို ဖျက်မရပါ။ လုပ်ပိုင်ခွင့်နှင့် Company ကို ပြန်စစ်ပါ။')
+        }
+        // The database lifecycle trigger recomputes the Admin ceiling in the
+        // same transaction as the profile deletion; refresh the displayed value.
+        invalidateAuthProfileContext()
+        window.dispatchEvent(new Event('permissions-updated'))
+        await fetchAll()
+        setMsg('✓ Staff/Admin profile ကို ဖျက်ပြီး Permission များ ပြန်လည်စစ်ဆေးပြီးပါပြီ။')
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : 'Unknown database error'
+        setMsg('✗ Profile ဖျက်၍မရပါ: ' + reason)
+      }
     })
   }
 
