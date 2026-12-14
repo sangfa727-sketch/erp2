@@ -132,7 +132,7 @@ export async function proxy(request: NextRequest) {
 
   const { data: profile, error: profileError } = await supabase
     .from('profiles')
-    .select('company_id, role, role_id, permissions, pin_change_required')
+    .select('company_id, role, role_id, permissions')
     .eq('auth_user_id', user.id)
     .eq('is_deleted', false)
     .eq('is_active', true)
@@ -149,7 +149,8 @@ export async function proxy(request: NextRequest) {
   }
 
   const role = String(profile.role || '').trim().toLowerCase()
-  const pinChangeRequired = profile.pin_change_required === true
+  const { data: pinChangeRequired, error: pinGateError } = await supabase.rpc('fn_is_initial_owner_pin_change_required')
+  if (pinGateError) return new NextResponse('Authentication security check is unavailable', { status: 503 })
   if (pinChangeRequired && (role !== 'owner' || normalizedPath !== '/change-pin')) {
     const redirect = NextResponse.redirect(new URL('/change-pin', request.url))
     return copyCookies(response, redirect)
