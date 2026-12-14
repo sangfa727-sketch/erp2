@@ -70,6 +70,15 @@ BEGIN
   END IF;
 
   BEGIN
+    PERFORM public.rpc_receive_purchase(
+      v_new_company_id, '99999999-9999-4999-8999-999999999999', 'PIN gate test'
+    );
+    RAISE EXCEPTION 'OWNER PIN GATE: flagged Owner bypassed tenant gate through purchase receiving RPC';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+
+  BEGIN
     PERFORM public.set_staff_pin(v_other_profile_id, '2468');
     RAISE EXCEPTION 'OWNER PIN GATE: flagged Owner changed another profile PIN';
   EXCEPTION WHEN insufficient_privilege THEN
