@@ -1,7 +1,29 @@
 'use client'
 import { useState } from 'react'
-import { createClient } from '@/lib/supabase'
 import { CheckCircle2 } from 'lucide-react'
+
+function isValidSignupEmail(value: string) {
+  const email = value.trim().toLowerCase()
+  if (!email || email.length > 254 || /[\u0000-\u0020\u007F]/.test(email)) return false
+  const parts = email.split('@')
+  if (parts.length !== 2) return false
+  const [local, domain] = parts
+  if (
+    !local ||
+    local.length > 64 ||
+    local.startsWith('.') ||
+    local.endsWith('.') ||
+    local.includes('..') ||
+    !/^[a-z0-9.!#$%&'*+/=?^`{|}~_-]+$/i.test(local)
+  ) return false
+  if (!domain || domain.length > 253) return false
+  const labels = domain.split('.')
+  if (labels.length < 2 || labels.some(label =>
+    !label || label.length > 63 ||
+    !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i.test(label)
+  )) return false
+  return labels[labels.length - 1].length >= 2
+}
 
 export default function SignupPage() {
   const [companyName, setCompanyName] = useState('')
@@ -15,32 +37,54 @@ export default function SignupPage() {
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
-    if (password !== confirmPassword) { setError('Password မတူပါ'); return }
-    if (password.length < 6) { setError('Password အနည်းဆုံး ၆ လုံး ထည့်ပါ'); return }
-    if (!companyName.trim()) { setError('Company နာမည် ထည့်ပါ'); return }
-    setLoading(true)
 
+    const normalizedEmail = email.trim().toLowerCase()
+    const normalizedCompanyName = companyName.trim()
+
+    if (normalizedCompanyName.length < 2 || normalizedCompanyName.length > 120) {
+      setError('Company နာမည်ကို အနည်းဆုံး ၂ လုံး၊ အများဆုံး ၁၂၀ လုံး ထည့်ပါ')
+      return
+    }
+    if (!isValidSignupEmail(normalizedEmail)) {
+      setError('Email လိပ်စာ မမှန်ပါ။ ဥပမာ name@gmail.com သို့မဟုတ် name@company.com ပုံစံဖြင့် ပြန်စစ်ပါ')
+      return
+    }
+    if (password.length < 6 || password.length > 128) {
+      setError('Password ကို အနည်းဆုံး ၆ လုံးနှင့် အများဆုံး ၁၂၈ လုံး ထည့်ပါ')
+      return
+    }
+    if (password !== confirmPassword) {
+      setError('Password နှစ်ခု မတူပါ။ ပြန်စစ်ပါ')
+      return
+    }
+
+    setLoading(true)
     try {
       const res = await fetch('/api/signup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          email: email.trim().toLowerCase(),
+          email: normalizedEmail,
           password,
-          companyName: companyName.trim(),
+          companyName: normalizedCompanyName,
         }),
       })
       const result = await res.json()
       if (!res.ok) {
-        setError(result.error || 'Signup failed')
+        setError(result.error || 'Signup မအောင်မြင်ပါ။ အချက်အလက်များကို ပြန်စစ်ပါ')
+        setLoading(false)
+        return
+      }
+      if (result.success !== true || !result.company_id || !result.user_id) {
+        setError('အကောင့်ဖွင့်ခြင်း မပြီးပြည့်စုံပါ။ ထပ်မံကြိုးစားမီ Support ကို ဆက်သွယ်ပါ')
         setLoading(false)
         return
       }
       setSuccess(true)
       setLoading(false)
-      setTimeout(() => window.location.replace('/login'), 3000)
-    } catch (err: any) {
-      setError('Network error: ' + (err.message || 'unknown'))
+      window.setTimeout(() => window.location.replace('/login'), 3000)
+    } catch {
+      setError('အင်တာနက်ချိတ်ဆက်မှု မအောင်မြင်ပါ။ ချိတ်ဆက်မှုကို စစ်ပြီး ပြန်ကြိုးစားပါ')
       setLoading(false)
     }
   }
@@ -67,29 +111,30 @@ export default function SignupPage() {
         ) : (
           <>
             {error && (
-              <div className="bg-danger-bg border border-danger-border rounded-[10px] p-3 mb-4 text-danger text-[13.6px]">
+              <div role="alert" aria-live="polite" className="bg-danger-bg border border-danger-border rounded-[10px] p-3 mb-4 text-danger text-[13.6px]">
                 {error}
               </div>
             )}
-            <form onSubmit={handleSignup}>
+            <form onSubmit={handleSignup} noValidate>
               <div className="mb-4">
-                <label className="block text-xs font-semibold text-ink mb-1.5">Company နာမည် *</label>
-                <input type="text" value={companyName} onChange={e => setCompanyName(e.target.value)} required className={inpCls}
+                <label htmlFor="signup-company" className="block text-xs font-semibold text-ink mb-1.5">Company နာမည် *</label>
+                <input id="signup-company" type="text" value={companyName} onChange={e => setCompanyName(e.target.value)} required maxLength={120} autoComplete="organization" className={inpCls}
                   placeholder="ဥပမာ: Star Light Trading" />
               </div>
               <div className="mb-4">
-                <label className="block text-xs font-semibold text-ink mb-1.5">Email *</label>
-                <input type="email" value={email} onChange={e => setEmail(e.target.value)} required className={inpCls}
-                  placeholder="admin@company.com" />
+                <label htmlFor="signup-email" className="block text-xs font-semibold text-ink mb-1.5">Email *</label>
+                <input id="signup-email" type="email" inputMode="email" value={email} onChange={e => setEmail(e.target.value)} required maxLength={254} autoComplete="email" autoCapitalize="none" spellCheck={false} className={inpCls}
+                  placeholder="ဥပမာ: name@gmail.com" aria-describedby="signup-email-help" />
+                <p id="signup-email-help" className="text-[11px] text-ink-secondary mt-1">Email အဆုံးတွင် @gmail.com သို့မဟုတ် @company.com ကဲ့သို့ Domain ပါရမည်။</p>
               </div>
               <div className="mb-4">
-                <label className="block text-xs font-semibold text-ink mb-1.5">Password *</label>
-                <input type="password" value={password} onChange={e => setPassword(e.target.value)} required className={inpCls}
+                <label htmlFor="signup-password" className="block text-xs font-semibold text-ink mb-1.5">Password *</label>
+                <input id="signup-password" type="password" value={password} onChange={e => setPassword(e.target.value)} required minLength={6} maxLength={128} autoComplete="new-password" className={inpCls}
                   placeholder="အနည်းဆုံး ၆ လုံး" />
               </div>
               <div className="mb-6">
-                <label className="block text-xs font-semibold text-ink mb-1.5">Password အတည်ပြု *</label>
-                <input type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} required className={inpCls}
+                <label htmlFor="signup-confirm-password" className="block text-xs font-semibold text-ink mb-1.5">Password အတည်ပြု *</label>
+                <input id="signup-confirm-password" type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} required minLength={6} maxLength={128} autoComplete="new-password" className={inpCls}
                   placeholder="Password ထပ်ရိုက်ပါ" />
               </div>
               <button type="submit" disabled={loading}
@@ -99,8 +144,7 @@ export default function SignupPage() {
             </form>
             <div className="mt-6 pt-4 border-t border-line text-center">
               <span className="text-xs text-ink-secondary">အကောင့် ရှိပြီးသားလား? </span>
-              <a className="text-xs text-[var(--color-primary)] font-semibold no-underline" href="/login" onClick={e=>{e.preventDefault();window.location.replace('/login')}}
-               >
+              <a className="text-xs text-[var(--color-primary)] font-semibold no-underline" href="/login" onClick={e=>{e.preventDefault();window.location.replace('/login')}}>
                 Login ဝင်ပါ →
               </a>
             </div>
