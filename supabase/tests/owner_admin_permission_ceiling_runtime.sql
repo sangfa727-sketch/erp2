@@ -379,7 +379,7 @@ begin
   );
   if v_result->>'success' <> 'true'
      or (select admin_permission_ceiling from public.companies
-         where id='10000000-0000-4000-8000-000000000001') <> array['pos']::text[] then
+         where id='10000000-0000-4000-8000-000000000001') <> array['pos','products']::text[] then
     raise exception 'RBAC: Owner could not revoke one Admin grant without affecting peer Admins';
   end if;
 
