@@ -28,6 +28,7 @@ function isValidSignupEmail(value: string) {
 export default function SignupPage() {
   const [companyName, setCompanyName] = useState('')
   const [email, setEmail] = useState('')
+  const [ownerUsername, setOwnerUsername] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [error, setError] = useState('')
@@ -43,6 +44,11 @@ export default function SignupPage() {
 
     if (normalizedCompanyName.length < 2 || normalizedCompanyName.length > 120) {
       setError('Company နာမည်ကို အနည်းဆုံး ၂ လုံး၊ အများဆုံး ၁၂၀ လုံး ထည့်ပါ')
+      return
+    }
+    const normalizedOwnerUsername = ownerUsername.trim().toLowerCase()
+    if (!/^[a-z0-9][a-z0-9._-]{0,49}$/.test(normalizedOwnerUsername)) {
+      setError('Owner Username ကို အင်္ဂလိပ်အက္ခရာ၊ ဂဏန်း၊ dot, underscore, hyphen များဖြင့် ၁ မှ ၅၀ လုံး ထည့်ပါ')
       return
     }
     if (!isValidSignupEmail(normalizedEmail)) {
@@ -67,6 +73,7 @@ export default function SignupPage() {
           email: normalizedEmail,
           password,
           companyName: normalizedCompanyName,
+          ownerUsername: normalizedOwnerUsername,
         }),
       })
       const result = await res.json()
@@ -126,6 +133,11 @@ export default function SignupPage() {
                 <input id="signup-email" type="email" inputMode="email" value={email} onChange={e => setEmail(e.target.value)} required maxLength={254} autoComplete="email" autoCapitalize="none" spellCheck={false} className={inpCls}
                   placeholder="ဥပမာ: name@gmail.com" aria-describedby="signup-email-help" />
                 <p id="signup-email-help" className="text-[11px] text-ink-secondary mt-1">Email အဆုံးတွင် @gmail.com သို့မဟုတ် @company.com ကဲ့သို့ Domain ပါရမည်။</p>
+              </div>
+              <div className="mb-4">
+                <label htmlFor="signup-owner-username" className="block text-xs font-semibold text-ink mb-1.5">Owner Username *</label>
+                <input id="signup-owner-username" type="text" value={ownerUsername} onChange={e => setOwnerUsername(e.target.value)} required maxLength={50} autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} className={inpCls} placeholder="ဥပမာ: owner, manager01" />
+                <p className="text-[11px] text-ink-secondary mt-1">Company Email ဖြင့် Company ကိုရွေးပြီး Staff PIN Login မှာ အသုံးပြုမည့် Username ဖြစ်သည်။ Initial PIN သည် 0000 ဖြစ်သည်။</p>
               </div>
               <div className="mb-4">
                 <label htmlFor="signup-password" className="block text-xs font-semibold text-ink mb-1.5">Password *</label>
