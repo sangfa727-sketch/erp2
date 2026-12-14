@@ -27,6 +27,7 @@ CREATE TABLE public.profiles (
   auth_user_id text NOT NULL,
   company_id uuid NOT NULL REFERENCES public.companies(id),
   full_name text NOT NULL,
+  username text,
   role text NOT NULL,
   role_id uuid,
   permissions text[],
