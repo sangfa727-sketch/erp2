@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 
 const signupPage = readFileSync('src/app/signup/page.tsx', 'utf8')
 const signupRoute = readFileSync('src/app/api/signup/route.ts', 'utf8')
-const signupMigration = readFileSync('supabase/migrations/20261214130000_owner_pin_signup_credentials.sql', 'utf8')
+const signupMigration = readFileSync('supabase/migrations/20261214200000_owner_pin_signup_credentials.sql', 'utf8')
 const staffLoginRoute = readFileSync('src/app/api/staff-login/route.ts', 'utf8')
 const settingsPage = readFileSync('src/app/settings/page.tsx', 'utf8')
 
