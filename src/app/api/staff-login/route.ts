@@ -168,12 +168,9 @@ export async function POST(req: NextRequest) {
       return json({ error: 'အကောင့်ကို အသုံးပြု၍မရပါ' }, 403)
     }
 
-    // Owner keeps the existing email/password login. Admin uses the same
-    // company-email + username + PIN flow as Staff, limited to the Owner's ceiling.
+    // Owner, Admin, and Staff share the company-email + username + PIN flow.
+    // Owner receives unrestricted permissions; Admin remains capped by the Owner ceiling.
     const normalizedRole = String(profile.role || '').trim().toLowerCase()
-    if (normalizedRole === 'owner') {
-      return json({ error: 'Owner အကောင့်သည် Company Email နှင့် Password ဖြင့် ဝင်ရောက်ပါ' }, 403)
-    }
 
     let ceiling: string[] = []
     if (normalizedRole === 'admin') {
@@ -202,9 +199,11 @@ export async function POST(req: NextRequest) {
         ? assignedRole.permissions.filter((permission: unknown): permission is string => typeof permission === 'string')
         : []
     }
-    const effectivePermissions = normalizedRole === 'admin'
-      ? ['dashboard', ...assignedPermissions.filter(permission => ceiling.includes(permission))]
-      : ['dashboard', ...assignedPermissions]
+    const effectivePermissions = normalizedRole === 'owner'
+      ? ['all']
+      : normalizedRole === 'admin'
+        ? ['dashboard', ...assignedPermissions.filter(permission => ceiling.includes(permission))]
+        : ['dashboard', ...assignedPermissions]
 
     // Ensure each active staff profile has its own Supabase Auth identity.
     // Legacy profiles without an auth.users row receive a non-deliverable internal identity.
