@@ -232,7 +232,10 @@ begin
     'po_no', v_purchase.po_no,
     'received_at', v_now,
     'received_by', v_received_by,
+    'items_total', v_purchase.items_total,
+    'transport_fee', coalesce(v_purchase.transport_fee, 0),
     'grand_total', v_purchase.grand_total,
+    'amount_paid', v_purchase.amount_paid,
     'ledger_entry_group_id', (
       select ledger_entry_group_id
       from public.purchases
