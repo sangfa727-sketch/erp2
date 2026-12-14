@@ -103,7 +103,7 @@ export default function ChangeInitialPinPage() {
     <main className="min-h-screen flex items-center justify-center px-4 py-8 bg-[var(--color-bg)]">
       <section className="w-full max-w-md rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] p-6 shadow-xl">
         <div className="mb-6">
-          <p className="text-xs font-semibold tracking-wide text-[var(--color-primary)]">STA ILLA ACCOUNT SECURITY</p>
+          <p className="text-xs font-semibold tracking-wide text-[var(--color-primary)]">STAILLA ACCOUNT SECURITY</p>
           <h1 className="mt-2 text-2xl font-bold text-[var(--color-text)]">ပထမဆုံး PIN ပြောင်းရန်</h1>
           <p className="mt-2 text-sm leading-6 text-[var(--color-text-secondary)]">ယာယီ PIN ဖြင့် Login ဝင်ထားသောကြောင့် ကုမ္ပဏီ Workspace ကို ဆက်မသုံးမီ ကိုယ်ပိုင် PIN အသစ် သတ်မှတ်ပါ။</p>
         </div>
