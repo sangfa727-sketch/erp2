@@ -429,8 +429,12 @@ export default function SettingsPage() {
       // Update the visible Staff list locally. A full Settings refetch previously
       // reloaded seven unrelated datasets after every save and made account
       // creation feel slow even after the database writes had completed.
+      // Never copy the PIN fields into the visible profile list or React state.
+      const safeUserFields = { ...u }
+      delete safeUserFields.pin
+      delete safeUserFields.pin_confirmation
       const savedUser = {
-        ...u,
+        ...safeUserFields,
         id: savedProfileId,
         company_id: companyId,
         full_name: (u.full_name || '').trim(),
