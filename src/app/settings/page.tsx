@@ -324,7 +324,7 @@ export default function SettingsPage() {
     const requestedPin = String(u.pin || '').trim()
     const pinConfirmation = String(u.pin_confirmation || '').trim()
     const normalizedUsername = String(u.username || '').trim().toLowerCase()
-    const requiresUsername = String(u.role || '').trim().toLowerCase() !== 'owner'
+    const requiresUsername = true
     if (requiresUsername && !normalizedUsername) {
       setMsg('✗ Staff Login ဝင်ရန် Username မဖြစ်မနေ ထည့်ပေးပါ။')
       setUserSaving(false)
@@ -887,7 +887,7 @@ export default function SettingsPage() {
                         <div className="flex items-center gap-2 mt-0.5">
                           <span className={`px-2 py-0.5 rounded-full text-xs ${String(u.role || '').trim().toLowerCase() === 'admin' ? 'bg-violet-bg text-violet' : 'bg-info-bg text-info'}`}>{u.role}</span>
                           <span className="text-xs text-ink-muted">
-                            {String(u.role || '').trim().toLowerCase() === 'owner' ? <><Mail className="inline w-3.5 h-3.5 mr-1" />Owner Email/Password</> : <><KeyRound className="inline w-3.5 h-3.5 mr-1" />PIN Login</>}
+                            <><KeyRound className="inline w-3.5 h-3.5 mr-1" />{String(u.role || '').trim().toLowerCase() === 'owner' ? 'Owner PIN Login' : 'PIN Login'}</>
                           </span>
                         </div>
                       </div>
@@ -1166,7 +1166,7 @@ export default function SettingsPage() {
                 <input type="text" value={userModal.full_name} onChange={e => setUserModal({...userModal, full_name: e.target.value})} className="w-full p-2 border rounded-lg text-sm" />
               </div>
               <div>
-                <label className="block text-xs font-medium text-ink-secondary mb-1">Login ဝင်ရန် Username{String(userModal.role || '').trim().toLowerCase() !== 'owner' ? ' *' : ''}</label>
+                <label className="block text-xs font-medium text-ink-secondary mb-1">Login ဝင်ရန် Username *</label>
                 <input type="text" value={userModal.username || ''} onChange={e => setUserModal({...userModal, username: e.target.value})} className="w-full p-2 border rounded-lg text-sm" placeholder="ဥပမာ - staff, staff0001" autoCapitalize="none" autoCorrect="off" />
                 <p className="text-xs text-ink-muted mt-1">ဒီ Username ကို Staff/Admin PIN Login ဝင်ရာတွင် အသုံးပြုပါ။ Name သည် စာရင်းနှင့် Accounting History တွင် လုပ်ဆောင်သူကို ဖော်ပြရန်သာ ဖြစ်သည်။ Username သည် Company တစ်ခုအတွင်း မတူညီရပါ။</p>
               </div>
