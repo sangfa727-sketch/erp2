@@ -352,35 +352,7 @@ export default function SettingsPage() {
         return
       }
 
-      // Owner-selected Admin permissions are authoritative. Expand the tenant
-      // ceiling before saving the individual grants; this widens only the
-      // maximum boundary and grants no access without an individual profile grant.
-      if (actorIsOwner && String(u.role || '').trim().toLowerCase() === 'admin') {
-        const selectedAdminPermissions = Array.isArray(u.permissions)
-          ? u.permissions.filter((permission: unknown): permission is string =>
-              typeof permission === 'string' && permission !== 'dashboard' && permission !== 'all'
-            )
-          : []
-        const existingCeiling = Array.isArray(company?.admin_permission_ceiling)
-          ? company.admin_permission_ceiling.filter((permission: unknown): permission is string =>
-              typeof permission === 'string' && permission !== 'dashboard' && permission !== 'all'
-            )
-          : []
-        const expandedCeiling = Array.from(new Set([...existingCeiling, ...selectedAdminPermissions]))
-        if (expandedCeiling.length !== existingCeiling.length) {
-          const { data: ceilingData, error: ceilingError } = await supabase
-            .from('companies')
-            .update({ admin_permission_ceiling: expandedCeiling })
-            .eq('id', companyId)
-            .select('id,admin_permission_ceiling')
-            .maybeSingle()
-          if (ceilingError || !ceilingData) {
-            setMsg('✗ Admin Permission Ceiling မတိုးနိုင်ပါ: ' + (ceilingError?.message || 'Company permission update ကို အတည်မပြုနိုင်ပါ'))
-            return
-          }
-          setCompany((current: any) => ({ ...current, admin_permission_ceiling: ceilingData.admin_permission_ceiling }))
-        }
-      }
+      const ownerManagingAdmin = actorIsOwner && String(u.role || '').trim().toLowerCase() === 'admin'
 
       let savedProfileId = u.id || null
       if (u.id) {
@@ -389,7 +361,7 @@ export default function SettingsPage() {
           username: normalizedUsername || null,
           role: u.role,
           role_id: u.role_id || null,
-          permissions: Array.isArray(u.permissions) ? u.permissions.filter((permission: string) => permission !== 'dashboard') : (u.permissions ?? null),
+          ...(!ownerManagingAdmin ? { permissions: Array.isArray(u.permissions) ? u.permissions.filter((permission: string) => permission !== 'dashboard') : (u.permissions ?? null) } : {}),
           ...(String(u.role || '').trim().toLowerCase() === 'admin' ? { admin_permission_template: u.admin_permission_template || 'custom' } : {}),
         }).eq('id', u.id).eq('company_id', companyId).select('id').maybeSingle()
         if (error) {
@@ -408,7 +380,7 @@ export default function SettingsPage() {
           username: normalizedUsername || null,
           role: u.role,
           role_id: u.role_id || null,
-          permissions: Array.isArray(u.permissions) ? u.permissions.filter((permission: string) => permission !== 'dashboard') : (u.permissions ?? null),
+          permissions: ownerManagingAdmin ? [] : (Array.isArray(u.permissions) ? u.permissions.filter((permission: string) => permission !== 'dashboard') : (u.permissions ?? null)),
           ...(String(u.role || '').trim().toLowerCase() === 'admin' ? { admin_permission_template: u.admin_permission_template || 'custom' } : {}),
           // Omit auth_user_id entirely: authenticated INSERT is intentionally
           // limited to non-secret columns; the trusted server links Auth later.
@@ -422,6 +394,20 @@ export default function SettingsPage() {
           return
         }
         savedProfileId = data.id
+      }
+      if (ownerManagingAdmin) {
+        if (!savedProfileId) throw new Error('Admin profile ID မရရှိပါ')
+        const { data: permissionResult, error: permissionError } = await supabase.rpc('rpc_owner_set_admin_permissions', {
+          p_profile_id: savedProfileId,
+          p_permissions: Array.isArray(u.permissions) ? u.permissions.filter((permission: string) => permission !== 'dashboard') : [],
+        })
+        if (permissionError) throw new Error('Admin Permission မသိမ်းနိုင်ပါ: ' + permissionError.message)
+        if (permissionResult?.success !== true || permissionResult?.profile_id !== savedProfileId) {
+          throw new Error('Database က Admin Permission ပြောင်းလဲမှုကို အတည်မပြုနိုင်ပါ။')
+        }
+        if (Array.isArray(permissionResult.admin_permission_ceiling)) {
+          setCompany((current: any) => ({ ...current, admin_permission_ceiling: permissionResult.admin_permission_ceiling }))
+        }
       }
       if (requestedPin) {
         if (!savedProfileId) throw new Error('Staff profile ID မရရှိပါ')
