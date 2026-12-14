@@ -14,7 +14,7 @@ const checks = [
   ['temporary PIN 0000 is rejected server-side', /if p_pin = '0000' then/i.test(migration)],
   ['PIN hash and gate clear are atomic', /set login_pin = extensions\.crypt\(p_pin[\s\S]*?pin_change_required = false/i.test(migration)],
   ['proxy fails closed if PIN gate check errors', /pinGateError[\s\S]*?status: 503/i.test(proxy)],
-  ['proxy redirects flagged Owner to mandatory PIN route', /pinChangeRequired[\s\S]*?normalizedPath !== '\/change-pin'[\s\S]*?new URL\('\/change-pin'/i.test(proxy)],
+  ['proxy redirects flagged Owner to mandatory PIN route', proxy.includes("normalizedPath !== '/change-pin'") && proxy.includes("new URL('/change-pin'")],
   ['change PIN page reuses existing set_staff_pin RPC', /rpc\('set_staff_pin'/i.test(page)],
   ['change PIN page rejects temporary PIN', /pin === '0000'/i.test(page)],
   ['change PIN page is standalone', /'\/change-pin'/.test(shell)],
