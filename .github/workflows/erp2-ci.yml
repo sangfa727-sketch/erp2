@@ -203,6 +203,33 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261214200000_owner_pin_signup_credentials.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261215120000_require_initial_owner_pin_change.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261215130000_enforce_owner_initial_pin_change.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE TABLE public.purchases (
+            id uuid PRIMARY KEY,
+            company_id uuid NOT NULL,
+            is_received boolean NOT NULL DEFAULT false,
+            po_no text,
+            grand_total numeric,
+            received_at timestamptz,
+            received_by text,
+            ledger_entry_group_id uuid
+          );
+          CREATE TABLE public.purchase_items (
+            purchase_id uuid NOT NULL,
+            qty numeric NOT NULL,
+            received_qty numeric NOT NULL DEFAULT 0
+          );
+          CREATE OR REPLACE FUNCTION public.fn_assert_manual_permission(p_required_permissions text[])
+          RETURNS void LANGUAGE plpgsql AS $fn$
+          BEGIN
+            IF public.current_company_id() IS NULL THEN
+              RAISE EXCEPTION 'Active company context required' USING ERRCODE = '42501';
+            END IF;
+          END;
+          $fn$;
+          SQL
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261215140000_restore_grn_gated_purchase_receive.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/purchase_receive_security_contract.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/owner_signup_contract.sql
 
       - name: Owner signup source contract
