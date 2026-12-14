@@ -16,6 +16,7 @@ declare
   v_actor_role text;
   v_old_ceiling text[];
   v_requested text[];
+  v_target_effective text[];
   v_new_ceiling text[];
   v_allowed text[] := array[
     'pos','products','inventory','customers','suppliers','purchases','grn',
@@ -90,8 +91,19 @@ begin
     and coalesce(p.is_active,true)
     and not coalesce(p.is_deleted,false);
 
-  -- Expand the shared ceiling only after peer dormant grants have been
-  -- normalized, and before writing the target's newly requested permissions.
+  -- Reduce the target to requested grants already allowed by the old ceiling
+  -- before changing the ceiling. This keeps the existing subset trigger valid.
+  select coalesce(array_agg(distinct permission order by permission),array[]::text[])
+    into v_target_effective
+  from unnest(v_requested) permission
+  where permission = any(v_old_ceiling);
+
+  update public.profiles
+  set permissions=v_target_effective
+  where id=p_profile_id and company_id=v_company_id;
+
+  -- Recompute from requested grants plus effective peer grants. Dormant grants
+  -- on peer Admins were removed above.
   select coalesce(array_agg(distinct permission order by permission),array[]::text[])
     into v_new_ceiling
   from (
@@ -110,6 +122,8 @@ begin
   set admin_permission_ceiling=v_new_ceiling
   where id=v_company_id;
 
+  -- Apply newly requested grants after the ceiling expansion has committed
+  -- within this same transaction.
   update public.profiles
   set permissions=v_requested
   where id=p_profile_id and company_id=v_company_id;
