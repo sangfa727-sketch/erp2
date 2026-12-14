@@ -12,6 +12,9 @@ DECLARE
   v_new_username text;
   v_new_pin text;
   v_new_pin_change_required boolean;
+  v_new_owner_auth_id uuid := 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+  v_new_owner_profile_id uuid;
+  v_other_profile_id uuid;
 BEGIN
   -- The legacy trusted signup RPC must establish an unrestricted Owner.
   v_company_id := public.fn_signup_create_company(
@@ -37,11 +40,11 @@ BEGIN
   -- The new Staff PIN signup contract provisions a company-scoped Owner username
   -- and stores the temporary PIN only as a bcrypt hash.
   v_new_company_id := public.fn_signup_create_company(
-    'new-owner-auth-id', 'New Owner Company', 'New Owner', 'owner01'
+    v_new_owner_auth_id::text, 'New Owner Company', 'New Owner', 'owner01'
   );
   SELECT username, login_pin, pin_change_required INTO v_new_username, v_new_pin, v_new_pin_change_required
   FROM public.profiles
-  WHERE company_id = v_new_company_id AND auth_user_id = 'new-owner-auth-id';
+  WHERE company_id = v_new_company_id AND auth_user_id = v_new_owner_auth_id::text;
   IF v_new_username <> 'owner01'
      OR v_new_pin IS NULL
      OR v_new_pin = '0000'
@@ -49,6 +52,52 @@ BEGIN
      OR v_new_pin_change_required IS DISTINCT FROM true THEN
     RAISE EXCEPTION 'OWNER SIGNUP: username or hashed initial PIN was not provisioned correctly';
   END IF;
+
+  -- The flagged Owner must have no tenant context or effective role until
+  -- changing the PIN through the existing set_staff_pin RPC.
+  SELECT id INTO v_new_owner_profile_id
+  FROM public.profiles
+  WHERE auth_user_id = v_new_owner_auth_id::text AND company_id = v_new_company_id;
+  SELECT id INTO v_other_profile_id
+  FROM public.profiles
+  WHERE auth_user_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
+  PERFORM set_config('request.jwt.claim.sub', v_new_owner_auth_id::text, false);
+  IF public.current_company_id() IS NOT NULL
+     OR public.current_user_role() IS NOT NULL
+     OR public.fn_is_initial_owner_pin_change_required() IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'OWNER PIN GATE: flagged Owner retained tenant or role context';
+  END IF;
+
+  BEGIN
+    PERFORM public.set_staff_pin(v_other_profile_id, '2468');
+    RAISE EXCEPTION 'OWNER PIN GATE: flagged Owner changed another profile PIN';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+
+  BEGIN
+    PERFORM public.set_staff_pin(v_new_owner_profile_id, '0000');
+    RAISE EXCEPTION 'OWNER PIN GATE: temporary PIN 0000 was accepted';
+  EXCEPTION WHEN invalid_parameter_value THEN
+    NULL;
+  END;
+
+  PERFORM public.set_staff_pin(v_new_owner_profile_id, '2468');
+  SELECT login_pin, pin_change_required
+    INTO v_new_pin, v_new_pin_change_required
+  FROM public.profiles WHERE id = v_new_owner_profile_id;
+  IF v_new_pin IS NULL
+     OR v_new_pin = '2468'
+     OR extensions.crypt('2468', v_new_pin) <> v_new_pin
+     OR v_new_pin_change_required IS DISTINCT FROM false
+     OR public.fn_is_initial_owner_pin_change_required() IS DISTINCT FROM false
+     OR public.current_company_id() IS DISTINCT FROM v_new_company_id
+     OR lower(public.current_user_role()) <> 'owner' THEN
+    RAISE EXCEPTION 'OWNER PIN GATE: PIN hash and gate flag were not atomically updated';
+  END IF;
+
+  PERFORM set_config('request.jwt.claim.sub', '', false);
 
   IF NOT EXISTS (
     SELECT 1 FROM public.audit_events
