@@ -14,6 +14,8 @@ const checks = [
   ['temporary PIN 0000 is rejected server-side', /if p_pin = '0000' then/i.test(migration)],
   ['PIN hash and gate clear are atomic', /set login_pin = extensions\.crypt\(p_pin[\s\S]*?pin_change_required = false/i.test(migration)],
   ['purchase receiving RPC uses the gated tenant context', migration.includes('create or replace function public.rpc_receive_purchase') && migration.includes('v_my_company_id := public.current_company_id()')],
+  ['same migration preserves GRN and Purchase permission checks before commit', migration.includes("fn_assert_manual_permission(array['grn'])") && migration.includes("fn_assert_manual_permission(array['purchases'])")],
+  ['same migration preserves complete GRN quantity gate before commit', /received_qty\s*<\s*pi\.qty/i.test(migration) && /receive all ordered quantities through grn before finalizing this purchase/i.test(migration)],
   ['proxy fails closed if PIN gate check errors', /pinGateError[\s\S]*?status: 503/i.test(proxy)],
   ['proxy redirects flagged Owner to mandatory PIN route', proxy.includes("normalizedPath !== '/change-pin'") && proxy.includes("new URL('/change-pin'")],
   ['change PIN page reuses existing set_staff_pin RPC', /rpc\('set_staff_pin'/i.test(page)],
