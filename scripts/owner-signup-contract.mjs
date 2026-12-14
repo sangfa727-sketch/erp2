@@ -25,6 +25,7 @@ const checks = [
   ['API signup uses a trusted app-metadata marker', /app_metadata:\s*\{\s*erp2_signup_flow:\s*'api'\s*\}/.test(signupRoute)],
   ['API signup atomically provisions Company and Owner through RPC', /rpc\('fn_signup_create_company'/.test(signupRoute) && /p_owner_username: ownerUsername/.test(signupRoute)],
   ['Owner signup stores company-scoped username and bcrypt PIN hash', /p_owner_username text/.test(signupMigration) && /username, role, role_id/.test(signupMigration) && /crypt\('0000', extensions\.gen_salt\('bf'\)\)/.test(signupMigration)],
+  ['first Owner credential migration creates and sets the mandatory PIN gate atomically', /add column if not exists pin_change_required boolean not null default false/i.test(signupMigration) && /pin_change_required\s*\n\s*\)/i.test(signupMigration) && /true, false, true\s*\n\s*\);/i.test(signupMigration)],
   ['new Owner signup sets mandatory first-PIN-change flag while preserving existing-account default', /pin_change_required boolean not null default false/i.test(pinChangeMigration) && /pin_change_required\s*\n\s*\)/i.test(pinChangeMigration) && /true\s*\n\s*\);/i.test(pinChangeMigration)],
   ['Owner can use the existing Staff PIN login flow', /Owner, Admin, and Staff share the company-email \+ username \+ PIN flow/.test(staffLoginRoute) && !/Owner အကောင့်သည် Company Email နှင့် Password/.test(staffLoginRoute)],
   ['Owner login receives full permission marker', /normalizedRole === 'owner'\s*\? \['all'\]/.test(staffLoginRoute)],
