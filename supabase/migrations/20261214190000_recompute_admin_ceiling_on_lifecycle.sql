@@ -129,8 +129,8 @@ begin
 
     union
 
-    -- Keep every Staff grant representable in the ceiling. Staff access itself
-    -- is not intersected with the ceiling; this preserves Owner-only grants.
+    -- Staff grants remain independent of Admin. Keep every Staff grant
+    -- representable in the ceiling without intersecting Staff access with it.
     select lower(btrim(granted.permission)) as permission
     from public.profiles staff_profile
     left join public.roles assigned_role
