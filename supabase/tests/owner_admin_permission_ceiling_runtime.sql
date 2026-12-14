@@ -686,6 +686,15 @@ begin
   end if;
   perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000001',false);
 
+  -- A second dormant permission is introduced after the RPC expansion. The
+  -- lifecycle trigger must strip it before a Staff grant expands the ceiling.
+  update public.profiles
+  set permissions=array['money_flow']::text[]
+  where id='20000000-0000-4000-8000-000000000008';
+  update public.profiles
+  set permissions=array['products','ar','money_flow']::text[]
+  where id='20000000-0000-4000-8000-000000000006';
+
   update public.profiles
   set role='Sales',role_id=null,permissions=array['damaged_stock']::text[]
   where id='20000000-0000-4000-8000-000000000002';
@@ -697,12 +706,18 @@ begin
   if not ('damaged_stock'=any(v_ceiling))
      or not ('products'=any(v_ceiling))
      or not ('ar'=any(v_ceiling))
+     or not ('money_flow'=any(v_ceiling))
      or not ('pos'=any(v_ceiling)) then
     raise exception 'RBAC: Admin demotion did not preserve remaining Admin, Staff, and Role Template grants: %',v_ceiling;
   end if;
   perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000002',false);
   if not public.fn_has_manual_permission(array['damaged_stock']::text[]) then
     raise exception 'RBAC: Demoted Admin did not retain its explicitly assigned Staff permission';
+  end if;
+  perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000008',false);
+  if public.fn_has_manual_permission(array['money_flow']::text[])
+     or cardinality((select permissions from public.profiles where id='20000000-0000-4000-8000-000000000008')) <> 0 then
+    raise exception 'RBAC: Admin lifecycle recomputation reactivated a dormant peer permission';
   end if;
   perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000001',false);
 
@@ -719,7 +734,7 @@ begin
 
   select admin_permission_ceiling into v_ceiling
   from public.companies where id='10000000-0000-4000-8000-000000000001';
-  if v_ceiling <> array['ar','damaged_stock','products']::text[] then
+  if v_ceiling <> array['ar','damaged_stock','money_flow','products']::text[] then
     raise exception 'RBAC: Admin deactivation did not recompute the exact remaining Staff permission ceiling: %',v_ceiling;
   end if;
 
@@ -732,7 +747,7 @@ begin
     raise exception 'RBAC: Demoted Staff lost its direct module grant after Admin deactivation';
   end if;
   perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000008',false);
-  if public.fn_has_manual_permission(array['pos','products','damaged_stock']::text[]) then
+  if public.fn_has_manual_permission(array['pos','products','damaged_stock','money_flow']::text[]) then
     raise exception 'RBAC: Remaining Admin inherited grants belonging to Staff or inactive Admin';
   end if;
 end;
