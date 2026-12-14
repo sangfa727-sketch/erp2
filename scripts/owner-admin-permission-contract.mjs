@@ -56,6 +56,8 @@ assert.ok(proxy.includes("const permissions = role === 'admin'") && proxy.includ
 assert.match(proxy, /permissions\.includes\(permissionKey\)/)
 assert.match(proxy, /permissionKey === 'settings' && permissions\.includes\('employees'\)/)
 assert.match(settings, /const canManageStaff = actorIsOwner \|\| \(actorIsAdmin && actorPermissions\.includes\('employees'\)\)/)
+assert.match(settings, /disabled=\{\['admin', 'owner'\]\.includes\(String\(u\.role \|\| ''\)\.trim\(\)\.toLowerCase\(\)\) && !actorIsOwner\}/, 'Admins must not be offered edit/delete actions for Owner or peer Admin profiles')
+assert.match(settings, /users\.filter\(u => actorIsOwner \|\| !\['admin', 'owner'\]\.includes\(String\(u\.role \|\| ''\)\.trim\(\)\.toLowerCase\(\)\)\)/, 'Admin PIN selector must not offer Owner or peer Admin targets')
 assert.match(settings, /const canAssignPermission = \(permission: string\) => actorIsOwner/)
 assert.match(settings, /disabled=\{!allowed && !checked\}/)
 assert.match(settings, /role\.permissions\.every/)
