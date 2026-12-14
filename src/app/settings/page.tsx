@@ -346,7 +346,7 @@ export default function SettingsPage() {
       return
     }
     try {
-      const companyId = await getCompanyId()
+      const companyId = company?.id || await getCompanyId()
       if (!companyId) {
         setMsg('✗ Company context မရရှိပါ')
         return
@@ -426,8 +426,30 @@ export default function SettingsPage() {
       }
       invalidateAuthProfileContext()
       window.dispatchEvent(new Event('permissions-updated'))
-      await fetchAll()
-      setMsg(u.id ? '✓ Admin/Staff Permission များ သိမ်းဆည်းပြီးပါပြီ။' : '✓ ဝန်ထမ်းအကောင့် ဖန်တီးပြီးပါပြီ။ PIN သတ်မှတ်ပေးပါ။')
+      // Update the visible Staff list locally. A full Settings refetch previously
+      // reloaded seven unrelated datasets after every save and made account
+      // creation feel slow even after the database writes had completed.
+      const savedUser = {
+        ...u,
+        id: savedProfileId,
+        company_id: companyId,
+        full_name: (u.full_name || '').trim(),
+        username: normalizedUsername,
+        role: u.role,
+        role_id: u.role_id || null,
+        permissions: ownerManagingAdmin
+          ? (Array.isArray(u.permissions) ? u.permissions.filter((permission: string) => permission !== 'dashboard') : [])
+          : (Array.isArray(u.permissions) ? u.permissions.filter((permission: string) => permission !== 'dashboard') : (u.permissions ?? null)),
+        ...(String(u.role || '').trim().toLowerCase() === 'admin' ? { admin_permission_template: u.admin_permission_template || 'custom' } : {}),
+        is_active: u.is_active !== false,
+        is_deleted: false,
+      }
+      setUsers(current => {
+        const existingIndex = current.findIndex(profile => profile.id === savedProfileId)
+        if (existingIndex < 0) return [...current, savedUser].sort((a, b) => String(a.full_name || '').localeCompare(String(b.full_name || '')))
+        return current.map(profile => profile.id === savedProfileId ? { ...profile, ...savedUser } : profile)
+      })
+      setMsg(u.id ? '✓ Admin/Staff Permission များ သိမ်းဆည်းပြီးပါပြီ။' : '✓ ဝန်ထမ်းအကောင့် ဖန်တီးပြီးပါပြီ။ PIN သတ်မှတ်ပြီးပါပြီ။')
       setUserModal(null)
     } catch (error) {
       const reason = error instanceof Error ? error.message : 'လုပ်ဆောင်မှု မအောင်မြင်ပါ'
@@ -1293,7 +1315,7 @@ export default function SettingsPage() {
               </p>
             )}
             <div className="flex gap-2 mt-5">
-              <button onClick={() => setUserModal(null)} className="flex-1 py-2 border border-line rounded-lg text-sm min-h-11">{t.cancel}</button>
+              <button onClick={() => setUserModal(null)} disabled={userSaving} className="flex-1 py-2 border border-line rounded-lg text-sm min-h-11 disabled:opacity-50 disabled:cursor-not-allowed">{t.cancel}</button>
               <Button onClick={saveUser} disabled={userSaving} className="flex-1">
                 {userSaving ? t.settings_saving : t.save}
               </Button>
