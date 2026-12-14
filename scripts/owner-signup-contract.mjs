@@ -20,7 +20,7 @@ const checks = [
   ['API signup uses a trusted app-metadata marker', /app_metadata:\s*\{\s*erp2_signup_flow:\s*'api'\s*\}/.test(signupRoute)],
   ['API signup atomically provisions Company and Owner through RPC', /rpc\('fn_signup_create_company'/.test(signupRoute)],
   ['future Auth trigger skips API-provisioned identities', /new\.raw_app_meta_data->>'erp2_signup_flow'/.test(signupMigration)],
-  ['signup never assigns a shared/default PIN', /login_pin:\s*null/.test(signupMigration)],
+  ['Owner signup explicitly leaves the PIN unset', /permissions,\\s*admin_permission_template,\\s*login_pin,\\s*is_active/.test(signupMigration) && /array\\['all'\\]::text\\[\\],\\s*'custom',\\s*null,\\s*true/.test(signupMigration)],
   ['signup route does not create a new company profile as Admin', !/role:\s*'Admin'/.test(signupRoute)],
 ]
 
