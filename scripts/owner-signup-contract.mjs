@@ -2,9 +2,12 @@ import { readFileSync } from 'node:fs'
 
 const signupPage = readFileSync('src/app/signup/page.tsx', 'utf8')
 const signupRoute = readFileSync('src/app/api/signup/route.ts', 'utf8')
-const signupMigration = readFileSync('supabase/migrations/20261213150000_restore_owner_signup_and_retire_recovery.sql', 'utf8')
+const signupMigration = readFileSync('supabase/migrations/20261214130000_owner_pin_signup_credentials.sql', 'utf8')
+const staffLoginRoute = readFileSync('src/app/api/staff-login/route.ts', 'utf8')
+const settingsPage = readFileSync('src/app/settings/page.tsx', 'utf8')
 
 const checks = [
+  ['signup requires an Owner username', /ownerUsername\.trim\(\)\.toLowerCase\(\)/.test(signupPage) && /ownerUsername: normalizedOwnerUsername/.test(signupPage)],
   ['signup page validates email format before sending', /isValidSignupEmail\(normalizedEmail\)/.test(signupPage)],
   ['signup page requires a non-empty company name with minimum length', /normalizedCompanyName\.length < 2/.test(signupPage)],
   ['signup email input provides email keyboard and autocomplete', /inputMode="email"/.test(signupPage) && /autoComplete="email"/.test(signupPage)],
@@ -18,9 +21,12 @@ const checks = [
   ['signup is protected by persistent database rate limiting', /rpc\('rpc_staff_login_rate_limit'/.test(signupRoute)],
   ['signup does not enumerate the entire Auth user list', !/auth\.admin\.listUsers\(/.test(signupRoute)],
   ['API signup uses a trusted app-metadata marker', /app_metadata:\s*\{\s*erp2_signup_flow:\s*'api'\s*\}/.test(signupRoute)],
-  ['API signup atomically provisions Company and Owner through RPC', /rpc\('fn_signup_create_company'/.test(signupRoute)],
+  ['API signup atomically provisions Company and Owner through RPC', /rpc\('fn_signup_create_company'/.test(signupRoute) && /p_owner_username: ownerUsername/.test(signupRoute)],
+  ['Owner signup stores company-scoped username and bcrypt PIN hash', /p_owner_username text/.test(signupMigration) && /username, role, role_id/.test(signupMigration) && /crypt\('0000', extensions\.gen_salt\('bf'\)\)/.test(signupMigration)],
+  ['Owner can use the existing Staff PIN login flow', /Owner, Admin, and Staff share the company-email \+ username \+ PIN flow/.test(staffLoginRoute) && !/Owner အကောင့်သည် Company Email နှင့် Password/.test(staffLoginRoute)],
+  ['Owner login receives full permission marker', /normalizedRole === 'owner'\s*\? \['all'\]/.test(staffLoginRoute)],
+  ['Staff management requires and edits Owner username', /const requiresUsername = true/.test(settingsPage) && /Login ဝင်ရန် Username \*/.test(settingsPage) && /Owner PIN Login/.test(settingsPage)],
   ['future Auth trigger skips API-provisioned identities', /new\.raw_app_meta_data->>'erp2_signup_flow'/.test(signupMigration)],
-  ['Owner signup explicitly leaves the PIN unset', /permissions,\s*admin_permission_template,\s*login_pin,\s*is_active/.test(signupMigration) && /array\['all'\]::text\[\],\s*'custom',\s*null,\s*true/.test(signupMigration)],
   ['signup route does not create a new company profile as Admin', !/role:\s*'Admin'/.test(signupRoute)],
 ]
 
