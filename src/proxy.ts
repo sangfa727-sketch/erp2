@@ -129,11 +129,10 @@ export async function proxy(request: NextRequest) {
   response.headers.set('Pragma', 'no-cache')
 
   const permissionKey = requiredPermission(pathname)
-  if (!permissionKey) return response
 
   const { data: profile, error: profileError } = await supabase
     .from('profiles')
-    .select('company_id, role, role_id, permissions')
+    .select('company_id, role, role_id, permissions, pin_change_required')
     .eq('auth_user_id', user.id)
     .eq('is_deleted', false)
     .eq('is_active', true)
@@ -150,6 +149,16 @@ export async function proxy(request: NextRequest) {
   }
 
   const role = String(profile.role || '').trim().toLowerCase()
+  const pinChangeRequired = profile.pin_change_required === true
+  if (pinChangeRequired && (role !== 'owner' || normalizedPath !== '/change-pin')) {
+    const redirect = NextResponse.redirect(new URL('/change-pin', request.url))
+    return copyCookies(response, redirect)
+  }
+  if (!pinChangeRequired && normalizedPath === '/change-pin') {
+    const redirect = NextResponse.redirect(new URL('/dashboard', request.url))
+    return copyCookies(response, redirect)
+  }
+  if (normalizedPath === '/change-pin' || !permissionKey) return response
   if (role === 'owner') return response
 
   let ceiling: string[] = []
