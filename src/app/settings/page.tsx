@@ -395,6 +395,10 @@ export default function SettingsPage() {
         }
         savedProfileId = data.id
       }
+      // Profile creation and PIN/permission RPCs are separate requests. Keep the
+      // created ID in the modal so a later RPC failure can be retried as an update
+      // instead of inserting a duplicate Staff/Admin profile.
+      if (!u.id && savedProfileId) setUserModal({ ...u, id: savedProfileId })
       if (ownerManagingAdmin) {
         if (!savedProfileId) throw new Error('Admin profile ID မရရှိပါ')
         const { data: permissionResult, error: permissionError } = await supabase.rpc('rpc_owner_set_admin_permissions', {

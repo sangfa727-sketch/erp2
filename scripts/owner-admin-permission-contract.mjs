@@ -55,6 +55,8 @@ assert.match(proxy, /assignedPermissions\.filter\(permission => ceiling\.include
 assert.ok(proxy.includes("const permissions = role === 'admin'") && proxy.includes(": ['dashboard', ...assignedPermissions]"), 'Staff route permissions must not be intersected with the Admin ceiling')
 assert.match(proxy, /permissions\.includes\(permissionKey\)/)
 assert.match(proxy, /permissionKey === 'settings' && permissions\.includes\('employees'\)/)
+const saveUserSource = settings.slice(settings.indexOf('const saveUser = async () =>'), settings.indexOf('const deleteUser ='))
+assert.ok(saveUserSource.indexOf('setUserModal({ ...u, id: savedProfileId })') < saveUserSource.indexOf("supabase.rpc('set_staff_pin'"), 'A newly inserted profile ID must be retained before PIN RPC so retries update the same profile')
 assert.match(settings, /const canManageStaff = actorIsOwner \|\| \(actorIsAdmin && actorPermissions\.includes\('employees'\)\)/)
 assert.match(settings, /disabled=\{\['admin', 'owner'\]\.includes\(String\(u\.role \|\| ''\)\.trim\(\)\.toLowerCase\(\)\) && !actorIsOwner\}/, 'Admins must not be offered edit/delete actions for Owner or peer Admin profiles')
 assert.match(settings, /users\.filter\(u => actorIsOwner \|\| !\['admin', 'owner'\]\.includes\(String\(u\.role \|\| ''\)\.trim\(\)\.toLowerCase\(\)\)\)/, 'Admin PIN selector must not offer Owner or peer Admin targets')
