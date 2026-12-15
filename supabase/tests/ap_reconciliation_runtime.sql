@@ -124,6 +124,14 @@ begin
   ) then
     raise exception 'AP RUNTIME: reversed GRN journal must net to zero and be excluded from AP worklist';
   end if;
+  v_failed := false;
+  begin
+    perform public.rpc_record_ap_payment_v2(
+      'ap-runtime-reversed-grn-01',v_supplier_reversed_grn,1000,'cash',v_reversed_grn_purchase,null,current_date,'reversed GRN'
+    );
+  exception when others then v_failed := true;
+  end;
+  if not v_failed then raise exception 'AP RUNTIME: reversed GRN AP balance accepted payment'; end if;
   select value into v_row from jsonb_array_elements(v_data->'purchases') value where value->>'id'=v_unlinked_purchase::text;
   if v_row->>'source_status' <> 'payment_integrity_review'
      or (v_row->>'payable_amount')::numeric <> 0
