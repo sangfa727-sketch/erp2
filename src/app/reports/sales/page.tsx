@@ -19,9 +19,6 @@ interface Transaction {
   id: string
   total_amount: number
   amount_received: number
-  payment_type: string | null
-  is_posted: boolean
-  is_reversed: boolean
   created_at: string
   customer_id: string | null
   items?: TxnItem[]
@@ -52,7 +49,7 @@ export default function SalesReportPage() {
       const end = selectedDate + 'T23:59:59'
       const { data, error } = await supabase
         .from('transactions')
-        .select('id,total_amount,amount_received,payment_type,is_posted,is_reversed,created_at,customer_id,items:transaction_items(product_id,quantity,unit_price,product:product_id(name,unit))')
+        .select('id,total_amount,amount_received,created_at,customer_id,items:transaction_items(product_id,quantity,unit_price,product:product_id(name,unit))')
         .eq('company_id', companyId)
         .eq('is_posted', true)
         .eq('is_reversed', false)
@@ -74,12 +71,9 @@ export default function SalesReportPage() {
 
   const totalSales = txns.reduce((s, x) => s + Number(x.total_amount), 0)
   const totalReceived = txns.reduce((s, x) => s + Number(x.amount_received), 0)
-  const totalCredit = totalSales - totalReceived
-
   const receivedTxns = txns.filter(x => Number(x.amount_received) > 0)
   const creditTxns = txns.filter(x => Number(x.total_amount) > Number(x.amount_received))
 
-  const totalCreditSales = creditTxns.reduce((s, x) => s + Number(x.total_amount), 0)
   const totalCreditBalance = creditTxns.reduce((s, x) => s + (Number(x.total_amount) - Number(x.amount_received)), 0)
 
   const filtered = filterMode === 'received' ? receivedTxns
@@ -137,7 +131,7 @@ export default function SalesReportPage() {
             <div className="text-xs mt-1 text-[var(--color-info)]">{txns.length} {t.rep_transactions}</div>
           </button>
 
-          {/* Cash Received */}
+          {/* Amount Received */}
           <button onClick={() => handleCardClick('received')}
             className={`rounded-2xl p-3 md:p-5 text-left transition-all duration-200 active:scale-[0.98] bg-[var(--tint-success-gradient)] border border-success-border ${
               filterMode === 'received' ? 'ring-2 ring-green-400 ring-offset-2 shadow-lg' : 'shadow-md'
