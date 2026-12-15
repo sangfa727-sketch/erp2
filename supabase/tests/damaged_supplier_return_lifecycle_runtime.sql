@@ -116,13 +116,15 @@ BEGIN
  IF (SELECT count(*) FROM public.ledger) <> ledger_count
     OR (SELECT current_balance FROM public.contacts WHERE id=supplier) <> 0 THEN
    RAISE EXCEPTION 'Acceptance alone unexpectedly changed accounting';
- END IF; -- Fail closed for excess acceptance, unaccepted Credit Note quantity, refund before Credit Note, and rejection after acceptance.
+ END IF;
+
+ -- Fail closed for excess acceptance, unaccepted Credit Note quantity, refund before Credit Note, and rejection beyond remaining units.
  BEGIN
    PERFORM public.rpc_update_damaged_supplier_return_v2(
      'accept-over-quantity-01',case1,'accepted',2,NULL,NULL,NULL,'over accept');
    RAISE EXCEPTION 'Acceptance beyond dispatched quantity unexpectedly succeeded';
  EXCEPTION WHEN OTHERS THEN
-   IF SQLERRM <> 'Accepted quantity exceeds dispatched quantity' THEN RAISE; END IF;
+   IF SQLERRM <> 'Accepted quantity exceeds undisposed dispatched quantity' THEN RAISE; END IF;
  END;
  BEGIN
    PERFORM public.rpc_update_damaged_supplier_return_v2(
