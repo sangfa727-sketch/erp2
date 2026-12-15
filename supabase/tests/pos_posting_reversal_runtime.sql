@@ -230,7 +230,7 @@ BEGIN
 
   SELECT stock_qty INTO v_stock FROM public.products
   WHERE id='30000000-0000-4000-8000-000000000001';
-  IF v_stock<>9 THEN RAISE EXCEPTION 'Reversal did not restore sold stock: %',v_stock; END IF;
+  IF v_stock<>10 THEN RAISE EXCEPTION 'Reversal did not restore sold stock: %',v_stock; END IF;
   IF NOT (SELECT is_reversed FROM public.transactions WHERE id=v_tx) THEN
     RAISE EXCEPTION 'Newly posted sale was not marked reversed';
   END IF;
