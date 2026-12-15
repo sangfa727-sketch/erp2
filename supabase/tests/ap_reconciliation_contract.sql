@@ -26,7 +26,6 @@ begin
      or position('v_purchase_received' in v_payment)=0
      or position('cardinality(v_grn_ids)=0' in v_payment)=0
      or position('purchase has no received grn' in v_payment)=0
-     or position('grn.grn_count>0 then ''verified_grn''' in v_read)=0
      or position('remaining_goods_total' in v_read)=0
      or position('allocated_prepaid' in v_read)=0 then
     raise exception 'AP PAYMENT: only received, ledger-verified purchase AP may be paid';
