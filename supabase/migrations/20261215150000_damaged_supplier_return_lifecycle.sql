@@ -235,8 +235,9 @@ begin
     v_new_status := 'accepted';
 
   elsif v_action = 'credit_note_confirmed' then
-    if v_case.status not in ('awaiting_supplier','accepted','credit_note_confirmed','partially_refunded','partially_offset','partially_settled') then
-      raise exception 'Credit Note cannot be confirmed in the current state' using errcode='22023';
+    if v_case.status not in ('awaiting_supplier','accepted','credit_note_confirmed','partially_refunded','partially_offset','partially_settled')
+       or v_case.credit_note_amount <> v_case.refunded_amount + v_case.offset_amount then
+      raise exception 'Credit Note cannot be confirmed until the prior confirmed credit is fully settled' using errcode='22023';
     end if;
     if nullif(trim(p_reference),'') is null or v_amount <= 0
        or v_amount > v_case.supplier_amount - v_case.credit_note_amount - v_case.refunded_amount - v_case.offset_amount then
@@ -300,6 +301,8 @@ begin
     update public.damaged_stock_supplier_returns
     set refunded_amount=refunded_amount+v_amount,
         status=case
+          when credit_note_amount > 0 and refunded_amount+v_amount+offset_amount >= credit_note_amount
+               and refunded_amount+v_amount+offset_amount < supplier_amount then 'partially_settled'
           when refunded_amount+v_amount+offset_amount >= supplier_amount then
             case when offset_amount > 0 then 'settled' else 'refunded' end
           when offset_amount > 0 then 'partially_settled'
@@ -323,6 +326,8 @@ begin
     update public.damaged_stock_supplier_returns
     set offset_amount=offset_amount+v_amount,
         status=case
+          when credit_note_amount > 0 and refunded_amount+offset_amount+v_amount >= credit_note_amount
+               and refunded_amount+offset_amount+v_amount < supplier_amount then 'partially_settled'
           when refunded_amount+offset_amount+v_amount >= supplier_amount then
             case when refunded_amount > 0 then 'settled' else 'offset' end
           when refunded_amount > 0 then 'partially_settled'
