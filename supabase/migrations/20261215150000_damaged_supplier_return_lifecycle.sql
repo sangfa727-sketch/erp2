@@ -5,7 +5,7 @@
 create table if not exists public.damaged_stock_supplier_returns (
   id uuid primary key default extensions.uuid_generate_v4(),
   company_id uuid not null,
-  disposition_id uuid not null references public.damaged_stock_dispositions(id) on delete restrict,
+  disposition_id uuid not null references public.damaged_stock_dispositions(id) on delete cascade,
   supplier_id uuid not null references public.contacts(id) on delete restrict,
   source_grn_id uuid,
   quantity numeric(18,2) not null check (quantity > 0),
@@ -42,7 +42,7 @@ grant select on public.damaged_stock_supplier_returns to authenticated;
 create table if not exists public.damaged_stock_supplier_return_events (
   id uuid primary key default extensions.uuid_generate_v4(),
   company_id uuid not null,
-  supplier_return_id uuid not null references public.damaged_stock_supplier_returns(id) on delete restrict,
+  supplier_return_id uuid not null references public.damaged_stock_supplier_returns(id) on delete cascade,
   action text not null check (action in
     ('accepted','credit_note_confirmed','refund_recorded','offset_recorded','rejected')),
   amount numeric(18,2) not null default 0 check (amount >= 0),
