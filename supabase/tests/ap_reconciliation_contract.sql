@@ -23,7 +23,10 @@ begin
   if position('purchase has no verified receipt ledger' in v_payment)=0
      or position('purchase ap payment ledger does not reconcile' in v_payment)=0
      or position('verified purchase ap balance' in v_payment)=0
-     or position('coalesce(is_received,false)=true' in v_payment)=0 then
+     or position('v_purchase_received' in v_payment)=0
+     or position('cardinality(v_grn_ids)=0' in v_payment)=0
+     or position('purchase has no received grn' in v_payment)=0
+     or position('grn.grn_count>0 then ''verified_grn''' in v_read)=0 then
     raise exception 'AP PAYMENT: only received, ledger-verified purchase AP may be paid';
   end if;
   if has_function_privilege('anon','public.rpc_ap_reconciliation_v1()','EXECUTE')
