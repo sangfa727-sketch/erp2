@@ -290,7 +290,7 @@ export default function DashboardPage() {
       })
       ;(rangeExpenses || []).forEach((e: any) => {
         if (!e.expense_date) return
-        const idx = bucketKey(`${e.expense_date}T00:00:00` )
+        const idx = bucketKey(`${e.expense_date}T00:00:00`)
         if (idx >= 0 && idx < bucketCount) expenseBuckets[idx] += Number(e.amount)
       })
       const trend: TrendPoint[] = salesBuckets.map((value, i) => ({ label: bucketLabel(i), value }))
