@@ -134,6 +134,7 @@ begin
   if not v_failed then raise exception 'AP RUNTIME: reversed GRN AP balance accepted payment'; end if;
   select value into v_row from jsonb_array_elements(v_data->'purchases') value where value->>'id'=v_unlinked_purchase::text;
   if v_row->>'source_status' <> 'payment_integrity_review'
+     or v_row->>'review_reason' <> 'unallocated_supplier_payment'
      or (v_row->>'payable_amount')::numeric <> 0
      or (v_row->>'unlinked_supplier_payment_total')::numeric <> 5000
      or (v_row->>'payment_enabled')::boolean is not false then
