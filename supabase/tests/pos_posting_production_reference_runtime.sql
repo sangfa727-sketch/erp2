@@ -453,22 +453,31 @@ BEGIN
     RAISE EXCEPTION 'Cross-tenant reference created a posted sale';
   END IF;
 
-  -- Failed-post audit is inserted in the exception handler but rolls back with the statement.
+  -- A later line fails after an earlier product update; the whole sale must roll back.
   BEGIN
     PERFORM public.rpc_post_pos_sale_from_draft(
       '40000000-0000-4000-8000-000000000004',
       'pos-runtime-key-0004',
-      '{"totals":{"grand_total":70,"amount_paid":70},"lines":[{"product_id":"30000000-0000-4000-8000-000000000003","qty":1,"unit_price":70}]}'
+      '{"totals":{"grand_total":75,"amount_paid":75},"lines":[{"product_id":"30000000-0000-4000-8000-000000000001","qty":1,"unit_price":5},{"product_id":"30000000-0000-4000-8000-000000000003","qty":1,"unit_price":70}]}'
     );
-    RAISE EXCEPTION 'Out-of-stock sale unexpectedly succeeded';
+    RAISE EXCEPTION 'Out-of-stock second line unexpectedly succeeded';
   EXCEPTION WHEN OTHERS THEN
-    IF SQLERRM = 'Out-of-stock sale unexpectedly succeeded' THEN RAISE; END IF;
+    IF SQLERRM = 'Out-of-stock second line unexpectedly succeeded' THEN RAISE; END IF;
   END;
   IF EXISTS (SELECT 1 FROM public.audit_events WHERE request_id='40000000-0000-4000-8000-000000000004' AND event_name='POS_SALE_POST_FAILED') THEN
     RAISE EXCEPTION 'Expected failed-post audit to roll back with the failed statement';
   END IF;
+  IF (SELECT stock_qty FROM public.products WHERE id='30000000-0000-4000-8000-000000000001') <> 7 THEN
+    RAISE EXCEPTION 'Earlier valid line stock decrement was not rolled back';
+  END IF;
   IF (SELECT stock_qty FROM public.products WHERE id='30000000-0000-4000-8000-000000000003') <> 0 THEN
-    RAISE EXCEPTION 'Failed sale unexpectedly changed stock';
+    RAISE EXCEPTION 'Failed sale unexpectedly changed out-of-stock product';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.idempotency_keys WHERE key='pos-runtime-key-0004') THEN
+    RAISE EXCEPTION 'Failed sale unexpectedly retained its idempotency claim';
+  END IF;
+  IF (SELECT count(*) FROM public.ledger) <> 10 THEN
+    RAISE EXCEPTION 'Failed sale unexpectedly retained partial ledger rows';
   END IF;
 
   RAISE NOTICE 'POS production-reference runtime assertions passed; mismatch posting and failed-audit rollback reproduced.';
