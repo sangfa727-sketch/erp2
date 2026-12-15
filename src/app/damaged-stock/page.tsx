@@ -415,10 +415,10 @@ export default function DamagedStockPage() {
                 const canConfirmNote = canManageDamage && canManagePurchases
                   && ['accepted','credit_note_confirmed','partially_refunded','partially_offset','partially_settled','settled','rejected','rejected_return_received'].includes(item.status)
                   && remainingAcceptedQuantity > 0
-                const canRefund = canManageDamage && canManagePurchases && bankAccounts.length > 0
+                const canRefund = canManageDamage && canManagePurchases && item.status !== 'legacy_review' && bankAccounts.length > 0
                   && remainingCreditAmount > 0
-                const canOffset = canManageDamage && canManagePurchases && remainingCreditAmount > 0
-                const canReceivePhysicalReturn = canManageDamage && canManagePurchases
+                const canOffset = canManageDamage && canManagePurchases && item.status !== 'legacy_review' && remainingCreditAmount > 0
+                const canReceivePhysicalReturn = canManageDamage && canManagePurchases && item.status !== 'legacy_review'
                   && rejectedQuantity > receivedQuantity
                 return (
                   <article key={item.id} className="rounded-lg border border-line p-3 min-w-0">
@@ -435,7 +435,7 @@ export default function DamagedStockPage() {
                       <p className="text-ink-muted">Accepted Qty: <strong className="text-ink">{acceptedQuantity.toLocaleString()}</strong></p>
                       <p className="text-ink-muted">Rejected Qty: <strong className="text-ink">{rejectedQuantity.toLocaleString()}</strong></p>
                       <p className="text-ink-muted">Credit Note Qty: <strong className="text-ink">{creditedQuantity.toLocaleString()}</strong></p>
-                      <p className="text-ink-muted">Physical Return Received: <strong className="text-ink">{receivedQuantity.toLocaleString()} / {Number(item.quantity).toLocaleString()}</strong></p>
+                      <p className="text-ink-muted">Physical Return Received: <strong className="text-ink">{receivedQuantity.toLocaleString()} / {rejectedQuantity.toLocaleString()}</strong></p>
                       <p className="text-ink-muted">Credit Note: <strong className="text-ink">K {creditAmount.toLocaleString()}</strong></p>
                       <p className="text-ink-muted">Credit Note Refunded: <strong className="text-ink">K {creditNoteRefunded.toLocaleString()}</strong></p>
                       <p className="text-ink-muted">Refunded: <strong className="text-ink">K {Number(item.refunded_amount||0).toLocaleString()}</strong></p>
@@ -456,7 +456,7 @@ export default function DamagedStockPage() {
                         {canConfirmNote && <button onClick={() => openSupplierReturnCaseAction(item,'credit_note_confirmed')} className="px-3 py-2 rounded-lg border border-line text-xs min-h-10">Confirm Credit Note</button>}
                         {canRefund && <button onClick={() => openSupplierReturnCaseAction(item,'refund_recorded')} className="px-3 py-2 rounded-lg border border-line text-xs min-h-10">Record Refund</button>}
                         {canOffset && <button onClick={() => openSupplierReturnCaseAction(item,'offset_recorded')} className="px-3 py-2 rounded-lg border border-line text-xs min-h-10">Record AP Offset</button>}
-                        {remainingUndecidedQuantity > 0 && <button onClick={() => openSupplierReturnCaseAction(item,'rejected')} className="px-3 py-2 rounded-lg border border-danger-border text-danger text-xs min-h-10">Supplier Rejected</button>}
+                        {item.status !== 'legacy_review' && remainingUndecidedQuantity > 0 && <button onClick={() => openSupplierReturnCaseAction(item,'rejected')} className="px-3 py-2 rounded-lg border border-danger-border text-danger text-xs min-h-10">Supplier Rejected</button>}
                         {canReceivePhysicalReturn && <button onClick={() => openSupplierReturnCaseAction(item,'physical_return_received')} className="px-3 py-2 rounded-lg border border-success-border text-success text-xs min-h-10">Record Physical Receipt</button>}
                       </div>
                     )}
