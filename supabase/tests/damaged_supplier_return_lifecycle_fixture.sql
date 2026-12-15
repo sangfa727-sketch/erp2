@@ -15,7 +15,7 @@ RETURNS uuid LANGUAGE sql STABLE AS $fn$
 $fn$;
 
 CREATE TABLE public.profiles(
- id uuid PRIMARY KEY, auth_user_id text, company_id uuid,
+ id uuid PRIMARY KEY, auth_user_id text, company_id uuid, role text DEFAULT 'staff', permissions text[],
  is_active boolean DEFAULT true, is_deleted boolean DEFAULT false, created_at timestamptz DEFAULT now()
 );
 CREATE OR REPLACE FUNCTION public.current_company_id()
@@ -24,18 +24,31 @@ RETURNS uuid LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pub
  WHERE p.auth_user_id=auth.uid()::text AND coalesce(p.is_active,true) AND NOT coalesce(p.is_deleted,false)
  ORDER BY p.created_at,p.id LIMIT 1
 $fn$;
+CREATE OR REPLACE FUNCTION public.fn_has_manual_permission(p_required_permissions text[])
+RETURNS boolean LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $fn$
+DECLARE v_role text; v_permissions text[];
+BEGIN
+ IF auth.uid() IS NULL OR public.current_company_id() IS NULL OR p_required_permissions IS NULL THEN RETURN false; END IF;
+ SELECT lower(btrim(coalesce(p.role,''))),p.permissions INTO v_role,v_permissions
+ FROM public.profiles p
+ WHERE p.auth_user_id=auth.uid()::text AND p.company_id=public.current_company_id()
+   AND coalesce(p.is_active,true) AND NOT coalesce(p.is_deleted,false)
+ ORDER BY p.created_at,p.id LIMIT 1;
+ IF v_role='owner' THEN RETURN true; END IF;
+ RETURN EXISTS (
+   SELECT 1 FROM unnest(coalesce(v_permissions,array[]::text[])) granted(permission)
+   JOIN unnest(p_required_permissions) required(permission)
+     ON lower(granted.permission)=lower(required.permission) OR lower(granted.permission)='all'
+ );
+END
+$fn$;
 CREATE OR REPLACE FUNCTION public.fn_assert_manual_permission(p_modules text[])
 RETURNS void LANGUAGE plpgsql STABLE AS $fn$
 BEGIN
- IF auth.uid() IS NULL OR public.current_company_id() IS NULL THEN
+ IF NOT public.fn_has_manual_permission(p_modules) THEN
    RAISE EXCEPTION 'Permission denied' USING ERRCODE='42501';
  END IF;
 END
-$fn$;
-
-CREATE OR REPLACE FUNCTION public.fn_has_manual_permission(p_required_permissions text[])
-RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $fn$
- SELECT auth.uid() IS NOT NULL AND public.current_company_id() IS NOT NULL
 $fn$;
 
 CREATE TABLE public.contacts(
@@ -71,10 +84,13 @@ CREATE TABLE public.audit_events(
 
 -- Seed a pre-existing Supplier Return before the lifecycle migration. The migration
 -- must backfill it as legacy_review, never assume that its supplier credit is unsettled.
-INSERT INTO public.profiles(id,auth_user_id,company_id,is_active,is_deleted)
+INSERT INTO public.profiles(id,auth_user_id,company_id,role,permissions,is_active,is_deleted)
 VALUES ('cccccccc-cccc-4ccc-8ccc-cccccccccccc',
         'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
-        'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true,false);
+        'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','owner',NULL,true,false),
+       ('cccccccc-cccc-4ccc-8ccc-ccccccccccce',
+        'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbc',
+        'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','staff',ARRAY['dashboard'],true,false);
 INSERT INTO public.contacts(id,company_id,contact_type,current_balance)
 VALUES ('dddddddd-dddd-4ddd-8ddd-dddddddddddd',
         'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','supplier',0);
