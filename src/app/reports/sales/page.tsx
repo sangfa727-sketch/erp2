@@ -45,16 +45,17 @@ export default function SalesReportPage() {
         setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
         return
       }
-      const start = selectedDate + 'T00:00:00'
-      const end = selectedDate + 'T23:59:59'
+      const startDate = new Date(`${selectedDate}T00:00:00`)
+      const endDate = new Date(startDate)
+      endDate.setDate(endDate.getDate() + 1)
       const { data, error } = await supabase
         .from('transactions')
         .select('id,total_amount,amount_received,created_at,customer_id,items:transaction_items(product_id,quantity,unit_price,product:product_id(name,unit))')
         .eq('company_id', companyId)
         .eq('is_posted', true)
         .eq('is_reversed', false)
-        .gte('created_at', start)
-        .lte('created_at', end)
+        .gte('created_at', startDate.toISOString())
+        .lt('created_at', endDate.toISOString())
         .order('created_at', { ascending: false })
       if (error) throw error
       setTxns((data as any) || [])
