@@ -47,7 +47,7 @@ create table public.grn(
 create table public.ledger(
  id bigserial primary key, company_id uuid not null, account_code text not null,
  debit numeric not null default 0, credit numeric not null default 0,
- entry_group_id uuid, ref_id uuid, description text, created_at timestamptz default now(),
+ entry_group_id uuid, reversal_of_entry_group_id uuid, ref_id uuid, description text, created_at timestamptz default now(),
  bank_account_id uuid
 );
 create table public.ap_payments(
