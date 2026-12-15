@@ -12,6 +12,8 @@ const expensesPage = readFileSync('src/app/expenses/page.tsx', 'utf8')
 const apPage = readFileSync('src/app/finance/ap/page.tsx', 'utf8')
 const apMigration = readFileSync('supabase/migrations/20261215130000_secure_ap_ledger_reconciliation.sql', 'utf8').toLowerCase()
 const apContract = readFileSync('supabase/tests/ap_reconciliation_contract.sql', 'utf8').toLowerCase()
+const arMigration = readFileSync('supabase/migrations/20261215150000_secure_ar_ledger_reconciliation.sql', 'utf8').toLowerCase()
+const arContract = readFileSync('supabase/tests/ar_reconciliation_contract.sql', 'utf8').toLowerCase()
 const manualPosWrapperMarker = 'create or replace function public.rpc_post_pos_sale_from_draft_v2('
 const manualPosWrappers = []
 let manualPosSearchFrom = 0
@@ -59,7 +61,7 @@ checks.push(
   ['sales report paginates every matching transaction without row-cap truncation', salesReport.includes('const pageSize = 1000') && salesReport.includes('.range(from, from + pageSize - 1)') && salesReport.includes('if (batch.length < pageSize) break')],
   ['sales report separates received and outstanding transactions by actual balances', salesReport.includes('Number(x.amount_received) > 0') && salesReport.includes('Number(x.total_amount) > Number(x.amount_received)')],
   ['sales report labels fully received vs outstanding rows by remaining balance', salesReport.includes('const hasBalance = balance > 0') && salesReport.includes('t.rep_received')],
-  ['AR report excludes reversed sales from receivables', arReport.includes(".eq('is_posted', true).eq('is_reversed', false)")],
+  ['AR reconciliation excludes unposted and reversed sales from receivables', arMigration.includes('coalesce(t.is_posted,false)=true') && arMigration.includes('not coalesce(t.is_reversed,false)')],
   ['expenses page excludes voided records', expensesPage.includes(".eq('is_voided', false)")],
   ['AP page reads the permission-gated ledger reconciliation RPC', apPage.includes("supabase.rpc('rpc_ap_reconciliation_v1'") && apPage.includes('p_limit: reconciliationPageSize') && apPage.includes('p_offset: offset')],
   ['AP page only enables payment for verified positive balances', apPage.includes('p.payment_enabled && debt > 0') && apPage.includes('Number(p.payable_amount)')],
@@ -75,6 +77,17 @@ checks.push(
   ['AP reconciliation and payment RPC quarantine unallocated supplier-level payments', apMigration.includes('unlinked_supplier_payment_total') && apMigration.includes('unlinked.unlinked_payment_total=0') && apMigration.includes('review_reason') && apMigration.includes('unallocated supplier-level ap payments must be reconciled') && apPage.includes('unlinked_supplier_payment_total')],
   ['AP reconciliation contract covers tenant boundary, source states, partial GRN, and RPC grants', apContract.includes('unresolved_legacy') && apContract.includes('payment_integrity_review') && apContract.includes('cardinality(v_grn_ids)=0') && apContract.includes('remaining_goods_total') && apContract.includes('has_function_privilege')],
   ['AP reconciliation adds tenant-scoped ledger and payment lookup indexes', apMigration.includes('idx_ledger_company_ref_account') && apMigration.includes('idx_ledger_company_reversal_group') && apMigration.includes('idx_ap_payments_company_purchase') && apMigration.includes('idx_ap_payments_company_unlinked_supplier')],
+  ['AR page reads the permission-gated ledger reconciliation RPC', arReport.includes("supabase.rpc('rpc_ar_reconciliation_v1'") && arReport.includes('p_limit: 1000') && arReport.includes('p_offset: loadedRows')],
+  ['AR page totals only verified invoice balances and separates review/customer control buckets', arReport.includes('reconciliationSummary.verified_receivable') && arReport.includes('reconciliationSummary.review_receivable') && arReport.includes('visibleReviewRows') && arReport.includes('customerReconciliation') && arReport.includes('balance_variance')],
+  ['AR page disables unsafe invoice and batch payment actions', arReport.includes('s.payment_enabled') && arReport.includes('txn.payment_max') && arReport.includes('customerBalance')],
+  ['AR page supports server-side reconciliation pagination', arReport.includes('loadMoreRows') && arReport.includes('setLoadedRows(previous => previous + rows.length)') && arReport.includes('hasMoreRows')],
+  ['AR page chunks invoice detail lookups to avoid oversized REST filters', arReport.includes('const fetchTransactionDetails = async') && arReport.includes('const chunkSize = 100') && arReport.includes('transactionIds.slice(offset, offset + chunkSize)') && (arReport.match(/fetchTransactionDetails\(cid, transactionIds\)/g) || []).length === 2],
+  ['AR reconciliation gates reads by AR permission and active company', arMigration.includes("fn_assert_manual_permission(array['ar'])") && arMigration.includes('current_company_id()')],
+  ['AR reconciliation classifies missing, mismatched, deleted, and unallocated sources for review', arMigration.includes('unassigned_customer') && arMigration.includes('deleted_customer') && arMigration.includes('missing_source_ledger') && arMigration.includes('source_ledger_mismatch') && arMigration.includes('unallocated_customer_payment')],
+  ['AR reconciliation nets linked payments and credit returns against invoice source ledger', arMigration.includes('payment_ledger') && arMigration.includes('return_ledger') && arMigration.includes("refund_method,''))='credit'") && arMigration.includes('verified_outstanding')],
+  ['AR payment RPC blocks mismatched sources, unallocated payments, and return ledger discrepancies', arMigration.includes('unallocated customer-level ar payments must be reconciled') && arMigration.includes('credit sales return ledger does not reconcile') && arMigration.includes('transaction ar source ledger does not match')],
+  ['AR reconciliation uses tenant-scoped payment and sales-return lookup indexes', arMigration.includes('idx_ar_payments_company_transaction') && arMigration.includes('idx_ar_payments_company_unlinked_contact') && arMigration.includes('idx_sales_returns_company_original_credit')],
+  ['AR reconciliation contract covers authenticated grants, source integrity, and review states', arContract.includes('has_function_privilege') && arContract.includes('source_ledger_mismatch') && arContract.includes('return_ledger_mismatch') && arContract.includes('unallocated_customer_payment') && arContract.includes('balance_variance') && arContract.includes('lock transaction then customer') && arContract.includes('amount must be positive and finite')],
 )
 const failed = checks.filter(([, ok]) => !ok)
 for (const [name, ok] of checks) process.stdout.write(`${ok ? 'PASS' : 'FAIL'} ${name}\n`)

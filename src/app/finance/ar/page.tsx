@@ -27,6 +27,45 @@ interface CreditSale {
   customer_id: string | null
   customer?: { contact_name: string }
   items?: { quantity: number; unit_price: number; product?: { name: string; unit: string } }[]
+  outstanding_balance: number
+  payment_max: number
+  payment_enabled: boolean
+  customer_balance: number
+}
+interface ARReconciliationRow {
+  transaction_id: string
+  trans_no: string
+  created_at: string
+  customer_id: string | null
+  customer_name: string | null
+  total_amount: number
+  amount_received: number
+  outstanding_balance: number
+  review_balance: number
+  source_ledger_balance: number
+  expected_source_balance: number
+  credit_return_total: number
+  unallocated_payment_total: number
+  status: string
+  payment_enabled: boolean
+  payment_max: number
+  customer_balance: number
+}
+interface ARReconciliationSummary {
+  verified_receivable: number
+  review_receivable: number
+  customer_balance_total: number
+  customer_balance_variance_total: number
+  unallocated_customer_payments: number
+}
+interface ARCustomerReconciliation {
+  customer_id: string
+  customer_name: string
+  current_balance: number
+  verified_invoice_balance: number
+  review_invoice_balance: number
+  unallocated_payment_total: number
+  balance_variance: number
 }
 interface BankAccount { id: string; account_name: string; account_type?: { icon: string } }
 interface ARPayment {
@@ -44,10 +83,31 @@ interface ManualAR {
   date: string
 }
 
+const getARReviewLabel = (status: string) => ({
+  unassigned_customer: 'Customer မသတ်မှတ်ထားပါ',
+  missing_customer: 'Customer မှတ်တမ်းမရှိပါ',
+  deleted_customer: 'ဖျက်ထားသော Customer ဖြစ်နေပါသည်',
+  invalid_customer_type: 'Customer အမျိုးအစား မကိုက်ညီပါ',
+  missing_source_ledger: 'မူရင်း AR Ledger မရှိပါ',
+  source_ledger_mismatch: 'Sale နှင့် Ledger လက်ကျန် မကိုက်ညီပါ',
+  payment_ledger_mismatch: 'AR Payment နှင့် Ledger မကိုက်ညီပါ',
+  return_ledger_mismatch: 'Sales Return နှင့် Ledger မကိုက်ညီပါ',
+  negative_receivable_review: 'AR လက်ကျန် အနုတ်ဖြစ်နေပါသည်',
+  unallocated_customer_payment: 'Customer Payment ကို Invoice များသို့ မခွဲဝေရသေးပါ',
+}[status] || status.replace(/_/g, ' '))
+
 export default function ARPage() {
   const { t } = useI18n()
   const supabase = createClient() // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS
   const [creditSales, setCreditSales] = useState<CreditSale[]>([])
+  const [reviewRows, setReviewRows] = useState<ARReconciliationRow[]>([])
+  const [customerReconciliation, setCustomerReconciliation] = useState<ARCustomerReconciliation[]>([])
+  const [reconciliationSummary, setReconciliationSummary] = useState<ARReconciliationSummary>({
+    verified_receivable: 0, review_receivable: 0, customer_balance_total: 0, customer_balance_variance_total: 0, unallocated_customer_payments: 0,
+  })
+  const [hasMoreRows, setHasMoreRows] = useState(false)
+  const [loadedRows, setLoadedRows] = useState(0)
+  const [loadingMore, setLoadingMore] = useState(false)
   const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([])
   const [payments, setPayments] = useState<ARPayment[]>([])
   const [allCustomers, setAllCustomers] = useState<{id:string;contact_name:string}[]>([])
@@ -77,11 +137,12 @@ export default function ARPage() {
   const toggleSale = (id: string) => setSelectedSales(prev =>
     prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
   )
-  // getSelectedTotal(selectedCustomerData) calculated after selectedCustomerData is declared
-  const getSelectedTotal = (data: typeof selectedCustomerData) =>
-    (data?.sales || [])
-      .filter(s => selectedSales.includes(s.id))
-      .reduce((sum, s) => sum + (Number(s.total_amount) - Number(s.amount_received)), 0)
+  // The customer balance is shared by all invoices, so batch totals must be capped once per customer.
+  const getSelectedTotal = (data: typeof selectedCustomerData) => {
+    const selected = (data?.sales || []).filter(s => selectedSales.includes(s.id))
+    const selectedOutstanding = selected.reduce((sum, sale) => sum + Number(sale.outstanding_balance || 0), 0)
+    return Math.min(selectedOutstanding, Math.max(0, Number(selected[0]?.customer_balance || 0)))
+  }
 
   const handleBatchPay = async () => {
     setMsg('')
@@ -123,13 +184,14 @@ export default function ARPage() {
     if (!pending) {
       if (!selectedSales.length) { setBatchSaving(false); return }
       const selected = (selectedCustomerData?.sales || []).filter(s => selectedSales.includes(s.id))
-      if (selected.length !== selectedSales.length || selected.some(s => !s.customer_id)) {
+      if (selected.length !== selectedSales.length || selected.some(s => !s.customer_id || !s.payment_enabled)) {
         setMsg('ရွေးချယ်ထားသော အကြွေးစာရင်းကို ပြန်စစ်ပါ')
         setBatchSaving(false); return
       }
 
-      const totalSelected = selected.reduce((sum, sale) =>
-        sum + Number(sale.total_amount) - Number(sale.amount_received), 0)
+      const selectedOutstanding = selected.reduce((sum, sale) => sum + Number(sale.outstanding_balance || 0), 0)
+      const customerBalance = Math.max(0, Number(selected[0]?.customer_balance || 0))
+      const totalSelected = Math.min(selectedOutstanding, customerBalance)
       const requestedCash = batchPayMethod === 'cash' ? totalSelected
         : batchPayMethod === 'bank' ? 0
         : Number.parseFloat(toEnglishNumber(batchCash)) || 0
@@ -147,7 +209,7 @@ export default function ARPage() {
       let bankRemaining = bankRemainingStart
       const allocations: Omit<BatchPayment, 'idempotencyKey'>[] = []
       for (const sale of selected) {
-        let remaining = Math.max(0, Number(sale.total_amount) - Number(sale.amount_received))
+        let remaining = Math.max(0, Number(sale.outstanding_balance || 0))
         if (remaining <= 0) continue
         const cashPay = Math.min(cashRemaining, remaining)
         if (cashPay > 0) {
@@ -241,6 +303,20 @@ export default function ARPage() {
   const searchParams = useSearchParams()
   const [filterCustomer, setFilterCustomer] = useState(searchParams.get('customer') || '')
 
+  const fetchTransactionDetails = async (companyId: string, transactionIds: string[]) => {
+    const results: any[] = []
+    const chunkSize = 100
+    for (let offset = 0; offset < transactionIds.length; offset += chunkSize) {
+      const ids = transactionIds.slice(offset, offset + chunkSize)
+      const { data, error } = await supabase.from('transactions')
+        .select('id,total_amount,amount_received,created_at,customer_id,customer:customer_id(contact_name),items:transaction_items(quantity,unit_price,product:product_id(name,unit))')
+        .eq('company_id', companyId).in('id', ids)
+      if (error) throw error
+      results.push(...((data as any[]) || []))
+    }
+    return results
+  }
+
   const fetchAll = async () => {
     setLoading(true)
     setLoadError('')
@@ -248,41 +324,111 @@ export default function ARPage() {
       const cid = await getCompanyId()
       if (!cid) {
         setCreditSales([])
+        setReviewRows([])
+        setCustomerReconciliation([])
+        setReconciliationSummary({ verified_receivable: 0, review_receivable: 0, customer_balance_total: 0, customer_balance_variance_total: 0, unallocated_customer_payments: 0 })
+        setHasMoreRows(false)
+        setLoadedRows(0)
         setBankAccounts([])
         setPayments([])
         setAllCustomers([])
         setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
         return
       }
-      const [{ data: txns, error: transactionError }, { data: banks, error: bankError }, { data: pays, error: paymentError }, { data: custs, error: customerError }] = await Promise.all([
-        supabase.from('transactions')
-          .select('id,total_amount,amount_received,created_at,customer_id,customer:customer_id(contact_name),items:transaction_items(quantity,unit_price,product:product_id(name,unit))')
-          .eq('company_id', cid).eq('is_posted', true).eq('is_reversed', false)
-          .order('created_at', { ascending: false }),
+      const [{ data: reconciliation, error: reconciliationError }, { data: banks, error: bankError }, { data: pays, error: paymentError }, { data: custs, error: customerError }] = await Promise.all([
+        supabase.rpc('rpc_ar_reconciliation_v1', { p_limit: 1000, p_offset: 0 }),
         supabase.from('bank_accounts').select('id,account_name,account_type:account_type_id(icon)')
           .eq('company_id', cid).eq('is_active', true).eq('is_deleted', false),
         supabase.from('ar_payments').select('*,contact:contact_id(contact_name),bank_account:bank_account_id(account_name)')
           .eq('company_id', cid).order('created_at', { ascending: false }).limit(100),
         supabase.from('contacts').select('id,contact_name').in('contact_type',['Customer','Both']).eq('company_id',cid).eq('is_deleted',false).order('contact_name'),
       ])
-      if (transactionError) throw transactionError
+      if (reconciliationError) throw reconciliationError
       if (bankError) throw bankError
       if (paymentError) throw paymentError
       if (customerError) throw customerError
-      const credits = ((txns as any)||[]).filter((x:any) => Number(x.amount_received) < Number(x.total_amount))
+
+      const rows = ((reconciliation as any)?.rows || []) as ARReconciliationRow[]
+      const verifiedRows = rows.filter(row => row.status === 'verified' && Number(row.outstanding_balance) > 0.01)
+      const transactionIds = verifiedRows.map(row => row.transaction_id)
+      const txns = await fetchTransactionDetails(cid, transactionIds)
+      const rowById = new Map(verifiedRows.map(row => [row.transaction_id, row]))
+      const credits = txns.map(txn => {
+        const row = rowById.get(txn.id)
+        return row ? {
+          ...txn,
+          outstanding_balance: Number(row.outstanding_balance),
+          payment_max: Number(row.payment_max),
+          payment_enabled: Boolean(row.payment_enabled),
+          customer_balance: Number(row.customer_balance),
+        } : null
+      }).filter(Boolean) as CreditSale[]
+
       setCreditSales(credits)
+      setReviewRows(rows.filter(row => row.status !== 'verified'))
+      setCustomerReconciliation(((reconciliation as any)?.customer_reconciliation || []) as ARCustomerReconciliation[])
+      setReconciliationSummary((reconciliation as any)?.summary || {
+        verified_receivable: 0, review_receivable: 0, customer_balance_total: 0, customer_balance_variance_total: 0, unallocated_customer_payments: 0,
+      })
+      setHasMoreRows(Boolean((reconciliation as any)?.has_more))
+      setLoadedRows(rows.length)
       setBankAccounts((banks as any)||[])
       setPayments((pays as any)||[])
       setAllCustomers((custs as any)||[])
     } catch (error) {
       console.error('[AR] load failed:', error)
       setCreditSales([])
+      setReviewRows([])
+      setCustomerReconciliation([])
+      setReconciliationSummary({ verified_receivable: 0, review_receivable: 0, customer_balance_total: 0, customer_balance_variance_total: 0, unallocated_customer_payments: 0 })
+      setHasMoreRows(false)
+      setLoadedRows(0)
       setBankAccounts([])
       setPayments([])
       setAllCustomers([])
       setLoadError('ရရန်ရှိငွေစာရင်း ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
     } finally {
       setLoading(false)
+    }
+  }
+
+  const loadMoreRows = async () => {
+    if (!hasMoreRows || loadingMore) return
+    setLoadingMore(true)
+    try {
+      const cid = await getCompanyId()
+      if (!cid) throw new Error('Company context unavailable')
+      const { data: reconciliation, error: reconciliationError } = await supabase.rpc('rpc_ar_reconciliation_v1', {
+        p_limit: 1000,
+        p_offset: loadedRows,
+      })
+      if (reconciliationError) throw reconciliationError
+      const rows = ((reconciliation as any)?.rows || []) as ARReconciliationRow[]
+      const verifiedRows = rows.filter(row => row.status === 'verified' && Number(row.outstanding_balance) > 0.01)
+      const transactionIds = verifiedRows.map(row => row.transaction_id)
+      const txns = await fetchTransactionDetails(cid, transactionIds)
+      const rowById = new Map(verifiedRows.map(row => [row.transaction_id, row]))
+      const credits = txns.map(txn => {
+        const row = rowById.get(txn.id)
+        return row ? {
+          ...txn,
+          outstanding_balance: Number(row.outstanding_balance),
+          payment_max: Number(row.payment_max),
+          payment_enabled: Boolean(row.payment_enabled),
+          customer_balance: Number(row.customer_balance),
+        } : null
+      }).filter(Boolean) as CreditSale[]
+      setCreditSales(previous => [...previous, ...credits])
+      setReviewRows(previous => [...previous, ...rows.filter(row => row.status !== 'verified')])
+      setCustomerReconciliation(((reconciliation as any)?.customer_reconciliation || []) as ARCustomerReconciliation[])
+      setReconciliationSummary((reconciliation as any)?.summary || reconciliationSummary)
+      setLoadedRows(previous => previous + rows.length)
+      setHasMoreRows(Boolean((reconciliation as any)?.has_more))
+    } catch (error) {
+      console.error('[AR] load more failed:', error)
+      setLoadError('နောက်ထပ် AR စာရင်းများ ရယူ၍မရပါ။ ပြန်ကြိုးစားပါ။')
+    } finally {
+      setLoadingMore(false)
     }
   }
 
@@ -310,23 +456,25 @@ export default function ARPage() {
   creditSales.forEach(s => {
     const custId = s.customer_id || 'unknown'
     const custName = (s.customer as any)?.contact_name || 'Unknown'
-    const debt = Number(s.total_amount) - Number(s.amount_received)
+    const debt = Number(s.outstanding_balance || 0)
     if (!customerMap.has(custId)) customerMap.set(custId, { name: custName, sales: [], totalDebt: 0 })
     const entry = customerMap.get(custId)!
     entry.sales.push(s)
     entry.totalDebt += debt
   })
   const customerList = Array.from(customerMap.entries()).map(([id, v]) => ({ id, ...v }))
-  const totalAR = customerList.reduce((s, c) => s + c.totalDebt, 0)
+  const totalAR = Number(reconciliationSummary.verified_receivable || 0)
 
   const selectedCustomerData = filterCustomer ? customerMap.get(filterCustomer) : null
   const filteredPayments = filterCustomer
     ? payments.filter(p => p.contact_id === filterCustomer)
     : payments
+  const visibleReviewRows = reviewRows.filter(row => !filterCustomer || row.customer_id === filterCustomer)
+  const visibleCustomerReconciliation = customerReconciliation.filter(row => !filterCustomer || row.customer_id === filterCustomer)
 
   // Open receive payment modal
   const openReceive = (txn: CreditSale) => {
-    const maxAmt = Number(txn.total_amount) - Number(txn.amount_received)
+    const maxAmt = Number(txn.payment_max || 0)
     setAmount(String(maxAmt))
     setReceiveModal({ open: true, txn })
     setRequestKey(null)
@@ -338,7 +486,7 @@ export default function ARPage() {
     if (!receiveModal.txn) return
     if (!amount || !Number.isFinite(Number(amount)) || Number(amount) <= 0) { setMsg(t.ar_err_amount); return }
     const payAmt = Number(amount)
-    const maxAmt = Number(receiveModal.txn.total_amount) - Number(receiveModal.txn.amount_received)
+    const maxAmt = Number(receiveModal.txn.payment_max || 0)
     if (!Number.isFinite(maxAmt) || maxAmt <= 0 || payAmt > maxAmt) {
       setMsg('လက်ခံမည့်ငွေသည် ကျန်ရှိသော ရရန်ရှိငွေထက် မပိုရပါ')
       return
@@ -469,6 +617,78 @@ export default function ARPage() {
           </div>
         </div>
 
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4">
+          <div className="rounded-xl border border-line bg-surface-1 p-3">
+            <p className="text-xs text-ink-muted">Verified Invoice AR</p>
+            <p className="mt-1 font-bold text-warning">K {Number(reconciliationSummary.verified_receivable || 0).toLocaleString()}</p>
+          </div>
+          <div className="rounded-xl border border-line bg-surface-1 p-3">
+            <p className="text-xs text-ink-muted">စိစစ်ရန် AR</p>
+            <p className="mt-1 font-bold text-danger">K {Number(reconciliationSummary.review_receivable || 0).toLocaleString()}</p>
+          </div>
+          <div className="rounded-xl border border-line bg-surface-1 p-3">
+            <p className="text-xs text-ink-muted">Customer Balance Control</p>
+            <p className="mt-1 font-bold">K {Number(reconciliationSummary.customer_balance_total || 0).toLocaleString()}</p>
+          </div>
+          <div className="rounded-xl border border-line bg-surface-1 p-3">
+            <p className="text-xs text-ink-muted">ခွဲဝေမထားသော Payment</p>
+            <p className="mt-1 font-bold">K {Number(reconciliationSummary.unallocated_customer_payments || 0).toLocaleString()}</p>
+          </div>
+          <div className="rounded-xl border border-line bg-surface-1 p-3">
+            <p className="text-xs text-ink-muted">Customer / Invoice Variance (Absolute)</p>
+            <p className="mt-1 font-bold text-danger">K {Number(reconciliationSummary.customer_balance_variance_total || 0).toLocaleString()}</p>
+          </div>
+        </div>
+
+        {visibleCustomerReconciliation.length > 0 && (
+          <div className="rounded-xl overflow-hidden mb-6 border border-warning-border bg-surface-1">
+            <div className="p-4 border-b border-warning-border bg-warning-bg">
+              <h2 className="font-bold text-warning">Customer Balance နှင့် Invoice Ledger ကွာဟချက်</h2>
+              <p className="mt-1 text-xs text-warning">ဤကွာဟချက်များသည် Opening Balance၊ မခွဲဝေရသေးသော Payment သို့မဟုတ် Legacy Ledger မှားယွင်းမှု ဖြစ်နိုင်သည်။ အထောက်အထားမရှိဘဲ ပြင်ဆင်စာရင်းမသွင်းပါနှင့်။</p>
+            </div>
+            <div className="divide-y divide-line">
+              {visibleCustomerReconciliation.map(row => (
+                <div key={row.customer_id} className="p-3 grid grid-cols-2 md:grid-cols-6 gap-2 text-xs">
+                  <div className="col-span-2 md:col-span-1 min-w-0">
+                    <p className="font-semibold text-sm">{row.customer_name}</p>
+                    <p className={Number(row.balance_variance) > 0 ? 'text-warning' : 'text-danger'}>
+                      {Number(row.balance_variance) > 0 ? 'Customer Balance ပိုနေ' : 'Invoice Ledger ပိုနေ'}
+                    </p>
+                  </div>
+                  <div><p className="text-ink-muted">Customer Balance</p><p className="font-semibold">K {Number(row.current_balance).toLocaleString()}</p></div>
+                  <div><p className="text-ink-muted">Verified AR</p><p className="font-semibold">K {Number(row.verified_invoice_balance).toLocaleString()}</p></div>
+                  <div><p className="text-ink-muted">Review AR</p><p className="font-semibold">K {Number(row.review_invoice_balance).toLocaleString()}</p></div>
+                  <div><p className="text-ink-muted">Unallocated Payment</p><p className="font-semibold">K {Number(row.unallocated_payment_total).toLocaleString()}</p></div>
+                  <div><p className="text-ink-muted">Variance</p><p className="font-bold text-danger">K {Number(row.balance_variance).toLocaleString()}</p></div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {visibleReviewRows.length > 0 && (
+          <div className="rounded-xl overflow-hidden mb-6 border border-danger-border bg-surface-1">
+            <div className="p-4 border-b border-danger-border bg-danger-bg">
+              <h2 className="font-bold text-danger">စိစစ်ရန်လိုအပ်သော AR စာရင်း ({visibleReviewRows.length})</h2>
+              <p className="mt-1 text-xs text-danger">အောက်ပါ Invoice များကို Ledger နှင့် Customer မှတ်တမ်း မကိုက်ညီသေးသဖြင့် ငွေလက်ခံမှု ပိတ်ထားသည်။</p>
+            </div>
+            <div className="divide-y divide-line">
+              {visibleReviewRows.map(row => (
+                <div key={row.transaction_id} className="p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-sm">{row.customer_name || 'Unknown Customer'} · {row.trans_no}</p>
+                    <p className="text-xs text-danger">{getARReviewLabel(row.status)}</p>
+                    <p className="text-xs text-ink-muted">Expected Source: K {Number(row.expected_source_balance || 0).toLocaleString()} · Ledger Source: K {Number(row.source_ledger_balance || 0).toLocaleString()}</p>
+                    {Number(row.unallocated_payment_total || 0) > 0 && <p className="text-xs text-ink-muted">Unallocated Payment: K {Number(row.unallocated_payment_total).toLocaleString()}</p>}
+                    {Number(row.credit_return_total || 0) > 0 && <p className="text-xs text-ink-muted">Credit Returns: K {Number(row.credit_return_total).toLocaleString()}</p>}
+                  </div>
+                  <p className="text-sm font-bold text-danger">K {Number(row.review_balance || 0).toLocaleString()}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {!filterCustomer ? (
           /* Customer List */
           <div className="rounded-xl overflow-hidden mb-6 bg-surface-1 border border-line shadow-md">
@@ -541,9 +761,9 @@ export default function ARPage() {
                   <tr>
                     <th className="p-3 w-8">
                       <input type="checkbox" className="w-4 h-4"
-                        checked={selectedSales.length === (selectedCustomerData?.sales.filter(s=>Number(s.total_amount)-Number(s.amount_received)>0).length||0) && selectedSales.length > 0}
+                        checked={selectedSales.length === (selectedCustomerData?.sales.filter(s=>s.payment_enabled).length||0) && selectedSales.length > 0}
                         onChange={e => {
-                          if (e.target.checked) setSelectedSales(selectedCustomerData?.sales.filter(s=>Number(s.total_amount)-Number(s.amount_received)>0).map(s=>s.id)||[])
+                          if (e.target.checked) setSelectedSales(selectedCustomerData?.sales.filter(s=>s.payment_enabled).map(s=>s.id)||[])
                           else setSelectedSales([])
                         }}/>
                     </th>
@@ -557,13 +777,13 @@ export default function ARPage() {
                 </thead>
                 <tbody>
                   {selectedCustomerData?.sales.map(s => {
-                    const debt = Number(s.total_amount) - Number(s.amount_received)
+                    const debt = Number(s.outstanding_balance || 0)
                     return (
                       <tr key={s.id} data-pressable
                         className={"border-b cursor-pointer transition-colors " + (selectedSales.includes(s.id) ? "bg-warning-bg" : "hover:bg-surface-2")}
-                        onClick={() => debt > 0 && !batchPlan && toggleSale(s.id)}>
+                        onClick={() => debt > 0 && s.payment_enabled && !batchPlan && toggleSale(s.id)}>
                         <td className="p-3" onClick={e => e.stopPropagation()}>
-                          {debt > 0 && <input type="checkbox" className="w-4 h-4" checked={selectedSales.includes(s.id)} onChange={() => toggleSale(s.id)} disabled={!!batchPlan}/>}
+                          {debt > 0 && s.payment_enabled && <input type="checkbox" className="w-4 h-4" checked={selectedSales.includes(s.id)} onChange={() => toggleSale(s.id)} disabled={!!batchPlan}/>}
                         </td>
                         <td className="p-3 text-xs text-ink-muted">
                           {new Date(s.created_at).toLocaleDateString()}<br/>
@@ -585,7 +805,7 @@ export default function ARPage() {
                         <td className="p-3 text-right text-success">K {Number(s.amount_received).toLocaleString()}</td>
                         <td className="p-3 text-right font-bold text-warning">K {debt.toLocaleString()}</td>
                         <td className="p-3 text-center">
-                          {debt > 0 && (
+                          {debt > 0 && s.payment_enabled && (
                             <button onClick={(e) => { e.stopPropagation(); openReceive(s); }}
                               className="px-3 py-1 bg-green-500 text-white rounded text-xs hover:bg-green-600 min-h-11 transition-all active:scale-95">
                               {t.ar_receive_btn}
@@ -631,6 +851,13 @@ export default function ARPage() {
             </div>
           </div>
         )}
+        {hasMoreRows && (
+          <div className="flex justify-center my-5">
+            <button onClick={loadMoreRows} disabled={loadingMore} className="px-4 py-2 rounded-lg border border-line bg-surface-1 text-sm font-medium disabled:opacity-50">
+              {loadingMore ? 'Loading…' : 'နောက်ထပ် AR စာရင်းများ ဖော်ပြရန်'}
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Receive Payment Modal */}
@@ -640,7 +867,7 @@ export default function ARPage() {
             <h2 className="text-lg font-bold mb-2">{t.ar_modal_title}</h2>
             <div className="bg-warning-bg rounded-lg p-3 mb-4 text-sm">
               <p className="font-medium text-ink"><User className="inline w-4 h-4 mr-1" />{(receiveModal.txn.customer as any)?.contact_name}</p>
-              <p className="text-warning">{t.ar_col_debt}: <span className="font-bold">K {(Number(receiveModal.txn.total_amount)-Number(receiveModal.txn.amount_received)).toLocaleString()}</span></p>
+              <p className="text-warning">{t.ar_col_debt}: <span className="font-bold">K {Number(receiveModal.txn.outstanding_balance || 0).toLocaleString()}</span></p>
               <div className="mt-2 space-y-0.5">
                 {(receiveModal.txn.items||[]).map((item,i) => (
                   <div key={i} className="text-xs text-ink-muted flex gap-1">
