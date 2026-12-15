@@ -43,6 +43,8 @@ begin
     (v_partial_purchase,v_company,v_supplier_partial,'PO-P',30000,30000,0,0,0,false,v_partial_group);
   insert into public.grn(id,company_id,purchase_id,ledger_entry_group_id)
   values(v_partial_grn,v_company,v_partial_purchase,v_partial_group);
+  insert into public.purchase_items(id,purchase_id,qty,received_qty,unit_price)
+  values('18181818-1818-4818-8818-181818181818',v_partial_purchase,3,1,10000);
   insert into public.ledger(company_id,account_code,debit,credit,entry_group_id,ref_id,description)
   values
     (v_company,'1200',15000,0,v_partial_group,v_partial_grn,'Partial GRN inventory'),
@@ -104,6 +106,8 @@ begin
   select value into v_row from jsonb_array_elements(v_data->'purchases') value where value->>'id'=v_partial_purchase::text;
   if v_row->>'source_status' <> 'verified_grn'
      or (v_row->>'payable_amount')::numeric <> 15000
+     or (v_row->>'open_commitment_balance')::numeric <> 20000
+     or (v_row->>'remaining_goods_total')::numeric <> 20000
      or (v_row->>'payment_enabled')::boolean is not true then
     raise exception 'AP RUNTIME: partial GRN must create payable AP before the full PO is received';
   end if;
