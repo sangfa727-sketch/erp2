@@ -233,7 +233,7 @@ export default function DamagedStockPage() {
     setReturnCaseAction(item)
     setReturnCaseActionType(action)
     setReturnCaseAmount('')
-    setReturnCaseQuantity(action === 'accepted' ? String(Math.max(0, Number(item.quantity || 0) - Number(item.accepted_quantity || 0))) : action === 'credit_note_confirmed' ? String(Math.max(0, Number(item.accepted_quantity || 0) - Number(item.credit_note_quantity || 0))) : action === 'physical_return_received' ? String(Math.max(0, Number(item.quantity || 0) - Number(item.physical_return_received_quantity || 0))) : '')
+    setReturnCaseQuantity(action === 'accepted' ? String(Math.max(0, Number(item.quantity || 0) - Number(item.accepted_quantity || 0) - Number(item.rejected_quantity || 0))) : action === 'credit_note_confirmed' ? String(Math.max(0, Number(item.accepted_quantity || 0) - Number(item.credit_note_quantity || 0))) : action === 'rejected' ? String(Math.max(0, Number(item.quantity || 0) - Number(item.accepted_quantity || 0) - Number(item.rejected_quantity || 0))) : action === 'physical_return_received' ? String(Math.max(0, Number(item.rejected_quantity || 0) - Number(item.physical_return_received_quantity || 0))) : '')
     setReturnCaseReference('')
     setReturnCaseBankId('')
     setReturnCaseNote('')
@@ -247,7 +247,7 @@ export default function DamagedStockPage() {
     if (!returnCaseAction || returnCaseSubmitting) return
     const amount = Number(returnCaseAmount)
     const quantity = Number(returnCaseQuantity)
-    const needsQuantity = ['accepted','credit_note_confirmed','physical_return_received'].includes(returnCaseActionType)
+    const needsQuantity = ['accepted','credit_note_confirmed','rejected','physical_return_received'].includes(returnCaseActionType)
     const needsAmount = ['credit_note_confirmed','refund_recorded','offset_recorded'].includes(returnCaseActionType)
     if (needsQuantity && (!Number.isFinite(quantity) || quantity <= 0 || Math.round(quantity * 100) !== quantity * 100)) {
       setReturnCaseError('အရေအတွက်ကို 0 ထက်ကြီးပြီး ဒဿမ ၂ နေရာအထိ ထည့်ပါ။')
@@ -403,22 +403,23 @@ export default function DamagedStockPage() {
                 const creditNoteRefunded = Number(item.credit_note_refunded_amount || 0)
                 const offsetAmount = Number(item.offset_amount || 0)
                 const acceptedQuantity = Number(item.accepted_quantity || 0)
+                const rejectedQuantity = Number(item.rejected_quantity || 0)
                 const creditedQuantity = Number(item.credit_note_quantity || 0)
                 const receivedQuantity = Number(item.physical_return_received_quantity || 0)
                 const remainingAcceptedQuantity = Math.max(0, acceptedQuantity - creditedQuantity)
+                const remainingUndecidedQuantity = Math.max(0, Number(item.quantity || 0) - acceptedQuantity - rejectedQuantity)
                 const remainingCreditAmount = Math.max(0, creditAmount - creditNoteRefunded - offsetAmount)
                 const canAccept = canManageDamage && canManagePurchases
-                  && ['awaiting_supplier','accepted','credit_note_confirmed','partially_refunded','partially_offset','partially_settled','settled'].includes(item.status)
-                  && acceptedQuantity < Number(item.quantity || 0)
+                  && ['awaiting_supplier','accepted','credit_note_confirmed','partially_refunded','partially_offset','partially_settled','settled','rejected','rejected_return_received'].includes(item.status)
+                  && remainingUndecidedQuantity > 0
                 const canConfirmNote = canManageDamage && canManagePurchases
-                  && ['accepted','credit_note_confirmed','partially_refunded','partially_offset','partially_settled','settled'].includes(item.status)
+                  && ['accepted','credit_note_confirmed','partially_refunded','partially_offset','partially_settled','settled','rejected','rejected_return_received'].includes(item.status)
                   && remainingAcceptedQuantity > 0
                 const canRefund = canManageDamage && canManagePurchases && bankAccounts.length > 0
                   && remainingCreditAmount > 0
                 const canOffset = canManageDamage && canManagePurchases && remainingCreditAmount > 0
                 const canReceivePhysicalReturn = canManageDamage && canManagePurchases
-                  && ['rejected','rejected_return_received'].includes(item.status)
-                  && receivedQuantity < Number(item.quantity || 0)
+                  && rejectedQuantity > receivedQuantity
                 return (
                   <article key={item.id} className="rounded-lg border border-line p-3 min-w-0">
                     <div className="flex items-start justify-between gap-2">
@@ -432,6 +433,7 @@ export default function DamagedStockPage() {
                       <p className="text-ink-muted">Dispatch Estimate: <strong className="text-ink">K {Number(item.supplier_amount).toLocaleString()}</strong></p>
                       <p className="text-ink-muted">Freight Estimate: <strong className="text-ink">K {Number(item.freight_loss_amount).toLocaleString()}</strong></p>
                       <p className="text-ink-muted">Accepted Qty: <strong className="text-ink">{acceptedQuantity.toLocaleString()}</strong></p>
+                      <p className="text-ink-muted">Rejected Qty: <strong className="text-ink">{rejectedQuantity.toLocaleString()}</strong></p>
                       <p className="text-ink-muted">Credit Note Qty: <strong className="text-ink">{creditedQuantity.toLocaleString()}</strong></p>
                       <p className="text-ink-muted">Physical Return Received: <strong className="text-ink">{receivedQuantity.toLocaleString()} / {Number(item.quantity).toLocaleString()}</strong></p>
                       <p className="text-ink-muted">Credit Note: <strong className="text-ink">K {creditAmount.toLocaleString()}</strong></p>
@@ -454,7 +456,7 @@ export default function DamagedStockPage() {
                         {canConfirmNote && <button onClick={() => openSupplierReturnCaseAction(item,'credit_note_confirmed')} className="px-3 py-2 rounded-lg border border-line text-xs min-h-10">Confirm Credit Note</button>}
                         {canRefund && <button onClick={() => openSupplierReturnCaseAction(item,'refund_recorded')} className="px-3 py-2 rounded-lg border border-line text-xs min-h-10">Record Refund</button>}
                         {canOffset && <button onClick={() => openSupplierReturnCaseAction(item,'offset_recorded')} className="px-3 py-2 rounded-lg border border-line text-xs min-h-10">Record AP Offset</button>}
-                        {item.status === 'awaiting_supplier' && acceptedQuantity === 0 && <button onClick={() => openSupplierReturnCaseAction(item,'rejected')} className="px-3 py-2 rounded-lg border border-danger-border text-danger text-xs min-h-10">Supplier Rejected</button>}
+                        {remainingUndecidedQuantity > 0 && <button onClick={() => openSupplierReturnCaseAction(item,'rejected')} className="px-3 py-2 rounded-lg border border-danger-border text-danger text-xs min-h-10">Supplier Rejected</button>}
                         {canReceivePhysicalReturn && <button onClick={() => openSupplierReturnCaseAction(item,'physical_return_received')} className="px-3 py-2 rounded-lg border border-success-border text-success text-xs min-h-10">Record Physical Receipt</button>}
                       </div>
                     )}
@@ -565,15 +567,15 @@ export default function DamagedStockPage() {
                 } as Record<string,string>)[returnCaseActionType]}</h2>
                 <p className="text-sm text-ink-muted mt-1">{returnCaseAction.supplier?.contact_name || 'Supplier'} · K {Number(returnCaseAction.supplier_amount).toLocaleString()}</p>
               </div>
-              {['accepted','credit_note_confirmed','physical_return_received'].includes(returnCaseActionType) && (
+              {['accepted','credit_note_confirmed','rejected','physical_return_received'].includes(returnCaseActionType) && (
                 <label className="block text-sm font-medium text-ink-secondary">
-                  {returnCaseActionType === 'accepted' ? 'Supplier လက်ခံသည့် အရေအတွက်' : returnCaseActionType === 'credit_note_confirmed' ? 'Credit Note အတွက် အတည်ပြုအရေအတွက်' : 'ကုမ္ပဏီထံ အမှန်တကယ် ပြန်ရောက်သည့် အရေအတွက်'}
+                  {returnCaseActionType === 'accepted' ? 'Supplier လက်ခံသည့် အရေအတွက်' : returnCaseActionType === 'credit_note_confirmed' ? 'Credit Note အတွက် အတည်ပြုအရေအတွက်' : returnCaseActionType === 'rejected' ? 'Supplier ငြင်းပယ်သည့် အရေအတွက်' : 'ကုမ္ပဏီထံ အမှန်တကယ် ပြန်ရောက်သည့် အရေအတွက်'}
                   <input type="number" min="0.01" step="0.01"
                     max={returnCaseActionType === 'accepted'
                       ? Math.max(0,Number(returnCaseAction.quantity||0)-Number(returnCaseAction.accepted_quantity||0))
                       : returnCaseActionType === 'credit_note_confirmed'
                         ? Math.max(0,Number(returnCaseAction.accepted_quantity||0)-Number(returnCaseAction.credit_note_quantity||0))
-                        : Math.max(0,Number(returnCaseAction.quantity||0)-Number(returnCaseAction.physical_return_received_quantity||0))}
+                        : Math.max(0,Number(returnCaseAction.rejected_quantity||0)-Number(returnCaseAction.physical_return_received_quantity||0))}
                     value={returnCaseQuantity} disabled={returnCaseAttempted || returnCaseSubmitting}
                     onChange={e=>setReturnCaseQuantity(e.target.value)} required
                     className="mt-1 w-full rounded-lg border border-line px-3 py-2" />
