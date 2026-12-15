@@ -24,6 +24,7 @@ DECLARE
  case2 uuid;
  result jsonb;
  balance numeric;
+ group2 uuid;
  permission_denied boolean := false;
 BEGIN
  SELECT id INTO legacy_case FROM public.damaged_stock_supplier_returns
