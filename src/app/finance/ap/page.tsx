@@ -20,6 +20,8 @@ const getLocalDateInput = () => {
 
 interface CreditPurchase {
   id: string
+  po_no?: string
+  grand_total: number
   items_total: number
   amount_paid: number
   created_at: string
@@ -219,7 +221,7 @@ export default function APPage() {
 
         {/* Total AP */}
         <div className="rounded-xl p-4 mb-4">
-          <div className="text-sm text-danger mb-1"><Send className="inline w-4 h-4 mr-1" />{t.ap_total} · Ledger Verified</div>
+          <div className="text-sm text-danger mb-1"><Send className="inline w-4 h-4 mr-1" />{t.ap_total} · Ledger အတည်ပြုပြီး</div>
           <div className="text-3xl font-bold text-danger">K {totalAP.toLocaleString()}</div>
           <div className="text-xs text-danger mt-1">{supplierList.length} Supplier</div>
         </div>
@@ -261,7 +263,7 @@ export default function APPage() {
               {loading ? <p className="text-center p-8 text-ink-muted">{t.loading}</p>
               : supplierList.length===0 ? <p className="text-center p-8 text-ink-muted">{t.ap_no_debt}</p>
               : supplierList.map(s => (
-                <div key={s.id} data-pressable className="p-4 flex items-center justify-between cursor-pointer hover:bg-surface-2" onClick={()=>setFilterSupplier(s.id)}>
+                <div key={s.id} data-pressable className="p-4 flex items-center justify-between cursor-pointer hover:bg-surface-2" onClick={()=>{setFilterSupplier(s.id);setPurchasePage(1);setPaymentPage(1)}}>
                   <div>
                     <p className="font-bold text-info">{s.name}</p>
                     <p className="text-xs text-ink-muted">{s.purchases.length} {t.ap_col_times}</p>
@@ -289,7 +291,7 @@ export default function APPage() {
                 ) : supplierList.length === 0 ? (
                   <tr><td colSpan={4} className="text-center p-8 text-ink-muted">{t.ap_no_debt}</td></tr>
                 ) : supplierList.map(s => (
-                  <tr key={s.id} data-pressable className="border-b hover:bg-surface-2 cursor-pointer" onClick={() => setFilterSupplier(s.id)}>
+                  <tr key={s.id} data-pressable className="border-b hover:bg-surface-2 cursor-pointer" onClick={() => {setFilterSupplier(s.id);setPurchasePage(1);setPaymentPage(1)}}>
                     <td className="p-3 font-medium text-info hover:underline">{s.name}</td>
                     <td className="p-3 text-center text-ink-muted">{s.purchases.length} {t.ap_col_times}</td>
                     <td className="p-3 text-right font-bold text-danger">K {s.totalDebt.toLocaleString()}</td>
@@ -361,10 +363,10 @@ export default function APPage() {
               </table>
               </div>
               <div className="flex items-center justify-between p-3 text-xs text-ink-muted">
-                <span>Purchase {Math.min((purchasePage - 1) * 50 + 1, selectedSupplierData?.purchases.length || 0)}–{Math.min(purchasePage * 50, selectedSupplierData?.purchases.length || 0)} / {selectedSupplierData?.purchases.length || 0}</span>
+                <span>ဝယ်ယူမှု {Math.min((purchasePage - 1) * 50 + 1, selectedSupplierData?.purchases.length || 0)}–{Math.min(purchasePage * 50, selectedSupplierData?.purchases.length || 0)} / {selectedSupplierData?.purchases.length || 0}</span>
                 <div className="flex gap-2">
-                  <button onClick={() => setPurchasePage(p => Math.max(1,p-1))} disabled={purchasePage===1} className="px-3 py-2 border border-line rounded disabled:opacity-40">Previous</button>
-                  <button onClick={() => setPurchasePage(p => Math.min(Math.ceil((selectedSupplierData?.purchases.length || 0)/50),p+1))} disabled={purchasePage>=Math.ceil((selectedSupplierData?.purchases.length || 0)/50)} className="px-3 py-2 border border-line rounded disabled:opacity-40">Next</button>
+                  <button onClick={() => setPurchasePage(p => Math.max(1,p-1))} disabled={purchasePage===1} className="px-3 py-2 border border-line rounded disabled:opacity-40" >ယခင်</button>
+                  <button onClick={() => setPurchasePage(p => Math.min(Math.ceil((selectedSupplierData?.purchases.length || 0)/50),p+1))} disabled={purchasePage>=Math.ceil((selectedSupplierData?.purchases.length || 0)/50)} className="px-3 py-2 border border-line rounded disabled:opacity-40" >နောက်</button>
                 </div>
               </div>
             </div>
@@ -400,7 +402,7 @@ export default function APPage() {
               </table>
               </div>
               <div className="flex items-center justify-between p-3 text-xs text-ink-muted">
-                <span>Payment {Math.min((paymentPage - 1) * 50 + 1, filteredPayments.length)}–{Math.min(paymentPage * 50, filteredPayments.length)} / {filteredPayments.length}</span>
+                <span>ပေးချေမှု {Math.min((paymentPage - 1) * 50 + 1, filteredPayments.length)}–{Math.min(paymentPage * 50, filteredPayments.length)} / {filteredPayments.length}</span>
                 <div className="flex gap-2">
                   <button onClick={() => setPaymentPage(p => Math.max(1,p-1))} disabled={paymentPage===1} className="px-3 py-2 border border-line rounded disabled:opacity-40">Previous</button>
                   <button onClick={() => setPaymentPage(p => Math.min(Math.ceil(filteredPayments.length/50),p+1))} disabled={paymentPage>=Math.ceil(filteredPayments.length/50)} className="px-3 py-2 border border-line rounded disabled:opacity-40">Next</button>
