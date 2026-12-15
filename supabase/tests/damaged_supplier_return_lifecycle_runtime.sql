@@ -110,7 +110,35 @@ BEGIN
  IF (SELECT count(*) FROM public.ledger) <> ledger_count
     OR (SELECT current_balance FROM public.contacts WHERE id=supplier) <> 0 THEN
    RAISE EXCEPTION 'Acceptance alone unexpectedly changed accounting';
- END IF;
+ END IF; -- Fail closed for excess acceptance, unaccepted Credit Note quantity, refund before Credit Note, and rejection after acceptance.
+ BEGIN
+   PERFORM public.rpc_update_damaged_supplier_return_v2(
+     'accept-over-quantity-01',case1,'accepted',2,NULL,NULL,NULL,'over accept');
+   RAISE EXCEPTION 'Acceptance beyond dispatched quantity unexpectedly succeeded';
+ EXCEPTION WHEN OTHERS THEN
+   IF SQLERRM <> 'Accepted quantity exceeds dispatched quantity' THEN RAISE; END IF;
+ END;
+ BEGIN
+   PERFORM public.rpc_update_damaged_supplier_return_v2(
+     'credit-before-accepted-01',case1,'credit_note_confirmed',4,40,'CN-TOO-MANY',NULL,'too many units');
+   RAISE EXCEPTION 'Credit Note for unaccepted quantity unexpectedly succeeded';
+ EXCEPTION WHEN OTHERS THEN
+   IF SQLERRM <> 'Credit Note quantity exceeds accepted quantity not yet credited' THEN RAISE; END IF;
+ END;
+ BEGIN
+   PERFORM public.rpc_update_damaged_supplier_return_v2(
+     'refund-before-credit-01',case1,'refund_recorded',NULL,1,'BANK-TOO-EARLY',bank,'refund too early');
+   RAISE EXCEPTION 'Refund before confirmed Credit Note unexpectedly succeeded';
+ EXCEPTION WHEN OTHERS THEN
+   IF SQLERRM <> 'Refund exceeds confirmed, unconsumed Credit Note entitlement' THEN RAISE; END IF;
+ END;
+ BEGIN
+   PERFORM public.rpc_update_damaged_supplier_return_v2(
+     'reject-after-accept-01',case1,'rejected',NULL,NULL,'SUPPLIER-REJECT-AFTER-ACCEPT',NULL,'reject accepted goods');
+   RAISE EXCEPTION 'Accepted return was unexpectedly rejected';
+ EXCEPTION WHEN OTHERS THEN
+   IF SQLERRM <> 'Only an unaccepted Supplier Return can be rejected' THEN RAISE; END IF;
+ END;
 
  -- Credit Note quantity and amount must be tied to accepted units.
  result := public.rpc_update_damaged_supplier_return_v2(
@@ -216,6 +244,13 @@ BEGIN
  SELECT id INTO case2 FROM public.damaged_stock_supplier_returns
  WHERE company_id=c AND disposition_id=disposition2;
  IF case2 IS NULL THEN RAISE EXCEPTION 'Second Supplier Return case was not created'; END IF;
+ BEGIN
+   PERFORM public.rpc_update_damaged_supplier_return_v2(
+     'receipt-before-reject-01',case2,'physical_return_received',1,NULL,'RECEIPT-TOO-EARLY',NULL,'early receipt');
+   RAISE EXCEPTION 'Physical receipt before supplier rejection unexpectedly succeeded';
+ EXCEPTION WHEN OTHERS THEN
+   IF SQLERRM <> 'Supplier rejection must be recorded before physical receipt' THEN RAISE; END IF;
+ END;
  ledger_count := (SELECT count(*) FROM public.ledger);
  result := public.rpc_update_damaged_supplier_return_v2(
    'reject-event-0001',case2,'rejected',NULL,NULL,'SUPPLIER-REJECT-001',NULL,'supplier rejected return');
