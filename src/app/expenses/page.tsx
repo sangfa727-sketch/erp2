@@ -77,7 +77,7 @@ export default function ExpensesPage() {
       const end = `${filterMonth}-${String(lastDay).padStart(2, '0')}`
       const [{ data, error }, { data: banks, error: bankError }] = await Promise.all([
         supabase.from('expenses').select('*').eq('company_id', cid)
-          .gte('expense_date', start).lte('expense_date', end)
+          .eq('is_voided', false).gte('expense_date', start).lte('expense_date', end)
           .order('expense_date', { ascending: false }),
         supabase.from('bank_accounts').select('id,account_name,current_balance').eq('company_id', cid).eq('is_active', true).eq('is_deleted', false).order('account_name')
       ])
