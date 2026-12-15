@@ -38,7 +38,8 @@ drop policy if exists damaged_stock_supplier_returns_company_read
   on public.damaged_stock_supplier_returns;
 create policy damaged_stock_supplier_returns_company_read
   on public.damaged_stock_supplier_returns for select to authenticated
-  using (company_id = public.current_company_id());
+  using (company_id = public.current_company_id()
+    and public.fn_has_manual_permission(array['damaged_stock']::text[]));
 grant select on public.damaged_stock_supplier_returns to authenticated;
 
 create table if not exists public.damaged_stock_supplier_return_events (
@@ -67,7 +68,8 @@ drop policy if exists damaged_stock_supplier_return_events_company_read
   on public.damaged_stock_supplier_return_events;
 create policy damaged_stock_supplier_return_events_company_read
   on public.damaged_stock_supplier_return_events for select to authenticated
-  using (company_id = public.current_company_id());
+  using (company_id = public.current_company_id()
+    and public.fn_has_manual_permission(array['damaged_stock']::text[]));
 grant select on public.damaged_stock_supplier_return_events to authenticated;
 
 create or replace function public.fn_create_damaged_supplier_return_case()
