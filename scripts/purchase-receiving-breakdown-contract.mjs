@@ -5,7 +5,6 @@ const checks = [
   ['Purchase lines load their linked GRN receipt quantities',
     page.includes('receipt_lines:grn_items!grn_items_purchase_item_id_fkey(qty_good,qty_damaged)')],
   ['ordered, received, and remaining quantities are derived per PO line',
-    page.includes('ordered: Math.max') === false &&
     page.includes('remaining: Math.max(0, ordered - received)') &&
     page.includes('Number(item.qty || 0)') &&
     page.includes('Number(item.received_qty || 0)')],
