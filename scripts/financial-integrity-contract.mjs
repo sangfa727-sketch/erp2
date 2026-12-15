@@ -99,11 +99,3 @@ checks.push(
 const failed = checks.filter(([, ok]) => !ok)
 for (const [name, ok] of checks) process.stdout.write(`${ok ? 'PASS' : 'FAIL'} ${name}\n`)
 if (failed.length) process.exit(1)
-)[1]?.split('$new$;')[0] || ''
-checks.push(
-  ['canonical POS RPC rejects item/transaction total mismatch instead of audit-and-post', canonicalPosReplacement.includes("raise exception 'pos sale item total (%) does not match grand total (%)'") && !canonicalPosReplacement.includes('pos_sale_total_mismatch')],
-  ['POS runtime verifies mismatch rejection leaves transaction, stock, ledger, and idempotency unchanged', canonicalPosRuntime.includes('item/transaction total mismatch must reject atomically') && canonicalPosRuntime.includes('rejected total mismatch left transaction, stock, ledger, or idempotency changes')],
-)
-const failed = checks.filter(([, ok]) => !ok)
-for (const [name, ok] of checks) process.stdout.write(`${ok ? 'PASS' : 'FAIL'} ${name}\n`)
-if (failed.length) process.exit(1)
