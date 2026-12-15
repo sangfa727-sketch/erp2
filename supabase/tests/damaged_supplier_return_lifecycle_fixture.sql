@@ -33,6 +33,11 @@ BEGIN
 END
 $fn$;
 
+CREATE OR REPLACE FUNCTION public.fn_has_manual_permission(p_required_permissions text[])
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $fn$
+ SELECT auth.uid() IS NOT NULL AND public.current_company_id() IS NOT NULL
+$fn$;
+
 CREATE TABLE public.contacts(
  id uuid PRIMARY KEY, company_id uuid NOT NULL, contact_type text DEFAULT 'supplier',
  is_deleted boolean DEFAULT false, current_balance numeric(18,2) DEFAULT 0
