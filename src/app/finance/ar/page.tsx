@@ -69,6 +69,19 @@ interface ManualAR {
   date: string
 }
 
+const getARReviewLabel = (status: string) => ({
+  unassigned_customer: 'Customer မသတ်မှတ်ထားပါ',
+  missing_customer: 'Customer မှတ်တမ်းမရှိပါ',
+  deleted_customer: 'ဖျက်ထားသော Customer ဖြစ်နေပါသည်',
+  invalid_customer_type: 'Customer အမျိုးအစား မကိုက်ညီပါ',
+  missing_source_ledger: 'မူရင်း AR Ledger မရှိပါ',
+  source_ledger_mismatch: 'Sale နှင့် Ledger လက်ကျန် မကိုက်ညီပါ',
+  payment_ledger_mismatch: 'AR Payment နှင့် Ledger မကိုက်ညီပါ',
+  return_ledger_mismatch: 'Sales Return နှင့် Ledger မကိုက်ညီပါ',
+  negative_receivable_review: 'AR လက်ကျန် အနုတ်ဖြစ်နေပါသည်',
+  unallocated_customer_payment: 'Customer Payment ကို Invoice များသို့ မခွဲဝေရသေးပါ',
+}[status] || status.replaceAll('_', ' '))
+
 export default function ARPage() {
   const { t } = useI18n()
   const supabase = createClient() // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS
@@ -437,6 +450,7 @@ export default function ARPage() {
   const filteredPayments = filterCustomer
     ? payments.filter(p => p.contact_id === filterCustomer)
     : payments
+  const visibleReviewRows = reviewRows.filter(row => !filterCustomer || row.customer_id === filterCustomer)
 
   // Open receive payment modal
   const openReceive = (txn: CreditSale) => {
@@ -582,6 +596,45 @@ export default function ARPage() {
             </div>
           </div>
         </div>
+
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+          <div className="rounded-xl border border-line bg-surface-1 p-3">
+            <p className="text-xs text-ink-muted">Verified Invoice AR</p>
+            <p className="mt-1 font-bold text-warning">K {Number(reconciliationSummary.verified_receivable || 0).toLocaleString()}</p>
+          </div>
+          <div className="rounded-xl border border-line bg-surface-1 p-3">
+            <p className="text-xs text-ink-muted">စိစစ်ရန် AR</p>
+            <p className="mt-1 font-bold text-danger">K {Number(reconciliationSummary.review_receivable || 0).toLocaleString()}</p>
+          </div>
+          <div className="rounded-xl border border-line bg-surface-1 p-3">
+            <p className="text-xs text-ink-muted">Customer Balance Control</p>
+            <p className="mt-1 font-bold">K {Number(reconciliationSummary.customer_balance_total || 0).toLocaleString()}</p>
+          </div>
+          <div className="rounded-xl border border-line bg-surface-1 p-3">
+            <p className="text-xs text-ink-muted">ခွဲဝေမထားသော Payment</p>
+            <p className="mt-1 font-bold">K {Number(reconciliationSummary.unallocated_customer_payments || 0).toLocaleString()}</p>
+          </div>
+        </div>
+
+        {visibleReviewRows.length > 0 && (
+          <div className="rounded-xl overflow-hidden mb-6 border border-danger-border bg-surface-1">
+            <div className="p-4 border-b border-danger-border bg-danger-bg">
+              <h2 className="font-bold text-danger">စိစစ်ရန်လိုအပ်သော AR စာရင်း ({visibleReviewRows.length})</h2>
+              <p className="mt-1 text-xs text-danger">အောက်ပါ Invoice များကို Ledger နှင့် Customer မှတ်တမ်း မကိုက်ညီသေးသဖြင့် ငွေလက်ခံမှု ပိတ်ထားသည်။</p>
+            </div>
+            <div className="divide-y divide-line">
+              {visibleReviewRows.map(row => (
+                <div key={row.transaction_id} className="p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-sm">{row.customer_name || 'Unknown Customer'} · {row.trans_no}</p>
+                    <p className="text-xs text-danger">{getARReviewLabel(row.status)}</p>
+                  </div>
+                  <p className="text-sm font-bold text-danger">K {Number(row.review_balance || 0).toLocaleString()}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {!filterCustomer ? (
           /* Customer List */
@@ -743,6 +796,13 @@ export default function ARPage() {
               </table>
               </div>
             </div>
+          </div>
+        )}
+        {hasMoreRows && (
+          <div className="flex justify-center my-5">
+            <button onClick={loadMoreRows} disabled={loadingMore} className="px-4 py-2 rounded-lg border border-line bg-surface-1 text-sm font-medium disabled:opacity-50">
+              {loadingMore ? 'Loading…' : 'နောက်ထပ် AR စာရင်းများ ဖော်ပြရန်'}
+            </button>
           </div>
         )}
       </div>
