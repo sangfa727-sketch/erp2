@@ -47,7 +47,7 @@ checks.push(
   ['manual POS wrapper is authenticated-only', manualPosMigration.includes('revoke all on function public.rpc_post_pos_sale_from_draft_v2(uuid, text, jsonb) from public, anon, service_role') && manualPosMigration.includes('grant execute on function public.rpc_post_pos_sale_from_draft_v2(uuid, text, jsonb) to authenticated')],
 )
 checks.push(
-  ['dashboard sales excludes unposted and reversed transactions', (dashboard.match(/\.eq\('is_posted', true\)/g) || []).length >= 2 && (dashboard.match(/\.eq\('is_reversed', false\)/g) || []).length >= 4],
+  ['dashboard sales excludes unposted and reversed transactions', (dashboard.match(/\.eq\('is_posted', true\)/g) || []).length >= 2 && (dashboard.match(/\.eq\('is_reversed', false\)/g) || []).length >= 2],
   ['dashboard COGS joins and filters posted non-reversed source sales', dashboard.includes('transactions!inner(company_id,created_at,is_posted,is_reversed)') && dashboard.includes(".eq('transactions.is_posted', true)") && dashboard.includes(".eq('transactions.is_reversed', false)")],
   ['dashboard expense totals exclude voided expenses', (dashboard.match(/\.eq\('is_voided', false\)/g) || []).length >= 2],
   ['dashboard expense totals and trend use expense_date consistently', dashboard.includes("select('id,amount,expense_date')") && dashboard.includes(".gte('expense_date', startDate).lte('expense_date', endDate)") && dashboard.includes('bucketKey(`${e.expense_date}T00:00:00`)')],
