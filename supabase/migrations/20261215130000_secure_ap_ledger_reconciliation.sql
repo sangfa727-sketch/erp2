@@ -23,6 +23,7 @@ declare
   v_existing_id uuid;
   v_existing_hash text;
   v_existing_group uuid;
+  v_purchase_group uuid;
 begin
  perform public.fn_assert_manual_permission(array['ap']);
   if v_company_id is null then raise exception 'No company context'; end if;
@@ -58,8 +59,8 @@ begin
   if p_amount > v_balance then raise exception 'Payment exceeds supplier balance'; end if;
 
   if p_purchase_id is not null then
-    select coalesce(grand_total,items_total,0),coalesce(amount_paid,0),coalesce(ledger_entry_group_id,null)
-      into v_total,v_paid,v_existing_group
+    select coalesce(grand_total,items_total,0),coalesce(amount_paid,0),ledger_entry_group_id
+      into v_total,v_paid,v_purchase_group
     from public.purchases
     where id=p_purchase_id and company_id=v_company_id and supplier_id=p_contact_id
       and coalesce(is_received,false)=true
@@ -76,7 +77,7 @@ begin
     where l.company_id=v_company_id
       and (l.ref_id=p_purchase_id
         or l.ref_id=any(v_grn_ids)
-        or (v_existing_group is not null and l.entry_group_id=v_existing_group));
+        or (v_purchase_group is not null and l.entry_group_id=v_purchase_group));
 
     if not v_has_posting then
       raise exception 'Purchase has no verified receipt ledger; AP payment is blocked' using errcode='22023';
