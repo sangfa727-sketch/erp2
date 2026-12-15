@@ -42,6 +42,10 @@ interface ARReconciliationRow {
   amount_received: number
   outstanding_balance: number
   review_balance: number
+  source_ledger_balance: number
+  expected_source_balance: number
+  credit_return_total: number
+  unallocated_payment_total: number
   status: string
   payment_enabled: boolean
   payment_max: number
@@ -90,7 +94,7 @@ const getARReviewLabel = (status: string) => ({
   return_ledger_mismatch: 'Sales Return နှင့် Ledger မကိုက်ညီပါ',
   negative_receivable_review: 'AR လက်ကျန် အနုတ်ဖြစ်နေပါသည်',
   unallocated_customer_payment: 'Customer Payment ကို Invoice များသို့ မခွဲဝေရသေးပါ',
-}[status] || status.replaceAll('_', ' '))
+}[status] || status.replace(/_/g, ' '))
 
 export default function ARPage() {
   const { t } = useI18n()
@@ -672,6 +676,9 @@ export default function ARPage() {
                   <div className="min-w-0">
                     <p className="font-semibold text-sm">{row.customer_name || 'Unknown Customer'} · {row.trans_no}</p>
                     <p className="text-xs text-danger">{getARReviewLabel(row.status)}</p>
+                    <p className="text-xs text-ink-muted">Expected Source: K {Number(row.expected_source_balance || 0).toLocaleString()} · Ledger Source: K {Number(row.source_ledger_balance || 0).toLocaleString()}</p>
+                    {Number(row.unallocated_payment_total || 0) > 0 && <p className="text-xs text-ink-muted">Unallocated Payment: K {Number(row.unallocated_payment_total).toLocaleString()}</p>}
+                    {Number(row.credit_return_total || 0) > 0 && <p className="text-xs text-ink-muted">Credit Returns: K {Number(row.credit_return_total).toLocaleString()}</p>}
                   </div>
                   <p className="text-sm font-bold text-danger">K {Number(row.review_balance || 0).toLocaleString()}</p>
                 </div>
