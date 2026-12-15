@@ -91,8 +91,13 @@ checks.push(
   ['AR reconciliation uses tenant-scoped payment and sales-return lookup indexes', arMigration.includes('idx_ar_payments_company_transaction') && arMigration.includes('idx_ar_payments_company_unlinked_contact') && arMigration.includes('idx_sales_returns_company_original_credit')],
   ['AR reconciliation contract covers authenticated grants, source integrity, and review states', arContract.includes('has_function_privilege') && arContract.includes('source_ledger_mismatch') && arContract.includes('return_ledger_mismatch') && arContract.includes('unallocated_customer_payment') && arContract.includes('balance_variance') && arContract.includes('lock transaction then customer') && arContract.includes('amount must be positive and finite')],
 )
+const canonicalPosReplacement = canonicalPosMigration.split('v_new text := $new
+const failed = checks.filter(([, ok]) => !ok)
+for (const [name, ok] of checks) process.stdout.write(`${ok ? 'PASS' : 'FAIL'} ${name}\n`)
+if (failed.length) process.exit(1)
+)[1]?.split('$new$;')[0] || ''
 checks.push(
-  ['canonical POS RPC rejects item/transaction total mismatch instead of audit-and-post', canonicalPosMigration.includes("raise exception 'pos sale item total (%) does not match grand total (%)'") && !canonicalPosMigration.includes('pos_sale_total_mismatch')],
+  ['canonical POS RPC rejects item/transaction total mismatch instead of audit-and-post', canonicalPosReplacement.includes("raise exception 'pos sale item total (%) does not match grand total (%)'") && !canonicalPosReplacement.includes('pos_sale_total_mismatch')],
   ['POS runtime verifies mismatch rejection leaves transaction, stock, ledger, and idempotency unchanged', canonicalPosRuntime.includes('item/transaction total mismatch must reject atomically') && canonicalPosRuntime.includes('rejected total mismatch left transaction, stock, ledger, or idempotency changes')],
 )
 const failed = checks.filter(([, ok]) => !ok)
