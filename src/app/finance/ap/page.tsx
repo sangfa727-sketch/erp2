@@ -77,6 +77,8 @@ export default function APPage() {
       const cid = await getCompanyId()
       if (!cid) {
         setCreditPurchases([])
+        setUnresolvedPurchases([])
+        setOpenCommitments([])
         setBankAccounts([])
         setPayments([])
         setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
@@ -126,12 +128,12 @@ export default function APPage() {
   useEffect(() => { fetchAll() }, [])
 
   // Group by supplier
-  const supplierMap = new Map<string, { name: string; purchases: CreditPurchase[]; totalDebt: number }>()
+  const supplierMap = new Map<string, { name: string; purchases: CreditPurchase[]; totalDebt: number; supplierBalance: number }>()
   creditPurchases.forEach(p => {
     const supId = p.supplier_id || 'unknown'
     const supName = (p.supplier as any)?.contact_name || 'Unknown'
     const debt = Number(p.payable_amount)
-    if (!supplierMap.has(supId)) supplierMap.set(supId, { name: supName, purchases: [], totalDebt: 0 })
+    if (!supplierMap.has(supId)) supplierMap.set(supId, { name: supName, purchases: [], totalDebt: 0, supplierBalance: Number(p.supplier_current_balance) || 0 })
     const entry = supplierMap.get(supId)!
     entry.purchases.push(p)
     entry.totalDebt += debt
@@ -233,7 +235,9 @@ export default function APPage() {
             {unresolvedPurchases.map(p => (
               <div key={p.id} className="flex justify-between gap-3 border-t border-warning-border py-2 text-sm">
                 <span>{p.po_no || p.id.slice(0,8)} · {(p.supplier as any)?.contact_name || '-'}</span>
-                <strong>K {Number(p.unresolved_candidate_balance).toLocaleString()}</strong>
+                <strong>{p.source_status === 'payment_integrity_review'
+                  ? 'စစ်ဆေးရန် · Source AP K ' + Number(p.source_ap).toLocaleString() + ' / Payment K ' + Number(p.payment_total).toLocaleString()
+                  : 'Candidate K ' + Number(p.unresolved_candidate_balance).toLocaleString()}</strong>
               </div>
             ))}
           </section>
@@ -267,6 +271,7 @@ export default function APPage() {
                   <div>
                     <p className="font-bold text-info">{s.name}</p>
                     <p className="text-xs text-ink-muted">{s.purchases.length} {t.ap_col_times}</p>
+                    <p className="text-xs text-ink-muted">Supplier Balance: K {s.supplierBalance.toLocaleString()}</p>
                   </div>
                   <div className="text-right">
                     <p className="font-bold text-danger">K {s.totalDebt.toLocaleString()}</p>
@@ -292,7 +297,7 @@ export default function APPage() {
                   <tr><td colSpan={4} className="text-center p-8 text-ink-muted">{t.ap_no_debt}</td></tr>
                 ) : supplierList.map(s => (
                   <tr key={s.id} data-pressable className="border-b hover:bg-surface-2 cursor-pointer" onClick={() => {setFilterSupplier(s.id);setPurchasePage(1);setPaymentPage(1)}}>
-                    <td className="p-3 font-medium text-info hover:underline">{s.name}</td>
+                    <td className="p-3 font-medium text-info hover:underline">{s.name}<div className="text-xs font-normal text-ink-muted">Supplier Balance: K {s.supplierBalance.toLocaleString()}</div></td>
                     <td className="p-3 text-center text-ink-muted">{s.purchases.length} {t.ap_col_times}</td>
                     <td className="p-3 text-right font-bold text-danger">K {s.totalDebt.toLocaleString()}</td>
                     <td className="p-3 text-center">
@@ -404,8 +409,8 @@ export default function APPage() {
               <div className="flex items-center justify-between p-3 text-xs text-ink-muted">
                 <span>ပေးချေမှု {Math.min((paymentPage - 1) * 50 + 1, filteredPayments.length)}–{Math.min(paymentPage * 50, filteredPayments.length)} / {filteredPayments.length}</span>
                 <div className="flex gap-2">
-                  <button onClick={() => setPaymentPage(p => Math.max(1,p-1))} disabled={paymentPage===1} className="px-3 py-2 border border-line rounded disabled:opacity-40">Previous</button>
-                  <button onClick={() => setPaymentPage(p => Math.min(Math.ceil(filteredPayments.length/50),p+1))} disabled={paymentPage>=Math.ceil(filteredPayments.length/50)} className="px-3 py-2 border border-line rounded disabled:opacity-40">Next</button>
+                  <button onClick={() => setPaymentPage(p => Math.max(1,p-1))} disabled={paymentPage===1} className="px-3 py-2 border border-line rounded disabled:opacity-40">ယခင်</button>
+                  <button onClick={() => setPaymentPage(p => Math.min(Math.ceil(filteredPayments.length/50),p+1))} disabled={paymentPage>=Math.ceil(filteredPayments.length/50)} className="px-3 py-2 border border-line rounded disabled:opacity-40">နောက်</button>
                 </div>
               </div>
             </div>
