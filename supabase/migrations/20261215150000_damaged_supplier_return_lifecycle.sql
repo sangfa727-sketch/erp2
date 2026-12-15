@@ -14,7 +14,7 @@ create table if not exists public.damaged_stock_supplier_returns (
   inventory_value numeric(18,2) not null check (inventory_value >= 0),
   status text not null default 'awaiting_supplier'
     check (status in ('awaiting_supplier','accepted','credit_note_confirmed',
-      'partially_refunded','partially_offset','partially_settled','refunded','offset','settled','rejected')),
+      'partially_refunded','partially_offset','partially_settled','refunded','offset','settled','rejected','legacy_review')),
   credit_note_ref text,
   credit_note_amount numeric(18,2) not null default 0 check (credit_note_amount >= 0 and credit_note_amount <= supplier_amount),
   refunded_amount numeric(18,2) not null default 0 check (refunded_amount >= 0),
@@ -122,12 +122,12 @@ execute function public.fn_create_damaged_supplier_return_case();
 insert into public.damaged_stock_supplier_returns(
   company_id, disposition_id, supplier_id, source_grn_id,
   quantity, supplier_amount, freight_loss_amount, inventory_value,
-  created_by, note
+  status, created_by, note
 )
 select d.company_id, d.id, ds.supplier_id, ds.source_grn_id,
        d.quantity, d.supplier_amount, d.freight_loss_amount,
        d.supplier_amount + d.freight_loss_amount,
-       d.created_by, d.note
+       'legacy_review', d.created_by, d.note
 from public.damaged_stock_dispositions d
 join public.damaged_stock ds
   on ds.id = d.damaged_stock_id and ds.company_id = d.company_id
