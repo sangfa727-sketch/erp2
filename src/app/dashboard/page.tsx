@@ -210,17 +210,17 @@ export default function DashboardPage() {
         return { data: rows, error: null, count: rows.length }
       })()
       const results = await withTimeout(Promise.all([
-        canReports ? paged((from, to) => scoped('transactions').select('id,total_amount,created_at').eq('company_id', cid).gte('created_at', startIso).lt('created_at', endIso).order('created_at').order('id').range(from, to)) : empty,
-        canReports ? paged((from, to) => scoped('transactions').select('id,total_amount').eq('company_id', cid).gte('created_at', prevStartIso).lt('created_at', prevEndIso).order('id').range(from, to)) : empty,
-        canReports ? paged((from, to) => scoped('transaction_items').select('id,product_id,quantity,unit_price,cost_at_sale,products(name),transactions!inner(company_id,created_at)').eq('transactions.company_id', cid).gte('transactions.created_at', startIso).lt('transactions.created_at', endIso).order('id').range(from, to)) : empty,
-        canReports ? paged((from, to) => scoped('transaction_items').select('id,quantity,cost_at_sale,transactions!inner(company_id,created_at)').eq('transactions.company_id', cid).gte('transactions.created_at', prevStartIso).lt('transactions.created_at', prevEndIso).order('id').range(from, to)) : empty,
+        canReports ? paged((from, to) => scoped('transactions').select('id,total_amount,created_at').eq('company_id', cid).eq('is_posted', true).eq('is_reversed', false).gte('created_at', startIso).lt('created_at', endIso).order('created_at').order('id').range(from, to)) : empty,
+        canReports ? paged((from, to) => scoped('transactions').select('id,total_amount').eq('company_id', cid).eq('is_posted', true).eq('is_reversed', false).gte('created_at', prevStartIso).lt('created_at', prevEndIso).order('id').range(from, to)) : empty,
+        canReports ? paged((from, to) => scoped('transaction_items').select('id,product_id,quantity,unit_price,cost_at_sale,products(name),transactions!inner(company_id,created_at,is_posted,is_reversed)').eq('transactions.company_id', cid).eq('transactions.is_posted', true).eq('transactions.is_reversed', false).gte('transactions.created_at', startIso).lt('transactions.created_at', endIso).order('id').range(from, to)) : empty,
+        canReports ? paged((from, to) => scoped('transaction_items').select('id,quantity,cost_at_sale,transactions!inner(company_id,created_at,is_posted,is_reversed)').eq('transactions.company_id', cid).eq('transactions.is_posted', true).eq('transactions.is_reversed', false).gte('transactions.created_at', prevStartIso).lt('transactions.created_at', prevEndIso).order('id').range(from, to)) : empty,
         canProducts ? scoped('products').select('id', { count: 'exact', head: true }).eq('company_id', cid).eq('is_deleted', false) : empty,
         canInventory ? paged((from, to) => scoped('products').select('id,stock_qty,reorder_level').eq('company_id', cid).eq('is_deleted', false).order('id').range(from, to)) : empty,
         canInventory ? scoped('products').select('id,name,stock_qty,reorder_level').eq('company_id', cid).eq('is_deleted', false).lt('stock_qty', 10).order('stock_qty').order('id').limit(5) : empty,
         canAR ? paged((from, to) => scoped('contacts').select('id,current_balance').eq('company_id', cid).eq('is_deleted', false).in('contact_type', ['Customer', 'Both']).order('id').range(from, to)) : empty,
         canAP ? paged((from, to) => scoped('contacts').select('id,current_balance').eq('company_id', cid).eq('is_deleted', false).in('contact_type', ['Supplier', 'Both']).order('id').range(from, to)) : empty,
-        canExpenses ? paged((from, to) => scoped('expenses').select('id,amount,created_at').eq('company_id', cid).gte('created_at', startIso).lt('created_at', endIso).order('id').range(from, to)) : empty,
-        canExpenses ? paged((from, to) => scoped('expenses').select('id,amount').eq('company_id', cid).gte('created_at', prevStartIso).lt('created_at', prevEndIso).order('id').range(from, to)) : empty,
+        canExpenses ? paged((from, to) => scoped('expenses').select('id,amount,created_at').eq('company_id', cid).eq('is_voided', false).gte('created_at', startIso).lt('created_at', endIso).order('id').range(from, to)) : empty,
+        canExpenses ? paged((from, to) => scoped('expenses').select('id,amount').eq('company_id', cid).eq('is_voided', false).gte('created_at', prevStartIso).lt('created_at', prevEndIso).order('id').range(from, to)) : empty,
         canBankAccounts ? paged((from, to) => scoped('bank_accounts').select('id,current_balance,is_active,is_deleted').eq('company_id', cid).order('id').range(from, to)) : empty,
       ]), 12_000, 'Dashboard data request timed out')
 
