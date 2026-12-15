@@ -281,35 +281,69 @@ export default function ARPage() {
       const cid = await getCompanyId()
       if (!cid) {
         setCreditSales([])
+        setReviewRows([])
+        setReconciliationSummary({ verified_receivable: 0, review_receivable: 0, customer_balance_total: 0, unallocated_customer_payments: 0 })
+        setHasMoreRows(false)
+        setLoadedRows(0)
         setBankAccounts([])
         setPayments([])
         setAllCustomers([])
         setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
         return
       }
-      const [{ data: txns, error: transactionError }, { data: banks, error: bankError }, { data: pays, error: paymentError }, { data: custs, error: customerError }] = await Promise.all([
-        supabase.from('transactions')
-          .select('id,total_amount,amount_received,created_at,customer_id,customer:customer_id(contact_name),items:transaction_items(quantity,unit_price,product:product_id(name,unit))')
-          .eq('company_id', cid).eq('is_posted', true).eq('is_reversed', false)
-          .order('created_at', { ascending: false }),
+      const [{ data: reconciliation, error: reconciliationError }, { data: banks, error: bankError }, { data: pays, error: paymentError }, { data: custs, error: customerError }] = await Promise.all([
+        supabase.rpc('rpc_ar_reconciliation_v1', { p_limit: 1000, p_offset: 0 }),
         supabase.from('bank_accounts').select('id,account_name,account_type:account_type_id(icon)')
           .eq('company_id', cid).eq('is_active', true).eq('is_deleted', false),
         supabase.from('ar_payments').select('*,contact:contact_id(contact_name),bank_account:bank_account_id(account_name)')
           .eq('company_id', cid).order('created_at', { ascending: false }).limit(100),
         supabase.from('contacts').select('id,contact_name').in('contact_type',['Customer','Both']).eq('company_id',cid).eq('is_deleted',false).order('contact_name'),
       ])
-      if (transactionError) throw transactionError
+      if (reconciliationError) throw reconciliationError
       if (bankError) throw bankError
       if (paymentError) throw paymentError
       if (customerError) throw customerError
-      const credits = ((txns as any)||[]).filter((x:any) => Number(x.amount_received) < Number(x.total_amount))
+
+      const rows = ((reconciliation as any)?.rows || []) as ARReconciliationRow[]
+      const verifiedRows = rows.filter(row => row.status === 'verified' && Number(row.outstanding_balance) > 0.01)
+      const transactionIds = verifiedRows.map(row => row.transaction_id)
+      let txns: any[] = []
+      if (transactionIds.length) {
+        const { data, error } = await supabase.from('transactions')
+          .select('id,total_amount,amount_received,created_at,customer_id,customer:customer_id(contact_name),items:transaction_items(quantity,unit_price,product:product_id(name,unit))')
+          .eq('company_id', cid).in('id', transactionIds)
+        if (error) throw error
+        txns = (data as any[]) || []
+      }
+      const rowById = new Map(verifiedRows.map(row => [row.transaction_id, row]))
+      const credits = txns.map(txn => {
+        const row = rowById.get(txn.id)
+        return row ? {
+          ...txn,
+          outstanding_balance: Number(row.outstanding_balance),
+          payment_max: Number(row.payment_max),
+          payment_enabled: Boolean(row.payment_enabled),
+          customer_balance: Number(row.customer_balance),
+        } : null
+      }).filter(Boolean) as CreditSale[]
+
       setCreditSales(credits)
+      setReviewRows(rows.filter(row => row.status !== 'verified'))
+      setReconciliationSummary((reconciliation as any)?.summary || {
+        verified_receivable: 0, review_receivable: 0, customer_balance_total: 0, unallocated_customer_payments: 0,
+      })
+      setHasMoreRows(Boolean((reconciliation as any)?.has_more))
+      setLoadedRows(rows.length)
       setBankAccounts((banks as any)||[])
       setPayments((pays as any)||[])
       setAllCustomers((custs as any)||[])
     } catch (error) {
       console.error('[AR] load failed:', error)
       setCreditSales([])
+      setReviewRows([])
+      setReconciliationSummary({ verified_receivable: 0, review_receivable: 0, customer_balance_total: 0, unallocated_customer_payments: 0 })
+      setHasMoreRows(false)
+      setLoadedRows(0)
       setBankAccounts([])
       setPayments([])
       setAllCustomers([])
