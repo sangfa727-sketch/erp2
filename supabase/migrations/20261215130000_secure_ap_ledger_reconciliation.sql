@@ -195,6 +195,7 @@ begin
         or (src.has_posting and src.source_ap-pay.payment_total>0.01)
         or (coalesce(p.is_received,false) and not src.has_posting
           and greatest(0,coalesce(p.grand_total,p.items_total,0)-coalesce(p.amount_paid,0))>0.01)
+        or (grn.grn_count>0 and not src.has_posting)
         or abs(pay.payment_total-pay.payment_ledger_total)>0.01
         or unlinked.unlinked_payment_total>0
       ) as is_relevant,
