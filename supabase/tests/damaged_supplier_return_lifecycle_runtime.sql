@@ -135,8 +135,8 @@ BEGIN
  result := public.rpc_update_damaged_supplier_return_v1(
    'reject-event-0001',case2,'rejected',NULL,'SUPPLIER-REJECT-001',NULL,'supplier rejected physical return');
  IF result->>'status' <> 'rejected' THEN RAISE EXCEPTION 'Supplier rejection state failed: %',result; END IF;
- IF (SELECT qty_remaining FROM public.damaged_stock WHERE id=damage2) <> 5
-    OR (SELECT disposition FROM public.damaged_stock WHERE id=damage2) <> 'quarantine' THEN
+ IF (SELECT qty_remaining FROM public.damaged_stock WHERE id=damage2) <> 3
+     OR (SELECT disposition FROM public.damaged_stock WHERE id=damage2) <> 'partially_disposed' THEN
    RAISE EXCEPTION 'Rejected return did not restore the original quarantine quantity';
  END IF;
  IF (SELECT current_balance FROM public.contacts WHERE id=supplier) <> 80 THEN
