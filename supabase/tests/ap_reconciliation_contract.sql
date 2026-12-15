@@ -1,0 +1,34 @@
+do $ap_contract$
+declare
+  v_read text := lower(pg_get_functiondef('public.rpc_ap_reconciliation_v1()'::regprocedure));
+  v_payment text := lower(pg_get_functiondef('public.rpc_record_ap_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text)'::regprocedure));
+begin
+  if position('fn_assert_manual_permission(array[''ap''])' in v_read)=0
+     or position('current_company_id()' in v_read)=0
+     or position('security definer' in v_read)=0
+     or position('set search_path = pg_catalog, extensions, public, pg_temp' in v_read)=0 then
+    raise exception 'AP SECURITY: reconciliation must be tenant scoped and AP permission gated';
+  end if;
+  if position('unresolved_legacy' in v_read)=0
+     or position('open_commitment' in v_read)=0
+     or position('verified_grn' in v_read)=0
+     or position('verified_legacy' in v_read)=0
+     or position('payment_integrity_review' in v_read)=0
+     or position('payment_enabled' in v_read)=0
+     or position('account_code=''2100''' in v_read)=0 then
+    raise exception 'AP INTEGRITY: reconciliation must classify all purchase source states and verify AP ledger';
+  end if;
+  if position('purchase has no verified receipt ledger' in v_payment)=0
+     or position('purchase ap payment ledger does not reconcile' in v_payment)=0
+     or position('verified purchase ap balance' in v_payment)=0
+     or position('coalesce(is_received,false)=true' in v_payment)=0 then
+    raise exception 'AP PAYMENT: only received, ledger-verified purchase AP may be paid';
+  end if;
+  if has_function_privilege('anon','public.rpc_ap_reconciliation_v1()','EXECUTE')
+     or not has_function_privilege('authenticated','public.rpc_ap_reconciliation_v1()','EXECUTE')
+     or has_function_privilege('anon','public.rpc_record_ap_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text)','EXECUTE')
+     or not has_function_privilege('authenticated','public.rpc_record_ap_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text)','EXECUTE') then
+    raise exception 'AP SECURITY: RPC grants are incorrect';
+  end if;
+end
+$ap_contract$;
