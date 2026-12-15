@@ -98,7 +98,7 @@ begin
     raise exception 'AP RUNTIME: paginated reconciliation first page/has_more contract failed';
   end if;
   v_data := public.rpc_ap_reconciliation_v1(2,5);
-  if jsonb_array_length(v_data->'purchases') <> 1 or (v_data->>'has_more')::boolean is not false then
+  if jsonb_array_length(v_data->'purchases') <> 2 or (v_data->>'has_more')::boolean is not false then
     raise exception 'AP RUNTIME: paginated reconciliation final page contract failed';
   end if;
   v_data := public.rpc_ap_reconciliation_v1();
