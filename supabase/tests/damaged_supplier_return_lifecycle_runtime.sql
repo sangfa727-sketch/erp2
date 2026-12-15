@@ -72,13 +72,13 @@ BEGIN
    RAISE EXCEPTION 'Refund did not restore supplier subledger balance exactly once';
  END IF;
 
+ -- The later GRN creates a payable of 100; the prior supplier credit leaves 70 payable.
+ UPDATE public.contacts SET current_balance=current_balance+100 WHERE id=supplier;
  result := public.rpc_update_damaged_supplier_return_v1(
    'offset-event-0001',case1,'offset_recorded',30,'PO-OFFSET-001',NULL,'offset against later invoice');
  IF result->>'status' <> 'settled' THEN RAISE EXCEPTION 'Mixed refund/offset settlement failed: %',result; END IF;
 
- -- A later payable invoice consumes the supplier credit; the offset action itself
- -- is a reconciliation marker and must not post the payable a second time.
- UPDATE public.contacts SET current_balance=current_balance+30 WHERE id=supplier;
+ -- The offset action is a reconciliation marker only; the source GRN already posted the payable.
  result := public.rpc_update_damaged_supplier_return_v1(
    'refund-event-0001',case1,'refund_recorded',10,'BANK-REF-001',bank,'partial refund');
  IF coalesce((result->>'idempotent_replay')::boolean,false) IS NOT TRUE THEN
@@ -87,8 +87,8 @@ BEGIN
  IF (SELECT current_balance FROM public.bank_accounts WHERE id=bank) <> 1010 THEN
    RAISE EXCEPTION 'Refund replay duplicated bank balance';
  END IF;
- IF (SELECT current_balance FROM public.contacts WHERE id=supplier) <> 0 THEN
-   RAISE EXCEPTION 'Supplier balance did not reconcile after offset invoice';
+ IF (SELECT current_balance FROM public.contacts WHERE id=supplier) <> 70 THEN
+   RAISE EXCEPTION 'Supplier balance changed during offset confirmation';
  END IF;
 
  -- A return rejected by the supplier must reverse its original journal and restore quarantine.
