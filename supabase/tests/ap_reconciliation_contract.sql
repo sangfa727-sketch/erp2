@@ -41,5 +41,11 @@ begin
      or not has_function_privilege('authenticated','public.rpc_record_ap_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text)','EXECUTE') then
     raise exception 'AP SECURITY: RPC grants are incorrect';
   end if;
+  if to_regclass('public.idx_ledger_company_ref_account') is null
+     or to_regclass('public.idx_ledger_company_reversal_group') is null
+     or to_regclass('public.idx_ap_payments_company_purchase') is null
+     or to_regclass('public.idx_ap_payments_company_unlinked_supplier') is null then
+    raise exception 'AP PERFORMANCE: reconciliation lookup indexes are missing';
+  end if;
 end
 $ap_contract$;
