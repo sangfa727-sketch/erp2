@@ -215,6 +215,14 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/ar_reconciliation_contract.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/ar_reconciliation_runtime.sql
 
+      - name: Damaged Supplier Return settlement runtime
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/damaged_supplier_return_test
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres damaged_supplier_return_test
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/damaged_supplier_return_lifecycle_runtime.sql
+
       - name: Financial integrity source contract
         run: node scripts/financial-integrity-contract.mjs
 
