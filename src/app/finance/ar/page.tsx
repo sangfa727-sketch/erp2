@@ -655,9 +655,9 @@ export default function ARPage() {
                   <tr>
                     <th className="p-3 w-8">
                       <input type="checkbox" className="w-4 h-4"
-                        checked={selectedSales.length === (selectedCustomerData?.sales.filter(s=>Number(s.total_amount)-Number(s.amount_received)>0).length||0) && selectedSales.length > 0}
+                        checked={selectedSales.length === (selectedCustomerData?.sales.filter(s=>s.payment_enabled).length||0) && selectedSales.length > 0}
                         onChange={e => {
-                          if (e.target.checked) setSelectedSales(selectedCustomerData?.sales.filter(s=>Number(s.total_amount)-Number(s.amount_received)>0).map(s=>s.id)||[])
+                          if (e.target.checked) setSelectedSales(selectedCustomerData?.sales.filter(s=>s.payment_enabled).map(s=>s.id)||[])
                           else setSelectedSales([])
                         }}/>
                     </th>
@@ -671,13 +671,13 @@ export default function ARPage() {
                 </thead>
                 <tbody>
                   {selectedCustomerData?.sales.map(s => {
-                    const debt = Number(s.total_amount) - Number(s.amount_received)
+                    const debt = Number(s.outstanding_balance || 0)
                     return (
                       <tr key={s.id} data-pressable
                         className={"border-b cursor-pointer transition-colors " + (selectedSales.includes(s.id) ? "bg-warning-bg" : "hover:bg-surface-2")}
-                        onClick={() => debt > 0 && !batchPlan && toggleSale(s.id)}>
+                        onClick={() => debt > 0 && s.payment_enabled && !batchPlan && toggleSale(s.id)}>
                         <td className="p-3" onClick={e => e.stopPropagation()}>
-                          {debt > 0 && <input type="checkbox" className="w-4 h-4" checked={selectedSales.includes(s.id)} onChange={() => toggleSale(s.id)} disabled={!!batchPlan}/>}
+                          {debt > 0 && s.payment_enabled && <input type="checkbox" className="w-4 h-4" checked={selectedSales.includes(s.id)} onChange={() => toggleSale(s.id)} disabled={!!batchPlan}/>}
                         </td>
                         <td className="p-3 text-xs text-ink-muted">
                           {new Date(s.created_at).toLocaleDateString()}<br/>
@@ -754,7 +754,7 @@ export default function ARPage() {
             <h2 className="text-lg font-bold mb-2">{t.ar_modal_title}</h2>
             <div className="bg-warning-bg rounded-lg p-3 mb-4 text-sm">
               <p className="font-medium text-ink"><User className="inline w-4 h-4 mr-1" />{(receiveModal.txn.customer as any)?.contact_name}</p>
-              <p className="text-warning">{t.ar_col_debt}: <span className="font-bold">K {(Number(receiveModal.txn.total_amount)-Number(receiveModal.txn.amount_received)).toLocaleString()}</span></p>
+              <p className="text-warning">{t.ar_col_debt}: <span className="font-bold">K {Number(receiveModal.txn.outstanding_balance || 0).toLocaleString()}</span></p>
               <div className="mt-2 space-y-0.5">
                 {(receiveModal.txn.items||[]).map((item,i) => (
                   <div key={i} className="text-xs text-ink-muted flex gap-1">
