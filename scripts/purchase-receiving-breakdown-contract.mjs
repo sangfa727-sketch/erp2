@@ -9,8 +9,8 @@ const checks = [
     page.includes('Number(item.qty ?? 0)') &&
     page.includes('Number(item.received_qty ?? 0)')],
   ['sellable and damaged quantities come from GRN line detail, not assumptions',
-    page.includes("line.qty_good || 0") &&
-    page.includes("line.qty_damaged || 0") &&
+    page.includes("line.qty_good ?? 0") &&
+    page.includes("line.qty_damaged ?? 0") &&
     page.includes('sellable: verified ? sellable : null') &&
     page.includes('damaged: verified ? damaged : null')],
   ['legacy or incomplete GRN breakdown is explicitly unverified',
