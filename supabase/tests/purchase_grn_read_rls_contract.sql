@@ -92,6 +92,8 @@ select set_config('test.company_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false
 select set_config('test.permissions','purchases',false);
 
 do $purchase_read$
+declare
+  v_rows integer;
 begin
   if (select count(*) from public.grn) <> 1
      or (select count(*) from public.grn_items) <> 1
@@ -111,19 +113,19 @@ begin
   exception when insufficient_privilege then
     null;
   end;
-  begin
-    update public.grn_items set qty_good=99
-    where id='20000000-0000-4000-8000-000000000001';
+  update public.grn_items set qty_good=99
+  where id='20000000-0000-4000-8000-000000000001';
+  get diagnostics v_rows = row_count;
+  if v_rows <> 0 then
     raise exception 'RBAC: Purchase-only staff updated GRN receipt detail';
-  exception when insufficient_privilege then
-    null;
-  end;
-  begin
-    delete from public.grn_items where id='20000000-0000-4000-8000-000000000001';
+  end if;
+
+  delete from public.grn_items
+  where id='20000000-0000-4000-8000-000000000001';
+  get diagnostics v_rows = row_count;
+  if v_rows <> 0 then
     raise exception 'RBAC: Purchase-only staff deleted GRN receipt detail';
-  exception when insufficient_privilege then
-    null;
-  end;
+  end if;
 end;
 $purchase_read$;
 
