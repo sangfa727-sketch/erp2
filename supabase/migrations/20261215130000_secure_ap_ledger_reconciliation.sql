@@ -205,14 +205,21 @@ begin
           then round(greatest(0,coalesce(p.grand_total,p.items_total,0)-coalesce(p.amount_paid,0)),2)
           else 0
         end,
+        'remaining_goods_total', round(remaining.remaining_goods_total,2),
+        'unallocated_advance', round(greatest(0,coalesce(p.prepaid_amount,0)-receipt.allocated_prepaid),2),
         'open_commitment_balance', case
-          when not coalesce(p.is_received,false) and grn.grn_count=0
-          then round(greatest(0,coalesce(p.grand_total,p.items_total,0)-coalesce(p.amount_paid,0)),2)
+          when not coalesce(p.is_received,false)
+          then round(greatest(0,
+            case when remaining.item_count>0 then remaining.remaining_goods_total
+              else greatest(0,coalesce(p.grand_total,p.items_total,0)-coalesce(p.amount_paid,0))
+            end
+            - greatest(0,coalesce(p.prepaid_amount,0)-receipt.allocated_prepaid)
+          ),2)
           else 0
         end,
         'advance_amount', case
-          when not coalesce(p.is_received,false) and grn.grn_count=0
-          then round(greatest(0,coalesce(p.prepaid_amount,0)),2)
+          when not coalesce(p.is_received,false)
+          then round(greatest(0,coalesce(p.prepaid_amount,0)-receipt.allocated_prepaid),2)
           else 0
         end,
         'supplier_current_balance', coalesce(c.current_balance,0),
@@ -234,6 +241,17 @@ begin
     from public.grn g
     where g.company_id=v_company_id and g.purchase_id=p.id
   ) grn on true
+  left join lateral (
+    select coalesce(sum(g.accounting_paid),0) as allocated_prepaid
+    from public.grn g
+    where g.company_id=v_company_id and g.purchase_id=p.id
+  ) receipt on true
+  left join lateral (
+    select count(*)::integer as item_count,
+           coalesce(sum(greatest(pi.qty-coalesce(pi.received_qty,0),0)*pi.unit_price),0) as remaining_goods_total
+    from public.purchase_items pi
+    where pi.purchase_id=p.id
+  ) remaining on true
   left join lateral (
     select count(*)>0 as has_posting,
            coalesce(sum(l.credit-l.debit) filter (where l.account_code='2100'),0) as source_ap
