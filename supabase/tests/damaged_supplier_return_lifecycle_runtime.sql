@@ -164,6 +164,19 @@ BEGIN
       'public.rpc_update_damaged_supplier_return_v1(text,uuid,text,numeric,text,uuid,text)'::regprocedure,'EXECUTE') THEN
    RAISE EXCEPTION 'Supplier Return settlement RPC grants are incorrect';
  END IF;
+ IF NOT EXISTS (
+   SELECT 1 FROM pg_policies
+   WHERE schemaname='public' AND tablename='damaged_stock_supplier_returns'
+     AND policyname='damaged_stock_supplier_returns_company_read'
+     AND qual ILIKE '%fn_has_manual_permission%'
+ ) OR NOT EXISTS (
+   SELECT 1 FROM pg_policies
+   WHERE schemaname='public' AND tablename='damaged_stock_supplier_return_events'
+     AND policyname='damaged_stock_supplier_return_events_company_read'
+     AND qual ILIKE '%fn_has_manual_permission%'
+ ) THEN
+   RAISE EXCEPTION 'Supplier Return case/event read policies do not enforce damage-module permission';
+ END IF;
 
  RAISE NOTICE 'PASS: supplier return case creation, acceptance, partial credit note, refund, offset, idempotency, rejection reversal, quarantine restore, and tenant boundary';
 END
