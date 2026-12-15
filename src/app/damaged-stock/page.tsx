@@ -366,7 +366,7 @@ export default function DamagedStockPage() {
           <section className="mt-6 rounded-xl border border-line bg-surface-1 p-4">
             <div className="mb-3">
               <h2 className="font-bold text-ink">Supplier Return Settlement Tracking</h2>
-              <p className="text-xs text-ink-muted mt-1">ပစ္စည်းပြန်ပို့ပြီးနောက် Supplier လက်ခံမှု၊ Credit Note၊ Refund နှင့် Invoice Offset အခြေအနေများ</p>
+              <p className="text-xs text-ink-muted mt-1">ပစ္စည်းပြန်ပို့ပြီးနောက် Supplier လက်ခံမှု၊ Credit Note၊ Refund နှင့် Invoice Offset အခြေအနေများ။ Legacy မှတ်တမ်းများကို အထောက်အထားမစစ်ဘဲ ထပ်မံစာရင်းမတင်နိုင်ပါ။</p>
             </div>
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
               {supplierReturns.map(item => {
@@ -376,7 +376,7 @@ export default function DamagedStockPage() {
                   && ['accepted','credit_note_confirmed','partially_refunded','partially_offset','partially_settled'].includes(item.status)
                   && creditAmount === settled
                   && creditAmount < Number(item.supplier_amount || 0)
-                const canRefund = canManageDamage && canManagePurchases
+                const canRefund = canManageDamage && canManagePurchases && bankAccounts.length > 0
                   && ['accepted','credit_note_confirmed','partially_refunded','partially_offset','partially_settled'].includes(item.status)
                   && settled < (creditAmount > 0 ? creditAmount : Number(item.supplier_amount || 0))
                 const canOffset = canManageDamage && canManagePurchases && creditAmount > settled
@@ -388,7 +388,7 @@ export default function DamagedStockPage() {
                         <p className="font-semibold text-ink truncate">{item.supplier?.contact_name || 'Supplier'} · {Number(item.quantity).toLocaleString()} units</p>
                         <p className="text-xs text-ink-muted mt-1">Return ID: {String(item.id).slice(0,8)} · {new Date(item.created_at).toLocaleDateString()}</p>
                       </div>
-                      <span className="shrink-0 rounded-full bg-info-bg px-2 py-1 text-xs text-info">{item.status}</span>
+                      <span className="shrink-0 rounded-full bg-info-bg px-2 py-1 text-xs text-info">{({awaiting_supplier:'Supplier အတည်ပြုရန်',accepted:'Supplier လက်ခံပြီး',credit_note_confirmed:'Credit Note အတည်ပြုပြီး',partially_refunded:'တစ်စိတ်တစ်ပိုင်း Refund',partially_offset:'တစ်စိတ်တစ်ပိုင်း Offset',partially_settled:'တစ်စိတ်တစ်ပိုင်းရှင်းပြီး',refunded:'Refund ပြီး',offset:'Offset ပြီး',settled:'အပြည့်အဝရှင်းပြီး',rejected:'Supplier ငြင်းပယ်/ပြန်လည်ညှိပြီး',legacy_review:'အထောက်အထား ပြန်စစ်ရန်'} as Record<string,string>)[item.status] || item.status}</span>
                     </div>
                     <div className="grid grid-cols-2 gap-2 mt-3 text-xs">
                       <p className="text-ink-muted">Supplier Credit: <strong className="text-ink">K {Number(item.supplier_amount).toLocaleString()}</strong></p>
@@ -400,7 +400,7 @@ export default function DamagedStockPage() {
                       <div className="mt-3 border-t border-line pt-2 space-y-1">
                         {item.events.slice(-3).map((event: any, index: number) => (
                           <p key={event.created_at + event.action + index} className="text-xs text-ink-muted">
-                            {event.action.replaceAll('_',' ')} · {event.reference || '—'} · {new Date(event.created_at).toLocaleDateString()}
+                            {event.action.replaceAll('_',' ')} · K {Number(event.amount || 0).toLocaleString()} · {event.reference || '—'} · {new Date(event.created_at).toLocaleDateString()}
                           </p>
                         ))}
                       </div>
@@ -499,7 +499,7 @@ export default function DamagedStockPage() {
                 className="px-4 py-2 rounded-lg border border-line text-ink-secondary min-h-11 disabled:opacity-50">ပယ်ဖျက်</button>
               <button type="submit" disabled={returning}
                 className="px-4 py-2 rounded-lg bg-amber-600 text-white font-semibold disabled:opacity-50 min-h-11 active:scale-95 hover:brightness-110">
-                {returning ? 'လုပ်ဆောင်နေသည်…' : 'Supplier Return အတည်ပြုမည်'}
+                {returning ? 'လုပ်ဆောင်နေသည်…' : 'Supplier ထံ ပြန်ပို့မှု မှတ်တမ်းတင်မည်'}
               </button>
             </div>
           </form>
