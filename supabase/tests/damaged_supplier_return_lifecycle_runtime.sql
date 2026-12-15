@@ -99,7 +99,7 @@ BEGIN
 
  -- The offset action is a reconciliation marker only; the source GRN already posted the payable.
  result := public.rpc_update_damaged_supplier_return_v1(
-   'refund-event-0001',case1,'refund_recorded',10,'BANK-REF-001',bank,'partial refund');
+   'refund-event-0001',case1,'refund_recorded',10,'BANK-REF-001',bank,'direct partial refund');
  IF coalesce((result->>'idempotent_replay')::boolean,false) IS NOT TRUE THEN
    RAISE EXCEPTION 'Refund replay was not recognized as idempotent';
  END IF;
