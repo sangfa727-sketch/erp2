@@ -3,10 +3,13 @@ declare
   v_company uuid := '11111111-1111-4111-8111-111111111111';
   v_other_company uuid := '22222222-2222-4222-8222-222222222222';
   v_supplier uuid := '33333333-3333-4333-8333-333333333333';
+  v_supplier_unlinked uuid := 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
   v_verified uuid := '44444444-4444-4444-8444-444444444444';
   v_unresolved uuid := '55555555-5555-4555-8555-555555555555';
   v_open uuid := '66666666-6666-4666-8666-666666666666';
   v_reversed uuid := '77777777-7777-4777-8777-777777777777';
+  v_unlinked_purchase uuid := 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+  v_unlinked_payment uuid := 'ffffffff-ffff-4fff-8fff-ffffffffffff';
   v_group uuid := '88888888-8888-4888-8888-888888888888';
   v_payment uuid := '99999999-9999-4999-8999-999999999999';
   v_data jsonb;
@@ -18,13 +21,16 @@ begin
   perform set_config('test.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
   perform set_config('test.permissions','ap',false);
   insert into public.contacts(id,company_id,contact_name,contact_type,current_balance)
-  values(v_supplier,v_company,'Supplier A','supplier',100000);
+  values
+    (v_supplier,v_company,'Supplier A','supplier',100000),
+    (v_supplier_unlinked,v_company,'Supplier B','supplier',15000);
   insert into public.purchases(id,company_id,supplier_id,po_no,items_total,grand_total,amount_paid,prepaid_amount,transport_fee,is_received,ledger_entry_group_id)
   values
     (v_verified,v_company,v_supplier,'PO-V',100000,100000,25000,0,0,true,v_group),
     (v_unresolved,v_company,v_supplier,'PO-U',50000,50000,0,0,0,true,null),
     (v_open,v_company,v_supplier,'PO-O',80000,80000,20000,20000,0,false,null),
-    (v_reversed,v_company,v_supplier,'PO-R',225000,225000,0,0,0,true,null);
+    (v_reversed,v_company,v_supplier,'PO-R',225000,225000,0,0,0,true,null),
+    (v_unlinked_purchase,v_company,v_supplier_unlinked,'PO-UP',20000,20000,0,0,0,true,null);
   insert into public.ledger(company_id,account_code,debit,credit,entry_group_id,ref_id,description)
   values
     (v_company,'1200',100000,0,v_group,v_verified,'Purchase inventory'),
@@ -35,7 +41,10 @@ begin
   insert into public.ledger(company_id,account_code,debit,credit,entry_group_id,ref_id,description)
   values
     (v_company,'2100',0,225000,'bbbbbbbb-0000-4000-8000-000000000001',v_reversed,'Duplicate PO'),
-    (v_company,'2100',225000,0,'cccccccc-0000-4000-8000-000000000001',v_reversed,'Reversal of duplicate PO');
+    (v_company,'2100',225000,0,'cccccccc-0000-4000-8000-000000000001',v_reversed,'Reversal of duplicate PO'),
+    (v_company,'1200',20000,0,'dddddddd-0000-4000-8000-000000000001',v_unlinked_purchase,'Purchase inventory'),
+    (v_company,'2100',0,20000,'dddddddd-0000-4000-8000-000000000001',v_unlinked_purchase,'Purchase AP'),
+    (v_company,'2100',5000,0,'eeeeeeee-0000-4000-8000-000000000001',v_unlinked_payment,'Unlinked supplier payment');
 
   v_data := public.rpc_ap_reconciliation_v1();
   select value into v_row from jsonb_array_elements(v_data->'purchases') value where value->>'id'=v_verified::text;
@@ -60,6 +69,13 @@ begin
   if (v_row->>'payable_amount')::numeric <> 0
      or (v_row->>'payment_enabled')::boolean is not false then
     raise exception 'AP RUNTIME: reversed purchase must not remain payable';
+  end if;
+  select value into v_row from jsonb_array_elements(v_data->'purchases') value where value->>'id'=v_unlinked_purchase::text;
+  if v_row->>'source_status' <> 'payment_integrity_review'
+     or (v_row->>'payable_amount')::numeric <> 0
+     or (v_row->>'unlinked_supplier_payment_total')::numeric <> 5000
+     or (v_row->>'payment_enabled')::boolean is not false then
+    raise exception 'AP RUNTIME: unallocated supplier payment must block per-purchase settlement until reviewed';
   end if;
 
   v_result := public.rpc_record_ap_payment_v2(
