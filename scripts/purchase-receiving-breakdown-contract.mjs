@@ -1,0 +1,52 @@
+import { readFileSync } from 'node:fs'
+
+const page = readFileSync('src/app/purchases/page.tsx', 'utf8')
+const checks = [
+  ['Purchase lines load their linked GRN receipt quantities',
+    page.includes('receipt_lines:grn_items!grn_items_purchase_item_id_fkey(qty_good,qty_damaged)')],
+  ['ordered, received, and remaining quantities are derived per PO line',
+    page.includes('ordered: Math.max') === false &&
+    page.includes('remaining: Math.max(0, ordered - received)') &&
+    page.includes('Number(item.qty || 0)') &&
+    page.includes('Number(item.received_qty || 0)')],
+  ['sellable and damaged quantities come from GRN line detail, not assumptions',
+    page.includes("line.qty_good || 0") &&
+    page.includes("line.qty_damaged || 0") &&
+    page.includes('sellable: verified ? sellable : null') &&
+    page.includes('damaged: verified ? damaged : null')],
+  ['legacy or incomplete GRN breakdown is explicitly unverified',
+    page.includes('Math.abs(accounted - received) <= 0.0001') &&
+    page.includes('အသေးစိတ် မအတည်ပြုရသေး') &&
+    page.includes('GRN မှတ်တမ်းနှင့် ပြန်လည်တိုက်ဆိုင်စစ်ဆေးရန် လိုအပ်သည်')],
+  ['over-receipt and purchase completion mismatches are flagged for review',
+    page.includes('received > ordered + 0.0001') &&
+    page.includes('!!purchase.is_received !== completed') &&
+    page.includes('စစ်ဆေးရန်')],
+  ['purchase receiving status distinguishes pending, partial, and completed',
+    page.includes('တစ်စိတ်တစ်ပိုင်း') &&
+    page.includes('မလက်ခံရသေး') &&
+    page.includes('ပြီးပြည့်စုံ')],
+  ['mobile Purchase cards show ordered, received, and remaining totals',
+    page.includes('grid grid-cols-3 gap-2 mt-3 text-xs') &&
+    page.includes('qtyText(summary.ordered)') &&
+    page.includes('qtyText(summary.received)') &&
+    page.includes('qtyText(summary.remaining)')],
+  ['mobile item details show ordered, received, remaining, sellable, and damaged quantities',
+    page.includes('qtyText(detail.ordered)') &&
+    page.includes('qtyText(detail.received)') &&
+    page.includes('qtyText(detail.remaining)') &&
+    page.includes('qtyText(detail.sellable as number)') &&
+    page.includes('qtyText(detail.damaged as number)')],
+  ['desktop Purchase rows show the same item-level receiving breakdown',
+    page.includes('qtyText(detail.ordered)') &&
+    page.includes('qtyText(detail.received)') &&
+    page.includes('qtyText(detail.remaining)') &&
+    page.includes('qtyText(detail.sellable as number)') &&
+    page.includes('qtyText(detail.damaged as number)')],
+  ['GRN receipt quantities remain distinct from remaining supplier delivery quantities',
+    page.includes('remaining: Math.max(0, ordered - received)') &&
+    page.includes('damaged: verified ? damaged : null')],
+]
+const failed = checks.filter(([, ok]) => !ok)
+for (const [name, ok] of checks) process.stdout.write(`${ok ? 'PASS' : 'FAIL'} ${name}\\n`)
+if (failed.length) process.exit(1)
