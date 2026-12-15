@@ -35,7 +35,7 @@ create table public.purchases(
 );
 create table public.purchase_items(
  id uuid primary key, purchase_id uuid not null, product_id uuid,
- qty numeric, unit_price numeric
+ qty numeric, received_qty numeric not null default 0, unit_price numeric
 );
 create table public.products(
  id uuid primary key, company_id uuid not null, name text, unit text
