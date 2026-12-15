@@ -180,12 +180,31 @@ export default function GRNPage() {
         p_items: items.map(item => ({ ...item, batch_no: item.batch_no || grnNo })),
       })
       if (error) {
-        setMsg('GRN သိမ်းဆည်း၍မရပါ။ အချက်အလက်များကို စစ်ဆေးပြီး ပြန်ကြိုးစားပါ။')
+        const errorCode = typeof error.code === 'string' && error.code.trim() ? error.code : 'UNKNOWN'
+        console.error('[GRN] save RPC rejected:', {
+          code: errorCode,
+          message: error.message,
+          details: error.details,
+          hint: error.hint,
+        })
+        const reason = errorCode === '42501'
+          ? 'လုပ်ပိုင်ခွင့် သို့မဟုတ် Company Access ကို စစ်ဆေးပါ။'
+          : errorCode === 'PGRST202'
+            ? 'Backend RPC Version မကိုက်ညီပါ။'
+            : errorCode === '22023'
+              ? 'PO, Shipment, Qty သို့မဟုတ် Cost စည်းမျဉ်းတစ်ခု မကိုက်ညီပါ။'
+              : errorCode === '23505'
+                ? 'ထပ်နေသော GRN မှတ်တမ်း ဖြစ်နိုင်ပါသည်။'
+                : 'အချက်အလက်များနှင့် Backend ချိတ်ဆက်မှုကို စစ်ဆေးပါ။'
+        setMsg(`GRN သိမ်းဆည်း၍မရပါ။ ${reason} (Error Code: ${errorCode})`)
         setSaving(false)
         return
       }
     } catch (error) {
-      setMsg('GRN သိမ်းဆည်းမှု အတည်မပြုနိုင်ပါ။ ထပ်မံမလုပ်ဆောင်မီ မှတ်တမ်းကို ပြန်စစ်ပါ။')
+      const caught = error as { code?: unknown; message?: unknown }
+      const errorCode = typeof caught?.code === 'string' && caught.code.trim() ? caught.code : 'UNKNOWN'
+      console.error('[GRN] save request failed:', { code: errorCode, message: caught?.message })
+      setMsg(`GRN သိမ်းဆည်းမှု အတည်မပြုနိုင်ပါ။ မှတ်တမ်းကို ပြန်စစ်ပါ။ (Error Code: ${errorCode})`)
       setSaving(false)
       return
     }
