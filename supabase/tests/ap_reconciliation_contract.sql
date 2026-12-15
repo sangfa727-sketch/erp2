@@ -1,6 +1,6 @@
 do $ap_contract$
 declare
-  v_read text := lower(pg_get_functiondef('public.rpc_ap_reconciliation_v1()'::regprocedure));
+  v_read text := lower(pg_get_functiondef('public.rpc_ap_reconciliation_v1(integer,integer)'::regprocedure));
   v_payment text := lower(pg_get_functiondef('public.rpc_record_ap_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text)'::regprocedure));
 begin
   if position('fn_assert_manual_permission' in v_read)=0 or position('''ap''' in v_read)=0
@@ -31,7 +31,7 @@ begin
      or position('allocated_prepaid' in v_read)=0 then
     raise exception 'AP PAYMENT: only received, ledger-verified purchase AP may be paid';
   end if;
-  if has_function_privilege('anon','public.rpc_ap_reconciliation_v1()','EXECUTE')
+  if has_function_privilege('anon','public.rpc_ap_reconciliation_v1(integer,integer)','EXECUTE')
      or not has_function_privilege('authenticated','public.rpc_ap_reconciliation_v1()','EXECUTE')
      or has_function_privilege('anon','public.rpc_record_ap_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text)','EXECUTE')
      or not has_function_privilege('authenticated','public.rpc_record_ap_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text)','EXECUTE') then
