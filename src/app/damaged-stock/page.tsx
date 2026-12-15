@@ -408,10 +408,10 @@ export default function DamagedStockPage() {
                 const remainingAcceptedQuantity = Math.max(0, acceptedQuantity - creditedQuantity)
                 const remainingCreditAmount = Math.max(0, creditAmount - creditNoteRefunded - offsetAmount)
                 const canAccept = canManageDamage && canManagePurchases
-                  && ['awaiting_supplier','accepted','credit_note_confirmed','partially_refunded','partially_offset','partially_settled'].includes(item.status)
+                  && ['awaiting_supplier','accepted','credit_note_confirmed','partially_refunded','partially_offset','partially_settled','settled'].includes(item.status)
                   && acceptedQuantity < Number(item.quantity || 0)
                 const canConfirmNote = canManageDamage && canManagePurchases
-                  && ['accepted','credit_note_confirmed','partially_refunded','partially_offset','partially_settled'].includes(item.status)
+                  && ['accepted','credit_note_confirmed','partially_refunded','partially_offset','partially_settled','settled'].includes(item.status)
                   && remainingAcceptedQuantity > 0
                 const canRefund = canManageDamage && canManagePurchases && bankAccounts.length > 0
                   && remainingCreditAmount > 0
