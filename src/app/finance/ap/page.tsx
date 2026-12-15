@@ -26,6 +26,16 @@ interface CreditPurchase {
   supplier_id: string | null
   supplier?: { contact_name: string }
   items?: { qty: number; unit_price: number; product?: { name: string; unit: string } }[]
+  source_status: 'verified_grn' | 'verified_legacy' | 'unresolved_legacy' | 'open_commitment' | 'payment_integrity_review'
+  source_ap: number
+  payment_total: number
+  payable_amount: number
+  unresolved_candidate_balance: number
+  open_commitment_balance: number
+  advance_amount: number
+  supplier_current_balance: number
+  grn_count: number
+  payment_enabled: boolean
 }
 interface BankAccount { id: string; account_name: string; account_type?: { icon: string } }
 interface APPayment {
@@ -39,6 +49,10 @@ export default function APPage() {
   const { t } = useI18n()
   const supabase = createClient() // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS
   const [creditPurchases, setCreditPurchases] = useState<CreditPurchase[]>([])
+  const [unresolvedPurchases, setUnresolvedPurchases] = useState<CreditPurchase[]>([])
+  const [openCommitments, setOpenCommitments] = useState<CreditPurchase[]>([])
+  const [purchasePage, setPurchasePage] = useState(1)
+  const [paymentPage, setPaymentPage] = useState(1)
   const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([])
   const [payments, setPayments] = useState<APPayment[]>([])
   const [loading, setLoading] = useState(true)
@@ -66,25 +80,39 @@ export default function APPage() {
         setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
         return
       }
-      const [{ data: purch, error: purchaseError }, { data: banks, error: bankError }, { data: pays, error: paymentError }] = await Promise.all([
-        supabase.from('purchases')
-          .select('id,items_total,amount_paid,created_at,supplier_id,supplier:supplier_id(contact_name),items:purchase_items(qty,unit_price,product:product_id(name,unit))')
-          .eq('company_id', cid).order('created_at', { ascending: false }),
+      const [{ data: reconciliation, error: reconciliationError }, { data: banks, error: bankError }] = await Promise.all([
+        supabase.rpc('rpc_ap_reconciliation_v1'),
         supabase.from('bank_accounts').select('id,account_name,account_type:account_type_id(icon)')
           .eq('company_id', cid).eq('is_active', true).eq('is_deleted', false),
-        supabase.from('ap_payments').select('*,contact:contact_id(contact_name),bank_account:bank_account_id(account_name)')
-          .eq('company_id', cid).order('created_at', { ascending: false }).limit(100),
       ])
-      if (purchaseError) throw purchaseError
+      if (reconciliationError) throw reconciliationError
       if (bankError) throw bankError
-      if (paymentError) throw paymentError
-      const credits = ((purch as any) || []).filter((x: any) => Number(x.amount_paid) < Number(x.items_total))
-      setCreditPurchases(credits)
+
+      const reconciled = ((reconciliation as any)?.purchases || []) as CreditPurchase[]
+      setCreditPurchases(reconciled.filter(p => p.payment_enabled && Number(p.payable_amount) > 0))
+      setUnresolvedPurchases(reconciled.filter(p => p.source_status === 'unresolved_legacy' || p.source_status === 'payment_integrity_review'))
+      setOpenCommitments(reconciled.filter(p => p.source_status === 'open_commitment'))
       setBankAccounts((banks as any) || [])
-      setPayments((pays as any) || [])
+
+      const allPayments: APPayment[] = []
+      const paymentPageSize = 1000
+      for (let offset = 0; ; offset += paymentPageSize) {
+        const { data: batch, error: paymentError } = await supabase.from('ap_payments')
+          .select('*,contact:contact_id(contact_name),bank_account:bank_account_id(account_name)')
+          .eq('company_id', cid).order('created_at', { ascending: false })
+          .order('id', { ascending: false }).range(offset, offset + paymentPageSize - 1)
+        if (paymentError) throw paymentError
+        allPayments.push(...((batch as any) || []))
+        if (!batch || batch.length < paymentPageSize) break
+      }
+      setPayments(allPayments)
+      setPurchasePage(1)
+      setPaymentPage(1)
     } catch (error) {
       console.error('[AP] load failed:', error)
       setCreditPurchases([])
+      setUnresolvedPurchases([])
+      setOpenCommitments([])
       setBankAccounts([])
       setPayments([])
       setLoadError('ပေးရန်ရှိငွေစာရင်း ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
@@ -100,7 +128,7 @@ export default function APPage() {
   creditPurchases.forEach(p => {
     const supId = p.supplier_id || 'unknown'
     const supName = (p.supplier as any)?.contact_name || 'Unknown'
-    const debt = Number(p.items_total) - Number(p.amount_paid)
+    const debt = Number(p.payable_amount)
     if (!supplierMap.has(supId)) supplierMap.set(supId, { name: supName, purchases: [], totalDebt: 0 })
     const entry = supplierMap.get(supId)!
     entry.purchases.push(p)
@@ -115,7 +143,7 @@ export default function APPage() {
     : payments
 
   const openPay = (purchase: CreditPurchase) => {
-    const maxAmt = Number(purchase.items_total) - Number(purchase.amount_paid)
+    const maxAmt = Number(purchase.payable_amount)
     setAmount(String(maxAmt))
     setModal({ open: true, purchase })
     setRequestKey(null)
@@ -126,7 +154,7 @@ export default function APPage() {
     if (!modal.purchase) return
     if (!amount || !Number.isFinite(Number(amount)) || Number(amount) <= 0) { setMsg(t.ap_err_amount); return }
     const payAmt = Number(amount)
-    const maxAmt = Number(modal.purchase.items_total) - Number(modal.purchase.amount_paid)
+    const maxAmt = Number(modal.purchase.payable_amount)
     if (!Number.isFinite(maxAmt) || maxAmt <= 0 || payAmt > maxAmt) {
       setMsg('ပေးချေမည့်ငွေသည် ကျန်ရှိသော အကြွေးပမာဏထက် မပိုရပါ')
       return
@@ -191,10 +219,36 @@ export default function APPage() {
 
         {/* Total AP */}
         <div className="rounded-xl p-4 mb-4">
-          <div className="text-sm text-danger mb-1"><Send className="inline w-4 h-4 mr-1" />{t.ap_total}</div>
+          <div className="text-sm text-danger mb-1"><Send className="inline w-4 h-4 mr-1" />{t.ap_total} · Ledger Verified</div>
           <div className="text-3xl font-bold text-danger">K {totalAP.toLocaleString()}</div>
           <div className="text-xs text-danger mt-1">{supplierList.length} Supplier</div>
         </div>
+
+        {unresolvedPurchases.length > 0 && (
+          <section className="rounded-xl border border-warning-border bg-warning-bg p-4 mb-4" aria-label="Unresolved legacy purchase balances">
+            <h2 className="font-bold text-ink mb-2">စစ်ဆေးရန်လိုသေးသော Legacy Purchase များ</h2>
+            <p className="text-xs text-ink-muted mb-3">Ledger / GRN အထောက်အထားမပြည့်စုံသေးသဖြင့် အောက်ပါပမာဏများကို အတည်ပြုအကြွေးအဖြစ် မတွက်ထားပါ။ Payment ပြုလုပ်၍မရပါ။</p>
+            {unresolvedPurchases.map(p => (
+              <div key={p.id} className="flex justify-between gap-3 border-t border-warning-border py-2 text-sm">
+                <span>{p.po_no || p.id.slice(0,8)} · {(p.supplier as any)?.contact_name || '-'}</span>
+                <strong>K {Number(p.unresolved_candidate_balance).toLocaleString()}</strong>
+              </div>
+            ))}
+          </section>
+        )}
+
+        {openCommitments.length > 0 && (
+          <section className="rounded-xl border border-line bg-surface-2 p-4 mb-4" aria-label="Open purchase commitments">
+            <h2 className="font-bold text-ink mb-2">မရောက်ရှိသေးသော Purchase Commitments</h2>
+            <p className="text-xs text-ink-muted mb-3">ပစ္စည်းလက်ခံပြီး Ledger တင်ပြီးမှ AP အဖြစ်တွက်ပါမည်။ ကြိုတင်ပေးချေငွေကို သီးခြားဖော်ပြထားသည်။</p>
+            {openCommitments.map(p => (
+              <div key={p.id} className="flex justify-between gap-3 border-t border-line py-2 text-sm">
+                <span>{p.po_no || p.id.slice(0,8)} · {(p.supplier as any)?.contact_name || '-'}</span>
+                <span className="text-right">ကျန် Commitment K {Number(p.open_commitment_balance).toLocaleString()}<br/><small className="text-ink-muted">Advance K {Number(p.advance_amount).toLocaleString()}</small></span>
+              </div>
+            ))}
+          </section>
+        )}
 
         {!filterSupplier ? (
           /* Supplier List View */
@@ -269,8 +323,8 @@ export default function APPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {selectedSupplierData?.purchases.map(p => {
-                    const debt = Number(p.items_total) - Number(p.amount_paid)
+                  {selectedSupplierData?.purchases.slice((purchasePage - 1) * 50, purchasePage * 50).map(p => {
+                    const debt = Number(p.payable_amount)
                     return (
                       <tr key={p.id} className="border-b hover:bg-surface-2">
                         <td className="p-3 text-xs text-ink-muted">
@@ -289,11 +343,11 @@ export default function APPage() {
                             ))}
                           </div>
                         </td>
-                        <td className="p-3 text-right font-bold">K {Number(p.items_total).toLocaleString()}</td>
+                        <td className="p-3 text-right font-bold">K {Number(p.grand_total).toLocaleString()}</td>
                         <td className="p-3 text-right text-success">K {Number(p.amount_paid).toLocaleString()}</td>
                         <td className="p-3 text-right font-bold text-danger">K {debt.toLocaleString()}</td>
                         <td className="p-3 text-center">
-                          {debt > 0 && (
+                          {p.payment_enabled && debt > 0 && (
                             <button onClick={() => openPay(p)}
                               className="px-3 py-1 bg-orange-500 text-white rounded text-xs hover:bg-orange-600 min-h-11 transition-all active:scale-95">
                               {t.ap_pay_btn}
@@ -305,6 +359,13 @@ export default function APPage() {
                   })}
                 </tbody>
               </table>
+              </div>
+              <div className="flex items-center justify-between p-3 text-xs text-ink-muted">
+                <span>Purchase {Math.min((purchasePage - 1) * 50 + 1, selectedSupplierData?.purchases.length || 0)}–{Math.min(purchasePage * 50, selectedSupplierData?.purchases.length || 0)} / {selectedSupplierData?.purchases.length || 0}</span>
+                <div className="flex gap-2">
+                  <button onClick={() => setPurchasePage(p => Math.max(1,p-1))} disabled={purchasePage===1} className="px-3 py-2 border border-line rounded disabled:opacity-40">Previous</button>
+                  <button onClick={() => setPurchasePage(p => Math.min(Math.ceil((selectedSupplierData?.purchases.length || 0)/50),p+1))} disabled={purchasePage>=Math.ceil((selectedSupplierData?.purchases.length || 0)/50)} className="px-3 py-2 border border-line rounded disabled:opacity-40">Next</button>
+                </div>
               </div>
             </div>
 
@@ -325,7 +386,7 @@ export default function APPage() {
                 <tbody>
                   {filteredPayments.length === 0 ? (
                     <tr><td colSpan={4} className="text-center p-8 text-ink-muted">{t.no_data}</td></tr>
-                  ) : filteredPayments.map(p => (
+                  ) : filteredPayments.slice((paymentPage - 1) * 50, paymentPage * 50).map(p => (
                     <tr key={p.id} className="border-b hover:bg-surface-2">
                       <td className="p-3 text-xs text-ink-muted">{p.payment_date}</td>
                       <td className="p-3 text-xs">
@@ -337,6 +398,13 @@ export default function APPage() {
                   ))}
                 </tbody>
               </table>
+              </div>
+              <div className="flex items-center justify-between p-3 text-xs text-ink-muted">
+                <span>Payment {Math.min((paymentPage - 1) * 50 + 1, filteredPayments.length)}–{Math.min(paymentPage * 50, filteredPayments.length)} / {filteredPayments.length}</span>
+                <div className="flex gap-2">
+                  <button onClick={() => setPaymentPage(p => Math.max(1,p-1))} disabled={paymentPage===1} className="px-3 py-2 border border-line rounded disabled:opacity-40">Previous</button>
+                  <button onClick={() => setPaymentPage(p => Math.min(Math.ceil(filteredPayments.length/50),p+1))} disabled={paymentPage>=Math.ceil(filteredPayments.length/50)} className="px-3 py-2 border border-line rounded disabled:opacity-40">Next</button>
+                </div>
               </div>
             </div>
           </div>
@@ -350,7 +418,7 @@ export default function APPage() {
             <h2 className="text-lg font-bold mb-2">{t.ap_modal_title}</h2>
             <div className="bg-danger-bg rounded-lg p-3 mb-4 text-sm">
               <p className="font-medium text-ink">{(modal.purchase.supplier as any)?.contact_name}</p>
-              <p className="text-danger">{t.ap_debt_label}: <span className="font-bold">K {(Number(modal.purchase.items_total) - Number(modal.purchase.amount_paid)).toLocaleString()}</span></p>
+              <p className="text-danger">{t.ap_debt_label}: <span className="font-bold">K {Number(modal.purchase.payable_amount).toLocaleString()}</span></p>
               <div className="mt-2 space-y-0.5">
                 {(modal.purchase.items || []).map((item, i) => (
                   <div key={i} className="text-xs text-ink-muted flex gap-1">
