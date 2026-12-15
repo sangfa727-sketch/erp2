@@ -20,6 +20,7 @@ const checks = [
   ['over-receipt and purchase completion mismatches are flagged for review',
     page.includes('received > ordered + 0.0001') &&
     page.includes('!!purchase.is_received !== completed') &&
+    page.includes('invalidQuantity') &&
     page.includes('စစ်ဆေးရန်')],
   ['purchase receiving status distinguishes pending, partial, and completed',
     page.includes('တစ်စိတ်တစ်ပိုင်း') &&
@@ -29,13 +30,15 @@ const checks = [
     page.includes('grid grid-cols-3 gap-2 mt-3 text-xs') &&
     page.includes('qtyText(summary.ordered)') &&
     page.includes('qtyText(summary.received)') &&
-    page.includes('qtyText(summary.remaining)')],
+    page.includes('qtyText(summary.remaining)') &&
+    page.includes('Supplier ထံမှ ကျန်')],
   ['mobile item details show ordered, received, remaining, sellable, and damaged quantities',
     page.includes('qtyText(detail.ordered)') &&
     page.includes('qtyText(detail.received)') &&
     page.includes('qtyText(detail.remaining)') &&
     page.includes('qtyText(detail.sellable as number)') &&
-    page.includes('qtyText(detail.damaged as number)')],
+    page.includes('qtyText(detail.damaged as number)') &&
+    page.includes('GRN ရောင်းချနိုင်')],
   ['desktop Purchase rows show the same item-level receiving breakdown',
     page.includes('qtyText(detail.ordered)') &&
     page.includes('qtyText(detail.received)') &&
