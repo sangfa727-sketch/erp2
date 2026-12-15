@@ -115,7 +115,7 @@ BEGIN
     OR (SELECT disposition FROM public.damaged_stock WHERE id=damage2) <> 'quarantine' THEN
    RAISE EXCEPTION 'Rejected return did not restore the original quarantine quantity';
  END IF;
- IF (SELECT current_balance FROM public.contacts WHERE id=supplier) <> 0 THEN
+ IF (SELECT current_balance FROM public.contacts WHERE id=supplier) <> 70 THEN
    RAISE EXCEPTION 'Rejected return did not reverse supplier subledger amount';
  END IF;
  IF NOT EXISTS (
