@@ -37,7 +37,7 @@ begin
     (v_supplier_unlinked,v_company,'Supplier B','supplier',15000),
     (v_supplier_zero,v_company,'Supplier C','supplier',0),
     (v_supplier_partial,v_company,'Supplier D','supplier',15000),
-    (v_supplier_reversed_grn,v_company,'Supplier E','supplier',0);
+    (v_supplier_reversed_grn,v_company,'Supplier E','supplier',1000);
   insert into public.purchases(id,company_id,supplier_id,po_no,items_total,grand_total,amount_paid,prepaid_amount,transport_fee,is_received,ledger_entry_group_id)
   values
     (v_verified,v_company,v_supplier,'PO-V',100000,100000,25000,0,0,true,v_group),
