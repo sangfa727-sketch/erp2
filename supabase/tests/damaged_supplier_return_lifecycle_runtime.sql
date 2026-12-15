@@ -62,12 +62,8 @@ BEGIN
  IF result->>'status' <> 'accepted' THEN RAISE EXCEPTION 'Supplier acceptance state failed: %',result; END IF;
 
  result := public.rpc_update_damaged_supplier_return_v1(
-   'credit-event-0001',case1,'credit_note_confirmed',20,'CN-2026-001',NULL,'first partial credit note');
- IF result->>'status' <> 'credit_note_confirmed' THEN RAISE EXCEPTION 'Credit Note confirmation failed: %',result; END IF;
-
- result := public.rpc_update_damaged_supplier_return_v1(
-   'refund-event-0001',case1,'refund_recorded',10,'BANK-REF-001',bank,'partial refund');
- IF result->>'status' <> 'partially_refunded' THEN RAISE EXCEPTION 'Partial refund state failed: %',result; END IF;
+   'refund-event-0001',case1,'refund_recorded',10,'BANK-REF-001',bank,'direct partial refund');
+ IF result->>'status' <> 'partially_refunded' THEN RAISE EXCEPTION 'Direct partial refund state failed: %',result; END IF;
  IF (SELECT current_balance FROM public.bank_accounts WHERE id=bank) <> 1010 THEN
    RAISE EXCEPTION 'Refund did not increase the selected bank balance exactly once';
  END IF;
@@ -78,19 +74,27 @@ BEGIN
  -- The later GRN creates a payable of 100; the prior supplier credit leaves 70 payable.
  UPDATE public.contacts SET current_balance=current_balance+100 WHERE id=supplier;
  result := public.rpc_update_damaged_supplier_return_v1(
-   'offset-event-0001',case1,'offset_recorded',10,'PO-OFFSET-001',NULL,'offset first credit note');
- IF result->>'status' <> 'partially_settled' THEN RAISE EXCEPTION 'First partial credit note settlement failed: %',result; END IF;
+   'credit-event-0001',case1,'credit_note_confirmed',20,'CN-2026-001',NULL,'first partial credit note after direct refund');
+ IF result->>'status' <> 'credit_note_confirmed' THEN RAISE EXCEPTION 'Credit Note after direct refund failed: %',result; END IF;
 
  result := public.rpc_update_damaged_supplier_return_v1(
-   'credit-event-0002',case1,'credit_note_confirmed',20,'CN-2026-002',NULL,'second partial credit note');
+   'refund-event-0002',case1,'refund_recorded',5,'BANK-REF-002',bank,'refund against credit note');
+ IF result->>'status' <> 'credit_note_confirmed' THEN RAISE EXCEPTION 'Partial credit-note refund state failed: %',result; END IF;
+
+ result := public.rpc_update_damaged_supplier_return_v1(
+   'offset-event-0001',case1,'offset_recorded',15,'PO-OFFSET-001',NULL,'offset first credit note');
+ IF result->>'status' <> 'partially_settled' THEN RAISE EXCEPTION 'First credit-note offset failed: %',result; END IF;
+
+ result := public.rpc_update_damaged_supplier_return_v1(
+   'credit-event-0002',case1,'credit_note_confirmed',10,'CN-2026-002',NULL,'second partial credit note');
  IF result->>'status' <> 'credit_note_confirmed' THEN RAISE EXCEPTION 'Sequential partial credit note failed: %',result; END IF;
 
  result := public.rpc_update_damaged_supplier_return_v1(
-   'refund-event-0002',case1,'refund_recorded',5,'BANK-REF-002',bank,'second partial refund');
- IF result->>'status' <> 'partially_settled' THEN RAISE EXCEPTION 'Second partial refund failed: %',result; END IF;
+   'refund-event-0003',case1,'refund_recorded',5,'BANK-REF-003',bank,'second partial credit-note refund');
+ IF result->>'status' <> 'credit_note_confirmed' THEN RAISE EXCEPTION 'Second partial refund failed: %',result; END IF;
 
  result := public.rpc_update_damaged_supplier_return_v1(
-   'offset-event-0002',case1,'offset_recorded',15,'PO-OFFSET-002',NULL,'offset remaining credit note');
+   'offset-event-0002',case1,'offset_recorded',5,'PO-OFFSET-002',NULL,'offset remaining credit note');
  IF result->>'status' <> 'settled' THEN RAISE EXCEPTION 'Mixed refund/offset settlement failed: %',result; END IF;
 
  -- The offset action is a reconciliation marker only; the source GRN already posted the payable.
@@ -99,10 +103,10 @@ BEGIN
  IF coalesce((result->>'idempotent_replay')::boolean,false) IS NOT TRUE THEN
    RAISE EXCEPTION 'Refund replay was not recognized as idempotent';
  END IF;
- IF (SELECT current_balance FROM public.bank_accounts WHERE id=bank) <> 1015 THEN
+ IF (SELECT current_balance FROM public.bank_accounts WHERE id=bank) <> 1020 THEN
    RAISE EXCEPTION 'Refund replay duplicated bank balance';
  END IF;
- IF (SELECT current_balance FROM public.contacts WHERE id=supplier) <> 75 THEN
+ IF (SELECT current_balance FROM public.contacts WHERE id=supplier) <> 80 THEN
    RAISE EXCEPTION 'Supplier balance changed during offset confirmation';
  END IF;
 
@@ -130,7 +134,7 @@ BEGIN
     OR (SELECT disposition FROM public.damaged_stock WHERE id=damage2) <> 'quarantine' THEN
    RAISE EXCEPTION 'Rejected return did not restore the original quarantine quantity';
  END IF;
- IF (SELECT current_balance FROM public.contacts WHERE id=supplier) <> 75 THEN
+ IF (SELECT current_balance FROM public.contacts WHERE id=supplier) <> 80 THEN
    RAISE EXCEPTION 'Rejected return did not reverse supplier subledger amount';
  END IF;
  IF NOT EXISTS (
