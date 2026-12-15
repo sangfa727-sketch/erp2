@@ -160,7 +160,10 @@ BEGIN
    RAISE EXCEPTION 'Rejected return did not create a linked reversal journal';
  END IF;
 
- -- Tenant isolation: another company cannot mutate this supplier-return case.
+ -- Tenant isolation: an Owner in another company passes module permission but cannot see/mutate this case.
+ UPDATE public.profiles SET role='owner',permissions=NULL
+ WHERE auth_user_id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1'
+   AND company_id='ffffffff-ffff-4fff-8fff-ffffffffffff';
  PERFORM set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1',true);
  BEGIN
    PERFORM public.rpc_update_damaged_supplier_return_v1(
