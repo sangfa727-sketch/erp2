@@ -41,7 +41,7 @@ CREATE TABLE public.bank_accounts (
 INSERT INTO public.profiles(id, auth_user_id, company_id, role, is_active, is_deleted, pin_change_required)
 VALUES (
   '20000000-0000-4000-8000-000000000099',
-  'test-admin-auth-user',
+  '20000000-0000-4000-8000-000000000099',
   '10000000-0000-4000-8000-000000000001',
   'Admin', true, false, false
 );
