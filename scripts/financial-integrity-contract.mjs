@@ -61,7 +61,7 @@ checks.push(
   ['sales report paginates every matching transaction without row-cap truncation', salesReport.includes('const pageSize = 1000') && salesReport.includes('.range(from, from + pageSize - 1)') && salesReport.includes('if (batch.length < pageSize) break')],
   ['sales report separates received and outstanding transactions by actual balances', salesReport.includes('Number(x.amount_received) > 0') && salesReport.includes('Number(x.total_amount) > Number(x.amount_received)')],
   ['sales report labels fully received vs outstanding rows by remaining balance', salesReport.includes('const hasBalance = balance > 0') && salesReport.includes('t.rep_received')],
-  ['AR report excludes reversed sales from receivables', arReport.includes(".eq('is_posted', true).eq('is_reversed', false)")],
+  ['AR reconciliation excludes unposted and reversed sales from receivables', arMigration.includes('coalesce(t.is_posted,false)=true') && arMigration.includes('not coalesce(t.is_reversed,false)')],
   ['expenses page excludes voided records', expensesPage.includes(".eq('is_voided', false)")],
   ['AP page reads the permission-gated ledger reconciliation RPC', apPage.includes("supabase.rpc('rpc_ap_reconciliation_v1'") && apPage.includes('p_limit: reconciliationPageSize') && apPage.includes('p_offset: offset')],
   ['AP page only enables payment for verified positive balances', apPage.includes('p.payment_enabled && debt > 0') && apPage.includes('Number(p.payable_amount)')],
