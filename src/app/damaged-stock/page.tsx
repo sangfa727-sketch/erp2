@@ -395,23 +395,30 @@ export default function DamagedStockPage() {
           <section className="mt-6 rounded-xl border border-line bg-surface-1 p-4">
             <div className="mb-3">
               <h2 className="font-bold text-ink">Supplier Return Settlement Tracking</h2>
-              <p className="text-xs text-ink-muted mt-1">ပစ္စည်းပြန်ပို့ပြီးနောက် Supplier လက်ခံမှု၊ Credit Note၊ Refund နှင့် Invoice Offset အခြေအနေများ။ Legacy မှတ်တမ်းများကို အထောက်အထားမစစ်ဘဲ ထပ်မံစာရင်းမတင်နိုင်ပါ။</p>
+              <p className="text-xs text-ink-muted mt-1">Dispatch သည် Transit မှတ်တမ်းသာဖြစ်သည်။ Acceptance နှင့် Credit Note ကို Quantity အလိုက် အတည်ပြုပြီးမှ Accounting တင်သည်။ Rejection ဖြစ်ပါက Physical Receipt Evidence ရမှ Quarantine ပြန်တိုးသည်။ Legacy မှတ်တမ်းများကို ပြန်လည်စာရင်းမတင်နိုင်ပါ။</p>
             </div>
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
               {supplierReturns.map(item => {
-                const settled = Number(item.refunded_amount || 0) + Number(item.offset_amount || 0)
                 const creditAmount = Number(item.credit_note_amount || 0)
                 const creditNoteRefunded = Number(item.credit_note_refunded_amount || 0)
-                const directRefund = Math.max(0, Number(item.refunded_amount || 0) - creditNoteRefunded)
-                const noteAmountAvailable = Number(item.supplier_amount || 0) - creditAmount - directRefund
+                const offsetAmount = Number(item.offset_amount || 0)
+                const acceptedQuantity = Number(item.accepted_quantity || 0)
+                const creditedQuantity = Number(item.credit_note_quantity || 0)
+                const receivedQuantity = Number(item.physical_return_received_quantity || 0)
+                const remainingAcceptedQuantity = Math.max(0, acceptedQuantity - creditedQuantity)
+                const remainingCreditAmount = Math.max(0, creditAmount - creditNoteRefunded - offsetAmount)
+                const canAccept = canManageDamage && canManagePurchases
+                  && ['awaiting_supplier','accepted','credit_note_confirmed','partially_refunded','partially_offset','partially_settled'].includes(item.status)
+                  && acceptedQuantity < Number(item.quantity || 0)
                 const canConfirmNote = canManageDamage && canManagePurchases
                   && ['accepted','credit_note_confirmed','partially_refunded','partially_offset','partially_settled'].includes(item.status)
-                  && noteAmountAvailable > 0
+                  && remainingAcceptedQuantity > 0
                 const canRefund = canManageDamage && canManagePurchases && bankAccounts.length > 0
-                  && ['accepted','credit_note_confirmed','partially_refunded','partially_offset','partially_settled'].includes(item.status)
-                  && settled < Number(item.supplier_amount || 0)
-                const canOffset = canManageDamage && canManagePurchases && creditAmount > creditNoteRefunded + Number(item.offset_amount || 0)
-                  && ['credit_note_confirmed','partially_refunded','partially_offset','partially_settled'].includes(item.status)
+                  && remainingCreditAmount > 0
+                const canOffset = canManageDamage && canManagePurchases && remainingCreditAmount > 0
+                const canReceivePhysicalReturn = canManageDamage && canManagePurchases
+                  && ['rejected','rejected_return_received'].includes(item.status)
+                  && receivedQuantity < Number(item.quantity || 0)
                 return (
                   <article key={item.id} className="rounded-lg border border-line p-3 min-w-0">
                     <div className="flex items-start justify-between gap-2">
@@ -419,11 +426,14 @@ export default function DamagedStockPage() {
                         <p className="font-semibold text-ink truncate">{item.supplier?.contact_name || 'Supplier'} · {Number(item.quantity).toLocaleString()} units</p>
                         <p className="text-xs text-ink-muted mt-1">Return ID: {String(item.id).slice(0,8)} · {new Date(item.created_at).toLocaleDateString()}</p>
                       </div>
-                      <span className="shrink-0 rounded-full bg-info-bg px-2 py-1 text-xs text-info">{({awaiting_supplier:'Supplier အတည်ပြုရန်',accepted:'Supplier လက်ခံပြီး',credit_note_confirmed:'Credit Note အတည်ပြုပြီး',partially_refunded:'တစ်စိတ်တစ်ပိုင်း Refund',partially_offset:'တစ်စိတ်တစ်ပိုင်း Offset',partially_settled:'တစ်စိတ်တစ်ပိုင်းရှင်းပြီး',refunded:'Refund ပြီး',offset:'Offset ပြီး',settled:'အပြည့်အဝရှင်းပြီး',rejected:'Supplier ငြင်းပယ်/ပြန်လည်ညှိပြီး',legacy_review:'အထောက်အထား ပြန်စစ်ရန်'} as Record<string,string>)[item.status] || item.status}</span>
+                      <span className="shrink-0 rounded-full bg-info-bg px-2 py-1 text-xs text-info">{({awaiting_supplier:'Supplier အတည်ပြုရန်',accepted:'Supplier လက်ခံပြီး',credit_note_confirmed:'Credit Note အတည်ပြုပြီး',partially_refunded:'တစ်စိတ်တစ်ပိုင်း Refund',partially_offset:'တစ်စိတ်တစ်ပိုင်း Offset',partially_settled:'တစ်စိတ်တစ်ပိုင်းရှင်းပြီး',refunded:'Refund ပြီး',offset:'Offset ပြီး',settled:'အပြည့်အဝရှင်းပြီး',rejected:'Supplier ငြင်းပယ် — ပစ္စည်းပြန်ရောက်ရန်စောင့်ဆိုင်း',rejected_return_received:'ပစ္စည်းတစ်စိတ်တစ်ပိုင်း/အားလုံး ပြန်လက်ခံပြီး',legacy_review:'အထောက်အထား ပြန်စစ်ရန်'} as Record<string,string>)[item.status] || item.status}</span>
                     </div>
                     <div className="grid grid-cols-2 gap-2 mt-3 text-xs">
-                      <p className="text-ink-muted">Supplier Credit: <strong className="text-ink">K {Number(item.supplier_amount).toLocaleString()}</strong></p>
-                      <p className="text-ink-muted">Freight Loss: <strong className="text-ink">K {Number(item.freight_loss_amount).toLocaleString()}</strong></p>
+                      <p className="text-ink-muted">Dispatch Estimate: <strong className="text-ink">K {Number(item.supplier_amount).toLocaleString()}</strong></p>
+                      <p className="text-ink-muted">Freight Estimate: <strong className="text-ink">K {Number(item.freight_loss_amount).toLocaleString()}</strong></p>
+                      <p className="text-ink-muted">Accepted Qty: <strong className="text-ink">{acceptedQuantity.toLocaleString()}</strong></p>
+                      <p className="text-ink-muted">Credit Note Qty: <strong className="text-ink">{creditedQuantity.toLocaleString()}</strong></p>
+                      <p className="text-ink-muted">Physical Return Received: <strong className="text-ink">{receivedQuantity.toLocaleString()} / {Number(item.quantity).toLocaleString()}</strong></p>
                       <p className="text-ink-muted">Credit Note: <strong className="text-ink">K {creditAmount.toLocaleString()}</strong></p>
                       <p className="text-ink-muted">Credit Note Refunded: <strong className="text-ink">K {creditNoteRefunded.toLocaleString()}</strong></p>
                       <p className="text-ink-muted">Refunded: <strong className="text-ink">K {Number(item.refunded_amount||0).toLocaleString()}</strong></p>
@@ -433,18 +443,19 @@ export default function DamagedStockPage() {
                       <div className="mt-3 border-t border-line pt-2 space-y-1">
                         {item.events.slice().sort((a: any, b: any) => Date.parse(b.created_at) - Date.parse(a.created_at)).slice(0,3).map((event: any, index: number) => (
                           <p key={event.created_at + event.action + index} className="text-xs text-ink-muted">
-                            {event.action.replace(/_/g,' ')} · K {Number(event.amount || 0).toLocaleString()} · {event.reference || '—'} · {new Date(event.created_at).toLocaleDateString()}
+                            {event.action.replace(/_/g,' ')}{Number(event.quantity || 0) > 0 ? ` · Qty ${Number(event.quantity).toLocaleString()}` : ''} · K {Number(event.amount || 0).toLocaleString()} · {event.reference || '—'} · {new Date(event.created_at).toLocaleDateString()}
                           </p>
                         ))}
                       </div>
                     )}
                     {canManageDamage && canManagePurchases && (
                       <div className="flex flex-wrap gap-2 mt-3">
-                        {item.status === 'awaiting_supplier' && <button onClick={() => openSupplierReturnCaseAction(item,'accepted')} className="px-3 py-2 rounded-lg border border-line text-xs min-h-10">Supplier Accepted</button>}
+                        {canAccept && <button onClick={() => openSupplierReturnCaseAction(item,'accepted')} className="px-3 py-2 rounded-lg border border-line text-xs min-h-10">Record Accepted Qty</button>}
                         {canConfirmNote && <button onClick={() => openSupplierReturnCaseAction(item,'credit_note_confirmed')} className="px-3 py-2 rounded-lg border border-line text-xs min-h-10">Confirm Credit Note</button>}
                         {canRefund && <button onClick={() => openSupplierReturnCaseAction(item,'refund_recorded')} className="px-3 py-2 rounded-lg border border-line text-xs min-h-10">Record Refund</button>}
                         {canOffset && <button onClick={() => openSupplierReturnCaseAction(item,'offset_recorded')} className="px-3 py-2 rounded-lg border border-line text-xs min-h-10">Record AP Offset</button>}
-                        {item.status === 'awaiting_supplier' && <button onClick={() => openSupplierReturnCaseAction(item,'rejected')} className="px-3 py-2 rounded-lg border border-danger-border text-danger text-xs min-h-10">Supplier Rejected</button>}
+                        {item.status === 'awaiting_supplier' && acceptedQuantity === 0 && <button onClick={() => openSupplierReturnCaseAction(item,'rejected')} className="px-3 py-2 rounded-lg border border-danger-border text-danger text-xs min-h-10">Supplier Rejected</button>}
+                        {canReceivePhysicalReturn && <button onClick={() => openSupplierReturnCaseAction(item,'physical_return_received')} className="px-3 py-2 rounded-lg border border-success-border text-success text-xs min-h-10">Record Physical Receipt</button>}
                       </div>
                     )}
                   </article>
@@ -554,6 +565,20 @@ export default function DamagedStockPage() {
                 } as Record<string,string>)[returnCaseActionType]}</h2>
                 <p className="text-sm text-ink-muted mt-1">{returnCaseAction.supplier?.contact_name || 'Supplier'} · K {Number(returnCaseAction.supplier_amount).toLocaleString()}</p>
               </div>
+              {['accepted','credit_note_confirmed','physical_return_received'].includes(returnCaseActionType) && (
+                <label className="block text-sm font-medium text-ink-secondary">
+                  {returnCaseActionType === 'accepted' ? 'Supplier လက်ခံသည့် အရေအတွက်' : returnCaseActionType === 'credit_note_confirmed' ? 'Credit Note အတွက် အတည်ပြုအရေအတွက်' : 'ကုမ္ပဏီထံ အမှန်တကယ် ပြန်ရောက်သည့် အရေအတွက်'}
+                  <input type="number" min="0.01" step="0.01"
+                    max={returnCaseActionType === 'accepted'
+                      ? Math.max(0,Number(returnCaseAction.quantity||0)-Number(returnCaseAction.accepted_quantity||0))
+                      : returnCaseActionType === 'credit_note_confirmed'
+                        ? Math.max(0,Number(returnCaseAction.accepted_quantity||0)-Number(returnCaseAction.credit_note_quantity||0))
+                        : Math.max(0,Number(returnCaseAction.quantity||0)-Number(returnCaseAction.physical_return_received_quantity||0))}
+                    value={returnCaseQuantity} disabled={returnCaseAttempted || returnCaseSubmitting}
+                    onChange={e=>setReturnCaseQuantity(e.target.value)} required
+                    className="mt-1 w-full rounded-lg border border-line px-3 py-2" />
+                </label>
+              )}
               {['credit_note_confirmed','refund_recorded','offset_recorded'].includes(returnCaseActionType) && (
                 <label className="block text-sm font-medium text-ink-secondary">
                   {returnCaseActionType === 'credit_note_confirmed' ? 'Credit Note Amount' : returnCaseActionType === 'refund_recorded' ? 'Refund Amount' : 'Offset Amount'}
@@ -561,12 +586,12 @@ export default function DamagedStockPage() {
                     onChange={e=>setReturnCaseAmount(e.target.value)} required className="mt-1 w-full rounded-lg border border-line px-3 py-2" />
                 </label>
               )}
-              {['credit_note_confirmed','refund_recorded','offset_recorded','rejected'].includes(returnCaseActionType) && (
+              {['credit_note_confirmed','refund_recorded','offset_recorded','rejected','physical_return_received'].includes(returnCaseActionType) && (
                 <label className="block text-sm font-medium text-ink-secondary">
                   Reference
                   <input value={returnCaseReference} disabled={returnCaseAttempted || returnCaseSubmitting}
-                    onChange={e=>setReturnCaseReference(e.target.value)} required={['credit_note_confirmed','offset_recorded'].includes(returnCaseActionType)}
-                    className="mt-1 w-full rounded-lg border border-line px-3 py-2" placeholder="Credit Note / Bank Ref / Invoice Ref" />
+                    onChange={e=>setReturnCaseReference(e.target.value)} required={['credit_note_confirmed','offset_recorded','physical_return_received'].includes(returnCaseActionType)}
+                    className="mt-1 w-full rounded-lg border border-line px-3 py-2" placeholder="Credit Note / Bank Ref / Invoice Ref / Physical Receipt Evidence" />
                 </label>
               )}
               {returnCaseActionType === 'refund_recorded' && (
