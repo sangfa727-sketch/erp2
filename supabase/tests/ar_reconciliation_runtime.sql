@@ -13,6 +13,7 @@ declare
   v_c_missing uuid := '33333333-3333-4333-8333-333333333338';
   v_c_return_mismatch uuid := '33333333-3333-4333-8333-333333333339';
   v_c_zero uuid := '33333333-3333-4333-8333-333333333340';
+  v_c_unlinked_only uuid := '33333333-3333-4333-8333-333333333341';
   v_t_verified uuid := '44444444-4444-4444-8444-444444444441';
   v_t_linked uuid := '44444444-4444-4444-8444-444444444442';
   v_t_return uuid := '44444444-4444-4444-8444-444444444443';
@@ -28,6 +29,7 @@ declare
   v_t_zero uuid := '44444444-4444-4444-8444-444444444453';
   v_payment_linked uuid := '55555555-5555-4555-8555-555555555551';
   v_payment_unlinked uuid := '55555555-5555-4555-8555-555555555552';
+  v_payment_unlinked_only uuid := '55555555-5555-4555-8555-555555555553';
   v_return_credit uuid := '66666666-6666-4666-8666-666666666661';
   v_return_cash uuid := '66666666-6666-4666-8666-666666666662';
   v_return_bad uuid := '66666666-6666-4666-8666-666666666663';
@@ -54,7 +56,8 @@ begin
     (v_c_cash_return,v_company,'Cash Return Customer','customer',100000,false),
     (v_c_missing,v_company,'Missing Ledger Customer','customer',5000,false),
     (v_c_return_mismatch,v_company,'Return Mismatch Customer','customer',15000,false),
-    (v_c_zero,v_company,'Zero Balance Customer','customer',0,false);
+    (v_c_zero,v_company,'Zero Balance Customer','customer',0,false),
+    (v_c_unlinked_only,v_company,'Unlinked Only Customer','customer',15000,false);
 
   insert into public.transactions(id,company_id,customer_id,trans_no,total_amount,amount_received,is_posted,is_reversed,ledger_entry_group_id,created_at)
   values
@@ -90,7 +93,8 @@ begin
   insert into public.ar_payments(id,company_id,contact_id,transaction_id,payment_date,amount,payment_method,created_at,idempotency_key,request_hash)
   values
     (v_payment_linked,v_company,v_c_linked,v_t_linked,current_date,20000,'cash',now(),'linked-payment','linked-hash'),
-    (v_payment_unlinked,v_company,v_c_unlinked,null,current_date,10000,'cash',now(),'unlinked-payment','unlinked-hash');
+    (v_payment_unlinked,v_company,v_c_unlinked,null,current_date,10000,'cash',now(),'unlinked-payment','unlinked-hash'),
+    (v_payment_unlinked_only,v_company,v_c_unlinked_only,null,current_date,5000,'cash',now(),'unlinked-only-payment','unlinked-only-hash');
 
   insert into public.ledger(company_id,account_code,debit,credit,entry_group_id,ref_id,description)
   values
@@ -177,8 +181,14 @@ begin
   if v_row is null or (v_row->>'balance_variance')::numeric<>-30000 then
     raise exception 'AR RUNTIME: customer balance variance did not expose the legacy source mismatch';
   end if;
-  if (v_data->'summary'->>'customer_balance_variance_total')::numeric<>45000 then
+  if (v_data->'summary'->>'customer_balance_variance_total')::numeric<>65000 then
     raise exception 'AR RUNTIME: aggregate customer balance variance is incorrect';
+  end if;
+
+  select item into v_row from jsonb_array_elements(v_data->'customer_reconciliation') item where item->>'customer_id'=v_c_unlinked_only::text;
+  if v_row is null or (v_row->>'unallocated_payment_total')::numeric<>5000
+     or (v_row->>'balance_variance')::numeric<>20000 then
+    raise exception 'AR RUNTIME: unallocated payment for customer without invoice was omitted from customer balance control';
   end if;
 
   if exists(select 1 from jsonb_array_elements(v_data->'rows') item where item->>'transaction_id'=v_t_other::text)
