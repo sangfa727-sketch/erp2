@@ -5,7 +5,17 @@ const contract = readFileSync('supabase/tests/pos_reversal_financial_integrity_c
 const moneyFlow = readFileSync('src/app/finance/money-flow/page.tsx', 'utf8')
 
 const manualPosMigration = readFileSync('supabase/migrations/20261201210832_enforce_manual_auth_and_tenant_isolation.sql', 'utf8').toLowerCase()
-const manualPosWrappers = [...manualPosMigration.matchAll(/create or replace function public\\.rpc_post_pos_sale_from_draft_v2\\s*\\([\\s\\S]*?\\$function\\$;/gi)].map(match => match[0])
+const manualPosWrapperMarker = 'create or replace function public.rpc_post_pos_sale_from_draft_v2('
+const manualPosWrappers = []
+let manualPosSearchFrom = 0
+while (true) {
+  const wrapperStart = manualPosMigration.indexOf(manualPosWrapperMarker, manualPosSearchFrom)
+  if (wrapperStart < 0) break
+  const wrapperEnd = manualPosMigration.indexOf('$function$;', wrapperStart)
+  if (wrapperEnd < 0) break
+  manualPosWrappers.push(manualPosMigration.slice(wrapperStart, wrapperEnd + '$function$;'.length))
+  manualPosSearchFrom = wrapperEnd + '$function$;'.length
+}
 const manualPosMismatchGuards = manualPosWrappers.map((definition) => {
   const totalAccumulation = definition.indexOf('v_line_total := v_line_total + (v_line_qty * v_line_price)')
   const mismatchGuard = definition.indexOf("raise exception 'draft line total does not match grand_total'")
