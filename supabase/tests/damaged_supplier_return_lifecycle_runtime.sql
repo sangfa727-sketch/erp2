@@ -39,7 +39,8 @@ BEGIN
  BEGIN
    PERFORM public.rpc_update_damaged_supplier_return_v1(
      'permission-denied-01',legacy_case,'accepted',NULL,NULL,NULL,'unauthorized staff');
- EXCEPTION WHEN insufficient_privilege THEN
+ EXCEPTION WHEN OTHERS THEN
+   IF SQLERRM <> 'Permission denied' THEN RAISE; END IF;
    permission_denied := true;
  END;
  IF NOT permission_denied THEN
