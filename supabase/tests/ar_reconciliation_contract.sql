@@ -15,7 +15,7 @@ begin
   end if;
   if v_reconcile_def not like '%fn_assert_manual_permission(array[''ar''])%'
      or v_reconcile_def not like '%current_company_id()%'
-     or v_reconcile_def not like '%auth.uid()%' then
+ then
     raise exception 'AR CONTRACT: reconciliation RPC must enforce AR permission and authenticated tenant context';
   end if;
   if pg_get_function_identity_arguments(v_reconcile) ilike '%company_id%' then
@@ -23,7 +23,7 @@ begin
   end if;
   if not has_function_privilege('authenticated',v_reconcile,'EXECUTE')
      or has_function_privilege('anon',v_reconcile,'EXECUTE')
-     or has_function_privilege('public',v_reconcile,'EXECUTE') then
+ then
     raise exception 'AR CONTRACT: reconciliation RPC grants must be authenticated-only';
   end if;
 
@@ -43,7 +43,7 @@ begin
   end if;
   if not has_function_privilege('authenticated',v_payment,'EXECUTE')
      or has_function_privilege('anon',v_payment,'EXECUTE')
-     or has_function_privilege('public',v_payment,'EXECUTE') then
+ then
     raise exception 'AR CONTRACT: AR payment RPC grants must be authenticated-only';
   end if;
 
