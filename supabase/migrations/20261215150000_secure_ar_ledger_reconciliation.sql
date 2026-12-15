@@ -78,7 +78,7 @@ begin
       left join lateral (
         select
           count(*) as return_rows,
-          coalesce(sum(sr.total_amount),0) as return_total,
+          coalesce(sum(case when not coalesce(sr.is_voided,false) then sr.total_amount else 0 end),0) as return_total,
           coalesce(sum(coalesce(rl.return_ledger,0)),0) as return_ledger
         from public.sales_returns sr
         left join lateral (
@@ -91,7 +91,6 @@ begin
         where sr.company_id=t.company_id
           and sr.original_transaction_id=t.id
           and lower(coalesce(sr.refund_method,''))='credit'
-          and not coalesce(sr.is_voided,false)
       ) ret on true
       left join lateral (
         select coalesce(sum(ap.amount),0) as unallocated_payment_total
@@ -335,7 +334,7 @@ begin
       raise exception 'Transaction AR source ledger does not match its original receivable; payment is blocked' using errcode='22023';
     end if;
 
-    select coalesce(sum(sr.total_amount),0),coalesce(sum(coalesce(rl.return_ledger,0)),0)
+    select coalesce(sum(case when not coalesce(sr.is_voided,false) then sr.total_amount else 0 end),0),coalesce(sum(coalesce(rl.return_ledger,0)),0)
       into v_return_total,v_return_ledger
     from public.sales_returns sr
     left join lateral (
@@ -345,8 +344,7 @@ begin
     ) rl on true
     where sr.company_id=v_company_id
       and sr.original_transaction_id=p_transaction_id
-      and lower(coalesce(sr.refund_method,''))='credit'
-      and not coalesce(sr.is_voided,false);
+      and lower(coalesce(sr.refund_method,''))='credit';
 
     if abs(v_return_total-v_return_ledger)>0.01 then
       raise exception 'Credit sales return ledger does not reconcile; payment is blocked' using errcode='22023';
@@ -438,8 +436,7 @@ create index if not exists idx_ar_payments_company_unlinked_contact
   on public.ar_payments(company_id,contact_id)
   where transaction_id is null;
 create index if not exists idx_sales_returns_company_original_credit
-  on public.sales_returns(company_id,original_transaction_id)
-  where is_voided=false and lower(refund_method)='credit';
+  on public.sales_returns(company_id,original_transaction_id,refund_method,is_voided);
 
 revoke all on function public.rpc_ar_reconciliation_v1(integer,integer) from public,anon;
 grant execute on function public.rpc_ar_reconciliation_v1(integer,integer) to authenticated;
