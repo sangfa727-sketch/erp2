@@ -7,6 +7,7 @@ declare
   v_supplier_zero uuid := '12121212-1212-4212-8212-121212121212';
   v_supplier_partial uuid := '14141414-1414-4414-8414-141414141414';
   v_supplier_reversed_grn uuid := '19191919-1919-4919-8919-191919191919';
+  v_supplier_missing_grn uuid := '25252525-2525-4525-8525-252525252525';
   v_verified uuid := '44444444-4444-4444-8444-444444444444';
   v_unresolved uuid := '55555555-5555-4555-8555-555555555555';
   v_open uuid := '66666666-6666-4666-8666-666666666666';
@@ -21,6 +22,9 @@ declare
   v_reversed_grn uuid := '21212121-2121-4121-8121-212121212121';
   v_reversed_grn_group uuid := '22222222-2222-4222-8222-222222222222';
   v_reversed_grn_reversal_group uuid := '23232323-2323-4323-8323-232323232323';
+  v_missing_grn_purchase uuid := '26262626-2626-4626-8626-262626262626';
+  v_missing_grn uuid := '27272727-2727-4727-8727-272727272727';
+  v_missing_grn_group uuid := '28282828-2828-4828-8828-282828282828';
   v_group uuid := '88888888-8888-4888-8888-888888888888';
   v_payment uuid := '99999999-9999-4999-8999-999999999999';
   v_data jsonb;
@@ -37,7 +41,8 @@ begin
     (v_supplier_unlinked,v_company,'Supplier B','supplier',15000),
     (v_supplier_zero,v_company,'Supplier C','supplier',0),
     (v_supplier_partial,v_company,'Supplier D','supplier',15000),
-    (v_supplier_reversed_grn,v_company,'Supplier E','supplier',1000);
+    (v_supplier_reversed_grn,v_company,'Supplier E','supplier',1000),
+    (v_supplier_missing_grn,v_company,'Supplier F','supplier',10000);
   insert into public.purchases(id,company_id,supplier_id,po_no,items_total,grand_total,amount_paid,prepaid_amount,transport_fee,is_received,ledger_entry_group_id)
   values
     (v_verified,v_company,v_supplier,'PO-V',100000,100000,25000,0,0,true,v_group),
@@ -47,15 +52,18 @@ begin
     (v_unlinked_purchase,v_company,v_supplier_unlinked,'PO-UP',20000,20000,0,0,0,true,null),
     (v_zero_balance_purchase,v_company,v_supplier_zero,'PO-Z',10000,10000,0,0,0,true,null),
     (v_partial_purchase,v_company,v_supplier_partial,'PO-P',30000,30000,0,0,0,false,v_partial_group),
-    (v_reversed_grn_purchase,v_company,v_supplier_reversed_grn,'PO-GR',15000,15000,0,0,0,false,v_reversed_grn_group);
+    (v_reversed_grn_purchase,v_company,v_supplier_reversed_grn,'PO-GR',15000,15000,0,0,0,false,v_reversed_grn_group),
+    (v_missing_grn_purchase,v_company,v_supplier_missing_grn,'PO-GM',20000,20000,0,0,0,false,v_missing_grn_group);
   insert into public.grn(id,company_id,purchase_id,ledger_entry_group_id)
   values
     (v_partial_grn,v_company,v_partial_purchase,v_partial_group),
-    (v_reversed_grn,v_company,v_reversed_grn_purchase,v_reversed_grn_group);
+    (v_reversed_grn,v_company,v_reversed_grn_purchase,v_reversed_grn_group),
+    (v_missing_grn,v_company,v_missing_grn_purchase,v_missing_grn_group);
   insert into public.purchase_items(id,purchase_id,qty,received_qty,unit_price)
   values
     ('18181818-1818-4818-8818-181818181818',v_partial_purchase,3,1,10000),
-    ('24242424-2424-4424-8424-242424242424',v_reversed_grn_purchase,1,1,15000);
+    ('24242424-2424-4424-8424-242424242424',v_reversed_grn_purchase,1,1,15000),
+    ('29292929-2929-4929-8929-292929292929',v_missing_grn_purchase,2,1,10000);
   insert into public.ledger(company_id,account_code,debit,credit,entry_group_id,ref_id,description)
   values
     (v_company,'1200',15000,0,v_partial_group,v_partial_grn,'Partial GRN inventory'),
@@ -123,6 +131,14 @@ begin
     where value->>'id'=v_reversed_grn_purchase::text
   ) then
     raise exception 'AP RUNTIME: reversed GRN journal must net to zero and be excluded from AP worklist';
+  end if;
+  select value into v_row from jsonb_array_elements(v_data->'purchases') value where value->>'id'=v_missing_grn_purchase::text;
+  if v_row->>'source_status' <> 'payment_integrity_review'
+     or v_row->>'review_reason' <> 'grn_without_ledger'
+     or (v_row->>'payable_amount')::numeric <> 0
+     or (v_row->>'open_commitment_balance')::numeric <> 10000
+     or (v_row->>'payment_enabled')::boolean is not false then
+    raise exception 'AP RUNTIME: GRN without ledger must be reviewed, not payable, while retaining remaining commitment';
   end if;
   v_failed := false;
   begin
