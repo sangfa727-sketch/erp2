@@ -14,8 +14,9 @@ create table if not exists public.damaged_stock_supplier_returns (
   inventory_value numeric(18,2) not null check (inventory_value >= 0),
   status text not null default 'awaiting_supplier'
     check (status in ('awaiting_supplier','accepted','credit_note_confirmed',
-      'partially_refunded','refunded','partially_offset','offset','rejected')),
+      'partially_refunded','partially_offset','partially_settled','refunded','offset','settled','rejected')),
   credit_note_ref text,
+  credit_note_amount numeric(18,2) not null default 0 check (credit_note_amount >= 0 and credit_note_amount <= supplier_amount),
   refunded_amount numeric(18,2) not null default 0 check (refunded_amount >= 0),
   offset_amount numeric(18,2) not null default 0 check (offset_amount >= 0),
   created_by uuid not null references public.profiles(id) on delete restrict,
@@ -234,19 +235,26 @@ begin
     v_new_status := 'accepted';
 
   elsif v_action = 'credit_note_confirmed' then
-    if v_case.status not in ('awaiting_supplier','accepted') then
+    if v_case.status not in ('awaiting_supplier','accepted','credit_note_confirmed') then
       raise exception 'Credit Note cannot be confirmed in the current state' using errcode='22023';
     end if;
-    if nullif(trim(p_reference),'') is null then
-      raise exception 'Supplier Credit Note reference is required' using errcode='22023';
+    if nullif(trim(p_reference),'') is null or v_amount <= 0
+       or v_amount > v_case.supplier_amount - v_case.credit_note_amount then
+      raise exception 'A valid partial/full Credit Note amount and reference are required' using errcode='22023';
     end if;
+    update public.damaged_stock_supplier_returns
+    set credit_note_ref=case when credit_note_ref is null then trim(p_reference)
+        else credit_note_ref || ', ' || trim(p_reference) end,
+        credit_note_amount=credit_note_amount+v_amount,
+        status='credit_note_confirmed',updated_at=now()
+    where id=v_case.id and company_id=v_company_id;
     v_new_status := 'credit_note_confirmed';
 
   elsif v_action = 'refund_recorded' then
-    if v_case.status not in ('accepted','credit_note_confirmed','partially_refunded') then
+    if v_case.status not in ('accepted','credit_note_confirmed','partially_refunded','partially_offset','partially_settled') then
       raise exception 'Supplier must accept the return before a refund is recorded' using errcode='22023';
     end if;
-    if v_amount <= 0 or v_amount > v_case.supplier_amount - v_case.refunded_amount - v_case.offset_amount then
+    if v_amount <= 0 or v_amount > greatest(v_case.credit_note_amount,v_case.supplier_amount) - v_case.refunded_amount - v_case.offset_amount then
       raise exception 'Refund amount exceeds the unsettled Supplier Return credit' using errcode='22023';
     end if;
     if p_bank_account_id is null then
@@ -292,7 +300,9 @@ begin
     update public.damaged_stock_supplier_returns
     set refunded_amount=refunded_amount+v_amount,
         status=case
-          when refunded_amount+v_amount+offset_amount >= supplier_amount then 'refunded'
+          when refunded_amount+v_amount+offset_amount >= greatest(credit_note_amount,supplier_amount) then
+            case when offset_amount > 0 then 'settled' else 'refunded' end
+          when offset_amount > 0 then 'partially_settled'
           else 'partially_refunded'
         end,
         updated_at=now()
@@ -300,10 +310,11 @@ begin
     returning status into v_new_status;
 
   elsif v_action = 'offset_recorded' then
-    if v_case.status not in ('credit_note_confirmed','partially_offset') then
+    if v_case.status not in ('credit_note_confirmed','partially_offset','partially_refunded','partially_settled') then
       raise exception 'A confirmed Supplier Credit Note is required before offset' using errcode='22023';
     end if;
-    if v_amount <= 0 or v_amount > v_case.supplier_amount-v_case.refunded_amount-v_case.offset_amount then
+    if v_case.credit_note_amount <= 0 or v_amount <= 0
+       or v_amount > v_case.credit_note_amount-v_case.refunded_amount-v_case.offset_amount then
       raise exception 'Offset amount exceeds the unsettled Supplier Return credit' using errcode='22023';
     end if;
     if nullif(trim(p_reference),'') is null then
@@ -312,7 +323,9 @@ begin
     update public.damaged_stock_supplier_returns
     set offset_amount=offset_amount+v_amount,
         status=case
-          when refunded_amount+offset_amount+v_amount >= supplier_amount then 'offset'
+          when refunded_amount+offset_amount+v_amount >= credit_note_amount then
+            case when refunded_amount > 0 then 'settled' else 'offset' end
+          when refunded_amount > 0 then 'partially_settled'
           else 'partially_offset'
         end,
         updated_at=now()
@@ -399,7 +412,6 @@ begin
   if v_action not in ('refund_recorded','offset_recorded') then
     update public.damaged_stock_supplier_returns
     set status=v_new_status,
-        credit_note_ref=case when v_action='credit_note_confirmed' then trim(p_reference) else credit_note_ref end,
         updated_at=now()
     where id=v_case.id and company_id=v_company_id;
   end if;
