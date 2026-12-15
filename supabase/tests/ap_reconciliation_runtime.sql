@@ -140,6 +140,14 @@ begin
      or (v_row->>'payment_enabled')::boolean is not false then
     raise exception 'AP RUNTIME: unallocated supplier payment must block per-purchase settlement until reviewed';
   end if;
+  v_failed := false;
+  begin
+    perform public.rpc_record_ap_payment_v2(
+      'ap-runtime-unlinked-01',v_supplier_unlinked,1000,'cash',v_unlinked_purchase,null,current_date,'unallocated supplier payment'
+    );
+  exception when others then v_failed := true;
+  end;
+  if not v_failed then raise exception 'AP RUNTIME: purchase-level payment bypassed unallocated supplier payment quarantine'; end if;
   select value into v_row from jsonb_array_elements(v_data->'purchases') value where value->>'id'=v_zero_balance_purchase::text;
   if v_row->>'source_status' <> 'verified_legacy'
      or (v_row->>'payable_amount')::numeric <> 10000
