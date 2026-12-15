@@ -63,28 +63,41 @@ export default function DamagedStockPage() {
         setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
         return
       }
-      const [damageResult, returnResult, bankResult, damagePermission, purchasePermission, posPermission] = await Promise.all([
+      const [damageResult, returnResult, damagePermission, purchasePermission, posPermission] = await Promise.all([
         supabase.from('damaged_stock')
           .select('*,product:product_id(name,unit,selling_price),supplier:supplier_id(contact_name)')
           .eq('company_id', cid).order('created_at',{ascending:false}),
         supabase.from('damaged_stock_supplier_returns')
           .select('*,supplier:supplier_id(contact_name),events:damaged_stock_supplier_return_events(action,amount,reference,created_at)')
           .eq('company_id', cid).order('created_at',{ascending:false}),
-        supabase.from('bank_accounts').select('id,account_name')
-          .eq('company_id', cid).eq('is_active', true).eq('is_deleted', false),
         supabase.rpc('fn_has_manual_permission', { p_required_permissions: ['damaged_stock'] }),
         supabase.rpc('fn_has_manual_permission', { p_required_permissions: ['purchases'] }),
         supabase.rpc('fn_has_manual_permission', { p_required_permissions: ['pos'] }),
       ])
       if (damageResult.error) throw damageResult.error
       if (returnResult.error) throw returnResult.error
-      if (bankResult.error) throw bankResult.error
+      const canPurchase = !purchasePermission.error && purchasePermission.data === true
       setItems(damageResult.data || [])
       setSupplierReturns(returnResult.data || [])
-      setBankAccounts(bankResult.data || [])
-      setCanManageDamage(damagePermission.error ? false : damagePermission.data === true)
-      setCanManagePurchases(purchasePermission.error ? false : purchasePermission.data === true)
-      setCanManagePos(posPermission.error ? false : posPermission.data === true)
+      setCanManageDamage(!damagePermission.error && damagePermission.data === true)
+      setCanManagePurchases(canPurchase)
+      setCanManagePos(!posPermission.error && posPermission.data === true)
+
+      // Bank-account SELECT is gated by purchases/finance module permissions.
+      // Do not let an unrelated missing bank permission break damage read access.
+      if (canPurchase) {
+        const { data: banks, error: bankError } = await supabase.from('bank_accounts')
+          .select('id,account_name').eq('company_id', cid)
+          .eq('is_active', true).eq('is_deleted', false)
+        if (bankError) {
+          console.error('[Damaged Stock] bank account lookup unavailable:', bankError)
+          setBankAccounts([])
+        } else {
+          setBankAccounts(banks || [])
+        }
+      } else {
+        setBankAccounts([])
+      }
     } catch (error) {
       console.error('[Damaged Stock] load failed:', error)
       setItems([])
