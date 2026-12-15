@@ -64,7 +64,7 @@ checks.push(
   ['AP page reads the permission-gated ledger reconciliation RPC', apPage.includes("supabase.rpc('rpc_ap_reconciliation_v1'") && apPage.includes('p_limit: reconciliationPageSize') && apPage.includes('p_offset: offset')],
   ['AP page only enables payment for verified positive balances', apPage.includes('p.payment_enabled && debt > 0') && apPage.includes('Number(p.payable_amount)')],
   ['AP page separates unresolved legacy balances from verified AP', apPage.includes("source_status === 'unresolved_legacy'") && apPage.includes('unresolved_candidate_balance')],
-  ['AP page separates unreceived commitments and supplier advances', apPage.includes("source_status === 'open_commitment'") && apPage.includes('open_commitment_balance') && apPage.includes('advance_amount')],
+  ['AP page separates unreceived commitments and supplier advances', apPage.includes('Number(p.open_commitment_balance) > 0') && apPage.includes('open_commitment_balance') && apPage.includes('advance_amount')],
   ['AP page paginates purchase rows at RPC/database boundary and loads complete payment history', apPage.includes('slice((purchasePage - 1) * 50') && apPage.includes('p_limit: reconciliationPageSize') && apPage.includes('.range(offset, offset + paymentPageSize - 1)')],
   ['AP page removes naive items_total minus amount_paid payable formula', !apPage.includes('Number(p.items_total) - Number(p.amount_paid)')],
   ['AP RPC gates reads by AP permission and active company', apMigration.includes("fn_assert_manual_permission(array['ap'])") && apMigration.includes('current_company_id()')],
@@ -73,7 +73,7 @@ checks.push(
   ['AP payment RPC reconciles payment records to payment ledger before allowing settlement', apMigration.includes('purchase ap payment ledger does not reconcile') && apMigration.includes('payment exceeds verified purchase ap balance')],
   ['AP payment actions require a positive supplier balance while retaining verified AP visibility', apMigration.includes('coalesce(c.current_balance,0)>0') && apPage.includes("p.source_status === 'verified_grn' || p.source_status === 'verified_legacy'") && apPage.includes('Math.min(Number(purchase.payable_amount), Number(purchase.supplier_current_balance))')],
   ['AP reconciliation quarantines unallocated supplier-level payments', apMigration.includes('unlinked_supplier_payment_total') && apMigration.includes('unlinked.unlinked_payment_total=0') && apPage.includes('unlinked_supplier_payment_total')],
-  ['AP reconciliation contract covers tenant boundary, source states, partial GRN, and RPC grants', apContract.includes('unresolved_legacy') && apContract.includes('payment_integrity_review') && apContract.includes('grn.grn_count>0') && apContract.includes('has_function_privilege')],
+  ['AP reconciliation contract covers tenant boundary, source states, partial GRN, and RPC grants', apContract.includes('unresolved_legacy') && apContract.includes('payment_integrity_review') && apContract.includes('cardinality(v_grn_ids)=0') && apContract.includes('remaining_goods_total') && apContract.includes('has_function_privilege')],
 )
 const failed = checks.filter(([, ok]) => !ok)
 for (const [name, ok] of checks) process.stdout.write(`${ok ? 'PASS' : 'FAIL'} ${name}\n`)
