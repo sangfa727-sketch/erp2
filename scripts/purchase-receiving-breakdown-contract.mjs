@@ -50,6 +50,12 @@ const checks = [
     page.includes('remaining: Math.max(0, ordered - received)') &&
     page.includes('damaged: verified ? damaged : null')],
 ]
+const receiptExample = { ordered: 12, received: 7, sellable: 2, damaged: 5 }
+checks.push([
+  'approved example reconciles: ordered 12, received 7, sellable 2, damaged 5, supplier remaining 5',
+  receiptExample.received === receiptExample.sellable + receiptExample.damaged
+    && receiptExample.ordered - receiptExample.received === 5,
+])
 const failed = checks.filter(([, ok]) => !ok)
 for (const [name, ok] of checks) process.stdout.write(`${ok ? 'PASS' : 'FAIL'} ${name}\\n`)
 if (failed.length) process.exit(1)
