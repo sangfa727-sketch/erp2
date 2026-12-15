@@ -106,7 +106,7 @@ export default function APPage() {
       }
       setCreditPurchases(reconciled.filter(p => (p.source_status === 'verified_grn' || p.source_status === 'verified_legacy') && Number(p.payable_amount) > 0))
       setUnresolvedPurchases(reconciled.filter(p => p.source_status === 'unresolved_legacy' || p.source_status === 'payment_integrity_review'))
-      setOpenCommitments(reconciled.filter(p => Number(p.open_commitment_balance) > 0))
+      setOpenCommitments(reconciled.filter(p => Number(p.open_commitment_balance) > 0 || Number(p.advance_amount) > 0))
       setBankAccounts((banks as any) || [])
 
       const allPayments: APPayment[] = []
