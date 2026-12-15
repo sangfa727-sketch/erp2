@@ -19,6 +19,9 @@ interface Transaction {
   id: string
   total_amount: number
   amount_received: number
+  payment_type: string | null
+  is_posted: boolean
+  is_reversed: boolean
   created_at: string
   customer_id: string | null
   items?: TxnItem[]
@@ -49,8 +52,10 @@ export default function SalesReportPage() {
       const end = selectedDate + 'T23:59:59'
       const { data, error } = await supabase
         .from('transactions')
-        .select('id,total_amount,amount_received,created_at,customer_id,items:transaction_items(product_id,quantity,unit_price,product:product_id(name,unit))')
+        .select('id,total_amount,amount_received,payment_type,is_posted,is_reversed,created_at,customer_id,items:transaction_items(product_id,quantity,unit_price,product:product_id(name,unit))')
         .eq('company_id', companyId)
+        .eq('is_posted', true)
+        .eq('is_reversed', false)
         .gte('created_at', start)
         .lte('created_at', end)
         .order('created_at', { ascending: false })
@@ -71,8 +76,10 @@ export default function SalesReportPage() {
   const totalReceived = txns.reduce((s, x) => s + Number(x.amount_received), 0)
   const totalCredit = totalSales - totalReceived
 
-  const cashTxns = txns.filter(x => Number(x.amount_received) >= Number(x.total_amount))
-  const creditTxns = txns.filter(x => Number(x.amount_received) < Number(x.total_amount))
+  const cashTxns = txns.filter(x => x.payment_type === 'cash')
+  // Credit and split transactions belong to the receivable view; unknown legacy
+  // payment types remain visible in All Sales but are not guessed as cash/credit.
+  const creditTxns = txns.filter(x => x.payment_type === 'credit' || x.payment_type === 'split')
 
   const totalCashSales = cashTxns.reduce((s, x) => s + Number(x.total_amount), 0)
   const totalCreditSales = creditTxns.reduce((s, x) => s + Number(x.total_amount), 0)
@@ -189,7 +196,7 @@ export default function SalesReportPage() {
           ) : (
             <>
               {filtered.map(txn => {
-                const isCash = Number(txn.amount_received) >= Number(txn.total_amount)
+                const isCash = txn.payment_type === 'cash'
                 const balance = Number(txn.total_amount) - Number(txn.amount_received)
                 return (
                   <div key={txn.id} 
@@ -284,7 +291,7 @@ export default function SalesReportPage() {
                 ) : filtered.length === 0 ? (
                   <tr><td colSpan={5} className="text-center p-8 text-[var(--color-text-secondary)]">{t.rep_no_data}</td></tr>
                 ) : filtered.map(txn => {
-                  const isCash = Number(txn.amount_received) >= Number(txn.total_amount)
+                  const isCash = txn.payment_type === 'cash'
                   const balance = Number(txn.total_amount) - Number(txn.amount_received)
                   return (
                     <tr key={txn.id} 
