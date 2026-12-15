@@ -309,9 +309,9 @@ begin
     'purchases', coalesce((
       select jsonb_agg(e.purchase_row order by e.created_at desc,e.id desc)
       from eligible e
-      where e.row_number > p_offset and e.row_number <= p_offset+p_limit
+      where e.row_number > p_offset and e.row_number <= p_offset::bigint+p_limit::bigint
     ),'[]'::jsonb),
-    'has_more', (select count(*) > p_offset+p_limit from eligible)
+    'has_more', (select count(*) > p_offset::bigint+p_limit::bigint from eligible)
   ) into v_result;
 
   return coalesce(v_result,jsonb_build_object('purchases','[]'::jsonb,'has_more',false));
