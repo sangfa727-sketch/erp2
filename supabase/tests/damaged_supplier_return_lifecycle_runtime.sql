@@ -26,12 +26,26 @@ DECLARE
  case2 uuid;
  result jsonb;
  balance numeric;
+ permission_denied boolean := false;
 BEGIN
  SELECT id INTO legacy_case FROM public.damaged_stock_supplier_returns
  WHERE company_id=c AND disposition_id='99999999-9999-4999-8999-999999999998';
  IF legacy_case IS NULL OR (SELECT status FROM public.damaged_stock_supplier_returns WHERE id=legacy_case) <> 'legacy_review' THEN
    RAISE EXCEPTION 'Historical Supplier Return was not isolated for manual review';
  END IF;
+
+ -- Same-tenant Staff without damaged_stock permission must be denied by the fixture guard.
+ PERFORM set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbc',true);
+ BEGIN
+   PERFORM public.rpc_update_damaged_supplier_return_v1(
+     'permission-denied-01',legacy_case,'accepted',NULL,NULL,NULL,'unauthorized staff');
+ EXCEPTION WHEN insufficient_privilege THEN
+   permission_denied := true;
+ END;
+ IF NOT permission_denied THEN
+   RAISE EXCEPTION 'Staff without damaged_stock permission unexpectedly mutated a Supplier Return';
+ END IF;
+ PERFORM set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',true);
 
  INSERT INTO public.damaged_stock(id,company_id,supplier_id,source_grn_id,qty,qty_remaining,status,disposition)
  VALUES
