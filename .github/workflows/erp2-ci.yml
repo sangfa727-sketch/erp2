@@ -364,6 +364,14 @@ jobs:
       - name: Next build
         run: npm run build
 
+      - name: Purchase-only GRN receipt read RLS contract
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/purchase_grn_read_rls_test
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres purchase_grn_read_rls_test
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/purchase_grn_read_rls_contract.sql
+
       - name: Purchase edit identity contract
         run: node scripts/purchase-edit-contract.mjs
 
