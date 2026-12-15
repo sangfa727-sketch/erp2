@@ -502,7 +502,7 @@ begin
        or v_case.physical_return_received_quantity+v_quantity>v_case.quantity then
       raise exception 'Physical receipt quantity or evidence reference is invalid' using errcode='22023';
     end if;
-    select * into v_damage
+    select ds.* into v_damage
     from public.damaged_stock ds
     join public.damaged_stock_dispositions d
       on d.damaged_stock_id=ds.id and d.company_id=ds.company_id
