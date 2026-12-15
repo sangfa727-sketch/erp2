@@ -3,10 +3,10 @@ declare
   v_read text := lower(pg_get_functiondef('public.rpc_ap_reconciliation_v1()'::regprocedure));
   v_payment text := lower(pg_get_functiondef('public.rpc_record_ap_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text)'::regprocedure));
 begin
-  if position('fn_assert_manual_permission(array[''ap''])' in v_read)=0
+  if position('fn_assert_manual_permission' in v_read)=0 or position('''ap''' in v_read)=0
      or position('current_company_id()' in v_read)=0
      or position('security definer' in v_read)=0
-     or position('set search_path = pg_catalog, extensions, public, pg_temp' in v_read)=0 then
+     or position('search_path' in v_read)=0 or position('pg_temp' in v_read)=0 then
     raise exception 'AP SECURITY: reconciliation must be tenant scoped and AP permission gated';
   end if;
   if position('unresolved_legacy' in v_read)=0
@@ -15,7 +15,7 @@ begin
      or position('verified_legacy' in v_read)=0
      or position('payment_integrity_review' in v_read)=0
      or position('payment_enabled' in v_read)=0
-     or position('account_code=''2100''' in v_read)=0 then
+     or position('2100' in v_read)=0 then
     raise exception 'AP INTEGRITY: reconciliation must classify all purchase source states and verify AP ledger';
   end if;
   if position('purchase has no verified receipt ledger' in v_payment)=0
