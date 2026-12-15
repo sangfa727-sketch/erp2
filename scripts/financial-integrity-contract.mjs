@@ -70,6 +70,7 @@ checks.push(
   ['AP RPC gates reads by AP permission and active company', apMigration.includes("fn_assert_manual_permission(array['ap'])") && apMigration.includes('current_company_id()')],
   ['AP payment RPC requires a received purchase with verified 2100 ledger posting', apMigration.includes('purchase has no verified receipt ledger') && apMigration.includes("l.account_code='2100'") && apMigration.includes('coalesce(is_received,false)=true')],
   ['AP payment RPC reconciles payment records to payment ledger before allowing settlement', apMigration.includes('purchase ap payment ledger does not reconcile') && apMigration.includes('payment exceeds verified purchase ap balance')],
+  ['AP payment actions require a positive supplier balance while retaining verified AP visibility', apMigration.includes('coalesce(c.current_balance,0)>0') && apPage.includes("p.source_status === 'verified_grn' || p.source_status === 'verified_legacy'") && apPage.includes('Math.min(Number(purchase.payable_amount), Number(purchase.supplier_current_balance))')],
   ['AP reconciliation quarantines unallocated supplier-level payments', apMigration.includes('unlinked_supplier_payment_total') && apMigration.includes('unlinked.unlinked_payment_total=0') && apPage.includes('unlinked_supplier_payment_total')],
   ['AP reconciliation contract covers tenant boundary, source states and RPC grants', apContract.includes('unresolved_legacy') && apContract.includes('payment_integrity_review') && apContract.includes('has_function_privilege')],
 )
