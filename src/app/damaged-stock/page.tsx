@@ -25,7 +25,8 @@ export default function DamagedStockPage() {
   const [canManagePurchases, setCanManagePurchases] = useState(false)
   const [canManagePos, setCanManagePos] = useState(false)
   const [returnCaseAction, setReturnCaseAction] = useState<any | null>(null)
-  const [returnCaseActionType, setReturnCaseActionType] = useState<'accepted'|'credit_note_confirmed'|'refund_recorded'|'offset_recorded'|'rejected'>('accepted')
+  const [returnCaseActionType, setReturnCaseActionType] = useState<'accepted'|'credit_note_confirmed'|'refund_recorded'|'offset_recorded'|'rejected'|'physical_return_received'>('accepted')
+  const [returnCaseQuantity, setReturnCaseQuantity] = useState('')
   const [returnCaseAmount, setReturnCaseAmount] = useState('')
   const [returnCaseReference, setReturnCaseReference] = useState('')
   const [returnCaseBankId, setReturnCaseBankId] = useState('')
@@ -72,7 +73,7 @@ export default function DamagedStockPage() {
           .select('*,product:product_id(name,unit,selling_price),supplier:supplier_id(contact_name)')
           .eq('company_id', cid).order('created_at',{ascending:false}),
         supabase.from('damaged_stock_supplier_returns')
-          .select('*,supplier:supplier_id(contact_name),events:damaged_stock_supplier_return_events(action,amount,reference,created_at)')
+          .select('*,supplier:supplier_id(contact_name),events:damaged_stock_supplier_return_events(action,quantity,amount,reference,created_at)')
           .eq('company_id', cid).order('created_at',{ascending:false}),
         supabase.rpc('fn_has_manual_permission', { p_required_permissions: ['damaged_stock'] }),
         supabase.rpc('fn_has_manual_permission', { p_required_permissions: ['purchases'] }),
@@ -232,6 +233,7 @@ export default function DamagedStockPage() {
     setReturnCaseAction(item)
     setReturnCaseActionType(action)
     setReturnCaseAmount('')
+    setReturnCaseQuantity(action === 'accepted' ? String(Math.max(0, Number(item.quantity || 0) - Number(item.accepted_quantity || 0))) : action === 'credit_note_confirmed' ? String(Math.max(0, Number(item.accepted_quantity || 0) - Number(item.credit_note_quantity || 0))) : action === 'physical_return_received' ? String(Math.max(0, Number(item.quantity || 0) - Number(item.physical_return_received_quantity || 0))) : '')
     setReturnCaseReference('')
     setReturnCaseBankId('')
     setReturnCaseNote('')
@@ -244,12 +246,18 @@ export default function DamagedStockPage() {
     event.preventDefault()
     if (!returnCaseAction || returnCaseSubmitting) return
     const amount = Number(returnCaseAmount)
+    const quantity = Number(returnCaseQuantity)
+    const needsQuantity = ['accepted','credit_note_confirmed','physical_return_received'].includes(returnCaseActionType)
     const needsAmount = ['credit_note_confirmed','refund_recorded','offset_recorded'].includes(returnCaseActionType)
+    if (needsQuantity && (!Number.isFinite(quantity) || quantity <= 0 || Math.round(quantity * 100) !== quantity * 100)) {
+      setReturnCaseError('အရေအတွက်ကို 0 ထက်ကြီးပြီး ဒဿမ ၂ နေရာအထိ ထည့်ပါ။')
+      return
+    }
     if (needsAmount && (!Number.isFinite(amount) || amount <= 0 || Math.round(amount * 100) !== amount * 100)) {
       setReturnCaseError('ငွေပမာဏကို 0 ထက်ကြီးပြီး ဒဿမ ၂ နေရာအထိ ထည့်ပါ။')
       return
     }
-    if (['credit_note_confirmed','offset_recorded'].includes(returnCaseActionType) && !returnCaseReference.trim()) {
+    if (['credit_note_confirmed','offset_recorded','physical_return_received'].includes(returnCaseActionType) && !returnCaseReference.trim()) {
       setReturnCaseError('Credit Note / Offset Reference ထည့်ရန်လိုအပ်သည်။')
       return
     }
@@ -265,10 +273,11 @@ export default function DamagedStockPage() {
       : `supplier-return-${Date.now()}-${Math.random().toString(36).slice(2)}`)
     setReturnCaseRequestKey(key)
     try {
-      const { data, error } = await supabase.rpc('rpc_update_damaged_supplier_return_v1', {
+      const { data, error } = await supabase.rpc('rpc_update_damaged_supplier_return_v2', {
         p_idempotency_key: key,
         p_supplier_return_id: returnCaseAction.id,
         p_action: returnCaseActionType,
+        p_quantity: needsQuantity ? quantity : null,
         p_amount: needsAmount ? amount : null,
         p_reference: returnCaseReference.trim() || null,
         p_bank_account_id: returnCaseActionType === 'refund_recorded' ? returnCaseBankId : null,
@@ -301,7 +310,7 @@ export default function DamagedStockPage() {
         {loadError && <div role="alert" className="mb-4 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger">{loadError}</div>}
 
         <div className="mb-4 rounded-xl border border-info-border bg-info-bg p-3 text-sm text-info">
-          ပျက်စီးပစ္စည်းများကို GRN လက်ခံစဉ် Quarantine အဖြစ် အလိုအလျောက်သိမ်းဆည်းထားသည်။ ဤတန်ဖိုးသည် ဆုံးရှုံးမှုမဟုတ်သေးဘဲ သီးခြားထိန်းသိမ်းထားသော Inventory Asset ဖြစ်သည်။ Supplier AP ထပ်မတိုးစေရန် ဤစာမျက်နှာတွင် တိုက်ရိုက်ထည့်/ပြင်ခြင်းကို ပိတ်ထားသည်။ Supplier Return ကို အရေအတွက်တစ်စိတ်တစ်ပိုင်းစီ ပြန်ပို့နိုင်ပြီး Supplier AP နှင့် မပြန်ရနိုင်သော သယ်ယူစရိတ်ကို သီးခြားစာရင်းသွင်းသည်။
+          ပျက်စီးပစ္စည်းများသည် Quarantine Inventory Asset အဖြစ် ဆက်လက်ရှိနေသည်။ Supplier ထံ Physical Dispatch လုပ်ခြင်းသည် Transit မှတ်တမ်းသာဖြစ်ပြီး Inventory/AP/Supplier Balance ကို မပြောင်းပါ။ Supplier Acceptance နှင့် Credit Note Quantity/Amount အတည်ပြုပြီးမှသာ 1200 Inventory၊ 2100 AP၊ 5100 Damage Loss နှင့် 5200 Freight Loss ကို စာရင်းတင်သည်။ Supplier Reject ဖြစ်ပါက ပစ္စည်း အမှန်တကယ်ပြန်ရောက်ပြီး Evidence Reference မှတ်တမ်းတင်မှ Quarantine ပြန်တိုးသည်။
         </div>
 
         {/* Summary */}
@@ -509,8 +518,8 @@ export default function DamagedStockPage() {
               />
             </label>
             <div className="rounded-lg bg-warning-bg border border-warning-border p-3 text-sm text-warning">
-              Supplier AP လျှော့မည့်တန်ဖိုး: K {(Math.round(Number(returnQuantity||0) * Number(returningItem.unit_cost||0) * 100) / 100).toLocaleString()}<br/>
-              ပြန်မရနိုင်သော သယ်ယူစရိတ်: K {((Math.round(Number(returnQuantity||0) * Number(returningItem.landed_unit_cost||0) * 100) / 100) - (Math.round(Number(returnQuantity||0) * Number(returningItem.unit_cost||0) * 100) / 100)).toLocaleString()}
+              Physical Dispatch Quantity: {Number(returnQuantity||0).toLocaleString()}<br/>
+              Accounting: Dispatch အချိန်တွင် Journal/AP/Supplier Balance မပြောင်းပါ။ Supplier Acceptance နှင့် အတည်ပြု Credit Note ရမှသာ Accounting ပြုလုပ်မည်။
             </div>
             <label className="block text-sm font-medium text-ink-secondary">
               မှတ်ချက် (မဖြစ်မနေမဟုတ်)
@@ -540,7 +549,8 @@ export default function DamagedStockPage() {
                   credit_note_confirmed:'Credit Note Confirmation',
                   refund_recorded:'Record Supplier Refund',
                   offset_recorded:'Record AP Offset',
-                  rejected:'Reject and Reverse Return',
+                  rejected:'Supplier Rejection',
+                  physical_return_received:'Record Physical Return Receipt',
                 } as Record<string,string>)[returnCaseActionType]}</h2>
                 <p className="text-sm text-ink-muted mt-1">{returnCaseAction.supplier?.contact_name || 'Supplier'} · K {Number(returnCaseAction.supplier_amount).toLocaleString()}</p>
               </div>
