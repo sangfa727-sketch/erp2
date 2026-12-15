@@ -226,6 +226,9 @@ jobs:
       - name: Supplier Return UI and policy source contract
         run: node scripts/damaged-supplier-return-contract.mjs
 
+      - name: GRN save diagnostics source contract
+        run: node scripts/grn-save-diagnostics-contract.mjs
+
       - name: Financial integrity source contract
         run: node scripts/financial-integrity-contract.mjs
 
