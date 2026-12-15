@@ -7,6 +7,7 @@ alter table public.damaged_stock_supplier_returns
   add column if not exists supplier_unit_cost numeric(18,4) not null default 0,
   add column if not exists landed_unit_cost numeric(18,4) not null default 0,
   add column if not exists accepted_quantity numeric(18,2) not null default 0,
+  add column if not exists rejected_quantity numeric(18,2) not null default 0,
   add column if not exists credit_note_quantity numeric(18,2) not null default 0,
   add column if not exists accounted_quantity numeric(18,2) not null default 0,
   add column if not exists physical_return_received_quantity numeric(18,2) not null default 0;
@@ -28,10 +29,11 @@ alter table public.damaged_stock_supplier_returns
   add constraint damaged_stock_supplier_returns_quantity_lifecycle_check
   check (
     accepted_quantity >= 0 and accepted_quantity <= quantity
+    and rejected_quantity >= 0 and accepted_quantity + rejected_quantity <= quantity
     and credit_note_quantity >= 0 and credit_note_quantity <= accepted_quantity
     and accounted_quantity >= 0 and accounted_quantity <= credit_note_quantity
     and physical_return_received_quantity >= 0
-    and physical_return_received_quantity <= quantity
+    and physical_return_received_quantity <= rejected_quantity
   );
 
 alter table public.damaged_stock_supplier_return_events
@@ -297,7 +299,7 @@ begin
   if v_action not in ('accepted','credit_note_confirmed','refund_recorded','offset_recorded','rejected','physical_return_received') then
     raise exception 'Unsupported Supplier Return action' using errcode='22023';
   end if;
-  if v_action in ('accepted','credit_note_confirmed','physical_return_received') then
+  if v_action in ('accepted','credit_note_confirmed','rejected','physical_return_received') then
     if p_quantity is null or p_quantity<=0 or p_quantity::text in ('NaN','Infinity','-Infinity')
        or round(p_quantity,2)<>p_quantity then
       raise exception 'A positive quantity with at most 2 decimals is required' using errcode='22023';
@@ -371,11 +373,11 @@ begin
   v_new_status:=v_case.status;
 
   if v_action='accepted' then
-    if v_case.status not in ('awaiting_supplier','accepted','credit_note_confirmed','partially_refunded','partially_offset','partially_settled','settled') then
+    if v_case.status not in ('awaiting_supplier','accepted','credit_note_confirmed','partially_refunded','partially_offset','partially_settled','settled','rejected','rejected_return_received') then
       raise exception 'Only an active Supplier Return can be accepted' using errcode='22023';
     end if;
-    if v_case.accepted_quantity+v_quantity>v_case.quantity then
-      raise exception 'Accepted quantity exceeds dispatched quantity' using errcode='22023';
+    if v_case.accepted_quantity+v_case.rejected_quantity+v_quantity>v_case.quantity then
+      raise exception 'Accepted quantity exceeds undisposed dispatched quantity' using errcode='22023';
     end if;
     v_new_status:='accepted';
     update public.damaged_stock_supplier_returns
@@ -383,7 +385,7 @@ begin
     where id=v_case.id and company_id=v_company_id;
 
   elsif v_action='credit_note_confirmed' then
-    if v_case.status not in ('accepted','credit_note_confirmed','partially_refunded','partially_offset','partially_settled','settled') then
+    if v_case.status not in ('accepted','credit_note_confirmed','partially_refunded','partially_offset','partially_settled','settled','rejected','rejected_return_received') then
       raise exception 'Supplier acceptance is required before Credit Note confirmation' using errcode='22023';
     end if;
     if nullif(trim(p_reference),'') is null
@@ -493,18 +495,20 @@ begin
       else 'partially_settled' end;
 
   elsif v_action='rejected' then
-    if v_case.status<>'awaiting_supplier' or v_case.accepted_quantity<>0 then
-      raise exception 'Only an unaccepted Supplier Return can be rejected' using errcode='22023';
+    if v_case.accepted_quantity+v_case.rejected_quantity+v_quantity>v_case.quantity then
+      raise exception 'Supplier rejection quantity exceeds unaccepted dispatched quantity' using errcode='22023';
     end if;
+    update public.damaged_stock_supplier_returns
+    set rejected_quantity=rejected_quantity+v_quantity,updated_at=now()
+    where id=v_case.id and company_id=v_company_id;
     v_new_status:='rejected';
 
   elsif v_action='physical_return_received' then
-    if v_case.status not in ('rejected','rejected_return_received') then
-      raise exception 'Supplier rejection must be recorded before physical receipt' using errcode='22023';
+    if v_case.rejected_quantity-v_case.physical_return_received_quantity<v_quantity then
+      raise exception 'Physical receipt quantity exceeds supplier-rejected quantity not yet received' using errcode='22023';
     end if;
-    if nullif(trim(p_reference),'') is null
-       or v_case.physical_return_received_quantity+v_quantity>v_case.quantity then
-      raise exception 'Physical receipt quantity or evidence reference is invalid' using errcode='22023';
+    if nullif(trim(p_reference),'') is null then
+      raise exception 'Physical receipt evidence reference is required' using errcode='22023';
     end if;
     select ds.* into v_damage
     from public.damaged_stock ds
@@ -526,7 +530,7 @@ begin
     set physical_return_received_quantity=physical_return_received_quantity+v_quantity,
         updated_at=now()
     where id=v_case.id and company_id=v_company_id;
-    v_new_status:='rejected_return_received';
+    v_new_status:=case when v_case.status in ('rejected','rejected_return_received') then 'rejected_return_received' else v_case.status end;
   end if;
 
   insert into public.damaged_stock_supplier_return_events(
@@ -534,7 +538,7 @@ begin
     ledger_entry_group_id,idempotency_key,request_hash,note,created_by
   ) values (
     v_event_id,v_company_id,v_case.id,v_action,
-    case when v_action in ('accepted','credit_note_confirmed','physical_return_received') then v_quantity else 0 end,
+    case when v_action in ('accepted','credit_note_confirmed','rejected','physical_return_received') then v_quantity else 0 end,
     v_amount,nullif(trim(p_reference),''),case when v_action='refund_recorded' then p_bank_account_id end,
     v_group_id,trim(p_idempotency_key),v_hash,nullif(trim(p_note),''),v_profile_id
   );
@@ -551,7 +555,7 @@ begin
   ));
 
   return jsonb_build_object('success',true,'supplier_return_id',v_case.id,
-    'status',v_new_status,'quantity',case when v_action in ('accepted','credit_note_confirmed','physical_return_received') then v_quantity else 0 end,
+    'status',v_new_status,'quantity',case when v_action in ('accepted','credit_note_confirmed','rejected','physical_return_received') then v_quantity else 0 end,
     'amount',v_amount,'ledger_entry_group_id',v_group_id);
 end;
 $function$;
