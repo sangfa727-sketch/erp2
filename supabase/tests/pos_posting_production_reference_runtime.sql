@@ -1,7 +1,8 @@
 -- Production-reference runtime fixture for the canonical POS posting RPC.
 -- Definitions below were read from Production with pg_get_functiondef on 2026-12-15.
 -- This is a disposable test copy, NOT a migration and NOT a source-of-truth migration.
--- It intentionally preserves current behavior, including known mismatch/audit rollback behavior.
+-- The canonical RPC fixture includes the POS item-total rejection introduced by the
+-- corresponding source-controlled migration.
 
 CREATE SCHEMA IF NOT EXISTS auth;
 CREATE SCHEMA IF NOT EXISTS extensions;
@@ -295,15 +296,11 @@ BEGIN
     VALUES (uuid_generate_v4(), v_trans_id, v_product_id, v_qty, v_unit_price, COALESCE(v_cost,0));
   END LOOP;
 
+  -- A posted sale must reconcile exactly to its source item lines.
   IF abs(v_items_total - v_grand_total) > 0.05 THEN
-    INSERT INTO public.audit_events(company_id, user_id, request_id, event_name, payload_json)
-    VALUES (
-      v_company_id,
-      (SELECT id FROM public.profiles WHERE auth_user_id = auth.uid()::text LIMIT 1),
-      p_request_id,
-      'POS_SALE_TOTAL_MISMATCH',
-      jsonb_build_object('items_total', v_items_total, 'grand_total', v_grand_total, 'external_ref', v_external_ref)
-    );
+    RAISE EXCEPTION 'POS sale item total (%) does not match grand total (%)',
+      v_items_total, v_grand_total
+      USING ERRCODE = '22000';
   END IF;
 
   IF v_customer_id IS NOT NULL AND v_ar > 0 THEN
@@ -427,15 +424,25 @@ BEGIN
     RAISE EXCEPTION 'Duplicate replay changed financial or stock state';
   END IF;
 
-  -- Current production behavior: total mismatch is audited but still posted.
-  v_result := public.rpc_post_pos_sale_from_draft(
-    '40000000-0000-4000-8000-000000000002',
-    'pos-runtime-key-0002',
-    '{"totals":{"grand_total":40,"amount_paid":40},"lines":[{"product_id":"30000000-0000-4000-8000-000000000001","qty":1,"unit_price":50}]}'
-  );
-  IF v_result->>'status' <> 'POSTED' OR
-     NOT EXISTS (SELECT 1 FROM public.audit_events WHERE request_id='40000000-0000-4000-8000-000000000002' AND event_name='POS_SALE_TOTAL_MISMATCH') THEN
-    RAISE EXCEPTION 'Expected current mismatch audit-and-post behavior was not observed';
+  -- Item/transaction total mismatch must reject atomically before any sale is committed.
+  BEGIN
+    PERFORM public.rpc_post_pos_sale_from_draft(
+      '40000000-0000-4000-8000-000000000002',
+      'pos-runtime-key-0002',
+      '{"totals":{"grand_total":40,"amount_paid":40},"lines":[{"product_id":"30000000-0000-4000-8000-000000000001","qty":1,"unit_price":50}]}'
+    );
+    RAISE EXCEPTION 'Item total mismatch unexpectedly posted';
+  EXCEPTION WHEN OTHERS THEN
+    IF position('POS sale item total' in SQLERRM) <> 1 THEN RAISE; END IF;
+  END;
+  IF (SELECT count(*) FROM public.transactions) <> 1 OR
+     (SELECT stock_qty FROM public.products WHERE id='30000000-0000-4000-8000-000000000001') <> 8 OR
+     (SELECT count(*) FROM public.ledger) <> 5 OR
+     EXISTS (SELECT 1 FROM public.idempotency_keys WHERE key='pos-runtime-key-0002') THEN
+    RAISE EXCEPTION 'Rejected total mismatch left transaction, stock, ledger, or idempotency changes';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.audit_events WHERE request_id='40000000-0000-4000-8000-000000000002' AND event_name IN ('POS_SALE_POSTED','POS_SALE_TOTAL_MISMATCH')) THEN
+    RAISE EXCEPTION 'Rejected total mismatch left a posted or mismatch audit event';
   END IF;
 
   -- Cross-tenant product references must fail and leave no committed transaction.
@@ -467,7 +474,7 @@ BEGIN
   IF EXISTS (SELECT 1 FROM public.audit_events WHERE request_id='40000000-0000-4000-8000-000000000004' AND event_name='POS_SALE_POST_FAILED') THEN
     RAISE EXCEPTION 'Expected failed-post audit to roll back with the failed statement';
   END IF;
-  IF (SELECT stock_qty FROM public.products WHERE id='30000000-0000-4000-8000-000000000001') <> 7 THEN
+  IF (SELECT stock_qty FROM public.products WHERE id='30000000-0000-4000-8000-000000000001') <> 8 THEN
     RAISE EXCEPTION 'Earlier valid line stock decrement was not rolled back';
   END IF;
   IF (SELECT stock_qty FROM public.products WHERE id='30000000-0000-4000-8000-000000000003') <> 0 THEN
@@ -476,10 +483,10 @@ BEGIN
   IF EXISTS (SELECT 1 FROM public.idempotency_keys WHERE key='pos-runtime-key-0004') THEN
     RAISE EXCEPTION 'Failed sale unexpectedly retained its idempotency claim';
   END IF;
-  IF (SELECT count(*) FROM public.ledger) <> 10 THEN
+  IF (SELECT count(*) FROM public.ledger) <> 5 THEN
     RAISE EXCEPTION 'Failed sale unexpectedly retained partial ledger rows';
   END IF;
 
-  RAISE NOTICE 'POS production-reference runtime assertions passed; mismatch posting and failed-audit rollback reproduced.';
+  RAISE NOTICE 'POS production-reference runtime assertions passed; mismatch rejection, atomic rollback, and failed-audit rollback reproduced.';
 END;
 $runtime$;
