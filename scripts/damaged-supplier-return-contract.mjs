@@ -40,7 +40,7 @@ const checks = [
     !dispatch.includes('insert into public.ledger') &&
     !dispatch.includes('update public.contacts')],
   ['dispatch records a null ledger group and declares accounting_posted false',
-    dispatch.includes('freight_loss_amount,ledger_entry_group_id') &&
+    /freight_loss_amount,\\s*ledger_entry_group_id/.test(dispatch) &&
     dispatch.includes('v_freight_loss,null,trim(p_idempotency_key)') &&
     dispatch.includes("'accounting_posted',false")],
   ['settlement posts the approved 2100/5100/5200/1200 journal',
