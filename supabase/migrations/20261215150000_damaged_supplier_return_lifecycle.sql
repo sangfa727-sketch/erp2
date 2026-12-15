@@ -320,8 +320,9 @@ begin
         status=case
           when refunded_amount+v_amount+offset_amount >= supplier_amount then
             case when offset_amount > 0 then 'settled' else 'refunded' end
-          when credit_note_amount > 0 and credit_note_amount <= credit_note_refunded_amount+
-            least(v_amount,greatest(credit_note_amount-credit_note_refunded_amount-offset_amount,0))+offset_amount then 'partially_settled'
+          when credit_note_amount > credit_note_refunded_amount+
+            least(v_amount,greatest(credit_note_amount-credit_note_refunded_amount-offset_amount,0))+offset_amount then 'credit_note_confirmed'
+          when credit_note_amount > 0 then 'partially_settled'
           when offset_amount > 0 then 'partially_settled'
           else 'partially_refunded'
         end,
@@ -354,7 +355,8 @@ begin
         status=case
           when refunded_amount+offset_amount+v_amount >= supplier_amount then
             case when refunded_amount > 0 then 'settled' else 'offset' end
-          when credit_note_amount > 0 and credit_note_amount <= credit_note_refunded_amount+offset_amount+v_amount then 'partially_settled'
+          when credit_note_amount > credit_note_refunded_amount+offset_amount+v_amount then 'credit_note_confirmed'
+          when credit_note_amount > 0 then 'partially_settled'
           when refunded_amount > 0 then 'partially_settled'
           else 'partially_offset'
         end,
