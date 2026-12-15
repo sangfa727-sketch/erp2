@@ -216,6 +216,7 @@ begin
         'payment_enabled', coalesce(p.is_received,false) and src.has_posting
           and abs(pay.payment_total-pay.payment_ledger_total)<=0.01
           and unlinked.unlinked_payment_total=0
+          and coalesce(c.current_balance,0)>0
           and src.source_ap-pay.payment_total>0.01
       ) order by p.created_at desc,p.id desc
     ),'[]'::jsonb)
