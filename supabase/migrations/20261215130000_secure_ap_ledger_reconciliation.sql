@@ -205,6 +205,12 @@ begin
           left join public.products pr on pr.id=pi.product_id and pr.company_id=v_company_id
           where pi.purchase_id=p.id
         ),'[]'::jsonb),
+        'review_reason', case
+          when grn.grn_count>0 and not src.has_posting then 'grn_without_ledger'
+          when abs(pay.payment_total-pay.payment_ledger_total)>0.01 then 'linked_payment_ledger_mismatch'
+          when unlinked.unlinked_payment_total>0 then 'unallocated_supplier_payment'
+          else null
+        end,
         'source_status', case
           when not coalesce(p.is_received,false) and grn.grn_count=0 then 'open_commitment'
           when grn.grn_count>0 and not src.has_posting then 'payment_integrity_review'
