@@ -80,7 +80,10 @@ begin
     where l.company_id=v_company_id
       and (l.ref_id=p_purchase_id
         or l.ref_id=any(v_grn_ids)
-        or (v_purchase_group is not null and l.entry_group_id=v_purchase_group));
+        or (v_purchase_group is not null and (
+          l.entry_group_id=v_purchase_group
+          or l.reversal_of_entry_group_id=v_purchase_group
+        )));
 
     if not v_has_posting then
       raise exception 'Purchase has no verified receipt ledger; AP payment is blocked' using errcode='22023';
@@ -278,7 +281,10 @@ begin
       where l.company_id=v_company_id
         and (l.ref_id=p.id
           or l.ref_id=any(grn.grn_ids)
-          or (p.ledger_entry_group_id is not null and l.entry_group_id=p.ledger_entry_group_id))
+          or (p.ledger_entry_group_id is not null and (
+            l.entry_group_id=p.ledger_entry_group_id
+            or l.reversal_of_entry_group_id=p.ledger_entry_group_id
+          )))
     ) src on true
     left join lateral (
       select coalesce(sum(ap.amount),0) as payment_total,
