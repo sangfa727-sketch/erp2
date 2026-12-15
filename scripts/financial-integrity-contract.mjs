@@ -74,6 +74,7 @@ checks.push(
   ['AP payment actions require a positive supplier balance while retaining verified AP visibility', apMigration.includes('coalesce(c.current_balance,0)>0') && apPage.includes("p.source_status === 'verified_grn' || p.source_status === 'verified_legacy'") && apPage.includes('Math.min(Number(purchase.payable_amount), Number(purchase.supplier_current_balance))')],
   ['AP reconciliation and payment RPC quarantine unallocated supplier-level payments', apMigration.includes('unlinked_supplier_payment_total') && apMigration.includes('unlinked.unlinked_payment_total=0') && apMigration.includes('review_reason') && apMigration.includes('unallocated supplier-level ap payments must be reconciled') && apPage.includes('unlinked_supplier_payment_total')],
   ['AP reconciliation contract covers tenant boundary, source states, partial GRN, and RPC grants', apContract.includes('unresolved_legacy') && apContract.includes('payment_integrity_review') && apContract.includes('cardinality(v_grn_ids)=0') && apContract.includes('remaining_goods_total') && apContract.includes('has_function_privilege')],
+  ['AP reconciliation adds tenant-scoped ledger and payment lookup indexes', apMigration.includes('idx_ledger_company_ref_account') && apMigration.includes('idx_ledger_company_reversal_group') && apMigration.includes('idx_ap_payments_company_purchase') && apMigration.includes('idx_ap_payments_company_unlinked_supplier')],
 )
 const failed = checks.filter(([, ok]) => !ok)
 for (const [name, ok] of checks) process.stdout.write(`${ok ? 'PASS' : 'FAIL'} ${name}\n`)
