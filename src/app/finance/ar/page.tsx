@@ -51,7 +51,17 @@ interface ARReconciliationSummary {
   verified_receivable: number
   review_receivable: number
   customer_balance_total: number
+  customer_balance_variance_total: number
   unallocated_customer_payments: number
+}
+interface ARCustomerReconciliation {
+  customer_id: string
+  customer_name: string
+  current_balance: number
+  verified_invoice_balance: number
+  review_invoice_balance: number
+  unallocated_payment_total: number
+  balance_variance: number
 }
 interface BankAccount { id: string; account_name: string; account_type?: { icon: string } }
 interface ARPayment {
@@ -87,8 +97,9 @@ export default function ARPage() {
   const supabase = createClient() // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS
   const [creditSales, setCreditSales] = useState<CreditSale[]>([])
   const [reviewRows, setReviewRows] = useState<ARReconciliationRow[]>([])
+  const [customerReconciliation, setCustomerReconciliation] = useState<ARCustomerReconciliation[]>([])
   const [reconciliationSummary, setReconciliationSummary] = useState<ARReconciliationSummary>({
-    verified_receivable: 0, review_receivable: 0, customer_balance_total: 0, unallocated_customer_payments: 0,
+    verified_receivable: 0, review_receivable: 0, customer_balance_total: 0, customer_balance_variance_total: 0, unallocated_customer_payments: 0,
   })
   const [hasMoreRows, setHasMoreRows] = useState(false)
   const [loadedRows, setLoadedRows] = useState(0)
@@ -296,6 +307,7 @@ export default function ARPage() {
       if (!cid) {
         setCreditSales([])
         setReviewRows([])
+        setCustomerReconciliation([])
         setReconciliationSummary({ verified_receivable: 0, review_receivable: 0, customer_balance_total: 0, unallocated_customer_payments: 0 })
         setHasMoreRows(false)
         setLoadedRows(0)
@@ -343,6 +355,7 @@ export default function ARPage() {
 
       setCreditSales(credits)
       setReviewRows(rows.filter(row => row.status !== 'verified'))
+      setCustomerReconciliation(((reconciliation as any)?.customer_reconciliation || []) as ARCustomerReconciliation[])
       setReconciliationSummary((reconciliation as any)?.summary || {
         verified_receivable: 0, review_receivable: 0, customer_balance_total: 0, unallocated_customer_payments: 0,
       })
@@ -355,6 +368,7 @@ export default function ARPage() {
       console.error('[AR] load failed:', error)
       setCreditSales([])
       setReviewRows([])
+      setCustomerReconciliation([])
       setReconciliationSummary({ verified_receivable: 0, review_receivable: 0, customer_balance_total: 0, unallocated_customer_payments: 0 })
       setHasMoreRows(false)
       setLoadedRows(0)
@@ -402,6 +416,7 @@ export default function ARPage() {
       }).filter(Boolean) as CreditSale[]
       setCreditSales(previous => [...previous, ...credits])
       setReviewRows(previous => [...previous, ...rows.filter(row => row.status !== 'verified')])
+      setCustomerReconciliation(((reconciliation as any)?.customer_reconciliation || []) as ARCustomerReconciliation[])
       setReconciliationSummary((reconciliation as any)?.summary || reconciliationSummary)
       setLoadedRows(previous => previous + rows.length)
       setHasMoreRows(Boolean((reconciliation as any)?.has_more))
@@ -597,7 +612,7 @@ export default function ARPage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4">
           <div className="rounded-xl border border-line bg-surface-1 p-3">
             <p className="text-xs text-ink-muted">Verified Invoice AR</p>
             <p className="mt-1 font-bold text-warning">K {Number(reconciliationSummary.verified_receivable || 0).toLocaleString()}</p>
@@ -614,7 +629,36 @@ export default function ARPage() {
             <p className="text-xs text-ink-muted">ခွဲဝေမထားသော Payment</p>
             <p className="mt-1 font-bold">K {Number(reconciliationSummary.unallocated_customer_payments || 0).toLocaleString()}</p>
           </div>
+          <div className="rounded-xl border border-line bg-surface-1 p-3">
+            <p className="text-xs text-ink-muted">Customer / Invoice Variance</p>
+            <p className="mt-1 font-bold text-danger">K {Number(reconciliationSummary.customer_balance_variance_total || 0).toLocaleString()}</p>
+          </div>
         </div>
+
+        {customerReconciliation.length > 0 && (
+          <div className="rounded-xl overflow-hidden mb-6 border border-warning-border bg-surface-1">
+            <div className="p-4 border-b border-warning-border bg-warning-bg">
+              <h2 className="font-bold text-warning">Customer Balance နှင့် Invoice Ledger ကွာဟချက်</h2>
+              <p className="mt-1 text-xs text-warning">ဤကွာဟချက်များသည် Opening Balance၊ မခွဲဝေရသေးသော Payment သို့မဟုတ် Legacy Ledger မှားယွင်းမှု ဖြစ်နိုင်သည်။ အထောက်အထားမရှိဘဲ ပြင်ဆင်စာရင်းမသွင်းပါနှင့်။</p>
+            </div>
+            <div className="divide-y divide-line">
+              {customerReconciliation.map(row => (
+                <div key={row.customer_id} className="p-3 grid grid-cols-2 md:grid-cols-5 gap-2 text-xs">
+                  <div className="col-span-2 md:col-span-1 min-w-0">
+                    <p className="font-semibold text-sm">{row.customer_name}</p>
+                    <p className={Number(row.balance_variance) > 0 ? 'text-warning' : 'text-danger'}>
+                      {Number(row.balance_variance) > 0 ? 'Customer Balance ပိုနေ' : 'Invoice Ledger ပိုနေ'}
+                    </p>
+                  </div>
+                  <div><p className="text-ink-muted">Customer Balance</p><p className="font-semibold">K {Number(row.current_balance).toLocaleString()}</p></div>
+                  <div><p className="text-ink-muted">Verified / Review AR</p><p className="font-semibold">K {(Number(row.verified_invoice_balance)+Number(row.review_invoice_balance)).toLocaleString()}</p></div>
+                  <div><p className="text-ink-muted">Unallocated Payment</p><p className="font-semibold">K {Number(row.unallocated_payment_total).toLocaleString()}</p></div>
+                  <div><p className="text-ink-muted">Variance</p><p className="font-bold text-danger">K {Number(row.balance_variance).toLocaleString()}</p></div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {visibleReviewRows.length > 0 && (
           <div className="rounded-xl overflow-hidden mb-6 border border-danger-border bg-surface-1">
