@@ -109,11 +109,12 @@ export default function ARPage() {
   const toggleSale = (id: string) => setSelectedSales(prev =>
     prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
   )
-  // getSelectedTotal(selectedCustomerData) calculated after selectedCustomerData is declared
-  const getSelectedTotal = (data: typeof selectedCustomerData) =>
-    (data?.sales || [])
-      .filter(s => selectedSales.includes(s.id))
-      .reduce((sum, s) => sum + Number(s.payment_max || 0), 0)
+  // The customer balance is shared by all invoices, so batch totals must be capped once per customer.
+  const getSelectedTotal = (data: typeof selectedCustomerData) => {
+    const selected = (data?.sales || []).filter(s => selectedSales.includes(s.id))
+    const selectedOutstanding = selected.reduce((sum, sale) => sum + Number(sale.outstanding_balance || 0), 0)
+    return Math.min(selectedOutstanding, Math.max(0, Number(selected[0]?.customer_balance || 0)))
+  }
 
   const handleBatchPay = async () => {
     setMsg('')
@@ -155,7 +156,7 @@ export default function ARPage() {
     if (!pending) {
       if (!selectedSales.length) { setBatchSaving(false); return }
       const selected = (selectedCustomerData?.sales || []).filter(s => selectedSales.includes(s.id))
-      if (selected.length !== selectedSales.length || selected.some(s => !s.customer_id)) {
+      if (selected.length !== selectedSales.length || selected.some(s => !s.customer_id || !s.payment_enabled)) {
         setMsg('ရွေးချယ်ထားသော အကြွေးစာရင်းကို ပြန်စစ်ပါ')
         setBatchSaving(false); return
       }
@@ -353,6 +354,52 @@ export default function ARPage() {
     }
   }
 
+  const loadMoreRows = async () => {
+    if (!hasMoreRows || loadingMore) return
+    setLoadingMore(true)
+    try {
+      const cid = await getCompanyId()
+      if (!cid) throw new Error('Company context unavailable')
+      const { data: reconciliation, error: reconciliationError } = await supabase.rpc('rpc_ar_reconciliation_v1', {
+        p_limit: 1000,
+        p_offset: loadedRows,
+      })
+      if (reconciliationError) throw reconciliationError
+      const rows = ((reconciliation as any)?.rows || []) as ARReconciliationRow[]
+      const verifiedRows = rows.filter(row => row.status === 'verified' && Number(row.outstanding_balance) > 0.01)
+      const transactionIds = verifiedRows.map(row => row.transaction_id)
+      let txns: any[] = []
+      if (transactionIds.length) {
+        const { data, error } = await supabase.from('transactions')
+          .select('id,total_amount,amount_received,created_at,customer_id,customer:customer_id(contact_name),items:transaction_items(quantity,unit_price,product:product_id(name,unit))')
+          .eq('company_id', cid).in('id', transactionIds)
+        if (error) throw error
+        txns = (data as any[]) || []
+      }
+      const rowById = new Map(verifiedRows.map(row => [row.transaction_id, row]))
+      const credits = txns.map(txn => {
+        const row = rowById.get(txn.id)
+        return row ? {
+          ...txn,
+          outstanding_balance: Number(row.outstanding_balance),
+          payment_max: Number(row.payment_max),
+          payment_enabled: Boolean(row.payment_enabled),
+          customer_balance: Number(row.customer_balance),
+        } : null
+      }).filter(Boolean) as CreditSale[]
+      setCreditSales(previous => [...previous, ...credits])
+      setReviewRows(previous => [...previous, ...rows.filter(row => row.status !== 'verified')])
+      setReconciliationSummary((reconciliation as any)?.summary || reconciliationSummary)
+      setLoadedRows(previous => previous + rows.length)
+      setHasMoreRows(Boolean((reconciliation as any)?.has_more))
+    } catch (error) {
+      console.error('[AR] load more failed:', error)
+      setLoadError('နောက်ထပ် AR စာရင်းများ ရယူ၍မရပါ။ ပြန်ကြိုးစားပါ။')
+    } finally {
+      setLoadingMore(false)
+    }
+  }
+
   useEffect(() => {
     fetchAll()
     try {
@@ -377,14 +424,14 @@ export default function ARPage() {
   creditSales.forEach(s => {
     const custId = s.customer_id || 'unknown'
     const custName = (s.customer as any)?.contact_name || 'Unknown'
-    const debt = Number(s.total_amount) - Number(s.amount_received)
+    const debt = Number(s.outstanding_balance || 0)
     if (!customerMap.has(custId)) customerMap.set(custId, { name: custName, sales: [], totalDebt: 0 })
     const entry = customerMap.get(custId)!
     entry.sales.push(s)
     entry.totalDebt += debt
   })
   const customerList = Array.from(customerMap.entries()).map(([id, v]) => ({ id, ...v }))
-  const totalAR = customerList.reduce((s, c) => s + c.totalDebt, 0)
+  const totalAR = Number(reconciliationSummary.verified_receivable || 0)
 
   const selectedCustomerData = filterCustomer ? customerMap.get(filterCustomer) : null
   const filteredPayments = filterCustomer
@@ -393,7 +440,7 @@ export default function ARPage() {
 
   // Open receive payment modal
   const openReceive = (txn: CreditSale) => {
-    const maxAmt = Number(txn.total_amount) - Number(txn.amount_received)
+    const maxAmt = Number(txn.payment_max || 0)
     setAmount(String(maxAmt))
     setReceiveModal({ open: true, txn })
     setRequestKey(null)
@@ -405,7 +452,7 @@ export default function ARPage() {
     if (!receiveModal.txn) return
     if (!amount || !Number.isFinite(Number(amount)) || Number(amount) <= 0) { setMsg(t.ar_err_amount); return }
     const payAmt = Number(amount)
-    const maxAmt = Number(receiveModal.txn.total_amount) - Number(receiveModal.txn.amount_received)
+    const maxAmt = Number(receiveModal.txn.payment_max || 0)
     if (!Number.isFinite(maxAmt) || maxAmt <= 0 || payAmt > maxAmt) {
       setMsg('လက်ခံမည့်ငွေသည် ကျန်ရှိသော ရရန်ရှိငွေထက် မပိုရပါ')
       return
