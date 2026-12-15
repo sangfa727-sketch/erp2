@@ -13,7 +13,6 @@ declare
   v_date date := coalesce(p_payment_date,current_date);
   v_balance numeric;
   v_name text;
-  v_total numeric;
   v_paid numeric;
   v_source_ap numeric := 0;
   v_payment_ledger numeric := 0;
@@ -24,6 +23,7 @@ declare
   v_existing_hash text;
   v_existing_group uuid;
   v_purchase_group uuid;
+  v_purchase_received boolean := false;
 begin
  perform public.fn_assert_manual_permission(array['ap']);
   if v_company_id is null then raise exception 'No company context'; end if;
@@ -59,16 +59,19 @@ begin
   if p_amount > v_balance then raise exception 'Payment exceeds supplier balance'; end if;
 
   if p_purchase_id is not null then
-    select coalesce(grand_total,items_total,0),coalesce(amount_paid,0),ledger_entry_group_id
-      into v_total,v_paid,v_purchase_group
+    select coalesce(is_received,false),ledger_entry_group_id
+      into v_purchase_received,v_purchase_group
     from public.purchases
     where id=p_purchase_id and company_id=v_company_id and supplier_id=p_contact_id
-      and coalesce(is_received,false)=true
     for update;
-    if not found then raise exception 'Purchase not found, not received, or not payable'; end if;
+    if not found then raise exception 'Purchase not found for supplier'; end if;
 
     select coalesce(array_agg(g.id),array[]::uuid[]) into v_grn_ids
     from public.grn g where g.company_id=v_company_id and g.purchase_id=p_purchase_id;
+
+    if not v_purchase_received and cardinality(v_grn_ids)=0 then
+      raise exception 'Purchase has no received GRN; AP payment is blocked' using errcode='22023';
+    end if;
 
     select count(*) > 0,
            coalesce(sum(l.credit-l.debit) filter (where l.account_code='2100'),0)
@@ -179,7 +182,8 @@ begin
           where pi.purchase_id=p.id
         ),'[]'::jsonb),
         'source_status', case
-          when not coalesce(p.is_received,false) then 'open_commitment'
+          when not coalesce(p.is_received,false) and grn.grn_count=0 then 'open_commitment'
+          when grn.grn_count>0 and not src.has_posting then 'payment_integrity_review'
           when not src.has_posting then 'unresolved_legacy'
           when abs(pay.payment_total-pay.payment_ledger_total)>0.01
             or unlinked.unlinked_payment_total>0 then 'payment_integrity_review'
@@ -190,7 +194,7 @@ begin
         'payment_total', round(pay.payment_total,2),
         'unlinked_supplier_payment_total', round(unlinked.unlinked_payment_total,2),
         'payable_amount', case
-          when coalesce(p.is_received,false) and src.has_posting
+          when (coalesce(p.is_received,false) or grn.grn_count>0) and src.has_posting
             and abs(pay.payment_total-pay.payment_ledger_total)<=0.01
             and unlinked.unlinked_payment_total=0
           then round(greatest(0,src.source_ap-pay.payment_total),2)
@@ -202,18 +206,18 @@ begin
           else 0
         end,
         'open_commitment_balance', case
-          when not coalesce(p.is_received,false)
+          when not coalesce(p.is_received,false) and grn.grn_count=0
           then round(greatest(0,coalesce(p.grand_total,p.items_total,0)-coalesce(p.amount_paid,0)),2)
           else 0
         end,
         'advance_amount', case
-          when not coalesce(p.is_received,false)
+          when not coalesce(p.is_received,false) and grn.grn_count=0
           then round(greatest(0,coalesce(p.prepaid_amount,0)),2)
           else 0
         end,
         'supplier_current_balance', coalesce(c.current_balance,0),
         'grn_count', grn.grn_count,
-        'payment_enabled', coalesce(p.is_received,false) and src.has_posting
+        'payment_enabled', (coalesce(p.is_received,false) or grn.grn_count>0) and src.has_posting
           and abs(pay.payment_total-pay.payment_ledger_total)<=0.01
           and unlinked.unlinked_payment_total=0
           and coalesce(c.current_balance,0)>0
