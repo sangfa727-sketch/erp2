@@ -223,6 +223,9 @@ jobs:
           createdb -h localhost -U postgres damaged_supplier_return_test
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/damaged_supplier_return_lifecycle_runtime.sql
 
+      - name: Supplier Return UI and policy source contract
+        run: node scripts/damaged-supplier-return-contract.mjs
+
       - name: Financial integrity source contract
         run: node scripts/financial-integrity-contract.mjs
 
