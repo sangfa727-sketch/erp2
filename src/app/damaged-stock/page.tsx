@@ -393,13 +393,14 @@ export default function DamagedStockPage() {
                       <p className="text-ink-muted">Supplier Credit: <strong className="text-ink">K {Number(item.supplier_amount).toLocaleString()}</strong></p>
                       <p className="text-ink-muted">Freight Loss: <strong className="text-ink">K {Number(item.freight_loss_amount).toLocaleString()}</strong></p>
                       <p className="text-ink-muted">Credit Note: <strong className="text-ink">K {creditAmount.toLocaleString()}</strong></p>
-                      <p className="text-ink-muted">Refunded / Offset: <strong className="text-ink">K {(Number(item.refunded_amount||0)+Number(item.offset_amount||0)).toLocaleString()}</strong></p>
+                      <p className="text-ink-muted">Refunded: <strong className="text-ink">K {Number(item.refunded_amount||0).toLocaleString()}</strong></p>
+                      <p className="text-ink-muted">AP Offset: <strong className="text-ink">K {Number(item.offset_amount||0).toLocaleString()}</strong></p>
                     </div>
                     {item.events?.length > 0 && (
                       <div className="mt-3 border-t border-line pt-2 space-y-1">
-                        {item.events.slice(-3).map((event: any, index: number) => (
+                        {item.events.slice().sort((a: any, b: any) => Date.parse(b.created_at) - Date.parse(a.created_at)).slice(0,3).map((event: any, index: number) => (
                           <p key={event.created_at + event.action + index} className="text-xs text-ink-muted">
-                            {event.action.replaceAll('_',' ')} · K {Number(event.amount || 0).toLocaleString()} · {event.reference || '—'} · {new Date(event.created_at).toLocaleDateString()}
+                            {event.action.replace(/_/g,' ')} · K {Number(event.amount || 0).toLocaleString()} · {event.reference || '—'} · {new Date(event.created_at).toLocaleDateString()}
                           </p>
                         ))}
                       </div>
