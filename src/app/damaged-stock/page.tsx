@@ -60,6 +60,10 @@ export default function DamagedStockPage() {
       if (!cid) {
         setItems([])
         setSupplierReturns([])
+        setBankAccounts([])
+        setCanManageDamage(false)
+        setCanManagePurchases(false)
+        setCanManagePos(false)
         setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
         return
       }
@@ -102,6 +106,10 @@ export default function DamagedStockPage() {
       console.error('[Damaged Stock] load failed:', error)
       setItems([])
       setSupplierReturns([])
+      setBankAccounts([])
+      setCanManageDamage(false)
+      setCanManagePurchases(false)
+      setCanManagePos(false)
       setLoadError('ပျက်စီးကုန်ပစ္စည်းနှင့် Supplier Return အချက်အလက် ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
     } finally {
       setLoading(false)
