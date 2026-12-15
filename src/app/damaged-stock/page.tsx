@@ -68,7 +68,7 @@ export default function DamagedStockPage() {
           .select('*,product:product_id(name,unit,selling_price),supplier:supplier_id(contact_name)')
           .eq('company_id', cid).order('created_at',{ascending:false}),
         supabase.from('damaged_stock_supplier_returns')
-          .select('*,supplier:supplier_id(contact_name)')
+          .select('*,supplier:supplier_id(contact_name),events:damaged_stock_supplier_return_events(action,amount,reference,created_at)')
           .eq('company_id', cid).order('created_at',{ascending:false}),
         supabase.from('bank_accounts').select('*')
           .eq('company_id', cid).eq('is_active', true).eq('is_deleted', false)
@@ -312,7 +312,7 @@ export default function DamagedStockPage() {
                 {item.status === 'pending' && Number(item.qty_remaining ?? item.qty ?? 0) > 0 && ['quarantine','partially_disposed'].includes(item.disposition) && (
                   <div className="flex flex-wrap gap-2">
                     {item.supplier_id && canManageDamage && canManagePurchases && <button onClick={() => openSupplierReturn(item)} className="px-3 py-2 rounded-lg bg-amber-600 text-white text-xs font-semibold min-h-11 active:scale-95 hover:brightness-110">Supplier Return</button>}
-                    {canManageDamage && canManagePos && <Button size="sm" onClick={() => openDiscountedResale(item)}>Discounted Resale</Button>}
+                    {canManageDamage && canManagePos && {canManageDamage && canManagePos && <Button size="sm" onClick={() => openDiscountedResale(item)}>Discounted Resale</Button>}}
                   </div>
                 )}
               </div>
@@ -352,8 +352,8 @@ export default function DamagedStockPage() {
                   <td className="p-3 text-right">
                     {item.status === 'pending' && Number(item.qty_remaining ?? item.qty ?? 0) > 0 && ['quarantine','partially_disposed'].includes(item.disposition) ? (
                       <div className="flex flex-wrap justify-end gap-2">
-                        {item.supplier_id && <button onClick={() => openSupplierReturn(item)} className="px-3 py-2 rounded-lg bg-amber-600 text-white text-xs font-semibold min-h-11 active:scale-95 hover:brightness-110">Supplier Return</button>}
-                        <Button size="sm" onClick={() => openDiscountedResale(item)}>Discounted Resale</Button>
+                        {item.supplier_id && canManageDamage && canManagePurchases && <button onClick={() => openSupplierReturn(item)} className="px-3 py-2 rounded-lg bg-amber-600 text-white text-xs font-semibold min-h-11 active:scale-95 hover:brightness-110">Supplier Return</button>}
+                        {canManageDamage && canManagePos && <Button size="sm" onClick={() => openDiscountedResale(item)}>Discounted Resale</Button>}
                       </div>
                     ) : <span className="text-xs text-ink-muted">—</span>}
                   </td>
@@ -373,8 +373,8 @@ export default function DamagedStockPage() {
                 const settled = Number(item.refunded_amount || 0) + Number(item.offset_amount || 0)
                 const creditAmount = Number(item.credit_note_amount || 0)
                 const canConfirmNote = canManageDamage && canManagePurchases
-                  && ['awaiting_supplier','accepted','credit_note_confirmed','partially_refunded','partially_offset','partially_settled'].includes(item.status)
-                  && creditAmount <= settled
+                  && ['accepted','credit_note_confirmed','partially_refunded','partially_offset','partially_settled'].includes(item.status)
+                  && creditAmount === settled
                   && creditAmount < Number(item.supplier_amount || 0)
                 const canRefund = canManageDamage && canManagePurchases
                   && ['accepted','credit_note_confirmed','partially_refunded','partially_offset','partially_settled'].includes(item.status)
@@ -396,6 +396,15 @@ export default function DamagedStockPage() {
                       <p className="text-ink-muted">Credit Note: <strong className="text-ink">K {creditAmount.toLocaleString()}</strong></p>
                       <p className="text-ink-muted">Refunded / Offset: <strong className="text-ink">K {(Number(item.refunded_amount||0)+Number(item.offset_amount||0)).toLocaleString()}</strong></p>
                     </div>
+                    {item.events?.length > 0 && (
+                      <div className="mt-3 border-t border-line pt-2 space-y-1">
+                        {item.events.slice(-3).map((event: any, index: number) => (
+                          <p key={event.created_at + event.action + index} className="text-xs text-ink-muted">
+                            {event.action.replaceAll('_',' ')} · {event.reference || '—'} · {new Date(event.created_at).toLocaleDateString()}
+                          </p>
+                        ))}
+                      </div>
+                    )}
                     {canManageDamage && canManagePurchases && (
                       <div className="flex flex-wrap gap-2 mt-3">
                         {item.status === 'awaiting_supplier' && <button onClick={() => openSupplierReturnCaseAction(item,'accepted')} className="px-3 py-2 rounded-lg border border-line text-xs min-h-10">Supplier Accepted</button>}
