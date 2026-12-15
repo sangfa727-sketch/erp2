@@ -31,7 +31,7 @@ create table public.purchases(
  id uuid primary key, company_id uuid not null, supplier_id uuid not null,
  po_no text, items_total numeric, grand_total numeric, amount_paid numeric,
  prepaid_amount numeric, transport_fee numeric, is_received boolean,
- ledger_entry_group_id uuid, accounting_paid numeric default 0, created_at timestamptz not null default now()
+ ledger_entry_group_id uuid, created_at timestamptz not null default now()
 );
 create table public.purchase_items(
  id uuid primary key, purchase_id uuid not null, product_id uuid,
@@ -42,7 +42,7 @@ create table public.products(
 );
 create table public.grn(
  id uuid primary key, company_id uuid not null, purchase_id uuid,
- ledger_entry_group_id uuid, created_at timestamptz not null default now()
+ ledger_entry_group_id uuid, accounting_paid numeric not null default 0, created_at timestamptz not null default now()
 );
 create table public.ledger(
  id bigserial primary key, company_id uuid not null, account_code text not null,
