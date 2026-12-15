@@ -17,6 +17,7 @@ begin
      or position('payment_enabled' in v_read)=0
      or position('unlinked_supplier_payment_total' in v_read)=0
      or position('unlinked_payment_total' in v_read)=0
+     or position('review_reason' in v_read)=0
      or position('2100' in v_read)=0 then
     raise exception 'AP INTEGRITY: reconciliation must classify all purchase source states and verify AP ledger';
   end if;
