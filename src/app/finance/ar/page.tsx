@@ -308,7 +308,7 @@ export default function ARPage() {
         setCreditSales([])
         setReviewRows([])
         setCustomerReconciliation([])
-        setReconciliationSummary({ verified_receivable: 0, review_receivable: 0, customer_balance_total: 0, unallocated_customer_payments: 0 })
+        setReconciliationSummary({ verified_receivable: 0, review_receivable: 0, customer_balance_total: 0, customer_balance_variance_total: 0, unallocated_customer_payments: 0 })
         setHasMoreRows(false)
         setLoadedRows(0)
         setBankAccounts([])
@@ -357,7 +357,7 @@ export default function ARPage() {
       setReviewRows(rows.filter(row => row.status !== 'verified'))
       setCustomerReconciliation(((reconciliation as any)?.customer_reconciliation || []) as ARCustomerReconciliation[])
       setReconciliationSummary((reconciliation as any)?.summary || {
-        verified_receivable: 0, review_receivable: 0, customer_balance_total: 0, unallocated_customer_payments: 0,
+        verified_receivable: 0, review_receivable: 0, customer_balance_total: 0, customer_balance_variance_total: 0, unallocated_customer_payments: 0,
       })
       setHasMoreRows(Boolean((reconciliation as any)?.has_more))
       setLoadedRows(rows.length)
@@ -369,7 +369,7 @@ export default function ARPage() {
       setCreditSales([])
       setReviewRows([])
       setCustomerReconciliation([])
-      setReconciliationSummary({ verified_receivable: 0, review_receivable: 0, customer_balance_total: 0, unallocated_customer_payments: 0 })
+      setReconciliationSummary({ verified_receivable: 0, review_receivable: 0, customer_balance_total: 0, customer_balance_variance_total: 0, unallocated_customer_payments: 0 })
       setHasMoreRows(false)
       setLoadedRows(0)
       setBankAccounts([])
