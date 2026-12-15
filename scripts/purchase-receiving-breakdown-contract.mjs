@@ -6,8 +6,8 @@ const checks = [
     page.includes('receipt_lines:grn_items!grn_items_purchase_item_id_fkey(qty_good,qty_damaged)')],
   ['ordered, received, and remaining quantities are derived per PO line',
     page.includes('remaining: Math.max(0, ordered - received)') &&
-    page.includes('Number(item.qty || 0)') &&
-    page.includes('Number(item.received_qty || 0)')],
+    page.includes('Number(item.qty ?? 0)') &&
+    page.includes('Number(item.received_qty ?? 0)')],
   ['sellable and damaged quantities come from GRN line detail, not assumptions',
     page.includes("line.qty_good || 0") &&
     page.includes("line.qty_damaged || 0") &&
@@ -21,6 +21,7 @@ const checks = [
     page.includes('received > ordered + 0.0001') &&
     page.includes('!!purchase.is_received !== completed') &&
     page.includes('invalidQuantity') &&
+    page.includes('receiptLinesValid') &&
     page.includes('စစ်ဆေးရန်')],
   ['purchase receiving status distinguishes pending, partial, and completed',
     page.includes('တစ်စိတ်တစ်ပိုင်း') &&
