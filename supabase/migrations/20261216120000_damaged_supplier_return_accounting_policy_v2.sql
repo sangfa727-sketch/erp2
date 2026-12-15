@@ -44,11 +44,15 @@ alter table public.damaged_stock_supplier_return_events
     'accepted','credit_note_confirmed','refund_recorded','offset_recorded',
     'rejected','physical_return_received'
   ));
+alter table public.damaged_stock_supplier_return_events
+  drop constraint if exists damaged_stock_supplier_return_events_quantity_check;
+alter table public.damaged_stock_supplier_return_events
+  add constraint damaged_stock_supplier_return_events_quantity_check check (quantity >= 0);
 
 -- Every case created under the old dispatch-posting policy is immutable and
 -- excluded from v2 settlement. No historical journal or balance is rewritten.
 update public.damaged_stock_supplier_returns
-set status='legacy_review', updated_at=now()
+set status='legacy_review'
 where status <> 'legacy_review';
 
 create or replace function public.fn_create_damaged_supplier_return_case()
@@ -367,7 +371,7 @@ begin
   v_new_status:=v_case.status;
 
   if v_action='accepted' then
-    if v_case.status not in ('awaiting_supplier','accepted','credit_note_confirmed','partially_refunded','partially_offset','partially_settled') then
+    if v_case.status not in ('awaiting_supplier','accepted','credit_note_confirmed','partially_refunded','partially_offset','partially_settled','settled') then
       raise exception 'Only an active Supplier Return can be accepted' using errcode='22023';
     end if;
     if v_case.accepted_quantity+v_quantity>v_case.quantity then
@@ -379,7 +383,7 @@ begin
     where id=v_case.id and company_id=v_company_id;
 
   elsif v_action='credit_note_confirmed' then
-    if v_case.status not in ('accepted','credit_note_confirmed','partially_refunded','partially_offset','partially_settled') then
+    if v_case.status not in ('accepted','credit_note_confirmed','partially_refunded','partially_offset','partially_settled','settled') then
       raise exception 'Supplier acceptance is required before Credit Note confirmation' using errcode='22023';
     end if;
     if nullif(trim(p_reference),'') is null
