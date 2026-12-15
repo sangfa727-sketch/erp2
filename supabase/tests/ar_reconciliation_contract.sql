@@ -5,6 +5,9 @@ declare
   v_reconcile_def text := lower(pg_get_functiondef(v_reconcile));
   v_payment_def text := lower(pg_get_functiondef(v_payment));
   v_config text[];
+  v_transaction_lock_position integer;
+  v_customer_lock_position integer;
+  v_unallocated_guard_position integer;
 begin
   select proconfig into v_config from pg_proc where oid=v_reconcile;
   if not (select prosecdef from pg_proc where oid=v_reconcile) then
@@ -41,6 +44,16 @@ begin
      or v_payment_def not like '%transaction ar source ledger does not match%' then
     raise exception 'AR CONTRACT: invoice settlement must enforce tenant, permission, source, payment, and return integrity';
   end if;
+  v_transaction_lock_position:=position('from public.transactions' in v_payment_def);
+  v_customer_lock_position:=position('from public.contacts' in v_payment_def);
+  v_unallocated_guard_position:=position('unallocated customer-level ar payments must be reconciled' in v_payment_def);
+  if v_transaction_lock_position=0 or v_customer_lock_position<=v_transaction_lock_position
+     or v_unallocated_guard_position<=v_customer_lock_position then
+    raise exception 'AR CONTRACT: invoice payment must lock transaction then customer before checking unallocated payments';
+  end if;
+  if v_payment_def not like '%amount must be positive and finite%' then
+    raise exception 'AR CONTRACT: AR payment amount must reject non-finite numeric values';
+  end if;
   if not has_function_privilege('authenticated',v_payment,'EXECUTE')
      or has_function_privilege('anon',v_payment,'EXECUTE')
  then
@@ -60,7 +73,8 @@ begin
      or v_reconcile_def not like '%return_ledger_mismatch%'
      or v_reconcile_def not like '%unallocated_customer_payment%'
      or v_reconcile_def not like '%customer_reconciliation%'
-     or v_reconcile_def not like '%balance_variance%' then
+     or v_reconcile_def not like '%balance_variance%'
+     or v_reconcile_def not like '%v_offset::bigint%' then
     raise exception 'AR CONTRACT: all unsafe receivable source states must be quarantined';
   end if;
 end
