@@ -29,6 +29,8 @@ declare
   v_return_credit uuid := '66666666-6666-4666-8666-666666666661';
   v_return_cash uuid := '66666666-6666-4666-8666-666666666662';
   v_return_bad uuid := '66666666-6666-4666-8666-666666666663';
+  v_return_voided_ok uuid := '66666666-6666-4666-8666-666666666664';
+  v_return_voided_bad uuid := '66666666-6666-4666-8666-666666666665';
   v_data jsonb;
   v_row jsonb;
   v_result jsonb;
@@ -96,11 +98,16 @@ begin
   values
     (v_return_credit,v_company,v_t_return,v_c_return,'credit',20000,false,'aaaaaaaa-0000-4000-8000-000000000001'),
     (v_return_cash,v_company,v_t_cash_return,v_c_cash_return,'cash',20000,false,'aaaaaaaa-0000-4000-8000-000000000002'),
-    (v_return_bad,v_company,v_t_return_mismatch,v_c_return_mismatch,'credit',5000,false,'aaaaaaaa-0000-4000-8000-000000000003');
+    (v_return_bad,v_company,v_t_return_mismatch,v_c_return_mismatch,'credit',5000,false,'aaaaaaaa-0000-4000-8000-000000000003'),
+    (v_return_voided_ok,v_company,v_t_return,v_c_return,'credit',5000,true,'aaaaaaaa-0000-4000-8000-000000000004'),
+    (v_return_voided_bad,v_company,v_t_return_mismatch,v_c_return_mismatch,'credit',3000,true,'aaaaaaaa-0000-4000-8000-000000000005');
 
-  insert into public.ledger(company_id,account_code,debit,credit,entry_group_id,ref_id,description)
+  insert into public.ledger(company_id,account_code,debit,credit,entry_group_id,reversal_of_entry_group_id,ref_id,description)
   values
-    (v_company,'1100',0,20000,'aaaaaaaa-0000-4000-8000-000000000001',v_return_credit,'credit sales return');
+    (v_company,'1100',0,20000,'aaaaaaaa-0000-4000-8000-000000000001',null,v_return_credit,'credit sales return'),
+    (v_company,'1100',0,5000,'aaaaaaaa-0000-4000-8000-000000000004',null,v_return_voided_ok,'voided credit return original'),
+    (v_company,'1100',5000,0,'aaaaaaaa-0000-4000-8000-000000000006','aaaaaaaa-0000-4000-8000-000000000004',v_return_voided_ok,'voided credit return reversal'),
+    (v_company,'1100',0,3000,'aaaaaaaa-0000-4000-8000-000000000005',null,v_return_voided_bad,'voided return without journal reversal');
 
   v_data:=public.rpc_ar_reconciliation_v1(100,0);
 
