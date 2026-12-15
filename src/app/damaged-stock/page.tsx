@@ -426,7 +426,7 @@ export default function DamagedStockPage() {
                         <p className="font-semibold text-ink truncate">{item.supplier?.contact_name || 'Supplier'} · {Number(item.quantity).toLocaleString()} units</p>
                         <p className="text-xs text-ink-muted mt-1">Return ID: {String(item.id).slice(0,8)} · {new Date(item.created_at).toLocaleDateString()}</p>
                       </div>
-                      <span className="shrink-0 rounded-full bg-info-bg px-2 py-1 text-xs text-info">{({awaiting_supplier:'Supplier အတည်ပြုရန်',accepted:'Supplier လက်ခံပြီး',credit_note_confirmed:'Credit Note အတည်ပြုပြီး',partially_refunded:'တစ်စိတ်တစ်ပိုင်း Refund',partially_offset:'တစ်စိတ်တစ်ပိုင်း Offset',partially_settled:'တစ်စိတ်တစ်ပိုင်းရှင်းပြီး',refunded:'Refund ပြီး',offset:'Offset ပြီး',settled:'အပြည့်အဝရှင်းပြီး',rejected:'Supplier ငြင်းပယ် — ပစ္စည်းပြန်ရောက်ရန်စောင့်ဆိုင်း',rejected_return_received:'ပစ္စည်းတစ်စိတ်တစ်ပိုင်း/အားလုံး ပြန်လက်ခံပြီး',legacy_review:'အထောက်အထား ပြန်စစ်ရန်'} as Record<string,string>)[item.status] || item.status}</span>
+                      <span className="shrink-0 rounded-full bg-info-bg px-2 py-1 text-xs text-info">{({awaiting_supplier:'Supplier အတည်ပြုရန်',accepted:'Supplier လက်ခံပြီး',credit_note_confirmed:'Credit Note အတည်ပြုပြီး',partially_refunded:'တစ်စိတ်တစ်ပိုင်း Refund',partially_offset:'တစ်စိတ်တစ်ပိုင်း Offset',partially_settled:'တစ်စိတ်တစ်ပိုင်းရှင်းပြီး',refunded:'Refund ပြီး',offset:'Offset ပြီး',settled:'Credit Note အပြည့်အဝရှင်းပြီး',rejected:'Supplier ငြင်းပယ် — ပစ္စည်းပြန်ရောက်ရန်စောင့်ဆိုင်း',rejected_return_received:'ပစ္စည်းတစ်စိတ်တစ်ပိုင်း/အားလုံး ပြန်လက်ခံပြီး',legacy_review:'အထောက်အထား ပြန်စစ်ရန်'} as Record<string,string>)[item.status] || item.status}</span>
                     </div>
                     <div className="grid grid-cols-2 gap-2 mt-3 text-xs">
                       <p className="text-ink-muted">Dispatch Estimate: <strong className="text-ink">K {Number(item.supplier_amount).toLocaleString()}</strong></p>
@@ -579,10 +579,22 @@ export default function DamagedStockPage() {
                     className="mt-1 w-full rounded-lg border border-line px-3 py-2" />
                 </label>
               )}
+              {returnCaseActionType === 'credit_note_confirmed' && (
+                <div className="rounded-lg border border-info-border bg-info-bg p-3 text-xs text-info space-y-1">
+                  <p>Supplier Cost Basis: K {(Number(returnCaseQuantity||0)*Number(returnCaseAction.supplier_unit_cost||0)).toLocaleString()}</p>
+                  <p>Landed Inventory Value: K {(Number(returnCaseQuantity||0)*Number(returnCaseAction.landed_unit_cost||0)).toLocaleString()}</p>
+                  <p>Freight Loss (5200): K {((Number(returnCaseQuantity||0)*Number(returnCaseAction.landed_unit_cost||0))-(Number(returnCaseQuantity||0)*Number(returnCaseAction.supplier_unit_cost||0))).toLocaleString()}</p>
+                  <p>Damage Loss (5100): K {Math.max(0,(Number(returnCaseQuantity||0)*Number(returnCaseAction.supplier_unit_cost||0))-Number(returnCaseAmount||0)).toLocaleString()}</p>
+                </div>
+              )}
               {['credit_note_confirmed','refund_recorded','offset_recorded'].includes(returnCaseActionType) && (
                 <label className="block text-sm font-medium text-ink-secondary">
                   {returnCaseActionType === 'credit_note_confirmed' ? 'Credit Note Amount' : returnCaseActionType === 'refund_recorded' ? 'Refund Amount' : 'Offset Amount'}
-                  <input type="number" min="0.01" step="0.01" value={returnCaseAmount} disabled={returnCaseAttempted || returnCaseSubmitting}
+                  <input type="number" min="0.01" step="0.01"
+                    max={returnCaseActionType === 'credit_note_confirmed'
+                      ? Math.round(Number(returnCaseQuantity||0)*Number(returnCaseAction.supplier_unit_cost||0)*100)/100
+                      : Math.max(0,Number(returnCaseAction.credit_note_amount||0)-Number(returnCaseAction.credit_note_refunded_amount||0)-Number(returnCaseAction.offset_amount||0))}
+                    value={returnCaseAmount} disabled={returnCaseAttempted || returnCaseSubmitting}
                     onChange={e=>setReturnCaseAmount(e.target.value)} required className="mt-1 w-full rounded-lg border border-line px-3 py-2" />
                 </label>
               )}
