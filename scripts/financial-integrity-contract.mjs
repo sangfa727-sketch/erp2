@@ -3,6 +3,15 @@ import { readFileSync } from 'node:fs'
 const migration = readFileSync('supabase/migrations/20261207120000_fix_pos_reversal_bank_integrity.sql', 'utf8').toLowerCase()
 const contract = readFileSync('supabase/tests/pos_reversal_financial_integrity_contract.sql', 'utf8').toLowerCase()
 const moneyFlow = readFileSync('src/app/finance/money-flow/page.tsx', 'utf8')
+
+const manualPosMigration = readFileSync('supabase/migrations/20261201210832_enforce_manual_auth_and_tenant_isolation.sql', 'utf8').toLowerCase()
+const manualPosWrappers = [...manualPosMigration.matchAll(/create or replace function public\\.rpc_post_pos_sale_from_draft_v2\\s*\\([\\s\\S]*?\\$function\\$;/gi)].map(match => match[0])
+const manualPosMismatchGuards = manualPosWrappers.map((definition) => {
+  const totalAccumulation = definition.indexOf('v_line_total := v_line_total + (v_line_qty * v_line_price)')
+  const mismatchGuard = definition.indexOf("raise exception 'draft line total does not match grand_total'")
+  const canonicalPosting = definition.indexOf('public.rpc_post_pos_sale_from_draft(')
+  return totalAccumulation >= 0 && mismatchGuard > totalAccumulation && canonicalPosting > mismatchGuard
+})
 const checks = [
   ['reversal copies bank account dimension', migration.includes('reversal_reason,bank_account_id') && migration.includes('coalesce(l.bank_account_id')],
   ['reversal adjusts bank balance', migration.includes('update public.bank_accounts') && migration.includes('current_balance=coalesce(current_balance,0)-v_bank_flow.net_amount')],
@@ -19,6 +28,10 @@ const checks = [
   ['reconciliation no longer exempts reversal groups', migration.includes('unbalanced_ledger_groups') && !migration.includes("not like 'reversal:%'")],
   ['money flow audits every ledger group', moneyFlow.includes('Math.abs(g.debit - g.credit) > 0.005) issues.push')],
 ]
+checks.push(
+  ['manual POS has two wrapper definitions with mismatch guards before canonical posting', manualPosWrappers.length === 2 && manualPosMismatchGuards.every(Boolean)],
+  ['manual POS wrapper is authenticated-only', manualPosMigration.includes('revoke all on function public.rpc_post_pos_sale_from_draft_v2(uuid, text, jsonb) from public, anon, service_role') && manualPosMigration.includes('grant execute on function public.rpc_post_pos_sale_from_draft_v2(uuid, text, jsonb) to authenticated')],
+)
 const failed = checks.filter(([, ok]) => !ok)
 for (const [name, ok] of checks) process.stdout.write(`${ok ? 'PASS' : 'FAIL'} ${name}\n`)
 if (failed.length) process.exit(1)
