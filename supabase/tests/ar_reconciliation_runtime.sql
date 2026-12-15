@@ -101,7 +101,9 @@ begin
     (v_company,'1001',20000,0,'99999999-9999-4999-8999-999999999991',v_payment_linked,'linked AR payment cash'),
     (v_company,'1100',0,20000,'99999999-9999-4999-8999-999999999991',v_payment_linked,'linked AR payment'),
     (v_company,'1001',10000,0,'99999999-9999-4999-8999-999999999992',v_payment_unlinked,'unlinked AR payment cash'),
-    (v_company,'1100',0,10000,'99999999-9999-4999-8999-999999999992',v_payment_unlinked,'unlinked AR payment');
+    (v_company,'1100',0,10000,'99999999-9999-4999-8999-999999999992',v_payment_unlinked,'unlinked AR payment'),
+    (v_company,'1001',5000,0,'99999999-9999-4999-8999-999999999993',v_payment_unlinked_only,'unlinked-only payment cash'),
+    (v_company,'1100',0,5000,'99999999-9999-4999-8999-999999999993',v_payment_unlinked_only,'unlinked-only AR payment');
 
   insert into public.sales_returns(id,company_id,original_transaction_id,customer_id,refund_method,total_amount,is_voided,ledger_entry_group_id)
   values
