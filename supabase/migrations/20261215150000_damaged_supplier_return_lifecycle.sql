@@ -24,7 +24,9 @@ create table if not exists public.damaged_stock_supplier_returns (
   updated_at timestamptz not null default now(),
   note text,
   unique(company_id, disposition_id),
-  check (refunded_amount + offset_amount <= supplier_amount)
+  check (refunded_amount + offset_amount <= supplier_amount),
+  check (offset_amount <= credit_note_amount),
+  check (inventory_value = supplier_amount + freight_loss_amount)
 );
 
 create index if not exists damaged_stock_supplier_returns_company_status_idx
@@ -118,7 +120,7 @@ for each row
 when (new.action = 'supplier_return')
 execute function public.fn_create_damaged_supplier_return_case();
 
--- Backfill already-posted supplier returns as awaiting supplier confirmation.
+-- Backfill historic supplier returns as legacy_review; their settlement state is unknown.
 insert into public.damaged_stock_supplier_returns(
   company_id, disposition_id, supplier_id, source_grn_id,
   quantity, supplier_amount, freight_loss_amount, inventory_value,
@@ -180,6 +182,9 @@ begin
   end if;
   if v_action not in ('accepted','credit_note_confirmed','refund_recorded','offset_recorded','rejected') then
     raise exception 'Unsupported Supplier Return action' using errcode='22023';
+  end if;
+  if v_action in ('accepted','rejected') and p_amount is not null then
+    raise exception 'This Supplier Return action does not accept an amount' using errcode='22023';
   end if;
   if p_amount is not null and (p_amount::text in ('NaN','Infinity','-Infinity') or p_amount < 0 or round(p_amount,2) <> p_amount) then
     raise exception 'Settlement amount must be finite, non-negative, and have at most 2 decimals' using errcode='22023';
