@@ -1,8 +1,7 @@
 -- Production-reference runtime fixture for the canonical POS posting RPC.
 -- Definitions below were read from Production with pg_get_functiondef on 2026-12-15.
 -- This is a disposable test copy, NOT a migration and NOT a source-of-truth migration.
--- The canonical RPC fixture includes the POS item-total rejection introduced by the
--- corresponding source-controlled migration.
+-- The canonical RPC fixture includes the POS item-total rejection introduced by the corresponding source-controlled migration.
 
 CREATE SCHEMA IF NOT EXISTS auth;
 CREATE SCHEMA IF NOT EXISTS extensions;
