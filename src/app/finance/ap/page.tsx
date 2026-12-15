@@ -31,6 +31,7 @@ interface CreditPurchase {
   source_status: 'verified_grn' | 'verified_legacy' | 'unresolved_legacy' | 'open_commitment' | 'payment_integrity_review'
   source_ap: number
   payment_total: number
+  unlinked_supplier_payment_total: number
   payable_amount: number
   unresolved_candidate_balance: number
   open_commitment_balance: number
@@ -236,7 +237,7 @@ export default function APPage() {
               <div key={p.id} className="flex justify-between gap-3 border-t border-warning-border py-2 text-sm">
                 <span>{p.po_no || p.id.slice(0,8)} · {(p.supplier as any)?.contact_name || '-'}</span>
                 <strong>{p.source_status === 'payment_integrity_review'
-                  ? 'စစ်ဆေးရန် · Source AP K ' + Number(p.source_ap).toLocaleString() + ' / Payment K ' + Number(p.payment_total).toLocaleString()
+                  ? 'စစ်ဆေးရန် · Source AP K ' + Number(p.source_ap).toLocaleString() + ' / Linked Payment K ' + Number(p.payment_total).toLocaleString() + ' / Unlinked Payment K ' + Number(p.unlinked_supplier_payment_total).toLocaleString()
                   : 'Candidate K ' + Number(p.unresolved_candidate_balance).toLocaleString()}</strong>
               </div>
             ))}
