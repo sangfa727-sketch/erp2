@@ -32,7 +32,7 @@ begin
     raise exception 'AP PAYMENT: only received, ledger-verified purchase AP may be paid';
   end if;
   if has_function_privilege('anon','public.rpc_ap_reconciliation_v1(integer,integer)','EXECUTE')
-     or not has_function_privilege('authenticated','public.rpc_ap_reconciliation_v1()','EXECUTE')
+     or not has_function_privilege('authenticated','public.rpc_ap_reconciliation_v1(integer,integer)','EXECUTE')
      or has_function_privilege('anon','public.rpc_record_ap_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text)','EXECUTE')
      or not has_function_privilege('authenticated','public.rpc_record_ap_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text)','EXECUTE') then
     raise exception 'AP SECURITY: RPC grants are incorrect';
