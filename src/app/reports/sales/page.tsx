@@ -48,17 +48,26 @@ export default function SalesReportPage() {
       const startDate = new Date(`${selectedDate}T00:00:00`)
       const endDate = new Date(startDate)
       endDate.setDate(endDate.getDate() + 1)
-      const { data, error } = await supabase
-        .from('transactions')
-        .select('id,total_amount,amount_received,created_at,customer_id,items:transaction_items(product_id,quantity,unit_price,product:product_id(name,unit))')
-        .eq('company_id', companyId)
-        .eq('is_posted', true)
-        .eq('is_reversed', false)
-        .gte('created_at', startDate.toISOString())
-        .lt('created_at', endDate.toISOString())
-        .order('created_at', { ascending: false })
-      if (error) throw error
-      setTxns((data as any) || [])
+      const rows: any[] = []
+      const pageSize = 1000
+      for (let from = 0; ; from += pageSize) {
+        const { data, error } = await supabase
+          .from('transactions')
+          .select('id,total_amount,amount_received,created_at,customer_id,items:transaction_items(product_id,quantity,unit_price,product:product_id(name,unit))')
+          .eq('company_id', companyId)
+          .eq('is_posted', true)
+          .eq('is_reversed', false)
+          .gte('created_at', startDate.toISOString())
+          .lt('created_at', endDate.toISOString())
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: false })
+          .range(from, from + pageSize - 1)
+        if (error) throw error
+        const batch = data || []
+        rows.push(...batch)
+        if (batch.length < pageSize) break
+      }
+      setTxns(rows as any)
     } catch (error) {
       console.error('[Sales Report] load failed:', error)
       setTxns([])
