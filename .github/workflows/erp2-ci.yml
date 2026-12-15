@@ -366,3 +366,6 @@ jobs:
 
       - name: Purchase edit identity contract
         run: node scripts/purchase-edit-contract.mjs
+
+      - name: Purchase receiving breakdown source contract
+        run: node scripts/purchase-receiving-breakdown-contract.mjs
