@@ -5,6 +5,10 @@ const contract = readFileSync('supabase/tests/pos_reversal_financial_integrity_c
 const moneyFlow = readFileSync('src/app/finance/money-flow/page.tsx', 'utf8')
 
 const manualPosMigration = readFileSync('supabase/migrations/20261201210832_enforce_manual_auth_and_tenant_isolation.sql', 'utf8').toLowerCase()
+const dashboard = readFileSync('src/app/dashboard/page.tsx', 'utf8')
+const salesReport = readFileSync('src/app/reports/sales/page.tsx', 'utf8')
+const arReport = readFileSync('src/app/finance/ar/page.tsx', 'utf8')
+const expensesPage = readFileSync('src/app/expenses/page.tsx', 'utf8')
 const manualPosWrapperMarker = 'create or replace function public.rpc_post_pos_sale_from_draft_v2('
 const manualPosWrappers = []
 let manualPosSearchFrom = 0
@@ -41,6 +45,16 @@ const checks = [
 checks.push(
   ['manual POS has two wrapper definitions with mismatch guards before canonical posting', manualPosWrappers.length === 2 && manualPosMismatchGuards.every(Boolean)],
   ['manual POS wrapper is authenticated-only', manualPosMigration.includes('revoke all on function public.rpc_post_pos_sale_from_draft_v2(uuid, text, jsonb) from public, anon, service_role') && manualPosMigration.includes('grant execute on function public.rpc_post_pos_sale_from_draft_v2(uuid, text, jsonb) to authenticated')],
+)
+checks.push(
+  ['dashboard sales excludes unposted and reversed transactions', (dashboard.match(/\\.eq\\('is_posted', true\\)/g) || []).length >= 2 && (dashboard.match(/\\.eq\\('is_reversed', false\\)/g) || []).length >= 4],
+  ['dashboard COGS joins and filters posted non-reversed source sales', dashboard.includes('transactions!inner(company_id,created_at,is_posted,is_reversed)') && dashboard.includes(".eq('transactions.is_posted', true)") && dashboard.includes(".eq('transactions.is_reversed', false)")],
+  ['dashboard expense totals exclude voided expenses', (dashboard.match(/\\.eq\\('is_voided', false\\)/g) || []).length >= 2],
+  ['sales report selects payment type and posting state', salesReport.includes('payment_type,is_posted,is_reversed')],
+  ['sales report excludes unposted and reversed transactions', salesReport.includes(".eq('is_posted', true)") && salesReport.includes(".eq('is_reversed', false)")],
+  ['sales report classifies cash and credit/split using stored payment type', salesReport.includes("x.payment_type === 'cash'") && salesReport.includes("x.payment_type === 'credit' || x.payment_type === 'split'")],
+  ['AR report excludes reversed sales from receivables', arReport.includes(".eq('is_posted', true).eq('is_reversed', false)")],
+  ['expenses page excludes voided records', expensesPage.includes(".eq('is_voided', false)")),
 )
 const failed = checks.filter(([, ok]) => !ok)
 for (const [name, ok] of checks) process.stdout.write(`${ok ? 'PASS' : 'FAIL'} ${name}\n`)
