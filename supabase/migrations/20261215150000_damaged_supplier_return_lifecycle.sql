@@ -372,6 +372,10 @@ begin
       and ds.company_id=v_company_id
     for update;
     if not found then raise exception 'Damaged-stock source record not found' using errcode='42501'; end if;
+    if v_damage.status is distinct from 'pending'
+       or v_damage.disposition not in ('returned','partially_disposed','disposed') then
+      raise exception 'Damaged-stock state changed; reconcile before rejecting this Supplier Return' using errcode='22023';
+    end if;
 
     select * into v_supplier
     from public.contacts c
