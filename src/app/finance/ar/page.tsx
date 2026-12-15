@@ -257,7 +257,7 @@ export default function ARPage() {
       const [{ data: txns, error: transactionError }, { data: banks, error: bankError }, { data: pays, error: paymentError }, { data: custs, error: customerError }] = await Promise.all([
         supabase.from('transactions')
           .select('id,total_amount,amount_received,created_at,customer_id,customer:customer_id(contact_name),items:transaction_items(quantity,unit_price,product:product_id(name,unit))')
-          .eq('company_id', cid).eq('is_posted', true)
+          .eq('company_id', cid).eq('is_posted', true).eq('is_reversed', false)
           .order('created_at', { ascending: false }),
         supabase.from('bank_accounts').select('id,account_name,account_type:account_type_id(icon)')
           .eq('company_id', cid).eq('is_active', true).eq('is_deleted', false),
