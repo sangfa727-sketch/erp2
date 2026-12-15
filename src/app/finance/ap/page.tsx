@@ -94,7 +94,7 @@ export default function APPage() {
       if (bankError) throw bankError
 
       const reconciled = ((reconciliation as any)?.purchases || []) as CreditPurchase[]
-      setCreditPurchases(reconciled.filter(p => p.payment_enabled && Number(p.payable_amount) > 0))
+      setCreditPurchases(reconciled.filter(p => (p.source_status === 'verified_grn' || p.source_status === 'verified_legacy') && Number(p.payable_amount) > 0))
       setUnresolvedPurchases(reconciled.filter(p => p.source_status === 'unresolved_legacy' || p.source_status === 'payment_integrity_review'))
       setOpenCommitments(reconciled.filter(p => p.source_status === 'open_commitment'))
       setBankAccounts((banks as any) || [])
@@ -148,7 +148,7 @@ export default function APPage() {
     : payments
 
   const openPay = (purchase: CreditPurchase) => {
-    const maxAmt = Number(purchase.payable_amount)
+    const maxAmt = Math.min(Number(purchase.payable_amount), Number(purchase.supplier_current_balance))
     setAmount(String(maxAmt))
     setModal({ open: true, purchase })
     setRequestKey(null)
@@ -159,7 +159,7 @@ export default function APPage() {
     if (!modal.purchase) return
     if (!amount || !Number.isFinite(Number(amount)) || Number(amount) <= 0) { setMsg(t.ap_err_amount); return }
     const payAmt = Number(amount)
-    const maxAmt = Number(modal.purchase.payable_amount)
+    const maxAmt = Math.min(Number(modal.purchase.payable_amount), Number(modal.purchase.supplier_current_balance))
     if (!Number.isFinite(maxAmt) || maxAmt <= 0 || payAmt > maxAmt) {
       setMsg('ပေးချေမည့်ငွေသည် ကျန်ရှိသော အကြွေးပမာဏထက် မပိုရပါ')
       return
