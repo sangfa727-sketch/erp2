@@ -4,11 +4,7 @@
 \ir ../migrations/20261215150000_damaged_supplier_return_lifecycle.sql
 
 INSERT INTO public.profiles(id,auth_user_id,company_id,is_active,is_deleted)
-VALUES
- ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true,false),
- ('cccccccc-cccc-4ccc-8ccc-cccccccccccd','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1','ffffffff-ffff-4fff-8fff-ffffffffffff',true,false);
-INSERT INTO public.contacts(id,company_id,contact_type,current_balance)
-VALUES ('dddddddd-dddd-4ddd-8ddd-dddddddddddd','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','supplier',0);
+VALUES ('cccccccc-cccc-4ccc-8ccc-cccccccccccd','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1','ffffffff-ffff-4fff-8fff-ffffffffffff',true,false);
 INSERT INTO public.bank_accounts(id,company_id,current_balance)
 VALUES ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',1000);
 SELECT set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false);
@@ -16,6 +12,7 @@ SELECT set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false);
 DO $test$
 DECLARE
  c uuid := 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+ legacy_case uuid := '99999999-9999-4999-8999-999999999996';
  supplier uuid := 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
  bank uuid := 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
  actor uuid := 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
@@ -30,6 +27,12 @@ DECLARE
  result jsonb;
  balance numeric;
 BEGIN
+ SELECT id INTO legacy_case FROM public.damaged_stock_supplier_returns
+ WHERE company_id=c AND disposition_id='99999999-9999-4999-8999-999999999998';
+ IF legacy_case IS NULL OR (SELECT status FROM public.damaged_stock_supplier_returns WHERE id=legacy_case) <> 'legacy_review' THEN
+   RAISE EXCEPTION 'Historical Supplier Return was not isolated for manual review';
+ END IF;
+
  INSERT INTO public.damaged_stock(id,company_id,supplier_id,source_grn_id,qty,qty_remaining,status,disposition)
  VALUES
  (damage1,c,supplier,'77777777-7777-4777-8777-777777777777',10,6,'pending','partially_disposed'),
