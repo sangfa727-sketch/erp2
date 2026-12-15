@@ -14,6 +14,8 @@ declare
   v_balance numeric;
   v_name text;
   v_paid numeric;
+  v_purchase_total numeric := 0;
+  v_purchase_paid numeric := 0;
   v_source_ap numeric := 0;
   v_payment_ledger numeric := 0;
   v_has_posting boolean := false;
@@ -59,8 +61,9 @@ begin
   if p_amount > v_balance then raise exception 'Payment exceeds supplier balance'; end if;
 
   if p_purchase_id is not null then
-    select coalesce(is_received,false),ledger_entry_group_id
-      into v_purchase_received,v_purchase_group
+    select coalesce(grand_total,items_total,0),coalesce(amount_paid,0),
+           coalesce(is_received,false),ledger_entry_group_id
+      into v_purchase_total,v_purchase_paid,v_purchase_received,v_purchase_group
     from public.purchases
     where id=p_purchase_id and company_id=v_company_id and supplier_id=p_contact_id
     for update;
@@ -105,6 +108,9 @@ begin
     end if;
     if p_amount > greatest(0,v_source_ap-v_paid) then
       raise exception 'Payment exceeds verified purchase AP balance' using errcode='22023';
+    end if;
+    if p_amount > greatest(0,v_purchase_total-v_purchase_paid) then
+      raise exception 'Payment exceeds remaining purchase amount after recorded payments' using errcode='22023';
     end if;
   end if;
 
