@@ -66,6 +66,14 @@ begin
     (v_company,'1200',10000,0,'12121212-0000-4000-8000-000000000001',v_zero_balance_purchase,'Purchase inventory'),
     (v_company,'2100',0,10000,'12121212-0000-4000-8000-000000000001',v_zero_balance_purchase,'Purchase AP');
 
+  v_data := public.rpc_ap_reconciliation_v1(2,0);
+  if jsonb_array_length(v_data->'purchases') <> 2 or (v_data->>'has_more')::boolean is not true then
+    raise exception 'AP RUNTIME: paginated reconciliation first page/has_more contract failed';
+  end if;
+  v_data := public.rpc_ap_reconciliation_v1(2,5);
+  if jsonb_array_length(v_data->'purchases') <> 1 or (v_data->>'has_more')::boolean is not false then
+    raise exception 'AP RUNTIME: paginated reconciliation final page contract failed';
+  end if;
   v_data := public.rpc_ap_reconciliation_v1();
   select value into v_row from jsonb_array_elements(v_data->'purchases') value where value->>'id'=v_verified::text;
   if v_row->>'source_status' <> 'verified_legacy'
