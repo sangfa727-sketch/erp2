@@ -1,0 +1,254 @@
+-- Secure AP reconciliation and verified-payable enforcement.
+-- This migration changes application behavior only when deployed; it is not run on Production here.
+CREATE OR REPLACE FUNCTION public.rpc_record_ap_payment_v2(p_idempotency_key text, p_contact_id uuid, p_amount numeric, p_payment_method text DEFAULT 'cash'::text, p_purchase_id uuid DEFAULT NULL::uuid, p_bank_account_id uuid DEFAULT NULL::uuid, p_payment_date date DEFAULT NULL::date, p_notes text DEFAULT NULL::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path = pg_catalog, extensions, public, pg_temp
+AS $function$
+declare
+  v_company_id uuid := public.current_company_id();
+  v_payment_id uuid := uuid_generate_v4();
+  v_entry_group uuid := uuid_generate_v4();
+  v_date date := coalesce(p_payment_date,current_date);
+  v_balance numeric;
+  v_name text;
+  v_total numeric;
+  v_paid numeric;
+  v_source_ap numeric := 0;
+  v_payment_ledger numeric := 0;
+  v_has_posting boolean := false;
+  v_grn_ids uuid[] := array[]::uuid[];
+  v_request_hash text;
+  v_existing_id uuid;
+  v_existing_hash text;
+  v_existing_group uuid;
+begin
+ perform public.fn_assert_manual_permission(array['ap']);
+  if v_company_id is null then raise exception 'No company context'; end if;
+  if p_idempotency_key is null or length(trim(p_idempotency_key)) < 8 or length(p_idempotency_key) > 128 then
+    raise exception 'A valid idempotency key is required' using errcode = '22023';
+  end if;
+  v_request_hash := encode(digest(jsonb_build_object(
+    'contact_id', p_contact_id, 'amount', p_amount,
+    'payment_method', lower(coalesce(p_payment_method,'cash')),
+    'purchase_id', p_purchase_id, 'bank_account_id', p_bank_account_id,
+    'payment_date', coalesce(p_payment_date,current_date), 'notes', p_notes
+  )::text, 'sha256'), 'hex');
+  perform pg_advisory_xact_lock(hashtextextended(v_company_id::text || ':ap:' || p_idempotency_key, 0));
+  select p.id, p.request_hash,
+    (select l.entry_group_id from public.ledger l where l.company_id=v_company_id and l.ref_id=p.id order by l.created_at desc limit 1)
+  into v_existing_id, v_existing_hash, v_existing_group
+  from public.ap_payments p where p.company_id=v_company_id and p.idempotency_key=p_idempotency_key;
+  if found then
+    if v_existing_hash is distinct from v_request_hash then
+      raise exception 'Idempotency key was already used for a different AP payment' using errcode = '22023';
+    end if;
+    return jsonb_build_object('success',true,'payment_id',v_existing_id,'ledger_entry_group_id',v_existing_group,'idempotent_replay',true);
+  end if;
+  if p_amount is null or p_amount <= 0 then raise exception 'amount must be positive'; end if;
+  if lower(coalesce(p_payment_method,'cash')) not in ('cash','bank') then raise exception 'payment_method must be cash or bank'; end if;
+
+  select current_balance,contact_name into v_balance,v_name
+  from contacts
+  where id=p_contact_id and company_id=v_company_id and lower(contact_type) in ('supplier','both') and is_deleted=false
+  for update;
+  if not found then raise exception 'Supplier not found'; end if;
+  if coalesce(v_balance,0) <= 0 then raise exception 'Supplier has no outstanding balance'; end if;
+  if p_amount > v_balance then raise exception 'Payment exceeds supplier balance'; end if;
+
+  if p_purchase_id is not null then
+    select coalesce(grand_total,items_total,0),coalesce(amount_paid,0),coalesce(ledger_entry_group_id,null)
+      into v_total,v_paid,v_existing_group
+    from public.purchases
+    where id=p_purchase_id and company_id=v_company_id and supplier_id=p_contact_id
+      and coalesce(is_received,false)=true
+    for update;
+    if not found then raise exception 'Purchase not found, not received, or not payable'; end if;
+
+    select coalesce(array_agg(g.id),array[]::uuid[]) into v_grn_ids
+    from public.grn g where g.company_id=v_company_id and g.purchase_id=p_purchase_id;
+
+    select count(*) > 0,
+           coalesce(sum(l.credit-l.debit) filter (where l.account_code='2100'),0)
+      into v_has_posting,v_source_ap
+    from public.ledger l
+    where l.company_id=v_company_id
+      and (l.ref_id=p_purchase_id
+        or l.ref_id=any(v_grn_ids)
+        or (v_existing_group is not null and l.entry_group_id=v_existing_group));
+
+    if not v_has_posting then
+      raise exception 'Purchase has no verified receipt ledger; AP payment is blocked' using errcode='22023';
+    end if;
+
+    select coalesce(sum(ap.amount),0),
+           coalesce(sum(l.debit-l.credit),0)
+      into v_paid,v_payment_ledger
+    from public.ap_payments ap
+    left join public.ledger l
+      on l.company_id=ap.company_id and l.ref_id=ap.id and l.account_code='2100'
+    where ap.company_id=v_company_id and ap.purchase_id=p_purchase_id;
+
+    if abs(v_paid-v_payment_ledger)>0.01 then
+      raise exception 'Purchase AP payment ledger does not reconcile; payment is blocked' using errcode='22023';
+    end if;
+    if v_source_ap-v_paid <= 0 then
+      raise exception 'Purchase has no verified outstanding AP balance' using errcode='22023';
+    end if;
+    if p_amount > greatest(0,v_source_ap-v_paid) then
+      raise exception 'Payment exceeds verified purchase AP balance' using errcode='22023';
+    end if;
+  end if;
+
+  if lower(coalesce(p_payment_method,'cash'))='bank' then
+    if p_bank_account_id is null then raise exception 'Bank account is required'; end if;
+    perform 1 from bank_accounts where id=p_bank_account_id and company_id=v_company_id and is_active=true and is_deleted=false for update;
+    if not found then raise exception 'Bank account not found or inactive'; end if;
+  elsif p_bank_account_id is not null then
+    raise exception 'Cash payment cannot include bank account';
+  end if;
+
+  insert into ap_payments(id,company_id,contact_id,purchase_id,payment_date,amount,bank_account_id,payment_method,notes,created_at,idempotency_key,request_hash)
+  values(v_payment_id,v_company_id,p_contact_id,p_purchase_id,v_date,p_amount,p_bank_account_id,lower(coalesce(p_payment_method,'cash')),p_notes,now(),p_idempotency_key,v_request_hash);
+
+  if p_purchase_id is not null then
+    update purchases set amount_paid=coalesce(amount_paid,0)+p_amount where id=p_purchase_id and company_id=v_company_id;
+  end if;
+
+  update contacts set current_balance=coalesce(current_balance,0)-p_amount
+  where id=p_contact_id and company_id=v_company_id;
+
+  if p_bank_account_id is not null then
+    update bank_accounts set current_balance=coalesce(current_balance,0)-p_amount
+    where id=p_bank_account_id and company_id=v_company_id;
+  end if;
+
+  insert into ledger(company_id,account_code,debit,credit,entry_group_id,ref_id,description,created_at,bank_account_id)
+  values
+    (v_company_id,'2100',p_amount,0,v_entry_group,v_payment_id,'AP Payment - '||v_name,now(),null),
+    (v_company_id,'1001',0,p_amount,v_entry_group,v_payment_id,'AP Payment - '||v_name,now(),p_bank_account_id);
+
+  return jsonb_build_object('success',true,'payment_id',v_payment_id,'ledger_entry_group_id',v_entry_group);
+end;
+$function$;
+
+revoke all on function public.rpc_record_ap_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text) from public,anon;
+grant execute on function public.rpc_record_ap_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text) to authenticated;
+
+
+-- AP read model: expose only tenant-scoped purchase reconciliation to AP users.
+-- Ledger remains hidden behind this SECURITY DEFINER boundary.
+create or replace function public.rpc_ap_reconciliation_v1()
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, extensions, public, pg_temp
+as $function$
+declare
+  v_company_id uuid := public.current_company_id();
+  v_result jsonb;
+begin
+  perform public.fn_assert_manual_permission(array['ap']);
+  if auth.uid() is null or v_company_id is null then
+    raise exception 'Authenticated company context is required' using errcode='42501';
+  end if;
+
+  select jsonb_build_object(
+    'purchases', coalesce(jsonb_agg(
+      jsonb_build_object(
+        'id', p.id,
+        'po_no', p.po_no,
+        'supplier_id', p.supplier_id,
+        'supplier', jsonb_build_object('contact_name', c.contact_name),
+        'items_total', coalesce(p.items_total,0),
+        'grand_total', coalesce(p.grand_total,p.items_total,0),
+        'amount_paid', coalesce(p.amount_paid,0),
+        'prepaid_amount', coalesce(p.prepaid_amount,0),
+        'transport_fee', coalesce(p.transport_fee,0),
+        'is_received', coalesce(p.is_received,false),
+        'created_at', p.created_at,
+        'items', coalesce((
+          select jsonb_agg(jsonb_build_object(
+            'qty', pi.qty, 'unit_price', pi.unit_price,
+            'product', jsonb_build_object('name', pr.name, 'unit', pr.unit)
+          ) order by pi.id)
+          from public.purchase_items pi
+          left join public.products pr on pr.id=pi.product_id and pr.company_id=v_company_id
+          where pi.purchase_id=p.id
+        ),'[]'::jsonb),
+        'source_status', case
+          when not coalesce(p.is_received,false) then 'open_commitment'
+          when not src.has_posting then 'unresolved_legacy'
+          when abs(pay.payment_total-pay.payment_ledger_total)>0.01 then 'payment_integrity_review'
+          when grn.grn_count>0 then 'verified_grn'
+          else 'verified_legacy'
+        end,
+        'source_ap', round(src.source_ap,2),
+        'payment_total', round(pay.payment_total,2),
+        'payable_amount', case
+          when coalesce(p.is_received,false) and src.has_posting
+            and abs(pay.payment_total-pay.payment_ledger_total)<=0.01
+          then round(greatest(0,src.source_ap-pay.payment_total),2)
+          else 0
+        end,
+        'unresolved_candidate_balance', case
+          when coalesce(p.is_received,false) and not src.has_posting
+          then round(greatest(0,coalesce(p.grand_total,p.items_total,0)-coalesce(p.amount_paid,0)),2)
+          else 0
+        end,
+        'open_commitment_balance', case
+          when not coalesce(p.is_received,false)
+          then round(greatest(0,coalesce(p.grand_total,p.items_total,0)-coalesce(p.amount_paid,0)),2)
+          else 0
+        end,
+        'advance_amount', case
+          when not coalesce(p.is_received,false)
+          then round(greatest(0,coalesce(p.prepaid_amount,0)),2)
+          else 0
+        end,
+        'supplier_current_balance', coalesce(c.current_balance,0),
+        'grn_count', grn.grn_count,
+        'payment_enabled', coalesce(p.is_received,false) and src.has_posting
+          and abs(pay.payment_total-pay.payment_ledger_total)<=0.01
+          and src.source_ap-pay.payment_total>0.01
+      ) order by p.created_at desc,p.id desc
+    ),'[]'::jsonb)
+  ) into v_result
+  from public.purchases p
+  left join public.contacts c
+    on c.id=p.supplier_id and c.company_id=v_company_id
+  left join lateral (
+    select count(*)::integer as grn_count,
+           coalesce(array_agg(g.id),array[]::uuid[]) as grn_ids
+    from public.grn g
+    where g.company_id=v_company_id and g.purchase_id=p.id
+  ) grn on true
+  left join lateral (
+    select count(*)>0 as has_posting,
+           coalesce(sum(l.credit-l.debit) filter (where l.account_code='2100'),0) as source_ap
+    from public.ledger l
+    where l.company_id=v_company_id
+      and (l.ref_id=p.id
+        or l.ref_id=any(grn.grn_ids)
+        or (p.ledger_entry_group_id is not null and l.entry_group_id=p.ledger_entry_group_id))
+  ) src on true
+  left join lateral (
+    select coalesce(sum(ap.amount),0) as payment_total,
+           coalesce(sum(coalesce(pl.paid_ledger,0)),0) as payment_ledger_total
+    from public.ap_payments ap
+    left join lateral (
+      select sum(l.debit-l.credit) as paid_ledger
+      from public.ledger l
+      where l.company_id=v_company_id and l.ref_id=ap.id and l.account_code='2100'
+    ) pl on true
+    where ap.company_id=v_company_id and ap.purchase_id=p.id
+  ) pay on true
+  where p.company_id=v_company_id;
+
+  return coalesce(v_result,jsonb_build_object('purchases','[]'::jsonb));
+end;
+$function$;
+
+revoke all on function public.rpc_ap_reconciliation_v1() from public,anon;
+grant execute on function public.rpc_ap_reconciliation_v1() to authenticated;
