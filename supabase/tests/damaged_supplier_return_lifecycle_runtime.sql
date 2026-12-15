@@ -20,8 +20,6 @@ DECLARE
  damage2 uuid := '22222222-2222-4222-8222-222222222222';
  disposition1 uuid := '33333333-3333-4333-8333-333333333333';
  disposition2 uuid := '44444444-4444-4444-8444-444444444444';
- group1 uuid := '55555555-5555-4555-8555-555555555555';
- group2 uuid := '66666666-6666-4666-8666-666666666666';
  case1 uuid;
  case2 uuid;
  result jsonb;
@@ -128,6 +126,8 @@ BEGIN
  result := public.rpc_return_damaged_stock_to_supplier(
    'source-return-0002',damage2,2,'rejected return');
  disposition2 := (result->>'disposition_id')::uuid;
+ SELECT ledger_entry_group_id INTO group2 FROM public.damaged_stock_dispositions
+ WHERE id=disposition2 AND company_id=c;
  SELECT id INTO case2 FROM public.damaged_stock_supplier_returns
  WHERE company_id=c AND disposition_id=disposition2;
 
