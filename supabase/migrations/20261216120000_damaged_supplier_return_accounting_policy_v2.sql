@@ -128,6 +128,8 @@ declare
   v_request_hash text;
   v_existing_id uuid;
   v_existing_hash text;
+  v_existing_group uuid;
+  v_legacy_request_hash text;
 begin
   perform public.fn_assert_manual_permission(array['damaged_stock']);
   perform public.fn_assert_manual_permission(array['purchases']);
@@ -151,19 +153,26 @@ begin
     'action','supplier_return_transit','damaged_stock_id',p_damaged_stock_id,
     'quantity',p_quantity,'note',nullif(trim(p_note),'')
   )::text,'sha256'),'hex');
+  -- Preserve idempotent retries created by the pre-v2 dispatch RPC.
+  v_legacy_request_hash := encode(extensions.digest(jsonb_build_object(
+    'action','supplier_return','damaged_stock_id',p_damaged_stock_id,
+    'quantity',p_quantity,'note',nullif(trim(p_note),'')
+  )::text,'sha256'),'hex');
   perform pg_advisory_xact_lock(hashtextextended(
     v_company_id::text||':damaged_stock_disposition:'||trim(p_idempotency_key),0
   ));
 
-  select d.id,d.request_hash into v_existing_id,v_existing_hash
+  select d.id,d.request_hash,d.ledger_entry_group_id into v_existing_id,v_existing_hash,v_existing_group
   from public.damaged_stock_dispositions d
   where d.company_id=v_company_id and d.idempotency_key=trim(p_idempotency_key);
   if found then
-    if v_existing_hash is distinct from v_request_hash then
+    if v_existing_hash is distinct from v_request_hash
+       and v_existing_hash is distinct from v_legacy_request_hash then
       raise exception 'Idempotency key was reused with a different supplier-return payload' using errcode='22023';
     end if;
     return jsonb_build_object('success',true,'disposition_id',v_existing_id,
-      'ledger_entry_group_id',null,'idempotent_replay',true);
+      'ledger_entry_group_id',v_existing_group,'idempotent_replay',true,
+      'legacy_review',v_existing_group is not null);
   end if;
 
   select * into v_damage
@@ -183,7 +192,9 @@ begin
   if p_quantity > v_damage.qty_remaining then
     raise exception 'Return quantity exceeds remaining quarantined quantity' using errcode='22023';
   end if;
-  if coalesce(v_damage.unit_cost,0) <= 0
+  if v_damage.unit_cost::text in ('NaN','Infinity','-Infinity')
+     or v_damage.landed_unit_cost::text in ('NaN','Infinity','-Infinity')
+     or coalesce(v_damage.unit_cost,0) <= 0
      or coalesce(v_damage.landed_unit_cost,0) < coalesce(v_damage.unit_cost,0) then
     raise exception 'Supplier and landed unit costs are invalid; reconcile the GRN cost basis' using errcode='22023';
   end if;
@@ -392,7 +403,9 @@ begin
        or v_case.accepted_quantity-v_case.credit_note_quantity<v_quantity then
       raise exception 'Credit Note quantity exceeds accepted quantity not yet credited' using errcode='22023';
     end if;
-    if v_case.supplier_unit_cost<=0 or v_case.landed_unit_cost<v_case.supplier_unit_cost then
+    if v_case.supplier_unit_cost::text in ('NaN','Infinity','-Infinity')
+       or v_case.landed_unit_cost::text in ('NaN','Infinity','-Infinity')
+       or v_case.supplier_unit_cost<=0 or v_case.landed_unit_cost<v_case.supplier_unit_cost then
       raise exception 'Supplier Return cost basis is missing or invalid; reconcile before posting' using errcode='22023';
     end if;
     v_supplier_amount:=round(v_quantity*v_case.supplier_unit_cost,2);
