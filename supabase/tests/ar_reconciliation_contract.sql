@@ -58,7 +58,9 @@ begin
      or v_reconcile_def not like '%source_ledger_mismatch%'
      or v_reconcile_def not like '%payment_ledger_mismatch%'
      or v_reconcile_def not like '%return_ledger_mismatch%'
-     or v_reconcile_def not like '%unallocated_customer_payment%' then
+     or v_reconcile_def not like '%unallocated_customer_payment%'
+     or v_reconcile_def not like '%customer_reconciliation%'
+     or v_reconcile_def not like '%balance_variance%' then
     raise exception 'AR CONTRACT: all unsafe receivable source states must be quarantined';
   end if;
 end
