@@ -94,6 +94,7 @@ export default function PurchasesPage() {
       damaged: verified ? damaged : null,
       verified,
       overReceived: received > ordered + 0.0001,
+      invalidQuantity: !Number.isFinite(ordered) || !Number.isFinite(received) || ordered < 0 || received < 0,
     }
   }
 
@@ -104,7 +105,7 @@ export default function PurchasesPage() {
     const remaining = items.reduce((sum:number, item:any) => sum + item.remaining, 0)
     const overReceived = items.some((item:any) => item.overReceived)
     const completed = items.length > 0 && items.every((item:any) => item.remaining <= 0.0001)
-    const inconsistent = overReceived || (!!purchase.is_received !== completed)
+    const inconsistent = overReceived || items.some((item:any) => item.invalidQuantity) || (!!purchase.is_received !== completed)
     const status = inconsistent ? 'စစ်ဆေးရန်' : completed ? 'ပြီးပြည့်စုံ' : received > 0 ? 'တစ်စိတ်တစ်ပိုင်း' : 'မလက်ခံရသေး'
     return { ordered, received, remaining, completed, inconsistent, status, items }
   }
@@ -312,7 +313,7 @@ export default function PurchasesPage() {
                   <div className="grid grid-cols-3 gap-2 mt-3 text-xs">
                     <div className="rounded-lg bg-surface-2 p-2"><div className="text-ink-muted">မှာယူ</div><strong>{qtyText(summary.ordered)}</strong></div>
                     <div className="rounded-lg bg-surface-2 p-2"><div className="text-ink-muted">လက်ခံ</div><strong>{qtyText(summary.received)}</strong></div>
-                    <div className="rounded-lg bg-surface-2 p-2"><div className="text-ink-muted">ကျန်</div><strong className={summary.remaining>0?'text-amber-600':'text-success'}>{qtyText(summary.remaining)}</strong></div>
+                    <div className="rounded-lg bg-surface-2 p-2"><div className="text-ink-muted">Supplier ထံမှ ကျန်</div><strong className={summary.remaining>0?'text-amber-600':'text-success'}>{qtyText(summary.remaining)}</strong></div>
                   </div>
                 </div>
                 {expanded && (
@@ -328,8 +329,8 @@ export default function PurchasesPage() {
                           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-2 text-xs">
                             <div><span className="text-ink-muted">မှာယူ</span><div className="font-semibold">{qtyText(detail.ordered)}</div></div>
                             <div><span className="text-ink-muted">လက်ခံ</span><div className="font-semibold">{qtyText(detail.received)}</div></div>
-                            <div><span className="text-ink-muted">ကျန်</span><div className="font-semibold text-amber-600">{qtyText(detail.remaining)}</div></div>
-                            <div><span className="text-ink-muted">ရောင်းချနိုင်</span><div className="font-semibold text-success">{detail.verified ? qtyText(detail.sellable as number) : 'အသေးစိတ် မအတည်ပြုရသေး'}</div></div>
+                            <div><span className="text-ink-muted">Supplier ထံမှ ကျန်</span><div className="font-semibold text-amber-600">{qtyText(detail.remaining)}</div></div>
+                            <div><span className="text-ink-muted">GRN ရောင်းချနိုင်</span><div className="font-semibold text-success">{detail.verified ? qtyText(detail.sellable as number) : 'အသေးစိတ် မအတည်ပြုရသေး'}</div></div>
                             <div><span className="text-ink-muted">ပျက်စီး / Quarantine</span><div className="font-semibold text-danger">{detail.verified ? qtyText(detail.damaged as number) : 'အသေးစိတ် မအတည်ပြုရသေး'}</div></div>
                           </div>
                           {!detail.verified && detail.received > 0 && <p className="mt-2 text-xs text-danger">ဤလက်ခံမှတ်တမ်း၏ Good/Damaged ခွဲခြားမှုကို GRN မှတ်တမ်းနှင့် ပြန်လည်တိုက်ဆိုင်စစ်ဆေးရန် လိုအပ်သည်။</p>}
@@ -381,7 +382,7 @@ export default function PurchasesPage() {
                       <div className="grid grid-cols-3 gap-x-3 gap-y-1 mb-2 font-semibold border-b border-line pb-1">
                         <span>မှာယူ {qtyText(summary.ordered)}</span>
                         <span>လက်ခံ {qtyText(summary.received)}</span>
-                        <span className="text-amber-600">ကျန် {qtyText(summary.remaining)}</span>
+                        <span className="text-amber-600">Supplier ထံမှ ကျန် {qtyText(summary.remaining)}</span>
                       </div>
                       {(p.items||[]).map((it:any,i:number)=>{
                         const detail=getReceiptBreakdown(it)
@@ -391,8 +392,8 @@ export default function PurchasesPage() {
                             <div className="grid grid-cols-5 gap-2 mt-1">
                               <span>မှာယူ {qtyText(detail.ordered)}</span>
                               <span>လက်ခံ {qtyText(detail.received)}</span>
-                              <span>ကျန် {qtyText(detail.remaining)}</span>
-                              <span className="text-success">ရောင်းချ {detail.verified ? qtyText(detail.sellable as number) : 'စစ်ဆေးရန်'}</span>
+                              <span>Supplier ထံမှ ကျန် {qtyText(detail.remaining)}</span>
+                              <span className="text-success">GRN ရောင်းချ {detail.verified ? qtyText(detail.sellable as number) : 'စစ်ဆေးရန်'}</span>
                               <span className="text-danger">ပျက်စီး {detail.verified ? qtyText(detail.damaged as number) : 'စစ်ဆေးရန်'}</span>
                             </div>
                           </div>
