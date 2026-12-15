@@ -246,7 +246,7 @@ begin
       raise exception 'Credit Note cannot be confirmed until the prior confirmed credit is fully settled' using errcode='22023';
     end if;
     if nullif(trim(p_reference),'') is null or v_amount <= 0
-       or v_amount > v_case.supplier_amount - v_case.credit_note_amount - v_case.refunded_amount - v_case.offset_amount then
+       or v_amount > v_case.supplier_amount - v_case.credit_note_amount then
       raise exception 'A valid partial/full Credit Note amount and reference are required' using errcode='22023';
     end if;
     update public.damaged_stock_supplier_returns
