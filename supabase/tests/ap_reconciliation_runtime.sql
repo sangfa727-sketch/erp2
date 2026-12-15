@@ -6,6 +6,7 @@ declare
   v_supplier_unlinked uuid := 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
   v_supplier_zero uuid := '12121212-1212-4212-8212-121212121212';
   v_supplier_partial uuid := '14141414-1414-4414-8414-141414141414';
+  v_supplier_reversed_grn uuid := '19191919-1919-4919-8919-191919191919';
   v_verified uuid := '44444444-4444-4444-8444-444444444444';
   v_unresolved uuid := '55555555-5555-4555-8555-555555555555';
   v_open uuid := '66666666-6666-4666-8666-666666666666';
@@ -16,6 +17,10 @@ declare
   v_partial_purchase uuid := '15151515-1515-4515-8515-151515151515';
   v_partial_grn uuid := '16161616-1616-4616-8616-161616161616';
   v_partial_group uuid := '17171717-1717-4717-8717-171717171717';
+  v_reversed_grn_purchase uuid := '20202020-2020-4020-8020-202020202020';
+  v_reversed_grn uuid := '21212121-2121-4121-8121-212121212121';
+  v_reversed_grn_group uuid := '22222222-2222-4222-8222-222222222222';
+  v_reversed_grn_reversal_group uuid := '23232323-2323-4323-8323-232323232323';
   v_group uuid := '88888888-8888-4888-8888-888888888888';
   v_payment uuid := '99999999-9999-4999-8999-999999999999';
   v_data jsonb;
@@ -31,7 +36,8 @@ begin
     (v_supplier,v_company,'Supplier A','supplier',100000),
     (v_supplier_unlinked,v_company,'Supplier B','supplier',15000),
     (v_supplier_zero,v_company,'Supplier C','supplier',0),
-    (v_supplier_partial,v_company,'Supplier D','supplier',15000);
+    (v_supplier_partial,v_company,'Supplier D','supplier',15000),
+    (v_supplier_reversed_grn,v_company,'Supplier E','supplier',0);
   insert into public.purchases(id,company_id,supplier_id,po_no,items_total,grand_total,amount_paid,prepaid_amount,transport_fee,is_received,ledger_entry_group_id)
   values
     (v_verified,v_company,v_supplier,'PO-V',100000,100000,25000,0,0,true,v_group),
@@ -40,15 +46,24 @@ begin
     (v_reversed,v_company,v_supplier,'PO-R',225000,225000,0,0,0,true,null),
     (v_unlinked_purchase,v_company,v_supplier_unlinked,'PO-UP',20000,20000,0,0,0,true,null),
     (v_zero_balance_purchase,v_company,v_supplier_zero,'PO-Z',10000,10000,0,0,0,true,null),
-    (v_partial_purchase,v_company,v_supplier_partial,'PO-P',30000,30000,0,0,0,false,v_partial_group);
+    (v_partial_purchase,v_company,v_supplier_partial,'PO-P',30000,30000,0,0,0,false,v_partial_group),
+    (v_reversed_grn_purchase,v_company,v_supplier_reversed_grn,'PO-GR',15000,15000,0,0,0,false,v_reversed_grn_group);
   insert into public.grn(id,company_id,purchase_id,ledger_entry_group_id)
-  values(v_partial_grn,v_company,v_partial_purchase,v_partial_group);
+  values
+    (v_partial_grn,v_company,v_partial_purchase,v_partial_group),
+    (v_reversed_grn,v_company,v_reversed_grn_purchase,v_reversed_grn_group);
   insert into public.purchase_items(id,purchase_id,qty,received_qty,unit_price)
-  values('18181818-1818-4818-8818-181818181818',v_partial_purchase,3,1,10000);
+  values
+    ('18181818-1818-4818-8818-181818181818',v_partial_purchase,3,1,10000),
+    ('24242424-2424-4424-8424-242424242424',v_reversed_grn_purchase,1,1,15000);
   insert into public.ledger(company_id,account_code,debit,credit,entry_group_id,ref_id,description)
   values
     (v_company,'1200',15000,0,v_partial_group,v_partial_grn,'Partial GRN inventory'),
     (v_company,'2100',0,15000,v_partial_group,v_partial_grn,'Partial GRN AP'),
+    (v_company,'1200',15000,0,v_reversed_grn_group,v_reversed_grn,'Reversed GRN inventory'),
+    (v_company,'2100',0,15000,v_reversed_grn_group,v_reversed_grn,'Reversed GRN AP'),
+    (v_company,'1200',0,15000,v_reversed_grn_reversal_group,v_reversed_grn,'GRN inventory reversal'),
+    (v_company,'2100',15000,0,v_reversed_grn_reversal_group,v_reversed_grn,'GRN AP reversal'),
     (v_company,'1200',100000,0,v_group,v_verified,'Purchase inventory'),
     (v_company,'2100',0,100000,v_group,v_verified,'Purchase AP'),
     (v_company,'2100',25000,0,'aaaaaaaa-0000-4000-8000-000000000001',v_payment,'AP payment');
@@ -56,15 +71,15 @@ begin
   values
     (v_payment,v_company,v_supplier,v_verified,current_date,25000,'cash',now(),'fixture-pay','fixture-hash'),
     (v_unlinked_payment,v_company,v_supplier_unlinked,null,current_date,5000,'cash',now(),'unlinked-pay','unlinked-hash');
-  insert into public.ledger(company_id,account_code,debit,credit,entry_group_id,ref_id,description)
+  insert into public.ledger(company_id,account_code,debit,credit,entry_group_id,reversal_of_entry_group_id,ref_id,description)
   values
-    (v_company,'2100',0,225000,'bbbbbbbb-0000-4000-8000-000000000001',v_reversed,'Duplicate PO'),
-    (v_company,'2100',225000,0,'cccccccc-0000-4000-8000-000000000001',v_reversed,'Reversal of duplicate PO'),
-    (v_company,'1200',20000,0,'dddddddd-0000-4000-8000-000000000001',v_unlinked_purchase,'Purchase inventory'),
-    (v_company,'2100',0,20000,'dddddddd-0000-4000-8000-000000000001',v_unlinked_purchase,'Purchase AP'),
-    (v_company,'2100',5000,0,'eeeeeeee-0000-4000-8000-000000000001',v_unlinked_payment,'Unlinked supplier payment'),
-    (v_company,'1200',10000,0,'12121212-0000-4000-8000-000000000001',v_zero_balance_purchase,'Purchase inventory'),
-    (v_company,'2100',0,10000,'12121212-0000-4000-8000-000000000001',v_zero_balance_purchase,'Purchase AP');
+    (v_company,'2100',0,225000,'bbbbbbbb-0000-4000-8000-000000000001',null,v_reversed,'Duplicate PO'),
+    (v_company,'2100',225000,0,'cccccccc-0000-4000-8000-000000000001',null,v_reversed,'Reversal of duplicate PO'),
+    (v_company,'1200',20000,0,'dddddddd-0000-4000-8000-000000000001',null,v_unlinked_purchase,'Purchase inventory'),
+    (v_company,'2100',0,20000,'dddddddd-0000-4000-8000-000000000001',null,v_unlinked_purchase,'Purchase AP'),
+    (v_company,'2100',5000,0,'eeeeeeee-0000-4000-8000-000000000001',null,v_unlinked_payment,'Unlinked supplier payment'),
+    (v_company,'1200',10000,0,'12121212-0000-4000-8000-000000000001',null,v_zero_balance_purchase,'Purchase inventory'),
+    (v_company,'2100',0,10000,'12121212-0000-4000-8000-000000000001',null,v_zero_balance_purchase,'Purchase AP');
 
   v_data := public.rpc_ap_reconciliation_v1(2,0);
   if jsonb_array_length(v_data->'purchases') <> 2 or (v_data->>'has_more')::boolean is not true then
@@ -98,6 +113,12 @@ begin
     where value->>'id'=v_reversed::text
   ) then
     raise exception 'AP RUNTIME: reversed zero-balance purchase must be excluded from AP worklist';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(v_data->'purchases') value
+    where value->>'id'=v_reversed_grn_purchase::text
+  ) then
+    raise exception 'AP RUNTIME: reversed GRN journal must net to zero and be excluded from AP worklist';
   end if;
   select value into v_row from jsonb_array_elements(v_data->'purchases') value where value->>'id'=v_unlinked_purchase::text;
   if v_row->>'source_status' <> 'payment_integrity_review'
