@@ -52,7 +52,7 @@ const checks = [
     migration.includes('revoke all on function public.rpc_update_damaged_supplier_return_v1') &&
     migration.includes('from public,anon,authenticated')],
   ['physical receipt quantity is bounded by rejected quantity and evidence is mandatory',
-    migration.includes('physical_return_received_quantity<=rejected_quantity') &&
+    migration.includes('physical_return_received_quantity <= rejected_quantity') &&
     settlement.includes('physical receipt evidence reference is required')],
 ]
 
