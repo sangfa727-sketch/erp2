@@ -48,26 +48,25 @@ BEGIN
  END IF;
  PERFORM set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',true);
 
- INSERT INTO public.damaged_stock(id,company_id,supplier_id,source_grn_id,qty,qty_remaining,status,disposition)
- VALUES
- (damage1,c,supplier,'77777777-7777-4777-8777-777777777777',10,6,'pending','partially_disposed'),
- (damage2,c,supplier,'88888888-8888-4888-8888-888888888888',5,3,'pending','partially_disposed');
+ INSERT INTO public.damaged_stock(
+   id,company_id,supplier_id,source_grn_id,source_grn_item_id,qty,qty_remaining,
+   unit_cost,landed_unit_cost,status,disposition
+ ) VALUES
+ (damage1,c,supplier,'77777777-7777-4777-8777-777777777777',
+  '77777777-7777-4777-8777-777777777778',10,6,10,12,'pending','partially_disposed'),
+ (damage2,c,supplier,'88888888-8888-4888-8888-888888888888',
+  '88888888-8888-4888-8888-888888888889',5,3,10,12,'pending','partially_disposed');
 
- -- Simulate the existing atomic Supplier Return posting (Dr AP + freight / Cr inventory).
- UPDATE public.contacts SET current_balance=current_balance-40 WHERE id=supplier;
- INSERT INTO public.damaged_stock_dispositions(
-   id,company_id,damaged_stock_id,action,quantity,supplier_amount,freight_loss_amount,
-   ledger_entry_group_id,idempotency_key,request_hash,note,created_by
- ) VALUES (
-   disposition1,c,damage1,'supplier_return',4,40,8,group1,'source-return-0001',
-   'source-hash-1','return shipment',actor
- );
- INSERT INTO public.ledger(company_id,account_code,debit,credit,ref_id,entry_group_id,description)
- VALUES
- (c,'2100',40,0,disposition1,group1,'supplier return AP'),
- (c,'5200',8,0,disposition1,group1,'freight loss'),
- (c,'1200',0,48,disposition1,group1,'inventory return');
-
+ -- Exercise the actual production Dispatch RPC, not manually fabricated rows.
+ result := public.rpc_return_damaged_stock_to_supplier(
+   'source-return-0001',damage1,4,'return shipment');
+ disposition1 := (result->>'disposition_id')::uuid;
+ IF coalesce(result->>'success','false') <> 'true'
+    OR (result->>'supplier_amount')::numeric <> 40
+    OR (result->>'freight_loss_amount')::numeric <> 8
+    OR (result->>'inventory_value')::numeric <> 48 THEN
+   RAISE EXCEPTION 'Actual Dispatch RPC returned unexpected cost allocation: %',result;
+ END IF;
  SELECT id INTO case1 FROM public.damaged_stock_supplier_returns
  WHERE company_id=c AND disposition_id=disposition1;
  IF case1 IS NULL THEN RAISE EXCEPTION 'Supplier Return case was not created by disposition trigger'; END IF;
@@ -125,20 +124,10 @@ BEGIN
    RAISE EXCEPTION 'Supplier balance changed during offset confirmation';
  END IF;
 
- -- A return rejected by the supplier must reverse its original journal and restore quarantine.
- UPDATE public.contacts SET current_balance=current_balance-20 WHERE id=supplier;
- INSERT INTO public.damaged_stock_dispositions(
-   id,company_id,damaged_stock_id,action,quantity,supplier_amount,freight_loss_amount,
-   ledger_entry_group_id,idempotency_key,request_hash,note,created_by
- ) VALUES (
-   disposition2,c,damage2,'supplier_return',2,20,4,group2,'source-return-0002',
-   'source-hash-2','rejected return',actor
- );
- INSERT INTO public.ledger(company_id,account_code,debit,credit,ref_id,entry_group_id,description)
- VALUES
- (c,'2100',20,0,disposition2,group2,'supplier return AP'),
- (c,'5200',4,0,disposition2,group2,'freight loss'),
- (c,'1200',0,24,disposition2,group2,'inventory return');
+ -- Dispatch the second case through the same actual RPC path.
+ result := public.rpc_return_damaged_stock_to_supplier(
+   'source-return-0002',damage2,2,'rejected return');
+ disposition2 := (result->>'disposition_id')::uuid;
  SELECT id INTO case2 FROM public.damaged_stock_supplier_returns
  WHERE company_id=c AND disposition_id=disposition2;
 
