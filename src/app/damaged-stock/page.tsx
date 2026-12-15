@@ -392,14 +392,16 @@ export default function DamagedStockPage() {
               {supplierReturns.map(item => {
                 const settled = Number(item.refunded_amount || 0) + Number(item.offset_amount || 0)
                 const creditAmount = Number(item.credit_note_amount || 0)
+                const creditNoteRefunded = Number(item.credit_note_refunded_amount || 0)
+                const directRefund = Math.max(0, Number(item.refunded_amount || 0) - creditNoteRefunded)
+                const noteAmountAvailable = Number(item.supplier_amount || 0) - creditAmount - directRefund
                 const canConfirmNote = canManageDamage && canManagePurchases
                   && ['accepted','credit_note_confirmed','partially_refunded','partially_offset','partially_settled'].includes(item.status)
-                  && creditAmount === settled
-                  && creditAmount < Number(item.supplier_amount || 0)
+                  && noteAmountAvailable > 0
                 const canRefund = canManageDamage && canManagePurchases && bankAccounts.length > 0
                   && ['accepted','credit_note_confirmed','partially_refunded','partially_offset','partially_settled'].includes(item.status)
                   && settled < (creditAmount > 0 ? creditAmount : Number(item.supplier_amount || 0))
-                const canOffset = canManageDamage && canManagePurchases && creditAmount > settled
+                const canOffset = canManageDamage && canManagePurchases && creditAmount > creditNoteRefunded + Number(item.offset_amount || 0)
                   && ['credit_note_confirmed','partially_refunded','partially_offset','partially_settled'].includes(item.status)
                 return (
                   <article key={item.id} className="rounded-lg border border-line p-3 min-w-0">
@@ -414,6 +416,7 @@ export default function DamagedStockPage() {
                       <p className="text-ink-muted">Supplier Credit: <strong className="text-ink">K {Number(item.supplier_amount).toLocaleString()}</strong></p>
                       <p className="text-ink-muted">Freight Loss: <strong className="text-ink">K {Number(item.freight_loss_amount).toLocaleString()}</strong></p>
                       <p className="text-ink-muted">Credit Note: <strong className="text-ink">K {creditAmount.toLocaleString()}</strong></p>
+                      <p className="text-ink-muted">Credit Note Refunded: <strong className="text-ink">K {creditNoteRefunded.toLocaleString()}</strong></p>
                       <p className="text-ink-muted">Refunded: <strong className="text-ink">K {Number(item.refunded_amount||0).toLocaleString()}</strong></p>
                       <p className="text-ink-muted">AP Offset: <strong className="text-ink">K {Number(item.offset_amount||0).toLocaleString()}</strong></p>
                     </div>
