@@ -134,10 +134,10 @@ BEGIN
  END;
  BEGIN
    PERFORM public.rpc_update_damaged_supplier_return_v2(
-     'reject-after-accept-01',case1,'rejected',NULL,NULL,'SUPPLIER-REJECT-AFTER-ACCEPT',NULL,'reject accepted goods');
+     'reject-after-accept-01',case1,'rejected',2,NULL,'SUPPLIER-REJECT-AFTER-ACCEPT',NULL,'reject beyond unaccepted quantity');
    RAISE EXCEPTION 'Accepted return was unexpectedly rejected';
  EXCEPTION WHEN OTHERS THEN
-   IF SQLERRM <> 'Only an unaccepted Supplier Return can be rejected' THEN RAISE; END IF;
+   IF SQLERRM <> 'Supplier rejection quantity exceeds unaccepted dispatched quantity' THEN RAISE; END IF;
  END;
 
  -- Credit Note quantity and amount must be tied to accepted units.
@@ -249,11 +249,11 @@ BEGIN
      'receipt-before-reject-01',case2,'physical_return_received',1,NULL,'RECEIPT-TOO-EARLY',NULL,'early receipt');
    RAISE EXCEPTION 'Physical receipt before supplier rejection unexpectedly succeeded';
  EXCEPTION WHEN OTHERS THEN
-   IF SQLERRM <> 'Supplier rejection must be recorded before physical receipt' THEN RAISE; END IF;
+   IF SQLERRM <> 'Physical receipt quantity exceeds supplier-rejected quantity not yet received' THEN RAISE; END IF;
  END;
  ledger_count := (SELECT count(*) FROM public.ledger);
  result := public.rpc_update_damaged_supplier_return_v2(
-   'reject-event-0001',case2,'rejected',NULL,NULL,'SUPPLIER-REJECT-001',NULL,'supplier rejected return');
+   'reject-event-0001',case2,'rejected',2,NULL,'SUPPLIER-REJECT-001',NULL,'supplier rejected return');
  IF result->>'status' <> 'rejected' THEN RAISE EXCEPTION 'Supplier rejection failed: %',result; END IF;
  IF (SELECT qty_remaining FROM public.damaged_stock WHERE id=damage2) <> 1
     OR (SELECT disposition FROM public.damaged_stock WHERE id=damage2) <> 'partially_disposed' THEN
