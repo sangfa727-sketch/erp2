@@ -12,6 +12,7 @@ declare
   v_c_cash_return uuid := '33333333-3333-4333-8333-333333333337';
   v_c_missing uuid := '33333333-3333-4333-8333-333333333338';
   v_c_return_mismatch uuid := '33333333-3333-4333-8333-333333333339';
+  v_c_zero uuid := '33333333-3333-4333-8333-333333333340';
   v_t_verified uuid := '44444444-4444-4444-8444-444444444441';
   v_t_linked uuid := '44444444-4444-4444-8444-444444444442';
   v_t_return uuid := '44444444-4444-4444-8444-444444444443';
@@ -24,6 +25,7 @@ declare
   v_t_return_mismatch uuid := '44444444-4444-4444-8444-444444444450';
   v_t_other uuid := '44444444-4444-4444-8444-444444444451';
   v_t_reversed uuid := '44444444-4444-4444-8444-444444444452';
+  v_t_zero uuid := '44444444-4444-4444-8444-444444444453';
   v_payment_linked uuid := '55555555-5555-4555-8555-555555555551';
   v_payment_unlinked uuid := '55555555-5555-4555-8555-555555555552';
   v_return_credit uuid := '66666666-6666-4666-8666-666666666661';
@@ -51,7 +53,8 @@ begin
     (v_c_deleted,v_company,'Deleted Customer','customer',10000,true),
     (v_c_cash_return,v_company,'Cash Return Customer','customer',100000,false),
     (v_c_missing,v_company,'Missing Ledger Customer','customer',5000,false),
-    (v_c_return_mismatch,v_company,'Return Mismatch Customer','customer',15000,false);
+    (v_c_return_mismatch,v_company,'Return Mismatch Customer','customer',15000,false),
+    (v_c_zero,v_company,'Zero Balance Customer','customer',0,false);
 
   insert into public.transactions(id,company_id,customer_id,trans_no,total_amount,amount_received,is_posted,is_reversed,ledger_entry_group_id,created_at)
   values
@@ -66,7 +69,8 @@ begin
     (v_t_missing,v_company,v_c_missing,'AR-MISSING',5000,0,true,false,'77777777-7777-4777-8777-777777777779',now()-interval '1 day'),
     (v_t_return_mismatch,v_company,v_c_return_mismatch,'AR-RETURN-MISMATCH',20000,0,true,false,'77777777-7777-4777-8777-777777777780',now()),
     (v_t_other,v_other_company,v_c_verified,'OTHER-TENANT',999999,0,true,false,'88888888-8888-4888-8888-888888888881',now()),
-    (v_t_reversed,v_company,v_c_verified,'AR-REVERSED',50000,0,true,true,'77777777-7777-4777-8777-777777777782',now());
+    (v_t_reversed,v_company,v_c_verified,'AR-REVERSED',50000,0,true,true,'77777777-7777-4777-8777-777777777782',now()),
+    (v_t_zero,v_company,v_c_zero,'AR-ZERO-BALANCE',10000,0,true,false,'77777777-7777-4777-8777-777777777783',now());
 
   insert into public.ledger(company_id,account_code,debit,credit,entry_group_id,ref_id,description)
   values
@@ -80,6 +84,7 @@ begin
     (v_company,'1100',100000,0,'77777777-7777-4777-8777-777777777778',v_t_cash_return,'cash return sale AR'),
     (v_company,'1100',20000,0,'77777777-7777-4777-8777-777777777780',v_t_return_mismatch,'return mismatch sale AR'),
     (v_company,'1100',50000,0,'77777777-7777-4777-8777-777777777782',v_t_reversed,'reversed sale AR'),
+    (v_company,'1100',10000,0,'77777777-7777-4777-8777-777777777783',v_t_zero,'zero customer balance sale AR'),
     (v_other_company,'1100',999999,0,'88888888-8888-4888-8888-888888888881',v_t_other,'other tenant');
 
   insert into public.ar_payments(id,company_id,contact_id,transaction_id,payment_date,amount,payment_method,created_at,idempotency_key,request_hash)
@@ -162,11 +167,17 @@ begin
     raise exception 'AR RUNTIME: credit return without matching ledger was not quarantined';
   end if;
 
+  select item into v_row from jsonb_array_elements(v_data->'rows') item where item->>'transaction_id'=v_t_zero::text;
+  if v_row is null or v_row->>'status'<>'verified' or (v_row->>'payment_enabled')::boolean is not false
+     or (v_row->>'payment_max')::numeric<>0 then
+    raise exception 'AR RUNTIME: verified invoice with zero customer balance exposed a payment action';
+  end if;
+
   select item into v_row from jsonb_array_elements(v_data->'customer_reconciliation') item where item->>'customer_id'=v_c_mismatch::text;
   if v_row is null or (v_row->>'balance_variance')::numeric<>-30000 then
     raise exception 'AR RUNTIME: customer balance variance did not expose the legacy source mismatch';
   end if;
-  if (v_data->'summary'->>'customer_balance_variance_total')::numeric<>35000 then
+  if (v_data->'summary'->>'customer_balance_variance_total')::numeric<>45000 then
     raise exception 'AR RUNTIME: aggregate customer balance variance is incorrect';
   end if;
 
@@ -200,6 +211,13 @@ begin
   end;
   if not v_failed then raise exception 'AR RUNTIME: payment above verified invoice balance was accepted'; end if;
 
+  v_result:=public.rpc_record_ar_payment_v2(
+    'ar-pay-key-unlinked-customer',v_c_unlinked,5000,'cash',null,null,current_date,'customer-level payment'
+  );
+  if coalesce((v_result->>'success')::boolean,false) is not true then
+    raise exception 'AR RUNTIME: customer-level unallocated payment path failed';
+  end if;
+
   v_failed:=false;
   begin
     perform public.rpc_record_ar_payment_v2(
@@ -219,6 +237,26 @@ begin
     v_failed:=true;
   end;
   if not v_failed then raise exception 'AR RUNTIME: payment on mismatched source ledger was accepted'; end if;
+
+  v_failed:=false;
+  begin
+    perform public.rpc_record_ar_payment_v2(
+      'ar-pay-key-nan',v_c_verified,'NaN'::numeric,'cash',v_t_verified,null,current_date,'invalid numeric'
+    );
+  exception when others then
+    v_failed:=true;
+  end;
+  if not v_failed then raise exception 'AR RUNTIME: non-finite payment amount was accepted'; end if;
+
+  v_failed:=false;
+  begin
+    perform public.rpc_record_ar_payment_v2(
+      'ar-pay-key-zero-balance',v_c_zero,1000,'cash',v_t_zero,null,current_date,'zero balance'
+    );
+  exception when others then
+    v_failed:=true;
+  end;
+  if not v_failed then raise exception 'AR RUNTIME: invoice payment bypassed zero customer balance ceiling'; end if;
 
   v_result:=public.rpc_record_ar_payment_v2(
     'ar-pay-key-return',v_c_return,80000,'cash',v_t_return,null,current_date,'net of credit return'
