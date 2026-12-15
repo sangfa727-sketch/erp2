@@ -184,6 +184,12 @@ begin
   if p_amount is not null and (p_amount::text in ('NaN','Infinity','-Infinity') or p_amount < 0 or round(p_amount,2) <> p_amount) then
     raise exception 'Settlement amount must be finite, non-negative, and have at most 2 decimals' using errcode='22023';
   end if;
+  if length(coalesce(p_reference,'')) > 200 or length(coalesce(p_note,'')) > 500 then
+    raise exception 'Supplier Return reference or note is too long' using errcode='22023';
+  end if;
+  if v_action <> 'refund_recorded' and p_bank_account_id is not null then
+    raise exception 'Bank account is only valid for a recorded supplier refund' using errcode='22023';
+  end if;
 
   v_hash := encode(extensions.digest(jsonb_build_object(
     'supplier_return_id',p_supplier_return_id,'action',v_action,'amount',p_amount,
@@ -262,6 +268,14 @@ begin
       raise exception 'Refund bank/cash account is required' using errcode='22023';
     end if;
 
+    -- Match AP payment lock order: Supplier first, then Bank Account.
+    select * into v_supplier
+    from public.contacts c
+    where c.id=v_case.supplier_id and c.company_id=v_company_id
+      and not coalesce(c.is_deleted,false)
+    for update;
+    if not found then raise exception 'Supplier not found in active company' using errcode='42501'; end if;
+
     select * into v_bank
     from public.bank_accounts b
     where b.id=p_bank_account_id and b.company_id=v_company_id
@@ -270,13 +284,6 @@ begin
     if not found then
       raise exception 'Refund bank/cash account not found or inactive' using errcode='42501';
     end if;
-
-    select * into v_supplier
-    from public.contacts c
-    where c.id=v_case.supplier_id and c.company_id=v_company_id
-      and not coalesce(c.is_deleted,false)
-    for update;
-    if not found then raise exception 'Supplier not found in active company' using errcode='42501'; end if;
 
     v_group_id := extensions.uuid_generate_v4();
     update public.bank_accounts
@@ -323,6 +330,15 @@ begin
     if nullif(trim(p_reference),'') is null then
       raise exception 'Offset invoice/reference is required' using errcode='22023';
     end if;
+    select * into v_supplier
+    from public.contacts c
+    where c.id=v_case.supplier_id and c.company_id=v_company_id
+      and not coalesce(c.is_deleted,false)
+    for update;
+    if not found then raise exception 'Supplier not found in active company' using errcode='42501'; end if;
+    if coalesce(v_supplier.current_balance,0) < v_amount then
+      raise exception 'Supplier has insufficient verified payable balance for this credit-note offset' using errcode='22023';
+    end if;
     update public.damaged_stock_supplier_returns
     set offset_amount=offset_amount+v_amount,
         status=case
@@ -365,6 +381,12 @@ begin
       where l.company_id=v_company_id and l.entry_group_id=v_group_id
     ) then
       raise exception 'Original Supplier Return ledger group is missing; reconcile before rejection' using errcode='22023';
+    end if;
+    if exists (
+      select 1 from public.ledger l
+      where l.company_id=v_company_id and l.reversal_of_entry_group_id=v_group_id
+    ) then
+      raise exception 'Original Supplier Return ledger group has already been reversed' using errcode='22023';
     end if;
     if exists (
       select 1 from public.ledger l
