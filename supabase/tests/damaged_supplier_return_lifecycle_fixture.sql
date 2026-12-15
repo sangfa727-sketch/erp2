@@ -63,3 +63,34 @@ CREATE TABLE public.audit_events(
  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, company_id uuid NOT NULL,
  user_id uuid, event_name text, payload_json jsonb
 );
+
+-- Seed a pre-existing Supplier Return before the lifecycle migration. The migration
+-- must backfill it as legacy_review, never assume that its supplier credit is unsettled.
+INSERT INTO public.profiles(id,auth_user_id,company_id,is_active,is_deleted)
+VALUES ('cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+        'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+        'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true,false);
+INSERT INTO public.contacts(id,company_id,contact_type,current_balance)
+VALUES ('dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+        'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','supplier',0);
+INSERT INTO public.damaged_stock(
+ id,company_id,supplier_id,source_grn_id,qty,qty_remaining,status,disposition
+) VALUES (
+ '99999999-9999-4999-8999-999999999999',
+ 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+ 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+ 'aaaaaaaa-9999-4999-8999-999999999999',
+ 5,3,'pending','partially_disposed'
+);
+INSERT INTO public.damaged_stock_dispositions(
+ id,company_id,damaged_stock_id,action,quantity,supplier_amount,freight_loss_amount,
+ ledger_entry_group_id,idempotency_key,request_hash,note,created_by
+) VALUES (
+ '99999999-9999-4999-8999-999999999998',
+ 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+ '99999999-9999-4999-8999-999999999999',
+ 'supplier_return',2,20,4,
+ '99999999-9999-4999-8999-999999999997',
+ 'legacy-return-0001','legacy-hash','historical return',
+ 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+);
