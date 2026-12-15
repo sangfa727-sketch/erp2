@@ -193,6 +193,17 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261208110000_revoke_legacy_financial_rpc_overloads.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/legacy_financial_rpc_grants_contract.sql
 
+      - name: AP ledger reconciliation migration and runtime tests
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ap_reconciliation_test
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres ap_reconciliation_test || true
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/ap_reconciliation_fixture.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261215130000_secure_ap_ledger_reconciliation.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/ap_reconciliation_contract.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/ap_reconciliation_runtime.sql
+
       - name: Financial integrity source contract
         run: node scripts/financial-integrity-contract.mjs
 
