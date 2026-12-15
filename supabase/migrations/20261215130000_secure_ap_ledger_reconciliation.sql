@@ -16,6 +16,7 @@ declare
   v_paid numeric;
   v_purchase_total numeric := 0;
   v_purchase_paid numeric := 0;
+  v_unlinked_payment_total numeric := 0;
   v_source_ap numeric := 0;
   v_payment_ledger numeric := 0;
   v_has_posting boolean := false;
@@ -102,6 +103,13 @@ begin
 
     if abs(v_paid-v_payment_ledger)>0.01 then
       raise exception 'Purchase AP payment ledger does not reconcile; payment is blocked' using errcode='22023';
+    end if;
+    select coalesce(sum(ap.amount),0) into v_unlinked_payment_total
+    from public.ap_payments ap
+    where ap.company_id=v_company_id and ap.contact_id=p_contact_id
+      and ap.purchase_id is null;
+    if v_unlinked_payment_total>0 then
+      raise exception 'Unallocated supplier-level AP payments must be reconciled before purchase-level payment' using errcode='22023';
     end if;
     if v_source_ap-v_paid <= 0 then
       raise exception 'Purchase has no verified outstanding AP balance' using errcode='22023';
