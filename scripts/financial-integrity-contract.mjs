@@ -52,6 +52,7 @@ checks.push(
   ['dashboard expense totals exclude voided expenses', (dashboard.match(/\.eq\('is_voided', false\)/g) || []).length >= 2],
   ['dashboard expense totals and trend use expense_date consistently', dashboard.includes("select('id,amount,expense_date')") && dashboard.includes(".gte('expense_date', startDate).lte('expense_date', endDate)") && dashboard.includes('bucketKey(`${e.expense_date}T00:00:00`)')],
   ['sales report excludes unposted and reversed transactions', salesReport.includes(".eq('is_posted', true)") && salesReport.includes(".eq('is_reversed', false)")],
+  ['sales report uses local-day UTC bounds with exclusive next-day end', salesReport.includes('new Date(`${selectedDate}T00:00:00`)') && salesReport.includes('endDate.setDate(endDate.getDate() + 1)') && salesReport.includes(".lt('created_at', endDate.toISOString())")],
   ['sales report separates received and outstanding transactions by actual balances', salesReport.includes('Number(x.amount_received) > 0') && salesReport.includes('Number(x.total_amount) > Number(x.amount_received)')],
   ['sales report labels fully received vs outstanding rows by remaining balance', salesReport.includes('const hasBalance = balance > 0') && salesReport.includes('t.rep_received')],
   ['AR report excludes reversed sales from receivables', arReport.includes(".eq('is_posted', true).eq('is_reversed', false)")],
