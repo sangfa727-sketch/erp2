@@ -181,6 +181,11 @@ export default function DashboardPage() {
       const endIso = end.toISOString()
       const prevStartIso = prevStart.toISOString()
       const prevEndIso = prevEnd.toISOString()
+      const localDateKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+      const startDate = localDateKey(start)
+      const endDate = localDateKey(end)
+      const prevStartDate = localDateKey(prevStart)
+      const prevEndDate = localDateKey(prevEnd)
 
       const withTimeout = <T,>(promise: Promise<T>, ms: number, message: string) =>
         new Promise<T>((resolve, reject) => {
@@ -219,8 +224,8 @@ export default function DashboardPage() {
         canInventory ? scoped('products').select('id,name,stock_qty,reorder_level').eq('company_id', cid).eq('is_deleted', false).lt('stock_qty', 10).order('stock_qty').order('id').limit(5) : empty,
         canAR ? paged((from, to) => scoped('contacts').select('id,current_balance').eq('company_id', cid).eq('is_deleted', false).in('contact_type', ['Customer', 'Both']).order('id').range(from, to)) : empty,
         canAP ? paged((from, to) => scoped('contacts').select('id,current_balance').eq('company_id', cid).eq('is_deleted', false).in('contact_type', ['Supplier', 'Both']).order('id').range(from, to)) : empty,
-        canExpenses ? paged((from, to) => scoped('expenses').select('id,amount,created_at').eq('company_id', cid).eq('is_voided', false).gte('created_at', startIso).lt('created_at', endIso).order('id').range(from, to)) : empty,
-        canExpenses ? paged((from, to) => scoped('expenses').select('id,amount').eq('company_id', cid).eq('is_voided', false).gte('created_at', prevStartIso).lt('created_at', prevEndIso).order('id').range(from, to)) : empty,
+        canExpenses ? paged((from, to) => scoped('expenses').select('id,amount,expense_date').eq('company_id', cid).eq('is_voided', false).gte('expense_date', startDate).lte('expense_date', endDate).order('id').range(from, to)) : empty,
+        canExpenses ? paged((from, to) => scoped('expenses').select('id,amount').eq('company_id', cid).eq('is_voided', false).gte('expense_date', prevStartDate).lt('expense_date', prevEndDate).order('id').range(from, to)) : empty,
         canBankAccounts ? paged((from, to) => scoped('bank_accounts').select('id,current_balance,is_active,is_deleted').eq('company_id', cid).order('id').range(from, to)) : empty,
       ]), 12_000, 'Dashboard data request timed out')
 
@@ -284,8 +289,8 @@ export default function DashboardPage() {
         if (idx >= 0 && idx < bucketCount) profitBuckets[idx] += (Number(i.unit_price) - Number(i.cost_at_sale)) * Number(i.quantity)
       })
       ;(rangeExpenses || []).forEach((e: any) => {
-        if (!e.created_at) return
-        const idx = bucketKey(e.created_at)
+        if (!e.expense_date) return
+        const idx = bucketKey(`${e.expense_date}T00:00:00` )
         if (idx >= 0 && idx < bucketCount) expenseBuckets[idx] += Number(e.amount)
       })
       const trend: TrendPoint[] = salesBuckets.map((value, i) => ({ label: bucketLabel(i), value }))
