@@ -311,7 +311,7 @@ export default function DamagedStockPage() {
                 {item.status === 'pending' && Number(item.qty_remaining ?? item.qty ?? 0) > 0 && ['quarantine','partially_disposed'].includes(item.disposition) && (
                   <div className="flex flex-wrap gap-2">
                     {item.supplier_id && canManageDamage && canManagePurchases && <button onClick={() => openSupplierReturn(item)} className="px-3 py-2 rounded-lg bg-amber-600 text-white text-xs font-semibold min-h-11 active:scale-95 hover:brightness-110">Supplier Return</button>}
-                    {canManageDamage && canManagePos && {canManageDamage && canManagePos && <Button size="sm" onClick={() => openDiscountedResale(item)}>Discounted Resale</Button>}}
+                    {canManageDamage && canManagePos && <Button size="sm" onClick={() => openDiscountedResale(item)}>Discounted Resale</Button>}
                   </div>
                 )}
               </div>
