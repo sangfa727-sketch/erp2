@@ -345,5 +345,18 @@ begin
 end;
 $function$;
 
+-- Index the exact tenant-scoped lookup paths used by AP reconciliation and payment validation.
+create index if not exists idx_ledger_company_ref_account
+  on public.ledger(company_id,ref_id,account_code);
+create index if not exists idx_ledger_company_reversal_group
+  on public.ledger(company_id,reversal_of_entry_group_id)
+  where reversal_of_entry_group_id is not null;
+create index if not exists idx_ap_payments_company_purchase
+  on public.ap_payments(company_id,purchase_id)
+  where purchase_id is not null;
+create index if not exists idx_ap_payments_company_unlinked_supplier
+  on public.ap_payments(company_id,contact_id)
+  where purchase_id is null;
+
 revoke all on function public.rpc_ap_reconciliation_v1(integer,integer) from public,anon;
 grant execute on function public.rpc_ap_reconciliation_v1(integer,integer) to authenticated;
