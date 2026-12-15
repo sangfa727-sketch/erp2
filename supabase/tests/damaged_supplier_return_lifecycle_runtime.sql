@@ -1,0 +1,155 @@
+\set ON_ERROR_STOP on
+-- Disposable PostgreSQL runtime coverage. Never run against Production.
+\ir damaged_supplier_return_lifecycle_fixture.sql
+\ir ../migrations/20261215150000_damaged_supplier_return_lifecycle.sql
+
+INSERT INTO public.profiles(id,auth_user_id,company_id,is_active,is_deleted)
+VALUES
+ ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true,false),
+ ('cccccccc-cccc-4ccc-8ccc-cccccccccccd','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1','ffffffff-ffff-4fff-8fff-ffffffffffff',true,false);
+INSERT INTO public.contacts(id,company_id,contact_type,current_balance)
+VALUES ('dddddddd-dddd-4ddd-8ddd-dddddddddddd','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','supplier',0);
+INSERT INTO public.bank_accounts(id,company_id,current_balance)
+VALUES ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',1000);
+SELECT set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false);
+
+DO $test$
+DECLARE
+ c uuid := 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+ supplier uuid := 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+ bank uuid := 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+ actor uuid := 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+ damage1 uuid := '11111111-1111-4111-8111-111111111111';
+ damage2 uuid := '22222222-2222-4222-8222-222222222222';
+ disposition1 uuid := '33333333-3333-4333-8333-333333333333';
+ disposition2 uuid := '44444444-4444-4444-8444-444444444444';
+ group1 uuid := '55555555-5555-4555-8555-555555555555';
+ group2 uuid := '66666666-6666-4666-8666-666666666666';
+ case1 uuid;
+ case2 uuid;
+ result jsonb;
+ balance numeric;
+BEGIN
+ INSERT INTO public.damaged_stock(id,company_id,supplier_id,source_grn_id,qty,qty_remaining,status,disposition)
+ VALUES
+ (damage1,c,supplier,'77777777-7777-4777-8777-777777777777',10,6,'pending','partially_disposed'),
+ (damage2,c,supplier,'88888888-8888-4888-8888-888888888888',5,3,'pending','partially_disposed');
+
+ -- Simulate the existing atomic Supplier Return posting (Dr AP + freight / Cr inventory).
+ UPDATE public.contacts SET current_balance=current_balance-40 WHERE id=supplier;
+ INSERT INTO public.damaged_stock_dispositions(
+   id,company_id,damaged_stock_id,action,quantity,supplier_amount,freight_loss_amount,
+   ledger_entry_group_id,idempotency_key,request_hash,note,created_by
+ ) VALUES (
+   disposition1,c,damage1,'supplier_return',4,40,8,group1,'source-return-0001',
+   'source-hash-1','return shipment',actor
+ );
+ INSERT INTO public.ledger(company_id,account_code,debit,credit,ref_id,entry_group_id,description)
+ VALUES
+ (c,'2100',40,0,disposition1,group1,'supplier return AP'),
+ (c,'5200',8,0,disposition1,group1,'freight loss'),
+ (c,'1200',0,48,disposition1,group1,'inventory return');
+
+ SELECT id INTO case1 FROM public.damaged_stock_supplier_returns
+ WHERE company_id=c AND disposition_id=disposition1;
+ IF case1 IS NULL THEN RAISE EXCEPTION 'Supplier Return case was not created by disposition trigger'; END IF;
+
+ result := public.rpc_update_damaged_supplier_return_v1(
+   'accept-event-0001',case1,'accepted',NULL,NULL,NULL,'supplier accepted');
+ IF result->>'status' <> 'accepted' THEN RAISE EXCEPTION 'Supplier acceptance state failed: %',result; END IF;
+
+ result := public.rpc_update_damaged_supplier_return_v1(
+   'credit-event-0001',case1,'credit_note_confirmed',40,'CN-2026-001',NULL,'full credit note');
+ IF result->>'status' <> 'credit_note_confirmed' THEN RAISE EXCEPTION 'Credit Note confirmation failed: %',result; END IF;
+
+ result := public.rpc_update_damaged_supplier_return_v1(
+   'refund-event-0001',case1,'refund_recorded',10,'BANK-REF-001',bank,'partial refund');
+ IF result->>'status' <> 'partially_refunded' THEN RAISE EXCEPTION 'Partial refund state failed: %',result; END IF;
+ IF (SELECT current_balance FROM public.bank_accounts WHERE id=bank) <> 1010 THEN
+   RAISE EXCEPTION 'Refund did not increase the selected bank balance exactly once';
+ END IF;
+ IF (SELECT current_balance FROM public.contacts WHERE id=supplier) <> -30 THEN
+   RAISE EXCEPTION 'Refund did not restore supplier subledger balance exactly once';
+ END IF;
+
+ result := public.rpc_update_damaged_supplier_return_v1(
+   'offset-event-0001',case1,'offset_recorded',30,'PO-OFFSET-001',NULL,'offset against later invoice');
+ IF result->>'status' <> 'settled' THEN RAISE EXCEPTION 'Mixed refund/offset settlement failed: %',result; END IF;
+
+ -- A later payable invoice consumes the supplier credit; the offset action itself
+ -- is a reconciliation marker and must not post the payable a second time.
+ UPDATE public.contacts SET current_balance=current_balance+30 WHERE id=supplier;
+ result := public.rpc_update_damaged_supplier_return_v1(
+   'refund-event-0001',case1,'refund_recorded',10,'BANK-REF-001',bank,'partial refund');
+ IF coalesce((result->>'idempotent_replay')::boolean,false) IS NOT TRUE THEN
+   RAISE EXCEPTION 'Refund replay was not recognized as idempotent';
+ END IF;
+ IF (SELECT current_balance FROM public.bank_accounts WHERE id=bank) <> 1010 THEN
+   RAISE EXCEPTION 'Refund replay duplicated bank balance';
+ END IF;
+ IF (SELECT current_balance FROM public.contacts WHERE id=supplier) <> 0 THEN
+   RAISE EXCEPTION 'Supplier balance did not reconcile after offset invoice';
+ END IF;
+
+ -- A return rejected by the supplier must reverse its original journal and restore quarantine.
+ UPDATE public.contacts SET current_balance=current_balance-20 WHERE id=supplier;
+ INSERT INTO public.damaged_stock_dispositions(
+   id,company_id,damaged_stock_id,action,quantity,supplier_amount,freight_loss_amount,
+   ledger_entry_group_id,idempotency_key,request_hash,note,created_by
+ ) VALUES (
+   disposition2,c,damage2,'supplier_return',2,20,4,group2,'source-return-0002',
+   'source-hash-2','rejected return',actor
+ );
+ INSERT INTO public.ledger(company_id,account_code,debit,credit,ref_id,entry_group_id,description)
+ VALUES
+ (c,'2100',20,0,disposition2,group2,'supplier return AP'),
+ (c,'5200',4,0,disposition2,group2,'freight loss'),
+ (c,'1200',0,24,disposition2,group2,'inventory return');
+ SELECT id INTO case2 FROM public.damaged_stock_supplier_returns
+ WHERE company_id=c AND disposition_id=disposition2;
+
+ result := public.rpc_update_damaged_supplier_return_v1(
+   'reject-event-0001',case2,'rejected',NULL,'SUPPLIER-REJECT-001',NULL,'supplier rejected physical return');
+ IF result->>'status' <> 'rejected' THEN RAISE EXCEPTION 'Supplier rejection state failed: %',result; END IF;
+ IF (SELECT qty_remaining FROM public.damaged_stock WHERE id=damage2) <> 5
+    OR (SELECT disposition FROM public.damaged_stock WHERE id=damage2) <> 'quarantine' THEN
+   RAISE EXCEPTION 'Rejected return did not restore the original quarantine quantity';
+ END IF;
+ IF (SELECT current_balance FROM public.contacts WHERE id=supplier) <> 0 THEN
+   RAISE EXCEPTION 'Rejected return did not reverse supplier subledger amount';
+ END IF;
+ IF NOT EXISTS (
+   SELECT 1 FROM public.ledger
+   WHERE company_id=c AND reversal_of_entry_group_id=group2
+     AND abs(debit-credit)>0
+ ) THEN
+   RAISE EXCEPTION 'Rejected return did not create a linked reversal journal';
+ END IF;
+
+ -- Tenant isolation: another company cannot mutate this supplier-return case.
+ PERFORM set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1',true);
+ BEGIN
+   PERFORM public.rpc_update_damaged_supplier_return_v1(
+     'cross-tenant-0001',case1,'accepted',NULL,NULL,NULL,'cross tenant');
+   RAISE EXCEPTION 'Cross-company Supplier Return update unexpectedly succeeded';
+ EXCEPTION WHEN OTHERS THEN
+   IF SQLERRM NOT LIKE 'Supplier Return case not found%' THEN RAISE; END IF;
+ END;
+ PERFORM set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',true);
+
+ IF NOT has_table_privilege('authenticated','public.damaged_stock_supplier_returns','SELECT')
+    OR has_table_privilege('authenticated','public.damaged_stock_supplier_returns','INSERT')
+    OR has_table_privilege('authenticated','public.damaged_stock_supplier_returns','UPDATE')
+    OR has_table_privilege('authenticated','public.damaged_stock_supplier_returns','DELETE') THEN
+   RAISE EXCEPTION 'Supplier Return case table is not browser read-only';
+ END IF;
+ IF has_function_privilege('anon',
+      'public.rpc_update_damaged_supplier_return_v1(text,uuid,text,numeric,text,uuid,text)'::regprocedure,'EXECUTE')
+    OR NOT has_function_privilege('authenticated',
+      'public.rpc_update_damaged_supplier_return_v1(text,uuid,text,numeric,text,uuid,text)'::regprocedure,'EXECUTE') THEN
+   RAISE EXCEPTION 'Supplier Return settlement RPC grants are incorrect';
+ END IF;
+
+ RAISE NOTICE 'PASS: supplier return case creation, acceptance, partial credit note, refund, offset, idempotency, rejection reversal, quarantine restore, and tenant boundary';
+END
+$test$;
