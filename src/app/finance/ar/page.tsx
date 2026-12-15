@@ -27,6 +27,31 @@ interface CreditSale {
   customer_id: string | null
   customer?: { contact_name: string }
   items?: { quantity: number; unit_price: number; product?: { name: string; unit: string } }[]
+  outstanding_balance: number
+  payment_max: number
+  payment_enabled: boolean
+  customer_balance: number
+}
+interface ARReconciliationRow {
+  transaction_id: string
+  trans_no: string
+  created_at: string
+  customer_id: string | null
+  customer_name: string | null
+  total_amount: number
+  amount_received: number
+  outstanding_balance: number
+  review_balance: number
+  status: string
+  payment_enabled: boolean
+  payment_max: number
+  customer_balance: number
+}
+interface ARReconciliationSummary {
+  verified_receivable: number
+  review_receivable: number
+  customer_balance_total: number
+  unallocated_customer_payments: number
 }
 interface BankAccount { id: string; account_name: string; account_type?: { icon: string } }
 interface ARPayment {
@@ -48,6 +73,13 @@ export default function ARPage() {
   const { t } = useI18n()
   const supabase = createClient() // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS
   const [creditSales, setCreditSales] = useState<CreditSale[]>([])
+  const [reviewRows, setReviewRows] = useState<ARReconciliationRow[]>([])
+  const [reconciliationSummary, setReconciliationSummary] = useState<ARReconciliationSummary>({
+    verified_receivable: 0, review_receivable: 0, customer_balance_total: 0, unallocated_customer_payments: 0,
+  })
+  const [hasMoreRows, setHasMoreRows] = useState(false)
+  const [loadedRows, setLoadedRows] = useState(0)
+  const [loadingMore, setLoadingMore] = useState(false)
   const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([])
   const [payments, setPayments] = useState<ARPayment[]>([])
   const [allCustomers, setAllCustomers] = useState<{id:string;contact_name:string}[]>([])
@@ -81,7 +113,7 @@ export default function ARPage() {
   const getSelectedTotal = (data: typeof selectedCustomerData) =>
     (data?.sales || [])
       .filter(s => selectedSales.includes(s.id))
-      .reduce((sum, s) => sum + (Number(s.total_amount) - Number(s.amount_received)), 0)
+      .reduce((sum, s) => sum + Number(s.payment_max || 0), 0)
 
   const handleBatchPay = async () => {
     setMsg('')
@@ -128,8 +160,9 @@ export default function ARPage() {
         setBatchSaving(false); return
       }
 
-      const totalSelected = selected.reduce((sum, sale) =>
-        sum + Number(sale.total_amount) - Number(sale.amount_received), 0)
+      const selectedOutstanding = selected.reduce((sum, sale) => sum + Number(sale.outstanding_balance || 0), 0)
+      const customerBalance = Math.max(0, Number(selected[0]?.customer_balance || 0))
+      const totalSelected = Math.min(selectedOutstanding, customerBalance)
       const requestedCash = batchPayMethod === 'cash' ? totalSelected
         : batchPayMethod === 'bank' ? 0
         : Number.parseFloat(toEnglishNumber(batchCash)) || 0
@@ -147,7 +180,7 @@ export default function ARPage() {
       let bankRemaining = bankRemainingStart
       const allocations: Omit<BatchPayment, 'idempotencyKey'>[] = []
       for (const sale of selected) {
-        let remaining = Math.max(0, Number(sale.total_amount) - Number(sale.amount_received))
+        let remaining = Math.max(0, Number(sale.outstanding_balance || 0))
         if (remaining <= 0) continue
         const cashPay = Math.min(cashRemaining, remaining)
         if (cashPay > 0) {
