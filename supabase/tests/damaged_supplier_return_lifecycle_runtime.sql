@@ -92,6 +92,12 @@ BEGIN
  IF (SELECT ledger_entry_group_id FROM public.damaged_stock_dispositions WHERE id=disposition1) IS NOT NULL THEN
    RAISE EXCEPTION 'Physical dispatch disposition unexpectedly has a ledger group';
  END IF;
+ result := public.rpc_return_damaged_stock_to_supplier(
+   'source-return-0001',damage1,4,'return shipment');
+ IF coalesce((result->>'idempotent_replay')::boolean,false) IS NOT TRUE
+    OR (SELECT qty_remaining FROM public.damaged_stock WHERE id=damage1) <> 2 THEN
+   RAISE EXCEPTION 'Dispatch idempotent replay duplicated physical quantity';
+ END IF;
  SELECT id INTO case1 FROM public.damaged_stock_supplier_returns
  WHERE company_id=c AND disposition_id=disposition1;
  IF case1 IS NULL OR
@@ -139,6 +145,12 @@ BEGIN
  EXCEPTION WHEN OTHERS THEN
    IF SQLERRM <> 'Supplier rejection quantity exceeds unaccepted dispatched quantity' THEN RAISE; END IF;
  END;
+ result := public.rpc_update_damaged_supplier_return_v2(
+   'reject-partial-case1',case1,'rejected',1,NULL,'SUPPLIER-REJECT-PARTIAL-001',NULL,'reject one remaining unit');
+ IF result->>'status' <> 'rejected'
+    OR (SELECT rejected_quantity FROM public.damaged_stock_supplier_returns WHERE id=case1) <> 1 THEN
+   RAISE EXCEPTION 'Partial supplier rejection quantity was not recorded';
+ END IF;
 
  -- Credit Note quantity and amount must be tied to accepted units.
  result := public.rpc_update_damaged_supplier_return_v2(
@@ -281,6 +293,12 @@ BEGIN
  END IF;
  IF (SELECT count(*) FROM public.ledger) <> ledger_count THEN
    RAISE EXCEPTION 'Physical receipt unexpectedly posted an accounting journal';
+ END IF;
+ result := public.rpc_update_damaged_supplier_return_v2(
+   'receipt-partial-case1',case1,'physical_return_received',1,NULL,'SUPPLIER-RECEIPT-PARTIAL-001',NULL,'receive the rejected balance');
+ IF (SELECT physical_return_received_quantity FROM public.damaged_stock_supplier_returns WHERE id=case1) <> 1
+    OR (SELECT qty_remaining FROM public.damaged_stock WHERE id=damage1) <> 3 THEN
+   RAISE EXCEPTION 'Partial rejected quantity was not physically received into quarantine';
  END IF;
 
  -- Tenant isolation: another company's Owner cannot mutate this case.
