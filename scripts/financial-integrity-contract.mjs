@@ -9,6 +9,10 @@ const dashboard = readFileSync('src/app/dashboard/page.tsx', 'utf8')
 const salesReport = readFileSync('src/app/reports/sales/page.tsx', 'utf8')
 const arReport = readFileSync('src/app/finance/ar/page.tsx', 'utf8')
 const expensesPage = readFileSync('src/app/expenses/page.tsx', 'utf8')
+const dashboard = readFileSync('src/app/dashboard/page.tsx', 'utf8')
+const salesReport = readFileSync('src/app/reports/sales/page.tsx', 'utf8')
+const arReport = readFileSync('src/app/finance/ar/page.tsx', 'utf8')
+const expensesPage = readFileSync('src/app/expenses/page.tsx', 'utf8')
 const manualPosWrapperMarker = 'create or replace function public.rpc_post_pos_sale_from_draft_v2('
 const manualPosWrappers = []
 let manualPosSearchFrom = 0
@@ -53,6 +57,17 @@ checks.push(
   ['sales report selects payment type and posting state', salesReport.includes('payment_type,is_posted,is_reversed')],
   ['sales report excludes unposted and reversed transactions', salesReport.includes(".eq('is_posted', true)") && salesReport.includes(".eq('is_reversed', false)")],
   ['sales report classifies cash and credit/split using stored payment type', salesReport.includes("x.payment_type === 'cash'") && salesReport.includes("x.payment_type === 'credit' || x.payment_type === 'split'")],
+  ['AR report excludes reversed sales from receivables', arReport.includes(".eq('is_posted', true).eq('is_reversed', false)")],
+  ['expenses page excludes voided records', expensesPage.includes(".eq('is_voided', false)")),
+)
+checks.push(
+  ['dashboard sales excludes unposted and reversed transactions', (dashboard.match(/\\.eq\\('is_posted', true\\)/g) || []).length >= 2 && (dashboard.match(/\\.eq\\('is_reversed', false\\)/g) || []).length >= 4],
+  ['dashboard COGS joins and filters posted non-reversed source sales', dashboard.includes('transactions!inner(company_id,created_at,is_posted,is_reversed)') && dashboard.includes(".eq('transactions.is_posted', true)") && dashboard.includes(".eq('transactions.is_reversed', false)")],
+  ['dashboard expense totals exclude voided expenses', (dashboard.match(/\\.eq\\('is_voided', false\\)/g) || []).length >= 2],
+  ['sales report selects payment type and posting state', salesReport.includes('payment_type,is_posted,is_reversed')],
+  ['sales report excludes unposted and reversed transactions', salesReport.includes(".eq('is_posted', true)") && salesReport.includes(".eq('is_reversed', false)")],
+  ['sales report separates received and outstanding transactions by actual balances', salesReport.includes('Number(x.amount_received) > 0') && salesReport.includes('Number(x.total_amount) > Number(x.amount_received)')],
+  ['sales report labels fully received vs outstanding rows by remaining balance', salesReport.includes('const hasBalance = balance > 0') && salesReport.includes('t.rep_received')],
   ['AR report excludes reversed sales from receivables', arReport.includes(".eq('is_posted', true).eq('is_reversed', false)")],
   ['expenses page excludes voided records', expensesPage.includes(".eq('is_voided', false)")),
 )
