@@ -571,8 +571,8 @@ export default function DamagedStockPage() {
                 <label className="block text-sm font-medium text-ink-secondary">
                   {returnCaseActionType === 'accepted' ? 'Supplier လက်ခံသည့် အရေအတွက်' : returnCaseActionType === 'credit_note_confirmed' ? 'Credit Note အတွက် အတည်ပြုအရေအတွက်' : returnCaseActionType === 'rejected' ? 'Supplier ငြင်းပယ်သည့် အရေအတွက်' : 'ကုမ္ပဏီထံ အမှန်တကယ် ပြန်ရောက်သည့် အရေအတွက်'}
                   <input type="number" min="0.01" step="0.01"
-                    max={returnCaseActionType === 'accepted'
-                      ? Math.max(0,Number(returnCaseAction.quantity||0)-Number(returnCaseAction.accepted_quantity||0))
+                    max={returnCaseActionType === 'accepted' || returnCaseActionType === 'rejected'
+                      ? Math.max(0,Number(returnCaseAction.quantity||0)-Number(returnCaseAction.accepted_quantity||0)-Number(returnCaseAction.rejected_quantity||0))
                       : returnCaseActionType === 'credit_note_confirmed'
                         ? Math.max(0,Number(returnCaseAction.accepted_quantity||0)-Number(returnCaseAction.credit_note_quantity||0))
                         : Math.max(0,Number(returnCaseAction.rejected_quantity||0)-Number(returnCaseAction.physical_return_received_quantity||0))}
