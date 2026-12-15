@@ -93,10 +93,11 @@ begin
      or (v_row->>'advance_amount')::numeric <> 20000 then
     raise exception 'AP RUNTIME: unreceived PO must be a commitment with advance, not AP';
   end if;
-  select value into v_row from jsonb_array_elements(v_data->'purchases') value where value->>'id'=v_reversed::text;
-  if (v_row->>'payable_amount')::numeric <> 0
-     or (v_row->>'payment_enabled')::boolean is not false then
-    raise exception 'AP RUNTIME: reversed purchase must not remain payable';
+  if exists (
+    select 1 from jsonb_array_elements(v_data->'purchases') value
+    where value->>'id'=v_reversed::text
+  ) then
+    raise exception 'AP RUNTIME: reversed zero-balance purchase must be excluded from AP worklist';
   end if;
   select value into v_row from jsonb_array_elements(v_data->'purchases') value where value->>'id'=v_unlinked_purchase::text;
   if v_row->>'source_status' <> 'payment_integrity_review'
