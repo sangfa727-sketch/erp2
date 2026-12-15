@@ -213,7 +213,7 @@ begin
         ) order by p.created_at desc,p.id)
         from page_rows p
       ),'[]'::jsonb),
-      'has_more',(select count(*) from visible)>v_offset+v_limit,
+      'has_more',(select count(*) from visible)>v_offset::bigint+v_limit::bigint,
       'total_rows',(select count(*) from visible),
       'summary',jsonb_build_object(
         'verified_receivable',coalesce((select sum(verified_outstanding) from classified where status='verified' and verified_outstanding>0.01),0),
