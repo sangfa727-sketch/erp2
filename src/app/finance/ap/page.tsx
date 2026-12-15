@@ -85,15 +85,24 @@ export default function APPage() {
         setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
         return
       }
-      const [{ data: reconciliation, error: reconciliationError }, { data: banks, error: bankError }] = await Promise.all([
-        supabase.rpc('rpc_ap_reconciliation_v1'),
-        supabase.from('bank_accounts').select('id,account_name,account_type:account_type_id(icon)')
-          .eq('company_id', cid).eq('is_active', true).eq('is_deleted', false),
-      ])
-      if (reconciliationError) throw reconciliationError
+      const { data: banks, error: bankError } = await supabase.from('bank_accounts')
+        .select('id,account_name,account_type:account_type_id(icon)')
+        .eq('company_id', cid).eq('is_active', true).eq('is_deleted', false)
       if (bankError) throw bankError
 
-      const reconciled = ((reconciliation as any)?.purchases || []) as CreditPurchase[]
+      const reconciled: CreditPurchase[] = []
+      const reconciliationPageSize = 1000
+      for (let offset = 0; ; ) {
+        const { data: page, error: reconciliationError } = await supabase.rpc('rpc_ap_reconciliation_v1', {
+          p_limit: reconciliationPageSize,
+          p_offset: offset,
+        })
+        if (reconciliationError) throw reconciliationError
+        const batch = (((page as any)?.purchases || []) as CreditPurchase[])
+        reconciled.push(...batch)
+        if (!(page as any)?.has_more || batch.length === 0) break
+        offset += batch.length
+      }
       setCreditPurchases(reconciled.filter(p => (p.source_status === 'verified_grn' || p.source_status === 'verified_legacy') && Number(p.payable_amount) > 0))
       setUnresolvedPurchases(reconciled.filter(p => p.source_status === 'unresolved_legacy' || p.source_status === 'payment_integrity_review'))
       setOpenCommitments(reconciled.filter(p => Number(p.open_commitment_balance) > 0))
