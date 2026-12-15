@@ -181,15 +181,18 @@ begin
         'source_status', case
           when not coalesce(p.is_received,false) then 'open_commitment'
           when not src.has_posting then 'unresolved_legacy'
-          when abs(pay.payment_total-pay.payment_ledger_total)>0.01 then 'payment_integrity_review'
+          when abs(pay.payment_total-pay.payment_ledger_total)>0.01
+            or unlinked.unlinked_payment_total>0 then 'payment_integrity_review'
           when grn.grn_count>0 then 'verified_grn'
           else 'verified_legacy'
         end,
         'source_ap', round(src.source_ap,2),
         'payment_total', round(pay.payment_total,2),
+        'unlinked_supplier_payment_total', round(unlinked.unlinked_payment_total,2),
         'payable_amount', case
           when coalesce(p.is_received,false) and src.has_posting
             and abs(pay.payment_total-pay.payment_ledger_total)<=0.01
+            and unlinked.unlinked_payment_total=0
           then round(greatest(0,src.source_ap-pay.payment_total),2)
           else 0
         end,
@@ -212,6 +215,7 @@ begin
         'grn_count', grn.grn_count,
         'payment_enabled', coalesce(p.is_received,false) and src.has_posting
           and abs(pay.payment_total-pay.payment_ledger_total)<=0.01
+          and unlinked.unlinked_payment_total=0
           and src.source_ap-pay.payment_total>0.01
       ) order by p.created_at desc,p.id desc
     ),'[]'::jsonb)
@@ -245,6 +249,12 @@ begin
     ) pl on true
     where ap.company_id=v_company_id and ap.purchase_id=p.id
   ) pay on true
+  left join lateral (
+    select coalesce(sum(ap.amount),0) as unlinked_payment_total
+    from public.ap_payments ap
+    where ap.company_id=v_company_id and ap.contact_id=p.supplier_id
+      and ap.purchase_id is null
+  ) unlinked on true
   where p.company_id=v_company_id;
 
   return coalesce(v_result,jsonb_build_object('purchases','[]'::jsonb));
