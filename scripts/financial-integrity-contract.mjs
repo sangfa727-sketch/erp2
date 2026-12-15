@@ -5,6 +5,8 @@ const contract = readFileSync('supabase/tests/pos_reversal_financial_integrity_c
 const moneyFlow = readFileSync('src/app/finance/money-flow/page.tsx', 'utf8')
 
 const manualPosMigration = readFileSync('supabase/migrations/20261201210832_enforce_manual_auth_and_tenant_isolation.sql', 'utf8').toLowerCase()
+const canonicalPosMigration = readFileSync('supabase/migrations/20261215170000_reject_pos_total_mismatch.sql', 'utf8').toLowerCase()
+const canonicalPosRuntime = readFileSync('supabase/tests/pos_posting_production_reference_runtime.sql', 'utf8').toLowerCase()
 const dashboard = readFileSync('src/app/dashboard/page.tsx', 'utf8')
 const salesReport = readFileSync('src/app/reports/sales/page.tsx', 'utf8')
 const arReport = readFileSync('src/app/finance/ar/page.tsx', 'utf8')
@@ -88,6 +90,10 @@ checks.push(
   ['AR payment RPC blocks mismatched sources, unallocated payments, and return ledger discrepancies', arMigration.includes('unallocated customer-level ar payments must be reconciled') && arMigration.includes('credit sales return ledger does not reconcile') && arMigration.includes('transaction ar source ledger does not match')],
   ['AR reconciliation uses tenant-scoped payment and sales-return lookup indexes', arMigration.includes('idx_ar_payments_company_transaction') && arMigration.includes('idx_ar_payments_company_unlinked_contact') && arMigration.includes('idx_sales_returns_company_original_credit')],
   ['AR reconciliation contract covers authenticated grants, source integrity, and review states', arContract.includes('has_function_privilege') && arContract.includes('source_ledger_mismatch') && arContract.includes('return_ledger_mismatch') && arContract.includes('unallocated_customer_payment') && arContract.includes('balance_variance') && arContract.includes('lock transaction then customer') && arContract.includes('amount must be positive and finite')],
+)
+checks.push(
+  ['canonical POS RPC rejects item/transaction total mismatch instead of audit-and-post', canonicalPosMigration.includes("raise exception 'pos sale item total (%) does not match grand total (%)'") && !canonicalPosMigration.includes('pos_sale_total_mismatch')],
+  ['POS runtime verifies mismatch rejection leaves transaction, stock, ledger, and idempotency unchanged', canonicalPosRuntime.includes('item/transaction total mismatch must reject atomically') && canonicalPosRuntime.includes('rejected total mismatch left transaction, stock, ledger, or idempotency changes')],
 )
 const failed = checks.filter(([, ok]) => !ok)
 for (const [name, ok] of checks) process.stdout.write(`${ok ? 'PASS' : 'FAIL'} ${name}\n`)
