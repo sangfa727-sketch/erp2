@@ -752,7 +752,7 @@ export default function ARPage() {
                         <td className="p-3 text-right text-success">K {Number(s.amount_received).toLocaleString()}</td>
                         <td className="p-3 text-right font-bold text-warning">K {debt.toLocaleString()}</td>
                         <td className="p-3 text-center">
-                          {debt > 0 && (
+                          {debt > 0 && s.payment_enabled && (
                             <button onClick={(e) => { e.stopPropagation(); openReceive(s); }}
                               className="px-3 py-1 bg-green-500 text-white rounded text-xs hover:bg-green-600 min-h-11 transition-all active:scale-95">
                               {t.ar_receive_btn}
