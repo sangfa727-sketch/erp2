@@ -143,7 +143,10 @@ grant execute on function public.rpc_record_ap_payment_v2(text,uuid,numeric,text
 
 -- AP read model: expose only tenant-scoped purchase reconciliation to AP users.
 -- Ledger remains hidden behind this SECURITY DEFINER boundary.
-create or replace function public.rpc_ap_reconciliation_v1()
+create or replace function public.rpc_ap_reconciliation_v1(
+  p_limit integer default 1000,
+  p_offset integer default 0
+)
 returns jsonb
 language plpgsql
 security definer
@@ -157,9 +160,27 @@ begin
   if auth.uid() is null or v_company_id is null then
     raise exception 'Authenticated company context is required' using errcode='42501';
   end if;
+  if p_limit is null or p_limit < 1 or p_limit > 1000
+     or p_offset is null or p_offset < 0 then
+    raise exception 'Invalid AP reconciliation pagination' using errcode='22023';
+  end if;
 
-  select jsonb_build_object(
-    'purchases', coalesce(jsonb_agg(
+  with purchase_rows as (
+    select
+      p.created_at,
+      p.id,
+      (
+        (not coalesce(p.is_received,false) and (
+          remaining.remaining_goods_total > 0.01
+          or greatest(0,coalesce(p.prepaid_amount,0)-receipt.allocated_prepaid) > 0.01
+          or (grn.grn_count=0 and greatest(0,coalesce(p.grand_total,p.items_total,0)-coalesce(p.amount_paid,0))>0.01)
+        ))
+        or (src.has_posting and src.source_ap-pay.payment_total>0.01)
+        or (coalesce(p.is_received,false) and not src.has_posting
+          and greatest(0,coalesce(p.grand_total,p.items_total,0)-coalesce(p.amount_paid,0))>0.01)
+        or abs(pay.payment_total-pay.payment_ledger_total)>0.01
+        or unlinked.unlinked_payment_total>0
+      ) as is_relevant,
       jsonb_build_object(
         'id', p.id,
         'po_no', p.po_no,
@@ -201,7 +222,7 @@ begin
           else 0
         end,
         'unresolved_candidate_balance', case
-          when coalesce(p.is_received,false) and not src.has_posting
+          when coalesce(p.is_received,false) and grn.grn_count=0 and not src.has_posting
           then round(greatest(0,coalesce(p.grand_total,p.items_total,0)-coalesce(p.amount_paid,0)),2)
           else 0
         end,
@@ -229,60 +250,73 @@ begin
           and unlinked.unlinked_payment_total=0
           and coalesce(c.current_balance,0)>0
           and src.source_ap-pay.payment_total>0.01
-      ) order by p.created_at desc,p.id desc
-    ),'[]'::jsonb)
-  ) into v_result
-  from public.purchases p
-  left join public.contacts c
-    on c.id=p.supplier_id and c.company_id=v_company_id
-  left join lateral (
-    select count(*)::integer as grn_count,
-           coalesce(array_agg(g.id),array[]::uuid[]) as grn_ids
-    from public.grn g
-    where g.company_id=v_company_id and g.purchase_id=p.id
-  ) grn on true
-  left join lateral (
-    select coalesce(sum(g.accounting_paid),0) as allocated_prepaid
-    from public.grn g
-    where g.company_id=v_company_id and g.purchase_id=p.id
-  ) receipt on true
-  left join lateral (
-    select count(*)::integer as item_count,
-           coalesce(sum(greatest(pi.qty-coalesce(pi.received_qty,0),0)*pi.unit_price),0) as remaining_goods_total
-    from public.purchase_items pi
-    where pi.purchase_id=p.id
-  ) remaining on true
-  left join lateral (
-    select count(*)>0 as has_posting,
-           coalesce(sum(l.credit-l.debit) filter (where l.account_code='2100'),0) as source_ap
-    from public.ledger l
-    where l.company_id=v_company_id
-      and (l.ref_id=p.id
-        or l.ref_id=any(grn.grn_ids)
-        or (p.ledger_entry_group_id is not null and l.entry_group_id=p.ledger_entry_group_id))
-  ) src on true
-  left join lateral (
-    select coalesce(sum(ap.amount),0) as payment_total,
-           coalesce(sum(coalesce(pl.paid_ledger,0)),0) as payment_ledger_total
-    from public.ap_payments ap
+      ) as purchase_row
+    from public.purchases p
+    left join public.contacts c
+      on c.id=p.supplier_id and c.company_id=v_company_id
     left join lateral (
-      select sum(l.debit-l.credit) as paid_ledger
+      select count(*)::integer as grn_count,
+             coalesce(array_agg(g.id),array[]::uuid[]) as grn_ids
+      from public.grn g
+      where g.company_id=v_company_id and g.purchase_id=p.id
+    ) grn on true
+    left join lateral (
+      select coalesce(sum(g.accounting_paid),0) as allocated_prepaid
+      from public.grn g
+      where g.company_id=v_company_id and g.purchase_id=p.id
+    ) receipt on true
+    left join lateral (
+      select count(*)::integer as item_count,
+             coalesce(sum(greatest(pi.qty-coalesce(pi.received_qty,0),0)*pi.unit_price),0) as remaining_goods_total
+      from public.purchase_items pi
+      where pi.purchase_id=p.id
+    ) remaining on true
+    left join lateral (
+      select count(*)>0 as has_posting,
+             coalesce(sum(l.credit-l.debit) filter (where l.account_code='2100'),0) as source_ap
       from public.ledger l
-      where l.company_id=v_company_id and l.ref_id=ap.id and l.account_code='2100'
-    ) pl on true
-    where ap.company_id=v_company_id and ap.purchase_id=p.id
-  ) pay on true
-  left join lateral (
-    select coalesce(sum(ap.amount),0) as unlinked_payment_total
-    from public.ap_payments ap
-    where ap.company_id=v_company_id and ap.contact_id=p.supplier_id
-      and ap.purchase_id is null
-  ) unlinked on true
-  where p.company_id=v_company_id;
+      where l.company_id=v_company_id
+        and (l.ref_id=p.id
+          or l.ref_id=any(grn.grn_ids)
+          or (p.ledger_entry_group_id is not null and l.entry_group_id=p.ledger_entry_group_id))
+    ) src on true
+    left join lateral (
+      select coalesce(sum(ap.amount),0) as payment_total,
+             coalesce(sum(coalesce(pl.paid_ledger,0)),0) as payment_ledger_total
+      from public.ap_payments ap
+      left join lateral (
+        select sum(l.debit-l.credit) as paid_ledger
+        from public.ledger l
+        where l.company_id=v_company_id and l.ref_id=ap.id and l.account_code='2100'
+      ) pl on true
+      where ap.company_id=v_company_id and ap.purchase_id=p.id
+    ) pay on true
+    left join lateral (
+      select coalesce(sum(ap.amount),0) as unlinked_payment_total
+      from public.ap_payments ap
+      where ap.company_id=v_company_id and ap.contact_id=p.supplier_id
+        and ap.purchase_id is null
+    ) unlinked on true
+    where p.company_id=v_company_id
+  ),
+  eligible as (
+    select row_number() over(order by created_at desc,id desc) as row_number,
+           created_at,id,purchase_row
+    from purchase_rows
+    where is_relevant
+  )
+  select jsonb_build_object(
+    'purchases', coalesce((
+      select jsonb_agg(e.purchase_row order by e.created_at desc,e.id desc)
+      from eligible e
+      where e.row_number > p_offset and e.row_number <= p_offset+p_limit
+    ),'[]'::jsonb),
+    'has_more', (select count(*) > p_offset+p_limit from eligible)
+  ) into v_result;
 
-  return coalesce(v_result,jsonb_build_object('purchases','[]'::jsonb));
+  return coalesce(v_result,jsonb_build_object('purchases','[]'::jsonb,'has_more',false));
 end;
 $function$;
 
-revoke all on function public.rpc_ap_reconciliation_v1() from public,anon;
-grant execute on function public.rpc_ap_reconciliation_v1() to authenticated;
+revoke all on function public.rpc_ap_reconciliation_v1(integer,integer) from public,anon;
+grant execute on function public.rpc_ap_reconciliation_v1(integer,integer) to authenticated;
