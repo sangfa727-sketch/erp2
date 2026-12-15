@@ -85,6 +85,26 @@ jobs:
           grep -q "POS sale has already been reversed" /tmp/pos-reversal-second.log
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/pos_reversal_concurrency_assert.sql
 
+      - name: Canonical POS production-reference runtime and concurrency tests
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/pos_posting_test
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres pos_posting_test
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/pos_posting_production_reference_runtime.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/pos_posting_reversal_runtime.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/pos_posting_concurrency_first.sql >/tmp/pos-posting-first.log 2>&1 &
+          first_pid=$!
+          sleep 1
+          if psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/pos_posting_concurrency_second.sql >/tmp/pos-posting-second.log 2>&1; then
+            wait "$first_pid"
+            echo "Second concurrent POS checkout unexpectedly succeeded"
+            exit 1
+          fi
+          wait "$first_pid"
+          grep -q "Stock out for product" /tmp/pos-posting-second.log
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/pos_posting_concurrency_assert.sql
+
       - name: Purchase permission migration contract
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/stailla_test
