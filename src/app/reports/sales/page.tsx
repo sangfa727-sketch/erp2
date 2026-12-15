@@ -24,7 +24,7 @@ interface Transaction {
   items?: TxnItem[]
 }
 
-type FilterMode = 'all' | 'cash' | 'credit'
+type FilterMode = 'all' | 'received' | 'credit'
 
 export default function SalesReportPage() {
   const { t } = useI18n()
@@ -45,17 +45,29 @@ export default function SalesReportPage() {
         setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
         return
       }
-      const start = selectedDate + 'T00:00:00'
-      const end = selectedDate + 'T23:59:59'
-      const { data, error } = await supabase
-        .from('transactions')
-        .select('id,total_amount,amount_received,created_at,customer_id,items:transaction_items(product_id,quantity,unit_price,product:product_id(name,unit))')
-        .eq('company_id', companyId)
-        .gte('created_at', start)
-        .lte('created_at', end)
-        .order('created_at', { ascending: false })
-      if (error) throw error
-      setTxns((data as any) || [])
+      const startDate = new Date(`${selectedDate}T00:00:00`)
+      const endDate = new Date(startDate)
+      endDate.setDate(endDate.getDate() + 1)
+      const rows: any[] = []
+      const pageSize = 1000
+      for (let from = 0; ; from += pageSize) {
+        const { data, error } = await supabase
+          .from('transactions')
+          .select('id,total_amount,amount_received,created_at,customer_id,items:transaction_items(product_id,quantity,unit_price,product:product_id(name,unit))')
+          .eq('company_id', companyId)
+          .eq('is_posted', true)
+          .eq('is_reversed', false)
+          .gte('created_at', startDate.toISOString())
+          .lt('created_at', endDate.toISOString())
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: false })
+          .range(from, from + pageSize - 1)
+        if (error) throw error
+        const batch = data || []
+        rows.push(...batch)
+        if (batch.length < pageSize) break
+      }
+      setTxns(rows as any)
     } catch (error) {
       console.error('[Sales Report] load failed:', error)
       setTxns([])
@@ -69,16 +81,12 @@ export default function SalesReportPage() {
 
   const totalSales = txns.reduce((s, x) => s + Number(x.total_amount), 0)
   const totalReceived = txns.reduce((s, x) => s + Number(x.amount_received), 0)
-  const totalCredit = totalSales - totalReceived
+  const receivedTxns = txns.filter(x => Number(x.amount_received) > 0)
+  const creditTxns = txns.filter(x => Number(x.total_amount) > Number(x.amount_received))
 
-  const cashTxns = txns.filter(x => Number(x.amount_received) >= Number(x.total_amount))
-  const creditTxns = txns.filter(x => Number(x.amount_received) < Number(x.total_amount))
-
-  const totalCashSales = cashTxns.reduce((s, x) => s + Number(x.total_amount), 0)
-  const totalCreditSales = creditTxns.reduce((s, x) => s + Number(x.total_amount), 0)
   const totalCreditBalance = creditTxns.reduce((s, x) => s + (Number(x.total_amount) - Number(x.amount_received)), 0)
 
-  const filtered = filterMode === 'cash' ? cashTxns
+  const filtered = filterMode === 'received' ? receivedTxns
     : filterMode === 'credit' ? creditTxns
     : txns
 
@@ -133,17 +141,17 @@ export default function SalesReportPage() {
             <div className="text-xs mt-1 text-[var(--color-info)]">{txns.length} {t.rep_transactions}</div>
           </button>
 
-          {/* Cash Received */}
-          <button onClick={() => handleCardClick('cash')}
+          {/* Amount Received */}
+          <button onClick={() => handleCardClick('received')}
             className={`rounded-2xl p-3 md:p-5 text-left transition-all duration-200 active:scale-[0.98] bg-[var(--tint-success-gradient)] border border-success-border ${
-              filterMode === 'cash' ? 'ring-2 ring-green-400 ring-offset-2 shadow-lg' : 'shadow-md'
+              filterMode === 'received' ? 'ring-2 ring-green-400 ring-offset-2 shadow-lg' : 'shadow-md'
             }`}>
             <div className="flex items-center gap-1 mb-1">
               <CheckCircle2 className="w-5 h-5" />
               <span className="text-xs font-medium text-[var(--color-success)]">{t.rep_received}</span>
             </div>
             <div className="text-lg md:text-2xl font-bold text-[var(--color-success)]">K {totalReceived.toLocaleString()}</div>
-            <div className="text-xs mt-1 text-[var(--color-success)]">{cashTxns.length} {t.rep_transactions}</div>
+            <div className="text-xs mt-1 text-[var(--color-success)]">{receivedTxns.length} {t.rep_transactions}</div>
           </button>
 
           {/* Credit Balance */}
@@ -169,8 +177,8 @@ export default function SalesReportPage() {
         {/* Active Filter Badge */}
         {filterMode !== 'all' && (
           <div className="mb-4">
-            <span className={`inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full border ${filterMode === 'cash' ? 'bg-[var(--tint-success-gradient)] border-success-border text-success' : 'bg-[var(--tint-warning-gradient)] border-warning-border text-warning'}`}>
-              <Search className="inline w-3.5 h-3.5" /> {filterMode === 'cash' ?  t.rep_cash_tag : t.rep_credit_tag} ({filtered.length})
+            <span className={`inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-full border ${filterMode === 'received' ? 'bg-[var(--tint-success-gradient)] border-success-border text-success' : 'bg-[var(--tint-warning-gradient)] border-warning-border text-warning'}`}>
+              <Search className="inline w-3.5 h-3.5" /> {filterMode === 'received' ? t.rep_received : t.rep_credit_tag} ({filtered.length})
             </span>
           </div>
         )}
@@ -189,20 +197,20 @@ export default function SalesReportPage() {
           ) : (
             <>
               {filtered.map(txn => {
-                const isCash = Number(txn.amount_received) >= Number(txn.total_amount)
                 const balance = Number(txn.total_amount) - Number(txn.amount_received)
+                const hasBalance = balance > 0
                 return (
                   <div key={txn.id} 
-                    className={`rounded-xl p-4 transition-all bg-surface-1 border border-line border-l-4 shadow-md ${isCash ? 'border-l-success' : 'border-l-warning'}`}>
+                    className={`rounded-xl p-4 transition-all bg-surface-1 border border-line border-l-4 shadow-md ${hasBalance ? 'border-l-warning' : 'border-l-success'}`}>
                     {/* Header */}
                     <div className="flex justify-between items-start mb-3">
                       <div className="flex items-center gap-2">
                         <span className={`text-xs px-2 py-1 rounded-lg font-medium ${
-                          isCash 
-                            ? 'bg-success-bg text-success'
-                            : 'bg-warning-bg text-warning'
+                          hasBalance
+                            ? 'bg-warning-bg text-warning'
+                            : 'bg-success-bg text-success'
                         }`}>
-                          {isCash ? <><Check className="inline w-3.5 h-3.5" /> {t.rep_cash_tag}</> : <><ClipboardList className="inline w-3.5 h-3.5" /> {t.rep_credit_tag}</>}
+                          {hasBalance ? <><ClipboardList className="inline w-3.5 h-3.5" /> {t.rep_credit_tag}</> : <><Check className="inline w-3.5 h-3.5" /> {t.rep_received}</>}
                         </span>
                         <span className="text-xs text-[var(--color-text-secondary)]">
                           {new Date(txn.created_at).toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'})}
@@ -284,8 +292,8 @@ export default function SalesReportPage() {
                 ) : filtered.length === 0 ? (
                   <tr><td colSpan={5} className="text-center p-8 text-[var(--color-text-secondary)]">{t.rep_no_data}</td></tr>
                 ) : filtered.map(txn => {
-                  const isCash = Number(txn.amount_received) >= Number(txn.total_amount)
                   const balance = Number(txn.total_amount) - Number(txn.amount_received)
+                  const hasBalance = balance > 0
                   return (
                     <tr key={txn.id} 
                       className="transition-colors border-b border-line hover:bg-surface-2">
@@ -294,9 +302,9 @@ export default function SalesReportPage() {
                           {new Date(txn.created_at).toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'})}
                         </div>
                         <span className={`text-xs px-2 py-0.5 rounded-lg font-medium ${
-                          isCash ? 'bg-success-bg text-success' : 'bg-warning-bg text-warning'
+                          hasBalance ? 'bg-warning-bg text-warning' : 'bg-success-bg text-success'
                         }`}>
-                          {isCash ? t.rep_cash_tag : t.rep_credit_tag}
+                          {hasBalance ? t.rep_credit_tag : t.rep_received}
                         </span>
                       </td>
                       <td className="p-3">
