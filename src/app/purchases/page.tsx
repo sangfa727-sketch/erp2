@@ -79,22 +79,31 @@ export default function PurchasesPage() {
   useEffect(()=>{fetchAll()},[])
 
   const getReceiptBreakdown = (item: any) => {
-    const ordered = Number(item.qty || 0)
-    const received = Number(item.received_qty || 0)
+    const orderedRaw = Number(item.qty ?? 0)
+    const receivedRaw = Number(item.received_qty ?? 0)
+    const orderedValid = Number.isFinite(orderedRaw) && orderedRaw >= 0
+    const receivedValid = Number.isFinite(receivedRaw) && receivedRaw >= 0
+    const ordered = orderedValid ? orderedRaw : 0
+    const received = receivedValid ? receivedRaw : 0
     const receiptLines = Array.isArray(item.receipt_lines) ? item.receipt_lines : []
-    const sellable = receiptLines.reduce((sum:number, line:any) => sum + Number(line.qty_good || 0), 0)
-    const damaged = receiptLines.reduce((sum:number, line:any) => sum + Number(line.qty_damaged || 0), 0)
+    const receiptLinesValid = receiptLines.every((line:any) => {
+      const good = Number(line.qty_good ?? 0)
+      const damaged = Number(line.qty_damaged ?? 0)
+      return Number.isFinite(good) && Number.isFinite(damaged) && good >= 0 && damaged >= 0
+    })
+    const sellable = receiptLines.reduce((sum:number, line:any) => sum + Number(line.qty_good ?? 0), 0)
+    const damaged = receiptLines.reduce((sum:number, line:any) => sum + Number(line.qty_damaged ?? 0), 0)
     const accounted = sellable + damaged
-    const verified = Number.isFinite(ordered) && Number.isFinite(received)
-      && ordered >= 0 && received >= 0 && received <= ordered + 0.0001
+    const verified = orderedValid && receivedValid && received <= ordered + 0.0001
+      && receiptLinesValid && Number.isFinite(accounted)
       && Math.abs(accounted - received) <= 0.0001
     return {
       ordered, received, remaining: Math.max(0, ordered - received),
       sellable: verified ? sellable : null,
       damaged: verified ? damaged : null,
       verified,
-      overReceived: received > ordered + 0.0001,
-      invalidQuantity: !Number.isFinite(ordered) || !Number.isFinite(received) || ordered < 0 || received < 0,
+      overReceived: receivedValid && orderedValid && received > ordered + 0.0001,
+      invalidQuantity: !orderedValid || !receivedValid,
     }
   }
 
