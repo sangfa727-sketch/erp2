@@ -19,6 +19,21 @@ export default function DamagedStockPage() {
   const { t } = useI18n()
   const tAny = t as any
   const [items, setItems] = useState<any[]>([])
+  const [supplierReturns, setSupplierReturns] = useState<any[]>([])
+  const [bankAccounts, setBankAccounts] = useState<any[]>([])
+  const [canManageDamage, setCanManageDamage] = useState(false)
+  const [canManagePurchases, setCanManagePurchases] = useState(false)
+  const [canManagePos, setCanManagePos] = useState(false)
+  const [returnCaseAction, setReturnCaseAction] = useState<any | null>(null)
+  const [returnCaseActionType, setReturnCaseActionType] = useState<'accepted'|'credit_note_confirmed'|'refund_recorded'|'offset_recorded'|'rejected'>('accepted')
+  const [returnCaseAmount, setReturnCaseAmount] = useState('')
+  const [returnCaseReference, setReturnCaseReference] = useState('')
+  const [returnCaseBankId, setReturnCaseBankId] = useState('')
+  const [returnCaseNote, setReturnCaseNote] = useState('')
+  const [returnCaseRequestKey, setReturnCaseRequestKey] = useState('')
+  const [returnCaseAttempted, setReturnCaseAttempted] = useState(false)
+  const [returnCaseSubmitting, setReturnCaseSubmitting] = useState(false)
+  const [returnCaseError, setReturnCaseError] = useState('')
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [returningItem, setReturningItem] = useState<any | null>(null)
@@ -44,18 +59,38 @@ export default function DamagedStockPage() {
       const cid = await getCompanyId()
       if (!cid) {
         setItems([])
+        setSupplierReturns([])
         setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
         return
       }
-      const { data, error } = await supabase.from('damaged_stock')
-        .select('*,product:product_id(name,unit,selling_price),supplier:supplier_id(contact_name)')
-        .eq('company_id', cid).order('created_at',{ascending:false})
-      if (error) throw error
-      setItems(data || [])
+      const [damageResult, returnResult, bankResult, damagePermission, purchasePermission, posPermission] = await Promise.all([
+        supabase.from('damaged_stock')
+          .select('*,product:product_id(name,unit,selling_price),supplier:supplier_id(contact_name)')
+          .eq('company_id', cid).order('created_at',{ascending:false}),
+        supabase.from('damaged_stock_supplier_returns')
+          .select('*,supplier:supplier_id(contact_name)')
+          .eq('company_id', cid).order('created_at',{ascending:false}),
+        supabase.from('bank_accounts').select('*')
+          .eq('company_id', cid).eq('is_active', true).eq('is_deleted', false)
+          .order('created_at',{ascending:false}),
+        supabase.rpc('fn_has_manual_permission', { p_required_permissions: ['damaged_stock'] }),
+        supabase.rpc('fn_has_manual_permission', { p_required_permissions: ['purchases'] }),
+        supabase.rpc('fn_has_manual_permission', { p_required_permissions: ['pos'] }),
+      ])
+      if (damageResult.error) throw damageResult.error
+      if (returnResult.error) throw returnResult.error
+      if (bankResult.error) throw bankResult.error
+      setItems(damageResult.data || [])
+      setSupplierReturns(returnResult.data || [])
+      setBankAccounts(bankResult.data || [])
+      setCanManageDamage(damagePermission.error ? false : damagePermission.data === true)
+      setCanManagePurchases(purchasePermission.error ? false : purchasePermission.data === true)
+      setCanManagePos(posPermission.error ? false : posPermission.data === true)
     } catch (error) {
       console.error('[Damaged Stock] load failed:', error)
       setItems([])
-      setLoadError('ပျက်စီးကုန်ပစ္စည်းအချက်အလက် ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
+      setSupplierReturns([])
+      setLoadError('ပျက်စီးကုန်ပစ္စည်းနှင့် Supplier Return အချက်အလက် ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
     } finally {
       setLoading(false)
     }
@@ -173,6 +208,66 @@ export default function DamagedStockPage() {
     return
   }
 
+  const openSupplierReturnCaseAction = (item: any, action: typeof returnCaseActionType) => {
+    setReturnCaseAction(item)
+    setReturnCaseActionType(action)
+    setReturnCaseAmount('')
+    setReturnCaseReference('')
+    setReturnCaseBankId('')
+    setReturnCaseNote('')
+    setReturnCaseRequestKey(crypto.randomUUID ? crypto.randomUUID() : `supplier-return-${Date.now()}-${Math.random().toString(36).slice(2)}`)
+    setReturnCaseAttempted(false)
+    setReturnCaseError('')
+  }
+
+  const submitSupplierReturnCaseAction = async (event: FormEvent) => {
+    event.preventDefault()
+    if (!returnCaseAction || returnCaseSubmitting) return
+    const amount = Number(returnCaseAmount)
+    const needsAmount = ['credit_note_confirmed','refund_recorded','offset_recorded'].includes(returnCaseActionType)
+    if (needsAmount && (!Number.isFinite(amount) || amount <= 0 || Math.round(amount * 100) !== amount * 100)) {
+      setReturnCaseError('ငွေပမာဏကို 0 ထက်ကြီးပြီး ဒဿမ ၂ နေရာအထိ ထည့်ပါ။')
+      return
+    }
+    if (['credit_note_confirmed','offset_recorded'].includes(returnCaseActionType) && !returnCaseReference.trim()) {
+      setReturnCaseError('Credit Note / Offset Reference ထည့်ရန်လိုအပ်သည်။')
+      return
+    }
+    if (returnCaseActionType === 'refund_recorded' && !returnCaseBankId) {
+      setReturnCaseError('Refund လက်ခံသည့် Bank/Cash Account ကို ရွေးချယ်ပါ။')
+      return
+    }
+    setReturnCaseSubmitting(true)
+    setReturnCaseAttempted(true)
+    setReturnCaseError('')
+    const key = returnCaseRequestKey || (crypto.randomUUID
+      ? crypto.randomUUID()
+      : `supplier-return-${Date.now()}-${Math.random().toString(36).slice(2)}`)
+    setReturnCaseRequestKey(key)
+    try {
+      const { data, error } = await supabase.rpc('rpc_update_damaged_supplier_return_v1', {
+        p_idempotency_key: key,
+        p_supplier_return_id: returnCaseAction.id,
+        p_action: returnCaseActionType,
+        p_amount: needsAmount ? amount : null,
+        p_reference: returnCaseReference.trim() || null,
+        p_bank_account_id: returnCaseActionType === 'refund_recorded' ? returnCaseBankId : null,
+        p_note: returnCaseNote.trim() || null,
+      })
+      if (error) throw error
+      if (!data?.success) throw new Error('Supplier Return update was not confirmed')
+      setReturnCaseAction(null)
+      setReturnCaseRequestKey('')
+      setReturnCaseAttempted(false)
+      await fetchAll()
+    } catch (error) {
+      console.error('[Damaged Stock] supplier return settlement failed:', error)
+      setReturnCaseError('Supplier Return စာရင်းပြောင်းလဲမှု မအောင်မြင်ပါ။ လက်ကျန်အခြေအနေကို ပြန်စစ်ပြီးမှ ထပ်ကြိုးစားပါ။')
+    } finally {
+      setReturnCaseSubmitting(false)
+    }
+  }
+
   return (
     <AppLayout>
       <div className="px-3 py-4 md:p-6 max-w-6xl mx-auto">
@@ -216,8 +311,8 @@ export default function DamagedStockPage() {
                 <span className="text-xs text-ink-muted">{new Date(item.created_at).toLocaleDateString()}</span>
                 {item.status === 'pending' && Number(item.qty_remaining ?? item.qty ?? 0) > 0 && ['quarantine','partially_disposed'].includes(item.disposition) && (
                   <div className="flex flex-wrap gap-2">
-                    {item.supplier_id && <button onClick={() => openSupplierReturn(item)} className="px-3 py-2 rounded-lg bg-amber-600 text-white text-xs font-semibold min-h-11 active:scale-95 hover:brightness-110">Supplier Return</button>}
-                    <Button size="sm" onClick={() => openDiscountedResale(item)}>Discounted Resale</Button>
+                    {item.supplier_id && canManageDamage && canManagePurchases && <button onClick={() => openSupplierReturn(item)} className="px-3 py-2 rounded-lg bg-amber-600 text-white text-xs font-semibold min-h-11 active:scale-95 hover:brightness-110">Supplier Return</button>}
+                    {canManageDamage && canManagePos && <Button size="sm" onClick={() => openDiscountedResale(item)}>Discounted Resale</Button>}
                   </div>
                 )}
               </div>
@@ -267,6 +362,55 @@ export default function DamagedStockPage() {
             </tbody>
           </table>
         </div>
+        {supplierReturns.length > 0 && (
+          <section className="mt-6 rounded-xl border border-line bg-surface-1 p-4">
+            <div className="mb-3">
+              <h2 className="font-bold text-ink">Supplier Return Settlement Tracking</h2>
+              <p className="text-xs text-ink-muted mt-1">ပစ္စည်းပြန်ပို့ပြီးနောက် Supplier လက်ခံမှု၊ Credit Note၊ Refund နှင့် Invoice Offset အခြေအနေများ</p>
+            </div>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+              {supplierReturns.map(item => {
+                const settled = Number(item.refunded_amount || 0) + Number(item.offset_amount || 0)
+                const creditAmount = Number(item.credit_note_amount || 0)
+                const canConfirmNote = canManageDamage && canManagePurchases
+                  && ['awaiting_supplier','accepted','credit_note_confirmed','partially_refunded','partially_offset','partially_settled'].includes(item.status)
+                  && creditAmount <= settled
+                  && creditAmount < Number(item.supplier_amount || 0)
+                const canRefund = canManageDamage && canManagePurchases
+                  && ['accepted','credit_note_confirmed','partially_refunded','partially_offset','partially_settled'].includes(item.status)
+                  && settled < (creditAmount > 0 ? creditAmount : Number(item.supplier_amount || 0))
+                const canOffset = canManageDamage && canManagePurchases && creditAmount > settled
+                  && ['credit_note_confirmed','partially_refunded','partially_offset','partially_settled'].includes(item.status)
+                return (
+                  <article key={item.id} className="rounded-lg border border-line p-3 min-w-0">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-ink truncate">{item.supplier?.contact_name || 'Supplier'} · {Number(item.quantity).toLocaleString()} units</p>
+                        <p className="text-xs text-ink-muted mt-1">Return ID: {String(item.id).slice(0,8)} · {new Date(item.created_at).toLocaleDateString()}</p>
+                      </div>
+                      <span className="shrink-0 rounded-full bg-info-bg px-2 py-1 text-xs text-info">{item.status}</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 mt-3 text-xs">
+                      <p className="text-ink-muted">Supplier Credit: <strong className="text-ink">K {Number(item.supplier_amount).toLocaleString()}</strong></p>
+                      <p className="text-ink-muted">Freight Loss: <strong className="text-ink">K {Number(item.freight_loss_amount).toLocaleString()}</strong></p>
+                      <p className="text-ink-muted">Credit Note: <strong className="text-ink">K {creditAmount.toLocaleString()}</strong></p>
+                      <p className="text-ink-muted">Refunded / Offset: <strong className="text-ink">K {(Number(item.refunded_amount||0)+Number(item.offset_amount||0)).toLocaleString()}</strong></p>
+                    </div>
+                    {canManageDamage && canManagePurchases && (
+                      <div className="flex flex-wrap gap-2 mt-3">
+                        {item.status === 'awaiting_supplier' && <button onClick={() => openSupplierReturnCaseAction(item,'accepted')} className="px-3 py-2 rounded-lg border border-line text-xs min-h-10">Supplier Accepted</button>}
+                        {canConfirmNote && <button onClick={() => openSupplierReturnCaseAction(item,'credit_note_confirmed')} className="px-3 py-2 rounded-lg border border-line text-xs min-h-10">Confirm Credit Note</button>}
+                        {canRefund && <button onClick={() => openSupplierReturnCaseAction(item,'refund_recorded')} className="px-3 py-2 rounded-lg border border-line text-xs min-h-10">Record Refund</button>}
+                        {canOffset && <button onClick={() => openSupplierReturnCaseAction(item,'offset_recorded')} className="px-3 py-2 rounded-lg border border-line text-xs min-h-10">Record AP Offset</button>}
+                        {item.status === 'awaiting_supplier' && <button onClick={() => openSupplierReturnCaseAction(item,'rejected')} className="px-3 py-2 rounded-lg border border-danger-border text-danger text-xs min-h-10">Supplier Rejected</button>}
+                      </div>
+                    )}
+                  </article>
+                )
+              })}
+            </div>
+          </section>
+        )}
       </div>
 
       <ERPModal open={!!resellingItem}>{resellingItem && (
@@ -352,6 +496,65 @@ export default function DamagedStockPage() {
           </form>
         </div>
       )}</ERPModal>
+
+      <ERPModal open={!!returnCaseAction}>
+        {returnCaseAction && (
+          <div className="fixed inset-0 z-[100] bg-black/50 flex items-center justify-center p-4">
+            <form onSubmit={submitSupplierReturnCaseAction} className="w-full max-w-md rounded-2xl bg-surface-1 shadow-xl p-5 space-y-4 max-h-[90vh] overflow-y-auto">
+              <div>
+                <h2 className="text-lg font-bold text-ink">Supplier Return — {({
+                  accepted:'Supplier Acceptance',
+                  credit_note_confirmed:'Credit Note Confirmation',
+                  refund_recorded:'Record Supplier Refund',
+                  offset_recorded:'Record AP Offset',
+                  rejected:'Reject and Reverse Return',
+                } as Record<string,string>)[returnCaseActionType]}</h2>
+                <p className="text-sm text-ink-muted mt-1">{returnCaseAction.supplier?.contact_name || 'Supplier'} · K {Number(returnCaseAction.supplier_amount).toLocaleString()}</p>
+              </div>
+              {['credit_note_confirmed','refund_recorded','offset_recorded'].includes(returnCaseActionType) && (
+                <label className="block text-sm font-medium text-ink-secondary">
+                  {returnCaseActionType === 'credit_note_confirmed' ? 'Credit Note Amount' : returnCaseActionType === 'refund_recorded' ? 'Refund Amount' : 'Offset Amount'}
+                  <input type="number" min="0.01" step="0.01" value={returnCaseAmount} disabled={returnCaseAttempted || returnCaseSubmitting}
+                    onChange={e=>setReturnCaseAmount(e.target.value)} required className="mt-1 w-full rounded-lg border border-line px-3 py-2" />
+                </label>
+              )}
+              {['credit_note_confirmed','refund_recorded','offset_recorded','rejected'].includes(returnCaseActionType) && (
+                <label className="block text-sm font-medium text-ink-secondary">
+                  Reference
+                  <input value={returnCaseReference} disabled={returnCaseAttempted || returnCaseSubmitting}
+                    onChange={e=>setReturnCaseReference(e.target.value)} required={['credit_note_confirmed','offset_recorded'].includes(returnCaseActionType)}
+                    className="mt-1 w-full rounded-lg border border-line px-3 py-2" placeholder="Credit Note / Bank Ref / Invoice Ref" />
+                </label>
+              )}
+              {returnCaseActionType === 'refund_recorded' && (
+                <label className="block text-sm font-medium text-ink-secondary">
+                  Refund လက်ခံသည့် Bank/Cash Account
+                  <select value={returnCaseBankId} disabled={returnCaseAttempted || returnCaseSubmitting}
+                    onChange={e=>setReturnCaseBankId(e.target.value)} required className="mt-1 w-full rounded-lg border border-line px-3 py-2">
+                    <option value="">ရွေးချယ်ပါ</option>
+                    {bankAccounts.map(bank => <option key={bank.id} value={bank.id}>{bank.account_name || bank.bank_name || bank.name || bank.id}</option>)}
+                  </select>
+                </label>
+              )}
+              <label className="block text-sm font-medium text-ink-secondary">
+                မှတ်ချက်
+                <textarea value={returnCaseNote} disabled={returnCaseAttempted || returnCaseSubmitting}
+                  onChange={e=>setReturnCaseNote(e.target.value)} rows={2} className="mt-1 w-full rounded-lg border border-line px-3 py-2" />
+              </label>
+              {returnCaseError && <p role="alert" className="text-sm text-danger">{returnCaseError}</p>}
+              <div className="flex justify-end gap-2">
+                <button type="button" disabled={returnCaseSubmitting}
+                  onClick={()=>{setReturnCaseAction(null);setReturnCaseRequestKey('');setReturnCaseAttempted(false)}}
+                  className="px-4 py-2 rounded-lg border border-line text-ink-secondary min-h-11">ပယ်ဖျက်</button>
+                <button type="submit" disabled={returnCaseSubmitting}
+                  className="px-4 py-2 rounded-lg bg-accent text-white font-semibold min-h-11 disabled:opacity-50">
+                  {returnCaseSubmitting ? 'လုပ်ဆောင်နေသည်…' : 'အတည်ပြုမည်'}
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+      </ERPModal>
 
     </AppLayout>
   )
