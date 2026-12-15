@@ -147,11 +147,31 @@ begin
     ),
     customer_totals as (
       select
-        coalesce(sum(greatest(coalesce(current_balance,0),0)),0) as customer_balance_total
+        coalesce(sum(coalesce(current_balance,0)),0) as customer_balance_total
       from public.contacts
       where company_id=v_company_id
         and lower(coalesce(contact_type,'')) in ('customer','both')
         and not coalesce(is_deleted,false)
+    ),
+    customer_reconciliation as (
+      select
+        c.id,
+        c.contact_name,
+        coalesce(c.current_balance,0) as current_balance,
+        coalesce(sum(case when x.status='verified' then greatest(x.verified_outstanding,0) else 0 end),0) as verified_invoice_balance,
+        coalesce(sum(case when x.status<>'verified' then greatest(x.expected_source_ar,x.verified_outstanding,0) else 0 end),0) as review_invoice_balance,
+        coalesce(max(x.unallocated_payment_total),0) as unallocated_payment_total,
+        coalesce(c.current_balance,0) - (
+          coalesce(sum(case when x.status='verified' then greatest(x.verified_outstanding,0) else 0 end),0)
+          + coalesce(sum(case when x.status<>'verified' then greatest(x.expected_source_ar,x.verified_outstanding,0) else 0 end),0)
+          - coalesce(max(x.unallocated_payment_total),0)
+        ) as balance_variance
+      from public.contacts c
+      left join classified x on x.customer_id=c.id
+      where c.company_id=v_company_id
+        and lower(coalesce(c.contact_type,'')) in ('customer','both')
+        and not coalesce(c.is_deleted,false)
+      group by c.id,c.contact_name,c.current_balance
     ),
     unallocated_totals as (
       select coalesce(sum(ap.amount),0) as unallocated_payment_total
@@ -199,8 +219,22 @@ begin
         'verified_receivable',coalesce((select sum(verified_outstanding) from classified where status='verified' and verified_outstanding>0.01),0),
         'review_receivable',coalesce((select sum(greatest(expected_source_ar,verified_outstanding,0)) from classified where status<>'verified'),0),
         'customer_balance_total',(select customer_balance_total from customer_totals),
+        'customer_balance_variance_total',coalesce((select sum(abs(balance_variance)) from customer_reconciliation),0),
         'unallocated_customer_payments',(select unallocated_payment_total from unallocated_totals)
-      )
+      ),
+      'customer_reconciliation',coalesce((
+        select jsonb_agg(jsonb_build_object(
+          'customer_id',r.id,
+          'customer_name',r.contact_name,
+          'current_balance',r.current_balance,
+          'verified_invoice_balance',r.verified_invoice_balance,
+          'review_invoice_balance',r.review_invoice_balance,
+          'unallocated_payment_total',r.unallocated_payment_total,
+          'balance_variance',r.balance_variance
+        ) order by abs(r.balance_variance) desc,r.contact_name)
+        from customer_reconciliation r
+        where abs(r.balance_variance)>0.01
+      ),'[]'::jsonb)
     )
   );
 end;
