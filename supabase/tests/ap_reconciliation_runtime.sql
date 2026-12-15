@@ -67,6 +67,10 @@ begin
     (v_company,'1200',100000,0,v_group,v_verified,'Purchase inventory'),
     (v_company,'2100',0,100000,v_group,v_verified,'Purchase AP'),
     (v_company,'2100',25000,0,'aaaaaaaa-0000-4000-8000-000000000001',v_payment,'AP payment');
+  insert into public.ledger(company_id,account_code,debit,credit,entry_group_id,reversal_of_entry_group_id,ref_id,description)
+  values
+    (v_company,'1200',0,15000,v_reversed_grn_reversal_group,v_reversed_grn_group,v_reversed_grn,'Reversed GRN inventory'),
+    (v_company,'2100',15000,0,v_reversed_grn_reversal_group,v_reversed_grn_group,v_reversed_grn,'Reversed GRN AP');
   insert into public.ap_payments(id,company_id,contact_id,purchase_id,payment_date,amount,payment_method,created_at,idempotency_key,request_hash)
   values
     (v_payment,v_company,v_supplier,v_verified,current_date,25000,'cash',now(),'fixture-pay','fixture-hash'),
