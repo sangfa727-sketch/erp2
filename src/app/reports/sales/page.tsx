@@ -79,7 +79,6 @@ export default function SalesReportPage() {
   const receivedTxns = txns.filter(x => Number(x.amount_received) > 0)
   const creditTxns = txns.filter(x => Number(x.total_amount) > Number(x.amount_received))
 
-  const totalCashSales = cashTxns.reduce((s, x) => s + Number(x.total_amount), 0)
   const totalCreditSales = creditTxns.reduce((s, x) => s + Number(x.total_amount), 0)
   const totalCreditBalance = creditTxns.reduce((s, x) => s + (Number(x.total_amount) - Number(x.amount_received)), 0)
 
