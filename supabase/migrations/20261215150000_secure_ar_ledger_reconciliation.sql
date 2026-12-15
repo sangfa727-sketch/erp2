@@ -153,6 +153,12 @@ begin
         and lower(coalesce(contact_type,'')) in ('customer','both')
         and not coalesce(is_deleted,false)
     ),
+    customer_unallocated as (
+      select ap.contact_id,coalesce(sum(ap.amount),0) as unallocated_payment_total
+      from public.ar_payments ap
+      where ap.company_id=v_company_id and ap.transaction_id is null
+      group by ap.contact_id
+    ),
     customer_reconciliation as (
       select
         c.id,
@@ -160,18 +166,19 @@ begin
         coalesce(c.current_balance,0) as current_balance,
         coalesce(sum(case when x.status='verified' then greatest(x.verified_outstanding,0) else 0 end),0) as verified_invoice_balance,
         coalesce(sum(case when x.status<>'verified' then greatest(x.expected_source_ar,x.verified_outstanding,0) else 0 end),0) as review_invoice_balance,
-        coalesce(max(x.unallocated_payment_total),0) as unallocated_payment_total,
+        coalesce(cu.unallocated_payment_total,0) as unallocated_payment_total,
         coalesce(c.current_balance,0) - (
           coalesce(sum(case when x.status='verified' then greatest(x.verified_outstanding,0) else 0 end),0)
           + coalesce(sum(case when x.status<>'verified' then greatest(x.expected_source_ar,x.verified_outstanding,0) else 0 end),0)
-          - coalesce(max(x.unallocated_payment_total),0)
+          - coalesce(cu.unallocated_payment_total,0)
         ) as balance_variance
       from public.contacts c
       left join classified x on x.customer_id=c.id
+      left join customer_unallocated cu on cu.contact_id=c.id
       where c.company_id=v_company_id
         and lower(coalesce(c.contact_type,'')) in ('customer','both')
         and not coalesce(c.is_deleted,false)
-      group by c.id,c.contact_name,c.current_balance
+      group by c.id,c.contact_name,c.current_balance,cu.unallocated_payment_total
     ),
     unallocated_totals as (
       select coalesce(sum(ap.amount),0) as unallocated_payment_total
