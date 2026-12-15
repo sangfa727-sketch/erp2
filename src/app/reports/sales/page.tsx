@@ -194,8 +194,8 @@ export default function SalesReportPage() {
           ) : (
             <>
               {filtered.map(txn => {
-                const hasBalance = balance > 0
                 const balance = Number(txn.total_amount) - Number(txn.amount_received)
+                const hasBalance = balance > 0
                 return (
                   <div key={txn.id} 
                     className={`rounded-xl p-4 transition-all bg-surface-1 border border-line border-l-4 shadow-md ${hasBalance ? 'border-l-warning' : 'border-l-success'}`}>
@@ -289,8 +289,8 @@ export default function SalesReportPage() {
                 ) : filtered.length === 0 ? (
                   <tr><td colSpan={5} className="text-center p-8 text-[var(--color-text-secondary)]">{t.rep_no_data}</td></tr>
                 ) : filtered.map(txn => {
-                  const hasBalance = balance > 0
                   const balance = Number(txn.total_amount) - Number(txn.amount_received)
+                  const hasBalance = balance > 0
                   return (
                     <tr key={txn.id} 
                       className="transition-colors border-b border-line hover:bg-surface-2">
