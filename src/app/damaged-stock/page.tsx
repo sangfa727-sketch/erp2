@@ -400,7 +400,7 @@ export default function DamagedStockPage() {
                   && noteAmountAvailable > 0
                 const canRefund = canManageDamage && canManagePurchases && bankAccounts.length > 0
                   && ['accepted','credit_note_confirmed','partially_refunded','partially_offset','partially_settled'].includes(item.status)
-                  && settled < (creditAmount > 0 ? creditAmount : Number(item.supplier_amount || 0))
+                  && settled < Number(item.supplier_amount || 0)
                 const canOffset = canManageDamage && canManagePurchases && creditAmount > creditNoteRefunded + Number(item.offset_amount || 0)
                   && ['credit_note_confirmed','partially_refunded','partially_offset','partially_settled'].includes(item.status)
                 return (
