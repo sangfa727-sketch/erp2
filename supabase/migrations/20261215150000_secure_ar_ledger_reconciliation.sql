@@ -277,7 +277,9 @@ begin
     return jsonb_build_object('success',true,'payment_id',v_existing_id,'ledger_entry_group_id',v_existing_group,'idempotent_replay',true);
   end if;
 
-  if p_amount is null or p_amount<=0 then raise exception 'amount must be positive'; end if;
+  if p_amount is null or p_amount<=0 or p_amount::text in ('NaN','Infinity','-Infinity') then
+    raise exception 'amount must be positive and finite';
+  end if;
   if lower(coalesce(p_payment_method,'cash')) not in ('cash','bank') then
     raise exception 'payment_method must be cash or bank';
   end if;
@@ -293,6 +295,17 @@ begin
       and not coalesce(is_reversed,false)
     for update;
     if not found then raise exception 'Posted transaction not found for customer'; end if;
+
+    -- Keep the same transaction -> customer lock order as sales returns.
+    -- This serializes invoice settlement against customer-level payments.
+    select current_balance,contact_name into v_balance,v_name
+    from public.contacts
+    where id=p_contact_id
+      and company_id=v_company_id
+      and lower(contact_type) in ('customer','both')
+      and is_deleted=false
+    for update;
+    if not found then raise exception 'Customer not found'; end if;
 
     select count(*),coalesce(sum(l.debit-l.credit),0)
       into v_source_rows,v_source_ar
@@ -368,14 +381,16 @@ begin
     end if;
   end if;
 
-  select current_balance,contact_name into v_balance,v_name
-  from public.contacts
-  where id=p_contact_id
-    and company_id=v_company_id
-    and lower(contact_type) in ('customer','both')
-    and is_deleted=false
-  for update;
-  if not found then raise exception 'Customer not found'; end if;
+  if p_transaction_id is null then
+    select current_balance,contact_name into v_balance,v_name
+    from public.contacts
+    where id=p_contact_id
+      and company_id=v_company_id
+      and lower(contact_type) in ('customer','both')
+      and is_deleted=false
+    for update;
+    if not found then raise exception 'Customer not found'; end if;
+  end if;
   if coalesce(v_balance,0)<=0 then raise exception 'Customer has no outstanding balance'; end if;
   if p_amount>v_balance then raise exception 'Payment exceeds customer balance'; end if;
 
