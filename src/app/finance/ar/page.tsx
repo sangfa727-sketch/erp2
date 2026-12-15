@@ -303,6 +303,20 @@ export default function ARPage() {
   const searchParams = useSearchParams()
   const [filterCustomer, setFilterCustomer] = useState(searchParams.get('customer') || '')
 
+  const fetchTransactionDetails = async (companyId: string, transactionIds: string[]) => {
+    const results: any[] = []
+    const chunkSize = 100
+    for (let offset = 0; offset < transactionIds.length; offset += chunkSize) {
+      const ids = transactionIds.slice(offset, offset + chunkSize)
+      const { data, error } = await supabase.from('transactions')
+        .select('id,total_amount,amount_received,created_at,customer_id,customer:customer_id(contact_name),items:transaction_items(quantity,unit_price,product:product_id(name,unit))')
+        .eq('company_id', companyId).in('id', ids)
+      if (error) throw error
+      results.push(...((data as any[]) || []))
+    }
+    return results
+  }
+
   const fetchAll = async () => {
     setLoading(true)
     setLoadError('')
@@ -337,14 +351,7 @@ export default function ARPage() {
       const rows = ((reconciliation as any)?.rows || []) as ARReconciliationRow[]
       const verifiedRows = rows.filter(row => row.status === 'verified' && Number(row.outstanding_balance) > 0.01)
       const transactionIds = verifiedRows.map(row => row.transaction_id)
-      let txns: any[] = []
-      if (transactionIds.length) {
-        const { data, error } = await supabase.from('transactions')
-          .select('id,total_amount,amount_received,created_at,customer_id,customer:customer_id(contact_name),items:transaction_items(quantity,unit_price,product:product_id(name,unit))')
-          .eq('company_id', cid).in('id', transactionIds)
-        if (error) throw error
-        txns = (data as any[]) || []
-      }
+      const txns = await fetchTransactionDetails(cid, transactionIds)
       const rowById = new Map(verifiedRows.map(row => [row.transaction_id, row]))
       const credits = txns.map(txn => {
         const row = rowById.get(txn.id)
@@ -399,14 +406,7 @@ export default function ARPage() {
       const rows = ((reconciliation as any)?.rows || []) as ARReconciliationRow[]
       const verifiedRows = rows.filter(row => row.status === 'verified' && Number(row.outstanding_balance) > 0.01)
       const transactionIds = verifiedRows.map(row => row.transaction_id)
-      let txns: any[] = []
-      if (transactionIds.length) {
-        const { data, error } = await supabase.from('transactions')
-          .select('id,total_amount,amount_received,created_at,customer_id,customer:customer_id(contact_name),items:transaction_items(quantity,unit_price,product:product_id(name,unit))')
-          .eq('company_id', cid).in('id', transactionIds)
-        if (error) throw error
-        txns = (data as any[]) || []
-      }
+      const txns = await fetchTransactionDetails(cid, transactionIds)
       const rowById = new Map(verifiedRows.map(row => [row.transaction_id, row]))
       const credits = txns.map(txn => {
         const row = rowById.get(txn.id)
