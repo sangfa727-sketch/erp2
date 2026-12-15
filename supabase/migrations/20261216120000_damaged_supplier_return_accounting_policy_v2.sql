@@ -577,3 +577,6 @@ revoke all on function public.rpc_update_damaged_supplier_return_v2(text,uuid,te
   from public,anon;
 grant execute on function public.rpc_update_damaged_supplier_return_v2(text,uuid,text,numeric,numeric,text,uuid,text)
   to authenticated;
+
+-- Make the new v2 RPC and quantity columns visible to PostgREST clients.
+notify pgrst, 'reload schema';
