@@ -28,6 +28,7 @@ interface CreditPurchase {
   supplier_id: string | null
   supplier?: { contact_name: string }
   items?: { qty: number; unit_price: number; product?: { name: string; unit: string } }[]
+  review_reason?: 'grn_without_ledger' | 'linked_payment_ledger_mismatch' | 'unallocated_supplier_payment' | null
   source_status: 'verified_grn' | 'verified_legacy' | 'unresolved_legacy' | 'open_commitment' | 'payment_integrity_review'
   source_ap: number
   payment_total: number
@@ -223,7 +224,7 @@ export default function APPage() {
         <div className="flex items-center justify-between gap-3 mb-4">
           <h1 className="text-xl md:text-2xl font-bold text-ink">{t.ap}</h1>
           {filterSupplier && (
-            <button onClick={() => setFilterSupplier('')} className="text-sm text-info hover:underline px-3 py-1 bg-info-bg rounded-full border border-info-border min-h-11">
+            <button onClick={() => {setFilterSupplier('');setPurchasePage(1);setPaymentPage(1)}} className="text-sm text-info hover:underline px-3 py-1 bg-info-bg rounded-full border border-info-border min-h-11">
               ← {t.ap_show_all}
             </button>
           )}
@@ -246,8 +247,8 @@ export default function APPage() {
               <div key={p.id} className="flex justify-between gap-3 border-t border-warning-border py-2 text-sm">
                 <span>{p.po_no || p.id.slice(0,8)} · {(p.supplier as any)?.contact_name || '-'}</span>
                 <strong>{p.source_status === 'payment_integrity_review'
-                  ? 'စစ်ဆေးရန် · Source AP K ' + Number(p.source_ap).toLocaleString() + ' / Linked Payment K ' + Number(p.payment_total).toLocaleString() + ' / Unlinked Payment K ' + Number(p.unlinked_supplier_payment_total).toLocaleString()
-                  : 'Candidate K ' + Number(p.unresolved_candidate_balance).toLocaleString()}</strong>
+                  ? 'စစ်ဆေးရန် · ' + (p.review_reason === 'grn_without_ledger' ? 'GRN Ledger မရှိ' : p.review_reason === 'linked_payment_ledger_mismatch' ? 'ချိတ်ဆက်ထားသော Payment Ledger မကိုက်ညီ' : 'Supplier Payment ခွဲဝေမှုမရှိ') + ' · Source AP K ' + Number(p.source_ap).toLocaleString() + ' / Linked Payment K ' + Number(p.payment_total).toLocaleString() + ' / Unlinked Payment K ' + Number(p.unlinked_supplier_payment_total).toLocaleString()
+                  : 'အကြွေးဖြစ်နိုင်ခြေ (အတည်မပြုရသေး) K ' + Number(p.unresolved_candidate_balance).toLocaleString()}</strong>
               </div>
             ))}
           </section>
@@ -255,12 +256,12 @@ export default function APPage() {
 
         {openCommitments.length > 0 && (
           <section className="rounded-xl border border-line bg-surface-2 p-4 mb-4" aria-label="Open purchase commitments">
-            <h2 className="font-bold text-ink mb-2">မရောက်ရှိသေးသော Purchase Commitments</h2>
-            <p className="text-xs text-ink-muted mb-3">ပစ္စည်းလက်ခံပြီး Ledger တင်ပြီးမှ AP အဖြစ်တွက်ပါမည်။ ကြိုတင်ပေးချေငွေကို သီးခြားဖော်ပြထားသည်။</p>
+            <h2 className="font-bold text-ink mb-2">လက်ခံရန်ကျန်သော ကုန်ပစ္စည်း Commitment</h2>
+            <p className="text-xs text-ink-muted mb-3">GRN ဖြင့် လက်ခံပြီးသော ပမာဏကိုသာ AP တွင်တွက်ပြီး၊ ကျန်ရှိသော ကုန်ပစ္စည်းတန်ဖိုးနှင့် မခွဲဝေရသေးသော ကြိုတင်ငွေကို သီးခြားဖော်ပြထားသည်။ သယ်ယူခကို ဤ Goods Commitment တွင် မပေါင်းထားပါ။</p>
             {openCommitments.map(p => (
               <div key={p.id} className="flex justify-between gap-3 border-t border-line py-2 text-sm">
-                <span>{p.po_no || p.id.slice(0,8)} · {(p.supplier as any)?.contact_name || '-'}</span>
-                <span className="text-right">ကျန် Commitment K {Number(p.open_commitment_balance).toLocaleString()}<br/><small className="text-ink-muted">Advance K {Number(p.advance_amount).toLocaleString()}</small></span>
+                <span>{p.po_no || p.id.slice(0,8)} · {(p.supplier as any)?.contact_name || '-'}<br/><small className="text-ink-muted">{p.grn_count > 0 ? 'Partial GRN' : 'မရောက်ရှိသေး'}</small></span>
+                <span className="text-right">ကျန် Goods Commitment K {Number(p.open_commitment_balance).toLocaleString()}<br/><small className="text-ink-muted">မခွဲဝေရသေးသော Advance K {Number(p.advance_amount).toLocaleString()}</small></span>
               </div>
             ))}
           </section>
@@ -281,7 +282,7 @@ export default function APPage() {
                   <div>
                     <p className="font-bold text-info">{s.name}</p>
                     <p className="text-xs text-ink-muted">{s.purchases.length} {t.ap_col_times}</p>
-                    <p className="text-xs text-ink-muted">Supplier Balance: K {s.supplierBalance.toLocaleString()}</p>
+                    <p className="text-xs text-ink-muted">ပေးသွင်းသူလက်ကျန် K {s.supplierBalance.toLocaleString()}</p>
                   </div>
                   <div className="text-right">
                     <p className="font-bold text-danger">K {s.totalDebt.toLocaleString()}</p>
