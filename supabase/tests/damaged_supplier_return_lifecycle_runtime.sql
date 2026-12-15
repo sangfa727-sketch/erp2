@@ -36,6 +36,14 @@ BEGIN
     (SELECT status FROM public.damaged_stock_supplier_returns WHERE id=legacy_case) <> 'legacy_review' THEN
    RAISE EXCEPTION 'Historical Supplier Return was not isolated as legacy_review';
  END IF;
+ result := public.rpc_return_damaged_stock_to_supplier(
+   'legacy-return-0001','99999999-9999-4999-8999-999999999999',2,'historical return');
+ IF coalesce((result->>'idempotent_replay')::boolean,false) IS NOT TRUE
+    OR coalesce((result->>'legacy_review')::boolean,false) IS NOT TRUE
+    OR result->>'disposition_id' <> '99999999-9999-4999-8999-999999999998'
+    OR (SELECT qty_remaining FROM public.damaged_stock WHERE id='99999999-9999-4999-8999-999999999999') <> 3 THEN
+   RAISE EXCEPTION 'Legacy dispatch retry was not safely recognized without reposting or changing stock';
+ END IF;
 
  -- Old dispatch-posted cases are immutable and the v1 browser RPC is revoked.
  BEGIN
