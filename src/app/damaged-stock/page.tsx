@@ -70,9 +70,8 @@ export default function DamagedStockPage() {
         supabase.from('damaged_stock_supplier_returns')
           .select('*,supplier:supplier_id(contact_name),events:damaged_stock_supplier_return_events(action,amount,reference,created_at)')
           .eq('company_id', cid).order('created_at',{ascending:false}),
-        supabase.from('bank_accounts').select('*')
-          .eq('company_id', cid).eq('is_active', true).eq('is_deleted', false)
-          .order('created_at',{ascending:false}),
+        supabase.from('bank_accounts').select('id,account_name')
+          .eq('company_id', cid).eq('is_active', true).eq('is_deleted', false),
         supabase.rpc('fn_has_manual_permission', { p_required_permissions: ['damaged_stock'] }),
         supabase.rpc('fn_has_manual_permission', { p_required_permissions: ['purchases'] }),
         supabase.rpc('fn_has_manual_permission', { p_required_permissions: ['pos'] }),
