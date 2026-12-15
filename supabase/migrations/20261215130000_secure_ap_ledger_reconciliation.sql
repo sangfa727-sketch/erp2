@@ -232,7 +232,7 @@ begin
           when not coalesce(p.is_received,false)
           then round(greatest(0,
             case when remaining.item_count>0 then remaining.remaining_goods_total
-              else greatest(0,coalesce(p.grand_total,p.items_total,0)-coalesce(p.amount_paid,0))
+              else greatest(0,coalesce(p.grand_total,p.items_total,0))
             end
             - greatest(0,coalesce(p.prepaid_amount,0)-receipt.allocated_prepaid)
           ),2)
