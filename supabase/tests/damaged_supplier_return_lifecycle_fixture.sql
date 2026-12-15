@@ -283,6 +283,13 @@ INSERT INTO public.damaged_stock_dispositions(
  '99999999-9999-4999-8999-999999999999',
  'supplier_return',2,20,4,
  '99999999-9999-4999-8999-999999999997',
- 'legacy-return-0001','legacy-hash','historical return',
+ 'legacy-return-0001',
+ encode(extensions.digest(jsonb_build_object(
+   'action','supplier_return',
+   'damaged_stock_id','99999999-9999-4999-8999-999999999999'::uuid,
+   'quantity',2,
+   'note','historical return'
+ )::text,'sha256'),'hex'),
+ 'historical return',
  'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
 );
