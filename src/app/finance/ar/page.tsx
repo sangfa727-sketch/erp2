@@ -470,6 +470,7 @@ export default function ARPage() {
     ? payments.filter(p => p.contact_id === filterCustomer)
     : payments
   const visibleReviewRows = reviewRows.filter(row => !filterCustomer || row.customer_id === filterCustomer)
+  const visibleCustomerReconciliation = customerReconciliation.filter(row => !filterCustomer || row.customer_id === filterCustomer)
 
   // Open receive payment modal
   const openReceive = (txn: CreditSale) => {
@@ -634,19 +635,19 @@ export default function ARPage() {
             <p className="mt-1 font-bold">K {Number(reconciliationSummary.unallocated_customer_payments || 0).toLocaleString()}</p>
           </div>
           <div className="rounded-xl border border-line bg-surface-1 p-3">
-            <p className="text-xs text-ink-muted">Customer / Invoice Variance</p>
+            <p className="text-xs text-ink-muted">Customer / Invoice Variance (Absolute)</p>
             <p className="mt-1 font-bold text-danger">K {Number(reconciliationSummary.customer_balance_variance_total || 0).toLocaleString()}</p>
           </div>
         </div>
 
-        {customerReconciliation.length > 0 && (
+        {visibleCustomerReconciliation.length > 0 && (
           <div className="rounded-xl overflow-hidden mb-6 border border-warning-border bg-surface-1">
             <div className="p-4 border-b border-warning-border bg-warning-bg">
               <h2 className="font-bold text-warning">Customer Balance နှင့် Invoice Ledger ကွာဟချက်</h2>
               <p className="mt-1 text-xs text-warning">ဤကွာဟချက်များသည် Opening Balance၊ မခွဲဝေရသေးသော Payment သို့မဟုတ် Legacy Ledger မှားယွင်းမှု ဖြစ်နိုင်သည်။ အထောက်အထားမရှိဘဲ ပြင်ဆင်စာရင်းမသွင်းပါနှင့်။</p>
             </div>
             <div className="divide-y divide-line">
-              {customerReconciliation.map(row => (
+              {visibleCustomerReconciliation.map(row => (
                 <div key={row.customer_id} className="p-3 grid grid-cols-2 md:grid-cols-5 gap-2 text-xs">
                   <div className="col-span-2 md:col-span-1 min-w-0">
                     <p className="font-semibold text-sm">{row.customer_name}</p>
