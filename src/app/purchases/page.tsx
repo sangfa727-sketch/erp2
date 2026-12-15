@@ -53,7 +53,7 @@ export default function PurchasesPage() {
         return
       }
       const [{ data: purch, error: purchaseError },{ data: prods, error: productError },{ data: sups, error: supplierError },{ data: uomData, error: uomError }] = await Promise.all([
-        supabase.from('purchases').select('*, supplier:supplier_id(contact_name), items:purchase_items(id,product_id,qty,received_qty,unit_price,product:product_id(name,unit))').eq('company_id', cid).order('created_at',{ascending:false}),
+        supabase.from('purchases').select('*, supplier:supplier_id(contact_name), items:purchase_items(id,product_id,qty,received_qty,unit_price,product:product_id(name,unit),receipt_lines:grn_items!grn_items_purchase_item_id_fkey(qty_good,qty_damaged))').eq('company_id', cid).order('created_at',{ascending:false}),
         supabase.from('products').select('id,name,selling_price,base_cost,stock_qty,unit').eq('is_deleted',false).eq('company_id', cid).order('name'),
         supabase.from('contacts').select('id,contact_name,current_balance').eq('contact_type',t.pur_col_supplier).eq('company_id', cid).eq('is_deleted',false).order('contact_name'),
         supabase.from('uom').select('name').order('name'),
@@ -77,6 +77,39 @@ export default function PurchasesPage() {
     }
   }
   useEffect(()=>{fetchAll()},[])
+
+  const getReceiptBreakdown = (item: any) => {
+    const ordered = Number(item.qty || 0)
+    const received = Number(item.received_qty || 0)
+    const receiptLines = Array.isArray(item.receipt_lines) ? item.receipt_lines : []
+    const sellable = receiptLines.reduce((sum:number, line:any) => sum + Number(line.qty_good || 0), 0)
+    const damaged = receiptLines.reduce((sum:number, line:any) => sum + Number(line.qty_damaged || 0), 0)
+    const accounted = sellable + damaged
+    const verified = Number.isFinite(ordered) && Number.isFinite(received)
+      && ordered >= 0 && received >= 0 && received <= ordered + 0.0001
+      && Math.abs(accounted - received) <= 0.0001
+    return {
+      ordered, received, remaining: Math.max(0, ordered - received),
+      sellable: verified ? sellable : null,
+      damaged: verified ? damaged : null,
+      verified,
+      overReceived: received > ordered + 0.0001,
+    }
+  }
+
+  const getPurchaseReceiptSummary = (purchase: any) => {
+    const items = (purchase.items || []).map(getReceiptBreakdown)
+    const ordered = items.reduce((sum:number, item:any) => sum + item.ordered, 0)
+    const received = items.reduce((sum:number, item:any) => sum + item.received, 0)
+    const remaining = items.reduce((sum:number, item:any) => sum + item.remaining, 0)
+    const overReceived = items.some((item:any) => item.overReceived)
+    const completed = items.length > 0 && items.every((item:any) => item.remaining <= 0.0001)
+    const inconsistent = overReceived || (!!purchase.is_received !== completed)
+    const status = inconsistent ? 'စစ်ဆေးရန်' : completed ? 'ပြီးပြည့်စုံ' : received > 0 ? 'တစ်စိတ်တစ်ပိုင်း' : 'မလက်ခံရသေး'
+    return { ordered, received, remaining, completed, inconsistent, status, items }
+  }
+
+  const qtyText = (value: number) => Number(value || 0).toLocaleString()
 
   const itemsTotal = lines.reduce((s,l)=>s+(Number(l.qty)*Number(l.unit_price)),0)
   const paidAmt = payType==='cash' ? (amountPaidEditing || amountPaidTouched ? Number(amountPaid||0) : itemsTotal) : 0
@@ -249,40 +282,62 @@ export default function PurchasesPage() {
           : purchases.map(p=>{
             const bal = Number(p.grand_total)-Number(p.amount_paid)
             const expanded = expandedId === p.id
-            const receivedQty = (p.items||[]).reduce((sum:number,it:any)=>sum+Number(it.received_qty||0),0)
-            const orderedQty = (p.items||[]).reduce((sum:number,it:any)=>sum+Number(it.qty||0),0)
-            const hasReceipt = receivedQty > 0
+            const summary = getPurchaseReceiptSummary(p)
+            const hasReceipt = summary.received > 0
             return (
               <div key={p.id} className="rounded-xl overflow-hidden border border-line bg-surface-1">
                 <div className="p-4" onClick={()=>setExpandedId(expanded?null:p.id)}>
-                  <div className="flex justify-between items-start">
+                  <div className="flex justify-between items-start gap-3">
                     <div>
                       <p className="font-bold text-ink">{p.supplier?.contact_name||'Supplier မရှိ'}</p>
                       <p className="text-xs text-ink-muted">{new Date(p.created_at).toLocaleDateString()}</p>
+                      <p className="text-xs text-ink-muted mt-1">PO: {p.po_no || '—'}</p>
                     </div>
                     <div className="text-right">
                       <p className="font-bold text-ink">K {Number(p.grand_total).toLocaleString()}</p>
                       {bal > 0 && <p className="text-xs text-danger">ကြွေး K {bal.toLocaleString()}</p>}
                     </div>
                   </div>
-                  <div className="flex justify-between items-center mt-2">
-                    <span className="text-xs text-ink-muted">{p.is_received ? '✓ လက်ခံပြီး' : hasReceipt ? <><span className="inline-block w-2 h-2 rounded-full bg-amber-400 mr-1" />တစ်စိတ်တစ်ပိုင်း လက်ခံပြီး ({receivedQty}/{orderedQty})</> : <><Clock className="inline w-3.5 h-3.5 mr-1" />မလက်ခံရသေး</>} · {(p.items||[]).length} မျိုး {expanded?'▲':'▼'}</span>
+                  <div className="flex flex-wrap justify-between items-center gap-2 mt-3">
+                    <span className={`text-xs font-semibold ${summary.inconsistent ? 'text-danger' : summary.completed ? 'text-success' : hasReceipt ? 'text-amber-600' : 'text-ink-muted'}`}>
+                      {summary.inconsistent ? '⚠ စစ်ဆေးရန်' : summary.completed ? '✓ လက်ခံပြည့်စုံ' : hasReceipt ? 'တစ်စိတ်တစ်ပိုင်း လက်ခံပြီး' : 'မလက်ခံရသေး'}
+                    </span>
+                    <span className="text-xs text-ink-muted">{(p.items||[]).length} မျိုး {expanded?'▲':'▼'}</span>
                     <div className="flex gap-2">
                       {!p.is_received && <a href="/grn" onClick={e=>e.stopPropagation()} className="material-control inline-flex items-center justify-center min-h-11 px-3 py-1 bg-green-600 text-white rounded-lg text-xs font-medium transition-transform active:scale-95">GRN ဖြင့်လက်ခံ</a>}
                       {!p.is_received && !hasReceipt && <button onClick={e=>{e.stopPropagation();openEdit(p)}} className="px-3 py-1 bg-yellow-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110">ပြင်</button>}
                       {!p.is_received && !hasReceipt && <button onClick={e=>{e.stopPropagation();handleDelete(p.id)}} className="px-3 py-1 bg-red-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110">ဖျက်</button>}
                     </div>
                   </div>
+                  <div className="grid grid-cols-3 gap-2 mt-3 text-xs">
+                    <div className="rounded-lg bg-surface-2 p-2"><div className="text-ink-muted">မှာယူ</div><strong>{qtyText(summary.ordered)}</strong></div>
+                    <div className="rounded-lg bg-surface-2 p-2"><div className="text-ink-muted">လက်ခံ</div><strong>{qtyText(summary.received)}</strong></div>
+                    <div className="rounded-lg bg-surface-2 p-2"><div className="text-ink-muted">ကျန်</div><strong className={summary.remaining>0?'text-amber-600':'text-success'}>{qtyText(summary.remaining)}</strong></div>
+                  </div>
                 </div>
                 {expanded && (
-                  <div className="border-t px-4 pb-3 bg-surface-2">
-                    {(p.items||[]).map((it:any,i:number)=>(
-                      <div key={i} className="flex justify-between text-xs py-1 border-b last:border-0">
-                        <span>{it.product?.name||'?'}</span>
-                        <span>{it.qty} {it.product?.unit||'ခု'} · လက်ခံ {Number(it.received_qty||0)} · K {Number(it.unit_price).toLocaleString()}</span>
-                      </div>
-                    ))}
-                    <div className="flex justify-between text-xs mt-2 font-bold">
+                  <div className="border-t px-4 py-3 bg-surface-2 space-y-3">
+                    {(p.items||[]).map((it:any,i:number)=>{
+                      const detail = getReceiptBreakdown(it)
+                      return (
+                        <div key={it.id || i} className="rounded-lg border border-line bg-surface-1 p-3">
+                          <div className="flex justify-between gap-2 text-sm">
+                            <strong className="text-ink">{it.product?.name||'?'}</strong>
+                            <span className="text-xs text-ink-muted">K {Number(it.unit_price).toLocaleString()} / {it.product?.unit||'ခု'}</span>
+                          </div>
+                          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-2 text-xs">
+                            <div><span className="text-ink-muted">မှာယူ</span><div className="font-semibold">{qtyText(detail.ordered)}</div></div>
+                            <div><span className="text-ink-muted">လက်ခံ</span><div className="font-semibold">{qtyText(detail.received)}</div></div>
+                            <div><span className="text-ink-muted">ကျန်</span><div className="font-semibold text-amber-600">{qtyText(detail.remaining)}</div></div>
+                            <div><span className="text-ink-muted">ရောင်းချနိုင်</span><div className="font-semibold text-success">{detail.verified ? qtyText(detail.sellable as number) : 'အသေးစိတ် မအတည်ပြုရသေး'}</div></div>
+                            <div><span className="text-ink-muted">ပျက်စီး / Quarantine</span><div className="font-semibold text-danger">{detail.verified ? qtyText(detail.damaged as number) : 'အသေးစိတ် မအတည်ပြုရသေး'}</div></div>
+                          </div>
+                          {!detail.verified && detail.received > 0 && <p className="mt-2 text-xs text-danger">ဤလက်ခံမှတ်တမ်း၏ Good/Damaged ခွဲခြားမှုကို GRN မှတ်တမ်းနှင့် ပြန်လည်တိုက်ဆိုင်စစ်ဆေးရန် လိုအပ်သည်။</p>}
+                          {detail.overReceived && <p className="mt-2 text-xs text-danger">လက်ခံ Qty သည် မှာယူ Qty ထက် ကျော်လွန်နေသည်။</p>}
+                        </div>
+                      )
+                    })}
+                    <div className="flex justify-between text-xs font-bold">
                       <span>{t.pur_col_paid}</span><span className="text-success">K {Number(p.amount_paid).toLocaleString()}</span>
                     </div>
                   </div>
@@ -311,18 +366,42 @@ export default function PurchasesPage() {
               :purchases.length===0?(<tr><td colSpan={7} className="text-center p-8 text-ink-muted">{t.pur_no_data}</td></tr>)
               :purchases.map(p=>{
                 const bal=Number(p.grand_total)-Number(p.amount_paid)
+                const summary=getPurchaseReceiptSummary(p)
                 return(
-                  <tr key={p.id} className="border-b hover:bg-surface-2">
+                  <tr key={p.id} className="border-b hover:bg-surface-2 align-top">
                     <td className="p-3 text-xs text-ink-muted">{new Date(p.created_at).toLocaleDateString()}</td>
-                    <td className="p-3">{p.supplier?.contact_name||'-'}<div className="text-xs mt-1">{p.is_received ? '✓ လက်ခံပြီး' : (p.items||[]).some((it:any)=>Number(it.received_qty||0)>0) ? <><span className="inline-block w-2 h-2 rounded-full bg-amber-400 mr-1" />တစ်စိတ်တစ်ပိုင်း လက်ခံပြီး</> : <><Clock className="inline w-3.5 h-3.5 mr-1" />မလက်ခံရသေး</>}</div></td>
-                    <td className="p-3 text-xs text-ink-muted">
-                      {(p.items||[]).map((it:any,i:number)=>(
-                        <div key={i}>{it.product?.name||'?'} × {it.qty} {it.product?.unit||'ခု'} (လက်ခံ {Number(it.received_qty||0)})</div>
-                      ))}
+                    <td className="p-3">
+                      <div className="font-medium">{p.supplier?.contact_name||'-'}</div>
+                      <div className="text-xs text-ink-muted mt-1">{p.po_no || 'PO —'}</div>
+                      <div className={`text-xs font-semibold mt-1 ${summary.inconsistent ? 'text-danger' : summary.completed ? 'text-success' : summary.received>0 ? 'text-amber-600' : 'text-ink-muted'}`}>
+                        {summary.inconsistent ? '⚠ စစ်ဆေးရန်' : summary.completed ? '✓ လက်ခံပြည့်စုံ' : summary.received>0 ? 'တစ်စိတ်တစ်ပိုင်း' : 'မလက်ခံရသေး'}
+                      </div>
                     </td>
-                    <td className="p-3 text-right font-bold">K {Number(p.grand_total).toLocaleString()}</td>
-                    <td className="p-3 text-right text-success">K {Number(p.amount_paid).toLocaleString()}</td>
-                    <td className="p-3 text-right font-bold text-danger">K {bal.toLocaleString()}</td>
+                    <td className="p-3 text-xs text-ink-muted min-w-[380px]">
+                      <div className="grid grid-cols-3 gap-x-3 gap-y-1 mb-2 font-semibold border-b border-line pb-1">
+                        <span>မှာယူ {qtyText(summary.ordered)}</span>
+                        <span>လက်ခံ {qtyText(summary.received)}</span>
+                        <span className="text-amber-600">ကျန် {qtyText(summary.remaining)}</span>
+                      </div>
+                      {(p.items||[]).map((it:any,i:number)=>{
+                        const detail=getReceiptBreakdown(it)
+                        return (
+                          <div key={it.id || i} className="py-2 border-b last:border-0 border-line">
+                            <div className="font-medium text-ink">{it.product?.name||'?'} · K {Number(it.unit_price).toLocaleString()} / {it.product?.unit||'ခု'}</div>
+                            <div className="grid grid-cols-5 gap-2 mt-1">
+                              <span>မှာယူ {qtyText(detail.ordered)}</span>
+                              <span>လက်ခံ {qtyText(detail.received)}</span>
+                              <span>ကျန် {qtyText(detail.remaining)}</span>
+                              <span className="text-success">ရောင်းချ {detail.verified ? qtyText(detail.sellable as number) : 'စစ်ဆေးရန်'}</span>
+                              <span className="text-danger">ပျက်စီး {detail.verified ? qtyText(detail.damaged as number) : 'စစ်ဆေးရန်'}</span>
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </td>
+                    <td className="p-3 text-right font-bold whitespace-nowrap">K {Number(p.grand_total).toLocaleString()}</td>
+                    <td className="p-3 text-right text-success whitespace-nowrap">K {Number(p.amount_paid).toLocaleString()}</td>
+                    <td className="p-3 text-right font-bold text-danger whitespace-nowrap">K {bal.toLocaleString()}</td>
                     <td className="p-3 text-center">
                       <div className="flex gap-1 justify-center">
                         {!p.is_received && !(p.items||[]).some((it:any)=>Number(it.received_qty||0)>0) && <button onClick={()=>openEdit(p)} className="px-2 py-1 bg-yellow-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110">ပြင်</button>}
@@ -333,7 +412,6 @@ export default function PurchasesPage() {
                   </tr>
                 )
               })}
-            </tbody>
           </table>
         </div>
       </div>
