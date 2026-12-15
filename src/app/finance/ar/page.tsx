@@ -648,7 +648,7 @@ export default function ARPage() {
             </div>
             <div className="divide-y divide-line">
               {visibleCustomerReconciliation.map(row => (
-                <div key={row.customer_id} className="p-3 grid grid-cols-2 md:grid-cols-5 gap-2 text-xs">
+                <div key={row.customer_id} className="p-3 grid grid-cols-2 md:grid-cols-6 gap-2 text-xs">
                   <div className="col-span-2 md:col-span-1 min-w-0">
                     <p className="font-semibold text-sm">{row.customer_name}</p>
                     <p className={Number(row.balance_variance) > 0 ? 'text-warning' : 'text-danger'}>
@@ -656,7 +656,8 @@ export default function ARPage() {
                     </p>
                   </div>
                   <div><p className="text-ink-muted">Customer Balance</p><p className="font-semibold">K {Number(row.current_balance).toLocaleString()}</p></div>
-                  <div><p className="text-ink-muted">Verified / Review AR</p><p className="font-semibold">K {(Number(row.verified_invoice_balance)+Number(row.review_invoice_balance)).toLocaleString()}</p></div>
+                  <div><p className="text-ink-muted">Verified AR</p><p className="font-semibold">K {Number(row.verified_invoice_balance).toLocaleString()}</p></div>
+                  <div><p className="text-ink-muted">Review AR</p><p className="font-semibold">K {Number(row.review_invoice_balance).toLocaleString()}</p></div>
                   <div><p className="text-ink-muted">Unallocated Payment</p><p className="font-semibold">K {Number(row.unallocated_payment_total).toLocaleString()}</p></div>
                   <div><p className="text-ink-muted">Variance</p><p className="font-bold text-danger">K {Number(row.balance_variance).toLocaleString()}</p></div>
                 </div>
