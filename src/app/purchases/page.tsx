@@ -8,7 +8,7 @@ import ConfirmModal from '@/components/ui/ConfirmModal'
 import ERPModal from '@/components/ui/ERPModal'
 import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/lib/i18n'
-import { Wallet, Clock } from 'lucide-react'
+import { Wallet } from 'lucide-react'
 import Button from '@/components/ui/Button'
 import { toEnglishNumber } from '@/lib/utils'
 
@@ -412,6 +412,7 @@ export default function PurchasesPage() {
                   </tr>
                 )
               })}
+            </tbody>
           </table>
         </div>
       </div>
