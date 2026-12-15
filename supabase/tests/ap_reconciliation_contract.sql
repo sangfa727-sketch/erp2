@@ -24,6 +24,7 @@ begin
      or position('purchase ap payment ledger does not reconcile' in v_payment)=0
      or position('verified purchase ap balance' in v_payment)=0
      or position('remaining purchase amount after recorded payments' in v_payment)=0
+     or position('unallocated supplier-level ap payments must be reconciled' in v_payment)=0
      or position('v_purchase_received' in v_payment)=0
      or position('cardinality(v_grn_ids)=0' in v_payment)=0
      or position('purchase has no received grn' in v_payment)=0
