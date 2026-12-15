@@ -162,6 +162,14 @@ begin
     raise exception 'AR RUNTIME: credit return without matching ledger was not quarantined';
   end if;
 
+  select item into v_row from jsonb_array_elements(v_data->'customer_reconciliation') item where item->>'customer_id'=v_c_mismatch::text;
+  if v_row is null or (v_row->>'balance_variance')::numeric<>-30000 then
+    raise exception 'AR RUNTIME: customer balance variance did not expose the legacy source mismatch';
+  end if;
+  if (v_data->'summary'->>'customer_balance_variance_total')::numeric<>35000 then
+    raise exception 'AR RUNTIME: aggregate customer balance variance is incorrect';
+  end if;
+
   if exists(select 1 from jsonb_array_elements(v_data->'rows') item where item->>'transaction_id'=v_t_other::text)
      or exists(select 1 from jsonb_array_elements(v_data->'rows') item where item->>'transaction_id'=v_t_reversed::text) then
     raise exception 'AR RUNTIME: cross-tenant or reversed transaction leaked into AR reconciliation';
