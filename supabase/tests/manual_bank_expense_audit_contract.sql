@@ -99,6 +99,12 @@ DO $expense_audit$
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM public.audit_events
+    WHERE event_name='manual_expense_created'
+      AND payload_json->>'record_id'='dddddddd-dddd-4ddd-8ddd-dddddddddddd'
+      AND payload_json->'after'->>'ledger_entry_group_id' IS NULL
+  ) THEN RAISE EXCEPTION 'AUDIT: unposted expense creation must not be labeled as posted'; END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.audit_events
     WHERE event_name='manual_expense_updated'
       AND payload_json->>'record_id'='dddddddd-dddd-4ddd-8ddd-dddddddddddd'
       AND payload_json->'before'->>'amount'='10.00'
