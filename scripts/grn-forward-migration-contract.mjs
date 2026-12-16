@@ -29,5 +29,5 @@ const checks = [
     /notify\s+pgrst\s*,\s*'reload schema'/i.test(forward)],
 ]
 const failed = checks.filter(([, ok]) => !ok)
-for (const [name, ok] of checks) process.stdout.write(`${ok ? 'PASS' : 'FAIL'} ${name}\\n`)
+for (const [name, ok] of checks) process.stdout.write((ok ? 'PASS' : 'FAIL') + ' ' + name + '\n')
 if (failed.length) process.exit(1)
