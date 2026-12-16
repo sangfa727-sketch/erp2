@@ -145,6 +145,7 @@ begin
      or has_column_privilege('authenticated', 'public.contacts', 'company_id', 'UPDATE')
      or has_column_privilege('authenticated', 'public.products', 'stock_qty', 'UPDATE')
      or has_column_privilege('authenticated', 'public.products', 'stock_qty', 'INSERT')
+     or has_column_privilege('anon', 'public.products', 'stock_qty', 'INSERT')
      or has_table_privilege('authenticated', 'public.products', 'INSERT')
      or not has_column_privilege('authenticated', 'public.products', 'name', 'INSERT')
      or has_table_privilege('authenticated', 'public.expenses', 'INSERT') then
