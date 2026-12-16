@@ -498,3 +498,39 @@ Do not begin schema/RPC/UI implementation until this consolidated trip model is 
 - Confirm the source-aware payable subledger and AP UI/API response compatibility.
 - Define exact allocation rounding and partial-GRN math, then prove with runtime fixtures.
 - Obtain a reproducible local/CI test path. No Production data writes, migration, or deployment are permitted by this design task.
+
+
+## 15. Implementation-readiness audit — Production schema compatibility
+
+Read-only metadata inspection of the current Production schema was performed on 2026-12-17. No business rows were read, and no Production data or schema was changed.
+
+### 15.1 Confirmed relational constraints
+
+- `contacts.contact_type` is constrained to `customer` or `supplier`. Do not add a third `carrier` value as a casual feature change. Model carrier capability separately (for example, a company-scoped contact-role relation or an explicit carrier profile) while preserving existing supplier/customer semantics and supplier AP behavior.
+- `purchases` has `company_id` and `supplier_id`, but its inspected foreign keys independently reference `companies(id)` and `contacts(id)`; there is no composite company/supplier foreign key. Every new trip-cargo assignment must validate that Purchase and Supplier belong to the same active company.
+- `purchase_items` contains `purchase_id`, `product_id`, `qty`, `received_qty`, and `unit_price`; it has no `company_id` and no purchase-unit snapshot column in the inspected schema. Its foreign keys independently reference Purchase and Product. New cargo-line assignment must validate the parent Purchase, its Supplier, and Product company scope through the parent relationships.
+- `products` contains `company_id` and a single `unit` text field. No unit-conversion table was found in the inspected public schema. Do not infer that purchase quantity and stock quantity are interchangeable. The new design needs an explicit unit snapshot and conversion factor (or a strict same-unit restriction for the first release).
+- `grn` contains both `purchase_id` and `supplier_id`, but the inspected foreign keys independently reference Purchase and Contact. `grn_items.purchase_item_id` independently references `purchase_items(id)`. Preserve the existing Purchase-specific GRN model and add explicit same-company / same-purchase / same-supplier validation in the receiving RPC or safe composite relational constraints.
+- `shipments` has one polymorphic `ref_type/ref_id` reference (purchase, sale, standalone), company scope, and a single origin/destination/status. Its inspected constraints do not provide a composite `(company_id,id)` key or a relational Purchase FK for the polymorphic reference. It is not a safe primary Trip/Cargo model for consolidated multi-purchase journeys.
+- `purchase_shipment_costs` has mandatory Purchase, Shipment and Expense references, plus `UNIQUE(shipment_id)` and `UNIQUE(expense_id)`. Its FKs are single-column. Preserve it for legacy GRN compatibility; do not repurpose it as the multi-cost-line allocation store or drop its uniqueness before a proven migration.
+- `ap_payments` has nullable `purchase_id`, `contact_id`, `company_id`, and `bank_account_id`, but no source discriminator. Its FKs are single-column. Keep it purchase-oriented until a source-aware AP design is implemented end-to-end.
+- `bank_accounts` is company-scoped, but the inspected FK from payment records to bank accounts is by ID only. New Finance RPCs must validate bank-account company, active/deleted state and sufficient balance rules while holding the relevant row lock.
+
+### 15.2 Architecture decisions required by those constraints
+
+1. Treat new `transport_trips`, `trip_cargo`, `transport_stages`, `stage_cargo`, `shipment_cost_lines`, `shipment_cost_allocations`, shipment-cost payables and settlement events as first-class records. Keep legacy `shipments` and `purchase_shipment_costs` as a compatibility path, not the source of truth for the new workflow.
+2. Use company-scoped composite unique keys and foreign keys on new tables. Where legacy parent tables cannot safely be altered, use a server-side RPC that derives company from trusted auth context, locks the referenced rows, validates every parent-child company relationship and rejects mismatched Purchase/Supplier/Product/Carrier references. Do not rely on RLS alone.
+3. For the first release, require the Purchase line's product stock unit to match the cargo unit, unless a validated unit-conversion snapshot is explicitly implemented. Never silently convert quantities.
+4. Keep GRN Purchase-specific. A consolidated Trip must fan out to separate Purchase receipts; each Purchase's freight allocation, partial receipt and final residual must remain independent.
+5. Keep carrier identity distinct from the cost beneficiary. A carrier may be a supplier contact for AP purposes, but the carrier role must be explicit and must not cause a carrier payable to be incorrectly assigned to the goods supplier.
+6. Do not change existing Shipment delivery's automatic Cash posting until a backward-compatible replacement path and regression tests are ready. The known hardcoded Cash side effect remains a blocking defect for Bank/Credit shipment costs.
+
+### 15.3 Readiness blockers and safe execution boundary
+
+- The Production schema is available for metadata/function-definition reads only in this audit. No Production business data was queried.
+- Runtime tests for the new multi-supplier workflow cannot be run against Production. They must run in disposable local/CI PostgreSQL with deterministic fixtures.
+- The current working environment previously lacked a repository checkout, Supabase CLI, PostgreSQL client and Docker; GitHub DNS resolution also failed during clone attempts. Until a reproducible checkout/test path is available, no application code or migration should be authored as implementation.
+- Existing GitHub CI contract tests are useful but do not replace new runtime tests for consolidated cargo movement, per-Purchase allocation, payable settlement, partial GRN residuals, concurrency and cross-tenant rejection.
+- The design branch has no open PR. Keep it as a design branch until implementation prerequisites and review are complete.
+
+Implementation may proceed only after the local/CI test path is reproducible, the unit policy and carrier-role model are decided, and the source-aware payable + per-Purchase allocation contract is fully specified. Production migration and deployment remain separately gated by explicit approval.
