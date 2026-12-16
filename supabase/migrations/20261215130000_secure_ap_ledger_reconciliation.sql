@@ -360,3 +360,6 @@ create index if not exists idx_ap_payments_company_unlinked_supplier
 
 revoke all on function public.rpc_ap_reconciliation_v1(integer,integer) from public,anon;
 grant execute on function public.rpc_ap_reconciliation_v1(integer,integer) to authenticated;
+
+-- Refresh PostgREST's schema cache so the newly defined RPC is discoverable immediately.
+NOTIFY pgrst, 'reload schema';
