@@ -124,13 +124,17 @@ export default function APPage() {
       setPurchasePage(1)
       setPaymentPage(1)
     } catch (error) {
-      console.error('[AP] load failed:', error)
-      setCreditPurchases([])
-      setUnresolvedPurchases([])
-      setOpenCommitments([])
-      setBankAccounts([])
-      setPayments([])
-      setLoadError('ပေးရန်ရှိငွေစာရင်း ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
+      const diagnostic = error as { code?: unknown; message?: unknown; details?: unknown; hint?: unknown }
+      const errorCode = typeof diagnostic?.code === 'string' && diagnostic.code.trim() ? diagnostic.code : 'UNKNOWN'
+      console.error('[AP] load failed:', {
+        code: errorCode,
+        message: diagnostic?.message,
+        details: diagnostic?.details,
+        hint: diagnostic?.hint,
+      })
+      // Keep the last successfully loaded data visible. A failed refresh is not
+      // evidence that accounting records were deleted or should be cleared.
+      setLoadError(`ပေးရန်ရှိငွေစာရင်း ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။ (Error Code: ${errorCode})`)
     } finally {
       setLoading(false)
     }
