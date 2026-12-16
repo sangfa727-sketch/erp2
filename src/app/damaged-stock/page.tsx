@@ -37,6 +37,7 @@ export default function DamagedStockPage() {
   const [returnCaseError, setReturnCaseError] = useState('')
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
+  const [loadedCompanyId, setLoadedCompanyId] = useState<string | null>(null)
   const [returningItem, setReturningItem] = useState<any | null>(null)
   const [returnQuantity, setReturnQuantity] = useState('')
   const [returnNote, setReturnNote] = useState('')
@@ -56,8 +57,10 @@ export default function DamagedStockPage() {
   const fetchAll = async () => {
     setLoading(true)
     setLoadError('')
+    let requestedCompanyId: string | null = null
     try {
       const cid = await getCompanyId()
+      requestedCompanyId = cid || null
       if (!cid) {
         setItems([])
         setSupplierReturns([])
@@ -65,6 +68,7 @@ export default function DamagedStockPage() {
         setCanManageDamage(false)
         setCanManagePurchases(false)
         setCanManagePos(false)
+        setLoadedCompanyId(null)
         setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
         return
       }
@@ -103,11 +107,17 @@ export default function DamagedStockPage() {
       } else {
         setBankAccounts([])
       }
+      setLoadedCompanyId(cid)
     } catch (error) {
       console.error('[Damaged Stock] load failed:', error)
-      setItems([])
-      setSupplierReturns([])
-      setBankAccounts([])
+      // Preserve same-tenant read snapshots, but fail closed on every management action.
+      // Never retain another tenant's rows when identity changes or cannot be verified.
+      if (!requestedCompanyId || requestedCompanyId !== loadedCompanyId) {
+        setItems([])
+        setSupplierReturns([])
+        setBankAccounts([])
+        setLoadedCompanyId(null)
+      }
       setCanManageDamage(false)
       setCanManagePurchases(false)
       setCanManagePos(false)
