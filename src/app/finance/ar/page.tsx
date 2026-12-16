@@ -420,6 +420,10 @@ export default function ARPage() {
     try {
       const cid = await getCompanyId()
       if (!cid) throw new Error('Company context unavailable')
+      if (cid !== loadedCompanyId) {
+        await fetchAll()
+        return
+      }
       const { data: reconciliation, error: reconciliationError } = await supabase.rpc('rpc_ar_reconciliation_v1', {
         p_limit: 1000,
         p_offset: loadedRows,
@@ -440,6 +444,11 @@ export default function ARPage() {
           customer_balance: Number(row.customer_balance),
         } : null
       }).filter(Boolean) as CreditSale[]
+      const confirmedCompanyId = await getCompanyId()
+      if (confirmedCompanyId !== cid || confirmedCompanyId !== loadedCompanyId) {
+        await fetchAll()
+        return
+      }
       setCreditSales(previous => [...previous, ...credits])
       setReviewRows(previous => [...previous, ...rows.filter(row => row.status !== 'verified')])
       setCustomerReconciliation(((reconciliation as any)?.customer_reconciliation || []) as ARCustomerReconciliation[])
