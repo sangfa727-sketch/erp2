@@ -291,3 +291,14 @@ A dedicated source-aware shipment payable subledger is required unless the AP mo
 - Verify exact COA active-account state per tenant through an approved non-business-data metadata/aggregate check before enabling posting.
 - Verify bank account balance updates and ledger attribution reconcile under concurrent AP and expense payments.
 - Decide whether supplier balance is a materialized control total or derived from payable source rows; migration must reconcile existing balances before changing update semantics.
+
+
+### Confirmed RPC grants and immutable ledger trigger
+
+A final read-only grant/trigger check confirmed:
+
+- The idempotent `rpc_record_expense_v2(text,date,text,text,numeric,text,uuid,text,uuid)` overload is executable by `authenticated`.
+- The older non-idempotent `rpc_record_expense_v2(date,text,text,numeric,text,uuid,text,uuid)` overload is executable by `postgres` only; it is not exposed to `authenticated`. New workflows must call only the idempotent overload.
+- `rpc_record_ap_payment_v2` and `rpc_ap_reconciliation_v1` are executable by `authenticated` (with internal AP permission checks).
+- Ledger has BEFORE UPDATE and BEFORE DELETE triggers calling `fn_block_ledger_mutations()`; the ledger remains append-only through those mutation paths.
+- No direct table triggers were found on `ap_payments`, `bank_accounts`, or `expenses` in the inspected Production metadata. Source mutation, audit event, balance update, and journal creation therefore need to remain explicit in the atomic SECURITY DEFINER RPC transaction; do not assume a hidden trigger will provide missing audit coverage.
