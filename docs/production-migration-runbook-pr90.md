@@ -46,6 +46,9 @@ Before scheduling the change:
 
 ## 4. Controlled application
 
+- Before the first migration, establish and verify a change-window write freeze for the affected write paths: Supplier Return dispatch/settlement, AP payments, GRN creation, and AR payments. Confirm in-flight requests/transactions have drained.
+- Keep the write freeze in place across all six migrations, post-migration schema/security checks, and deployment of an application version compatible with the new RPC/schema contracts. Re-enable writes only after the release owner signs off the verification evidence.
+- The base Supplier Return migration temporarily introduces the legacy v1 lifecycle RPC before the v2 migration revokes browser execution. Do not leave this intermediate state exposed to normal application traffic. If an existing, tested maintenance/write-freeze control cannot be demonstrated, STOP; do not improvise unapproved Production DDL or proceed with the migration window.
 - Use the Supabase migration workflow for the exact approved project and exact reviewed files.
 - Apply one migration at a time in the intended order, checking the result and migration history after each one.
 - Stop immediately on any SQL error, unexpected object definition, lock/availability issue, or migration-history mismatch.
