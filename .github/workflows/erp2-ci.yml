@@ -338,6 +338,14 @@ jobs:
       - name: Financial integrity source contract
         run: node scripts/financial-integrity-contract.mjs
 
+      - name: Finite financial amount migration and runtime contract
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/finite_financial_amount_test
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres finite_financial_amount_test
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/finite_financial_amount_contract.sql
+
       - name: API security source contract
         run: node scripts/api-security-contract.mjs
 
