@@ -33,6 +33,9 @@ const checks = [
   ['legacy_review cases are read-only in refund, offset, and rejection actions',
     page.includes("item.status !== 'legacy_review'") &&
     page.includes("item.status !== 'legacy_review' && remainingUndecidedQuantity > 0")],
+  ['Damaged Stock refresh revalidates tenant identity before committing data',
+    page.includes("if (confirmedCompanyId !== initialCompanyId) throw new Error('Active company changed during Damaged Stock refresh')") &&
+    page.includes('requestedCompanyId = null') && page.includes('requestedCompanyId = initialCompanyId')],
   ['Damaged Stock refresh preserves same-tenant read snapshots but fails closed on management permissions',
     page.includes('const [loadedCompanyId, setLoadedCompanyId] = useState<string | null>(null)') &&
     page.includes('let requestedCompanyId: string | null = null') &&
