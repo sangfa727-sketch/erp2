@@ -1,0 +1,85 @@
+-- Isolated forward-migration execution contract.
+-- The stub represents the already-deployed 8-argument RPC and its existing ACL.
+DO $roles$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+    CREATE ROLE anon NOLOGIN;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+    CREATE ROLE authenticated NOLOGIN;
+  END IF;
+END
+$roles$;
+
+CREATE SCHEMA IF NOT EXISTS extensions;
+CREATE TABLE public.purchases (
+  id uuid PRIMARY KEY,
+  company_id uuid,
+  supplier_id uuid,
+  items_total numeric,
+  amount_paid numeric,
+  prepaid_amount numeric,
+  is_received boolean,
+  transport_fee numeric,
+  grand_total numeric,
+  ledger_entry_group_id uuid
+);
+
+CREATE FUNCTION public.rpc_create_grn_v2(
+  p_grn_no text,
+  p_supplier_id uuid,
+  p_received_date date,
+  p_vehicle_no text,
+  p_carrier_name text,
+  p_notes text,
+  p_items jsonb,
+  p_purchase_id uuid DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = pg_catalog, extensions, public, pg_temp
+AS $stub$ SELECT '{}'::jsonb $stub$;
+
+REVOKE ALL ON FUNCTION public.rpc_create_grn_v2(text,uuid,date,text,text,text,jsonb,uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.rpc_create_grn_v2(text,uuid,date,text,text,text,jsonb,uuid) TO authenticated;
+
+\ir ../migrations/20261216200000_replace_grn_rpc_generated_cost_fix.sql
+
+DO $assert$
+DECLARE
+  v_oid oid := 'public.rpc_create_grn_v2(text,uuid,date,text,text,text,jsonb,uuid)'::regprocedure;
+  v_definition text;
+  v_acl aclitem[];
+BEGIN
+  SELECT pg_get_functiondef(v_oid), p.proacl
+    INTO v_definition, v_acl
+  FROM pg_proc p
+  WHERE p.oid = v_oid;
+
+  IF NOT EXISTS (SELECT 1 FROM pg_proc WHERE oid = v_oid AND prosecdef) THEN
+    RAISE EXCEPTION 'Forward migration did not preserve SECURITY DEFINER';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_proc p
+    WHERE p.oid = v_oid
+      AND 'search_path=pg_catalog, extensions, public, pg_temp' = ANY(p.proconfig)
+  ) THEN
+    RAISE EXCEPTION 'Forward migration did not preserve the restricted search_path';
+  END IF;
+  IF has_function_privilege('authenticated', v_oid, 'EXECUTE') IS NOT TRUE
+     OR has_function_privilege('anon', v_oid, 'EXECUTE') IS TRUE
+     OR EXISTS (
+       SELECT 1 FROM aclexplode(coalesce(v_acl, acldefault('f', (SELECT proowner FROM pg_proc WHERE oid = v_oid))))
+       WHERE grantee = 0 AND privilege_type = 'EXECUTE'
+     ) THEN
+    RAISE EXCEPTION 'Forward migration changed the deployed RPC execution boundary';
+  END IF;
+  IF v_definition ~* 'insert\\s+into\\s+public\\.damaged_stock\\s*\\([^)]*\\btotal_cost\\b' THEN
+    RAISE EXCEPTION 'Forward RPC still explicitly writes GENERATED ALWAYS total_cost';
+  END IF;
+  IF v_definition !~* 'landed_unit_cost, qty_remaining' THEN
+    RAISE EXCEPTION 'Forward RPC lost the separate landed unit cost fields';
+  END IF;
+END
+$assert$;
