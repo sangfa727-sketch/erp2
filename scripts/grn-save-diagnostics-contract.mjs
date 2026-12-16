@@ -20,6 +20,9 @@ const checks = [
     page.includes("console.error('[GRN] save RPC rejected:'") &&
     page.includes('details: error.details') &&
     page.includes('hint: error.hint')],
+  ['GRN refresh revalidates the active tenant immediately before committing data',
+    page.includes("if (confirmedCompanyId !== initialCompanyId) throw new Error('Active company changed during GRN refresh')") &&
+    page.includes('requestedCompanyId = null') && page.includes('requestedCompanyId = initialCompanyId')],
   ['GRN refresh preserves last successful rows only for the same verified tenant',
     page.includes('const [loadedCompanyId, setLoadedCompanyId] = useState<string | null>(null)') &&
     page.includes('let requestedCompanyId: string | null = null') &&
