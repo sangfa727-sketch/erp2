@@ -97,6 +97,7 @@ BEGIN
       AND event_name='test_before_company_deletion'
       AND payload_json->>'source'='owner_delete_fixture'
       AND archived_by='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+      AND archive_reason='company_deletion'
   ) THEN
     RAISE EXCEPTION 'DATA INTEGRITY: company deletion failed to preserve the original audit evidence';
   END IF;
