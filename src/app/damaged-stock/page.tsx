@@ -583,10 +583,23 @@ export default function DamagedStockPage() {
               )}
               {returnCaseActionType === 'credit_note_confirmed' && (
                 <div className="rounded-lg border border-info-border bg-info-bg p-3 text-xs text-info space-y-1">
-                  <p>Supplier Cost Basis: K {(Number(returnCaseQuantity||0)*Number(returnCaseAction.supplier_unit_cost||0)).toLocaleString()}</p>
-                  <p>Landed Inventory Value: K {(Number(returnCaseQuantity||0)*Number(returnCaseAction.landed_unit_cost||0)).toLocaleString()}</p>
-                  <p>Freight Loss (5200): K {((Number(returnCaseQuantity||0)*Number(returnCaseAction.landed_unit_cost||0))-(Number(returnCaseQuantity||0)*Number(returnCaseAction.supplier_unit_cost||0))).toLocaleString()}</p>
-                  <p>Damage Loss (5100): K {Math.max(0,(Number(returnCaseQuantity||0)*Number(returnCaseAction.supplier_unit_cost||0))-Number(returnCaseAmount||0)).toLocaleString()}</p>
+                  {(() => {
+                    const creditedBefore = Number(returnCaseAction.credit_note_quantity || 0)
+                    const requestedQuantity = Number(returnCaseQuantity || 0)
+                    const supplierUnitCost = Number(returnCaseAction.supplier_unit_cost || 0)
+                    const landedUnitCost = Number(returnCaseAction.landed_unit_cost || 0)
+                    const roundCurrency = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100
+                    const supplierCostDelta = roundCurrency((creditedBefore + requestedQuantity) * supplierUnitCost) - roundCurrency(creditedBefore * supplierUnitCost)
+                    const landedValueDelta = roundCurrency((creditedBefore + requestedQuantity) * landedUnitCost) - roundCurrency(creditedBefore * landedUnitCost)
+                    return (
+                      <>
+                        <p>Supplier Cost Basis: K {supplierCostDelta.toLocaleString()}</p>
+                        <p>Landed Inventory Value: K {landedValueDelta.toLocaleString()}</p>
+                        <p>Freight Loss (5200): K {(landedValueDelta - supplierCostDelta).toLocaleString()}</p>
+                        <p>Damage Loss (5100): K {Math.max(0,supplierCostDelta-Number(returnCaseAmount||0)).toLocaleString()}</p>
+                      </>
+                    )
+                  })()}
                 </div>
               )}
               {['credit_note_confirmed','refund_recorded','offset_recorded'].includes(returnCaseActionType) && (
@@ -594,7 +607,9 @@ export default function DamagedStockPage() {
                   {returnCaseActionType === 'credit_note_confirmed' ? 'Credit Note Amount' : returnCaseActionType === 'refund_recorded' ? 'Refund Amount' : 'Offset Amount'}
                   <input type="number" min="0.01" step="0.01"
                     max={returnCaseActionType === 'credit_note_confirmed'
-                      ? Math.round(Number(returnCaseQuantity||0)*Number(returnCaseAction.supplier_unit_cost||0)*100)/100
+                      ? Math.max(0,
+                          Math.round(((Number(returnCaseAction.credit_note_quantity||0)+Number(returnCaseQuantity||0))*Number(returnCaseAction.supplier_unit_cost||0)+Number.EPSILON)*100)/100
+                          - Math.round((Number(returnCaseAction.credit_note_quantity||0)*Number(returnCaseAction.supplier_unit_cost||0)+Number.EPSILON)*100)/100)
                       : Math.max(0,Number(returnCaseAction.credit_note_amount||0)-Number(returnCaseAction.credit_note_refunded_amount||0)-Number(returnCaseAction.offset_amount||0))}
                     value={returnCaseAmount} disabled={returnCaseAttempted || returnCaseSubmitting}
                     onChange={e=>setReturnCaseAmount(e.target.value)} required className="mt-1 w-full rounded-lg border border-line px-3 py-2" />
