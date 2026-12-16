@@ -20,6 +20,12 @@ const checks = [
     page.includes("console.error('[GRN] save RPC rejected:'") &&
     page.includes('details: error.details') &&
     page.includes('hint: error.hint')],
+  ['GRN refresh preserves last successful rows only for the same verified tenant',
+    page.includes('const [loadedCompanyId, setLoadedCompanyId] = useState<string | null>(null)') &&
+    page.includes('let requestedCompanyId: string | null = null') &&
+    page.includes('requestedCompanyId !== loadedCompanyId') &&
+    page.includes('setLoadedCompanyId(cid)') &&
+    page.includes('// If tenant identity is unavailable or changed, clear stale rows to avoid cross-tenant display.')],
   ['GRN does not expose raw backend messages directly in the user-facing alert',
     !page.includes("setMsg(error.message)")],
 ]
