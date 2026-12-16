@@ -506,3 +506,38 @@ jobs:
 
       - name: Purchase receiving breakdown source contract
         run: node scripts/purchase-receiving-breakdown-contract.mjs
+
+
+  grn-forward-migration-regression:
+    name: GRN forward-migration regression contract
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: grn_forward_contract
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d grn_forward_contract"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Verify canonical GRN forward-migration source contract
+        run: node scripts/grn-forward-migration-contract.mjs
+
+      - name: Execute isolated PostgreSQL GRN forward-migration and ACL contract
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/grn_forward_contract
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/grn_forward_migration_execution_contract.sql
