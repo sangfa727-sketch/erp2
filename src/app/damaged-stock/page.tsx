@@ -107,6 +107,11 @@ export default function DamagedStockPage() {
       } else {
         setBankAccounts([])
       }
+      const initialCompanyId = cid
+      requestedCompanyId = null
+      const confirmedCompanyId = await getCompanyId()
+      if (confirmedCompanyId !== initialCompanyId) throw new Error('Active company changed during Damaged Stock refresh')
+      requestedCompanyId = initialCompanyId
       setLoadedCompanyId(cid)
     } catch (error) {
       console.error('[Damaged Stock] load failed:', error)
