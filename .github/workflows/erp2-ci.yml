@@ -323,6 +323,9 @@ jobs:
       - name: GRN save diagnostics source contract
         run: node scripts/grn-save-diagnostics-contract.mjs
 
+      - name: GRN forward migration source contract
+        run: node scripts/grn-forward-migration-contract.mjs
+
       - name: Financial integrity source contract
         run: node scripts/financial-integrity-contract.mjs
 
