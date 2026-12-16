@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 
 const page = readFileSync('src/app/damaged-stock/page.tsx', 'utf8')
-const migration = readFileSync('supabase/migrations/20261216120000_damaged_supplier_return_accounting_policy_v2.sql', 'utf8').toLowerCase()
+const migration = readFileSync('supabase/migrations/20261216162910_damaged_supplier_return_accounting_policy_v2.sql', 'utf8').toLowerCase()
 
 const dispatchStart = migration.indexOf('create or replace function public.rpc_return_damaged_stock_to_supplier(')
 const dispatchEnd = migration.indexOf('$function$;', dispatchStart)
