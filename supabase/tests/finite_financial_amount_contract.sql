@@ -31,6 +31,13 @@ RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, extensions, public, pg_temp
 AS $$ BEGIN RETURN '{}'::jsonb; END $$;
 
+CREATE OR REPLACE FUNCTION public.rpc_adjust_product_stock_v2(
+  p_product_id uuid, p_delta numeric, p_reason text
+)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, extensions, public, pg_temp
+AS $ BEGIN RETURN '{}'::jsonb; END $;
+
 CREATE OR REPLACE FUNCTION public.rpc_record_expense_v2(
   p_idempotency_key text, p_expense_date date, p_category text, p_description text,
   p_amount numeric, p_paid_by text DEFAULT 'cash', p_bank_account_id uuid DEFAULT NULL,
@@ -43,6 +50,8 @@ AS $$ BEGIN RETURN '{}'::jsonb; END $$;
 REVOKE ALL ON FUNCTION public.rpc_create_manual_ar(text,uuid,numeric,date,text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_create_manual_ar(text,uuid,numeric,date,text) TO authenticated, service_role;
 REVOKE ALL ON FUNCTION public.rpc_record_expense_v2(text,date,text,text,numeric,text,uuid,text,uuid) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.rpc_adjust_product_stock_v2(uuid,numeric,text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_adjust_product_stock_v2(uuid,numeric,text) TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.rpc_record_expense_v2(text,date,text,text,numeric,text,uuid,text,uuid) TO authenticated;
 
 \ir ../migrations/20261216220000_reject_non_finite_manual_ar_and_expense_amounts.sql
@@ -51,24 +60,30 @@ DO $contract$
 DECLARE
   v_ar_def text;
   v_expense_def text;
+  v_stock_def text;
   v_amount numeric;
   v_ar_oid oid := 'public.rpc_create_manual_ar(text,uuid,numeric,date,text)'::regprocedure;
   v_expense_oid oid := 'public.rpc_record_expense_v2(text,date,text,text,numeric,text,uuid,text,uuid)'::regprocedure;
+  v_stock_oid oid := 'public.rpc_adjust_product_stock_v2(uuid,numeric,text)'::regprocedure;
 BEGIN
   v_ar_def := lower(pg_get_functiondef(v_ar_oid));
   v_expense_def := lower(pg_get_functiondef(v_expense_oid));
+  v_stock_def := lower(pg_get_functiondef(v_stock_oid));
 
   IF position('p_amount::text in (' IN v_ar_def) = 0
      OR position('p_amount::text in (' IN v_ar_def) > position('pg_advisory_xact_lock' IN v_ar_def)
      OR position('p_amount::text in (' IN v_expense_def) = 0
-     OR position('p_amount::text in (' IN v_expense_def) > position('pg_advisory_xact_lock' IN v_expense_def) THEN
+     OR position('p_amount::text in (' IN v_expense_def) > position('pg_advisory_xact_lock' IN v_expense_def)
+     OR position('p_delta::text in (' IN v_stock_def) = 0 THEN
     RAISE EXCEPTION 'Finite amount guards must run before idempotency hashing/locking';
   END IF;
 
   IF NOT (SELECT prosecdef FROM pg_proc WHERE oid = v_ar_oid)
      OR NOT (SELECT prosecdef FROM pg_proc WHERE oid = v_expense_oid)
      OR NOT (SELECT proconfig @> ARRAY['search_path=pg_catalog, extensions, public, pg_temp'] FROM pg_proc WHERE oid = v_ar_oid)
-     OR NOT (SELECT proconfig @> ARRAY['search_path=pg_catalog, extensions, public, pg_temp'] FROM pg_proc WHERE oid = v_expense_oid) THEN
+     OR NOT (SELECT prosecdef FROM pg_proc WHERE oid = v_stock_oid)
+     OR NOT (SELECT proconfig @> ARRAY['search_path=pg_catalog, extensions, public, pg_temp'] FROM pg_proc WHERE oid = v_expense_oid)
+     OR NOT (SELECT proconfig @> ARRAY['search_path=pg_catalog, extensions, public, pg_temp'] FROM pg_proc WHERE oid = v_stock_oid) THEN
     RAISE EXCEPTION 'SECURITY DEFINER or restricted search_path changed unexpectedly';
   END IF;
 
@@ -79,7 +94,11 @@ BEGIN
      OR NOT has_function_privilege('authenticated', v_expense_oid, 'EXECUTE')
      OR has_function_privilege('service_role', v_expense_oid, 'EXECUTE')
      OR has_function_privilege('anon', v_expense_oid, 'EXECUTE')
-     OR has_function_privilege('public', v_expense_oid, 'EXECUTE') THEN
+     OR has_function_privilege('public', v_expense_oid, 'EXECUTE')
+     OR NOT has_function_privilege('authenticated', v_stock_oid, 'EXECUTE')
+     OR NOT has_function_privilege('service_role', v_stock_oid, 'EXECUTE')
+     OR has_function_privilege('anon', v_stock_oid, 'EXECUTE')
+     OR has_function_privilege('public', v_stock_oid, 'EXECUTE') THEN
     RAISE EXCEPTION 'CREATE OR REPLACE did not preserve the expected financial RPC ACLs';
   END IF;
 
@@ -94,6 +113,13 @@ BEGIN
     BEGIN
       PERFORM public.rpc_record_expense_v2('expense-finite-001', CURRENT_DATE, 'test', 'test', v_amount, 'cash', NULL, 'general', NULL);
       RAISE EXCEPTION 'Expense unexpectedly accepted non-finite amount %', v_amount;
+    EXCEPTION WHEN SQLSTATE '22023' THEN
+      NULL;
+    END;
+
+    BEGIN
+      PERFORM public.rpc_adjust_product_stock_v2('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', v_amount, 'finite amount contract');
+      RAISE EXCEPTION 'Stock adjustment unexpectedly accepted non-finite delta %', v_amount;
     EXCEPTION WHEN SQLSTATE '22023' THEN
       NULL;
     END;
