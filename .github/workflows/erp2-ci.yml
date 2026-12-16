@@ -256,6 +256,27 @@ jobs:
           wait "$first_pid"
           grep -q '"idempotent_replay": true' /tmp/supplier-return-idempotent-b.log
 
+          # Credit Note posting is the financial race boundary: competing
+          # quantity allocations must serialize, and a duplicate key must not
+          # create a second journal group or AP balance mutation.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false); BEGIN; SELECT public.rpc_update_damaged_supplier_return_v2('concurrent-credit-a-0001','$case_id','credit_note_confirmed',3,30,'CN-CONCURRENT-001',NULL,'first concurrent credit note'); SELECT pg_sleep(3); COMMIT;" >/tmp/supplier-return-credit-a.log 2>&1 &
+          first_pid=$!
+          sleep 1
+          if psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false); SELECT public.rpc_update_damaged_supplier_return_v2('concurrent-credit-b-0001','$case_id','credit_note_confirmed',3,30,'CN-CONCURRENT-002',NULL,'second concurrent credit note');" >/tmp/supplier-return-credit-b.log 2>&1; then
+            wait "$first_pid"
+            echo "Concurrent Credit Note over-credited accepted quantity but unexpectedly succeeded"
+            exit 1
+          fi
+          wait "$first_pid"
+          grep -q "Credit Note quantity exceeds accepted quantity not yet credited" /tmp/supplier-return-credit-b.log
+
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false); BEGIN; SELECT public.rpc_update_damaged_supplier_return_v2('concurrent-credit-same-key-0001','$case_id','credit_note_confirmed',1,10,'CN-CONCURRENT-003',NULL,'same concurrent credit note'); SELECT pg_sleep(3); COMMIT;" >/tmp/supplier-return-credit-idem-a.log 2>&1 &
+          first_pid=$!
+          sleep 1
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false); SELECT public.rpc_update_damaged_supplier_return_v2('concurrent-credit-same-key-0001','$case_id','credit_note_confirmed',1,10,'CN-CONCURRENT-003',NULL,'same concurrent credit note');" >/tmp/supplier-return-credit-idem-b.log 2>&1
+          wait "$first_pid"
+          grep -q '"idempotent_replay": true' /tmp/supplier-return-credit-idem-b.log
+
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
           DO $assert$
           DECLARE
