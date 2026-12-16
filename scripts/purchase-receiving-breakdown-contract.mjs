@@ -4,6 +4,12 @@ const page = readFileSync('src/app/purchases/page.tsx', 'utf8')
 const checks = [
   ['Purchase lines load their linked GRN receipt quantities',
     page.includes('receipt_lines:grn_items!grn_items_purchase_item_id_fkey(qty_received,qty_good,qty_damaged)')],
+  ['Purchase refresh preserves last successful rows only for the same verified tenant',
+    page.includes('const [loadedCompanyId, setLoadedCompanyId] = useState<string | null>(null)') &&
+    page.includes('let requestedCompanyId: string | null = null') &&
+    page.includes('requestedCompanyId !== loadedCompanyId') &&
+    page.includes('setLoadedCompanyId(cid)') &&
+    page.includes('// If tenant identity is unavailable or changed, clear stale rows to avoid cross-tenant display.')],
   ['ordered, received, and remaining quantities are derived per PO line',
     page.includes('remaining: Math.max(0, ordered - received)') &&
     page.includes('Number(item.qty ?? 0)') &&
