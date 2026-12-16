@@ -83,17 +83,17 @@ interface ManualAR {
   date: string
 }
 
-const getARReviewLabel = (status: string) => ({
-  unassigned_customer: 'Customer မသတ်မှတ်ထားပါ',
-  missing_customer: 'Customer မှတ်တမ်းမရှိပါ',
-  deleted_customer: 'ဖျက်ထားသော Customer ဖြစ်နေပါသည်',
-  invalid_customer_type: 'Customer အမျိုးအစား မကိုက်ညီပါ',
-  missing_source_ledger: 'မူရင်း AR Ledger မရှိပါ',
-  source_ledger_mismatch: 'Sale နှင့် Ledger လက်ကျန် မကိုက်ညီပါ',
-  payment_ledger_mismatch: 'AR Payment နှင့် Ledger မကိုက်ညီပါ',
-  return_ledger_mismatch: 'Sales Return နှင့် Ledger မကိုက်ညီပါ',
-  negative_receivable_review: 'AR လက်ကျန် အနုတ်ဖြစ်နေပါသည်',
-  unallocated_customer_payment: 'Customer Payment ကို Invoice များသို့ မခွဲဝေရသေးပါ',
+const getARReviewLabel = (status: string, t: any) => ({
+  unassigned_customer: t.ar_review_unassigned,
+  missing_customer: t.ar_review_missing_customer,
+  deleted_customer: t.ar_review_deleted_customer,
+  invalid_customer_type: t.ar_review_invalid_customer,
+  missing_source_ledger: t.ar_review_missing_ledger,
+  source_ledger_mismatch: t.ar_review_source_mismatch,
+  payment_ledger_mismatch: t.ar_review_payment_mismatch,
+  return_ledger_mismatch: t.ar_review_return_mismatch,
+  negative_receivable_review: t.ar_review_negative,
+  unallocated_customer_payment: t.ar_review_unallocated,
 }[status] || status.replace(/_/g, ' '))
 
 export default function ARPage() {
@@ -523,7 +523,7 @@ export default function ARPage() {
     const payAmt = Number(amount)
     const maxAmt = Number(receiveModal.txn.payment_max || 0)
     if (!Number.isFinite(maxAmt) || maxAmt <= 0 || payAmt > maxAmt) {
-      setMsg('လက်ခံမည့်ငွေသည် ကျန်ရှိသော ရရန်ရှိငွေထက် မပိုရပါ')
+      setMsg(t.ar_error_payment_limit)
       return
     }
     const actualAmt = payAmt
@@ -654,23 +654,23 @@ export default function ARPage() {
 
         <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4">
           <div className="rounded-xl border border-line bg-surface-1 p-3">
-            <p className="text-xs text-ink-muted">Verified Invoice AR</p>
+            <p className="text-xs text-ink-muted">{t.ar_verified_invoice_balance}</p>
             <p className="mt-1 font-bold text-warning">K {Number(reconciliationSummary.verified_receivable || 0).toLocaleString()}</p>
           </div>
           <div className="rounded-xl border border-line bg-surface-1 p-3">
-            <p className="text-xs text-ink-muted">စိစစ်ရန် AR</p>
+            <p className="text-xs text-ink-muted">{t.ar_review_balance}</p>
             <p className="mt-1 font-bold text-danger">K {Number(reconciliationSummary.review_receivable || 0).toLocaleString()}</p>
           </div>
           <div className="rounded-xl border border-line bg-surface-1 p-3">
-            <p className="text-xs text-ink-muted">Customer Balance Control</p>
+            <p className="text-xs text-ink-muted">{t.ar_customer_balance_control}</p>
             <p className="mt-1 font-bold">K {Number(reconciliationSummary.customer_balance_total || 0).toLocaleString()}</p>
           </div>
           <div className="rounded-xl border border-line bg-surface-1 p-3">
-            <p className="text-xs text-ink-muted">ခွဲဝေမထားသော Payment</p>
+            <p className="text-xs text-ink-muted">{t.ar_unallocated_payment}</p>
             <p className="mt-1 font-bold">K {Number(reconciliationSummary.unallocated_customer_payments || 0).toLocaleString()}</p>
           </div>
           <div className="rounded-xl border border-line bg-surface-1 p-3">
-            <p className="text-xs text-ink-muted">Customer / Invoice Variance (Absolute)</p>
+            <p className="text-xs text-ink-muted">{t.ar_balance_variance}</p>
             <p className="mt-1 font-bold text-danger">K {Number(reconciliationSummary.customer_balance_variance_total || 0).toLocaleString()}</p>
           </div>
         </div>
@@ -678,8 +678,8 @@ export default function ARPage() {
         {visibleCustomerReconciliation.length > 0 && (
           <div className="rounded-xl overflow-hidden mb-6 border border-warning-border bg-surface-1">
             <div className="p-4 border-b border-warning-border bg-warning-bg">
-              <h2 className="font-bold text-warning">Customer Balance နှင့် Invoice Ledger ကွာဟချက်</h2>
-              <p className="mt-1 text-xs text-warning">ဤကွာဟချက်များသည် Opening Balance၊ မခွဲဝေရသေးသော Payment သို့မဟုတ် Legacy Ledger မှားယွင်းမှု ဖြစ်နိုင်သည်။ အထောက်အထားမရှိဘဲ ပြင်ဆင်စာရင်းမသွင်းပါနှင့်။</p>
+              <h2 className="font-bold text-warning">{t.ar_balance_mismatch_title}</h2>
+              <p className="mt-1 text-xs text-warning">{t.ar_balance_mismatch_desc}</p>
             </div>
             <div className="divide-y divide-line">
               {visibleCustomerReconciliation.map(row => (
@@ -687,14 +687,14 @@ export default function ARPage() {
                   <div className="col-span-2 md:col-span-1 min-w-0">
                     <p className="font-semibold text-sm">{row.customer_name}</p>
                     <p className={Number(row.balance_variance) > 0 ? 'text-warning' : 'text-danger'}>
-                      {Number(row.balance_variance) > 0 ? 'Customer Balance ပိုနေ' : 'Invoice Ledger ပိုနေ'}
+                      {Number(row.balance_variance) > 0 ? t.ar_balance_customer_higher : t.ar_balance_ledger_higher}
                     </p>
                   </div>
-                  <div><p className="text-ink-muted">Customer Balance</p><p className="font-semibold">K {Number(row.current_balance).toLocaleString()}</p></div>
-                  <div><p className="text-ink-muted">Verified AR</p><p className="font-semibold">K {Number(row.verified_invoice_balance).toLocaleString()}</p></div>
-                  <div><p className="text-ink-muted">Review AR</p><p className="font-semibold">K {Number(row.review_invoice_balance).toLocaleString()}</p></div>
-                  <div><p className="text-ink-muted">Unallocated Payment</p><p className="font-semibold">K {Number(row.unallocated_payment_total).toLocaleString()}</p></div>
-                  <div><p className="text-ink-muted">Variance</p><p className="font-bold text-danger">K {Number(row.balance_variance).toLocaleString()}</p></div>
+                  <div><p className="text-ink-muted">{t.ar_customer_balance}</p><p className="font-semibold">K {Number(row.current_balance).toLocaleString()}</p></div>
+                  <div><p className="text-ink-muted">{t.ar_verified_ar}</p><p className="font-semibold">K {Number(row.verified_invoice_balance).toLocaleString()}</p></div>
+                  <div><p className="text-ink-muted">{t.ar_review_ar}</p><p className="font-semibold">K {Number(row.review_invoice_balance).toLocaleString()}</p></div>
+                  <div><p className="text-ink-muted">{t.ar_unallocated_payment}</p><p className="font-semibold">K {Number(row.unallocated_payment_total).toLocaleString()}</p></div>
+                  <div><p className="text-ink-muted">{t.ar_variance}</p><p className="font-bold text-danger">K {Number(row.balance_variance).toLocaleString()}</p></div>
                 </div>
               ))}
             </div>
@@ -704,18 +704,18 @@ export default function ARPage() {
         {visibleReviewRows.length > 0 && (
           <div className="rounded-xl overflow-hidden mb-6 border border-danger-border bg-surface-1">
             <div className="p-4 border-b border-danger-border bg-danger-bg">
-              <h2 className="font-bold text-danger">စိစစ်ရန်လိုအပ်သော AR စာရင်း ({visibleReviewRows.length})</h2>
-              <p className="mt-1 text-xs text-danger">အောက်ပါ Invoice များကို Ledger နှင့် Customer မှတ်တမ်း မကိုက်ညီသေးသဖြင့် ငွေလက်ခံမှု ပိတ်ထားသည်။</p>
+              <h2 className="font-bold text-danger">{t.ar_review_list_title} ({visibleReviewRows.length})</h2>
+              <p className="mt-1 text-xs text-danger">{t.ar_review_list_desc}</p>
             </div>
             <div className="divide-y divide-line">
               {visibleReviewRows.map(row => (
                 <div key={row.transaction_id} className="p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
                   <div className="min-w-0">
-                    <p className="font-semibold text-sm">{row.customer_name || 'Unknown Customer'} · {row.trans_no}</p>
-                    <p className="text-xs text-danger">{getARReviewLabel(row.status)}</p>
-                    <p className="text-xs text-ink-muted">Expected Source: K {Number(row.expected_source_balance || 0).toLocaleString()} · Ledger Source: K {Number(row.source_ledger_balance || 0).toLocaleString()}</p>
-                    {Number(row.unallocated_payment_total || 0) > 0 && <p className="text-xs text-ink-muted">Unallocated Payment: K {Number(row.unallocated_payment_total).toLocaleString()}</p>}
-                    {Number(row.credit_return_total || 0) > 0 && <p className="text-xs text-ink-muted">Credit Returns: K {Number(row.credit_return_total).toLocaleString()}</p>}
+                    <p className="font-semibold text-sm">{row.customer_name || t.ar_unknown_customer} · {row.trans_no}</p>
+                    <p className="text-xs text-danger">{getARReviewLabel(row.status, t)}</p>
+                    <p className="text-xs text-ink-muted">{t.ar_expected_source}: K {Number(row.expected_source_balance || 0).toLocaleString()} · {t.ar_ledger_source}: K {Number(row.source_ledger_balance || 0).toLocaleString()}</p>
+                    {Number(row.unallocated_payment_total || 0) > 0 && <p className="text-xs text-ink-muted">{t.ar_unallocated_payment}: K {Number(row.unallocated_payment_total).toLocaleString()}</p>}
+                    {Number(row.credit_return_total || 0) > 0 && <p className="text-xs text-ink-muted">{t.ar_credit_returns}: K {Number(row.credit_return_total).toLocaleString()}</p>}
                   </div>
                   <p className="text-sm font-bold text-danger">K {Number(row.review_balance || 0).toLocaleString()}</p>
                 </div>
@@ -788,7 +788,7 @@ export default function ARPage() {
           <div>
             <div className="rounded-xl overflow-hidden mb-6 bg-surface-1 border border-line shadow-md">
               <div className="p-4 border-b bg-[image:var(--tint-warning-gradient)] border-warning-border">
-                <h2 className="font-bold text-lg text-[var(--color-text)]">{selectedCustomerData?.name || 'Unknown Customer'}</h2>
+                <h2 className="font-bold text-lg text-[var(--color-text)]">{selectedCustomerData?.name || t.ar_unknown_customer}</h2>
                 <p className="text-sm text-[var(--color-warning)]">{t.ar_col_debt}: <span className="font-bold">K {selectedCustomerData?.totalDebt.toLocaleString()}</span></p>
               </div>
               <div className="overflow-x-auto"><table className="w-full text-sm min-w-[600px]">
@@ -889,7 +889,7 @@ export default function ARPage() {
         {hasMoreRows && (
           <div className="flex justify-center my-5">
             <button onClick={loadMoreRows} disabled={loadingMore} className="px-4 py-2 rounded-lg border border-line bg-surface-1 text-sm font-medium disabled:opacity-50">
-              {loadingMore ? 'Loading…' : 'နောက်ထပ် AR စာရင်းများ ဖော်ပြရန်'}
+              {loadingMore ? t.loading : t.ar_load_more}
             </button>
           </div>
         )}
@@ -965,7 +965,7 @@ export default function ARPage() {
             <h2 className="text-lg font-bold mb-4">{t.ar_add_debt_title}</h2>
             <div className="space-y-3">
               <div>
-                <label className="block text-xs font-medium text-ink-secondary mb-1">Customer</label>
+                <label className="block text-xs font-medium text-ink-secondary mb-1">{t.ar_customer_label}</label>
                 <ERPSelect value={manualAR.customerId} onChange={e => setManualAR(m => ({...m, customerId: e.target.value}))}
                   className="pos-search min-h-[48px] w-full p-2 rounded-xl text-sm">
                   <option value="">{t.ar_select}</option>
@@ -1018,7 +1018,7 @@ export default function ARPage() {
               <span className="text-orange-400 font-bold text-xs">{selectedSales.length}</span>
             </div>
             <div>
-              <p className="text-white text-xs font-medium leading-none mb-0.5">ရွေးထားသည်</p>
+              <p className="text-white text-xs font-medium leading-none mb-0.5">{t.ar_selected}</p>
               <p className="text-orange-400 font-bold text-sm leading-none">K {getSelectedTotal(selectedCustomerData).toLocaleString()}</p>
             </div>
           </div>
@@ -1040,7 +1040,7 @@ export default function ARPage() {
               boxShadow: '0 2px 12px rgba(16,185,129,0.4)',
             }}>
             <Wallet className="w-4 h-4" />
-            <span>ငွေချေမည်</span>
+            <span>{t.ar_pay}</span>
           </button>
         </div>
       )}
@@ -1049,7 +1049,7 @@ export default function ARPage() {
       <ERPModal open={showBatchModal}>{showBatchModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <div className="bg-surface-1 rounded-2xl p-6 w-full max-w-sm shadow-2xl">
-            <h3 className="font-bold text-lg mb-4">Batch payment</h3>
+            <h3 className="font-bold text-lg mb-4">{t.ar_batch_payment}</h3>
             <div className="mb-4 p-3 bg-warning-bg rounded-xl">
               <p className="text-sm text-ink-muted">{selectedSales.length} ခု • စုစုပေါင်း</p>
               <p className="text-2xl font-bold text-warning">K {getSelectedTotal(selectedCustomerData).toLocaleString()}</p>
@@ -1064,17 +1064,17 @@ export default function ARPage() {
             </div>
             {(batchPayMethod === 'bank' || batchPayMethod === 'split') && (
               <div className="mb-3">
-                <label className="block text-xs font-medium mb-1 text-ink-muted">Bank account</label>
+                <label className="block text-xs font-medium mb-1 text-ink-muted">{t.ar_bank_account}</label>
                 <ERPSelect value={batchBankId} onChange={e => setBatchBankId(e.target.value)} disabled={!!batchPlan}
                   className="w-full p-2 border rounded-xl text-sm">
-                  <option value="">ရွေးပါ</option>
+                  <option value="">{t.common_select}</option>
                   {bankAccounts.map(b => <option key={b.id} value={b.id}>{b.account_name}</option>)}
                 </ERPSelect>
               </div>
             )}
             {batchPayMethod === 'split' && (
               <div className="mb-3">
-                <label className="block text-xs font-medium mb-1 text-ink-muted">Cash amount</label>
+                <label className="block text-xs font-medium mb-1 text-ink-muted">{t.ar_cash_amount}</label>
                 <input type="number" value={batchCash} onChange={e => setBatchCash(e.target.value)} disabled={!!batchPlan}
                   className="w-full p-2 border rounded-xl text-sm" placeholder="0" />
                 {batchCash && <p className="text-xs text-ink-muted mt-1">Bank: K {Math.max(0, getSelectedTotal(selectedCustomerData) - (parseFloat(batchCash)||0)).toLocaleString()}</p>}
@@ -1082,7 +1082,7 @@ export default function ARPage() {
             )}
             <div className="flex gap-2 mt-4">
               <button onClick={() => setShowBatchModal(false)} disabled={batchSaving}
-                className="material-control flex-1 min-h-[52px] rounded-xl text-sm disabled:opacity-50">ပယ်ဖျက်</button>
+                className="material-control flex-1 min-h-[52px] rounded-xl text-sm disabled:opacity-50" >{t.common_cancel}</button>
               <button onClick={handleBatchPay} disabled={batchSaving}
                 className="flex-1 py-2 bg-green-500 text-white rounded-xl text-sm font-medium disabled:opacity-50">
                 {batchSaving ? 'ချေနေသည်...' : '✓ ချေမည်'}

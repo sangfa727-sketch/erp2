@@ -54,6 +54,9 @@ checks.push(
   ['manual POS wrapper is authenticated-only', manualPosMigration.includes('revoke all on function public.rpc_post_pos_sale_from_draft_v2(uuid, text, jsonb) from public, anon, service_role') && manualPosMigration.includes('grant execute on function public.rpc_post_pos_sale_from_draft_v2(uuid, text, jsonb) to authenticated')],
 )
 checks.push(
+  ['dashboard AR uses the permission-gated ledger reconciliation RPC and exposes verified plus review totals', dashboard.includes("client.rpc('rpc_ar_reconciliation_v1'") && dashboard.includes('arSummary.verified_receivable') && dashboard.includes('arSummary.review_receivable')],
+  ['dashboard AP uses the permission-gated paginated ledger reconciliation RPC and sums only verified payable_amount', dashboard.includes("client.rpc('rpc_ap_reconciliation_v1'") && dashboard.includes('purchase.payable_amount') && dashboard.includes('apReviewCount') && dashboard.includes('open_commitment_balance')],
+  ['dashboard no longer calculates AP/AR from contact current_balance aggregates', !dashboard.includes("scoped('contacts').select('id,current_balance')")],
   ['dashboard sales excludes unposted and reversed transactions', (dashboard.match(/\.eq\('is_posted', true\)/g) || []).length >= 2 && (dashboard.match(/\.eq\('is_reversed', false\)/g) || []).length >= 2],
   ['dashboard COGS joins and filters posted non-reversed source sales', dashboard.includes('transactions!inner(company_id,created_at,is_posted,is_reversed)') && dashboard.includes(".eq('transactions.is_posted', true)") && dashboard.includes(".eq('transactions.is_reversed', false)")],
   ['dashboard expense totals exclude voided expenses', (dashboard.match(/\.eq\('is_voided', false\)/g) || []).length >= 2],

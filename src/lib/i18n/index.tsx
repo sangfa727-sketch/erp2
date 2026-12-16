@@ -29,7 +29,8 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
   const [lang, setLangState] = useState<Lang | null>(null)
 
   useEffect(() => {
-    const saved = (localStorage.getItem('app_lang') as Lang) || 'my'
+    const savedValue = localStorage.getItem('app_lang')
+    const saved: Lang = savedValue === 'en' || savedValue === 'my' || savedValue === 'th' ? savedValue : 'my'
     setLangState(saved)
     applyLang(saved)
     // Restore theme on page load
