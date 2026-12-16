@@ -25,6 +25,14 @@ begin
      or position('p_amount::text in (''nan'', ''infinity'', ''-infinity'')' in v_payment)=0 then
     raise exception 'AP PAYMENT: amount must be positive and finite';
   end if;
+
+  -- GRN receipt locks Purchase before it updates the Supplier balance.
+  -- AP payment must use the same order to avoid a Purchase/Supplier deadlock.
+  if position('from public.purchases' in v_payment)=0
+     or position('from contacts' in v_payment)=0
+     or position('from public.purchases' in v_payment)>position('from contacts' in v_payment) then
+    raise exception 'AP CONCURRENCY: Purchase must be locked before Supplier';
+  end if;
   if position('purchase has no verified receipt ledger' in v_payment)=0
      or position('purchase ap payment ledger does not reconcile' in v_payment)=0
      or position('verified purchase ap balance' in v_payment)=0
