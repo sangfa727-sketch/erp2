@@ -33,7 +33,7 @@ begin
   -- GRN receipt locks Purchase before it updates the Supplier balance.
   -- AP payment must take both row locks in the same order.
   v_purchase_from := position('from public.purchases' in v_payment);
-  v_supplier_from := position('from contacts' in v_payment);
+  v_supplier_from := position('from public.contacts' in v_payment);
   v_purchase_lock := case when v_purchase_from=0 then 0
     else position('for update' in substring(v_payment from v_purchase_from)) end;
   v_supplier_lock := case when v_supplier_from=0 then 0
