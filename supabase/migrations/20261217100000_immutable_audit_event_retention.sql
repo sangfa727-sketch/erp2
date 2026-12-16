@@ -42,7 +42,7 @@ BEGIN
   VALUES (
     OLD.id, OLD.company_id, OLD.user_id, OLD.request_id,
     OLD.event_name, OLD.payload_json, OLD.created_at, auth.uid(),
-    'source_row_deleted'
+    coalesce(nullif(current_setting('app.audit_archive_reason', true), ''), 'source_row_deleted')
   )
   ON CONFLICT (event_id) DO NOTHING;
 
@@ -124,3 +124,44 @@ REVOKE ALL ON FUNCTION public.fn_reject_audit_event_mutation()
   FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.fn_reject_audit_event_truncate()
   FROM PUBLIC, anon, authenticated, service_role;
+
+-- Preserve the existing active-tenant Owner authorization while marking all
+-- events archived by the destructive workflow with an explicit reason.
+CREATE OR REPLACE FUNCTION public.fn_delete_own_account()
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $function$
+DECLARE
+  v_company_id uuid;
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION 'Authentication required' USING ERRCODE = '42501';
+  END IF;
+
+  v_company_id := public.current_company_id();
+  IF v_company_id IS NULL THEN
+    RAISE EXCEPTION 'Active company profile not found' USING ERRCODE = '42501';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM public.profiles p
+    WHERE p.auth_user_id = auth.uid()::text
+      AND p.company_id = v_company_id
+      AND lower(btrim(coalesce(p.role, ''))) = 'owner'
+      AND coalesce(p.is_active, true) = true
+      AND coalesce(p.is_deleted, false) = false
+  ) THEN
+    RAISE EXCEPTION 'Only the active Owner of this company can delete the company account'
+      USING ERRCODE = '42501';
+  END IF;
+
+  PERFORM set_config('app.audit_archive_reason', 'company_deletion', true);
+  PERFORM public.fn_delete_own_account_legacy();
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.fn_delete_own_account() FROM PUBLIC, anon, service_role;
+GRANT EXECUTE ON FUNCTION public.fn_delete_own_account() TO authenticated;
