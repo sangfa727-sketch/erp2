@@ -51,6 +51,10 @@ CREATE TABLE public.audit_events (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
+ALTER TABLE public.audit_events ENABLE ROW LEVEL SECURITY;
+CREATE POLICY audit_events_company_read ON public.audit_events
+  FOR SELECT TO authenticated USING (company_id = public.get_my_company_id());
+
 CREATE TABLE public.owner_delete_test_calls (id integer);
 
 CREATE FUNCTION public.fn_delete_own_account()
