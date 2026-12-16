@@ -103,12 +103,23 @@ BEGIN
 END;
 $owner_allowed_and_audit_retained$;
 
+-- Leave a live source row so the UPDATE and TRUNCATE guards are exercised.
+INSERT INTO public.audit_events(id, company_id, event_name)
+VALUES ('ffffffff-ffff-4fff-8fff-ffffffffffff',
+        '33333333-3333-4333-8333-333333333333', 'immutable_guard_probe');
+
 -- Even the table owner cannot silently rewrite or truncate either history store.
 DO $immutable_guards$
 BEGIN
   BEGIN
     UPDATE public.audit_events SET event_name='tampered';
     RAISE EXCEPTION 'SECURITY: audit_events UPDATE unexpectedly succeeded';
+  EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
+  END;
+
+  BEGIN
+    TRUNCATE public.audit_events;
+    RAISE EXCEPTION 'SECURITY: audit_events TRUNCATE unexpectedly succeeded';
   EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
   END;
 
