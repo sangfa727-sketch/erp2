@@ -376,17 +376,17 @@ export default function ARPage() {
       setPayments((pays as any)||[])
       setAllCustomers((custs as any)||[])
     } catch (error) {
-      console.error('[AR] load failed:', error)
-      setCreditSales([])
-      setReviewRows([])
-      setCustomerReconciliation([])
-      setReconciliationSummary({ verified_receivable: 0, review_receivable: 0, customer_balance_total: 0, customer_balance_variance_total: 0, unallocated_customer_payments: 0 })
-      setHasMoreRows(false)
-      setLoadedRows(0)
-      setBankAccounts([])
-      setPayments([])
-      setAllCustomers([])
-      setLoadError('ရရန်ရှိငွေစာရင်း ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
+      const diagnostic = error as { code?: unknown; message?: unknown; details?: unknown; hint?: unknown }
+      const errorCode = typeof diagnostic?.code === 'string' && diagnostic.code.trim() ? diagnostic.code : 'UNKNOWN'
+      console.error('[AR] load failed:', {
+        code: errorCode,
+        message: diagnostic?.message,
+        details: diagnostic?.details,
+        hint: diagnostic?.hint,
+      })
+      // Keep the last successfully loaded data visible. A failed refresh is not
+      // evidence that receivable records were deleted or should be cleared.
+      setLoadError(`ရရန်ရှိငွေစာရင်း ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။ (Error Code: ${errorCode})`)
     } finally {
       setLoading(false)
     }
