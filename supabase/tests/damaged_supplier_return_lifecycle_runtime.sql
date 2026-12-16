@@ -302,10 +302,13 @@ BEGIN
    RAISE EXCEPTION 'Second physical receipt did not restore the exact remaining dispatched quantity';
  END IF;
 
- -- A fully restored source row must return to a dispatchable quarantine state.
- IF (SELECT disposition FROM public.damaged_stock WHERE id=damage2) <> 'quarantine'
-    OR (SELECT status FROM public.damaged_stock WHERE id=damage2) <> 'pending' THEN
-   RAISE EXCEPTION 'Full physical return state mismatch: disposition=%, status=%, qty_remaining=%, qty=%',
+ -- Both dispatched units were physically received, while the original one-unit
+ -- undispatched balance remains quarantined; the source is therefore partial, pending, and dispatchable.
+ IF (SELECT disposition FROM public.damaged_stock WHERE id=damage2) <> 'partially_disposed'
+    OR (SELECT status FROM public.damaged_stock WHERE id=damage2) <> 'pending'
+    OR (SELECT qty_remaining FROM public.damaged_stock WHERE id=damage2) <> 3
+    OR (SELECT qty FROM public.damaged_stock WHERE id=damage2) <> 5 THEN
+   RAISE EXCEPTION 'Physical return state mismatch: disposition=%, status=%, qty_remaining=%, qty=%',
      (SELECT disposition FROM public.damaged_stock WHERE id=damage2),
      (SELECT status FROM public.damaged_stock WHERE id=damage2),
      (SELECT qty_remaining FROM public.damaged_stock WHERE id=damage2),
