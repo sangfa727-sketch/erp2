@@ -23,6 +23,7 @@ export default function PurchasesPage() {
   const [uoms, setUoms] = useState<string[]>(['ခု'])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
+  const [loadedCompanyId, setLoadedCompanyId] = useState<string | null>(null)
   const [modal, setModal] = useState<any>(null)
   const [editingPurchaseId, setEditingPurchaseId] = useState<string|null>(null)
   const saveInFlightRef = useRef(false)
@@ -43,12 +44,15 @@ export default function PurchasesPage() {
   const fetchAll = async (showLoading = true) => {
     if (showLoading) setLoading(true)
     setLoadError('')
+    let requestedCompanyId: string | null = null
     try {
       const cid = await getCompanyId()
+      requestedCompanyId = cid || null
       if (!cid) {
         setPurchases([])
         setProducts([])
         setSuppliers([])
+        setLoadedCompanyId(null)
         setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
         return
       }
@@ -66,11 +70,17 @@ export default function PurchasesPage() {
       setProducts(prods || [])
       setSuppliers(sups || [])
       setUoms(uomData?.length ? uomData.map((u:any)=>u.name) : ['ခု'])
+      setLoadedCompanyId(cid)
     } catch (error) {
       console.error('[Purchases] load failed:', error)
-      setPurchases([])
-      setProducts([])
-      setSuppliers([])
+      // Preserve the last successful snapshot only when the active tenant is unchanged.
+      // If tenant identity is unavailable or changed, clear stale rows to avoid cross-tenant display.
+      if (!requestedCompanyId || requestedCompanyId !== loadedCompanyId) {
+        setPurchases([])
+        setProducts([])
+        setSuppliers([])
+        setLoadedCompanyId(null)
+      }
       setLoadError('ဝယ်ယူမှုအချက်အလက် ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
     } finally {
       if (showLoading) setLoading(false)
