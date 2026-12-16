@@ -259,3 +259,35 @@ The feature is not complete until:
 - Tenant isolation and permission matrix pass.
 - Exact PR HEAD CI is Green and a full diff/security/accounting audit is complete.
 - No Production migration or deployment occurs without separate explicit approval.
+
+
+## 11. Additional Production metadata audit — AP and Bank source constraints
+
+Read-only Production metadata/function-definition audit (no business rows read):
+
+- `ap_payments` has nullable `purchase_id`, `contact_id`, `company_id`, `payment_method`, `bank_account_id`, `idempotency_key`, and `request_hash`. Its foreign keys point to Purchase, Contact, Company, and Bank Account. It has no explicit `source_type` / `source_id` discriminator.
+- `rpc_record_ap_payment_v2` accepts `p_purchase_id` as nullable, but when it is null the payment is not attached to a specific payable source. Its own comments and the AP reconciliation function treat such payments as unallocated supplier payments. Do not use this nullable path for shipment-cost payable settlement.
+- `rpc_ap_reconciliation_v1` constructs its primary rows from `public.purchases` only. It calculates source AP from ledger references to Purchase/GRN and related return dispositions, and links payment totals by `ap_payments.purchase_id`. Supplier-level payments with null purchase_id are flagged as `unallocated_supplier_payment`. Shipment-cost liabilities are not currently first-class AP rows.
+- `v_ap_outstanding` is only a supplier-contact balance view; it does not provide source-level payable traceability.
+- `bank_account_types` has name/icon/company metadata but no GL account-code mapping column. `bank_accounts` has `account_type_id`, balances, active/deleted flags, and company scope. `ledger` has a `bank_account_id` attribution column and a foreign key to Bank Account.
+- Current Expense and AP payment RPCs post to generic account code `1001` for the cash/bank credit leg and attach `bank_account_id` to the ledger row when Bank is selected. The current bank account type does not select a separate GL account code. New work must preserve this existing convention unless a separate approved COA/bank-mapping project is completed; do not invent per-bank GL codes.
+- `ledger.account_code` is constrained by the company-specific COA foreign key. Every posting must verify the required account exists and is active for that company before insert.
+- Production `ap_payments` RLS currently exposes SELECT to authenticated users with company scope and AP permission. Direct writes remain RPC-controlled. New shipment payable/payment tables must follow the same server-controlled write boundary.
+
+### Updated implementation decision
+
+A dedicated source-aware shipment payable subledger is required unless the AP module is deliberately refactored to support polymorphic payable sources end-to-end. The safer first implementation is:
+
+1. Keep existing `ap_payments` purchase-only semantics unchanged.
+2. Add shipment-cost payable obligations keyed by immutable `shipment_cost_line_id`, supplier/contact, company, and recognition ledger group.
+3. Add shipment-cost settlement records keyed to that payable source, with cash/bank details and idempotency hash.
+4. Extend `rpc_ap_reconciliation_v1` to return a separately typed `shipment_cost_payables` collection (or a normalized source union) while preserving its existing `purchases` response contract for current UI clients.
+5. Extend AP UI to show source type, stage, shipment reference, transporter, original payable, paid-to-date, outstanding, and linked journal groups. Do not let shipment settlements enter the purchase-level `ap_payments` aggregation.
+6. Keep supplier contact balance reconciliation as a cross-check, not the sole source of payable truth. Purchase AP + shipment-cost AP + other approved supplier obligations must reconcile to the supplier control balance with explicit source attribution.
+
+### Additional blocking gates
+
+- Inspect all call sites and grants for both `rpc_record_expense_v2` overloads. The legacy non-idempotent overload must not be used by new shipment workflows.
+- Verify exact COA active-account state per tenant through an approved non-business-data metadata/aggregate check before enabling posting.
+- Verify bank account balance updates and ledger attribution reconcile under concurrent AP and expense payments.
+- Decide whether supplier balance is a materialized control total or derived from payable source rows; migration must reconcile existing balances before changing update semantics.
