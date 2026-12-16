@@ -12,6 +12,7 @@ const checks = [
   ['expense create remains idempotent through the guarded posting RPC', expenses.includes("supabase.rpc('rpc_record_expense_v2'")],
   ['unposted expense edit and delete remain supported and are covered by triggers', expenses.includes("supabase.from('expenses').update(payload)") && expenses.includes("supabase.from('expenses').delete()") && migration.includes('AFTER INSERT OR UPDATE OR DELETE ON public.expenses')],
   ['posted expenses remain protected by the existing UI guard', expenses.includes('if (e.ledger_entry_group_id)') && expenses.includes('if (row?.ledger_entry_group_id)')],
+  ['expense audit distinguishes draft creation from ledger posting', migration.includes("THEN 'manual_expense_created'") && migration.includes("THEN 'manual_expense_posted'") && migration.includes("OLD.ledger_entry_group_id IS NULL AND NEW.ledger_entry_group_id IS NOT NULL")],
   ['audit payload contains before/after snapshots and ledger linkage', migration.includes("'before', v_before") && migration.includes("'after', v_after") && migration.includes("'ledger_entry_group_id'")],
   ['company deletion does not append orphan child-row events', migration.includes("current_setting('app.audit_archive_reason', true) = 'company_deletion'")],
   ['trigger function is SECURITY DEFINER with fixed search_path and revoked API execution', migration.includes('SECURITY DEFINER') && migration.includes('SET search_path = pg_catalog, public, pg_temp') && migration.includes('FROM PUBLIC, anon, authenticated, service_role')],
