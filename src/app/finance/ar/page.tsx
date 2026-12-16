@@ -83,17 +83,17 @@ interface ManualAR {
   date: string
 }
 
-const getARReviewLabel = (status: string) => ({
-  unassigned_customer: 'Customer မသတ်မှတ်ထားပါ',
-  missing_customer: 'Customer မှတ်တမ်းမရှိပါ',
-  deleted_customer: 'ဖျက်ထားသော Customer ဖြစ်နေပါသည်',
-  invalid_customer_type: 'Customer အမျိုးအစား မကိုက်ညီပါ',
-  missing_source_ledger: 'မူရင်း AR Ledger မရှိပါ',
-  source_ledger_mismatch: 'Sale နှင့် Ledger လက်ကျန် မကိုက်ညီပါ',
-  payment_ledger_mismatch: 'AR Payment နှင့် Ledger မကိုက်ညီပါ',
-  return_ledger_mismatch: 'Sales Return နှင့် Ledger မကိုက်ညီပါ',
-  negative_receivable_review: 'AR လက်ကျန် အနုတ်ဖြစ်နေပါသည်',
-  unallocated_customer_payment: 'Customer Payment ကို Invoice များသို့ မခွဲဝေရသေးပါ',
+const getARReviewLabel = (status: string, t: any) => ({
+  unassigned_customer: t.ar_review_unassigned,
+  missing_customer: t.ar_review_missing_customer,
+  deleted_customer: t.ar_review_deleted_customer,
+  invalid_customer_type: t.ar_review_invalid_customer,
+  missing_source_ledger: t.ar_review_missing_ledger,
+  source_ledger_mismatch: t.ar_review_source_mismatch,
+  payment_ledger_mismatch: t.ar_review_payment_mismatch,
+  return_ledger_mismatch: t.ar_review_return_mismatch,
+  negative_receivable_review: t.ar_review_negative,
+  unallocated_customer_payment: t.ar_review_unallocated,
 }[status] || status.replace(/_/g, ' '))
 
 export default function ARPage() {
@@ -654,23 +654,23 @@ export default function ARPage() {
 
         <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4">
           <div className="rounded-xl border border-line bg-surface-1 p-3">
-            <p className="text-xs text-ink-muted">Verified Invoice AR</p>
+            <p className="text-xs text-ink-muted">{t.ar_verified_invoice_balance}</p>
             <p className="mt-1 font-bold text-warning">K {Number(reconciliationSummary.verified_receivable || 0).toLocaleString()}</p>
           </div>
           <div className="rounded-xl border border-line bg-surface-1 p-3">
-            <p className="text-xs text-ink-muted">စိစစ်ရန် AR</p>
+            <p className="text-xs text-ink-muted">{t.ar_review_balance}</p>
             <p className="mt-1 font-bold text-danger">K {Number(reconciliationSummary.review_receivable || 0).toLocaleString()}</p>
           </div>
           <div className="rounded-xl border border-line bg-surface-1 p-3">
-            <p className="text-xs text-ink-muted">Customer Balance Control</p>
+            <p className="text-xs text-ink-muted">{t.ar_customer_balance_control}</p>
             <p className="mt-1 font-bold">K {Number(reconciliationSummary.customer_balance_total || 0).toLocaleString()}</p>
           </div>
           <div className="rounded-xl border border-line bg-surface-1 p-3">
-            <p className="text-xs text-ink-muted">ခွဲဝေမထားသော Payment</p>
+            <p className="text-xs text-ink-muted">{t.ar_unallocated_payment}</p>
             <p className="mt-1 font-bold">K {Number(reconciliationSummary.unallocated_customer_payments || 0).toLocaleString()}</p>
           </div>
           <div className="rounded-xl border border-line bg-surface-1 p-3">
-            <p className="text-xs text-ink-muted">Customer / Invoice Variance (Absolute)</p>
+            <p className="text-xs text-ink-muted">{t.ar_balance_variance}</p>
             <p className="mt-1 font-bold text-danger">K {Number(reconciliationSummary.customer_balance_variance_total || 0).toLocaleString()}</p>
           </div>
         </div>
@@ -678,8 +678,8 @@ export default function ARPage() {
         {visibleCustomerReconciliation.length > 0 && (
           <div className="rounded-xl overflow-hidden mb-6 border border-warning-border bg-surface-1">
             <div className="p-4 border-b border-warning-border bg-warning-bg">
-              <h2 className="font-bold text-warning">Customer Balance နှင့် Invoice Ledger ကွာဟချက်</h2>
-              <p className="mt-1 text-xs text-warning">ဤကွာဟချက်များသည် Opening Balance၊ မခွဲဝေရသေးသော Payment သို့မဟုတ် Legacy Ledger မှားယွင်းမှု ဖြစ်နိုင်သည်။ အထောက်အထားမရှိဘဲ ပြင်ဆင်စာရင်းမသွင်းပါနှင့်။</p>
+              <h2 className="font-bold text-warning">{t.ar_balance_mismatch_title}</h2>
+              <p className="mt-1 text-xs text-warning">{t.ar_balance_mismatch_desc}</p>
             </div>
             <div className="divide-y divide-line">
               {visibleCustomerReconciliation.map(row => (
@@ -690,11 +690,11 @@ export default function ARPage() {
                       {Number(row.balance_variance) > 0 ? 'Customer Balance ပိုနေ' : 'Invoice Ledger ပိုနေ'}
                     </p>
                   </div>
-                  <div><p className="text-ink-muted">Customer Balance</p><p className="font-semibold">K {Number(row.current_balance).toLocaleString()}</p></div>
-                  <div><p className="text-ink-muted">Verified AR</p><p className="font-semibold">K {Number(row.verified_invoice_balance).toLocaleString()}</p></div>
-                  <div><p className="text-ink-muted">Review AR</p><p className="font-semibold">K {Number(row.review_invoice_balance).toLocaleString()}</p></div>
-                  <div><p className="text-ink-muted">Unallocated Payment</p><p className="font-semibold">K {Number(row.unallocated_payment_total).toLocaleString()}</p></div>
-                  <div><p className="text-ink-muted">Variance</p><p className="font-bold text-danger">K {Number(row.balance_variance).toLocaleString()}</p></div>
+                  <div><p className="text-ink-muted">{t.ar_customer_balance}</p><p className="font-semibold">K {Number(row.current_balance).toLocaleString()}</p></div>
+                  <div><p className="text-ink-muted">{t.ar_verified_ar}</p><p className="font-semibold">K {Number(row.verified_invoice_balance).toLocaleString()}</p></div>
+                  <div><p className="text-ink-muted">{t.ar_review_ar}</p><p className="font-semibold">K {Number(row.review_invoice_balance).toLocaleString()}</p></div>
+                  <div><p className="text-ink-muted">{t.ar_unallocated_payment}</p><p className="font-semibold">K {Number(row.unallocated_payment_total).toLocaleString()}</p></div>
+                  <div><p className="text-ink-muted">{t.ar_variance}</p><p className="font-bold text-danger">K {Number(row.balance_variance).toLocaleString()}</p></div>
                 </div>
               ))}
             </div>
@@ -704,18 +704,18 @@ export default function ARPage() {
         {visibleReviewRows.length > 0 && (
           <div className="rounded-xl overflow-hidden mb-6 border border-danger-border bg-surface-1">
             <div className="p-4 border-b border-danger-border bg-danger-bg">
-              <h2 className="font-bold text-danger">စိစစ်ရန်လိုအပ်သော AR စာရင်း ({visibleReviewRows.length})</h2>
-              <p className="mt-1 text-xs text-danger">အောက်ပါ Invoice များကို Ledger နှင့် Customer မှတ်တမ်း မကိုက်ညီသေးသဖြင့် ငွေလက်ခံမှု ပိတ်ထားသည်။</p>
+              <h2 className="font-bold text-danger">{t.ar_review_list_title} ({visibleReviewRows.length})</h2>
+              <p className="mt-1 text-xs text-danger">{t.ar_review_list_desc}</p>
             </div>
             <div className="divide-y divide-line">
               {visibleReviewRows.map(row => (
                 <div key={row.transaction_id} className="p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
                   <div className="min-w-0">
-                    <p className="font-semibold text-sm">{row.customer_name || 'Unknown Customer'} · {row.trans_no}</p>
-                    <p className="text-xs text-danger">{getARReviewLabel(row.status)}</p>
-                    <p className="text-xs text-ink-muted">Expected Source: K {Number(row.expected_source_balance || 0).toLocaleString()} · Ledger Source: K {Number(row.source_ledger_balance || 0).toLocaleString()}</p>
-                    {Number(row.unallocated_payment_total || 0) > 0 && <p className="text-xs text-ink-muted">Unallocated Payment: K {Number(row.unallocated_payment_total).toLocaleString()}</p>}
-                    {Number(row.credit_return_total || 0) > 0 && <p className="text-xs text-ink-muted">Credit Returns: K {Number(row.credit_return_total).toLocaleString()}</p>}
+                    <p className="font-semibold text-sm">{row.customer_name || t.ar_unknown_customer} · {row.trans_no}</p>
+                    <p className="text-xs text-danger">{getARReviewLabel(row.status, t)}</p>
+                    <p className="text-xs text-ink-muted">{t.ar_expected_source}: K {Number(row.expected_source_balance || 0).toLocaleString()} · {t.ar_ledger_source}: K {Number(row.source_ledger_balance || 0).toLocaleString()}</p>
+                    {Number(row.unallocated_payment_total || 0) > 0 && <p className="text-xs text-ink-muted">{t.ar_unallocated_payment}: K {Number(row.unallocated_payment_total).toLocaleString()}</p>}
+                    {Number(row.credit_return_total || 0) > 0 && <p className="text-xs text-ink-muted">{t.ar_credit_returns}: K {Number(row.credit_return_total).toLocaleString()}</p>}
                   </div>
                   <p className="text-sm font-bold text-danger">K {Number(row.review_balance || 0).toLocaleString()}</p>
                 </div>
