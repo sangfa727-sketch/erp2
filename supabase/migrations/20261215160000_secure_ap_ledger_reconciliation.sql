@@ -56,14 +56,9 @@ begin
   end if;
   if lower(coalesce(p_payment_method,'cash')) not in ('cash','bank') then raise exception 'payment_method must be cash or bank'; end if;
 
-  select current_balance,contact_name into v_balance,v_name
-  from contacts
-  where id=p_contact_id and company_id=v_company_id and lower(contact_type) in ('supplier','both') and is_deleted=false
-  for update;
-  if not found then raise exception 'Supplier not found'; end if;
-  if coalesce(v_balance,0) <= 0 then raise exception 'Supplier has no outstanding balance'; end if;
-  if p_amount > v_balance then raise exception 'Payment exceeds supplier balance'; end if;
-
+  -- Match GRN receipt lock order: Purchase first, then Supplier, then Bank.
+  -- GRN holds the Purchase row before updating the Supplier balance; taking the
+  -- Supplier row first here would create a Purchase <-> Supplier deadlock.
   if p_purchase_id is not null then
     select coalesce(grand_total,items_total,0),coalesce(amount_paid,0),
            coalesce(is_received,false),ledger_entry_group_id
@@ -72,7 +67,17 @@ begin
     where id=p_purchase_id and company_id=v_company_id and supplier_id=p_contact_id
     for update;
     if not found then raise exception 'Purchase not found for supplier'; end if;
+  end if;
 
+  select current_balance,contact_name into v_balance,v_name
+  from public.contacts
+  where id=p_contact_id and company_id=v_company_id and lower(contact_type) in ('supplier','both') and is_deleted=false
+  for update;
+  if not found then raise exception 'Supplier not found'; end if;
+  if coalesce(v_balance,0) <= 0 then raise exception 'Supplier has no outstanding balance'; end if;
+  if p_amount > v_balance then raise exception 'Payment exceeds supplier balance'; end if;
+
+  if p_purchase_id is not null then
     select coalesce(array_agg(g.id),array[]::uuid[]) into v_grn_ids
     from public.grn g where g.company_id=v_company_id and g.purchase_id=p_purchase_id;
 
