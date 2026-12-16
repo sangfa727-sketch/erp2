@@ -541,7 +541,7 @@ Implementation may proceed only after the local/CI test path is reproducible, th
 The current `.github/workflows/erp2-ci.yml` was inspected:
 
 - CI provisions PostgreSQL 17 and runs several database runtime suites, including AP and AR reconciliation.
-- The workflow does not currently invoke the shipment-specific or procurement-GRN contract/runtime tests identified by the repository search. Existing files such as `supabase/tests/procurement_grn_contract.sql` therefore must not be assumed to run merely because the general CI workflow is Green.
+- The workflow does not currently invoke `supabase/tests/procurement_grn_contract.sql` or the GRN source-contract scripts. The repository search did not identify a dedicated shipment/GRN runtime fixture suite; do not describe static contract assertions as runtime coverage. These checks must not be assumed to run merely because the general CI workflow is Green.
 - Push triggers include `main`, `feature/**`, `security/**`, `accounting/**`, `finance/**`, and `fix/**`; the current `design/**` branch is not a push-triggered branch. Pull requests targeting `main` do trigger CI.
 - The current local runtime has Node 22 but no repository checkout, PostgreSQL client, Docker or Supabase CLI; GitHub DNS lookup failed. CI uses Node 24, so CI is the viable reproducible test runner once the implementation branch/PR is created.
 
