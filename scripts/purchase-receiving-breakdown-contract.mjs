@@ -4,6 +4,9 @@ const page = readFileSync('src/app/purchases/page.tsx', 'utf8')
 const checks = [
   ['Purchase lines load their linked GRN receipt quantities',
     page.includes('receipt_lines:grn_items!grn_items_purchase_item_id_fkey(qty_received,qty_good,qty_damaged)')],
+  ['Purchase refresh revalidates the active tenant immediately before committing data',
+    page.includes("if (confirmedCompanyId !== initialCompanyId) throw new Error('Active company changed during Purchase refresh')") &&
+    page.includes('requestedCompanyId = null') && page.includes('requestedCompanyId = initialCompanyId')],
   ['Purchase refresh preserves last successful rows only for the same verified tenant',
     page.includes('const [loadedCompanyId, setLoadedCompanyId] = useState<string | null>(null)') &&
     page.includes('let requestedCompanyId: string | null = null') &&
