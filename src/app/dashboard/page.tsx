@@ -29,7 +29,7 @@ interface DashboardData {
   rangeProfit: number; prevProfit: number
   rangeExpenses: number; prevExpenses: number
   totalProducts: number; lowStock: number
-  ar: number; ap: number; bankBalance: number; activeAccounts: number
+  ar: number; arReview: number; ap: number; apReviewCount: number; apCommitment: number; bankBalance: number; activeAccounts: number
   topProducts: TopProduct[]
   lowStockItems: LowStockItem[]
   trend: TrendPoint[]
@@ -42,7 +42,7 @@ const EMPTY_DATA: DashboardData = {
   rangeProfit: 0, prevProfit: 0,
   rangeExpenses: 0, prevExpenses: 0,
   totalProducts: 0, lowStock: 0,
-  ar: 0, ap: 0, bankBalance: 0, activeAccounts: 0,
+  ar: 0, arReview: 0, ap: 0, apReviewCount: 0, apCommitment: 0, bankBalance: 0, activeAccounts: 0,
   topProducts: [], lowStockItems: [], trend: [], profitSeries: [], expenseSeries: [],
 }
 
@@ -222,8 +222,20 @@ export default function DashboardPage() {
         canProducts ? scoped('products').select('id', { count: 'exact', head: true }).eq('company_id', cid).eq('is_deleted', false) : empty,
         canInventory ? paged((from, to) => scoped('products').select('id,stock_qty,reorder_level').eq('company_id', cid).eq('is_deleted', false).order('id').range(from, to)) : empty,
         canInventory ? scoped('products').select('id,name,stock_qty,reorder_level').eq('company_id', cid).eq('is_deleted', false).lt('stock_qty', 10).order('stock_qty').order('id').limit(5) : empty,
-        canAR ? paged((from, to) => scoped('contacts').select('id,current_balance').eq('company_id', cid).eq('is_deleted', false).in('contact_type', ['Customer', 'Both']).order('id').range(from, to)) : empty,
-        canAP ? paged((from, to) => scoped('contacts').select('id,current_balance').eq('company_id', cid).eq('is_deleted', false).in('contact_type', ['Supplier', 'Both']).order('id').range(from, to)) : empty,
+        canAR ? client.rpc('rpc_ar_reconciliation_v1', { p_limit: 1000, p_offset: 0 }) : Promise.resolve({ data: null, error: null }),
+        canAP ? (async () => {
+          const purchases: any[] = []
+          const pageSize = 1000
+          for (let offset = 0; ; ) {
+            const { data, error } = await client.rpc('rpc_ap_reconciliation_v1', { p_limit: pageSize, p_offset: offset })
+            if (error) return { data: null, error }
+            const batch = ((data as any)?.purchases || []) as any[]
+            purchases.push(...batch)
+            if (!(data as any)?.has_more || batch.length === 0) break
+            offset += batch.length
+          }
+          return { data: { purchases }, error: null }
+        })() : Promise.resolve({ data: null, error: null }),
         canExpenses ? paged((from, to) => scoped('expenses').select('id,amount,expense_date').eq('company_id', cid).eq('is_voided', false).gte('expense_date', startDate).lte('expense_date', endDate).order('id').range(from, to)) : empty,
         canExpenses ? paged((from, to) => scoped('expenses').select('id,amount').eq('company_id', cid).eq('is_voided', false).gte('expense_date', prevStartDate).lt('expense_date', prevEndDate).order('id').range(from, to)) : empty,
         canBankAccounts ? paged((from, to) => scoped('bank_accounts').select('id,current_balance,is_active,is_deleted').eq('company_id', cid).order('id').range(from, to)) : empty,
@@ -235,7 +247,7 @@ export default function DashboardPage() {
       const [
         { data: rangeTxns }, { data: prevTxns }, { data: rangeItems }, { data: prevItems },
         { count: productCount }, { data: inventoryProducts }, { data: lowProds },
-        { data: arContacts }, { data: apContacts }, { data: rangeExpenses }, { data: prevExpenses },
+        { data: arReconciliation }, { data: apReconciliation }, { data: rangeExpenses }, { data: prevExpenses },
         { data: bankAccounts },
       ] = results
 
@@ -251,8 +263,13 @@ export default function DashboardPage() {
       const prevExp = canExpenses ? (prevExpenses || []).reduce((s: number, e: any) => s + Number(e.amount), 0) : 0
       const totalProducts = canProducts ? Number(productCount || 0) : 0
       const lowStock = canInventory ? (inventoryProducts || []).filter((p: any) => Number(p.stock_qty) <= Number(p.reorder_level || 5)).length : 0
-      const ar = canAR ? (arContacts || []).reduce((s: number, c: any) => s + Number(c.current_balance || 0), 0) : 0
-      const ap = canAP ? (apContacts || []).reduce((s: number, c: any) => s + Number(c.current_balance || 0), 0) : 0
+      const arSummary = (arReconciliation as any)?.summary || {}
+      const ar = canAR ? Number(arSummary.verified_receivable || 0) : 0
+      const arReview = canAR ? Number(arSummary.review_receivable || 0) : 0
+      const apPurchases = canAP ? (((apReconciliation as any)?.purchases || []) as any[]) : []
+      const ap = apPurchases.reduce((sum, purchase) => sum + Number(purchase.payable_amount || 0), 0)
+      const apReviewCount = apPurchases.filter(purchase => purchase.source_status === 'unresolved_legacy' || purchase.source_status === 'payment_integrity_review').length
+      const apCommitment = apPurchases.reduce((sum, purchase) => sum + Number(purchase.open_commitment_balance || 0), 0)
       const activeBankAccounts = canBankAccounts ? (bankAccounts || []).filter((b: any) => b.is_active !== false && b.is_deleted !== true) : []
       const bankBalance = activeBankAccounts.reduce((s: number, b: any) => s + Number(b.current_balance || 0), 0)
       const prodMap: Record<string, TopProduct> = {}
@@ -300,7 +317,7 @@ export default function DashboardPage() {
         rangeProfit, prevProfit,
         rangeExpenses: rangeExp, prevExpenses: prevExp,
         totalProducts, lowStock,
-        ar, ap, bankBalance, activeAccounts: activeBankAccounts.length,
+        ar, arReview, ap, apReviewCount, apCommitment, bankBalance, activeAccounts: activeBankAccounts.length,
         topProducts: canReports ? top5 : [],
         lowStockItems: canInventory ? (lowProds || []) : [],
         trend, profitSeries: profitBuckets, expenseSeries: expenseBuckets,
@@ -383,14 +400,14 @@ export default function DashboardPage() {
     },
     {
       label: t.receivables,
-      sub: (t as any).dash_cust_owe || 'Customers owe',
+      sub: `${t.dash_verified_ar} · ${t.dash_review_ar}: K ${dashData.arReview.toLocaleString()}`,
       value: `K ${dashData.ar.toLocaleString()}`,
       icon: Mail, tone: 'neutral', delta: null, deltaLabel: '',
       href: '/finance/ar', permission: 'ar',
     },
     {
       label: t.payables,
-      sub: (t as any).dash_supp_owe || 'Owe suppliers',
+      sub: `${t.dash_verified_ap} · ${t.dash_ap_review_count}: ${dashData.apReviewCount} · ${t.dash_open_commitment}: K ${dashData.apCommitment.toLocaleString()}`,
       value: `K ${dashData.ap.toLocaleString()}`,
       icon: Send, tone: 'neutral', delta: null, deltaLabel: '',
       href: '/finance/ap', permission: 'ap',
