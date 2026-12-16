@@ -301,6 +301,22 @@ BEGIN
     OR (SELECT physical_return_received_quantity FROM public.damaged_stock_supplier_returns WHERE id=case2) <> 2 THEN
    RAISE EXCEPTION 'Second physical receipt did not restore the exact remaining dispatched quantity';
  END IF;
+
+ -- A fully restored source row must return to a dispatchable quarantine state.
+ IF (SELECT disposition FROM public.damaged_stock WHERE id=damage2) <> 'quarantine'
+    OR (SELECT status FROM public.damaged_stock WHERE id=damage2) <> 'pending' THEN
+   RAISE EXCEPTION 'Full physical return did not restore the source row to pending quarantine';
+ END IF;
+ result := public.rpc_return_damaged_stock_to_supplier(
+   'source-return-after-receipt-0001',damage2,1,'redispatch after evidenced physical return');
+ IF coalesce((result->>'success')::boolean,false) IS NOT TRUE
+    OR (SELECT qty_remaining FROM public.damaged_stock WHERE id=damage2) <> 2 THEN
+   RAISE EXCEPTION 'Physically returned quarantine stock could not be dispatched again';
+ END IF;
+ IF (SELECT count(*) FROM public.damaged_stock_supplier_returns
+     WHERE disposition_id=(result->>'disposition_id')::uuid) <> 1 THEN
+   RAISE EXCEPTION 'Redispatch did not create exactly one new Supplier Return case';
+ END IF;
  IF (SELECT count(*) FROM public.ledger) <> ledger_count THEN
    RAISE EXCEPTION 'Physical receipt unexpectedly posted an accounting journal';
  END IF;
