@@ -47,6 +47,11 @@ const checks = [
     settlement.includes('v_case.credit_note_quantity+v_quantity') &&
     settlement.includes('round(v_case.credit_note_quantity*v_case.supplier_unit_cost,2)') &&
     settlement.includes('round(v_case.credit_note_quantity*v_case.landed_unit_cost,2)')],
+  ['Credit Note UI preview and maximum amount use the same cumulative rounded delta as the backend',
+    page.includes('const creditedBefore = Number(returnCaseAction.credit_note_quantity || 0)') &&
+    page.includes('const supplierCostDelta = roundCurrency((creditedBefore + requestedQuantity) * supplierUnitCost)') &&
+    page.includes('const landedValueDelta = roundCurrency((creditedBefore + requestedQuantity) * landedUnitCost)') &&
+    page.includes('Number(returnCaseAction.credit_note_quantity||0)+Number(returnCaseQuantity||0)')],
   ['settlement posts the approved 2100/5100/5200/1200 journal',
     settlement.includes("'2100'") && settlement.includes("'5100'") &&
     settlement.includes("'5200'") && settlement.includes("'1200'")],
