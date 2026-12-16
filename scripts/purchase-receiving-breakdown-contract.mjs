@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 const page = readFileSync('src/app/purchases/page.tsx', 'utf8')
 const checks = [
   ['Purchase lines load their linked GRN receipt quantities',
-    page.includes('receipt_lines:grn_items!grn_items_purchase_item_id_fkey(qty_good,qty_damaged)')],
+    page.includes('receipt_lines:grn_items!grn_items_purchase_item_id_fkey(qty_received,qty_good,qty_damaged)')],
   ['ordered, received, and remaining quantities are derived per PO line',
     page.includes('remaining: Math.max(0, ordered - received)') &&
     page.includes('Number(item.qty ?? 0)') &&
@@ -13,6 +13,10 @@ const checks = [
     page.includes("line.qty_damaged ?? 0") &&
     page.includes('sellable: verified ? sellable : null') &&
     page.includes('damaged: verified ? damaged : null')],
+  ['each GRN receipt line independently reconciles received = sellable + damaged',
+    page.includes('Number(line.qty_received ?? 0)') &&
+    page.includes('Math.abs(good + damaged - receivedLine) <= 0.0001') &&
+    page.includes('receiptLinesValid')],
   ['legacy or incomplete GRN breakdown is explicitly unverified',
     page.includes('Math.abs(accounted - received) <= 0.0001') &&
     page.includes('အသေးစိတ် မအတည်ပြုရသေး') &&
