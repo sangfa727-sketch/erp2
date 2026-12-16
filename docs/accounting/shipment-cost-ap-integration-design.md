@@ -34,16 +34,17 @@ Non-negotiable invariants:
 
 ## 3. Recommended data model (additive)
 
-### 3.1 Shipment grouping and ordered stages
+### 3.1 Trip, cargo, and ordered stages — canonical model
 
-Add a logical shipment-group/consignment record, scoped to company and normally linked to a Purchase:
+Use the additive first-class Trip model defined in Section 14.2 and confirmed in Section 15.2. Do not retrofit legacy `shipments` into the primary stage model.
 
-- `shipment_groups`: id, company_id, purchase_id (nullable only for supported non-purchase shipments), reference, status, created_by, created_at, updated_at.
-- Add nullable `shipment_group_id` and positive `stage_no` to existing `shipments`.
-- Unique(company_id, shipment_group_id, stage_no) where group_id is not null.
-- Preserve legacy shipments with null group_id; do not fabricate historical group/stage assignments.
-- Direct shipment is one group with one stage. Multi-stage shipment is one group with N ordered stages.
-- Validate same-company ownership of Purchase and Shipment. Stage numbers cannot be duplicated. Do not allow stage N+1 to be completed while required prior stage is incomplete, except an explicitly approved exception with audit reason.
+- `transport_trips`: one physical transport journey, company-scoped; it may contain one Purchase (the normal/default case) or multiple Purchases (advanced consolidated case).
+- `trip_cargo`: explicit Purchase / Purchase-line / Product quantity membership. A Purchase may be split across Trips; one Trip may carry cargo from several Purchases.
+- `transport_stages`: ordered legs belonging to a Trip. A normal direct shipment has one stage; multi-stage transport has two or more sequential stages.
+- `stage_cargo`: explicit cargo quantity carried on each stage, including partial unloading, transfer, and split movements.
+- Keep existing `shipments` and `purchase_shipment_costs` unchanged as the legacy compatibility path. Do not invent historical Trip or Stage links and do not double-count legacy freight.
+- Default UI path: create a Trip for one Purchase, one cargo group and one stage. Only reveal additional Purchase/Cargo or Stage sections when the user chooses to add them. Multi-supplier consolidation is an optional advanced workflow, not a mandatory step.
+- Enforce company-scoped relational keys and same-company parent validation. Stage order must be unique; later-stage movement cannot exceed verified carried-forward cargo quantity or bypass an incomplete prior stage without an authorized, audited exception.
 
 ### 3.2 Multiple cost lines per stage
 
@@ -206,7 +207,7 @@ Do not conflate stage delivery with cost approval, finance posting, payment, or 
 ## 8. Migration sequencing and rollout gates
 
 Migration A — additive schema:
-- Add group/stage, cost-line, settlement/source-link, and allocation tables/columns.
+- Add Trip, Cargo, Stage, Stage-Cargo, cost-line, settlement/source-link, and allocation tables. Keep legacy Shipment tables as a separate compatibility path.
 - Add constraints, indexes, RLS, and no direct authenticated write access.
 - No legacy row rewrite.
 
@@ -491,7 +492,7 @@ Add these cases to the test suite in Section 7; all must run in disposable local
 ### 14.8 Revised implementation gate
 
 Do not begin schema/RPC/UI implementation until this consolidated trip model is reflected in the approved design and the following are resolved:
-- Confirm whether existing shipment rows can safely act as a stage compatibility record or whether new stages should be first-class while legacy shipment rows remain separate.
+- Decision closed: new Trip/Stage records are first-class and separate; legacy Shipment rows remain a read-compatible path and are not retroactively converted into stages.
 - Define purchase-line/product quantity snapshots and units, including conversion rules where Purchase and Stock units differ.
 - Define the carrier/payee contact model without changing the existing `contacts.contact_type` constraint casually; if carriers are stored as suppliers, expose a separate Carrier role/label rather than silently changing contact semantics.
 - Define cost eligibility by cost code and accounting policy.
