@@ -53,7 +53,7 @@ export default function PurchasesPage() {
         return
       }
       const [{ data: purch, error: purchaseError },{ data: prods, error: productError },{ data: sups, error: supplierError },{ data: uomData, error: uomError }] = await Promise.all([
-        supabase.from('purchases').select('*, supplier:supplier_id(contact_name), items:purchase_items(id,product_id,qty,received_qty,unit_price,product:product_id(name,unit),receipt_lines:grn_items!grn_items_purchase_item_id_fkey(qty_good,qty_damaged))').eq('company_id', cid).order('created_at',{ascending:false}),
+        supabase.from('purchases').select('*, supplier:supplier_id(contact_name), items:purchase_items(id,product_id,qty,received_qty,unit_price,product:product_id(name,unit),receipt_lines:grn_items!grn_items_purchase_item_id_fkey(qty_received,qty_good,qty_damaged))').eq('company_id', cid).order('created_at',{ascending:false}),
         supabase.from('products').select('id,name,selling_price,base_cost,stock_qty,unit').eq('is_deleted',false).eq('company_id', cid).order('name'),
         supabase.from('contacts').select('id,contact_name,current_balance').eq('contact_type',t.pur_col_supplier).eq('company_id', cid).eq('is_deleted',false).order('contact_name'),
         supabase.from('uom').select('name').order('name'),
@@ -87,9 +87,12 @@ export default function PurchasesPage() {
     const received = receivedValid ? receivedRaw : 0
     const receiptLines = Array.isArray(item.receipt_lines) ? item.receipt_lines : []
     const receiptLinesValid = receiptLines.every((line:any) => {
+      const receivedLine = Number(line.qty_received ?? 0)
       const good = Number(line.qty_good ?? 0)
       const damaged = Number(line.qty_damaged ?? 0)
-      return Number.isFinite(good) && Number.isFinite(damaged) && good >= 0 && damaged >= 0
+      return Number.isFinite(receivedLine) && Number.isFinite(good) && Number.isFinite(damaged)
+        && receivedLine >= 0 && good >= 0 && damaged >= 0
+        && Math.abs(good + damaged - receivedLine) <= 0.0001
     })
     const sellable = receiptLines.reduce((sum:number, line:any) => sum + Number(line.qty_good ?? 0), 0)
     const damaged = receiptLines.reduce((sum:number, line:any) => sum + Number(line.qty_damaged ?? 0), 0)
