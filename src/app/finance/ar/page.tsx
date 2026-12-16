@@ -419,7 +419,11 @@ export default function ARPage() {
     setLoadingMore(true)
     try {
       const cid = await getCompanyId()
-      if (!cid) throw new Error('Company context unavailable')
+      if (!cid) {
+        // Reuse the full refresh's no-company path to clear any prior tenant snapshot.
+        await fetchAll()
+        return
+      }
       if (cid !== loadedCompanyId) {
         await fetchAll()
         return
