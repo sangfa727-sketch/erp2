@@ -218,3 +218,70 @@ END;
 $function$;
 
 -- CREATE OR REPLACE preserves the deployed function ACLs and owners.
+
+
+-- Manual stock adjustments must reject NaN as well as infinities. PostgreSQL
+-- treats NaN as greater than zero, so the negative-stock guard alone is unsafe.
+CREATE OR REPLACE FUNCTION public.rpc_adjust_product_stock_v2(
+  p_product_id uuid,
+  p_delta numeric,
+  p_reason text
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, extensions, public, pg_temp
+AS $function$
+DECLARE
+  v_company_id uuid := public.current_company_id();
+  v_profile_id uuid;
+  v_old_qty numeric;
+  v_new_qty numeric;
+  v_reason text := nullif(trim(p_reason), '');
+BEGIN
+  PERFORM public.fn_assert_manual_permission(array['products', 'inventory', 'grn']);
+  IF v_company_id IS NULL THEN
+    RAISE EXCEPTION 'No company context' USING errcode = '42501';
+  END IF;
+  IF p_product_id IS NULL OR p_delta IS NULL OR p_delta = 0
+     OR p_delta::text IN ('NaN', 'Infinity', '-Infinity') THEN
+    RAISE EXCEPTION 'Product and finite non-zero stock delta are required' USING errcode = '22023';
+  END IF;
+  IF v_reason IS NULL OR length(v_reason) > 500 THEN
+    RAISE EXCEPTION 'A stock adjustment reason (max 500 characters) is required' USING errcode = '22023';
+  END IF;
+
+  SELECT coalesce(p.stock_qty, 0) INTO v_old_qty
+  FROM public.products p
+  WHERE p.id = p_product_id AND p.company_id = v_company_id AND coalesce(p.is_deleted, false) = false
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Product not found in current company' USING errcode = '42501';
+  END IF;
+
+  v_new_qty := v_old_qty + p_delta;
+  IF v_new_qty < 0 OR v_new_qty::text IN ('NaN', 'Infinity', '-Infinity') THEN
+    RAISE EXCEPTION 'Stock adjustment result must remain finite and non-negative' USING errcode = '22023';
+  END IF;
+
+  SELECT p.id INTO v_profile_id
+  FROM public.profiles p
+  WHERE p.auth_user_id = auth.uid()::text AND p.company_id = v_company_id
+    AND coalesce(p.is_active, true) AND NOT coalesce(p.is_deleted, false)
+  ORDER BY p.created_at NULLS LAST, p.id
+  LIMIT 1;
+  IF v_profile_id IS NULL THEN
+    RAISE EXCEPTION 'Active staff profile not found' USING errcode = '42501';
+  END IF;
+
+  UPDATE public.products SET stock_qty = v_new_qty
+  WHERE id = p_product_id AND company_id = v_company_id;
+  INSERT INTO public.audit_events(company_id, user_id, event_name, payload_json)
+  VALUES (v_company_id, v_profile_id, 'manual_stock_adjustment', jsonb_build_object(
+    'product_id', p_product_id, 'previous_qty', v_old_qty, 'delta', p_delta,
+    'new_qty', v_new_qty, 'reason', v_reason
+  ));
+  RETURN jsonb_build_object('success', true, 'product_id', p_product_id,
+    'previous_qty', v_old_qty, 'delta', p_delta, 'new_qty', v_new_qty);
+END;
+$function$;
