@@ -43,6 +43,10 @@ const checks = [
     /freight_loss_amount,\s*ledger_entry_group_id/.test(dispatch) &&
     dispatch.includes('v_freight_loss,null,trim(p_idempotency_key)') &&
     dispatch.includes("'accounting_posted',false")],
+  ['partial Credit Note costs use cumulative rounded deltas to prevent cent drift',
+    settlement.includes('v_case.credit_note_quantity+v_quantity') &&
+    settlement.includes('round(v_case.credit_note_quantity*v_case.supplier_unit_cost,2)') &&
+    settlement.includes('round(v_case.credit_note_quantity*v_case.landed_unit_cost,2)')],
   ['settlement posts the approved 2100/5100/5200/1200 journal',
     settlement.includes("'2100'") && settlement.includes("'5100'") &&
     settlement.includes("'5200'") && settlement.includes("'1200'")],
