@@ -350,3 +350,18 @@ Do not add only `shipment_group_id` and assume the current `shipments.ref_id` mo
 - For each new shipment cost line, create one approved accounting recognition source. If the cost is Credit, it creates a source-aware payable; if paid Cash/Bank, it creates a settled expense source. Do not create a second expense automatically on delivery.
 - Prefer stage-only delivery RPC with no financial side effect. A separate Finance posting RPC records the explicit payment method / payable.
 - New cost line → payable → payment → ledger → GRN allocation links must use immutable source IDs and composite company-scoped FKs wherever possible.
+
+
+## 13. Exact Expense posting convention confirmed from current-main function source
+
+The idempotent Expense RPC body in `20261216162946_reject_non_finite_manual_ar_and_expense_amounts.sql` confirms the existing convention:
+
+- It creates an Expense row with `paid_by`, `bank_account_id`, `ledger_entry_group_id`, `idempotency_key`, and `request_hash`.
+- It posts Dr 5200 / Cr 1001, and stores the selected `bank_account_id` on the credit ledger line.
+- When a bank account is supplied, it decrements `bank_accounts.current_balance` by the expense amount in the same RPC transaction.
+- It checks Expense permission and is therefore not suitable as an implicit side effect of a Logistics-only delivery action.
+- This means 1001 is the current system's cash/bank control account convention; the selected bank account is separately attributed on the ledger row. Do not introduce a new per-bank GL account mapping in this shipment feature.
+- The new shipment Finance RPC must follow the existing posting convention for paid Cash/Bank costs, but add explicit bank-account ownership/active validation and audit linkage to the shipment cost line. Credit/unpaid costs must use Dr 5200 / Cr 2100 and must not create a Cash/Bank expense record.
+- At GRN capitalization, the existing Dr 1200 / Cr 5200 reclassification clears the eligible freight clearing amount. The same amount must not be expensed again or credited to AP again.
+
+Implementation acceptance check: for a $100 eligible freight cost, the source must produce exactly one of (a) Dr 5200 $100 / Cr 1001 $100 with the correct Cash/Bank attribution, or (b) Dr 5200 $100 / Cr 2100 $100 as an unpaid transporter payable. Later GRN capitalization produces Dr 1200 $100 / Cr 5200 $100 exactly once. If Credit is later paid, settlement is Dr 2100 / Cr 1001 and does not touch 5200 or re-capitalize inventory.
