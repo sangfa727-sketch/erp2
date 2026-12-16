@@ -2,6 +2,10 @@ do $ap_contract$
 declare
   v_read text := lower(pg_get_functiondef('public.rpc_ap_reconciliation_v1(integer,integer)'::regprocedure));
   v_payment text := lower(pg_get_functiondef('public.rpc_record_ap_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text)'::regprocedure));
+  v_purchase_from integer;
+  v_purchase_lock integer;
+  v_supplier_from integer;
+  v_supplier_lock integer;
 begin
   if position('fn_assert_manual_permission' in v_read)=0 or position('''ap''' in v_read)=0
      or position('current_company_id()' in v_read)=0
@@ -27,11 +31,18 @@ begin
   end if;
 
   -- GRN receipt locks Purchase before it updates the Supplier balance.
-  -- AP payment must use the same order to avoid a Purchase/Supplier deadlock.
-  if position('from public.purchases' in v_payment)=0
-     or position('from contacts' in v_payment)=0
-     or position('from public.purchases' in v_payment)>position('from contacts' in v_payment) then
-    raise exception 'AP CONCURRENCY: Purchase must be locked before Supplier';
+  -- AP payment must take both row locks in the same order.
+  v_purchase_from := position('from public.purchases' in v_payment);
+  v_supplier_from := position('from contacts' in v_payment);
+  v_purchase_lock := case when v_purchase_from=0 then 0
+    else position('for update' in substring(v_payment from v_purchase_from)) end;
+  v_supplier_lock := case when v_supplier_from=0 then 0
+    else position('for update' in substring(v_payment from v_supplier_from)) end;
+  if v_purchase_from=0 or v_supplier_from=0
+     or v_purchase_lock=0 or v_supplier_lock=0
+     or v_purchase_from>=v_supplier_from
+     or v_purchase_from+v_purchase_lock>=v_supplier_from+v_supplier_lock then
+    raise exception 'AP CONCURRENCY: Purchase row must be locked before Supplier row';
   end if;
   if position('purchase has no verified receipt ledger' in v_payment)=0
      or position('purchase ap payment ledger does not reconcile' in v_payment)=0
