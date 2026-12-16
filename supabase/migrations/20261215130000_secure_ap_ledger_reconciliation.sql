@@ -50,7 +50,10 @@ begin
     end if;
     return jsonb_build_object('success',true,'payment_id',v_existing_id,'ledger_entry_group_id',v_existing_group,'idempotent_replay',true);
   end if;
-  if p_amount is null or p_amount <= 0 then raise exception 'amount must be positive'; end if;
+  if p_amount is null or p_amount <= 0
+     or p_amount::text in ('NaN', 'Infinity', '-Infinity') then
+    raise exception 'amount must be positive and finite' using errcode = '22023';
+  end if;
   if lower(coalesce(p_payment_method,'cash')) not in ('cash','bank') then raise exception 'payment_method must be cash or bank'; end if;
 
   select current_balance,contact_name into v_balance,v_name
