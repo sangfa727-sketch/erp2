@@ -994,5 +994,6 @@
   "ar_review_payment_mismatch": "AR payment and ledger do not match",
   "ar_review_return_mismatch": "Sales return and ledger do not match",
   "ar_review_negative": "Negative AR balance",
-  "ar_review_unallocated": "Customer payment is not allocated to invoices"
+  "ar_review_unallocated": "Customer payment is not allocated to invoices",
+  "ap_supplier_balance": "Supplier balance"
 }
