@@ -326,6 +326,14 @@ jobs:
       - name: GRN forward migration source contract
         run: node scripts/grn-forward-migration-contract.mjs
 
+      - name: GRN forward migration execution contract
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/grn_forward_migration_test
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres grn_forward_migration_test
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/grn_forward_migration_execution_contract.sql
+
       - name: Financial integrity source contract
         run: node scripts/financial-integrity-contract.mjs
 
