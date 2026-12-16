@@ -31,6 +31,10 @@ DECLARE
  supplier_type_denied boolean := false;
  case3 uuid;
  disposition3 uuid;
+ rounding_damage uuid := '33333333-3333-4333-8333-333333333333';
+ rounding_disposition uuid;
+ rounding_case uuid;
+ rounding_balance_before numeric(18,2);
 BEGIN
  SELECT id INTO legacy_case
  FROM public.damaged_stock_supplier_returns
@@ -377,6 +381,52 @@ BEGIN
     OR (SELECT count(*) FROM public.ledger) <> ledger_count
     OR (SELECT current_balance FROM public.contacts WHERE id=supplier AND company_id=c) <> 82 THEN
    RAISE EXCEPTION 'Changed supplier contact type was not rejected without accounting side effects';
+ END IF;
+
+ -- Repeated partial Credit Notes must allocate rounded costs cumulatively.
+ -- With 10.005 / 12.005 unit costs, two independently rounded one-unit
+ -- postings would overstate the two-unit totals by one cent each.
+ INSERT INTO public.damaged_stock(
+   id,company_id,supplier_id,source_grn_id,source_grn_item_id,qty,qty_remaining,
+   unit_cost,landed_unit_cost,status,disposition
+ ) VALUES (
+   rounding_damage,c,supplier,
+   '33333333-3333-4333-8333-333333333334',
+   '33333333-3333-4333-8333-333333333335',
+   2,2,10.005,12.005,'pending','quarantine'
+ );
+ rounding_balance_before := (SELECT current_balance FROM public.contacts WHERE id=supplier);
+ result := public.rpc_return_damaged_stock_to_supplier(
+   'rounding-dispatch-0001',rounding_damage,2,'rounding regression');
+ rounding_disposition := (result->>'disposition_id')::uuid;
+ SELECT id INTO rounding_case FROM public.damaged_stock_supplier_returns
+ WHERE company_id=c AND disposition_id=rounding_disposition;
+ PERFORM public.rpc_update_damaged_supplier_return_v2(
+   'rounding-accept-0001',rounding_case,'accepted',2,NULL,NULL,NULL,'accept two rounding units');
+ result := public.rpc_update_damaged_supplier_return_v2(
+   'rounding-credit-0001',rounding_case,'credit_note_confirmed',1,10.01,'CN-ROUND-001',NULL,'first partial credit');
+ IF (SELECT debit FROM public.ledger WHERE entry_group_id=(result->>'ledger_entry_group_id')::uuid AND account_code='2100') <> 10.01
+    OR (SELECT credit FROM public.ledger WHERE entry_group_id=(result->>'ledger_entry_group_id')::uuid AND account_code='1200') <> 12.01 THEN
+   RAISE EXCEPTION 'First partial Credit Note rounded allocation is incorrect';
+ END IF;
+ result := public.rpc_update_damaged_supplier_return_v2(
+   'rounding-credit-0002',rounding_case,'credit_note_confirmed',1,10.00,'CN-ROUND-002',NULL,'second partial credit');
+ IF (SELECT debit FROM public.ledger WHERE entry_group_id=(result->>'ledger_entry_group_id')::uuid AND account_code='2100') <> 10.00
+    OR (SELECT debit FROM public.ledger WHERE entry_group_id=(result->>'ledger_entry_group_id')::uuid AND account_code='5200') <> 2.00
+    OR (SELECT credit FROM public.ledger WHERE entry_group_id=(result->>'ledger_entry_group_id')::uuid AND account_code='1200') <> 12.00 THEN
+   RAISE EXCEPTION 'Second partial Credit Note did not use cumulative rounded-cost delta';
+ END IF;
+ IF (SELECT coalesce(sum(debit),0) FROM public.ledger
+     WHERE ref_id=rounding_disposition AND account_code='2100') <> 20.01
+    OR (SELECT coalesce(sum(debit),0) FROM public.ledger
+        WHERE ref_id=rounding_disposition AND account_code='5200') <> 4.00
+    OR (SELECT coalesce(sum(credit),0) FROM public.ledger
+        WHERE ref_id=rounding_disposition AND account_code='1200') <> 24.01
+    OR (SELECT coalesce(sum(debit),0)-coalesce(sum(credit),0) FROM public.ledger
+        WHERE ref_id=rounding_disposition) <> 0
+    OR (SELECT current_balance FROM public.contacts WHERE id=supplier)
+       <> rounding_balance_before-20.01 THEN
+   RAISE EXCEPTION 'Cumulative partial Credit Note amounts do not reconcile to total rounded GRN cost basis';
  END IF;
 
  -- Dispatch source contract: no direct ledger or supplier subledger writes.
