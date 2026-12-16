@@ -75,7 +75,7 @@ BEGIN
      ) THEN
     RAISE EXCEPTION 'Forward migration changed the deployed RPC execution boundary';
   END IF;
-  IF v_definition ~* 'insert\\s+into\\s+public\\.damaged_stock\\s*\\([^)]*\\btotal_cost\\b' THEN
+  IF v_definition ~* 'insert\s+into\s+public\.damaged_stock\s*\([^)]*\btotal_cost\b' THEN
     RAISE EXCEPTION 'Forward RPC still explicitly writes GENERATED ALWAYS total_cost';
   END IF;
   IF v_definition !~* 'landed_unit_cost, qty_remaining' THEN
