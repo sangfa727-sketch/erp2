@@ -113,6 +113,7 @@ export default function ARPage() {
   const [allCustomers, setAllCustomers] = useState<{id:string;contact_name:string}[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
+  const [loadedCompanyId, setLoadedCompanyId] = useState<string | null>(null)
 
   // Receive payment modal
   const [receiveModal, setReceiveModal] = useState<{ open: boolean; txn: CreditSale | null }>({ open: false, txn: null })
@@ -320,8 +321,10 @@ export default function ARPage() {
   const fetchAll = async () => {
     setLoading(true)
     setLoadError('')
+    let requestedCompanyId: string | null = null
     try {
       const cid = await getCompanyId()
+      requestedCompanyId = cid || null
       if (!cid) {
         setCreditSales([])
         setReviewRows([])
@@ -332,6 +335,7 @@ export default function ARPage() {
         setBankAccounts([])
         setPayments([])
         setAllCustomers([])
+        setLoadedCompanyId(null)
         setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
         return
       }
@@ -375,6 +379,7 @@ export default function ARPage() {
       setBankAccounts((banks as any)||[])
       setPayments((pays as any)||[])
       setAllCustomers((custs as any)||[])
+      setLoadedCompanyId(cid)
     } catch (error) {
       const diagnostic = error as { code?: unknown; message?: unknown; details?: unknown; hint?: unknown }
       const errorCode = typeof diagnostic?.code === 'string' && diagnostic.code.trim() ? diagnostic.code : 'UNKNOWN'
@@ -384,8 +389,20 @@ export default function ARPage() {
         details: diagnostic?.details,
         hint: diagnostic?.hint,
       })
-      // Keep the last successfully loaded data visible. A failed refresh is not
-      // evidence that receivable records were deleted or should be cleared.
+      // Preserve the last successful snapshot only for the same verified tenant.
+      // A tenant change or unknown identity must clear prior-company data.
+      if (!requestedCompanyId || requestedCompanyId !== loadedCompanyId) {
+        setCreditSales([])
+        setReviewRows([])
+        setCustomerReconciliation([])
+        setReconciliationSummary({ verified_receivable: 0, review_receivable: 0, customer_balance_total: 0, customer_balance_variance_total: 0, unallocated_customer_payments: 0 })
+        setHasMoreRows(false)
+        setLoadedRows(0)
+        setBankAccounts([])
+        setPayments([])
+        setAllCustomers([])
+        setLoadedCompanyId(null)
+      }
       setLoadError(`ရရန်ရှိငွေစာရင်း ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။ (Error Code: ${errorCode})`)
     } finally {
       setLoading(false)
