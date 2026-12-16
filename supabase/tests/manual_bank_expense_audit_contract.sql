@@ -95,6 +95,11 @@ UPDATE public.expenses SET amount=999
 WHERE id='11111111-1111-4111-8111-111111111111';
 RESET ROLE;
 
+-- Simulate the trusted posting RPC linking the existing draft to its ledger group.
+UPDATE public.expenses
+SET ledger_entry_group_id='88888888-8888-4888-8888-888888888888'
+WHERE id='dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+
 DO $expense_audit$
 BEGIN
   IF NOT EXISTS (
@@ -126,6 +131,13 @@ BEGIN
       AND payload_json->>'record_id'='ffffffff-ffff-4fff-8fff-ffffffffffff'
       AND payload_json->>'ledger_entry_group_id'='99999999-9999-4999-8999-999999999999'
   ) THEN RAISE EXCEPTION 'AUDIT: posted expense source-to-ledger linkage missing'; END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.audit_events
+    WHERE event_name='manual_expense_posted'
+      AND payload_json->>'record_id'='dddddddd-dddd-4ddd-8ddd-dddddddddddd'
+      AND payload_json->'before'->>'ledger_entry_group_id' IS NULL
+      AND payload_json->'after'->>'ledger_entry_group_id'='88888888-8888-4888-8888-888888888888'
+  ) THEN RAISE EXCEPTION 'AUDIT: draft-to-posted transition must emit a posted event with ledger linkage'; END IF;
   IF EXISTS (
     SELECT 1 FROM public.audit_events
     WHERE payload_json->>'record_id'='11111111-1111-4111-8111-111111111111'
