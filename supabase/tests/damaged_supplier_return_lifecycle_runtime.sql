@@ -305,7 +305,11 @@ BEGIN
  -- A fully restored source row must return to a dispatchable quarantine state.
  IF (SELECT disposition FROM public.damaged_stock WHERE id=damage2) <> 'quarantine'
     OR (SELECT status FROM public.damaged_stock WHERE id=damage2) <> 'pending' THEN
-   RAISE EXCEPTION 'Full physical return did not restore the source row to pending quarantine';
+   RAISE EXCEPTION 'Full physical return state mismatch: disposition=%, status=%, qty_remaining=%, qty=%',
+     (SELECT disposition FROM public.damaged_stock WHERE id=damage2),
+     (SELECT status FROM public.damaged_stock WHERE id=damage2),
+     (SELECT qty_remaining FROM public.damaged_stock WHERE id=damage2),
+     (SELECT qty FROM public.damaged_stock WHERE id=damage2);
  END IF;
  result := public.rpc_return_damaged_stock_to_supplier(
    'source-return-after-receipt-0001',damage2,1,'redispatch after evidenced physical return');
