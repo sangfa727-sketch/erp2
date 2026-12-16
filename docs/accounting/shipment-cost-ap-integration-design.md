@@ -302,3 +302,51 @@ A final read-only grant/trigger check confirmed:
 - `rpc_record_ap_payment_v2` and `rpc_ap_reconciliation_v1` are executable by `authenticated` (with internal AP permission checks).
 - Ledger has BEFORE UPDATE and BEFORE DELETE triggers calling `fn_block_ledger_mutations()`; the ledger remains append-only through those mutation paths.
 - No direct table triggers were found on `ap_payments`, `bank_accounts`, or `expenses` in the inspected Production metadata. Source mutation, audit event, balance update, and journal creation therefore need to remain explicit in the atomic SECURITY DEFINER RPC transaction; do not assume a hidden trigger will provide missing audit coverage.
+
+
+## 12. Shipment / GRN / AP constraint audit — exact schema and source confirmation
+
+Read-only Production metadata plus current-main source review:
+
+### 12.1 Exact relational constraints
+
+- `shipments` is company-scoped with primary key `id`, but the table has no composite `(company_id,id)` unique key exposed in the inspected constraints. Its `ref_type` supports purchase/sale/standalone; `status` supports pending/in_transit/delivered/cancelled.
+- `purchase_shipment_costs` has mandatory `purchase_id`, `shipment_id`, `expense_id`; FK delete behavior is RESTRICT for Purchase, Shipment, and Expense. It enforces both `UNIQUE(shipment_id)` and `UNIQUE(expense_id)`.
+- `ap_payments` has nullable `purchase_id`, contact and bank account references, amount > 0 check (currently NOT VALID), idempotency key/hash columns, but no source discriminator or composite company-scoped foreign keys in the inspected constraints.
+- Shipment RLS policies currently permit company-scoped reads and Shipment-permission writes; the UI calls `rpc_save_shipment_v2`, not direct table writes.
+- `purchase_shipment_costs` has RLS enabled and all direct API privileges revoked; it is RPC-only.
+
+### 12.2 Exact delivery behavior confirmed in source
+
+The current `rpc_save_shipment_v2`:
+- Requires the Shipment permission.
+- Uses request hash + company/domain/key advisory lock.
+- When transitioning a shipment to Delivered, locks and validates the Purchase, then calls the idempotent Expense RPC in the same database transaction.
+- Hardcodes `paid_by='cash'` and `bank_account_id=NULL`.
+- The Expense RPC requires Expense permission. Thus a Shipment-only staff member may fail delivery because of an unrelated Finance permission dependency.
+- For Purchase shipments it writes exactly one `purchase_shipment_costs` row, which is why the existing schema has one freight aggregate per shipment.
+- Inserts a shipment audit event in the same transaction.
+- Deletion is blocked for Delivered or financially posted shipments; it requires controlled reversal.
+
+This confirms the bug is not merely a UI label: the database function itself records every delivered shipment charge as Cash. It also confirms that shipment update, expense creation, cost bridge insert, and audit event are transactionally coupled; any replacement must preserve atomic rollback while removing the false Cash assumption.
+
+### 12.3 GRN contract that must remain stable
+
+The current GRN RPC:
+- Requires all Purchase-linked shipment rows to be Delivered or Cancelled.
+- Sums `purchase_shipment_costs.amount` for the Purchase.
+- Uses `v_target_shipment_fee`, prior allocated freight and `v_receipt_shipment_fee` to allocate partial receipts, including the final remainder.
+- Existing contract tests explicitly require these tokens and the freight capitalization behavior.
+
+### 12.4 Important schema correction to the proposed group model
+
+Do not add only `shipment_group_id` and assume the current `shipments.ref_id` model is enough. The additive migration must add a same-company composite key/reference strategy (or a SECURITY DEFINER-only assignment RPC with explicit same-company validation and supporting unique index) so a Shipment Group cannot be linked across tenants. The same applies to cost-line → shipment → purchase → supplier relationships.
+
+### 12.5 Revised safest migration strategy
+
+- Keep the existing `purchase_shipment_costs` table and its legacy rows intact; do not immediately drop `UNIQUE(shipment_id)`.
+- Add a new source-of-truth table for cost lines and a separate allocation bridge. Legacy rows continue to feed the existing GRN aggregate.
+- Change GRN to aggregate legacy freight plus only new-format eligible cost allocations. A strict source discriminator / migration state must guarantee that one shipment's cost is represented in either legacy or new format, never both.
+- For each new shipment cost line, create one approved accounting recognition source. If the cost is Credit, it creates a source-aware payable; if paid Cash/Bank, it creates a settled expense source. Do not create a second expense automatically on delivery.
+- Prefer stage-only delivery RPC with no financial side effect. A separate Finance posting RPC records the explicit payment method / payable.
+- New cost line → payable → payment → ledger → GRN allocation links must use immutable source IDs and composite company-scoped FKs wherever possible.
