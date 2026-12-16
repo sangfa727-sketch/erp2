@@ -63,6 +63,7 @@ CREATE TABLE public.damaged_stock(
  id uuid PRIMARY KEY, company_id uuid NOT NULL, product_id uuid, supplier_id uuid,
  source_grn_id uuid, source_grn_item_id uuid, qty numeric(18,2) NOT NULL,
  qty_remaining numeric(18,2) NOT NULL, unit_cost numeric(18,4) NOT NULL DEFAULT 0,
+ total_cost numeric(18,2) GENERATED ALWAYS AS (qty * unit_cost) STORED,
  landed_unit_cost numeric(18,4) NOT NULL DEFAULT 0,
  status text NOT NULL, disposition text NOT NULL
 );
