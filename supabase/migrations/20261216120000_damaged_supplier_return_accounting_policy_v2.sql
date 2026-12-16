@@ -419,6 +419,7 @@ begin
     select * into v_supplier
     from public.contacts c
     where c.id=v_case.supplier_id and c.company_id=v_company_id
+      and lower(coalesce(c.contact_type,'')) in ('supplier','both')
       and not coalesce(c.is_deleted,false)
     for update;
     if not found then raise exception 'Supplier not found in active company' using errcode='42501'; end if;
@@ -455,6 +456,7 @@ begin
     select * into v_supplier
     from public.contacts c
     where c.id=v_case.supplier_id and c.company_id=v_company_id
+      and lower(coalesce(c.contact_type,'')) in ('supplier','both')
       and not coalesce(c.is_deleted,false)
     for update;
     if not found then raise exception 'Supplier not found in active company' using errcode='42501'; end if;
@@ -494,6 +496,7 @@ begin
     select * into v_supplier
     from public.contacts c
     where c.id=v_case.supplier_id and c.company_id=v_company_id
+      and lower(coalesce(c.contact_type,'')) in ('supplier','both')
       and not coalesce(c.is_deleted,false)
     for update;
     if not found then raise exception 'Supplier not found in active company' using errcode='42501'; end if;
