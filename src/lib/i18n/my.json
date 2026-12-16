@@ -950,5 +950,10 @@
   "lp_footer_company": "ကုမ္ပဏီ",
   "lp_staff_login": "Staff ဝင်မည်",
   "lp_admin_login": "Admin ဝင်မည်",
-  "lp_rights": "မူပိုင်ခွင့် အားလုံး ထိန်းသိမ်းထားသည်။"
+  "lp_rights": "မူပိုင်ခွင့် အားလုံး ထိန်းသိမ်းထားသည်။",
+  "dash_verified_ar": "အတည်ပြု ရရန်အကြွေး",
+  "dash_review_ar": "စိစစ်ရန်",
+  "dash_verified_ap": "အတည်ပြု ပေးရန်အကြွေး",
+  "dash_ap_review_count": "စိစစ်ရန် ဝယ်ယူမှု",
+  "dash_open_commitment": "လက်ခံရန်ကျန် ကုန်တန်ဖိုး"
 }
