@@ -260,16 +260,16 @@ export default function APPage() {
         {loadError && <div role="alert" className="mb-4 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger">{loadError}</div>}
 
         {/* Total AP */}
-        <div className="rounded-xl p-4 mb-4">
-          <div className="text-sm text-danger mb-1"><Send className="inline w-4 h-4 mr-1" />{t.ap_total} · Ledger အတည်ပြုပြီး</div>
+        <div className="rounded-xl border border-danger-border bg-danger-bg p-4 mb-4 shadow-sm">
+          <div className="text-sm text-danger mb-1"><Send className="inline w-4 h-4 mr-1" />{t.ap_total} · {t.ap_ledger_verified}</div>
           <div className="text-3xl font-bold text-danger">K {totalAP.toLocaleString()}</div>
-          <div className="text-xs text-danger mt-1">{supplierList.length} Supplier</div>
+          <div className="text-xs text-danger mt-1">{supplierList.length} {t.ap_supplier_count}</div>
         </div>
 
         {unresolvedPurchases.length > 0 && (
           <section className="rounded-xl border border-warning-border bg-warning-bg p-4 mb-4" aria-label="Unresolved legacy purchase balances">
-            <h2 className="font-bold text-ink mb-2">စစ်ဆေးရန်လိုသေးသော Legacy Purchase များ</h2>
-            <p className="text-xs text-ink-muted mb-3">Ledger / GRN အထောက်အထားမပြည့်စုံသေးသဖြင့် အောက်ပါပမာဏများကို အတည်ပြုအကြွေးအဖြစ် မတွက်ထားပါ။ Payment ပြုလုပ်၍မရပါ။</p>
+            <h2 className="font-bold text-ink mb-2">{t.ap_review_title}</h2>
+            <p className="text-xs text-ink-muted mb-3">{t.ap_review_desc}</p>
             {unresolvedPurchases.map(p => (
               <div key={p.id} className="flex justify-between gap-3 border-t border-warning-border py-2 text-sm">
                 <span>{p.po_no || p.id.slice(0,8)} · {(p.supplier as any)?.contact_name || '-'}</span>
@@ -283,12 +283,12 @@ export default function APPage() {
 
         {openCommitments.length > 0 && (
           <section className="rounded-xl border border-line bg-surface-2 p-4 mb-4" aria-label="Open purchase commitments">
-            <h2 className="font-bold text-ink mb-2">လက်ခံရန်ကျန်သော ကုန်ပစ္စည်း Commitment</h2>
-            <p className="text-xs text-ink-muted mb-3">GRN ဖြင့် လက်ခံပြီးသော ပမာဏကိုသာ AP တွင်တွက်ပြီး၊ ကျန်ရှိသော ကုန်ပစ္စည်းတန်ဖိုးနှင့် မခွဲဝေရသေးသော ကြိုတင်ငွေကို သီးခြားဖော်ပြထားသည်။ သယ်ယူခကို ဤ Goods Commitment တွင် မပေါင်းထားပါ။</p>
+            <h2 className="font-bold text-ink mb-2">{t.ap_commitment_title}</h2>
+            <p className="text-xs text-ink-muted mb-3">{t.ap_commitment_desc}</p>
             {openCommitments.map(p => (
               <div key={p.id} className="flex justify-between gap-3 border-t border-line py-2 text-sm">
-                <span>{p.po_no || p.id.slice(0,8)} · {(p.supplier as any)?.contact_name || '-'}<br/><small className="text-ink-muted">{p.grn_count > 0 ? 'Partial GRN' : 'မရောက်ရှိသေး'}</small></span>
-                <span className="text-right">ကျန် Goods Commitment K {Number(p.open_commitment_balance).toLocaleString()}<br/><small className="text-ink-muted">မခွဲဝေရသေးသော Advance K {Number(p.advance_amount).toLocaleString()}</small></span>
+                <span>{p.po_no || p.id.slice(0,8)} · {(p.supplier as any)?.contact_name || '-'}<br/><small className="text-ink-muted">{p.grn_count > 0 ? t.ap_partial_grn : t.ap_not_arrived}</small></span>
+                <span className="text-right">{t.ap_goods_commitment} K {Number(p.open_commitment_balance).toLocaleString()}<br/><small className="text-ink-muted">{t.ap_unallocated_advance} K {Number(p.advance_amount).toLocaleString()}</small></span>
               </div>
             ))}
           </section>
@@ -335,7 +335,7 @@ export default function APPage() {
                   <tr><td colSpan={4} className="text-center p-8 text-ink-muted">{t.ap_no_debt}</td></tr>
                 ) : supplierList.map(s => (
                   <tr key={s.id} data-pressable className="border-b hover:bg-surface-2 cursor-pointer" onClick={() => {setFilterSupplier(s.id);setPurchasePage(1);setPaymentPage(1)}}>
-                    <td className="p-3 font-medium text-info hover:underline">{s.name}<div className="text-xs font-normal text-ink-muted">Supplier Balance: K {s.supplierBalance.toLocaleString()}</div></td>
+                    <td className="p-3 font-medium text-info hover:underline">{s.name}<div className="text-xs font-normal text-ink-muted">{t.ap_supplier_balance}: K {s.supplierBalance.toLocaleString()}</div></td>
                     <td className="p-3 text-center text-ink-muted">{s.purchases.length} {t.ap_col_times}</td>
                     <td className="p-3 text-right font-bold text-danger">K {s.totalDebt.toLocaleString()}</td>
                     <td className="p-3 text-center">
