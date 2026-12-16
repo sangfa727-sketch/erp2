@@ -41,10 +41,10 @@ Before scheduling the change:
 - Confirm the approved PR head SHA is unchanged and the two required CI workflows are successful on that exact SHA.
 - Re-read Supabase migration history and compare every target version/name.
 - Inspect the seven exact migration files from the approved commit; verify no unreviewed changes.
-- Confirm Production backup/PITR availability, recovery point, retention, and a tested restore procedure. If restore capability cannot be established, STOP.
-- Latest read-only account check found the Supabase organization is on the Free plan and has no Supabase development branches. Current Supabase documentation states automated daily backups are provided for Pro, Team, and Enterprise projects; Free-tier projects should regularly export data and keep off-site backups. Do not assume an automatic daily backup or PITR exists for this Production project.
-- Before any Production migration, the owner must independently create a fresh encrypted logical database export using an approved client-side backup method, store it off-site with restricted access, verify the artifact can be read, and document a recovery path. The assistant has not exported or accessed Production business data. If the backup artifact and recovery path cannot be demonstrated, STOP.
-- A backup file existing is not equivalent to a tested restore. Restoration must be rehearsed in an independently authorized, isolated recovery target; do not restore over Production as a test. No recovery target or restore drill is currently verified.
+- This is a pre-launch build. An owner-managed Supabase backup/restore rehearsal is NOT a current PR #90 merge prerequisite.
+- The Production Supabase organization was observed on the Free plan with no development branches. Do not assume automated daily backups or PITR are available; confirm current plan and recovery capabilities again before a Production change window.
+- Before applying any potentially destructive or difficult-to-reverse Production migration, the owner should create a fresh encrypted logical export, store it off-site with restricted access, verify the artifact is readable, and document a recovery path. This is a Production change-window safeguard, not a Preview-review or PR-merge blocker by itself.
+- A backup artifact is not a tested restore. If the proposed Production change has material data-loss risk and no credible recovery path can be established, postpone that Production change. Do not restore over Production as a test. The assistant has not exported or accessed Production business data.
 - Confirm no concurrent schema migration, deployment, or accounting close is in progress.
 - Record the change owner, approver, start time, expected duration, and rollback decision owner.
 - Confirm a safe test environment exists. The configured Vercel Preview shares the Production Supabase project and MUST NOT be used for write-based E2E.
@@ -100,12 +100,17 @@ Required role/device scenarios:
 - Any database rollback/restore requires a separately approved recovery decision, a verified recovery point, and an assessment of transactions committed since that point.
 - Preserve logs, migration output, timestamps, and audit evidence. Do not repair Production business rows without explicit approval.
 
-## 8. Merge and deployment gates
+## 8. Pre-launch Preview, merge, and Production release gates
 
-PR #90 remains open and unmerged. CI Green is necessary, not sufficient. Do not merge or deploy until:
-1. Approved Production migration window is completed and verified, or a separately approved safe environment provides equivalent migration/runtime verification.
-2. Role/device E2E and final accounting/security/diff audit pass.
-3. A final exact-HEAD CI check is Green.
-4. Explicit merge approval is obtained again.
+PR #90 remains open and unmerged. The agreed pre-launch sequence is:
 
-No Production migration, DDL, repair, business-data write, merge, or deployment is authorized by this runbook.
+1. Complete the code, accounting, security, migration-source, and diff audit on the exact PR HEAD.
+2. When the owner explicitly requests a Preview link/deployment, prepare Preview for UI and read-only review. The configured Preview uses the Production Supabase project; do not perform write-capable workflows, create/delete records, or run functional mutation tests there.
+3. The owner reviews Preview on mobile and desktop, including navigation, layout, read-only screens, error presentation, and visible workflow structure. Record feedback and fix it within PR #90.
+4. Re-run CI on the final exact PR HEAD; require all relevant checks Green. Complete the final accounting/security/diff audit and obtain explicit merge approval.
+5. Merge PR #90 only after the preceding pre-launch gates pass. Merge does not itself authorize Production migrations or deployment.
+6. Schedule Production migration and application deployment as a separate, explicitly approved release operation. Re-check migration history and exact SQL, establish the affected-write freeze, and assess backup/recovery safeguards before applying migrations. Verify schema/RPC/RLS and run only separately approved safe functional tests before enabling normal writes.
+
+Because Preview shares Production Supabase, Preview review before merge is limited to UI/read-only checks. If write-based E2E is required before merge, an isolated test database or another explicitly approved safe boundary is required; do not use live Production records as test fixtures.
+
+No Production migration, DDL, repair, business-data write, or deployment is authorized by this runbook. Merge still requires the owner's final explicit approval.
