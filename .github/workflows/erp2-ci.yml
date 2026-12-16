@@ -287,19 +287,31 @@ jobs:
             JOIN public.damaged_stock_dispositions d ON d.id=r.disposition_id
             WHERE d.idempotency_key='concurrent-dispatch-0001';
 
-            IF (SELECT accepted_quantity FROM public.damaged_stock_supplier_returns WHERE id=v_case_id) <> 4 THEN
-              RAISE EXCEPTION 'Concurrent acceptance quantity is not exactly four';
+            IF (SELECT accepted_quantity FROM public.damaged_stock_supplier_returns WHERE id=v_case_id) <> 4
+               OR (SELECT credit_note_quantity FROM public.damaged_stock_supplier_returns WHERE id=v_case_id) <> 4
+               OR (SELECT accounted_quantity FROM public.damaged_stock_supplier_returns WHERE id=v_case_id) <> 4
+               OR (SELECT credit_note_amount FROM public.damaged_stock_supplier_returns WHERE id=v_case_id) <> 40 THEN
+              RAISE EXCEPTION 'Concurrent Supplier Return quantity or Credit Note allocation is incorrect';
             END IF;
             IF (SELECT count(*) FROM public.damaged_stock_supplier_return_events
-                WHERE supplier_return_id=v_case_id AND action='accepted') <> 2 THEN
-              RAISE EXCEPTION 'Concurrent idempotency race created duplicate or missing acceptance events';
+                WHERE supplier_return_id=v_case_id AND action='accepted') <> 2
+               OR (SELECT count(*) FROM public.damaged_stock_supplier_return_events
+                   WHERE supplier_return_id=v_case_id AND action='credit_note_confirmed') <> 2 THEN
+              RAISE EXCEPTION 'Concurrent idempotency race created duplicate or missing lifecycle events';
             END IF;
-            IF EXISTS (SELECT 1 FROM public.ledger) THEN
-              RAISE EXCEPTION 'Acceptance concurrency test unexpectedly posted a journal';
+            IF (SELECT count(*) FROM public.ledger) <> 8
+               OR (SELECT count(DISTINCT entry_group_id) FROM public.ledger) <> 2
+               OR EXISTS (
+                 SELECT entry_group_id
+                 FROM public.ledger
+                 GROUP BY entry_group_id
+                 HAVING sum(debit) <> sum(credit)
+               ) THEN
+              RAISE EXCEPTION 'Concurrent Credit Note posting duplicated or unbalanced journal groups';
             END IF;
             IF (SELECT current_balance FROM public.contacts
-                WHERE id='dddddddd-dddd-4ddd-8ddd-dddddddddddd') <> 0 THEN
-              RAISE EXCEPTION 'Acceptance concurrency test unexpectedly changed supplier AP';
+                WHERE id='dddddddd-dddd-4ddd-8ddd-dddddddddddd') <> -40 THEN
+              RAISE EXCEPTION 'Concurrent Credit Note posting did not update supplier AP exactly once per Credit Note';
             END IF;
           END;
           $assert$;
