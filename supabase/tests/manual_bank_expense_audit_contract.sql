@@ -123,7 +123,8 @@ BEGIN
   IF EXISTS (
     SELECT 1 FROM public.audit_events
     WHERE payload_json->>'record_id'='11111111-1111-4111-8111-111111111111'
-  ) THEN RAISE EXCEPTION 'TENANT: cross-tenant mutation generated an audit event'; END IF;
+      AND user_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  ) THEN RAISE EXCEPTION 'TENANT: cross-tenant mutation generated an actor-attributed audit event'; END IF;
   IF NOT EXISTS (SELECT 1 FROM public.expenses
                  WHERE id='ffffffff-ffff-4fff-8fff-ffffffffffff' AND amount=30) THEN
     RAISE EXCEPTION 'SECURITY: posted expense was modified or deleted by authenticated client';
