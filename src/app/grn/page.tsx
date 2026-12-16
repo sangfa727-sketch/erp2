@@ -74,6 +74,11 @@ export default function GRNPage() {
       ])
       if (grnError) throw grnError
       if (purchaseError) throw purchaseError
+      const initialCompanyId = cid
+      requestedCompanyId = null
+      const confirmedCompanyId = await getCompanyId()
+      if (confirmedCompanyId !== initialCompanyId) throw new Error('Active company changed during GRN refresh')
+      requestedCompanyId = initialCompanyId
       setGrns((grnData as any) || [])
       setPurchases(((purchaseData as any[]) || []).filter(p => !p.is_received && !!p.supplier_id && (p.items || []).some((item:any) => Number(item.received_qty || 0) < Number(item.qty))))
       setLoadedCompanyId(cid)
