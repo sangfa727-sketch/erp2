@@ -169,7 +169,7 @@ export default function APPage() {
   const supplierMap = new Map<string, { name: string; purchases: CreditPurchase[]; totalDebt: number; supplierBalance: number }>()
   creditPurchases.forEach(p => {
     const supId = p.supplier_id || 'unknown'
-    const supName = (p.supplier as any)?.contact_name || 'Unknown'
+    const supName = (p.supplier as any)?.contact_name || t.ap_unknown_supplier
     const debt = Number(p.payable_amount)
     if (!supplierMap.has(supId)) supplierMap.set(supId, { name: supName, purchases: [], totalDebt: 0, supplierBalance: Number(p.supplier_current_balance) || 0 })
     const entry = supplierMap.get(supId)!
@@ -198,7 +198,7 @@ export default function APPage() {
     const payAmt = Number(amount)
     const maxAmt = Math.min(Number(modal.purchase.payable_amount), Number(modal.purchase.supplier_current_balance))
     if (!Number.isFinite(maxAmt) || maxAmt <= 0 || payAmt > maxAmt) {
-      setMsg('ပေးချေမည့်ငွေသည် ကျန်ရှိသော အကြွေးပမာဏထက် မပိုရပါ')
+      setMsg(t.ap_error_payment_limit)
       return
     }
     const actualAmt = payAmt
@@ -239,7 +239,7 @@ export default function APPage() {
       setRequestKey(null)
     } catch (error) {
       console.error('[AP] payment save failed:', error)
-      setMsg('ငွေပေးချေမှု အတည်မပြုနိုင်ပါ။ ထပ်မံမလုပ်ဆောင်မီ မှတ်တမ်းကို ပြန်စစ်ပါ။')
+      setMsg(t.ap_error_retry)
     } finally {
       setSaving(false)
     }
@@ -274,8 +274,8 @@ export default function APPage() {
               <div key={p.id} className="flex justify-between gap-3 border-t border-warning-border py-2 text-sm">
                 <span>{p.po_no || p.id.slice(0,8)} · {(p.supplier as any)?.contact_name || '-'}</span>
                 <strong>{p.source_status === 'payment_integrity_review'
-                  ? 'စစ်ဆေးရန် · ' + (p.review_reason === 'grn_without_ledger' ? 'GRN Ledger မရှိ' : p.review_reason === 'linked_payment_ledger_mismatch' ? 'ချိတ်ဆက်ထားသော Payment Ledger မကိုက်ညီ' : 'Supplier Payment ခွဲဝေမှုမရှိ') + ' · Source AP K ' + Number(p.source_ap).toLocaleString() + ' / Linked Payment K ' + Number(p.payment_total).toLocaleString() + ' / Unlinked Payment K ' + Number(p.unlinked_supplier_payment_total).toLocaleString()
-                  : 'အကြွေးဖြစ်နိုင်ခြေ (အတည်မပြုရသေး) K ' + Number(p.unresolved_candidate_balance).toLocaleString()}</strong>
+                  ? t.ap_review_label + ' · ' + (p.review_reason === 'grn_without_ledger' ? t.ap_review_missing_grn_ledger : p.review_reason === 'linked_payment_ledger_mismatch' ? t.ap_review_payment_mismatch : t.ap_review_unallocated_supplier_payment) + ' · ' + t.ap_source_ap + ' K ' + Number(p.source_ap).toLocaleString() + ' / ' + t.ap_linked_payment + ' K ' + Number(p.payment_total).toLocaleString() + ' / ' + t.ap_unlinked_payment + ' K ' + Number(p.unlinked_supplier_payment_total).toLocaleString()
+                  : t.ap_unresolved_balance + ' K ' + Number(p.unresolved_candidate_balance).toLocaleString()}</strong>
               </div>
             ))}
           </section>
@@ -408,8 +408,8 @@ export default function APPage() {
               <div className="flex items-center justify-between p-3 text-xs text-ink-muted">
                 <span>ဝယ်ယူမှု {Math.min((purchasePage - 1) * 50 + 1, selectedSupplierData?.purchases.length || 0)}–{Math.min(purchasePage * 50, selectedSupplierData?.purchases.length || 0)} / {selectedSupplierData?.purchases.length || 0}</span>
                 <div className="flex gap-2">
-                  <button onClick={() => setPurchasePage(p => Math.max(1,p-1))} disabled={purchasePage===1} className="px-3 py-2 border border-line rounded disabled:opacity-40" >ယခင်</button>
-                  <button onClick={() => setPurchasePage(p => Math.min(Math.ceil((selectedSupplierData?.purchases.length || 0)/50),p+1))} disabled={purchasePage>=Math.ceil((selectedSupplierData?.purchases.length || 0)/50)} className="px-3 py-2 border border-line rounded disabled:opacity-40" >နောက်</button>
+                  <button onClick={() => setPurchasePage(p => Math.max(1,p-1))} disabled={purchasePage===1} className="px-3 py-2 border border-line rounded disabled:opacity-40"  >{t.common_previous}</button>
+                  <button onClick={() => setPurchasePage(p => Math.min(Math.ceil((selectedSupplierData?.purchases.length || 0)/50),p+1))} disabled={purchasePage>=Math.ceil((selectedSupplierData?.purchases.length || 0)/50)} className="px-3 py-2 border border-line rounded disabled:opacity-40" >{t.common_next}</button>
                 </div>
               </div>
             </div>
@@ -447,8 +447,8 @@ export default function APPage() {
               <div className="flex items-center justify-between p-3 text-xs text-ink-muted">
                 <span>ပေးချေမှု {Math.min((paymentPage - 1) * 50 + 1, filteredPayments.length)}–{Math.min(paymentPage * 50, filteredPayments.length)} / {filteredPayments.length}</span>
                 <div className="flex gap-2">
-                  <button onClick={() => setPaymentPage(p => Math.max(1,p-1))} disabled={paymentPage===1} className="px-3 py-2 border border-line rounded disabled:opacity-40">ယခင်</button>
-                  <button onClick={() => setPaymentPage(p => Math.min(Math.ceil(filteredPayments.length/50),p+1))} disabled={paymentPage>=Math.ceil(filteredPayments.length/50)} className="px-3 py-2 border border-line rounded disabled:opacity-40">နောက်</button>
+                  <button onClick={() => setPaymentPage(p => Math.max(1,p-1))} disabled={paymentPage===1} className="px-3 py-2 border border-line rounded disabled:opacity-40" >{t.common_previous}</button>
+                  <button onClick={() => setPaymentPage(p => Math.min(Math.ceil(filteredPayments.length/50),p+1))} disabled={paymentPage>=Math.ceil(filteredPayments.length/50)} className="px-3 py-2 border border-line rounded disabled:opacity-40">{t.common_next}</button>
                 </div>
               </div>
             </div>
