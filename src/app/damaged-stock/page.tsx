@@ -86,32 +86,31 @@ export default function DamagedStockPage() {
       if (damageResult.error) throw damageResult.error
       if (returnResult.error) throw returnResult.error
       const canPurchase = !purchasePermission.error && purchasePermission.data === true
-      setItems(damageResult.data || [])
-      setSupplierReturns(returnResult.data || [])
-      setCanManageDamage(!damagePermission.error && damagePermission.data === true)
-      setCanManagePurchases(canPurchase)
-      setCanManagePos(!posPermission.error && posPermission.data === true)
-
+      let bankAccountsSnapshot: any[] = []
       // Bank-account SELECT is gated by purchases/finance module permissions.
-      // Do not let an unrelated missing bank permission break damage read access.
+      // Keep all fetched rows local until the tenant identity is revalidated.
       if (canPurchase) {
         const { data: banks, error: bankError } = await supabase.from('bank_accounts')
           .select('id,account_name').eq('company_id', cid)
           .eq('is_active', true).eq('is_deleted', false)
         if (bankError) {
           console.error('[Damaged Stock] bank account lookup unavailable:', bankError)
-          setBankAccounts([])
         } else {
-          setBankAccounts(banks || [])
+          bankAccountsSnapshot = banks || []
         }
-      } else {
-        setBankAccounts([])
       }
       const initialCompanyId = cid
       requestedCompanyId = null
       const confirmedCompanyId = await getCompanyId()
       if (confirmedCompanyId !== initialCompanyId) throw new Error('Active company changed during Damaged Stock refresh')
       requestedCompanyId = initialCompanyId
+      // Commit the complete same-tenant snapshot only after every required read finishes.
+      setItems(damageResult.data || [])
+      setSupplierReturns(returnResult.data || [])
+      setBankAccounts(bankAccountsSnapshot)
+      setCanManageDamage(!damagePermission.error && damagePermission.data === true)
+      setCanManagePurchases(canPurchase)
+      setCanManagePos(!posPermission.error && posPermission.data === true)
       setLoadedCompanyId(cid)
     } catch (error) {
       console.error('[Damaged Stock] load failed:', error)
