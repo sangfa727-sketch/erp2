@@ -12,6 +12,11 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'AUDIT: required finance mutation triggers are missing';
   END IF;
+  IF has_column_privilege('authenticated','public.bank_accounts','opening_balance','UPDATE')
+     OR has_column_privilege('authenticated','public.bank_accounts','current_balance','UPDATE')
+     OR has_column_privilege('authenticated','public.bank_accounts','company_id','UPDATE') THEN
+    RAISE EXCEPTION 'SECURITY: bank balances and tenant ownership must not be client-updatable';
+  END IF;
   IF NOT (SELECT prosecdef FROM pg_proc WHERE oid='public.fn_audit_manual_finance_row()'::regprocedure)
      OR position('pg_catalog, public, pg_temp' in
        (SELECT array_to_string(proconfig, ',') FROM pg_proc WHERE oid='public.fn_audit_manual_finance_row()'::regprocedure)) = 0
@@ -72,13 +77,19 @@ INSERT INTO public.expenses(id,company_id,category,amount,ledger_entry_group_id)
 VALUES
  ('dddddddd-dddd-4ddd-8ddd-dddddddddddd','aaaaaaaa-0000-4000-8000-000000000001','Office',10,NULL),
  ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','aaaaaaaa-0000-4000-8000-000000000001','Transport',20,NULL),
- ('ffffffff-ffff-4fff-8fff-ffffffffffff','aaaaaaaa-0000-4000-8000-000000000001','Posted',30,'99999999-9999-4999-8999-999999999999');
+ ('ffffffff-ffff-4fff-8fff-ffffffffffff','aaaaaaaa-0000-4000-8000-000000000001','Posted',30,'99999999-9999-4999-8999-999999999999'),
+ ('11111111-1111-4111-8111-111111111111','bbbbbbbb-0000-4000-8000-000000000002','Tenant B',50,NULL);
 
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',false);
 UPDATE public.expenses SET amount=12,description='corrected draft'
 WHERE id='dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 DELETE FROM public.expenses WHERE id='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+-- Posted expenses are read-only: RLS must block both update and delete.
+UPDATE public.expenses SET amount=999
+WHERE id='ffffffff-ffff-4fff-8fff-ffffffffffff';
+DELETE FROM public.expenses
+WHERE id='ffffffff-ffff-4fff-8fff-ffffffffffff';
 -- Cross-tenant row must be invisible and cannot generate a forged audit event.
 UPDATE public.expenses SET amount=999
 WHERE id='11111111-1111-4111-8111-111111111111';
@@ -113,6 +124,15 @@ BEGIN
     SELECT 1 FROM public.audit_events
     WHERE payload_json->>'record_id'='11111111-1111-4111-8111-111111111111'
   ) THEN RAISE EXCEPTION 'TENANT: cross-tenant mutation generated an audit event'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.expenses
+                 WHERE id='ffffffff-ffff-4fff-8fff-ffffffffffff' AND amount=30) THEN
+    RAISE EXCEPTION 'SECURITY: posted expense was modified or deleted by authenticated client';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.audit_events
+             WHERE event_name IN ('manual_expense_updated','manual_expense_deleted')
+               AND payload_json->>'record_id'='ffffffff-ffff-4fff-8fff-ffffffffffff') THEN
+    RAISE EXCEPTION 'AUDIT: blocked posted-expense mutation unexpectedly emitted an event';
+  END IF;
 END;
 $expense_audit$;
 
