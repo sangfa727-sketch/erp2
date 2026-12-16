@@ -534,3 +534,19 @@ Read-only metadata inspection of the current Production schema was performed on 
 - The design branch has no open PR. Keep it as a design branch until implementation prerequisites and review are complete.
 
 Implementation may proceed only after the local/CI test path is reproducible, the unit policy and carrier-role model are decided, and the source-aware payable + per-Purchase allocation contract is fully specified. Production migration and deployment remain separately gated by explicit approval.
+
+
+### 15.4 CI coverage audit
+
+The current `.github/workflows/erp2-ci.yml` was inspected:
+
+- CI provisions PostgreSQL 17 and runs several database runtime suites, including AP and AR reconciliation.
+- The workflow does not currently invoke the shipment-specific or procurement-GRN contract/runtime tests identified by the repository search. Existing files such as `supabase/tests/procurement_grn_contract.sql` therefore must not be assumed to run merely because the general CI workflow is Green.
+- Push triggers include `main`, `feature/**`, `security/**`, `accounting/**`, `finance/**`, and `fix/**`; the current `design/**` branch is not a push-triggered branch. Pull requests targeting `main` do trigger CI.
+- The current local runtime has Node 22 but no repository checkout, PostgreSQL client, Docker or Supabase CLI; GitHub DNS lookup failed. CI uses Node 24, so CI is the viable reproducible test runner once the implementation branch/PR is created.
+
+Required CI work before shipment implementation can be considered testable:
+1. Add a dedicated isolated PostgreSQL 17 job/database for shipment + procurement GRN fixtures.
+2. Wire existing GRN contract tests into CI and add shipment lifecycle runtime tests.
+3. Add new consolidated-trip runtime fixtures for multi-purchase cargo, multi-stage cargo movement, stage-specific/shared cost allocation, carrier/payee separation, per-Purchase partial/final GRN allocation, idempotency, concurrency and tenant isolation.
+4. Require the exact implementation PR HEAD's complete CI run to pass before merge. A documentation-only CI result is not evidence that the new workflow works.
