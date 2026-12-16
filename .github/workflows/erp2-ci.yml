@@ -223,6 +223,67 @@ jobs:
           createdb -h localhost -U postgres damaged_supplier_return_test
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/damaged_supplier_return_lifecycle_runtime.sql
 
+      - name: Supplier Return true concurrency runtime
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/damaged_supplier_return_concurrency_test
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres damaged_supplier_return_concurrency_test
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/damaged_supplier_return_concurrency_setup.sql
+          case_id="$(psql "$DATABASE_URL" -Atq -c "SELECT r.id FROM public.damaged_stock_supplier_returns r JOIN public.damaged_stock_dispositions d ON d.id=r.disposition_id WHERE d.idempotency_key='concurrent-dispatch-0001'")"
+          test -n "$case_id"
+
+          # Two different acceptance requests race for a five-unit case.
+          # Session one holds the case row lock after accepting three units;
+          # session two must wait, then reject its own three-unit overrun.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false); BEGIN; SELECT public.rpc_update_damaged_supplier_return_v2('concurrent-accept-a-0001','$case_id','accepted',3,NULL,NULL,NULL,'first concurrent acceptance'); SELECT pg_sleep(3); COMMIT;" >/tmp/supplier-return-concurrent-a.log 2>&1 &
+          first_pid=$!
+          sleep 1
+          if psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false); SELECT public.rpc_update_damaged_supplier_return_v2('concurrent-accept-b-0001','$case_id','accepted',3,NULL,NULL,NULL,'second concurrent acceptance');" >/tmp/supplier-return-concurrent-b.log 2>&1; then
+            wait "$first_pid"
+            echo "Concurrent acceptance exceeded the dispatched quantity but unexpectedly succeeded"
+            exit 1
+          fi
+          wait "$first_pid"
+          grep -q "Accepted quantity exceeds undisposed dispatched quantity" /tmp/supplier-return-concurrent-b.log
+
+          # Two simultaneous identical requests with one idempotency key must
+          # produce one event; the waiting session must receive a replay.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false); BEGIN; SELECT public.rpc_update_damaged_supplier_return_v2('concurrent-same-key-0001','$case_id','accepted',1,NULL,NULL,NULL,'same concurrent acceptance'); SELECT pg_sleep(3); COMMIT;" >/tmp/supplier-return-idempotent-a.log 2>&1 &
+          first_pid=$!
+          sleep 1
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false); SELECT public.rpc_update_damaged_supplier_return_v2('concurrent-same-key-0001','$case_id','accepted',1,NULL,NULL,NULL,'same concurrent acceptance');" >/tmp/supplier-return-idempotent-b.log 2>&1
+          wait "$first_pid"
+          grep -q '"idempotent_replay": true' /tmp/supplier-return-idempotent-b.log
+
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $assert$
+          DECLARE
+            v_case_id uuid;
+          BEGIN
+            SELECT r.id INTO v_case_id
+            FROM public.damaged_stock_supplier_returns r
+            JOIN public.damaged_stock_dispositions d ON d.id=r.disposition_id
+            WHERE d.idempotency_key='concurrent-dispatch-0001';
+
+            IF (SELECT accepted_quantity FROM public.damaged_stock_supplier_returns WHERE id=v_case_id) <> 4 THEN
+              RAISE EXCEPTION 'Concurrent acceptance quantity is not exactly four';
+            END IF;
+            IF (SELECT count(*) FROM public.damaged_stock_supplier_return_events
+                WHERE supplier_return_id=v_case_id AND action='accepted') <> 2 THEN
+              RAISE EXCEPTION 'Concurrent idempotency race created duplicate or missing acceptance events';
+            END IF;
+            IF EXISTS (SELECT 1 FROM public.ledger) THEN
+              RAISE EXCEPTION 'Acceptance concurrency test unexpectedly posted a journal';
+            END IF;
+            IF (SELECT current_balance FROM public.contacts
+                WHERE id='dddddddd-dddd-4ddd-8ddd-dddddddddddd') <> 0 THEN
+              RAISE EXCEPTION 'Acceptance concurrency test unexpectedly changed supplier AP';
+            END IF;
+          END;
+          $assert$;
+          SQL
+
       - name: Supplier Return UI and policy source contract
         run: node scripts/damaged-supplier-return-contract.mjs
 
