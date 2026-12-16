@@ -15,6 +15,7 @@ Status: PREPARATION ONLY. This document does not authorize applying migrations, 
   - `20261216190000_allow_purchase_read_of_grn_receipts.sql`
   - `20261216200000_replace_grn_rpc_generated_cost_fix.sql`
   - `20261216210000_secure_ar_ledger_reconciliation.sql`
+  - `20261216220000_reject_non_finite_manual_ar_and_expense_amounts.sql`
 
 Re-check migration history immediately before any approved change window. Do not infer that a migration is unapplied from this historical snapshot alone.
 
@@ -28,6 +29,7 @@ Apply only after explicit Production migration approval, after rechecking the li
 4. `20261216190000_allow_purchase_read_of_grn_receipts.sql` — adds tenant-scoped Purchase-only SELECT policies for GRN headers and receipt lines; does not grant GRN writes.
 5. `20261216200000_replace_grn_rpc_generated_cost_fix.sql` — forward-replaces the deployed eight-argument GRN RPC and omits the GENERATED ALWAYS `damaged_stock.total_cost` column from INSERT.
 6. `20261216210000_secure_ar_ledger_reconciliation.sql` — adds AR reconciliation and verified payment enforcement.
+7. `20261216220000_reject_non_finite_manual_ar_and_expense_amounts.sql` — forward-replaces Manual AR, Expense, and manual stock-adjustment RPCs with explicit NaN/Infinity rejection before idempotency or inventory mutation. It preserves existing SECURITY DEFINER, restricted search_path, ownership, and RPC ACLs.
 
 This is the reviewed intended order, not an instruction to run blindly. If live migration history shows a partial or unexpected state, STOP and reconcile it before proceeding. Never re-run an already-recorded migration by editing migration history or applying its SQL a second time.
 
@@ -38,7 +40,7 @@ Before scheduling the change:
 - Confirm project ref is exactly `cyxunjciqhwifogxvehy` and environment is Production.
 - Confirm the approved PR head SHA is unchanged and the two required CI workflows are successful on that exact SHA.
 - Re-read Supabase migration history and compare every target version/name.
-- Inspect the six exact migration files from the approved commit; verify no unreviewed changes.
+- Inspect the seven exact migration files from the approved commit; verify no unreviewed changes.
 - Confirm Production backup/PITR availability, recovery point, retention, and a tested restore procedure. If restore capability cannot be established, STOP.
 - Latest read-only account check found the Supabase organization is on the Free plan and has no Supabase development branches. Current Supabase documentation states automated daily backups are provided for Pro, Team, and Enterprise projects; Free-tier projects should regularly export data and keep off-site backups. Do not assume an automatic daily backup or PITR exists for this Production project.
 - Before any Production migration, the owner must independently create a fresh encrypted logical database export using an approved client-side backup method, store it off-site with restricted access, verify the artifact can be read, and document a recovery path. The assistant has not exported or accessed Production business data. If the backup artifact and recovery path cannot be demonstrated, STOP.
@@ -50,7 +52,7 @@ Before scheduling the change:
 ## 4. Controlled application
 
 - Before the first migration, establish and verify a change-window write freeze for the affected write paths: Supplier Return dispatch/settlement, AP payments, GRN creation, and AR payments. Confirm in-flight requests/transactions have drained.
-- Keep the write freeze in place across all six migrations, post-migration schema/security checks, and deployment of an application version compatible with the new RPC/schema contracts. Re-enable writes only after the release owner signs off the verification evidence.
+- Keep the write freeze in place across all seven migrations, post-migration schema/security checks, and deployment of an application version compatible with the new RPC/schema contracts. Re-enable writes only after the release owner signs off the verification evidence.
 - The base Supplier Return migration temporarily introduces the legacy v1 lifecycle RPC before the v2 migration revokes browser execution. Do not leave this intermediate state exposed to normal application traffic. If an existing, tested maintenance/write-freeze control cannot be demonstrated, STOP; do not improvise unapproved Production DDL or proceed with the migration window.
 - Use the Supabase migration workflow for the exact approved project and exact reviewed files.
 - Apply one migration at a time in the intended order, checking the result and migration history after each one.
@@ -63,13 +65,14 @@ Before scheduling the change:
 
 Verify all of the following against the same Production project:
 
-- All six migration versions are recorded once, with the expected names.
+- All seven migration versions are recorded once, with the expected names.
 - Supplier Return tables, event quantity columns, constraints, and RLS policies exist.
 - `rpc_update_damaged_supplier_return_v2` exists with the expected signature; v1 browser execution is revoked as designed.
 - AP and AR reconciliation RPCs exist with expected signatures and authenticated-only EXECUTE grants; PUBLIC/anon must not retain unintended execution.
 - GRN Purchase SELECT policies are tenant-scoped; no Purchase INSERT/UPDATE/DELETE access was added.
 - `damaged_stock.total_cost` remains GENERATED ALWAYS.
 - The deployed `rpc_create_grn_v2` definition does not explicitly insert into `damaged_stock.total_cost`; its SECURITY DEFINER, restricted search_path, and intended ACL remain intact.
+- `rpc_create_manual_ar`, `rpc_record_expense_v2`, and `rpc_adjust_product_stock_v2` reject NaN and both infinities before idempotency processing or stock mutation; their existing SECURITY DEFINER, restricted search_path, and exact role grants remain intact.
 - PostgREST schema cache has refreshed and the new RPCs are discoverable.
 - Supabase security/performance advisors are reviewed and any unexpected finding blocks release.
 
