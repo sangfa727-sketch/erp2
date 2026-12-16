@@ -66,6 +66,11 @@ export default function PurchasesPage() {
       if (productError) throw productError
       if (supplierError) throw supplierError
       if (uomError) throw uomError
+      const initialCompanyId = cid
+      requestedCompanyId = null
+      const confirmedCompanyId = await getCompanyId()
+      if (confirmedCompanyId !== initialCompanyId) throw new Error('Active company changed during Purchase refresh')
+      requestedCompanyId = initialCompanyId
       setPurchases(purch || [])
       setProducts(prods || [])
       setSuppliers(sups || [])
