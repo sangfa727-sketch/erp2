@@ -2,6 +2,7 @@
 -- GRN and trusted SECURITY DEFINER workflows remain able to create products
 -- with zero stock and to post received stock atomically.
 REVOKE INSERT ON TABLE public.products FROM PUBLIC, anon, authenticated;
+REVOKE INSERT (stock_qty) ON TABLE public.products FROM PUBLIC, anon, authenticated;
 
 GRANT INSERT (
   company_id,
