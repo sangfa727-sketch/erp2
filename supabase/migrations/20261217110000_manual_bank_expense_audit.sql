@@ -78,8 +78,14 @@ BEGIN
     END;
   ELSIF TG_TABLE_NAME = 'expenses' THEN
     v_event_name := CASE
-      WHEN TG_OP = 'INSERT' THEN 'manual_expense_posted'
+      WHEN TG_OP = 'INSERT' AND NEW.ledger_entry_group_id IS NOT NULL
+        THEN 'manual_expense_posted'
+      WHEN TG_OP = 'INSERT' THEN 'manual_expense_created'
+      WHEN TG_OP = 'DELETE' AND OLD.ledger_entry_group_id IS NOT NULL
+        THEN 'manual_expense_posted_deleted'
       WHEN TG_OP = 'DELETE' THEN 'manual_expense_deleted'
+      WHEN OLD.ledger_entry_group_id IS NULL AND NEW.ledger_entry_group_id IS NOT NULL
+        THEN 'manual_expense_posted'
       ELSE 'manual_expense_updated'
     END;
   ELSE
