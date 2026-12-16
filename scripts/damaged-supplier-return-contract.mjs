@@ -33,6 +33,12 @@ const checks = [
   ['legacy_review cases are read-only in refund, offset, and rejection actions',
     page.includes("item.status !== 'legacy_review'") &&
     page.includes("item.status !== 'legacy_review' && remainingUndecidedQuantity > 0")],
+  ['Damaged Stock refresh preserves same-tenant read snapshots but fails closed on management permissions',
+    page.includes('const [loadedCompanyId, setLoadedCompanyId] = useState<string | null>(null)') &&
+    page.includes('let requestedCompanyId: string | null = null') &&
+    page.includes('requestedCompanyId !== loadedCompanyId') &&
+    page.includes('setCanManageDamage(false)') &&
+    page.includes('// Preserve same-tenant read snapshots, but fail closed on every management action.')],
   ['Credit Note UI previews the approved 5100 and 5200 cost allocation',
     page.includes('Damage Loss (5100)') && page.includes('Freight Loss (5200)')],
   ['dispatch RPC contains no ledger insert or supplier balance update',
