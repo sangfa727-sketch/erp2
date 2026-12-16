@@ -60,6 +60,16 @@ begin
   ) then
     raise exception 'PROCUREMENT: purchases.grand_total must remain a generated column';
   end if;
+
+  if not exists (
+    select 1 from information_schema.columns
+    where table_schema='public' and table_name='damaged_stock'
+      and column_name='total_cost'
+      and is_generated='ALWAYS'
+      and generation_expression='(qty * unit_cost)'
+  ) then
+    raise exception 'GRN: damaged_stock.total_cost must be generated from supplier unit cost';
+  end if;
   v_purchase_guard := pg_get_functiondef('public.fn_guard_received_purchase()'::regprocedure);
   if position('to_jsonb(new) - ''prepaid_amount'' - ''grand_total''' in lower(v_purchase_guard)) = 0
      or position('to_jsonb(new) - ''amount_paid'' - ''grand_total''' in lower(v_purchase_guard)) = 0
@@ -139,6 +149,10 @@ begin
       raise exception 'PROCUREMENT: GRN RPC missing required contract: %', v_item_guard;
     end if;
   end loop;
+
+  if position('qty, unit_cost, total_cost' in lower(v_create)) > 0 then
+    raise exception 'GRN: RPC must not explicitly write to generated damaged_stock.total_cost';
+  end if;
 
   if not exists (
     select 1 from information_schema.columns

@@ -220,6 +220,25 @@ begin
   end;
   if not v_failed then raise exception 'AP RUNTIME: overpayment above verified AP was accepted'; end if;
 
+  -- PostgreSQL numeric accepts NaN and Infinity; reject both at the RPC boundary.
+  v_failed := false;
+  begin
+    perform public.rpc_record_ap_payment_v2(
+      'ap-runtime-nan-0001',v_supplier, 'NaN'::numeric,'cash',v_verified,null,current_date,'non-finite amount'
+    );
+  exception when sqlstate '22023' then v_failed := true;
+  end;
+  if not v_failed then raise exception 'AP RUNTIME: NaN payment amount was accepted'; end if;
+
+  v_failed := false;
+  begin
+    perform public.rpc_record_ap_payment_v2(
+      'ap-runtime-infinity-01',v_supplier, 'Infinity'::numeric,'cash',v_verified,null,current_date,'non-finite amount'
+    );
+  exception when sqlstate '22023' then v_failed := true;
+  end;
+  if not v_failed then raise exception 'AP RUNTIME: Infinity payment amount was accepted'; end if;
+
   v_failed := false;
   begin
     perform public.rpc_record_ap_payment_v2(

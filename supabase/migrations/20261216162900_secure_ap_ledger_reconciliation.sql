@@ -50,17 +50,15 @@ begin
     end if;
     return jsonb_build_object('success',true,'payment_id',v_existing_id,'ledger_entry_group_id',v_existing_group,'idempotent_replay',true);
   end if;
-  if p_amount is null or p_amount <= 0 then raise exception 'amount must be positive'; end if;
+  if p_amount is null or p_amount <= 0
+     or p_amount::text in ('NaN', 'Infinity', '-Infinity') then
+    raise exception 'amount must be positive and finite' using errcode = '22023';
+  end if;
   if lower(coalesce(p_payment_method,'cash')) not in ('cash','bank') then raise exception 'payment_method must be cash or bank'; end if;
 
-  select current_balance,contact_name into v_balance,v_name
-  from contacts
-  where id=p_contact_id and company_id=v_company_id and lower(contact_type) in ('supplier','both') and is_deleted=false
-  for update;
-  if not found then raise exception 'Supplier not found'; end if;
-  if coalesce(v_balance,0) <= 0 then raise exception 'Supplier has no outstanding balance'; end if;
-  if p_amount > v_balance then raise exception 'Payment exceeds supplier balance'; end if;
-
+  -- Match GRN receipt lock order: Purchase first, then Supplier, then Bank.
+  -- GRN holds the Purchase row before updating the Supplier balance; taking the
+  -- Supplier row first here would create a Purchase <-> Supplier deadlock.
   if p_purchase_id is not null then
     select coalesce(grand_total,items_total,0),coalesce(amount_paid,0),
            coalesce(is_received,false),ledger_entry_group_id
@@ -69,7 +67,17 @@ begin
     where id=p_purchase_id and company_id=v_company_id and supplier_id=p_contact_id
     for update;
     if not found then raise exception 'Purchase not found for supplier'; end if;
+  end if;
 
+  select current_balance,contact_name into v_balance,v_name
+  from public.contacts
+  where id=p_contact_id and company_id=v_company_id and lower(contact_type) in ('supplier','both') and is_deleted=false
+  for update;
+  if not found then raise exception 'Supplier not found'; end if;
+  if coalesce(v_balance,0) <= 0 then raise exception 'Supplier has no outstanding balance'; end if;
+  if p_amount > v_balance then raise exception 'Payment exceeds supplier balance'; end if;
+
+  if p_purchase_id is not null then
     select coalesce(array_agg(g.id),array[]::uuid[]) into v_grn_ids
     from public.grn g where g.company_id=v_company_id and g.purchase_id=p_purchase_id;
 
@@ -84,6 +92,14 @@ begin
     where l.company_id=v_company_id
       and (l.ref_id=p_purchase_id
         or l.ref_id=any(v_grn_ids)
+        or exists (
+          select 1
+          from public.damaged_stock_supplier_returns sr
+          where sr.company_id=v_company_id
+            and sr.source_grn_id=any(v_grn_ids)
+            and sr.disposition_id=l.ref_id
+            and sr.credit_note_amount>0
+        )
         or (v_purchase_group is not null and (
           l.entry_group_id=v_purchase_group
           or l.reversal_of_entry_group_id=v_purchase_group
@@ -302,6 +318,14 @@ begin
       where l.company_id=v_company_id
         and (l.ref_id=p.id
           or l.ref_id=any(grn.grn_ids)
+          or exists (
+            select 1
+            from public.damaged_stock_supplier_returns sr
+            where sr.company_id=v_company_id
+              and sr.source_grn_id=any(grn.grn_ids)
+              and sr.disposition_id=l.ref_id
+              and sr.credit_note_amount>0
+          )
           or (p.ledger_entry_group_id is not null and (
             l.entry_group_id=p.ledger_entry_group_id
             or l.reversal_of_entry_group_id=p.ledger_entry_group_id
@@ -360,3 +384,6 @@ create index if not exists idx_ap_payments_company_unlinked_supplier
 
 revoke all on function public.rpc_ap_reconciliation_v1(integer,integer) from public,anon;
 grant execute on function public.rpc_ap_reconciliation_v1(integer,integer) to authenticated;
+
+-- Refresh PostgREST's schema cache so the newly defined RPC is discoverable immediately.
+NOTIFY pgrst, 'reload schema';

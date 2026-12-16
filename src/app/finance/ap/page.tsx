@@ -61,6 +61,7 @@ export default function APPage() {
   const [payments, setPayments] = useState<APPayment[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
+  const [loadedCompanyId, setLoadedCompanyId] = useState<string | null>(null)
   const [modal, setModal] = useState<{ open: boolean; purchase: CreditPurchase | null }>({ open: false, purchase: null })
   const [saving, setSaving] = useState(false)
   const [requestKey, setRequestKey] = useState<string | null>(null)
@@ -75,14 +76,17 @@ export default function APPage() {
   const fetchAll = async () => {
     setLoading(true)
     setLoadError('')
+    let requestedCompanyId: string | null = null
     try {
       const cid = await getCompanyId()
+      requestedCompanyId = cid || null
       if (!cid) {
         setCreditPurchases([])
         setUnresolvedPurchases([])
         setOpenCommitments([])
         setBankAccounts([])
         setPayments([])
+        setLoadedCompanyId(null)
         setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
         return
       }
@@ -104,10 +108,9 @@ export default function APPage() {
         if (!(page as any)?.has_more || batch.length === 0) break
         offset += batch.length
       }
-      setCreditPurchases(reconciled.filter(p => (p.source_status === 'verified_grn' || p.source_status === 'verified_legacy') && Number(p.payable_amount) > 0))
-      setUnresolvedPurchases(reconciled.filter(p => p.source_status === 'unresolved_legacy' || p.source_status === 'payment_integrity_review'))
-      setOpenCommitments(reconciled.filter(p => Number(p.open_commitment_balance) > 0 || Number(p.advance_amount) > 0))
-      setBankAccounts((banks as any) || [])
+      const verifiedPurchases = reconciled.filter(p => (p.source_status === 'verified_grn' || p.source_status === 'verified_legacy') && Number(p.payable_amount) > 0)
+      const unresolved = reconciled.filter(p => p.source_status === 'unresolved_legacy' || p.source_status === 'payment_integrity_review')
+      const commitments = reconciled.filter(p => Number(p.open_commitment_balance) > 0 || Number(p.advance_amount) > 0)
 
       const allPayments: APPayment[] = []
       const paymentPageSize = 1000
@@ -120,17 +123,41 @@ export default function APPage() {
         allPayments.push(...((batch as any) || []))
         if (!batch || batch.length < paymentPageSize) break
       }
+      // Re-verify tenant identity immediately before committing this async snapshot.
+      const initialCompanyId = cid
+      requestedCompanyId = null
+      const confirmedCompanyId = await getCompanyId()
+      if (confirmedCompanyId !== initialCompanyId) throw new Error('Active company changed during AP refresh')
+      requestedCompanyId = initialCompanyId
+      // Commit the refreshed snapshot only after every required source has loaded.
+      setCreditPurchases(verifiedPurchases)
+      setUnresolvedPurchases(unresolved)
+      setOpenCommitments(commitments)
+      setBankAccounts((banks as any) || [])
       setPayments(allPayments)
+      setLoadedCompanyId(cid)
       setPurchasePage(1)
       setPaymentPage(1)
     } catch (error) {
-      console.error('[AP] load failed:', error)
-      setCreditPurchases([])
-      setUnresolvedPurchases([])
-      setOpenCommitments([])
-      setBankAccounts([])
-      setPayments([])
-      setLoadError('ပေးရန်ရှိငွေစာရင်း ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
+      const diagnostic = error as { code?: unknown; message?: unknown; details?: unknown; hint?: unknown }
+      const errorCode = typeof diagnostic?.code === 'string' && diagnostic.code.trim() ? diagnostic.code : 'UNKNOWN'
+      console.error('[AP] load failed:', {
+        code: errorCode,
+        message: diagnostic?.message,
+        details: diagnostic?.details,
+        hint: diagnostic?.hint,
+      })
+      // Preserve the last complete snapshot only for the same verified tenant.
+      // A tenant change or unknown identity must clear prior-company data.
+      if (!requestedCompanyId || requestedCompanyId !== loadedCompanyId) {
+        setCreditPurchases([])
+        setUnresolvedPurchases([])
+        setOpenCommitments([])
+        setBankAccounts([])
+        setPayments([])
+        setLoadedCompanyId(null)
+      }
+      setLoadError(`ပေးရန်ရှိငွေစာရင်း ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။ (Error Code: ${errorCode})`)
     } finally {
       setLoading(false)
     }

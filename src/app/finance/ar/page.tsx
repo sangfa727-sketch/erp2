@@ -113,6 +113,7 @@ export default function ARPage() {
   const [allCustomers, setAllCustomers] = useState<{id:string;contact_name:string}[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
+  const [loadedCompanyId, setLoadedCompanyId] = useState<string | null>(null)
 
   // Receive payment modal
   const [receiveModal, setReceiveModal] = useState<{ open: boolean; txn: CreditSale | null }>({ open: false, txn: null })
@@ -320,8 +321,10 @@ export default function ARPage() {
   const fetchAll = async () => {
     setLoading(true)
     setLoadError('')
+    let requestedCompanyId: string | null = null
     try {
       const cid = await getCompanyId()
+      requestedCompanyId = cid || null
       if (!cid) {
         setCreditSales([])
         setReviewRows([])
@@ -332,6 +335,7 @@ export default function ARPage() {
         setBankAccounts([])
         setPayments([])
         setAllCustomers([])
+        setLoadedCompanyId(null)
         setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
         return
       }
@@ -364,6 +368,11 @@ export default function ARPage() {
         } : null
       }).filter(Boolean) as CreditSale[]
 
+      const initialCompanyId = cid
+      requestedCompanyId = null
+      const confirmedCompanyId = await getCompanyId()
+      if (confirmedCompanyId !== initialCompanyId) throw new Error('Active company changed during AR refresh')
+      requestedCompanyId = initialCompanyId
       setCreditSales(credits)
       setReviewRows(rows.filter(row => row.status !== 'verified'))
       setCustomerReconciliation(((reconciliation as any)?.customer_reconciliation || []) as ARCustomerReconciliation[])
@@ -375,18 +384,31 @@ export default function ARPage() {
       setBankAccounts((banks as any)||[])
       setPayments((pays as any)||[])
       setAllCustomers((custs as any)||[])
+      setLoadedCompanyId(cid)
     } catch (error) {
-      console.error('[AR] load failed:', error)
-      setCreditSales([])
-      setReviewRows([])
-      setCustomerReconciliation([])
-      setReconciliationSummary({ verified_receivable: 0, review_receivable: 0, customer_balance_total: 0, customer_balance_variance_total: 0, unallocated_customer_payments: 0 })
-      setHasMoreRows(false)
-      setLoadedRows(0)
-      setBankAccounts([])
-      setPayments([])
-      setAllCustomers([])
-      setLoadError('ရရန်ရှိငွေစာရင်း ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
+      const diagnostic = error as { code?: unknown; message?: unknown; details?: unknown; hint?: unknown }
+      const errorCode = typeof diagnostic?.code === 'string' && diagnostic.code.trim() ? diagnostic.code : 'UNKNOWN'
+      console.error('[AR] load failed:', {
+        code: errorCode,
+        message: diagnostic?.message,
+        details: diagnostic?.details,
+        hint: diagnostic?.hint,
+      })
+      // Preserve the last successful snapshot only for the same verified tenant.
+      // A tenant change or unknown identity must clear prior-company data.
+      if (!requestedCompanyId || requestedCompanyId !== loadedCompanyId) {
+        setCreditSales([])
+        setReviewRows([])
+        setCustomerReconciliation([])
+        setReconciliationSummary({ verified_receivable: 0, review_receivable: 0, customer_balance_total: 0, customer_balance_variance_total: 0, unallocated_customer_payments: 0 })
+        setHasMoreRows(false)
+        setLoadedRows(0)
+        setBankAccounts([])
+        setPayments([])
+        setAllCustomers([])
+        setLoadedCompanyId(null)
+      }
+      setLoadError(`ရရန်ရှိငွေစာရင်း ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။ (Error Code: ${errorCode})`)
     } finally {
       setLoading(false)
     }
@@ -397,7 +419,15 @@ export default function ARPage() {
     setLoadingMore(true)
     try {
       const cid = await getCompanyId()
-      if (!cid) throw new Error('Company context unavailable')
+      if (!cid) {
+        // Reuse the full refresh's no-company path to clear any prior tenant snapshot.
+        await fetchAll()
+        return
+      }
+      if (cid !== loadedCompanyId) {
+        await fetchAll()
+        return
+      }
       const { data: reconciliation, error: reconciliationError } = await supabase.rpc('rpc_ar_reconciliation_v1', {
         p_limit: 1000,
         p_offset: loadedRows,
@@ -418,6 +448,11 @@ export default function ARPage() {
           customer_balance: Number(row.customer_balance),
         } : null
       }).filter(Boolean) as CreditSale[]
+      const confirmedCompanyId = await getCompanyId()
+      if (confirmedCompanyId !== cid || confirmedCompanyId !== loadedCompanyId) {
+        await fetchAll()
+        return
+      }
       setCreditSales(previous => [...previous, ...credits])
       setReviewRows(previous => [...previous, ...rows.filter(row => row.status !== 'verified')])
       setCustomerReconciliation(((reconciliation as any)?.customer_reconciliation || []) as ARCustomerReconciliation[])

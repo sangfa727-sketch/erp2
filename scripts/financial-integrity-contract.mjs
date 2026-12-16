@@ -12,9 +12,9 @@ const salesReport = readFileSync('src/app/reports/sales/page.tsx', 'utf8')
 const arReport = readFileSync('src/app/finance/ar/page.tsx', 'utf8')
 const expensesPage = readFileSync('src/app/expenses/page.tsx', 'utf8')
 const apPage = readFileSync('src/app/finance/ap/page.tsx', 'utf8')
-const apMigration = readFileSync('supabase/migrations/20261215130000_secure_ap_ledger_reconciliation.sql', 'utf8').toLowerCase()
+const apMigration = readFileSync('supabase/migrations/20261216162900_secure_ap_ledger_reconciliation.sql', 'utf8').toLowerCase()
 const apContract = readFileSync('supabase/tests/ap_reconciliation_contract.sql', 'utf8').toLowerCase()
-const arMigration = readFileSync('supabase/migrations/20261215150000_secure_ar_ledger_reconciliation.sql', 'utf8').toLowerCase()
+const arMigration = readFileSync('supabase/migrations/20261216162938_secure_ar_ledger_reconciliation.sql', 'utf8').toLowerCase()
 const arContract = readFileSync('supabase/tests/ar_reconciliation_contract.sql', 'utf8').toLowerCase()
 const manualPosWrapperMarker = 'create or replace function public.rpc_post_pos_sale_from_draft_v2('
 const manualPosWrappers = []
@@ -66,6 +66,9 @@ checks.push(
   ['AR reconciliation excludes unposted and reversed sales from receivables', arMigration.includes('coalesce(t.is_posted,false)=true') && arMigration.includes('not coalesce(t.is_reversed,false)')],
   ['expenses page excludes voided records', expensesPage.includes(".eq('is_voided', false)")],
   ['AP page reads the permission-gated ledger reconciliation RPC', apPage.includes("supabase.rpc('rpc_ap_reconciliation_v1'") && apPage.includes('p_limit: reconciliationPageSize') && apPage.includes('p_offset: offset')],
+  ['AP refresh revalidates tenant identity before committing its atomic snapshot', apPage.includes("if (confirmedCompanyId !== initialCompanyId) throw new Error('Active company changed during AP refresh')") && apPage.includes('requestedCompanyId = null')],
+  ['AP refresh commits a complete snapshot atomically after payment pagination succeeds', apPage.includes('const verifiedPurchases = reconciled.filter') && apPage.includes('// Commit the refreshed snapshot only after every required source has loaded.') && apPage.indexOf('setPayments(allPayments)') > apPage.indexOf('for (let offset = 0; ; offset += paymentPageSize)')],
+  ['AP failed refresh preserves data only for the same verified tenant', apPage.includes('const [loadedCompanyId, setLoadedCompanyId] = useState<string | null>(null)') && apPage.includes('let requestedCompanyId: string | null = null') && apPage.includes('requestedCompanyId !== loadedCompanyId') && apPage.includes('setLoadedCompanyId(cid)')],
   ['AP page only enables payment for verified positive balances', apPage.includes('p.payment_enabled && debt > 0') && apPage.includes('Number(p.payable_amount)')],
   ['AP page separates unresolved legacy balances from verified AP', apPage.includes("source_status === 'unresolved_legacy'") && apPage.includes('unresolved_candidate_balance')],
   ['AP page separates unreceived commitments and supplier advances', apPage.includes('Number(p.open_commitment_balance) > 0') && apPage.includes('open_commitment_balance') && apPage.includes('advance_amount')],
@@ -80,6 +83,9 @@ checks.push(
   ['AP reconciliation contract covers tenant boundary, source states, partial GRN, and RPC grants', apContract.includes('unresolved_legacy') && apContract.includes('payment_integrity_review') && apContract.includes('cardinality(v_grn_ids)=0') && apContract.includes('remaining_goods_total') && apContract.includes('has_function_privilege')],
   ['AP reconciliation adds tenant-scoped ledger and payment lookup indexes', apMigration.includes('idx_ledger_company_ref_account') && apMigration.includes('idx_ledger_company_reversal_group') && apMigration.includes('idx_ap_payments_company_purchase') && apMigration.includes('idx_ap_payments_company_unlinked_supplier')],
   ['AR page reads the permission-gated ledger reconciliation RPC', arReport.includes("supabase.rpc('rpc_ar_reconciliation_v1'") && arReport.includes('p_limit: 1000') && arReport.includes('p_offset: loadedRows')],
+  ['AR refresh revalidates tenant identity before committing reconciliation data', arReport.includes("if (confirmedCompanyId !== initialCompanyId) throw new Error('Active company changed during AR refresh')") && arReport.includes('requestedCompanyId = null')],
+  ['AR Load More clears the prior tenant snapshot when company identity is unavailable and revalidates after pagination', arReport.includes("if (!cid) {") && arReport.includes("// Reuse the full refresh's no-company path to clear any prior tenant snapshot.") && arReport.includes('if (cid !== loadedCompanyId)') && arReport.includes('confirmedCompanyId !== cid || confirmedCompanyId !== loadedCompanyId') && arReport.includes('await fetchAll()')],
+  ['AR failed refresh preserves data only for the same verified tenant', arReport.includes('const [loadedCompanyId, setLoadedCompanyId] = useState<string | null>(null)') && arReport.includes('let requestedCompanyId: string | null = null') && arReport.includes('requestedCompanyId !== loadedCompanyId') && arReport.includes('setLoadedCompanyId(cid)')],
   ['AR page totals only verified invoice balances and separates review/customer control buckets', arReport.includes('reconciliationSummary.verified_receivable') && arReport.includes('reconciliationSummary.review_receivable') && arReport.includes('visibleReviewRows') && arReport.includes('customerReconciliation') && arReport.includes('balance_variance')],
   ['AR page disables unsafe invoice and batch payment actions', arReport.includes('s.payment_enabled') && arReport.includes('txn.payment_max') && arReport.includes('customerBalance')],
   ['AR page supports server-side reconciliation pagination', arReport.includes('loadMoreRows') && arReport.includes('setLoadedRows(previous => previous + rows.length)') && arReport.includes('hasMoreRows')],

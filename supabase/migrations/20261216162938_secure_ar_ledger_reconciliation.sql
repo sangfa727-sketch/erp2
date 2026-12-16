@@ -498,3 +498,6 @@ revoke all on function public.rpc_ar_reconciliation_v1(integer,integer) from pub
 grant execute on function public.rpc_ar_reconciliation_v1(integer,integer) to authenticated;
 revoke all on function public.rpc_record_ar_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text) from public,anon;
 grant execute on function public.rpc_record_ar_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text) to authenticated;
+
+-- Refresh PostgREST's schema cache so the newly defined RPC is discoverable immediately.
+NOTIFY pgrst, 'reload schema';
