@@ -950,5 +950,10 @@
   "lp_footer_company": "บริษัท",
   "lp_staff_login": "เข้าสู่ระบบพนักงาน",
   "lp_admin_login": "เข้าสู่ระบบผู้ดูแล",
-  "lp_rights": "สงวนลิขสิทธิ์"
+  "lp_rights": "สงวนลิขสิทธิ์",
+  "dash_verified_ar": "ลูกหนี้ที่ยืนยันแล้ว",
+  "dash_review_ar": "รอตรวจสอบ",
+  "dash_verified_ap": "เจ้าหนี้ที่ยืนยันแล้ว",
+  "dash_ap_review_count": "รายการซื้อที่ต้องตรวจสอบ",
+  "dash_open_commitment": "มูลค่าสินค้าที่ยังรอรับ"
 }
