@@ -86,7 +86,7 @@ export default function DashboardPage() {
   const [isOwner, setIsOwner] = useState(false)
   const [permissionsReady, setPermissionsReady] = useState(false)
   const supabase = createClient()
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const canView = (key: string) =>
     isOwner || permissions.includes('all') || permissions.includes(key)
 
@@ -290,7 +290,7 @@ export default function DashboardPage() {
       }
       const bucketLabel = (i: number): string => {
         if (bucket === 'hour') return `${String(i).padStart(2, '0')}:00`
-        return addDays(start, i).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+        return addDays(start, i).toLocaleDateString(lang === 'my' ? 'my-MM' : lang === 'th' ? 'th-TH' : 'en-GB', { day: 'numeric', month: 'short' })
       }
       const salesBuckets = new Array<number>(bucketCount).fill(0)
       const profitBuckets = new Array<number>(bucketCount).fill(0)
@@ -348,7 +348,7 @@ export default function DashboardPage() {
   }, [permissionsReady, dashLoading])
 
   const now = new Date()
-  const dateStr = now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+  const dateStr = now.toLocaleDateString(lang === 'my' ? 'my-MM' : lang === 'th' ? 'th-TH' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
   const rangeLabel = range === 'today' ? t.range_today : range === '7d' ? t.range_7d : range === '30d' ? t.range_30d : t.range_month
   const avgOrder = dashData.rangeCount > 0 ? dashData.rangeSales / dashData.rangeCount : 0
   const prevAvgOrder = dashData.prevCount > 0 ? dashData.prevSales / dashData.prevCount : 0
@@ -457,7 +457,7 @@ export default function DashboardPage() {
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.16em] text-ink-secondary">Stailla • {dateStr}</p>
-              <h1 className="mt-1 text-2xl md:text-3xl font-bold tracking-tight text-ink">Dashboard</h1>
+              <h1 className="mt-1 text-2xl md:text-3xl font-bold tracking-tight text-ink">{t.dash_title}</h1>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <div role="group" aria-label={t.dash_date_range} className="flex rounded-full p-1 bg-surface-2 border border-line">
