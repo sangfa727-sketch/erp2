@@ -408,8 +408,12 @@ begin
        or v_case.supplier_unit_cost<=0 or v_case.landed_unit_cost<v_case.supplier_unit_cost then
       raise exception 'Supplier Return cost basis is missing or invalid; reconcile before posting' using errcode='22023';
     end if;
-    v_supplier_amount:=round(v_quantity*v_case.supplier_unit_cost,2);
-    v_inventory_value:=round(v_quantity*v_case.landed_unit_cost,2);
+    -- Allocate rounded cost cumulatively so multiple partial Credit Notes
+    -- reconcile exactly to the rounded carrying value of the total credited qty.
+    v_supplier_amount:=round((v_case.credit_note_quantity+v_quantity)*v_case.supplier_unit_cost,2)
+      -round(v_case.credit_note_quantity*v_case.supplier_unit_cost,2);
+    v_inventory_value:=round((v_case.credit_note_quantity+v_quantity)*v_case.landed_unit_cost,2)
+      -round(v_case.credit_note_quantity*v_case.landed_unit_cost,2);
     v_freight_loss:=v_inventory_value-v_supplier_amount;
     v_shortfall:=v_supplier_amount-v_amount;
     if v_amount>v_supplier_amount or v_shortfall<0 or v_freight_loss<0 then
