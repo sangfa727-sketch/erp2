@@ -7,6 +7,7 @@ on:
       - 'feature/**'
       - 'security/**'
       - 'accounting/**'
+      - 'finance/**'
       - 'fix/**'
   pull_request:
     branches:
@@ -345,6 +346,19 @@ jobs:
         run: |
           createdb -h localhost -U postgres finite_financial_amount_test
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/finite_financial_amount_contract.sql
+
+      - name: Manual bank and expense audit migration and runtime contract
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/manual_finance_audit_test
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres manual_finance_audit_test
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/manual_bank_expense_audit_fixture.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261217110000_manual_bank_expense_audit.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/manual_bank_expense_audit_contract.sql
+
+      - name: Manual finance audit source contract
+        run: node scripts/manual-finance-audit-contract.mjs
 
       - name: API security source contract
         run: node scripts/api-security-contract.mjs
