@@ -64,7 +64,11 @@ CREATE POLICY bank_accounts_company_all ON public.bank_accounts
   FOR ALL TO authenticated
   USING (company_id = public.current_company_id())
   WITH CHECK (company_id = public.current_company_id());
-GRANT SELECT, INSERT, UPDATE ON public.bank_accounts TO authenticated;
+GRANT SELECT ON public.bank_accounts TO authenticated;
+GRANT INSERT (id,company_id,account_name,account_number,opening_balance,current_balance,account_type_id,is_active,is_deleted)
+  ON public.bank_accounts TO authenticated;
+GRANT UPDATE (account_name,account_number,account_type_id,is_active,is_deleted)
+  ON public.bank_accounts TO authenticated;
 
 CREATE TABLE public.expenses (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
