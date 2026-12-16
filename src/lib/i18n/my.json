@@ -994,5 +994,6 @@
   "ar_review_payment_mismatch": "AR Payment နှင့် Ledger မကိုက်ညီပါ",
   "ar_review_return_mismatch": "Sales Return နှင့် Ledger မကိုက်ညီပါ",
   "ar_review_negative": "AR လက်ကျန် အနုတ်ဖြစ်နေပါသည်",
-  "ar_review_unallocated": "Customer Payment ကို Invoice များသို့ မခွဲဝေရသေးပါ"
+  "ar_review_unallocated": "Customer Payment ကို Invoice များသို့ မခွဲဝေရသေးပါ",
+  "ap_supplier_balance": "ပေးသွင်းသူ လက်ကျန်"
 }
