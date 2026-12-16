@@ -44,7 +44,7 @@ AS $stub$ SELECT '{}'::jsonb $stub$;
 REVOKE ALL ON FUNCTION public.rpc_create_grn_v2(text,uuid,date,text,text,text,jsonb,uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.rpc_create_grn_v2(text,uuid,date,text,text,text,jsonb,uuid) TO authenticated;
 
-\ir ../migrations/20261216200000_replace_grn_rpc_generated_cost_fix.sql
+\ir ../migrations/20261216162928_replace_grn_rpc_generated_cost_fix.sql
 
 DO $assert$
 DECLARE

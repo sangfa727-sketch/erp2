@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 
 const historicalPath = 'supabase/migrations/20261203024154_link_purchase_orders_to_partial_grn.sql'
-const forwardPath = 'supabase/migrations/20261216200000_replace_grn_rpc_generated_cost_fix.sql'
+const forwardPath = 'supabase/migrations/20261216162928_replace_grn_rpc_generated_cost_fix.sql'
 const historical = readFileSync(historicalPath, 'utf8')
 const forward = readFileSync(forwardPath, 'utf8')
 

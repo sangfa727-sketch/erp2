@@ -54,7 +54,7 @@ REVOKE ALL ON FUNCTION public.rpc_adjust_product_stock_v2(uuid,numeric,text) FRO
 GRANT EXECUTE ON FUNCTION public.rpc_adjust_product_stock_v2(uuid,numeric,text) TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.rpc_record_expense_v2(text,date,text,text,numeric,text,uuid,text,uuid) TO authenticated;
 
-\ir ../migrations/20261216220000_reject_non_finite_manual_ar_and_expense_amounts.sql
+\ir ../migrations/20261216162946_reject_non_finite_manual_ar_and_expense_amounts.sql
 
 DO $contract$
 DECLARE

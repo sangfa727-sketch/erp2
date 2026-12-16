@@ -9,13 +9,13 @@ Status: PREPARATION ONLY. This document does not authorize applying migrations, 
 - Current recorded latest migration observed during the read-only metadata check: `20261214164835_restore_grn_gated_purchase_receive`
 - The historical GRN migration is already recorded as `20261203024154_link_purchase_orders_to_partial_grn`.
 - The following PR #90 migrations were not present in the Production migration history at the time of this check:
-  - `20261215150000_damaged_supplier_return_lifecycle.sql`
-  - `20261215160000_secure_ap_ledger_reconciliation.sql`
-  - `20261216120000_damaged_supplier_return_accounting_policy_v2.sql`
-  - `20261216190000_allow_purchase_read_of_grn_receipts.sql`
-  - `20261216200000_replace_grn_rpc_generated_cost_fix.sql`
-  - `20261216210000_secure_ar_ledger_reconciliation.sql`
-  - `20261216220000_reject_non_finite_manual_ar_and_expense_amounts.sql`
+  - `20261216162849_damaged_supplier_return_lifecycle.sql`
+  - `20261216162900_secure_ap_ledger_reconciliation.sql`
+  - `20261216162910_damaged_supplier_return_accounting_policy_v2.sql`
+  - `20261216162919_allow_purchase_read_of_grn_receipts.sql`
+  - `20261216162928_replace_grn_rpc_generated_cost_fix.sql`
+  - `20261216162938_secure_ar_ledger_reconciliation.sql`
+  - `20261216162946_reject_non_finite_manual_ar_and_expense_amounts.sql`
 
 Re-check migration history immediately before any approved change window. Do not infer that a migration is unapplied from this historical snapshot alone.
 
@@ -23,13 +23,13 @@ Re-check migration history immediately before any approved change window. Do not
 
 Apply only after explicit Production migration approval, after rechecking the live migration history and reviewing the exact SQL at the approved commit:
 
-1. `20261215150000_damaged_supplier_return_lifecycle.sql` — creates the Supplier Return base tables, policies, and v1 lifecycle objects.
-2. `20261215160000_secure_ap_ledger_reconciliation.sql` — AP reconciliation references the Supplier Return base table, so the base migration must precede it.
-3. `20261216120000_damaged_supplier_return_accounting_policy_v2.sql` — extends the base lifecycle schema and replaces dispatch/settlement behavior with the approved quantity-aware policy.
-4. `20261216190000_allow_purchase_read_of_grn_receipts.sql` — adds tenant-scoped Purchase-only SELECT policies for GRN headers and receipt lines; does not grant GRN writes.
-5. `20261216200000_replace_grn_rpc_generated_cost_fix.sql` — forward-replaces the deployed eight-argument GRN RPC and omits the GENERATED ALWAYS `damaged_stock.total_cost` column from INSERT.
-6. `20261216210000_secure_ar_ledger_reconciliation.sql` — adds AR reconciliation and verified payment enforcement.
-7. `20261216220000_reject_non_finite_manual_ar_and_expense_amounts.sql` — forward-replaces Manual AR, Expense, and manual stock-adjustment RPCs with explicit NaN/Infinity rejection before idempotency or inventory mutation. It preserves existing SECURITY DEFINER, restricted search_path, ownership, and RPC ACLs.
+1. `20261216162849_damaged_supplier_return_lifecycle.sql` — creates the Supplier Return base tables, policies, and v1 lifecycle objects.
+2. `20261216162900_secure_ap_ledger_reconciliation.sql` — AP reconciliation references the Supplier Return base table, so the base migration must precede it.
+3. `20261216162910_damaged_supplier_return_accounting_policy_v2.sql` — extends the base lifecycle schema and replaces dispatch/settlement behavior with the approved quantity-aware policy.
+4. `20261216162919_allow_purchase_read_of_grn_receipts.sql` — adds tenant-scoped Purchase-only SELECT policies for GRN headers and receipt lines; does not grant GRN writes.
+5. `20261216162928_replace_grn_rpc_generated_cost_fix.sql` — forward-replaces the deployed eight-argument GRN RPC and omits the GENERATED ALWAYS `damaged_stock.total_cost` column from INSERT.
+6. `20261216162938_secure_ar_ledger_reconciliation.sql` — adds AR reconciliation and verified payment enforcement.
+7. `20261216162946_reject_non_finite_manual_ar_and_expense_amounts.sql` — forward-replaces Manual AR, Expense, and manual stock-adjustment RPCs with explicit NaN/Infinity rejection before idempotency or inventory mutation. It preserves existing SECURITY DEFINER, restricted search_path, ownership, and RPC ACLs.
 
 This is the reviewed intended order, not an instruction to run blindly. If live migration history shows a partial or unexpected state, STOP and reconcile it before proceeding. Never re-run an already-recorded migration by editing migration history or applying its SQL a second time.
 

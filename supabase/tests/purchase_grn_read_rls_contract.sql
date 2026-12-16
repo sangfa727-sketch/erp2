@@ -85,7 +85,7 @@ insert into public.grn_items(id,grn_id,qty_good,qty_damaged) values
 ('20000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001',2,5),
 ('20000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000002',4,1);
 
-\ir ../migrations/20261216190000_allow_purchase_read_of_grn_receipts.sql
+\ir ../migrations/20261216162919_allow_purchase_read_of_grn_receipts.sql
 
 set role authenticated;
 select set_config('test.company_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
