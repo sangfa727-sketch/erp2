@@ -38,6 +38,7 @@ export default function GRNPage() {
   const [purchaseId, setPurchaseId] = useState('')
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
+  const [loadedCompanyId, setLoadedCompanyId] = useState<string | null>(null)
   const [modal, setModal] = useState(false)
   const [saving, setSaving] = useState(false)
   const [pendingGrnNo, setPendingGrnNo] = useState<string | null>(null)
@@ -56,11 +57,14 @@ export default function GRNPage() {
   const fetchAll = async () => {
     setLoading(true)
     setLoadError('')
+    let requestedCompanyId: string | null = null
     try {
       const cid = await getCompanyId()
+      requestedCompanyId = cid || null
       if (!cid) {
         setGrns([])
         setPurchases([])
+        setLoadedCompanyId(null)
         setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
         return
       }
@@ -72,10 +76,16 @@ export default function GRNPage() {
       if (purchaseError) throw purchaseError
       setGrns((grnData as any) || [])
       setPurchases(((purchaseData as any[]) || []).filter(p => !p.is_received && !!p.supplier_id && (p.items || []).some((item:any) => Number(item.received_qty || 0) < Number(item.qty))))
+      setLoadedCompanyId(cid)
     } catch (error) {
       console.error('[GRN] load failed:', error)
-      setGrns([])
-      setPurchases([])
+      // Preserve the last successful snapshot only when the active tenant is unchanged.
+      // If tenant identity is unavailable or changed, clear stale rows to avoid cross-tenant display.
+      if (!requestedCompanyId || requestedCompanyId !== loadedCompanyId) {
+        setGrns([])
+        setPurchases([])
+        setLoadedCompanyId(null)
+      }
       setLoadError('ကုန်ပစ္စည်းလက်ခံမှတ်တမ်း ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
     } finally {
       setLoading(false)
