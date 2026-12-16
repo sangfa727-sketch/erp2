@@ -368,6 +368,11 @@ export default function ARPage() {
         } : null
       }).filter(Boolean) as CreditSale[]
 
+      const initialCompanyId = cid
+      requestedCompanyId = null
+      const confirmedCompanyId = await getCompanyId()
+      if (confirmedCompanyId !== initialCompanyId) throw new Error('Active company changed during AR refresh')
+      requestedCompanyId = initialCompanyId
       setCreditSales(credits)
       setReviewRows(rows.filter(row => row.status !== 'verified'))
       setCustomerReconciliation(((reconciliation as any)?.customer_reconciliation || []) as ARCustomerReconciliation[])
