@@ -123,6 +123,12 @@ export default function APPage() {
         allPayments.push(...((batch as any) || []))
         if (!batch || batch.length < paymentPageSize) break
       }
+      // Re-verify tenant identity immediately before committing this async snapshot.
+      const initialCompanyId = cid
+      requestedCompanyId = null
+      const confirmedCompanyId = await getCompanyId()
+      if (confirmedCompanyId !== initialCompanyId) throw new Error('Active company changed during AP refresh')
+      requestedCompanyId = initialCompanyId
       // Commit the refreshed snapshot only after every required source has loaded.
       setCreditPurchases(verifiedPurchases)
       setUnresolvedPurchases(unresolved)
