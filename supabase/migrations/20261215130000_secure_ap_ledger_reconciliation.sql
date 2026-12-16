@@ -87,6 +87,14 @@ begin
     where l.company_id=v_company_id
       and (l.ref_id=p_purchase_id
         or l.ref_id=any(v_grn_ids)
+        or exists (
+          select 1
+          from public.damaged_stock_supplier_returns sr
+          where sr.company_id=v_company_id
+            and sr.source_grn_id=any(v_grn_ids)
+            and sr.disposition_id=l.ref_id
+            and sr.credit_note_amount>0
+        )
         or (v_purchase_group is not null and (
           l.entry_group_id=v_purchase_group
           or l.reversal_of_entry_group_id=v_purchase_group
@@ -305,6 +313,14 @@ begin
       where l.company_id=v_company_id
         and (l.ref_id=p.id
           or l.ref_id=any(grn.grn_ids)
+          or exists (
+            select 1
+            from public.damaged_stock_supplier_returns sr
+            where sr.company_id=v_company_id
+              and sr.source_grn_id=any(grn.grn_ids)
+              and sr.disposition_id=l.ref_id
+              and sr.credit_note_amount>0
+          )
           or (p.ledger_entry_group_id is not null and (
             l.entry_group_id=p.ledger_entry_group_id
             or l.reversal_of_entry_group_id=p.ledger_entry_group_id

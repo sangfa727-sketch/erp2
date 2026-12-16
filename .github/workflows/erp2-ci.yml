@@ -203,6 +203,7 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261215130000_secure_ap_ledger_reconciliation.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/ap_reconciliation_contract.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/ap_reconciliation_runtime.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/ap_supplier_return_reconciliation_runtime.sql
 
       - name: AR ledger reconciliation migration and runtime tests
         env:

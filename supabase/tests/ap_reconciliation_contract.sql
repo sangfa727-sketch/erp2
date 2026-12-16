@@ -36,7 +36,11 @@ begin
      or position('remaining_goods_total' in v_read)=0
      or position('reversal_of_entry_group_id' in v_read)=0
      or position('reversal_of_entry_group_id' in v_payment)=0
-     or position('allocated_prepaid' in v_read)=0 then
+     or position('allocated_prepaid' in v_read)=0
+     or position('damaged_stock_supplier_returns' in v_read)=0
+     or position('source_grn_id' in v_read)=0
+     or position('damaged_stock_supplier_returns' in v_payment)=0
+     or position('source_grn_id' in v_payment)=0 then
     raise exception 'AP PAYMENT: only received, ledger-verified purchase AP may be paid';
   end if;
   if has_function_privilege('anon','public.rpc_ap_reconciliation_v1(integer,integer)','EXECUTE')

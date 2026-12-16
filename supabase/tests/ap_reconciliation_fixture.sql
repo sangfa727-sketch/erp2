@@ -44,6 +44,13 @@ create table public.grn(
  id uuid primary key, company_id uuid not null, purchase_id uuid,
  ledger_entry_group_id uuid, accounting_paid numeric not null default 0, created_at timestamptz not null default now()
 );
+create table public.damaged_stock_supplier_returns(
+ id uuid primary key,
+ company_id uuid not null,
+ disposition_id uuid not null,
+ source_grn_id uuid not null,
+ credit_note_amount numeric not null default 0
+);
 create table public.ledger(
  id bigserial primary key, company_id uuid not null, account_code text not null,
  debit numeric not null default 0, credit numeric not null default 0,
