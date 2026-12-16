@@ -40,6 +40,9 @@ Before scheduling the change:
 - Re-read Supabase migration history and compare every target version/name.
 - Inspect the six exact migration files from the approved commit; verify no unreviewed changes.
 - Confirm Production backup/PITR availability, recovery point, retention, and a tested restore procedure. If restore capability cannot be established, STOP.
+- Latest read-only account check found the Supabase organization is on the Free plan and has no Supabase development branches. Current Supabase documentation states automated daily backups are provided for Pro, Team, and Enterprise projects; Free-tier projects should regularly export data and keep off-site backups. Do not assume an automatic daily backup or PITR exists for this Production project.
+- Before any Production migration, the owner must independently create a fresh encrypted logical database export using an approved client-side backup method, store it off-site with restricted access, verify the artifact can be read, and document a recovery path. The assistant has not exported or accessed Production business data. If the backup artifact and recovery path cannot be demonstrated, STOP.
+- A backup file existing is not equivalent to a tested restore. Restoration must be rehearsed in an independently authorized, isolated recovery target; do not restore over Production as a test. No recovery target or restore drill is currently verified.
 - Confirm no concurrent schema migration, deployment, or accounting close is in progress.
 - Record the change owner, approver, start time, expected duration, and rollback decision owner.
 - Confirm a safe test environment exists. The configured Vercel Preview shares the Production Supabase project and MUST NOT be used for write-based E2E.
