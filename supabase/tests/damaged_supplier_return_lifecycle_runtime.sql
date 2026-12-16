@@ -1,8 +1,8 @@
 \set ON_ERROR_STOP on
 -- Disposable PostgreSQL runtime coverage. Never run against Production.
 \ir damaged_supplier_return_lifecycle_fixture.sql
-\ir ../migrations/20261215150000_damaged_supplier_return_lifecycle.sql
-\ir ../migrations/20261216120000_damaged_supplier_return_accounting_policy_v2.sql
+\ir ../migrations/20261216162849_damaged_supplier_return_lifecycle.sql
+\ir ../migrations/20261216162910_damaged_supplier_return_accounting_policy_v2.sql
 
 INSERT INTO public.profiles(id,auth_user_id,company_id,is_active,is_deleted)
 VALUES ('cccccccc-cccc-4ccc-8ccc-cccccccccccd','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1','ffffffff-ffff-4fff-8fff-ffffffffffff',true,false);
