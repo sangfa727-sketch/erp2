@@ -18,7 +18,7 @@ interface Product {
 interface Category { id: string; name: string }
 
 const toEngNum = (s: string) => s.replace(/[၀-၉]/g, d => String('၀၁၂၃၄၅၆၇၈၉'.indexOf(d)))
-const EMPTY = { id: '', name: '', sku: '', stock_qty: 0, reorder_level: 5, selling_price: 0, base_cost: 0, category_id: null, unit: 'ခု' }
+const EMPTY = { id: '', name: '', sku: '', reorder_level: 5, selling_price: 0, base_cost: 0, category_id: null, unit: 'ခု' }
 
 export default function AdminProductsPage() {
   const { t } = useI18n()
@@ -83,8 +83,7 @@ export default function AdminProductsPage() {
     if (!String(d.name || '').trim()) { setMsg(t.prod_err_name); return }
     if (!Number.isFinite(Number(d.selling_price)) || Number(d.selling_price) <= 0) { setMsg(t.prod_err_price); return }
     if (!Number.isFinite(Number(d.base_cost || 0)) || Number(d.base_cost || 0) < 0
-      || !Number.isFinite(Number(d.reorder_level ?? 5)) || Number(d.reorder_level ?? 5) < 0
-      || (modal.mode === 'add' && (!Number.isFinite(Number(d.stock_qty || 0)) || Number(d.stock_qty || 0) < 0))) {
+      || !Number.isFinite(Number(d.reorder_level ?? 5)) || Number(d.reorder_level ?? 5) < 0) {
       setMsg('ဈေးနှုန်း၊ ကုန်လက်ကျန်နှင့် သတ်မှတ်ချက်များကို မှန်ကန်စွာ ဖြည့်ပါ')
       return
     }
@@ -102,7 +101,7 @@ export default function AdminProductsPage() {
         unit: d.unit || 'ခု',
       }
       const result = modal.mode === 'add'
-        ? await supabase.from('products').insert({ ...values, stock_qty: Number(d.stock_qty || 0), company_id: companyId })
+        ? await supabase.from('products').insert({ ...values, company_id: companyId })
         : await supabase.from('products').update(values).eq('id', d.id).eq('company_id', companyId)
       if (result.error) throw result.error
       closeModal()
@@ -353,12 +352,9 @@ export default function AdminProductsPage() {
                 </div>
               </div>
               {modal.mode === 'add' && (
-                <div>
-                  <label className="block text-xs font-medium mb-1 text-ink-secondary">{t.prod_field_initial_stock}</label>
-                  <input type="text" inputMode="numeric" value={modal.data.stock_qty || ''} onChange={e => setModal(m => ({ ...m, data: { ...m.data, stock_qty: Number(toEngNum(e.target.value)) } }))}
-                    className="w-full p-2.5 rounded-xl text-sm outline-none transition-all focus:ring-2 focus:ring-blue-500 bg-canvas border border-line text-ink"
-                    placeholder="0" />
-                </div>
+                <p className="text-xs text-ink-secondary rounded-lg bg-canvas border border-line p-3">
+                  စတင်ကုန်လက်ကျန်ကို GRN ကုန်လက်ခံမှုမှတစ်ဆင့်သာ စာရင်းသွင်းနိုင်ပါသည်။
+                </p>
               )}
               <div className="grid grid-cols-2 gap-3">
                 <div>
