@@ -523,7 +523,7 @@ export default function ARPage() {
     const payAmt = Number(amount)
     const maxAmt = Number(receiveModal.txn.payment_max || 0)
     if (!Number.isFinite(maxAmt) || maxAmt <= 0 || payAmt > maxAmt) {
-      setMsg('လက်ခံမည့်ငွေသည် ကျန်ရှိသော ရရန်ရှိငွေထက် မပိုရပါ')
+      setMsg(t.ar_error_payment_limit)
       return
     }
     const actualAmt = payAmt
@@ -687,7 +687,7 @@ export default function ARPage() {
                   <div className="col-span-2 md:col-span-1 min-w-0">
                     <p className="font-semibold text-sm">{row.customer_name}</p>
                     <p className={Number(row.balance_variance) > 0 ? 'text-warning' : 'text-danger'}>
-                      {Number(row.balance_variance) > 0 ? 'Customer Balance ပိုနေ' : 'Invoice Ledger ပိုနေ'}
+                      {Number(row.balance_variance) > 0 ? t.ar_balance_customer_higher : t.ar_balance_ledger_higher}
                     </p>
                   </div>
                   <div><p className="text-ink-muted">{t.ar_customer_balance}</p><p className="font-semibold">K {Number(row.current_balance).toLocaleString()}</p></div>
@@ -788,7 +788,7 @@ export default function ARPage() {
           <div>
             <div className="rounded-xl overflow-hidden mb-6 bg-surface-1 border border-line shadow-md">
               <div className="p-4 border-b bg-[image:var(--tint-warning-gradient)] border-warning-border">
-                <h2 className="font-bold text-lg text-[var(--color-text)]">{selectedCustomerData?.name || 'Unknown Customer'}</h2>
+                <h2 className="font-bold text-lg text-[var(--color-text)]">{selectedCustomerData?.name || t.ar_unknown_customer}</h2>
                 <p className="text-sm text-[var(--color-warning)]">{t.ar_col_debt}: <span className="font-bold">K {selectedCustomerData?.totalDebt.toLocaleString()}</span></p>
               </div>
               <div className="overflow-x-auto"><table className="w-full text-sm min-w-[600px]">
@@ -889,7 +889,7 @@ export default function ARPage() {
         {hasMoreRows && (
           <div className="flex justify-center my-5">
             <button onClick={loadMoreRows} disabled={loadingMore} className="px-4 py-2 rounded-lg border border-line bg-surface-1 text-sm font-medium disabled:opacity-50">
-              {loadingMore ? 'Loading…' : 'နောက်ထပ် AR စာရင်းများ ဖော်ပြရန်'}
+              {loadingMore ? t.loading : t.ar_load_more}
             </button>
           </div>
         )}
@@ -965,7 +965,7 @@ export default function ARPage() {
             <h2 className="text-lg font-bold mb-4">{t.ar_add_debt_title}</h2>
             <div className="space-y-3">
               <div>
-                <label className="block text-xs font-medium text-ink-secondary mb-1">Customer</label>
+                <label className="block text-xs font-medium text-ink-secondary mb-1">{t.ar_customer_label}</label>
                 <ERPSelect value={manualAR.customerId} onChange={e => setManualAR(m => ({...m, customerId: e.target.value}))}
                   className="pos-search min-h-[48px] w-full p-2 rounded-xl text-sm">
                   <option value="">{t.ar_select}</option>
@@ -1018,7 +1018,7 @@ export default function ARPage() {
               <span className="text-orange-400 font-bold text-xs">{selectedSales.length}</span>
             </div>
             <div>
-              <p className="text-white text-xs font-medium leading-none mb-0.5">ရွေးထားသည်</p>
+              <p className="text-white text-xs font-medium leading-none mb-0.5">{t.ar_selected}</p>
               <p className="text-orange-400 font-bold text-sm leading-none">K {getSelectedTotal(selectedCustomerData).toLocaleString()}</p>
             </div>
           </div>
@@ -1040,7 +1040,7 @@ export default function ARPage() {
               boxShadow: '0 2px 12px rgba(16,185,129,0.4)',
             }}>
             <Wallet className="w-4 h-4" />
-            <span>ငွေချေမည်</span>
+            <span>{t.ar_pay}</span>
           </button>
         </div>
       )}
@@ -1049,7 +1049,7 @@ export default function ARPage() {
       <ERPModal open={showBatchModal}>{showBatchModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <div className="bg-surface-1 rounded-2xl p-6 w-full max-w-sm shadow-2xl">
-            <h3 className="font-bold text-lg mb-4">Batch payment</h3>
+            <h3 className="font-bold text-lg mb-4">{t.ar_batch_payment}</h3>
             <div className="mb-4 p-3 bg-warning-bg rounded-xl">
               <p className="text-sm text-ink-muted">{selectedSales.length} ခု • စုစုပေါင်း</p>
               <p className="text-2xl font-bold text-warning">K {getSelectedTotal(selectedCustomerData).toLocaleString()}</p>
@@ -1064,17 +1064,17 @@ export default function ARPage() {
             </div>
             {(batchPayMethod === 'bank' || batchPayMethod === 'split') && (
               <div className="mb-3">
-                <label className="block text-xs font-medium mb-1 text-ink-muted">Bank account</label>
+                <label className="block text-xs font-medium mb-1 text-ink-muted">{t.ar_bank_account}</label>
                 <ERPSelect value={batchBankId} onChange={e => setBatchBankId(e.target.value)} disabled={!!batchPlan}
                   className="w-full p-2 border rounded-xl text-sm">
-                  <option value="">ရွေးပါ</option>
+                  <option value="">{t.common_select}</option>
                   {bankAccounts.map(b => <option key={b.id} value={b.id}>{b.account_name}</option>)}
                 </ERPSelect>
               </div>
             )}
             {batchPayMethod === 'split' && (
               <div className="mb-3">
-                <label className="block text-xs font-medium mb-1 text-ink-muted">Cash amount</label>
+                <label className="block text-xs font-medium mb-1 text-ink-muted">{t.ar_cash_amount}</label>
                 <input type="number" value={batchCash} onChange={e => setBatchCash(e.target.value)} disabled={!!batchPlan}
                   className="w-full p-2 border rounded-xl text-sm" placeholder="0" />
                 {batchCash && <p className="text-xs text-ink-muted mt-1">Bank: K {Math.max(0, getSelectedTotal(selectedCustomerData) - (parseFloat(batchCash)||0)).toLocaleString()}</p>}
@@ -1082,7 +1082,7 @@ export default function ARPage() {
             )}
             <div className="flex gap-2 mt-4">
               <button onClick={() => setShowBatchModal(false)} disabled={batchSaving}
-                className="material-control flex-1 min-h-[52px] rounded-xl text-sm disabled:opacity-50">ပယ်ဖျက်</button>
+                className="material-control flex-1 min-h-[52px] rounded-xl text-sm disabled:opacity-50" >{t.common_cancel}</button>
               <button onClick={handleBatchPay} disabled={batchSaving}
                 className="flex-1 py-2 bg-green-500 text-white rounded-xl text-sm font-medium disabled:opacity-50">
                 {batchSaving ? 'ချေနေသည်...' : '✓ ချေမည်'}
