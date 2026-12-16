@@ -136,16 +136,16 @@ Define a company accounting policy for capitalizable costs. Freight, loading, un
 
 Proposed RPC responsibilities (names are provisional; exact signatures follow codebase conventions):
 
-1. `rpc_create_shipment_group_v1`: create consignment; company and purchase ownership checks.
-2. `rpc_assign_shipment_stage_v1`: attach existing shipment to group and assign unique ordered stage; prevent cross-company linking.
-3. `rpc_upsert_shipment_cost_line_v1`: create/update draft cost lines only; validate cost code, amount, currency, supplier, evidence and idempotency.
-4. `rpc_submit_shipment_cost_line_v1`: freeze submitted cost and create approval task/state.
-5. `rpc_approve_shipment_cost_line_v1`: independent approval; enforce no self-approval if company policy requires.
-6. `rpc_post_shipment_cost_v1`: one atomic recognition path; cash/bank/credit explicit; request hash + advisory transaction lock; source snapshot; ledger group; audit event; update supplier/bank balance as appropriate.
-7. `rpc_settle_shipment_cost_payable_v1`: partial/full cash or bank settlement; AP debit, cash/bank credit; exact payable source; idempotent.
-8. `rpc_allocate_shipment_cost_to_grn_v1` OR integrate a source-aware allocator into existing GRN RPC: allocate eligible cost lines once; preserve partial/final allocation and rounding.
+1. `rpc_create_transport_trip_v1`: create a company-scoped Trip; no mandatory multi-supplier input.
+2. `rpc_add_trip_cargo_v1`: attach one or more Purchase lines/products with explicit quantity and unit snapshots; validate same-company ownership.
+3. `rpc_add_transport_stage_v1` / `rpc_update_transport_stage_v1`: create and maintain ordered legs with stage-cargo membership and movement invariants.
+4. `rpc_upsert_shipment_cost_line_v1`: create/update draft cost lines only; validate Trip/Stage, cost code, amount, currency, payee, evidence and idempotency.
+5. `rpc_submit_shipment_cost_line_v1` and `rpc_approve_shipment_cost_line_v1`: freeze submitted cost and apply independent approval; enforce no self-approval if company policy requires.
+6. `rpc_post_shipment_cost_v1`: one atomic recognition path; Cash/Bank/Credit explicit; request hash + advisory transaction lock; source snapshot; ledger group; audit event; update supplier/bank balance as appropriate.
+7. `rpc_settle_shipment_cost_payable_v1`: partial/full Cash or Bank settlement; AP debit, cash/bank credit; exact payable source; idempotent.
+8. `rpc_allocate_shipment_cost_to_grn_v1` OR integrate a source-aware allocator into existing GRN RPC: allocate eligible Trip cost allocations once; preserve partial/final allocation and rounding.
 9. `rpc_reverse_shipment_cost_v1`: allowed only when no downstream allocation/payment dependency exists, or performs a fully controlled chain reversal. Never delete source rows.
-10. Shipment stage delivery RPC: logistics-only transition. It must not auto-create a Cash expense. Delivery should not require Expense permission unless the actor is explicitly performing a finance posting action.
+10. Transport-stage delivery RPC: logistics-only transition. It must not auto-create a Cash expense. Delivery should not require Expense permission unless the actor is explicitly performing a finance posting action.
 
 Authorization:
 - Logistics role: stage create/update/deliver only.
@@ -215,7 +215,7 @@ Migration A — additive schema:
 - No legacy row rewrite.
 
 Migration B — RPCs:
-- Add draft/submit/approve/recognize/settle/stage assignment functions.
+- Add Trip/Cargo/Stage movement plus draft/submit/approve/recognize/settle functions.
 - Add exact grants and permission tests.
 - Do not alter current delivery behavior until new UI and RPC path are ready.
 
@@ -226,7 +226,7 @@ Migration C — GRN compatibility:
 - Keep final-remainder behavior and deletion guards.
 
 Migration D — UI:
-- Shipment group/stage sequence UI.
+- A guided Trip workspace inside the existing Shipment menu; keep the one-Purchase/one-stage path as the default and reveal multi-Purchase or multi-stage sections only when requested.
 - Multi-cost-line capture.
 - Explicit payment method and bank account.
 - Approval/Finance settlement views.
@@ -390,18 +390,18 @@ Use separate concepts; do not overload one `shipment` row to represent all of th
 
 A single trip can therefore contain Supplier A + Purchase A and Supplier B + Purchase B, use several stages, incur multiple cost lines per stage, owe those costs to one or more carriers, and allocate each cost line differently across the purchases.
 
-### 14.2 Additive relational model
+### 14.2 Additive relational model — canonical names
 
-Recommended logical schema (exact names may be aligned to repository naming conventions during implementation):
+Use these canonical table names consistently in future migrations and RPC contracts:
 
-1. `shipment_groups` (or `transport_trips`): id, company_id, trip_reference, status, planned_start_at, completed_at, created_by, created_at, updated_at. **No single purchase_id column as the ownership relationship.** Purchase membership belongs in Trip Cargo.
-2. `shipment_group_purchases` / `trip_cargo`: id, company_id, trip_id, purchase_id, purchase_line_id nullable, product_id, planned_qty, unit, created_at. Enforce same-company Purchase/Product/line relationships. Unique keys prevent accidental duplicate membership for the same trip + purchase line/product where appropriate.
-3. `shipment_stages`: id, company_id, trip_id, stage_no, origin, destination, carrier_contact_id nullable, carrier_name snapshot, vehicle/tracking details, planned/actual departure and arrival, status, created_at. Unique(company_id, trip_id, stage_no).
-4. `shipment_stage_cargo`: id, company_id, stage_id, trip_cargo_id, planned_qty, dispatched_qty, received_qty, unloaded_qty, status. A cargo item may appear on multiple sequential stages, but quantities must reconcile: a later stage cannot carry more than the prior stage's verified carried-forward quantity. Partial unloading and cargo split are explicit events, not silent quantity edits.
-5. `shipment_cost_lines`: id, company_id, trip_id, stage_id nullable (trip-wide charge if null), cost_code, description, amount, currency_code, payee_contact_id nullable only where policy permits, incurred_at, evidence/hash, approval state, created_by, created_at. Multiple cost lines are allowed per stage and per trip.
+1. `transport_trips`: id, company_id, trip_reference, status, planned_start_at, completed_at, created_by, created_at, updated_at. A Trip has no single `purchase_id`; Purchase membership is represented by Trip Cargo.
+2. `trip_cargo`: id, company_id, trip_id, purchase_id, purchase_line_id nullable, product_id, planned_qty, unit, created_at. Enforce same-company Purchase/Product/line relationships. Unique keys prevent accidental duplicate membership for the same Trip + Purchase line/Product where appropriate.
+3. `transport_stages`: id, company_id, trip_id, stage_no, origin, destination, carrier_contact_id nullable, carrier_name snapshot, vehicle/tracking details, planned/actual departure and arrival, status, created_at. Unique(company_id, trip_id, stage_no).
+4. `stage_cargo`: id, company_id, stage_id, trip_cargo_id, planned_qty, dispatched_qty, received_qty, unloaded_qty, status. A cargo item may appear on multiple sequential stages, but quantities must reconcile: a later stage cannot carry more than the prior stage's verified carried-forward quantity. Partial unloading and cargo split are explicit events, not silent quantity edits.
+5. `shipment_cost_lines`: id, company_id, trip_id, stage_id nullable (Trip-wide charge if null), cost_code, description, amount, currency_code, payee_contact_id nullable only where policy permits, incurred_at, evidence/hash, approval state, created_by, created_at. Multiple cost lines are allowed per stage and per Trip.
 6. `shipment_cost_allocations`: id, company_id, cost_line_id, trip_cargo_id, purchase_id, allocated_amount, allocation_basis, basis_quantity/value snapshot, rounding_adjustment, created_at. Allocation rows are immutable once posted; corrections use reversal/replacement.
-7. Source-aware payable and settlement records remain linked to the cost line and **payee**, while allocation rows link the cost to the **beneficiary purchases**. Do not conflate the two dimensions.
-8. Existing `shipments` and `purchase_shipment_costs` remain as a legacy compatibility path. New Trip/Stage/Cargo records may reference legacy shipment rows through an explicit bridge, but the new model must not require a single Purchase per trip.
+7. Source-aware payable and settlement records remain linked to the cost line and **payee**, while allocation rows link the cost to the **beneficiary Purchases**. Do not conflate the two dimensions.
+8. Existing `shipments` and `purchase_shipment_costs` remain a legacy compatibility path and are not repurposed as Trip/Stage records. No historical Shipment is automatically converted into a Trip.
 
 Use composite company-scoped keys/foreign keys for every relationship wherever feasible, including trip → stage, trip → cargo, stage → stage-cargo, cost line → trip/stage, allocation → cost/cargo/purchase, payable → cost line/payee, and settlement → payable. Where a legacy table cannot support a composite FK without a risky alteration, use a SECURITY DEFINER RPC with explicit same-company checks plus a supporting unique constraint/index. RLS alone is not a substitute for relational integrity.
 
