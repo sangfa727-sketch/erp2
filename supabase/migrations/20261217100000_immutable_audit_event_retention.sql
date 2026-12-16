@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS public.audit_event_archive (
 CREATE INDEX IF NOT EXISTS audit_event_archive_company_created_idx
   ON public.audit_event_archive (company_id, created_at DESC);
 
+ALTER TABLE public.audit_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.audit_event_archive ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS audit_event_archive_company_read
