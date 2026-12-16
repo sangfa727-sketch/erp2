@@ -28,6 +28,9 @@ DECLARE
  credit_group uuid;
  permission_denied boolean := false;
  rejected_case_immutable boolean := false;
+ supplier_type_denied boolean := false;
+ case3 uuid;
+ disposition3 uuid;
 BEGIN
  SELECT id INTO legacy_case
  FROM public.damaged_stock_supplier_returns
@@ -347,6 +350,34 @@ BEGIN
    IF SQLERRM NOT LIKE 'Supplier Return case not found%' THEN RAISE; END IF;
  END;
  PERFORM set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',true);
+
+ -- A contact converted from Supplier to Customer after dispatch must not receive
+ -- Supplier AP Credit Note / refund / offset mutations.
+ result := public.rpc_return_damaged_stock_to_supplier(
+   'supplier-type-guard-dispatch-0001',damage2,1,'contact-type guard test');
+ disposition3 := (result->>'disposition_id')::uuid;
+ SELECT id INTO case3 FROM public.damaged_stock_supplier_returns
+ WHERE company_id=c AND disposition_id=disposition3;
+ IF case3 IS NULL THEN RAISE EXCEPTION 'Supplier type guard fixture case was not created'; END IF;
+ PERFORM public.rpc_update_damaged_supplier_return_v2(
+   'supplier-type-guard-accept-0001',case3,'accepted',1,NULL,NULL,NULL,'accept before contact type change');
+ UPDATE public.contacts SET contact_type='customer' WHERE id=supplier AND company_id=c;
+ ledger_count := (SELECT count(*) FROM public.ledger);
+ supplier_type_denied := false;
+ BEGIN
+   PERFORM public.rpc_update_damaged_supplier_return_v2(
+     'supplier-type-guard-credit-0001',case3,'credit_note_confirmed',1,10,'CN-TYPE-GUARD-001',NULL,'must reject changed contact type');
+   RAISE EXCEPTION 'Supplier Credit Note unexpectedly posted to a Customer contact';
+ EXCEPTION WHEN OTHERS THEN
+   IF SQLERRM NOT LIKE 'Supplier not found%' THEN RAISE; END IF;
+   supplier_type_denied := true;
+ END;
+ UPDATE public.contacts SET contact_type='supplier' WHERE id=supplier AND company_id=c;
+ IF NOT supplier_type_denied
+    OR (SELECT count(*) FROM public.ledger) <> ledger_count
+    OR (SELECT current_balance FROM public.contacts WHERE id=supplier AND company_id=c) <> 82 THEN
+   RAISE EXCEPTION 'Changed supplier contact type was not rejected without accounting side effects';
+ END IF;
 
  -- Dispatch source contract: no direct ledger or supplier subledger writes.
  IF lower(pg_get_functiondef('public.rpc_return_damaged_stock_to_supplier(text,uuid,numeric,text)'::regprocedure))
