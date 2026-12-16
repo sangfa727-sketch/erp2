@@ -200,7 +200,7 @@ jobs:
         run: |
           createdb -h localhost -U postgres ap_reconciliation_test || true
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/ap_reconciliation_fixture.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261215130000_secure_ap_ledger_reconciliation.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261215160000_secure_ap_ledger_reconciliation.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/ap_reconciliation_contract.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/ap_reconciliation_runtime.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/ap_supplier_return_reconciliation_runtime.sql
