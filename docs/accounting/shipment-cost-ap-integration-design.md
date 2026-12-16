@@ -365,3 +365,136 @@ The idempotent Expense RPC body in `20261216162946_reject_non_finite_manual_ar_a
 - At GRN capitalization, the existing Dr 1200 / Cr 5200 reclassification clears the eligible freight clearing amount. The same amount must not be expensed again or credited to AP again.
 
 Implementation acceptance check: for a $100 eligible freight cost, the source must produce exactly one of (a) Dr 5200 $100 / Cr 1001 $100 with the correct Cash/Bank attribution, or (b) Dr 5200 $100 / Cr 2100 $100 as an unpaid transporter payable. Later GRN capitalization produces Dr 1200 $100 / Cr 5200 $100 exactly once. If Credit is later paid, settlement is Dr 2100 / Cr 1001 and does not touch 5200 or re-capitalize inventory.
+
+
+## 14. Required architecture correction — consolidated multi-supplier trips
+
+This section supersedes any earlier wording in Sections 3.1, 3.2, 3.4, 5, and 7 that implies one shipment group/consignment belongs to only one Purchase. The design must support multiple suppliers and purchases in the same physical trip, and must support that trip moving through multiple sequential stages. This is a core requirement, not an optional future enhancement.
+
+### 14.1 Domain distinction: trip, cargo, stage, cost bearer, and payee
+
+Use separate concepts; do not overload one `shipment` row to represent all of them:
+
+- **Transport Trip / Consignment**: one physical journey or consolidated transport operation. It belongs to exactly one company, but may carry goods from many Purchase Orders and suppliers.
+- **Trip Cargo**: the quantity of goods from a specific Purchase (and, where practical, a specific purchase line/product) assigned to the trip. A trip has one or many cargo records.
+- **Transport Stage / Leg**: one ordered movement between an origin and destination, with its own carrier, vehicle, dates, tracking and status. A trip has one or many stages.
+- **Stage Cargo**: the quantity of a Trip Cargo item that is physically carried on a particular stage. This is necessary because cargo may be added, split, transferred, partially unloaded, or continue to later stages.
+- **Cost Line**: a charge incurred for a trip or a specific stage, such as freight, loading, unloading, handling, storage, insurance or customs.
+- **Cost Allocation**: the portion of a cost line attributable to a particular Trip Cargo / Purchase. This defines which purchase's landed cost bears the charge.
+- **Payee / Creditor**: the carrier, transporter, warehouse or other party legally owed the cost.
+- **Cost Bearer / Beneficiary**: the Purchase/Cargo to which the cost is attributed. This can be different from the payee. Never assume the supplier who supplied the goods is also the transporter or creditor.
+
+A single trip can therefore contain Supplier A + Purchase A and Supplier B + Purchase B, use several stages, incur multiple cost lines per stage, owe those costs to one or more carriers, and allocate each cost line differently across the purchases.
+
+### 14.2 Additive relational model
+
+Recommended logical schema (exact names may be aligned to repository naming conventions during implementation):
+
+1. `shipment_groups` (or `transport_trips`): id, company_id, trip_reference, status, planned_start_at, completed_at, created_by, created_at, updated_at. **No single purchase_id column as the ownership relationship.** Purchase membership belongs in Trip Cargo.
+2. `shipment_group_purchases` / `trip_cargo`: id, company_id, trip_id, purchase_id, purchase_line_id nullable, product_id, planned_qty, unit, created_at. Enforce same-company Purchase/Product/line relationships. Unique keys prevent accidental duplicate membership for the same trip + purchase line/product where appropriate.
+3. `shipment_stages`: id, company_id, trip_id, stage_no, origin, destination, carrier_contact_id nullable, carrier_name snapshot, vehicle/tracking details, planned/actual departure and arrival, status, created_at. Unique(company_id, trip_id, stage_no).
+4. `shipment_stage_cargo`: id, company_id, stage_id, trip_cargo_id, planned_qty, dispatched_qty, received_qty, unloaded_qty, status. A cargo item may appear on multiple sequential stages, but quantities must reconcile: a later stage cannot carry more than the prior stage's verified carried-forward quantity. Partial unloading and cargo split are explicit events, not silent quantity edits.
+5. `shipment_cost_lines`: id, company_id, trip_id, stage_id nullable (trip-wide charge if null), cost_code, description, amount, currency_code, payee_contact_id nullable only where policy permits, incurred_at, evidence/hash, approval state, created_by, created_at. Multiple cost lines are allowed per stage and per trip.
+6. `shipment_cost_allocations`: id, company_id, cost_line_id, trip_cargo_id, purchase_id, allocated_amount, allocation_basis, basis_quantity/value snapshot, rounding_adjustment, created_at. Allocation rows are immutable once posted; corrections use reversal/replacement.
+7. Source-aware payable and settlement records remain linked to the cost line and **payee**, while allocation rows link the cost to the **beneficiary purchases**. Do not conflate the two dimensions.
+8. Existing `shipments` and `purchase_shipment_costs` remain as a legacy compatibility path. New Trip/Stage/Cargo records may reference legacy shipment rows through an explicit bridge, but the new model must not require a single Purchase per trip.
+
+Use composite company-scoped keys/foreign keys for every relationship wherever feasible, including trip → stage, trip → cargo, stage → stage-cargo, cost line → trip/stage, allocation → cost/cargo/purchase, payable → cost line/payee, and settlement → payable. Where a legacy table cannot support a composite FK without a risky alteration, use a SECURITY DEFINER RPC with explicit same-company checks plus a supporting unique constraint/index. RLS alone is not a substitute for relational integrity.
+
+### 14.3 Cost allocation rules
+
+Every cost line must be allocated exactly once across its eligible beneficiaries, or explicitly marked as non-capitalizable operating expense under approved policy.
+
+Supported allocation modes:
+- **Direct assignment**: 100% to one Purchase/Cargo.
+- **Manual split**: user enters per-Purchase amounts.
+- **Quantity-based**: proportional to eligible quantity.
+- **Weight-based**: proportional to verified weight.
+- **Volume-based**: proportional to verified volume.
+- **Value-based**: proportional to eligible goods value.
+- **Unallocated pending review**: allowed only before finance posting/capitalization; must not flow into GRN as if allocated.
+
+Hard invariants:
+- Sum(allocations) must equal the source cost amount to the currency's smallest unit before posting/capitalization.
+- Deterministic rounding: calculate shares at defined precision, then assign the residual to a deterministic eligible allocation (or an explicitly selected adjustment line); record the rounding adjustment and rule.
+- No allocation may exceed its source cost or be duplicated across purchases.
+- A direct supplier-specific freight charge must not be spread to other suppliers unless the user explicitly changes the allocation and the change is audited.
+- Shared freight may be split by quantity/weight/volume/value/manual method, with the chosen basis and source snapshots retained.
+- Allocation changes after approval/posting require reversal and replacement; preserve before/after allocations and reason.
+- Stage-specific charges are allocated only to cargo that used that stage, unless an approved trip-wide allocation rule says otherwise.
+- A trip-wide charge can be allocated across all eligible trip cargo, or selected cargo, using a recorded basis.
+- Payee is independent from allocation: one carrier invoice can be payable to Carrier X while its cost is allocated across Supplier A's and Supplier B's Purchase receipts.
+
+### 14.4 Stage and cargo movement invariants
+
+- Stage order is unique and explicit. A trip may not complete a later stage before the required earlier stage is complete, except via an authorized, reasoned exception.
+- Stage cargo membership is recorded per leg. Cargo unloaded at a hub is not implicitly carried on subsequent legs.
+- If cargo is split, each resulting cargo movement has explicit quantity and traceable parent/source cargo identity.
+- Reconcile dispatched = received + documented loss/damage + documented transfer/unloaded quantity according to the stage's movement semantics. Never silently discard quantity differences.
+- A Purchase can be split across multiple trips; a trip can combine multiple Purchases. These are many-to-many relationships.
+- A supplier may appear alone in a trip or alongside multiple suppliers. The data model must not force dummy suppliers or dummy Purchase records to represent a carrier or shared trip.
+- GRN remains Purchase-specific. Goods from Purchase A can be received and allocated independently of Purchase B, even when both shared the same trip.
+
+### 14.5 GRN and landed-cost integration for consolidated trips
+
+- Calculate eligible freight/handling cost per Purchase from immutable cost-allocation rows, not by dividing a trip's grand total equally.
+- For each Purchase, the GRN allocator sees only that Purchase's eligible allocated amount, net of valid reversals and prior GRN allocations.
+- Partial receipts allocate only the corresponding received portion for that Purchase. The final receipt for that Purchase takes its exact remaining eligible amount, including deterministic rounding residual.
+- A partial receipt for Purchase A must not consume or change Purchase B's unreceived allocation.
+- A cost allocation cannot be capitalized twice, and a trip cost must not be simultaneously counted through the legacy `purchase_shipment_costs` aggregate and the new allocation bridge.
+- Legacy and new source formats require explicit per-source migration/eligibility state. New GRN aggregation must union the two sources without overlap; do not drop legacy uniqueness or rewrite legacy rows as an initial shortcut.
+- If a trip cost is not fully allocated, it remains blocked from landed-cost capitalization until Finance resolves or explicitly classifies the remainder as non-capitalizable under policy.
+
+### 14.6 UI/UX: keep the workflow simple despite the richer model
+
+Do not add a separate sidebar item for every table or RPC. Keep the existing Shipment navigation entry and present a guided Trip workspace:
+
+1. **Trip Overview** — reference, route summary, status, total cargo, total costs and outstanding actions.
+2. **Cargo** — add one or many Purchases/Suppliers; show each Purchase and product/quantity independently.
+3. **Stages** — ordered timeline; each stage shows origin/destination, carrier, date/status and cargo carried on that leg.
+4. **Costs** — add multiple cost lines to a stage or the whole trip; identify cost type and payee.
+5. **Allocation** — choose direct Purchase assignment or shared split; show each Purchase's share and a live check that allocations equal the cost total.
+6. **Finance** — separately record Cash, Bank or Credit; require bank account for Bank; show payee, paid-to-date and outstanding.
+7. **Receiving & Reconciliation** — show each Purchase's GRN progress, allocated/capitalized freight, residual and source-to-ledger drill-down.
+
+Progressive disclosure:
+- Simple case (one Purchase, one stage, one cost): show a short guided form and sensible defaults.
+- Multi-supplier or multi-stage case: reveal repeatable Cargo/Stage sections only when needed.
+- Do not make the user understand database concepts such as allocation bridge or payable subledger.
+- Show supplier/purchase cost totals separately from carrier/payee outstanding balances.
+- Warn before saving if cost allocations do not equal the source cost, stage cargo quantities do not reconcile, or a Bank payment lacks a valid company bank account.
+- Keep legacy shipment history readable and clearly label whether a record uses Legacy or Trip workflow.
+
+### 14.7 Expanded acceptance test matrix
+
+Add these cases to the test suite in Section 7; all must run in disposable local/CI PostgreSQL:
+
+31. One Supplier + one Purchase + one stage + one cost line; legacy-equivalent result.
+32. One Supplier + one Purchase + one stage + multiple cost lines.
+33. Multiple Suppliers + multiple Purchases + one consolidated stage; each Purchase has a different direct freight amount.
+34. Multiple Suppliers + multiple Purchases + multiple sequential stages in one trip.
+35. A stage carries cargo from A and B; only A is unloaded at an intermediate hub; next stage carries B only.
+36. A Purchase is split across two trips; each trip's cost allocation contributes only its own share to that Purchase's GRN.
+37. Shared trip-wide freight allocated across A/B/C by quantity; allocations sum exactly to source cost.
+38. Shared stage freight allocated by weight, volume, value and manual split; verify each method and stored basis snapshot.
+39. Supplier-specific charge for A remains 100% assigned to A and cannot leak to B/C.
+40. One carrier/payee invoice is allocated across several Purchases; payable remains one source obligation or explicitly split obligations with exact total, while each Purchase receives its own landed-cost share.
+41. Different cost lines in one trip have different payees and different settlement methods (Cash, Bank, Credit).
+42. Partial GRN for Purchase A does not capitalize or consume Purchase B's allocated freight; final GRN for each Purchase clears its own exact remainder.
+43. A trip cost with incomplete allocation cannot post to GRN; Finance must resolve or classify the balance.
+44. Stage cargo quantity cannot exceed the prior stage's carried-forward verified quantity; partial unload/split has complete traceability.
+45. Duplicate and concurrent allocation/posting requests cannot duplicate payable, expense, or GRN allocation.
+46. Cross-company Purchase, supplier, carrier, stage, cost line or cargo references are rejected at the database boundary.
+47. Allocation edit after posting is rejected; reversal + replacement preserves original allocation and audit evidence.
+48. Legacy shipment/GRN fixtures remain unchanged and no legacy cost is double-counted after new-format rollout.
+
+### 14.8 Revised implementation gate
+
+Do not begin schema/RPC/UI implementation until this consolidated trip model is reflected in the approved design and the following are resolved:
+- Confirm whether existing shipment rows can safely act as a stage compatibility record or whether new stages should be first-class while legacy shipment rows remain separate.
+- Define purchase-line/product quantity snapshots and units, including conversion rules where Purchase and Stock units differ.
+- Define the carrier/payee contact model without changing the existing `contacts.contact_type` constraint casually; if carriers are stored as suppliers, expose a separate Carrier role/label rather than silently changing contact semantics.
+- Define cost eligibility by cost code and accounting policy.
+- Confirm the source-aware payable subledger and AP UI/API response compatibility.
+- Define exact allocation rounding and partial-GRN math, then prove with runtime fixtures.
+- Obtain a reproducible local/CI test path. No Production data writes, migration, or deployment are permitted by this design task.
