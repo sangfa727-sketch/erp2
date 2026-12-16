@@ -36,7 +36,7 @@ CREATE OR REPLACE FUNCTION public.rpc_adjust_product_stock_v2(
 )
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, extensions, public, pg_temp
-AS $ BEGIN RETURN '{}'::jsonb; END $;
+AS $stub$ BEGIN RETURN '{}'::jsonb; END $stub$;
 
 CREATE OR REPLACE FUNCTION public.rpc_record_expense_v2(
   p_idempotency_key text, p_expense_date date, p_category text, p_description text,
