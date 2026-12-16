@@ -46,15 +46,16 @@ Use the additive first-class Trip model defined in Section 14.2 and confirmed in
 - Default UI path: create a Trip for one Purchase, one cargo group and one stage. Only reveal additional Purchase/Cargo or Stage sections when the user chooses to add them. Multi-supplier consolidation is an optional advanced workflow, not a mandatory step.
 - Enforce company-scoped relational keys and same-company parent validation. Stage order must be unique; later-stage movement cannot exceed verified carried-forward cargo quantity or bypass an incomplete prior stage without an authorized, audited exception.
 
-### 3.2 Multiple cost lines per stage
+### 3.2 Multiple cost lines per stage or Trip
 
-Add `shipment_cost_lines`:
+Add `shipment_cost_lines` as the detailed cost source for the new Trip workflow:
 
-- id, company_id, shipment_id, cost_code, description, amount, currency_code, supplier_contact_id (nullable only for non-payable cash expense where policy permits), incurred_at, evidence metadata/hash, approval_status, approved_by, approved_at, created_by, created_at.
+- id, company_id, trip_id, stage_id (nullable for a Trip-wide charge), cost_code, description, amount, currency_code, payee_contact_id, incurred_at, evidence metadata/hash, approval_status, approved_by, approved_at, created_by, created_at.
 - Cost codes: freight, loading, unloading, handling, storage, insurance, customs, other.
 - Positive finite amount; currency must match company functional currency until FX support is explicitly designed.
-- Cost line immutable after posting; draft may be edited under permission.
-- One shipment has many cost lines. Do not overload `shipments.charge_rate` as the detailed cost ledger.
+- A Trip or Stage may have multiple independent cost lines. One cost line may be allocated to one or more beneficiary Purchases through immutable allocation rows.
+- The payee (who receives payment) is distinct from the beneficiary Purchase(s) that absorb the cost.
+- Cost line immutable after posting; draft may be edited under permission. Do not overload legacy `shipments.charge_rate` as the detailed cost ledger.
 
 ### 3.3 Settlement and posting links
 
@@ -69,18 +70,20 @@ Do not assume one cost line equals one expense or one AP payment. Introduce expl
 - Prefer a source-aware AP model or a dedicated shipment-cost payable source view/table with stable source IDs. Do not silently repurpose purchase_id for a shipment cost.
 - The final physical schema must be reconciled with the actual `ap_payments` columns, constraints, RPC signatures, and AP reconciliation view before implementation.
 
-### 3.4 GRN freight bridge
+### 3.4 GRN freight bridge and legacy compatibility
 
-Preserve `purchase_shipment_costs` as the compatibility bridge consumed by current GRN allocation, but change its cardinality safely:
+Keep the existing `purchase_shipment_costs` table and its current uniqueness/semantics unchanged for legacy Shipment records. Do not drop `UNIQUE(shipment_id)`, rewrite historical rows, or use this table as the new multi-line Trip allocation store.
 
-- Replace one-row-per-shipment uniqueness only after a migration has established an aggregate contract.
-- Recommended: one row per approved/recognized shipment cost line, with `shipment_id`, `purchase_id`, `cost_line_id`, amount, and source posting link; unique(cost_line_id).
-- GRN freight amount for a purchase = sum of eligible, approved, recognized, not-yet-reversed freight/landed-cost lines for that Purchase.
+For the new Trip workflow:
+
+- Use immutable `shipment_cost_allocations` rows to assign each eligible cost line to beneficiary Purchase/Cargo records.
+- GRN must consume only each Purchase's eligible, approved, finance-recognized, capitalizable allocation balance, net of valid reversals and prior GRN allocations.
+- Implement a separate source-aware GRN allocation bridge or immutable GRN/cost-allocation records; preserve a clear source discriminator so legacy `purchase_shipment_costs` amounts and new Trip allocations can never overlap or be counted twice.
 - Non-capitalizable costs must be explicitly excluded by policy and remain operating expense.
 - A cost line must not be eligible for GRN allocation before it is approved and accounting-recognized.
 - Partial GRNs allocate proportionally under the existing method. Final GRN takes the exact remaining eligible balance with deterministic rounding.
 - Store allocated-to-date and remaining-to-allocate at source level or derive them from immutable allocation rows. Never mutate source cost amount to simulate allocation.
-- Add a unique GRN/cost-line allocation key to prevent duplicate allocation. Reversal must unwind only the corresponding unallocated/allocated portion under a defined policy.
+- Add a unique GRN/cost-allocation key to prevent duplicate allocation. Reversal must unwind only the corresponding unallocated/allocated portion under a defined policy.
 - Block deletion/reversal of a cost line once any GRN has capitalized it unless a dedicated atomic unwind path reverses the affected GRN/stock/ledger chain. Default safe behavior: block and route to controlled correction.
 
 ## 4. Accounting treatment
