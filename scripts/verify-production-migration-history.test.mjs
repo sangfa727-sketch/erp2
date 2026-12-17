@@ -7,7 +7,7 @@ const alignedWithExpectedPending = [
   '  ────────────────┼────────────────┼──────────────────────',
   '    20260101000000 │ 20260101000000 │ 2026-01-01 00:00:00',
   '    20260102000000 │                │ 2026-01-02 00:00:00',
-].join('\\n');
+].join('\n');
 
 assert.deepEqual(
   verifyMigrationHistory(alignedWithExpectedPending, '20260102000000'),
@@ -21,7 +21,7 @@ const actualCliOutputShape = [
   '  ------------------|------------------|-----------------------',
   '   `20260101000000` | `20260101000000` | `2026-01-01 00:00:00`',
   '   `20260102000000` | ` `              | `2026-01-02 00:00:00`',
-].join('\\n');
+].join('\n');
 
 assert.deepEqual(
   verifyMigrationHistory(actualCliOutputShape, '20260102000000'),
@@ -36,7 +36,7 @@ assert.throws(
 const remoteOnly = [
   'LOCAL      │ REMOTE │ TIME (UTC)',
   '           │ 20260103000000 │ 2026-01-03 00:00:00',
-].join('\\n');
+].join('\n');
 assert.throws(
   () => verifyMigrationHistory(remoteOnly, 'none'),
   /remote-only/,
@@ -45,7 +45,7 @@ assert.throws(
 const mismatched = [
   'LOCAL      │ REMOTE │ TIME (UTC)',
   '20260101000000 │ 20260102000000 │ 2026-01-01 00:00:00',
-].join('\\n');
+].join('\n');
 assert.throws(
   () => verifyMigrationHistory(mismatched, 'none'),
   /mismatched/,
@@ -56,4 +56,4 @@ assert.throws(
   /unique/,
 );
 
-process.stdout.write('Production migration history guard tests passed.\\n');
+process.stdout.write('Production migration history guard tests passed.\n');
