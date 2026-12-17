@@ -1,0 +1,13 @@
+import { readFileSync } from 'node:fs';
+
+const workflow = readFileSync('.github/workflows/supabase-production-migrate.yml', 'utf8');
+const count = (value) => workflow.split(value).length - 1;
+
+if (count('SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}') !== 2) throw new Error('Both jobs must receive SUPABASE_DB_URL from GitHub Actions secrets.');
+if (count('SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}') !== 2) throw new Error('Both jobs must retain the Supabase Management API access token.');
+if (count('supabase migration list --remote="$SUPABASE_DB_URL"') !== 3) throw new Error('All migration-history reads must use the explicit Session Pooler URL.');
+if (count('supabase db push --dry-run --remote="$SUPABASE_DB_URL"') !== 2) throw new Error('Both migration dry-runs must use the explicit Session Pooler URL.');
+if (count('supabase db push --remote="$SUPABASE_DB_URL" --yes') !== 1) throw new Error('The apply command must use the explicit Session Pooler URL and confirmation flag.');
+if (workflow.includes('SUPABASE_DB_PASSWORD') || workflow.includes('echo "$SUPABASE_DB_URL"')) throw new Error('Do not expose DB credentials or use password-only remote configuration.');
+if (count('[[ "$SUPABASE_DB_URL" =~ ^postgres(ql)?://[^[:space:]]+:5432/postgres$ ]]') !== 2) throw new Error('Both jobs must validate a PostgreSQL Session Pooler URI on port 5432.');
+process.stdout.write('Production migration workflow Session Pooler contract passed.\\n');
