@@ -7,22 +7,21 @@ const alignedWithExpectedPending = [
   '  ────────────────┼────────────────┼──────────────────────',
   '    20260101000000 │ 20260101000000 │ 2026-01-01 00:00:00',
   '    20260102000000 │                │ 2026-01-02 00:00:00',
-].join('\n');
+].join('\\n');
 
 assert.deepEqual(
   verifyMigrationHistory(alignedWithExpectedPending, '20260102000000'),
   { matched: 1, pending: ['20260102000000'] },
 );
 
-// Exact formatting observed in the failed Supabase CLI v3.5.0 run:
-// ASCII pipes, title-case headers, backtick-wrapped values, and a blank remote cell.
+// Exact formatting observed in the failed Supabase CLI v3.5.0 run.
 const actualCliOutputShape = [
   'Target: custom Postgres (pooler:5432)',
   '   Local            | Remote           | Time (UTC)',
   '  ------------------|------------------|-----------------------',
-  '   \`20260101000000\` | \`20260101000000\` | \`2026-01-01 00:00:00\`',
-  '   \`20260102000000\` | \` \`              | \`2026-01-02 00:00:00\`',
-].join('\n');
+  '   `20260101000000` | `20260101000000` | `2026-01-01 00:00:00`',
+  '   `20260102000000` | ` `              | `2026-01-02 00:00:00`',
+].join('\\n');
 
 assert.deepEqual(
   verifyMigrationHistory(actualCliOutputShape, '20260102000000'),
@@ -37,7 +36,7 @@ assert.throws(
 const remoteOnly = [
   'LOCAL      │ REMOTE │ TIME (UTC)',
   '           │ 20260103000000 │ 2026-01-03 00:00:00',
-].join('\n');
+].join('\\n');
 assert.throws(
   () => verifyMigrationHistory(remoteOnly, 'none'),
   /remote-only/,
@@ -46,7 +45,7 @@ assert.throws(
 const mismatched = [
   'LOCAL      │ REMOTE │ TIME (UTC)',
   '20260101000000 │ 20260102000000 │ 2026-01-01 00:00:00',
-].join('\n');
+].join('\\n');
 assert.throws(
   () => verifyMigrationHistory(mismatched, 'none'),
   /mismatched/,
@@ -57,4 +56,4 @@ assert.throws(
   /unique/,
 );
 
-process.stdout.write('Production migration history guard tests passed.\n');
+process.stdout.write('Production migration history guard tests passed.\\n');
