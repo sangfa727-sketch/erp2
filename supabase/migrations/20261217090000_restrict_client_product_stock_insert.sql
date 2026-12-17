@@ -10,7 +10,6 @@ GRANT INSERT (
   sku,
   name,
   base_cost,
-  landing_cost,
   selling_price,
   reorder_level,
   is_deleted,
