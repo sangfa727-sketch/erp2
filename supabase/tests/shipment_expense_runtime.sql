@@ -61,6 +61,7 @@ CREATE TABLE public.purchases(
 CREATE TABLE public.transactions(
  id uuid PRIMARY KEY, company_id uuid NOT NULL, is_posted boolean NOT NULL DEFAULT false
 );
+CREATE TABLE public.grn(purchase_id uuid, company_id uuid);
 CREATE TABLE public.shipments(
  id uuid PRIMARY KEY, company_id uuid NOT NULL, ref_type text, ref_id uuid,
  shipment_date date NOT NULL, carrier_type text NOT NULL, carrier_name text,
@@ -257,13 +258,13 @@ BEGIN
      RAISE EXCEPTION 'New purchase shipment legs cannot be added after GRN receipt; use a controlled landed-cost adjustment' USING errcode='22023';
    END IF;
    INSERT INTO public.shipments(id,company_id,ref_type,ref_id,shipment_date,carrier_type,carrier_name,
-     vehicle_number,tracking_number,origin,destination,charge_type,charge_rate,quantity,weight_kg,total_charge,notes,status)
+     vehicle_number,tracking_number,origin,destination,charge_type,charge_rate,quantity,weight_kg,notes,status)
    VALUES(v_shipment_id,v_company_id,p_ref_type,p_ref_id,coalesce(p_shipment_date,current_date),
      p_carrier_type,trim(p_carrier_name),nullif(trim(p_vehicle_number),''),nullif(trim(p_tracking_number),''),
      nullif(trim(p_origin),''),trim(p_destination),p_charge_type,p_charge_rate,
      CASE WHEN p_charge_type='per_unit' THEN p_quantity ELSE NULL END,
      CASE WHEN p_charge_type='per_weight' THEN p_weight_kg ELSE NULL END,
-     v_total,p_notes,p_status) RETURNING * INTO v_new;
+     p_notes,p_status) RETURNING * INTO v_new;
  ELSE
    SELECT * INTO v_old FROM public.shipments WHERE id=p_id AND company_id=v_company_id FOR UPDATE;
    IF NOT FOUND THEN RAISE EXCEPTION 'Shipment not found in active company' USING errcode='42501'; END IF;
@@ -290,7 +291,7 @@ BEGIN
      charge_type=p_charge_type,charge_rate=p_charge_rate,
      quantity=CASE WHEN p_charge_type='per_unit' THEN p_quantity ELSE NULL END,
      weight_kg=CASE WHEN p_charge_type='per_weight' THEN p_weight_kg ELSE NULL END,
-     total_charge=v_total,notes=p_notes,status=p_status
+     notes=p_notes,status=p_status
    WHERE id=p_id AND company_id=v_company_id RETURNING * INTO v_new;
  END IF;
  INSERT INTO public.shipment_requests(company_id,idempotency_key,request_hash,shipment_id)
