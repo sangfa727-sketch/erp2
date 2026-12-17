@@ -3,7 +3,7 @@ DO $roles$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='anon') THEN CREATE ROLE anon NOLOGIN; END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='service_role') THEN CREATE ROLE service_role NOLOGIN; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='service_role') THEN CREATE ROLE service_role NOLOGIN BYPASSRLS; END IF;
 END;
 $roles$;
 
@@ -49,7 +49,7 @@ GRANT SELECT ON public.audit_events TO authenticated, service_role;
 
 CREATE TABLE public.bank_accounts (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  company_id uuid NOT NULL,
+  company_id uuid,
   account_name text NOT NULL,
   account_number text,
   opening_balance numeric(18,2) NOT NULL DEFAULT 0,
@@ -69,6 +69,7 @@ GRANT INSERT (id,company_id,account_name,account_number,opening_balance,current_
   ON public.bank_accounts TO authenticated;
 GRANT UPDATE (account_name,account_number,account_type_id,is_active,is_deleted)
   ON public.bank_accounts TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.bank_accounts TO service_role;
 
 CREATE TABLE public.expenses (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
