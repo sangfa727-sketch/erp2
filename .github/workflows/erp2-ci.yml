@@ -363,6 +363,9 @@ jobs:
       - name: API security source contract
         run: node scripts/api-security-contract.mjs
 
+      - name: Production migration workflow Session Pooler source contract
+        run: node scripts/production-migration-session-pooler-contract.mjs
+
       - name: Production migration history guard unit contract
         run: node scripts/verify-production-migration-history.test.mjs
 
