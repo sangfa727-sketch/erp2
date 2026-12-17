@@ -79,7 +79,7 @@ CREATE TABLE public.shipments(
  CHECK (status IN ('pending','in_transit','delivered','cancelled'))
 );
 CREATE TABLE public.shipment_requests(
- id uuid PRIMARY KEY DEFAULT uuid_generate_v4(), company_id uuid NOT NULL,
+ id uuid PRIMARY KEY DEFAULT extensions.uuid_generate_v4(), company_id uuid NOT NULL,
  idempotency_key text NOT NULL, request_hash text NOT NULL, shipment_id uuid NOT NULL,
  created_at timestamptz NOT NULL DEFAULT now(),
  UNIQUE(company_id,idempotency_key),
@@ -110,7 +110,7 @@ CREATE TABLE public.ledger(
  bank_account_id uuid
 );
 CREATE TABLE public.purchase_shipment_costs(
- id uuid PRIMARY KEY DEFAULT uuid_generate_v4(), company_id uuid NOT NULL,
+ id uuid PRIMARY KEY DEFAULT extensions.uuid_generate_v4(), company_id uuid NOT NULL,
  purchase_id uuid NOT NULL REFERENCES public.purchases(id) ON DELETE RESTRICT,
  shipment_id uuid NOT NULL UNIQUE REFERENCES public.shipments(id) ON DELETE RESTRICT,
  expense_id uuid NOT NULL UNIQUE REFERENCES public.expenses(id) ON DELETE RESTRICT,
@@ -132,8 +132,8 @@ CREATE OR REPLACE FUNCTION public.rpc_record_expense_v2(
 SET search_path=pg_catalog,extensions,public,pg_temp AS $function$
 DECLARE
  v_company_id uuid := public.current_company_id();
- v_expense_id uuid := uuid_generate_v4();
- v_group uuid := uuid_generate_v4();
+ v_expense_id uuid := extensions.uuid_generate_v4();
+ v_group uuid := extensions.uuid_generate_v4();
  v_request_hash text;
  v_existing_id uuid;
  v_existing_hash text;
@@ -202,7 +202,7 @@ CREATE OR REPLACE FUNCTION public.rpc_save_shipment_v2(
 SET search_path=pg_catalog,extensions,public,pg_temp AS $function$
 DECLARE
  v_company_id uuid:=public.current_company_id();
- v_shipment_id uuid:=coalesce(p_id,uuid_generate_v4());
+ v_shipment_id uuid:=coalesce(p_id,extensions.uuid_generate_v4());
  v_total numeric(18,2); v_hash text; v_existing_hash text; v_existing_shipment uuid;
  v_old public.shipments%rowtype; v_new public.shipments%rowtype;
  v_expense jsonb; v_expense_id uuid;
