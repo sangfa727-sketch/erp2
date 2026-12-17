@@ -7,6 +7,9 @@ BEGIN
 END;
 $roles$;
 
+-- Match Supabase's trusted service role semantics even when the role pre-exists.
+ALTER ROLE service_role BYPASSRLS;
+
 CREATE SCHEMA IF NOT EXISTS auth;
 CREATE OR REPLACE FUNCTION auth.uid()
 RETURNS uuid LANGUAGE sql STABLE
