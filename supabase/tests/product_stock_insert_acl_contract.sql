@@ -11,6 +11,9 @@ BEGIN
   IF has_column_privilege('authenticated','public.products','stock_qty','INSERT') THEN
     RAISE EXCEPTION 'SECURITY: authenticated must not establish opening stock directly';
   END IF;
+  IF has_column_privilege('authenticated','public.products','landing_cost','INSERT') THEN
+    RAISE EXCEPTION 'SECURITY: authenticated must not choose landed inventory valuation directly';
+  END IF;
   IF NOT has_column_privilege('authenticated','public.products','company_id','INSERT')
      OR NOT has_column_privilege('authenticated','public.products','name','INSERT')
      OR NOT has_column_privilege('authenticated','public.products','selling_price','INSERT') THEN
@@ -42,6 +45,14 @@ BEGIN
     INSERT INTO public.products(company_id,name,stock_qty)
     VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Forged opening stock',99);
     RAISE EXCEPTION 'SECURITY: client unexpectedly inserted non-zero opening stock';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+
+  BEGIN
+    INSERT INTO public.products(company_id,name,landing_cost)
+    VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Forged landed valuation',999);
+    RAISE EXCEPTION 'SECURITY: client unexpectedly set landed inventory valuation';
   EXCEPTION WHEN insufficient_privilege THEN
     NULL;
   END;

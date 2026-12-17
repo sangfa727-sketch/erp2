@@ -15,6 +15,7 @@ const checks = [
   ['expense audit distinguishes draft creation from ledger posting', migration.includes("THEN 'manual_expense_created'") && migration.includes("THEN 'manual_expense_posted'") && migration.includes("OLD.ledger_entry_group_id IS NULL AND NEW.ledger_entry_group_id IS NOT NULL")],
   ['audit payload contains before/after snapshots and ledger linkage', migration.includes("'before', v_before") && migration.includes("'after', v_after") && migration.includes("'ledger_entry_group_id'")],
   ['company deletion does not append orphan child-row events', migration.includes("current_setting('app.audit_archive_reason', true) = 'company_deletion'")],
+  ['legacy unscoped bank accounts remain maintainable without fabricated tenant audit events', migration.includes('Legacy bank-account rows with NULL company_id') && migration.includes("TG_OP = 'INSERT' OR (TG_OP = 'UPDATE' AND OLD.company_id IS NOT NULL)")],
   ['trigger function is SECURITY DEFINER with fixed search_path and revoked API execution', migration.includes('SECURITY DEFINER') && migration.includes('SET search_path = pg_catalog, public, pg_temp') && migration.includes('FROM PUBLIC, anon, authenticated, service_role')],
 ]
 
