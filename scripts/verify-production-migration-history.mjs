@@ -1,16 +1,18 @@
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const VERSION = /^\\d{14}$/;
+const VERSION = /^\d{14}$/;
 
 function trim(value) {
-  return value.replace(/^\\s+|\\s+$/g, '');
+  return value.replace(/^\s+|\s+$/g, '');
 }
 
 export function parseMigrationHistory(output) {
   const entries = [];
   let headerFound = false;
 
-  for (const line of output.replace(/\\u001b\\[[0-9;]*m/g, '').split(/\\r?\\n/)) {
+  for (const line of output.replace(/\u001b\[[0-9;]*m/g, '').split(/\r?\n/)) {
     if (!line.includes('│')) continue;
     const columns = line.split('│');
     if (columns.length < 3) continue;
@@ -59,21 +61,21 @@ export function verifyMigrationHistory(output, expectedPendingInput) {
 
   if (remoteOnly.length || mismatched.length || unexpectedLocal.length || missingExpected.length) {
     const details = [
-      remoteOnly.length ? `remote-only=[${remoteOnly.join(',')}]` : null,
-      mismatched.length ? `mismatched=[${mismatched.map((entry) => `${entry.local}/${entry.remote}`).join(',')}]` : null,
-      unexpectedLocal.length ? `unexpected-local-only=[${unexpectedLocal.join(',')}]` : null,
-      missingExpected.length ? `expected-but-not-pending=[${missingExpected.join(',')}]` : null,
+      remoteOnly.length ? 'remote-only=[' + remoteOnly.join(',') + ']' : null,
+      mismatched.length ? 'mismatched=[' + mismatched.map((entry) => entry.local + '/' + entry.remote).join(',') + ']' : null,
+      unexpectedLocal.length ? 'unexpected-local-only=[' + unexpectedLocal.join(',') + ']' : null,
+      missingExpected.length ? 'expected-but-not-pending=[' + missingExpected.join(',') + ']' : null,
     ].filter(Boolean).join('; ');
-    throw new Error(`Production migration history is not reconciled: ${details || 'unknown mismatch'}`);
+    throw new Error('Production migration history is not reconciled: ' + (details || 'unknown mismatch'));
   }
 
   return { matched: entries.length - localOnly.length - remoteOnly.length, pending: actual };
 }
 
-if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replaceAll('\\\\', '/'))) {
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [filePath, expectedPending = 'none'] = process.argv.slice(2);
   if (!filePath) throw new Error('Usage: node verify-production-migration-history.mjs <migration-list-output-file> <expected-versions|none>');
   const output = readFileSync(filePath, 'utf8');
   const result = verifyMigrationHistory(output, expectedPending);
-  process.stdout.write(`Migration history reconciled. Matched: ${result.matched}; expected pending: ${result.pending.join(',') || 'none'}\\n`);
+  process.stdout.write('Migration history reconciled. Matched: ' + result.matched + '; expected pending: ' + (result.pending.join(',') || 'none') + '\n');
 }
