@@ -36,9 +36,21 @@ BEGIN
     v_after := to_jsonb(NEW);
   END IF;
 
-  IF v_company_id IS NULL OR v_record_id IS NULL THEN
-    RAISE EXCEPTION 'Audit source row must have company_id and id'
+  IF v_record_id IS NULL THEN
+    RAISE EXCEPTION 'Audit source row must have an id'
       USING ERRCODE = '23502';
+  END IF;
+
+  -- Legacy bank-account rows with NULL company_id are unscoped reference
+  -- records hidden by tenant RLS. Permit trusted maintenance of those existing
+  -- rows without fabricating a tenant audit event. Never allow new unscoped
+  -- rows or a company-owned row to be moved into the unscoped state.
+  IF v_company_id IS NULL THEN
+    IF TG_OP = 'INSERT' OR (TG_OP = 'UPDATE' AND OLD.company_id IS NOT NULL) THEN
+      RAISE EXCEPTION 'Company-scoped finance rows require company_id'
+        USING ERRCODE = '23502';
+    END IF;
+    IF TG_OP = 'DELETE' THEN RETURN OLD; ELSE RETURN NEW; END IF;
   END IF;
 
   SELECT p.id INTO v_profile_id
