@@ -1,0 +1,183 @@
+-- Shipment total_charge is GENERATED ALWAYS; PostgreSQL must compute it.
+-- Forward-only RPC replacement; no existing shipment rows are rewritten.
+CREATE OR REPLACE FUNCTION public.rpc_save_shipment_v2(p_id uuid, p_idempotency_key text, p_ref_type text, p_ref_id uuid, p_shipment_date date, p_carrier_type text, p_carrier_name text, p_vehicle_number text, p_tracking_number text, p_origin text, p_destination text, p_charge_type text, p_charge_rate numeric, p_quantity numeric, p_weight_kg numeric, p_notes text, p_status text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'extensions', 'public', 'pg_temp'
+AS $function$
+declare
+  v_company_id uuid := public.current_company_id();
+  v_shipment_id uuid := coalesce(p_id, uuid_generate_v4());
+  v_total numeric(18,2);
+  v_hash text;
+  v_existing_hash text;
+  v_existing_shipment uuid;
+  v_old public.shipments%rowtype;
+  v_new public.shipments%rowtype;
+  v_expense jsonb;
+  v_expense_id uuid;
+begin
+  perform public.fn_assert_manual_permission(array['shipments']);
+  if v_company_id is null then raise exception 'No company context' using errcode='42501'; end if;
+  if p_idempotency_key is null or length(trim(p_idempotency_key)) < 8 or length(p_idempotency_key)>128 then
+    raise exception 'A valid shipment idempotency key is required' using errcode='22023';
+  end if;
+  if nullif(trim(p_carrier_name),'') is null or nullif(trim(p_destination),'') is null then
+    raise exception 'Carrier and destination are required' using errcode='22023';
+  end if;
+  if p_carrier_type is null or p_carrier_type not in ('road','sea','air','express') then raise exception 'Invalid carrier type' using errcode='22023'; end if;
+  if p_charge_type is null or p_charge_type not in ('fixed','per_unit','per_weight') then raise exception 'Invalid charge type' using errcode='22023'; end if;
+  if p_status is null or p_status not in ('pending','in_transit','delivered','cancelled') then raise exception 'Invalid shipment status' using errcode='22023'; end if;
+  if p_charge_rate is null or p_charge_rate < 0 or p_charge_rate::text in ('NaN','Infinity','-Infinity') then
+    raise exception 'Charge rate must be a finite non-negative amount' using errcode='22023';
+  end if;
+  if p_charge_type='per_unit' and (p_quantity is null or p_quantity <= 0 or p_quantity::text in ('NaN','Infinity','-Infinity')) then
+    raise exception 'A positive quantity is required for per-unit charges' using errcode='22023';
+  end if;
+  if p_charge_type='per_weight' and (p_weight_kg is null or p_weight_kg <= 0 or p_weight_kg::text in ('NaN','Infinity','-Infinity')) then
+    raise exception 'A positive weight is required for per-weight charges' using errcode='22023';
+  end if;
+  v_total := case p_charge_type
+    when 'fixed' then p_charge_rate
+    when 'per_unit' then p_charge_rate * p_quantity
+    when 'per_weight' then p_charge_rate * p_weight_kg
+  end;
+  if v_total > 9999999999999999.99 then raise exception 'Shipment charge exceeds supported precision' using errcode='22003'; end if;
+
+  if p_ref_type is null or p_ref_type not in ('standalone','purchase','sale') then raise exception 'Invalid shipment reference type' using errcode='22023'; end if;
+  if p_ref_type='standalone' and p_ref_id is not null then raise exception 'Standalone shipment cannot have a reference id' using errcode='22023'; end if;
+  if p_ref_type='purchase' then
+    perform 1 from public.purchases
+    where id=p_ref_id and company_id=v_company_id and not coalesce(is_received,false)
+    for key share;
+    if not found then raise exception 'Purchase reference is not open in the active company' using errcode='42501'; end if;
+  elsif p_ref_type='sale' then
+    perform 1 from public.transactions
+    where id=p_ref_id and company_id=v_company_id and is_posted=true
+    for key share;
+    if not found then raise exception 'Posted sale reference is not in the active company' using errcode='42501'; end if;
+  end if;
+
+  v_hash := encode(digest(jsonb_build_object(
+    'id',p_id,'ref_type',p_ref_type,'ref_id',p_ref_id,'shipment_date',p_shipment_date,
+    'carrier_type',p_carrier_type,'carrier_name',trim(p_carrier_name),
+    'vehicle_number',p_vehicle_number,'tracking_number',p_tracking_number,
+    'origin',p_origin,'destination',trim(p_destination),'charge_type',p_charge_type,
+    'charge_rate',p_charge_rate,'quantity',p_quantity,'weight_kg',p_weight_kg,
+    'notes',p_notes,'status',p_status
+  )::text,'sha256'),'hex');
+  perform pg_advisory_xact_lock(hashtextextended(v_company_id::text||':shipment:'||p_idempotency_key,0));
+  select request_hash, shipment_id into v_existing_hash,v_existing_shipment
+  from public.shipment_requests where company_id=v_company_id and idempotency_key=p_idempotency_key;
+  if found then
+    if v_existing_hash is distinct from v_hash then raise exception 'Shipment idempotency key reused with different data' using errcode='22023'; end if;
+    return jsonb_build_object('success',true,'shipment_id',v_existing_shipment,'idempotent_replay',true);
+  end if;
+
+  if p_id is null then
+    if p_ref_type='purchase' and p_status<>'cancelled'
+       and exists (select 1 from public.grn where purchase_id=p_ref_id and company_id=v_company_id) then
+      raise exception 'New purchase shipment legs cannot be added after GRN receipt; use a controlled landed-cost adjustment' using errcode='22023';
+    end if;
+    insert into public.shipments(
+      id,company_id,ref_type,ref_id,shipment_date,carrier_type,carrier_name,
+      vehicle_number,tracking_number,origin,destination,charge_type,charge_rate,
+      quantity,weight_kg,notes,status
+    ) values (
+      v_shipment_id,v_company_id,p_ref_type,p_ref_id,coalesce(p_shipment_date,current_date),
+      p_carrier_type,trim(p_carrier_name),nullif(trim(p_vehicle_number),''),nullif(trim(p_tracking_number),''),
+      nullif(trim(p_origin),''),trim(p_destination),p_charge_type,p_charge_rate,
+      case when p_charge_type='per_unit' then p_quantity else null end,
+      case when p_charge_type='per_weight' then p_weight_kg else null end,
+      p_notes,p_status
+    ) returning * into v_new;
+  else
+    select * into v_old from public.shipments
+    where id=p_id and company_id=v_company_id for update;
+    if not found then raise exception 'Shipment not found in active company' using errcode='42501'; end if;
+    if p_ref_type='purchase' and p_status<>'cancelled'
+       and v_old.status is distinct from 'delivered'
+       and exists (select 1 from public.grn where purchase_id=p_ref_id and company_id=v_company_id) then
+      raise exception 'Purchase shipment cannot be delivered or reopened after GRN receipt; use a controlled landed-cost adjustment' using errcode='22023';
+    end if;
+    if v_old.status='delivered' and (
+      v_old.ref_type is distinct from p_ref_type or v_old.ref_id is distinct from p_ref_id
+      or v_old.shipment_date is distinct from coalesce(p_shipment_date,current_date)
+      or v_old.carrier_name is distinct from trim(p_carrier_name)
+      or v_old.destination is distinct from trim(p_destination)
+      or v_old.charge_type is distinct from p_charge_type
+      or v_old.charge_rate is distinct from p_charge_rate
+      or v_old.quantity is distinct from case when p_charge_type='per_unit' then p_quantity else null end
+      or v_old.weight_kg is distinct from case when p_charge_type='per_weight' then p_weight_kg else null end
+      or v_old.total_charge is distinct from v_total
+    ) then
+      raise exception 'Delivered shipment financial fields are immutable; create a reversal/adjustment instead' using errcode='22023';
+    end if;
+    if v_old.status='delivered' and p_status<>'delivered' then
+      raise exception 'Delivered shipment cannot be moved back to an unposted status' using errcode='22023';
+    end if;
+    if v_old.status='in_transit' and p_status='pending' then
+      raise exception 'In-transit shipment cannot return to pending status' using errcode='22023';
+    end if;
+    if v_old.status='cancelled' and p_status<>'cancelled' then
+      raise exception 'Cancelled shipment cannot be reopened; create a new shipment' using errcode='22023';
+    end if;
+    update public.shipments set
+      ref_type=p_ref_type,ref_id=p_ref_id,shipment_date=coalesce(p_shipment_date,current_date),
+      carrier_type=p_carrier_type,carrier_name=trim(p_carrier_name),
+      vehicle_number=nullif(trim(p_vehicle_number),''),tracking_number=nullif(trim(p_tracking_number),''),
+      origin=nullif(trim(p_origin),''),destination=trim(p_destination),
+      charge_type=p_charge_type,charge_rate=p_charge_rate,
+      quantity=case when p_charge_type='per_unit' then p_quantity else null end,
+      weight_kg=case when p_charge_type='per_weight' then p_weight_kg else null end,
+      notes=p_notes,status=p_status
+    where id=p_id and company_id=v_company_id returning * into v_new;
+  end if;
+
+  insert into public.shipment_requests(company_id,idempotency_key,request_hash,shipment_id)
+  values(v_company_id,p_idempotency_key,v_hash,v_shipment_id);
+
+  if p_status='delivered' and v_total>0 and v_old.status is distinct from 'delivered' then
+    if p_ref_type='purchase' then
+      perform 1 from public.purchases
+      where id=p_ref_id and company_id=v_company_id and not coalesce(is_received,false)
+      for update;
+      if not found then raise exception 'Purchase is already received or unavailable for shipment cost capitalization' using errcode='22023'; end if;
+      if exists (select 1 from public.grn where purchase_id=p_ref_id and company_id=v_company_id) then
+        raise exception 'Purchase shipment cannot be delivered after GRN receipt; use a controlled landed-cost adjustment' using errcode='22023';
+      end if;
+    end if;
+
+    v_expense := public.rpc_record_expense_v2(
+      'shipment:'||v_shipment_id::text||':delivery',
+      coalesce(p_shipment_date,current_date),
+      'သယ်ယူကုန်ကျ',
+      'သယ်ယူကုန်ကျ - '||coalesce(trim(p_carrier_name),'')||
+        case when nullif(trim(p_destination),'') is not null then ' → '||trim(p_destination) else '' end,
+      v_total,'cash',null,'shipment',v_shipment_id
+    );
+
+    if p_ref_type='purchase' then
+      v_expense_id := nullif(v_expense->>'expense_id','')::uuid;
+      if v_expense_id is null then raise exception 'Shipment expense posting did not return an expense id'; end if;
+      insert into public.purchase_shipment_costs(company_id,purchase_id,shipment_id,expense_id,amount)
+      values(v_company_id,p_ref_id,v_shipment_id,v_expense_id,v_total);
+    end if;
+  end if;
+
+  insert into public.audit_events(company_id,user_id,event_name,payload_json)
+  values(v_company_id,(
+    select id from public.profiles
+    where auth_user_id=auth.uid()::text and company_id=v_company_id
+      and coalesce(is_active,true) and not coalesce(is_deleted,false)
+    order by created_at nulls last,id limit 1
+  ),case when p_id is null then 'shipment_created' else 'shipment_updated' end,
+  jsonb_build_object('shipment_id',v_shipment_id,'status',p_status,'total_charge',v_total,'expense_posted',v_expense is not null));
+
+  return jsonb_build_object('success',true,'shipment_id',v_shipment_id,'total_charge',v_total,'expense',v_expense);
+end;
+$function$
+;
+
+NOTIFY pgrst, 'reload schema';
