@@ -11,4 +11,8 @@ if (count('supabase db push --dry-run --remote="$SUPABASE_DB_URL"') !== 2) throw
 if (count('supabase db push --remote="$SUPABASE_DB_URL" --yes') !== 1) throw new Error('The apply command must use the explicit Session Pooler URL and confirmation flag.');
 if (workflow.includes('echo "$SUPABASE_DB_URL"')) throw new Error('Do not print the database connection URL.');
 if (count('[[ "$SUPABASE_DB_URL" =~ ^postgres(ql)?://[^[:space:]]+:5432/postgres$ ]]') !== 2) throw new Error('Both jobs must validate a PostgreSQL Session Pooler URI on port 5432.');
+if (!workflow.includes('- PREFLIGHT')) throw new Error('The workflow must expose a separate PREFLIGHT-only mode.');
+if (!workflow.includes("if: github.ref == 'refs/heads/main' && (inputs.confirm_production == 'PREFLIGHT' || inputs.confirm_production == 'APPLY')")) throw new Error('Preflight must run for PREFLIGHT and APPLY selections.');
+if (!workflow.includes("if: github.ref == 'refs/heads/main' && inputs.confirm_production == 'APPLY'")) throw new Error('The apply job must run only after an explicit APPLY selection.');
+if (!workflow.includes('  apply:\n    needs: preflight')) throw new Error('Apply must remain dependent on successful preflight.');
 process.stdout.write('Production migration workflow Session Pooler contract passed.\n');
