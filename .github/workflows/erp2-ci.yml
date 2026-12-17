@@ -71,7 +71,7 @@ jobs:
           CREATE OR REPLACE FUNCTION auth.uid()
           RETURNS uuid LANGUAGE sql STABLE AS 'SELECT NULL::uuid';
           SQL
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261207120000_fix_pos_reversal_bank_integrity.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261207091955_fix_pos_reversal_bank_integrity.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/pos_reversal_financial_integrity_contract.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/pos_reversal_financial_integrity_runtime.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false); BEGIN; SELECT public.rpc_reverse_pos_sale('60000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000006','first concurrent request'); SELECT pg_sleep(3); COMMIT;" >/tmp/pos-reversal-first.log 2>&1 &
@@ -126,7 +126,7 @@ jobs:
             ADD COLUMN IF NOT EXISTS grand_total numeric,
             ADD COLUMN IF NOT EXISTS po_no text;
           SQL
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261207130000_allow_purchase_permission_for_inline_products.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261208144531_allow_purchase_permission_for_inline_products.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/purchase_inline_product_permission_contract.sql
 
       - name: Contacts soft-delete RLS contract
@@ -160,7 +160,7 @@ jobs:
           ALTER TABLE public.bank_accounts ENABLE ROW LEVEL SECURITY;
           GRANT SELECT ON public.contacts, public.products, public.bank_accounts TO authenticated;
           SQL
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261207150000_hide_soft_deleted_contacts_from_authenticated_reads.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261208144537_hide_soft_deleted_contacts_from_authenticated_reads.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/contacts_soft_delete_rls_contract.sql
 
       - name: Legacy finance RPC privilege contract
@@ -191,7 +191,7 @@ jobs:
           GRANT EXECUTE ON FUNCTION public.rpc_record_ar_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text) TO authenticated;
           GRANT EXECUTE ON FUNCTION public.rpc_record_expense_v2(text,date,text,text,numeric,text,uuid,text,uuid) TO authenticated;
           SQL
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261208110000_revoke_legacy_financial_rpc_overloads.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261208054256_revoke_legacy_financial_rpc_overloads.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/legacy_financial_rpc_grants_contract.sql
 
       - name: AP ledger reconciliation migration and runtime tests
@@ -374,8 +374,8 @@ jobs:
         run: |
           createdb -h localhost -U postgres owner_delete_test || true
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/owner_only_company_deletion_fixture.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261208130000_owner_only_company_deletion.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213160000_scope_company_deletion_to_active_owner.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261208084859_owner_only_company_deletion.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213211930_scope_company_deletion_to_active_owner.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261217100000_immutable_audit_event_retention.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/owner_only_company_deletion_contract.sql
 
@@ -386,9 +386,9 @@ jobs:
         run: |
           createdb -h localhost -U postgres owner_signup_test || true
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/owner_signup_fixture.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261208150000_create_new_companies_with_owner_role.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213150000_restore_owner_signup_and_retire_recovery.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261214200000_owner_pin_signup_credentials.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/legacy-migrations/20261208150000_create_new_companies_with_owner_role.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213211917_restore_owner_signup_and_retire_recovery.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261214164830_owner_pin_signup_credentials.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
           CREATE TABLE public.purchases (
             id uuid PRIMARY KEY,
@@ -406,8 +406,8 @@ jobs:
             received_qty numeric NOT NULL DEFAULT 0
           );
           SQL
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261215120000_require_initial_owner_pin_change.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261215130000_enforce_owner_initial_pin_change.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261214164832_require_initial_owner_pin_change.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261214164834_enforce_owner_initial_pin_change.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
           CREATE OR REPLACE FUNCTION public.fn_assert_manual_permission(p_required_permissions text[])
           RETURNS void LANGUAGE plpgsql AS $fn$
@@ -418,7 +418,7 @@ jobs:
           END;
           $fn$;
           SQL
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261215140000_restore_grn_gated_purchase_receive.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261214164835_restore_grn_gated_purchase_receive.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/purchase_receive_security_contract.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/owner_signup_contract.sql
 
@@ -435,15 +435,15 @@ jobs:
         run: |
           createdb -h localhost -U postgres owner_admin_permission_test || true
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/owner_admin_permission_ceiling_fixture.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261210100000_owner_admin_permission_ceiling.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261210110000_company_admin_permission_ceiling.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261211120000_individual_admin_permissions.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213130000_trusted_owner_recovery.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213170000_require_owner_for_admin_appointment.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213180000_owner_staff_permission_authority.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261214150000_prevent_admin_managing_admin_profiles.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261214170000_atomic_owner_admin_permission_grants.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261214190000_recompute_admin_ceiling_on_lifecycle.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213081926_20261210100000_owner_admin_permission_ceiling.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213122112_20261210110000_company_admin_permission_ceiling.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213122122_20261211120000_individual_admin_permissions.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213122132_20261213130000_trusted_owner_recovery.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213211957_require_owner_for_admin_appointment.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213212035_owner_staff_permission_authority.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261214043724_prevent_admin_managing_admin_profiles.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261214043750_atomic_owner_admin_permission_grants.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261214043825_recompute_admin_ceiling_on_lifecycle.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/profile_insert_column_grants_contract.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/owner_admin_permission_ceiling_runtime.sql
           node scripts/owner-admin-permission-contract.mjs
@@ -487,7 +487,7 @@ jobs:
           CREATE POLICY ledger_legacy_select ON public.ledger
             FOR SELECT TO authenticated USING (company_id = public.get_my_company_id());
           SQL
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261214120000_enforce_finance_reference_select_permissions.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213220805_enforce_finance_reference_select_permissions.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/finance_reference_rls_contract.sql
 
       - name: Type check
@@ -568,7 +568,7 @@ jobs:
         run: |
           set -euo pipefail
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/pos_total_mismatch_migration_fixture.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261215170000_reject_pos_total_mismatch.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261217080000_reject_pos_total_mismatch.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/pos_total_mismatch_migration_contract.sql
 
   grn-forward-migration-regression:

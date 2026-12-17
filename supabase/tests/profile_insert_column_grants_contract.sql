@@ -7,7 +7,7 @@ alter table public.profiles
 revoke insert on table public.profiles from public, anon, authenticated;
 grant insert (username) on table public.profiles to authenticated;
 
-\i supabase/migrations/20261213190000_grant_scoped_profile_insert.sql
+\i supabase/migrations/20261213201620_grant_scoped_profile_insert.sql
 
 do $contract$
 declare

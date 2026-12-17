@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs'
 
-const migration = readFileSync('supabase/migrations/20261207120000_fix_pos_reversal_bank_integrity.sql', 'utf8').toLowerCase()
+const migration = readFileSync('supabase/migrations/20261207091955_fix_pos_reversal_bank_integrity.sql', 'utf8').toLowerCase()
 const contract = readFileSync('supabase/tests/pos_reversal_financial_integrity_contract.sql', 'utf8').toLowerCase()
 const moneyFlow = readFileSync('src/app/finance/money-flow/page.tsx', 'utf8')
 
 const manualPosMigration = readFileSync('supabase/migrations/20261201210832_enforce_manual_auth_and_tenant_isolation.sql', 'utf8').toLowerCase()
-const canonicalPosMigration = readFileSync('supabase/migrations/20261215170000_reject_pos_total_mismatch.sql', 'utf8').toLowerCase()
+const canonicalPosMigration = readFileSync('supabase/migrations/20261217080000_reject_pos_total_mismatch.sql', 'utf8').toLowerCase()
 const canonicalPosRuntime = readFileSync('supabase/tests/pos_posting_production_reference_runtime.sql', 'utf8').toLowerCase()
 const dashboard = readFileSync('src/app/dashboard/page.tsx', 'utf8')
 const salesReport = readFileSync('src/app/reports/sales/page.tsx', 'utf8')

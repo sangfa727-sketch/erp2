@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 
-const migration = readFileSync('supabase/migrations/20261215130000_enforce_owner_initial_pin_change.sql', 'utf8')
+const migration = readFileSync('supabase/migrations/20261214164834_enforce_owner_initial_pin_change.sql', 'utf8')
 const proxy = readFileSync('src/proxy.ts', 'utf8')
 const page = readFileSync('src/app/change-pin/page.tsx', 'utf8')
 const shell = readFileSync('src/components/layout/AppShell.tsx', 'utf8')
