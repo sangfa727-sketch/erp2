@@ -88,11 +88,13 @@ jobs:
       - name: Link Production project and show migration plan only
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
           EXPECTED_PENDING_MIGRATIONS: ${{ inputs.expected_pending_migrations }}
         run: |
           set -euo pipefail
           test -n "$SUPABASE_ACCESS_TOKEN"
+          test -n "$SUPABASE_DB_PASSWORD"
           test -n "$SUPABASE_DB_URL"
           [[ "$SUPABASE_DB_URL" =~ ^postgres(ql)?://[^[:space:]]+:5432/postgres$ ]]
           supabase link --project-ref "$SUPABASE_PROJECT_REF"
@@ -138,11 +140,13 @@ jobs:
       - name: Apply reviewed migrations to Production
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
           EXPECTED_PENDING_MIGRATIONS: ${{ inputs.expected_pending_migrations }}
         run: |
           set -euo pipefail
           test -n "$SUPABASE_ACCESS_TOKEN"
+          test -n "$SUPABASE_DB_PASSWORD"
           test -n "$SUPABASE_DB_URL"
           [[ "$SUPABASE_DB_URL" =~ ^postgres(ql)?://[^[:space:]]+:5432/postgres$ ]]
           supabase link --project-ref "$SUPABASE_PROJECT_REF"
