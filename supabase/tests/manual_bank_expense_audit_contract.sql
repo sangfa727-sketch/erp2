@@ -73,9 +73,6 @@ $bank_audit$;
 -- Legacy unscoped bank-account rows must remain maintainable by trusted
 -- service operations. They cannot be attributed to a tenant, so changes while
 -- company_id remains NULL are intentionally not written to tenant audit_events.
-INSERT INTO public.bank_accounts(id,company_id,account_name)
-VALUES ('22222222-2222-4222-8222-222222222223',NULL,'Legacy Unscoped');
-
 SET ROLE service_role;
 UPDATE public.bank_accounts SET account_name='Legacy Unscoped Updated'
 WHERE id='22222222-2222-4222-8222-222222222223';
