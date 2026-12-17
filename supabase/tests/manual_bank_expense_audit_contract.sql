@@ -70,6 +70,39 @@ BEGIN
 END;
 $bank_audit$;
 
+-- Legacy unscoped bank-account rows must remain maintainable by trusted
+-- service operations. They cannot be attributed to a tenant, so changes while
+-- company_id remains NULL are intentionally not written to tenant audit_events.
+INSERT INTO public.bank_accounts(id,company_id,account_name)
+VALUES ('22222222-2222-4222-8222-222222222223',NULL,'Legacy Unscoped');
+
+SET ROLE service_role;
+UPDATE public.bank_accounts SET account_name='Legacy Unscoped Updated'
+WHERE id='22222222-2222-4222-8222-222222222223';
+UPDATE public.bank_accounts SET company_id='aaaaaaaa-0000-4000-8000-000000000001'
+WHERE id='22222222-2222-4222-8222-222222222223';
+DELETE FROM public.bank_accounts
+WHERE id='22222222-2222-4222-8222-222222222223';
+RESET ROLE;
+
+DO $legacy_bank$
+BEGIN
+  IF (SELECT count(*) FROM public.audit_events
+      WHERE payload_json->>'record_id'='22222222-2222-4222-8222-222222222223'
+        AND event_name IN ('manual_bank_account_updated','manual_bank_account_deleted')) <> 2 THEN
+    RAISE EXCEPTION 'AUDIT: assigning a tenant to a legacy bank account and deleting it must be audited';
+  END IF;
+
+  BEGIN
+    INSERT INTO public.bank_accounts(id,company_id,account_name)
+    VALUES ('33333333-3333-4333-8333-333333333333',NULL,'New Unscoped');
+    RAISE EXCEPTION 'SECURITY: new unscoped bank account unexpectedly accepted';
+  EXCEPTION WHEN not_null_violation THEN
+    NULL;
+  END;
+END;
+$legacy_bank$;
+
 -- Seed unposted and posted expenses as the trusted database owner, then verify
 -- authenticated users can change/delete only unposted rows and every mutation
 -- is recorded atomically.
