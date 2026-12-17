@@ -1,0 +1,1 @@
+REVOKE SELECT ON TABLE public.view_account_balances, public.v_best_sellers, public.v_ap_outstanding, public.v_monthly_revenue, public.v_ar_outstanding FROM anon;

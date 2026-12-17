@@ -1,0 +1,1 @@
+revoke execute on function public.fn_purchase_master_logic() from public;

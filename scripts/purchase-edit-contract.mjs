@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs'
 
 const page = readFileSync('src/app/purchases/page.tsx', 'utf8')
 const migration = readFileSync('supabase/migrations/20261203024154_link_purchase_orders_to_partial_grn.sql', 'utf8')
-const permissionMigration = readFileSync('supabase/migrations/20261207130000_allow_purchase_permission_for_inline_products.sql', 'utf8')
-const contactsRlsMigration = readFileSync('supabase/migrations/20261207150000_hide_soft_deleted_contacts_from_authenticated_reads.sql', 'utf8')
+const permissionMigration = readFileSync('supabase/migrations/20261208144531_allow_purchase_permission_for_inline_products.sql', 'utf8')
+const contactsRlsMigration = readFileSync('supabase/migrations/20261208144537_hide_soft_deleted_contacts_from_authenticated_reads.sql', 'utf8')
 const contactsRlsTest = readFileSync('supabase/tests/contacts_soft_delete_rls_contract.sql', 'utf8')
 const suppliersPage = readFileSync('src/app/suppliers/page.tsx', 'utf8')
 const customersPage = readFileSync('src/app/customers/page.tsx', 'utf8')
