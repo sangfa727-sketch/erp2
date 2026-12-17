@@ -14,16 +14,18 @@ assert.deepEqual(
   { matched: 1, pending: ['20260102000000'] },
 );
 
-const asciiTableOutput = [
+// Exact formatting observed in the failed Supabase CLI v3.5.0 run:
+// ASCII pipes, title-case headers, backtick-wrapped values, and a blank remote cell.
+const actualCliOutputShape = [
   'Target: custom Postgres (pooler:5432)',
-  'Local            | Remote           | Time (UTC)',
-  '-----------------|------------------|-----------------------',
-  '20260101000000 | 20260101000000 | 2026-01-01 00:00:00',
-  '20260102000000 |                  | 2026-01-02 00:00:00',
+  '   Local            | Remote           | Time (UTC)',
+  '  ------------------|------------------|-----------------------',
+  '   \`20260101000000\` | \`20260101000000\` | \`2026-01-01 00:00:00\`',
+  '   \`20260102000000\` | \` \`              | \`2026-01-02 00:00:00\`',
 ].join('\n');
 
 assert.deepEqual(
-  verifyMigrationHistory(asciiTableOutput, '20260102000000'),
+  verifyMigrationHistory(actualCliOutputShape, '20260102000000'),
   { matched: 1, pending: ['20260102000000'] },
 );
 
