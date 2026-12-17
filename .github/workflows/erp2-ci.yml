@@ -363,6 +363,9 @@ jobs:
       - name: API security source contract
         run: node scripts/api-security-contract.mjs
 
+      - name: Production migration history guard unit contract
+        run: node scripts/verify-production-migration-history.test.mjs
+
 
       - name: Owner-only company deletion migration and runtime contract
         env:
