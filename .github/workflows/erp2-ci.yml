@@ -541,3 +541,47 @@ jobs:
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/grn_forward_contract
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/grn_forward_migration_execution_contract.sql
+
+
+  shipment-expense-runtime:
+    name: Shipment and Expense PostgreSQL 17 runtime
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: shipment_expense_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d shipment_expense_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Execute isolated Shipment and Expense runtime tests
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/shipment_expense_test
+          PGPASSWORD: postgres
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/shipment_expense_runtime.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261217180000_fix_shipment_generated_total_charge.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $assert_migration$
+          DECLARE v_definition text;
+          BEGIN
+            v_definition := pg_get_functiondef(
+              'public.rpc_save_shipment_v2(uuid,text,text,uuid,date,text,text,text,text,text,text,text,numeric,numeric,numeric,text,text)'::regprocedure
+            );
+            IF position('total_charge=v_total' in lower(v_definition)) > 0
+               OR position('weight_kg,total_charge,notes' in lower(v_definition)) > 0 THEN
+              RAISE EXCEPTION 'Shipment RPC still explicitly assigns GENERATED ALWAYS total_charge';
+            END IF;
+          END
+          $assert_migration$;
+          SQL
