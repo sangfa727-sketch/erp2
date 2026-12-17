@@ -363,6 +363,9 @@ jobs:
       - name: API security source contract
         run: node scripts/api-security-contract.mjs
 
+      - name: Production migration history guard unit contract
+        run: node scripts/verify-production-migration-history.test.mjs
+
 
       - name: Owner-only company deletion migration and runtime contract
         env:
@@ -507,6 +510,36 @@ jobs:
       - name: Purchase receiving breakdown source contract
         run: node scripts/purchase-receiving-breakdown-contract.mjs
 
+
+  product-stock-insert-guard:
+    name: Product stock insert ACL regression contract
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: product_stock_acl_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d product_stock_acl_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Execute isolated product stock INSERT ACL regression
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/product_stock_acl_test
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/product_stock_insert_acl_fixture.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261217090000_restrict_client_product_stock_insert.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/product_stock_insert_acl_contract.sql
 
   grn-forward-migration-regression:
     name: GRN forward-migration regression contract

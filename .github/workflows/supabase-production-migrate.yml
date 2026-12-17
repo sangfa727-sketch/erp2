@@ -1,0 +1,150 @@
+name: Supabase Production Migration
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_main_sha:
+        description: "Exact 40-character main commit SHA whose migrations were reviewed"
+        required: true
+        type: string
+      confirm_production:
+        description: "Set APPLY only after reviewing the preflight plan"
+        required: true
+        type: choice
+        options:
+          - NO
+          - APPLY
+        default: NO
+      expected_pending_migrations:
+        description: "Exact comma-separated local-only migration versions expected; use none when no migrations are pending"
+        required: true
+        type: string
+        default: "20261217090000,20261217100000,20261217110000,20261217180000"
+
+permissions:
+  contents: read
+  checks: read
+
+concurrency:
+  group: stailla-supabase-production-migrations
+  cancel-in-progress: false
+
+env:
+  SUPABASE_PROJECT_REF: cyxunjciqhwifogxvehy
+
+jobs:
+  preflight:
+    if: github.ref == 'refs/heads/main' && inputs.confirm_production == 'APPLY'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    steps:
+      - name: Checkout exact main revision
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Verify immutable target SHA
+        env:
+          EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_MAIN_SHA" =~ ^[0-9a-f]{40}$ ]]
+          ACTUAL_SHA="$(git rev-parse HEAD)"
+          REMOTE_SHA="$(git ls-remote origin refs/heads/main | cut -f1)"
+          test "$EXPECTED_MAIN_SHA" = "$ACTUAL_SHA"
+          test "$EXPECTED_MAIN_SHA" = "$REMOTE_SHA"
+
+      - name: Require exact-main CI checks to be green
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
+        run: |
+          set -euo pipefail
+          checks="$(gh api "repos/$GITHUB_REPOSITORY/commits/$EXPECTED_MAIN_SHA/check-runs" --jq '.check_runs')"
+          jq -e '
+            def successful($name):
+              any(.[]; .name == $name and .status == "completed" and .conclusion == "success");
+            successful("build") and
+            successful("Product stock insert ACL regression contract") and
+            successful("GRN forward-migration regression contract") and
+            successful("Shipment and Expense PostgreSQL 17 runtime")
+          ' <<< "$checks" >/dev/null
+
+      - name: Install pinned Supabase CLI
+        uses: supabase/setup-cli@v3
+        with:
+          version: 3.5.0
+
+      - name: Initialize CLI config if repository has none
+        run: |
+          set -euo pipefail
+          if [[ ! -f supabase/config.toml && ! -f supabase/config.jsonc && ! -f supabase/config.json ]]; then
+            supabase init
+          fi
+
+      - name: Link Production project and show migration plan only
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          EXPECTED_PENDING_MIGRATIONS: ${{ inputs.expected_pending_migrations }}
+        run: |
+          set -euo pipefail
+          test -n "$SUPABASE_ACCESS_TOKEN"
+          test -n "$SUPABASE_DB_PASSWORD"
+          supabase link --project-ref "$SUPABASE_PROJECT_REF"
+          supabase migration list --remote | tee "$RUNNER_TEMP/migration-history.txt"
+          node scripts/verify-production-migration-history.mjs "$RUNNER_TEMP/migration-history.txt" "$EXPECTED_PENDING_MIGRATIONS"
+          supabase db push --dry-run --remote
+
+  apply:
+    needs: preflight
+    if: github.ref == 'refs/heads/main' && inputs.confirm_production == 'APPLY'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    steps:
+      - name: Checkout exact main revision
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Re-verify immutable target SHA
+        env:
+          EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
+        run: |
+          set -euo pipefail
+          ACTUAL_SHA="$(git rev-parse HEAD)"
+          REMOTE_SHA="$(git ls-remote origin refs/heads/main | cut -f1)"
+          test "$EXPECTED_MAIN_SHA" = "$ACTUAL_SHA"
+          test "$EXPECTED_MAIN_SHA" = "$REMOTE_SHA"
+
+      - name: Install pinned Supabase CLI
+        uses: supabase/setup-cli@v3
+        with:
+          version: 3.5.0
+
+      - name: Initialize CLI config if repository has none
+        run: |
+          set -euo pipefail
+          if [[ ! -f supabase/config.toml && ! -f supabase/config.jsonc && ! -f supabase/config.json ]]; then
+            supabase init
+          fi
+
+      - name: Apply reviewed migrations to Production
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          EXPECTED_PENDING_MIGRATIONS: ${{ inputs.expected_pending_migrations }}
+        run: |
+          set -euo pipefail
+          test -n "$SUPABASE_ACCESS_TOKEN"
+          test -n "$SUPABASE_DB_PASSWORD"
+          supabase link --project-ref "$SUPABASE_PROJECT_REF"
+          supabase migration list --remote | tee "$RUNNER_TEMP/migration-history.txt"
+          node scripts/verify-production-migration-history.mjs "$RUNNER_TEMP/migration-history.txt" "$EXPECTED_PENDING_MIGRATIONS"
+          supabase db push --dry-run --remote
+          supabase db push --remote --yes
+          supabase migration list --remote
