@@ -11,16 +11,17 @@ function trim(value) {
 export function parseMigrationHistory(output) {
   const entries = [];
   let headerFound = false;
+  const tick = String.fromCharCode(96);
 
+  // Supabase CLI output may use Unicode separators or plain ASCII pipes.
   for (const line of output.replace(/\u001b\[[0-9;]*m/g, '').split(/\r?\n/)) {
-    if (!line.includes('│')) continue;
-    const columns = line.split('│');
+    const columns = line.split(/[│|]/);
     if (columns.length < 3) continue;
 
-    const localText = trim(columns[0]);
-    const remoteText = trim(columns[1]);
+    const localText = trim(columns[0]).split(tick).join('');
+    const remoteText = trim(columns[1]).split(tick).join('');
 
-    if (localText === 'LOCAL' && remoteText === 'REMOTE') {
+    if (localText.toUpperCase() === 'LOCAL' && remoteText.toUpperCase() === 'REMOTE') {
       headerFound = true;
       continue;
     }

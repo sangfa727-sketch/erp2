@@ -14,6 +14,20 @@ assert.deepEqual(
   { matched: 1, pending: ['20260102000000'] },
 );
 
+// Exact formatting observed in the failed Supabase CLI v3.5.0 run.
+const actualCliOutputShape = [
+  'Target: custom Postgres (pooler:5432)',
+  '   Local            | Remote           | Time (UTC)',
+  '  ------------------|------------------|-----------------------',
+  '   `20260101000000` | `20260101000000` | `2026-01-01 00:00:00`',
+  '   `20260102000000` | ` `              | `2026-01-02 00:00:00`',
+].join('\n');
+
+assert.deepEqual(
+  verifyMigrationHistory(actualCliOutputShape, '20260102000000'),
+  { matched: 1, pending: ['20260102000000'] },
+);
+
 assert.throws(
   () => verifyMigrationHistory(alignedWithExpectedPending, 'none'),
   /unexpected-local-only/,
