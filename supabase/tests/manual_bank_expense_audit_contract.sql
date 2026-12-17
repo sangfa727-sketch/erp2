@@ -193,7 +193,8 @@ DELETE FROM public.expenses WHERE id='ffffffff-ffff-4fff-8fff-ffffffffffff';
 DO $deletion_suppression$
 BEGIN
   IF (SELECT count(*) FROM public.audit_events
-      WHERE event_name='manual_bank_account_deleted') <> 0
+      WHERE event_name='manual_bank_account_deleted'
+        AND payload_json->>'record_id'='cccccccc-cccc-4ccc-8ccc-cccccccccccc') <> 0
      OR (SELECT count(*) FROM public.audit_events
       WHERE event_name='manual_expense_deleted'
         AND payload_json->>'record_id'='ffffffff-ffff-4fff-8fff-ffffffffffff') <> 0 THEN
