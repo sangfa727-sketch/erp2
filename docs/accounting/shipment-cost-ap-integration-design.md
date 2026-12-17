@@ -52,7 +52,7 @@ Add `shipment_cost_lines` as the detailed cost source for the new Trip workflow:
 
 - id, company_id, trip_id, stage_id (nullable for a Trip-wide charge), cost_code, description, amount, currency_code, payee_contact_id, incurred_at, evidence metadata/hash, approval_status, approved_by, approved_at, created_by, created_at.
 - Cost codes: freight, loading, unloading, handling, storage, insurance, customs, other.
-- Positive finite amount; currency must match company functional currency until FX support is explicitly designed.
+- Positive finite amount; every cost line carries an explicit ISO 4217 transaction currency. The currency may differ from the company's functional currency; validate it against the enabled currency master and require a trusted, date-effective FX rate plus immutable conversion snapshot before functional-currency posting/capitalization. Never infer currency from locale.
 - A Trip or Stage may have multiple independent cost lines. One cost line may be allocated to one or more beneficiary Purchases through immutable allocation rows.
 - The payee (who receives payment) is distinct from the beneficiary Purchase(s) that absorb the cost.
 - Cost line immutable after posting; draft may be edited under permission. Do not overload legacy `shipments.charge_rate` as the detailed cost ledger.
@@ -554,3 +554,44 @@ Required CI work before shipment implementation can be considered testable:
 2. Wire existing GRN contract tests into CI and add shipment lifecycle runtime tests.
 3. Add new consolidated-trip runtime fixtures for multi-purchase cargo, multi-stage cargo movement, stage-specific/shared cost allocation, carrier/payee separation, per-Purchase partial/final GRN allocation, idempotency, concurrency and tenant isolation.
 4. Require the exact implementation PR HEAD's complete CI run to pass before merge. A documentation-only CI result is not evidence that the new workflow works.
+
+
+### 15.5 Multi-currency accounting architecture — required before Finance implementation
+
+A read-only Production metadata audit and current Settings source inspection found no company-level functional-currency configuration, transaction-currency/FX snapshots on the inspected ledger schema, or complete multi-currency accounting contract. The absence of these fields is a readiness blocker, not a reason to assume MMK, USD, or any other currency.
+
+**Architecture decision**
+
+Stailla must support a company-selected functional currency and multiple transaction/settlement currencies. A company may trade, purchase, incur costs, hold bank balances, and settle obligations in more than one currency. Do not constrain every transaction to the company's functional currency.
+
+1. **Company functional currency:** each company explicitly selects one functional currency for its primary financial statements and GL presentation. No tenant receives a default inferred from country, locale, language, UI text, or historical amounts. Configuration is owner/admin-controlled, server-validated, audited, and company-scoped.
+2. **Transaction currency:** each foreign-currency-capable source transaction (Purchase, Sales, Shipment cost, Expense, AR/AP document, receipt/return) stores its explicit ISO 4217 currency code and original amount. Different transactions within one company may use different currencies.
+3. **Settlement currency:** each payment/receipt records the actual currency and amount tendered, separately from the obligation's transaction currency. A settlement in a different currency must use an explicit approved exchange-rate/conversion record and calculate any realized FX gain/loss; never silently overwrite the original invoice currency or amount.
+4. **Bank and cash accounts:** each bank/cash account has an explicit account currency. A bank settlement must match the account's currency or use an explicit conversion/FX settlement flow. Validate account ownership, currency, active state and balance under row lock. Do not assume all bank accounts use functional currency.
+5. **Exchange-rate records:** store base currency, quote currency, rate convention, effective date/time, rate value, source/type (approved provider or authorized manual entry), creator/approver, and audit evidence. Define one unambiguous convention (for example, 1 unit of transaction currency = X units of functional currency) and use it consistently. Prevent duplicate/conflicting effective rates or require explicit selection where multiple approved rates exist.
+6. **Immutable snapshots:** at recognition, preserve original transaction amount/currency, selected rate, rate date/source, functional-currency equivalent, rounding precision and rule. At settlement, preserve settlement amount/currency/rate and realized FX result. Posted snapshots cannot be edited; corrections require reversal and replacement.
+7. **GL posting:** journal lines must balance in functional currency at the smallest functional-currency unit while retaining transaction-currency amount/code and rate snapshots where applicable. FX differences post to dedicated, configured realized/unrealized FX gain/loss accounts; never invent or silently reuse an unrelated COA code. Validate required COA mappings per company before posting.
+8. **AR/AP subledgers:** retain each open item in its original transaction currency. Track original amount, settled amount and outstanding amount in that currency, plus functional-currency carrying value. Support partial settlement, over/underpayment controls, and realized FX gain/loss. Do not aggregate unlike currencies into one raw total; show currency-separated balances and a clearly labeled functional-currency equivalent.
+9. **Revaluation:** define period-end foreign-currency monetary-item revaluation under IAS 21, including approved closing rate, unrealized FX gain/loss, reversal/revaluation tracking, period locks and audit trail. Non-monetary items measured at historical cost must not be retranslated as monetary balances. Inventory/landed-cost historical recognition must preserve the applicable transaction-date rate and cost basis.
+10. **GRN / landed cost:** cost allocation remains in its source transaction currency. Before capitalization, convert the eligible allocated amount using the policy-defined recognition-date rate and preserve both source-currency allocation and functional-currency capitalization snapshots. Partial/final GRN allocation and rounding residuals must reconcile independently per Purchase and per currency. No double capitalization.
+11. **Historical compatibility:** do not backfill historical ledger, Purchase, AP, bank or GRN currency using guesses. Legacy rows remain on their existing semantics and are labeled as legacy/unknown where necessary; new multi-currency workflows must not silently reinterpret them. Any controlled historical conversion is a separately scoped, evidenced and approved migration.
+12. **Currency configuration changes:** changing a company's functional currency after financial posting exists is not a normal Settings edit. It requires a separately designed, approved conversion/revaluation process with opening balances, historical rate policy, audit and reconciliation. Block casual changes.
+13. **Rollout:** implement in additive, reviewed stages. Until the relevant currency, rate, account mapping, snapshots and reconciliation controls are implemented, block new foreign-currency Finance recognition/settlement/capitalization rather than falling back to a guessed rate or currency. Draft capture may retain an explicit currency only if it is validated and clearly marked non-postable.
+
+**Required tests — synthetic isolated PostgreSQL 17 only**
+
+- Company functional currency can be configured explicitly; no default is inferred, and cross-company configuration access is rejected.
+- One company can record separate Purchase/Sales/Expense/Shipment transactions in multiple enabled currencies while retaining one functional currency.
+- Unsupported/disabled currency, missing rate, stale/out-of-period rate, invalid rate convention, and unauthorized manual rate are rejected.
+- Exact transaction-date rate selection and rounding are deterministic and auditable.
+- Bank accounts with different currencies accept only valid same-currency settlement or the explicit FX conversion path; cross-company/inactive/deleted accounts are rejected.
+- Foreign-currency AP/AR supports partial settlement in same currency and a different settlement currency; outstanding balances remain correct in original currency and realized FX posts exactly once.
+- Idempotent retries and concurrent settlement cannot duplicate bank mutation, payable reduction, or FX journal entries.
+- Period-end revaluation applies only to eligible monetary balances and cannot double-revalue or alter historical-cost inventory.
+- Shipment cost allocation and partial/final GRN capitalization preserve source and functional currency snapshots, deterministic residuals, and no double capitalization.
+- Posted currency/rate snapshots are immutable; corrections use reversal + replacement.
+- Legacy Purchase/AP/GRN/ledger fixtures remain unchanged and no inferred currency is backfilled.
+- Tenant isolation, permission boundaries, period locks, balanced journals, audit completeness, and injected-failure atomic rollback are tested.
+- No Production business rows are read or changed by tests; use synthetic isolated PostgreSQL 17 fixtures only.
+
+This is a design gate, not permission to modify Production. The currency master/configuration, FX-rate engine, multi-currency subledgers, GL posting/revaluation, UI, RPC enforcement and runtime fixtures must be delivered through separately reviewed additive work before multi-currency Finance posting is enabled.
