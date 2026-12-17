@@ -1,0 +1,121 @@
+name: Supabase Production Schema Snapshot
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_main_sha:
+        description: "Exact 40-character main commit SHA to snapshot against"
+        required: true
+        type: string
+      confirm_snapshot:
+        description: "Set SNAPSHOT to run a read-only schema dump"
+        required: true
+        type: choice
+        options:
+          - NO
+          - SNAPSHOT
+        default: NO
+
+permissions:
+  contents: read
+  checks: read
+
+concurrency:
+  group: stailla-supabase-production-schema-snapshot
+  cancel-in-progress: false
+
+env:
+  SUPABASE_PROJECT_REF: cyxunjciqhwifogxvehy
+
+jobs:
+  snapshot:
+    if: github.ref == 'refs/heads/main' && inputs.confirm_snapshot == 'SNAPSHOT'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    steps:
+      - name: Checkout exact main revision
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Verify immutable target SHA
+        env:
+          EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_MAIN_SHA" =~ ^[0-9a-f]{40}$ ]]
+          ACTUAL_SHA="$(git rev-parse HEAD)"
+          REMOTE_SHA="$(git ls-remote origin refs/heads/main | cut -f1)"
+          test "$EXPECTED_MAIN_SHA" = "$ACTUAL_SHA"
+          test "$EXPECTED_MAIN_SHA" = "$REMOTE_SHA"
+
+      - name: Require exact-main CI checks to be green
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
+        run: |
+          set -euo pipefail
+          checks="$(gh api "repos/$GITHUB_REPOSITORY/commits/$EXPECTED_MAIN_SHA/check-runs" --jq '.check_runs')"
+          jq -e '
+            def successful($name):
+              any(.[]; .name == $name and .status == "completed" and .conclusion == "success");
+            successful("build") and
+            successful("POS total mismatch forward-migration contract") and
+            successful("Product stock insert ACL regression contract") and
+            successful("GRN forward-migration regression contract") and
+            successful("Shipment and Expense PostgreSQL 17 runtime")
+          ' <<< "$checks" >/dev/null
+
+      - name: Validate snapshot encryption recipient
+        env:
+          AGE_RECIPIENT: ${{ secrets.SCHEMA_SNAPSHOT_AGE_RECIPIENT }}
+        run: |
+          set -euo pipefail
+          test -n "$AGE_RECIPIENT"
+          [[ "$AGE_RECIPIENT" =~ ^age1[0-9a-z]+$ ]]
+
+      - name: Install pinned Supabase CLI and age
+        uses: supabase/setup-cli@v3
+        with:
+          version: 3.5.0
+
+      - name: Install age encryption utility
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes age
+
+      - name: Capture schema-only snapshot and encrypt immediately
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          AGE_RECIPIENT: ${{ secrets.SCHEMA_SNAPSHOT_AGE_RECIPIENT }}
+        run: |
+          set -euo pipefail
+          test -n "$SUPABASE_ACCESS_TOKEN"
+          test -n "$SUPABASE_DB_PASSWORD"
+          plaintext="$RUNNER_TEMP/production-schema.sql"
+          encrypted="$RUNNER_TEMP/production-schema.sql.age"
+          trap 'rm -f "$plaintext"' EXIT
+
+          supabase link --project-ref "$SUPABASE_PROJECT_REF"
+          # Default db dump is schema-only: no business rows and no custom roles.
+          supabase db dump --remote --file "$plaintext"
+          test -s "$plaintext"
+
+          age --encrypt --recipient "$AGE_RECIPIENT" --output "$encrypted" "$plaintext"
+          test -s "$encrypted"
+          rm -f "$plaintext"
+          sha256sum "$encrypted" | tee "$RUNNER_TEMP/production-schema.sql.age.sha256"
+
+      - name: Upload encrypted snapshot for controlled retrieval
+        uses: actions/upload-artifact@v4
+        with:
+          name: stailla-production-schema-${{ inputs.expected_main_sha }}
+          path: |
+            ${{ runner.temp }}/production-schema.sql.age
+            ${{ runner.temp }}/production-schema.sql.age.sha256
+          if-no-files-found: error
+          retention-days: 30
