@@ -2,26 +2,26 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const VERSION = /^\\d{14}$/;
+const VERSION = /^\d{14}$/;
 
 function trim(value) {
-  return value.replace(/^\\s+|\\s+$/g, '');
+  return value.replace(/^\s+|\s+$/g, '');
 }
 
 export function parseMigrationHistory(output) {
   const entries = [];
   let headerFound = false;
+  const tick = String.fromCharCode(96);
 
-  // Supabase CLI table output has used both Unicode box-drawing separators
-  // and plain ASCII pipes across CLI versions / runner output modes.
-  for (const line of output.replace(/\\u001b\\[[0-9;]*m/g, '').split(/\\r?\\n/)) {
+  // Supabase CLI output may use Unicode separators or plain ASCII pipes.
+  for (const line of output.replace(/\u001b\[[0-9;]*m/g, '').split(/\r?\n/)) {
     const columns = line.split(/[│|]/);
     if (columns.length < 3) continue;
 
-    const localText = trim(columns[0]);
-    const remoteText = trim(columns[1]);
+    const localText = trim(columns[0]).split(tick).join('');
+    const remoteText = trim(columns[1]).split(tick).join('');
 
-    if (localText === 'LOCAL' && remoteText === 'REMOTE') {
+    if (localText.toUpperCase() === 'LOCAL' && remoteText.toUpperCase() === 'REMOTE') {
       headerFound = true;
       continue;
     }
@@ -78,5 +78,5 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   if (!filePath) throw new Error('Usage: node verify-production-migration-history.mjs <migration-list-output-file> <expected-versions|none>');
   const output = readFileSync(filePath, 'utf8');
   const result = verifyMigrationHistory(output, expectedPending);
-  process.stdout.write('Migration history reconciled. Matched: ' + result.matched + '; expected pending: ' + (result.pending.join(',') || 'none') + '\\n');
+  process.stdout.write('Migration history reconciled. Matched: ' + result.matched + '; expected pending: ' + (result.pending.join(',') || 'none') + '\n');
 }
