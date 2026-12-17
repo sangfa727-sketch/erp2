@@ -103,3 +103,7 @@ GRANT SELECT, UPDATE, DELETE ON public.expenses TO authenticated;
 INSERT INTO public.profiles(id, auth_user_id, company_id) VALUES
   ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','11111111-1111-4111-8111-111111111111','aaaaaaaa-0000-4000-8000-000000000001'),
   ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','22222222-2222-4222-8222-222222222222','bbbbbbbb-0000-4000-8000-000000000002');
+
+-- Seed a pre-existing legacy row before installing the audit trigger.
+INSERT INTO public.bank_accounts(id,company_id,account_name)
+VALUES ('22222222-2222-4222-8222-222222222223',NULL,'Legacy Unscoped');
