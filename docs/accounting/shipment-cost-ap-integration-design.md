@@ -554,3 +554,33 @@ Required CI work before shipment implementation can be considered testable:
 2. Wire existing GRN contract tests into CI and add shipment lifecycle runtime tests.
 3. Add new consolidated-trip runtime fixtures for multi-purchase cargo, multi-stage cargo movement, stage-specific/shared cost allocation, carrier/payee separation, per-Purchase partial/final GRN allocation, idempotency, concurrency and tenant isolation.
 4. Require the exact implementation PR HEAD's complete CI run to pass before merge. A documentation-only CI result is not evidence that the new workflow works.
+
+
+### 15.5 Functional currency gate — required before Finance implementation
+
+A read-only Production metadata audit and current Settings source inspection found no company-level functional-currency field or currency selector:
+
+- `public.companies` has no `currency_code` / functional-currency column.
+- The Settings page loads and updates company identity/contact fields but does not load or save a functional currency.
+- Existing ledger rows carry account code, debit/credit, company and source references, but no transaction currency or FX-rate snapshot was identified in the inspected ledger schema.
+- Therefore, the design's earlier requirement that each cost-line currency match the company's functional currency cannot currently be enforced from trusted persisted company configuration.
+
+**Decision / hard gate**
+
+1. Do not default any tenant to MMK, USD, or another currency. Existing company location or UI vocabulary is not reliable evidence of functional currency.
+2. Do not permit Finance recognition, AP settlement, bank balance mutation, or GRN capitalization for a shipment cost until the company's functional currency has been explicitly configured and server-validated.
+3. Before enabling those operations, add a company functional-currency configuration with a controlled owner/admin setup flow, immutable currency snapshots on posted cost/payable/settlement/GRN-allocation records, and server-side equality checks. The initial release is single-functional-currency only; no FX conversion, revaluation, or mixed-currency allocation.
+4. Existing historical ledger rows must not be backfilled with an inferred currency. A company with no configured currency remains blocked from the new shipment Finance workflow and must be resolved through an explicit configuration process.
+5. Cost capture may be stored as draft only when its currency is explicitly selected and validated against the configured company currency. If no company currency is configured, do not allow submission/approval/posting; expose a clear configuration blocker rather than silently accepting an assumed currency.
+6. Any later currency change must be prevented after financial posting exists, unless a separate controlled migration/revaluation policy is designed and approved. A normal Settings edit must not reinterpret historical balances.
+
+**Required tests**
+
+- New company with no functional currency cannot submit, approve, recognize, settle, or capitalize a shipment cost.
+- Configured company accepts only the exact configured currency code; mismatched/unsupported currency is rejected server-side.
+- Cross-company attempts cannot use another company's currency configuration.
+- Posted cost, payable, settlement, and GRN allocation preserve the currency snapshot and cannot be silently reinterpreted after configuration changes.
+- Legacy Purchase/AP/GRN flows remain unchanged by this additive gate.
+- No Production business rows are read or changed by tests; use synthetic isolated PostgreSQL 17 fixtures only.
+
+This is a design gate, not permission to modify Production. The functional-currency schema, UI, RPC enforcement, and test fixtures must be delivered in an additive reviewed PR before shipment-cost Finance posting is enabled.
