@@ -8,11 +8,12 @@ on:
         required: true
         type: string
       confirm_production:
-        description: "Set APPLY only after reviewing the preflight plan"
+        description: "PREFLIGHT runs checks only; APPLY reruns preflight then applies migrations"
         required: true
         type: choice
         options:
           - NO
+          - PREFLIGHT
           - APPLY
         default: NO
       expected_pending_migrations:
@@ -34,7 +35,7 @@ env:
 
 jobs:
   preflight:
-    if: github.ref == 'refs/heads/main' && inputs.confirm_production == 'APPLY'
+    if: github.ref == 'refs/heads/main' && (inputs.confirm_production == 'PREFLIGHT' || inputs.confirm_production == 'APPLY')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: production
