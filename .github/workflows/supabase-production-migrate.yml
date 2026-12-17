@@ -62,6 +62,7 @@ jobs:
             def successful($name):
               any(.[]; .name == $name and .status == "completed" and .conclusion == "success");
             successful("build") and
+            successful("Product stock insert ACL regression contract") and
             successful("GRN forward-migration regression contract") and
             successful("Shipment and Expense PostgreSQL 17 runtime")
           ' <<< "$checks" >/dev/null
