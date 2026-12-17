@@ -386,7 +386,7 @@ jobs:
         run: |
           createdb -h localhost -U postgres owner_signup_test || true
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/owner_signup_fixture.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/supabase/tests/fixtures/legacy-migrations/20261208150000_create_new_companies_with_owner_role.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/legacy-migrations/20261208150000_create_new_companies_with_owner_role.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213211917_restore_owner_signup_and_retire_recovery.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261214164830_owner_pin_signup_credentials.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
