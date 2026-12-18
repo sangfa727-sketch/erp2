@@ -41,5 +41,5 @@ const checks = [
     runtime.includes('trg_seq_sales') &&
     runtime.includes('PUBLIC execute privilege unexpectedly exists')],
 ]
-for (const [name, ok] of checks) process.stdout.write(`${ok ? 'PASS' : 'FAIL'} ${name}\\n`)
+for (const [name, ok] of checks) process.stdout.write(`${ok ? 'PASS' : 'FAIL'} ${name}\n`)
 if (checks.some(([, ok]) => !ok)) process.exit(1)
