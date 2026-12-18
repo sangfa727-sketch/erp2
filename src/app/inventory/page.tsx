@@ -153,8 +153,8 @@ export default function InventoryPage() {
   const handleSubmit = async () => {
     if (!modal.product || !qty || saving) return
     const qtyNum = Number(qty)
-    if (!Number.isFinite(qtyNum) || qtyNum === 0 || (modal.type === 'in' && qtyNum < 0)) {
-      setMsg(modal.type === 'in' ? 'ကုန်ဝင်အရေအတွက်ကို သုညထက်ကြီးသော အပေါင်းကိန်းဖြင့် ထည့်ပါ' : t.inv_err_qty)
+    if (!Number.isFinite(qtyNum) || qtyNum === 0) {
+      setMsg(t.inv_err_qty)
       return
     }
     if (!reason.trim() || reason.trim().length > 500) {
@@ -263,12 +263,8 @@ export default function InventoryPage() {
                         <p className="text-lg font-bold text-ink-secondary">{Number(p.reorder_level).toLocaleString()}</p>
                       </div>
                     </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <button onClick={() => openModal('in', p)}
-                        className="material-control min-h-[48px] py-2 rounded-xl text-xs font-semibold text-white bg-[var(--color-primary)] active:scale-95"
-                       >
-                        {t.inv_btn_stock_in}
-                      </button>
+                    <div className="grid grid-cols-1 gap-2"><div className="grid grid-cols-2 gap-2">
+                      
                       <button onClick={() => openModal('adjust', p)}
                         className="material-control min-h-[48px] py-2 rounded-xl text-xs font-semibold bg-canvas border border-line text-ink active:scale-95"
                        >
@@ -308,8 +304,8 @@ export default function InventoryPage() {
                       </td>
                       <td className="p-3 text-center">
                         <div className="flex gap-2 justify-center">
-                          <button onClick={() => openModal('in', p)} className="px-3 py-1 rounded text-xs text-white bg-[var(--color-primary)] min-h-11 active:scale-95 hover:brightness-110">{t.inv_btn_stock_in}</button>
-                          <button onClick={() => openModal('adjust', p)} className="px-3 py-1 rounded text-xs bg-canvas border border-line text-ink min-h-11 active:scale-95 hover:bg-surface-2">{t.inv_btn_adjust}</button>
+                          
+                          <button onClick={() => openModal('adjust', p)} className="px-3 py-1 rounded text-xs text-white bg-[var(--color-primary)] min-h-11 active:scale-95 hover:brightness-110">{t.inv_btn_adjust}</button>
                         </div>
                       </td>
                     </tr>
@@ -358,16 +354,15 @@ export default function InventoryPage() {
         <div className="fixed inset-0 bg-black/50 flex items-end sm:items-center z-50 p-3 sm:p-4">
           <div className="payment-task erp-mobile-form-sheet rounded-t-2xl sm:rounded-xl p-5 w-full max-w-sm shadow-xl bg-surface-1 text-ink"
            >
-            <h2 className="text-lg font-bold mb-1">
-              {modal.type === 'in' ? t.inv_modal_stock_in : t.inv_modal_adjust}
-            </h2>
+            <h2 className="text-lg font-bold mb-1">{t.inv_modal_adjust}</h2>
+            <p className="text-xs text-ink-secondary mb-3">ဤနေရာသည် ကုန်လက်ကျန်ကွာခြားမှု (Surplus / Shrinkage) အတွက်သာ ဖြစ်သည်။ ဝယ်ယူလက်ခံမှုကို GRN မှတစ်ဆင့်၊ ပျက်စီးကုန်ကို Damaged Stock မှတစ်ဆင့် မှတ်တမ်းတင်ပါ။</p>
             <p className="text-sm mb-4 text-ink-secondary">{modal.product.name} ({t.inv_current_stock}: {modal.product.stock_qty})</p>
             <div className="mb-4">
               <label className="block text-sm font-medium mb-1 text-ink-secondary">
-                {modal.type === 'in' ? t.inv_field_qty_in : t.inv_field_qty_adjust}
+                {t.inv_field_qty_adjust}
               </label>
               <input type="number" value={qty} onChange={e => setQty(e.target.value)}
-                placeholder={modal.type === 'in' ? t.inv_placeholder_in : t.inv_placeholder_adjust}
+                placeholder={t.inv_placeholder_adjust}
                 className="pos-search w-full min-h-[56px] p-3 rounded-lg text-lg outline-none bg-canvas border border-line text-ink"
                 />
             </div>
