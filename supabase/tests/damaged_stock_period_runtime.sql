@@ -61,6 +61,7 @@ DECLARE
   ledger_before bigint;
   events_before bigint;
   qty_before numeric;
+  bank_before numeric;
   rejected boolean;
   replay jsonb;
 BEGIN
@@ -127,6 +128,7 @@ BEGIN
   -- Refund and offset are financial settlement mutations; both must roll back.
   SELECT count(*) INTO ledger_before FROM public.ledger;
   SELECT count(*) INTO events_before FROM public.damaged_stock_supplier_return_events;
+  SELECT current_balance INTO bank_before FROM public.bank_accounts WHERE id=bank;
   rejected := false;
   BEGIN
     PERFORM public.rpc_update_damaged_supplier_return_v2(
@@ -136,7 +138,7 @@ BEGIN
   IF NOT rejected
      OR (SELECT count(*) FROM public.ledger) <> ledger_before
      OR (SELECT count(*) FROM public.damaged_stock_supplier_return_events) <> events_before
-     OR (SELECT current_balance FROM public.bank_accounts WHERE id=bank) <> 1000 THEN
+     OR (SELECT current_balance FROM public.bank_accounts WHERE id=bank) <> bank_before THEN
     RAISE EXCEPTION 'Locked-period refund was not rejected atomically';
   END IF;
 
