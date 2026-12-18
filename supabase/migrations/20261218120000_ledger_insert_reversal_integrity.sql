@@ -37,18 +37,6 @@ begin
       using errcode = '23514';
   end if;
 
-  select c.account_type, c.is_active
-    into v_company_account_type, v_is_active
-  from public.company_chart_of_accounts c
-  where c.company_id = new.company_id
-    and c.code = new.account_code
-  for share;
-
-  if not found then
-    raise exception 'Ledger account is not mapped to the entry company'
-      using errcode = '23503';
-  end if;
-
   if new.reversal_of_entry_group_id is null then
     insert into public.ledger_reversal_claims(
       company_id, original_entry_group_id
@@ -74,6 +62,18 @@ begin
       raise exception 'A reversal entry group cannot receive normal ledger rows'
         using errcode = '23505';
     end if;
+    select c.account_type, c.is_active
+      into v_company_account_type, v_is_active
+    from public.company_chart_of_accounts c
+    where c.company_id = new.company_id
+      and c.code = new.account_code
+    for share;
+
+    if not found then
+      raise exception 'Ledger account is not mapped to the entry company'
+        using errcode = '23503';
+    end if;
+
     if new.reversal_reason is not null then
       raise exception 'A non-reversal ledger entry cannot contain a reversal reason'
         using errcode = '23514';
