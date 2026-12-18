@@ -63,7 +63,11 @@ LANGUAGE sql STABLE AS $fn$ SELECT nullif(current_setting('test.company_id',true
 CREATE OR REPLACE FUNCTION public.fn_assert_manual_permission(p_required_permissions text[]) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $fn$
 BEGIN
- IF auth.uid() IS NULL OR current_setting('test.permission',true) IS DISTINCT FROM 'yes' THEN
+ IF auth.uid() IS NULL OR NOT EXISTS (
+   SELECT 1 FROM unnest(p_required_permissions) required(permission)
+   WHERE (',' || coalesce(current_setting('test.permissions',true),'') || ',')
+     LIKE '%,' || required.permission || ',%'
+ ) THEN
    RAISE EXCEPTION 'Permission denied' USING ERRCODE='42501';
  END IF;
 END
