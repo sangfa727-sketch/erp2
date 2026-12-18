@@ -2,6 +2,15 @@
 SELECT set_config('test.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
 SELECT set_config('test.company_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
 SELECT set_config('test.permission','yes',false);
+SELECT set_config('test.jwt_role','service_role',false);
+DO $acl$
+BEGIN
+ IF has_function_privilege('authenticated','public.rpc_create_product(uuid,text,text,text,numeric,numeric,numeric,numeric)','EXECUTE')
+    OR NOT has_function_privilege('service_role','public.rpc_create_product(uuid,text,text,text,numeric,numeric,numeric,numeric)','EXECUTE') THEN
+   RAISE EXCEPTION 'Legacy product creation RPC must remain service-role-only';
+ END IF;
+END
+$acl$;
 
 DO $test$
 DECLARE
