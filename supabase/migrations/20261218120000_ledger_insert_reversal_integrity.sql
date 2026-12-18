@@ -3,7 +3,7 @@
 -- current production data includes legacy split groups whose source workflow
 -- has not yet been established. New reversal groups are validated exactly.
 
-create table if not exists public.ledger_reversal_claims (company_id uuid not null, original_entry_group_id uuid not null, reversal_entry_group_id uuid not null, created_at timestamptz not null default now(), primary key(company_id, original_entry_group_id), unique(company_id,reversal_entry_group_id));
+create table if not exists public.ledger_reversal_claims (company_id uuid not null, original_entry_group_id uuid not null, reversal_entry_group_id uuid, created_at timestamptz not null default now(), primary key(company_id, original_entry_group_id), unique(company_id,reversal_entry_group_id));
 alter table public.ledger_reversal_claims enable row level security;
 revoke all on table public.ledger_reversal_claims from public, anon, authenticated, service_role;
 
@@ -17,6 +17,7 @@ declare
   v_company_account_type text;
   v_global_account_type text;
   v_is_active boolean;
+  v_claimed_reversal_group uuid;
 begin
   if new.company_id is null
      or new.account_code is null
@@ -40,7 +41,8 @@ begin
     into v_company_account_type, v_is_active
   from public.company_chart_of_accounts c
   where c.company_id = new.company_id
-    and c.code = new.account_code;
+    and c.code = new.account_code
+  for share;
 
   if not found then
     raise exception 'Ledger account is not mapped to the entry company'
@@ -48,11 +50,18 @@ begin
   end if;
 
   if new.reversal_of_entry_group_id is null then
-    if exists (
-      select 1 from public.ledger_reversal_claims c
-      where c.company_id = new.company_id
-        and c.original_entry_group_id = new.entry_group_id
-    ) then
+    insert into public.ledger_reversal_claims(
+      company_id, original_entry_group_id
+    ) values (new.company_id, new.entry_group_id)
+    on conflict (company_id, original_entry_group_id) do nothing;
+
+    select c.reversal_entry_group_id into v_claimed_reversal_group
+    from public.ledger_reversal_claims c
+    where c.company_id = new.company_id
+      and c.original_entry_group_id = new.entry_group_id
+    for update;
+
+    if v_claimed_reversal_group is not null then
       raise exception 'A reversed original ledger group cannot receive additional rows'
         using errcode = '23505';
     end if;
@@ -119,20 +128,24 @@ begin
     new.company_id, new.reversal_of_entry_group_id, new.entry_group_id
   ) on conflict (company_id, original_entry_group_id) do nothing;
 
-  perform 1
+  select c.reversal_entry_group_id into v_claimed_reversal_group
   from public.ledger_reversal_claims c
   where c.company_id = new.company_id
     and c.original_entry_group_id = new.reversal_of_entry_group_id
   for update;
 
-  if not exists (
-    select 1 from public.ledger_reversal_claims c
-    where c.company_id = new.company_id
-      and c.original_entry_group_id = new.reversal_of_entry_group_id
-      and c.reversal_entry_group_id = new.entry_group_id
-  ) then
+  if v_claimed_reversal_group is not null
+     and v_claimed_reversal_group <> new.entry_group_id then
     raise exception 'Original ledger group has already been claimed by another reversal'
       using errcode = '23505';
+  end if;
+
+  if v_claimed_reversal_group is null then
+    update public.ledger_reversal_claims
+    set reversal_entry_group_id = new.entry_group_id
+    where company_id = new.company_id
+      and original_entry_group_id = new.reversal_of_entry_group_id
+      and reversal_entry_group_id is null;
   end if;
 
   -- Historical reversals remain valid even if the account was deactivated
@@ -367,10 +380,13 @@ $reversal_history_preflight$;
 insert into public.ledger_reversal_claims(
   company_id, original_entry_group_id, reversal_entry_group_id
 )
-select company_id, reversal_of_entry_group_id, min(entry_group_id)
-from public.ledger
-where reversal_of_entry_group_id is not null
-group by company_id, reversal_of_entry_group_id
+select o.company_id, o.entry_group_id, min(r.entry_group_id)
+from public.ledger o
+left join public.ledger r
+  on r.company_id = o.company_id
+ and r.reversal_of_entry_group_id = o.entry_group_id
+where o.reversal_of_entry_group_id is null
+group by o.company_id, o.entry_group_id
 on conflict (company_id, original_entry_group_id) do nothing;
 
 drop trigger if exists trg_guard_ledger_insert_integrity on public.ledger;
