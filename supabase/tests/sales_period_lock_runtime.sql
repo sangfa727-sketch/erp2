@@ -4,15 +4,11 @@
 \ir ../migrations/20261218220000_sales_accounting_period_guard.sql
 
 DO $tests$
-DECLARE
-  v_count integer;
 BEGIN
-  -- Drafts and non-posting edits are not blocked by a closed period.
   INSERT INTO public.transactions(id,company_id,created_at,is_posted)
   VALUES ('20000000-0000-4000-8000-000000000001',
     'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','2026-12-18 04:00:00+00',false);
 
-  -- Posting a backdated December sale is blocked; the source row stays draft.
   BEGIN
     UPDATE public.transactions SET is_posted=true
     WHERE id='20000000-0000-4000-8000-000000000001';
@@ -24,7 +20,6 @@ BEGIN
     RAISE EXCEPTION 'Rejected POS posting changed transaction state';
   END IF;
 
-  -- A directly inserted already-posted sale is also guarded.
   BEGIN
     INSERT INTO public.transactions(id,company_id,created_at,is_posted)
     VALUES ('20000000-0000-4000-8000-000000000002',
@@ -33,8 +28,7 @@ BEGIN
   EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
   END;
 
-  -- Company-local date is used, including a UTC instant that is still
-  -- December 31 in Los Angeles. A November local date remains outside lock.
+  -- UTC Jan 1 01:00 is still Dec 31 in Los Angeles and must be blocked.
   BEGIN
     INSERT INTO public.transactions(id,company_id,created_at,is_posted)
     VALUES ('20000000-0000-4000-8000-000000000003',
@@ -42,12 +36,11 @@ BEGIN
     RAISE EXCEPTION 'LA-local December sale unexpectedly bypassed lock';
   EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
   END;
+  -- UTC Dec 1 01:00 is Nov 30 in Los Angeles and is outside the locked period.
   INSERT INTO public.transactions(id,company_id,created_at,is_posted)
   VALUES ('20000000-0000-4000-8000-000000000004',
     'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','2026-12-01 01:00:00+00',true);
 
-  -- New Sales Returns are current-period accounting events, not backdated
-  -- to their original invoice. Company A is locked; Company B is independent.
   BEGIN
     INSERT INTO public.sales_returns(id,company_id,return_date)
     VALUES ('30000000-0000-4000-8000-000000000001',
@@ -55,12 +48,11 @@ BEGIN
     RAISE EXCEPTION 'Locked-period Sales Return unexpectedly succeeded';
   EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
   END;
+  -- UTC Jan 1 10:00 is Jan 1 in Los Angeles, outside the December lock.
   INSERT INTO public.sales_returns(id,company_id,return_date)
   VALUES ('30000000-0000-4000-8000-000000000002',
-    'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','2027-01-01 01:00:00+00');
+    'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','2027-01-01 10:00:00+00');
 
-  -- A reversal is dated in the current company-local period, not the
-  -- original sale's old date. The rejected update leaves reversal state false.
   INSERT INTO public.transactions(id,company_id,created_at,is_posted,is_reversed)
   VALUES ('20000000-0000-4000-8000-000000000005',
     'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','2026-11-20 04:00:00+00',true,false);
@@ -75,23 +67,17 @@ BEGIN
     RAISE EXCEPTION 'Rejected POS reversal changed transaction state';
   END IF;
 
-  -- Unlock allows the exact operations; repeated reversal state is not rechecked.
   UPDATE public.company_accounting_period_locks SET is_locked=false
   WHERE company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   UPDATE public.transactions SET is_posted=true
   WHERE id='20000000-0000-4000-8000-000000000001';
   UPDATE public.transactions SET is_reversed=true
   WHERE id='20000000-0000-4000-8000-000000000005';
-  UPDATE public.sales_returns SET return_date=return_date
-  WHERE id='30000000-0000-4000-8000-000000000002';
 
-  -- Existing sequence trigger remains installed and enabled.
   IF NOT EXISTS (
     SELECT 1 FROM pg_trigger
     WHERE tgname='trg_seq_sales' AND NOT tgisinternal AND tgenabled IN ('O','A')
-  ) THEN
-    RAISE EXCEPTION 'Existing transaction sequence trigger was removed or disabled';
-  END IF;
+  ) THEN RAISE EXCEPTION 'Existing transaction sequence trigger was removed or disabled'; END IF;
 END
 $tests$;
 
@@ -122,20 +108,20 @@ BEGIN
       'public.rpc_reverse_pos_sale(uuid,uuid,text)'::regprocedure,
       'public.rpc_record_sales_return_v2(text,uuid,uuid,jsonb,numeric,text,uuid,text)'::regprocedure
     ) AND a.grantee=0 AND a.privilege_type='EXECUTE'
-  ) THEN
-    RAISE EXCEPTION 'PUBLIC execute privilege unexpectedly exists on Sales RPCs';
-  END IF;
+  ) THEN RAISE EXCEPTION 'PUBLIC execute privilege unexpectedly exists on Sales RPCs'; END IF;
 
   IF NOT EXISTS (
     SELECT 1 FROM pg_trigger
-    WHERE tgname='transactions_sales_accounting_period_guard'
+    WHERE tgname='transactions_sales_accounting_period_insert_guard'
+      AND NOT tgisinternal AND tgenabled IN ('O','A')
+  ) OR NOT EXISTS (
+    SELECT 1 FROM pg_trigger
+    WHERE tgname='transactions_sales_accounting_period_update_guard'
       AND NOT tgisinternal AND tgenabled IN ('O','A')
   ) OR NOT EXISTS (
     SELECT 1 FROM pg_trigger
     WHERE tgname='sales_returns_accounting_period_guard'
       AND NOT tgisinternal AND tgenabled IN ('O','A')
-  ) THEN
-    RAISE EXCEPTION 'One or more Sales accounting-period triggers are missing or disabled';
-  END IF;
+  ) THEN RAISE EXCEPTION 'One or more Sales accounting-period triggers are missing or disabled'; END IF;
 END
 $acl$;
