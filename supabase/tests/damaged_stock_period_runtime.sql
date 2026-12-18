@@ -92,6 +92,17 @@ BEGIN
   ) VALUES(c,(statement_timestamp() AT TIME ZONE 'Asia/Yangon')::date,
            (statement_timestamp() AT TIME ZONE 'Asia/Yangon')::date,true);
 
+  -- Prove the fixture's company-local lock date is visible to the shared guard.
+  rejected := false;
+  BEGIN
+    PERFORM public.fn_assert_accounting_period_open_date(
+      c,(statement_timestamp() AT TIME ZONE 'Asia/Yangon')::date);
+  EXCEPTION WHEN SQLSTATE '55000' THEN rejected := true;
+  END;
+  IF NOT rejected THEN
+    RAISE EXCEPTION 'Locked-period fixture did not block its own company-local date';
+  END IF;
+
   -- Exact dispatch replay remains read-only and succeeds before the insert trigger.
   replay := public.rpc_return_damaged_stock_to_supplier(
     'period-dispatch-0001',damage,2,'period guard fixture');
