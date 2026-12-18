@@ -46,6 +46,45 @@ GRANT EXECUTE ON FUNCTION public.rpc_create_grn_v2(text,uuid,date,text,text,text
 
 \ir ../migrations/20261216162928_replace_grn_rpc_generated_cost_fix.sql
 
+CREATE TABLE public.companies (id uuid PRIMARY KEY);
+CREATE TABLE public.company_accounting_period_locks (
+  company_id uuid NOT NULL,
+  period_start date NOT NULL,
+  period_end date NOT NULL,
+  is_locked boolean NOT NULL DEFAULT true
+);
+\ir ../migrations/20261218193000_grn_accounting_period_enforcement.sql
+
+INSERT INTO public.companies(id)
+VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+INSERT INTO public.company_accounting_period_locks(
+  company_id, period_start, period_end, is_locked
+) VALUES (
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', DATE '2026-11-01', DATE '2026-11-30', true
+);
+
+DO $period_runtime$
+BEGIN
+  PERFORM public.fn_assert_accounting_period_open_date(
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', DATE '2026-10-31'
+  );
+  BEGIN
+    PERFORM public.fn_assert_accounting_period_open_date(
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', DATE '2026-11-15'
+    );
+    RAISE EXCEPTION 'Locked GRN accounting date unexpectedly passed period guard';
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN
+    NULL;
+  END;
+  IF has_function_privilege('authenticated',
+      'public.fn_assert_accounting_period_open_date(uuid,date)', 'EXECUTE')
+     OR has_function_privilege('anon',
+      'public.fn_assert_accounting_period_open_date(uuid,date)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'Internal date-based period guard is exposed to API roles';
+  END IF;
+END
+$period_runtime$;
+
 DO $assert$
 DECLARE
   v_oid oid := 'public.rpc_create_grn_v2(text,uuid,date,text,text,text,jsonb,uuid)'::regprocedure;
