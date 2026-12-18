@@ -21,9 +21,16 @@ BEGIN
 END;
 $preflight$;
 
--- New timezone data is readable through the existing company SELECT boundary,
--- but API roles cannot write the column directly. Changes go through the Owner RPC.
-REVOKE UPDATE (accounting_timezone) ON public.companies FROM PUBLIC, anon, authenticated, service_role;
+-- Existing Production grants include table-level UPDATE for authenticated and
+-- service_role. A column-level REVOKE alone cannot override those table grants.
+-- Replace them with an explicit compatibility allowlist that excludes timezone.
+REVOKE UPDATE ON TABLE public.companies FROM PUBLIC, anon, authenticated, service_role;
+GRANT UPDATE (
+  id, name, allow_negative_stock, is_active, created_at,
+  receipt_header, receipt_footer, show_logo, printer_paper,
+  printer_connection, printer_ip, printer_auto_print, allow_price_edit,
+  address, phone, email, logo_url, admin_permission_ceiling
+) ON TABLE public.companies TO authenticated, service_role;
 
 CREATE OR REPLACE FUNCTION public.fn_company_accounting_date(
   p_company_id uuid,
