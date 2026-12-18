@@ -82,6 +82,12 @@ begin
 end;
 $test$;
 
+-- Separate unreversed source group for the incomplete-reversal test.
+insert into public.ledger(company_id,account_code,debit,credit,entry_group_id)
+values
+ ('10000000-0000-4000-8000-000000000001','1001',50,0,'d0000000-0000-4000-8000-000000000001'),
+ ('10000000-0000-4000-8000-000000000001','4000',0,50,'d0000000-0000-4000-8000-000000000001');
+
 -- An incorrect swapped amount is rejected by the deferred duplicate-aware
 -- multiset check at transaction constraint evaluation.
 set constraints all deferred;
@@ -90,9 +96,9 @@ begin
   begin
     insert into public.ledger(company_id,account_code,debit,credit,entry_group_id,
       reversal_of_entry_group_id,reversal_reason)
-    values ('10000000-0000-4000-8000-000000000001','1200',0,199,
+    values ('10000000-0000-4000-8000-000000000001','1001',0,49,
       '70000000-0000-4000-8000-000000000001',
-      '30000000-0000-4000-8000-000000000001','bad reversal');
+      'd0000000-0000-4000-8000-000000000001','bad reversal');
     set constraints all immediate;
     raise exception 'Expected mismatched reversal rows to fail';
   exception when check_violation then null;
