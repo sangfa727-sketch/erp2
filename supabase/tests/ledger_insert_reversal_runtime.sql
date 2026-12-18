@@ -149,6 +149,23 @@ begin
 end;
 $test$;
 
+-- A missing GRN ledger-group pointer must not bypass the delete guard.
+insert into public.grn(id,company_id,ledger_entry_group_id,grn_no)
+values ('40000000-0000-4000-8000-000000000004','10000000-0000-4000-8000-000000000001',null,'GRN-CI-004');
+insert into public.ledger(company_id,account_code,debit,credit,entry_group_id,ref_id)
+values ('10000000-0000-4000-8000-000000000001','1001',1,0,
+        'a1000000-0000-4000-8000-000000000001',
+        '40000000-0000-4000-8000-000000000004');
+do $test$
+begin
+  begin
+    delete from public.grn where id='40000000-0000-4000-8000-000000000004';
+    raise exception 'Expected GRN with ledger rows but missing group pointer to fail deletion';
+  exception when check_violation then null;
+  end;
+end;
+$test$;
+
 do $contract$
 begin
   if not (select relrowsecurity from pg_class where oid='public.ledger_reversal_claims'::regclass) then
