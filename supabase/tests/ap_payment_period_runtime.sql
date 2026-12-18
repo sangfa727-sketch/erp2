@@ -66,7 +66,10 @@ BEGIN
   EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
   END;
 
-  -- Tenant B remains unaffected by Tenant A's lock on the exact same calendar date.
+  -- The shared base fixture also locks Tenant B's December period; unlock Tenant B's own period first.
+  -- This isolates the assertion: Tenant A's lock must not affect Tenant B on the exact same date.
+  UPDATE public.company_accounting_period_locks SET is_locked=false
+  WHERE company_id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
   INSERT INTO public.ap_payments(id,company_id,payment_date)
   VALUES ('60000000-0000-4000-8000-000000000002',
     'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','2026-12-18');
