@@ -62,7 +62,10 @@ const checks = [
     lowerMigration.includes('before insert or update of company_id, payment_date on public.ap_payments') &&
     lowerMigration.includes('coalesce(new.payment_date, public.fn_company_accounting_date(new.company_id, null))') &&
     lowerMigration.includes('new.company_id is distinct from old.company_id') &&
+    lowerMigration.includes('old.payment_date is distinct from new.payment_date') &&
+    lowerMigration.includes('coalesce(old.payment_date, public.fn_company_accounting_date(old.company_id, null))') &&
     lowerRuntime.includes('null-date ap payment bypassed') &&
+    lowerRuntime.includes('moved out of its locked original period') &&
     lowerRuntime.includes('date update into a locked period unexpectedly succeeded') &&
     lowerRuntime.includes('company reassignment unexpectedly succeeded')],
   ['runtime covers locked-period rejection, rollback, tenant isolation, unlock and ACL preservation',
