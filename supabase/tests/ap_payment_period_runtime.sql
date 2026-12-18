@@ -23,6 +23,20 @@ BEGIN
   VALUES ('60000000-0000-4000-8000-000000000003',
     'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','2026-11-30');
 
+  -- Lock the original date, then verify the payment cannot be moved out to an open date.
+  INSERT INTO public.company_accounting_period_locks(id,company_id,period_start,period_end,is_locked)
+  VALUES ('10000000-0000-4000-8000-000000000005',
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','2026-11-30','2026-11-30',true);
+  BEGIN
+    UPDATE public.ap_payments SET payment_date='2026-11-29'
+    WHERE id='60000000-0000-4000-8000-000000000003';
+    RAISE EXCEPTION 'AP payment was moved out of its locked original period';
+  EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
+  END;
+  IF (SELECT payment_date FROM public.ap_payments WHERE id='60000000-0000-4000-8000-000000000003') <> '2026-11-30'::date THEN
+    RAISE EXCEPTION 'Rejected AP payment move-out changed the source row';
+  END IF;
+
   BEGIN
     UPDATE public.ap_payments SET payment_date='2026-12-18'
     WHERE id='60000000-0000-4000-8000-000000000003';
