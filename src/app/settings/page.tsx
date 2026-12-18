@@ -124,6 +124,7 @@ export default function SettingsPage() {
   const [actorPermissionCeiling, setActorPermissionCeiling] = useState<string[]>([])
   const [ceilingSaving, setCeilingSaving] = useState(false)
   const [compSaving, setCompSaving] = useState(false)
+  const [timezoneSaving, setTimezoneSaving] = useState(false)
   const [users, setUsers] = useState<any[]>([])
   const [userModal, setUserModal] = useState<any>(null)
   const [userSaving, setUserSaving] = useState(false)
@@ -313,6 +314,31 @@ export default function SettingsPage() {
     } finally {
       setCompSaving(false)
       window.setTimeout(() => setMsg(''), 2000)
+    }
+  }
+
+  const saveCompanyTimezone = async () => {
+    if (!actorIsOwner || timezoneSaving || !company?.id) return
+    const requestedTimezone = String(company.accounting_timezone || '').trim()
+    setTimezoneSaving(true)
+    setMsg('')
+    try {
+      const { data, error } = await supabase.rpc('rpc_owner_set_company_timezone', {
+        p_timezone: requestedTimezone,
+      })
+      if (error) throw error
+      if (data?.success !== true || data?.accounting_timezone !== requestedTimezone) {
+        throw new Error('Database က Company Timezone ပြောင်းလဲမှုကို အတည်မပြုနိုင်ပါ။')
+      }
+      setCompany((current: any) => ({ ...current, accounting_timezone: data.accounting_timezone }))
+      window.dispatchEvent(new CustomEvent('company-updated'))
+      setMsg('✓ Accounting Timezone သိမ်းဆည်းပြီးပါပြီ')
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : 'Unknown database error'
+      console.error('[Settings] accounting timezone update failed:', error)
+      setMsg('✗ Accounting Timezone မသိမ်းနိုင်ပါ: ' + reason)
+    } finally {
+      setTimezoneSaving(false)
     }
   }
 
@@ -832,6 +858,29 @@ export default function SettingsPage() {
                       <input type="text" value={company.email || ''} onChange={e => setCompany({...company, email: e.target.value})} className="w-full p-2 border rounded-lg text-sm" />
                     </div>
                   </div>
+                  <section className="rounded-xl border border-line bg-surface-2 p-4 space-y-3">
+                    <div>
+                      <p className="font-medium text-sm text-ink">Accounting Timezone</p>
+                      <p className="mt-1 text-xs text-ink-muted">စာရင်းရက်စွဲနှင့် Accounting Period စစ်ဆေးမှုများတွင် ဤကုမ္ပဏီ၏ Timezone ကို အသုံးပြုမည်။ IANA Timezone အမည်ကို ထည့်ပါ။ ဥပမာ Asia/Yangon, Asia/Singapore, America/New_York။</p>
+                    </div>
+                    <input
+                      type="text"
+                      value={company.accounting_timezone || 'Asia/Yangon'}
+                      onChange={event => setCompany({ ...company, accounting_timezone: event.target.value })}
+                      disabled={!actorIsOwner || timezoneSaving}
+                      placeholder="Asia/Yangon"
+                      autoComplete="off"
+                      spellCheck={false}
+                      aria-label="Company accounting timezone"
+                      className="w-full rounded-lg border border-line bg-surface-1 p-2 text-sm disabled:opacity-60"
+                    />
+                    {!actorIsOwner && <p className="text-xs text-ink-muted">Timezone ပြောင်းလဲခွင့်ကို Company Owner သာ ရရှိသည်။</p>}
+                    {actorIsOwner && (
+                      <Button onClick={saveCompanyTimezone} disabled={timezoneSaving || !String(company.accounting_timezone || '').trim()} className="w-full">
+                        {timezoneSaving ? t.settings_saving : 'Accounting Timezone သိမ်းမည်'}
+                      </Button>
+                    )}
+                  </section>
                   <div className="p-4 bg-surface-2 rounded-xl border border-line">
                     <div className="flex items-center justify-between">
                       <div>

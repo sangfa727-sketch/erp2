@@ -50,7 +50,7 @@ GRANT EXECUTE ON FUNCTION public.rpc_create_grn_v2(text,uuid,date,text,text,text
 \ir ../migrations/20261216162928_replace_grn_rpc_generated_cost_fix.sql
 
 CREATE FUNCTION public.current_company_id()
-RETURNS uuid LANGUAGE sql STABLE AS 'SELECT NULL::uuid';
+RETURNS uuid LANGUAGE sql STABLE AS $company$ SELECT nullif(current_setting('test.company_id', true), '')::uuid $company$;
 CREATE FUNCTION public.fn_assert_manual_permission(text[])
 RETURNS void LANGUAGE plpgsql AS 'BEGIN RETURN; END;';
 CREATE FUNCTION public.rpc_delete_grn_v2(uuid)
@@ -60,7 +60,43 @@ AS 'SELECT ''{}''::jsonb';
 REVOKE ALL ON FUNCTION public.rpc_delete_grn_v2(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.rpc_delete_grn_v2(uuid) TO authenticated;
 
-CREATE TABLE public.companies (id uuid PRIMARY KEY);
+CREATE TABLE public.companies (
+  id uuid PRIMARY KEY,
+  name text NOT NULL DEFAULT 'Synthetic company',
+  allow_negative_stock boolean DEFAULT false,
+  is_active boolean DEFAULT true,
+  created_at timestamptz DEFAULT now(),
+  receipt_header text DEFAULT '',
+  receipt_footer text DEFAULT '',
+  show_logo boolean DEFAULT true,
+  printer_paper text DEFAULT 'thermal80',
+  printer_connection text DEFAULT 'browser',
+  printer_ip text DEFAULT '',
+  printer_auto_print boolean DEFAULT false,
+  allow_price_edit boolean DEFAULT false,
+  address text,
+  phone text,
+  email text,
+  logo_url text,
+  admin_permission_ceiling text[] NOT NULL DEFAULT ARRAY[]::text[]
+);
+CREATE TABLE public.profiles (
+  id uuid PRIMARY KEY,
+  auth_user_id text,
+  company_id uuid,
+  role text,
+  is_active boolean DEFAULT true,
+  is_deleted boolean DEFAULT false,
+  created_at timestamptz DEFAULT now()
+);
+CREATE TABLE public.audit_events (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  company_id uuid,
+  user_id uuid,
+  event_name text,
+  payload_json jsonb,
+  created_at timestamptz DEFAULT now()
+);
 CREATE TABLE public.company_accounting_period_locks (
   company_id uuid NOT NULL,
   period_start date NOT NULL,
@@ -101,6 +137,129 @@ BEGIN
   END IF;
 END
 $period_runtime$;
+
+
+-- Company-local accounting date is independent of the PostgreSQL session TZ.
+\ir ../migrations/20261218200000_company_accounting_timezone.sql
+
+-- Supabase normally provisions this schema; the isolated PostgreSQL fixture must do so explicitly.
+CREATE SCHEMA IF NOT EXISTS auth;
+CREATE OR REPLACE FUNCTION auth.uid()
+RETURNS uuid LANGUAGE sql STABLE AS $uid$
+  SELECT nullif(current_setting('test.user_id', true), '')::uuid
+$uid$;
+
+DO $timezone_runtime$
+DECLARE
+  v_company uuid := 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  v_lock_start date;
+  v_lock_end date;
+  v_instant timestamptz := clock_timestamp();
+BEGIN
+  IF public.fn_company_accounting_date(v_company, TIMESTAMPTZ '2026-12-18 18:30:00+00')
+     <> DATE '2026-12-19' THEN
+    RAISE EXCEPTION 'Asia/Yangon accounting date did not cross UTC midnight correctly';
+  END IF;
+
+  IF has_function_privilege('authenticated',
+       'public.fn_company_accounting_date(uuid,timestamptz)', 'EXECUTE')
+     OR has_function_privilege('anon',
+       'public.fn_company_accounting_date(uuid,timestamptz)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'Internal company accounting date helper is exposed to API roles';
+  END IF;
+  IF has_column_privilege('anon','public.companies','accounting_timezone','INSERT')
+     OR has_column_privilege('authenticated','public.companies','accounting_timezone','INSERT')
+     OR has_column_privilege('service_role','public.companies','accounting_timezone','INSERT')
+     OR has_column_privilege('anon','public.companies','accounting_timezone','UPDATE')
+     OR has_column_privilege('authenticated','public.companies','accounting_timezone','UPDATE')
+     OR has_column_privilege('service_role','public.companies','accounting_timezone','UPDATE') THEN
+    RAISE EXCEPTION 'API roles can directly insert or update the company timezone';
+  END IF;
+  IF NOT has_column_privilege('anon','public.companies','name','INSERT')
+     OR NOT has_column_privilege('authenticated','public.companies','name','INSERT')
+     OR NOT has_column_privilege('service_role','public.companies','name','INSERT')
+     OR NOT has_column_privilege('authenticated','public.companies','name','UPDATE')
+     OR NOT has_column_privilege('authenticated','public.companies','admin_permission_ceiling','UPDATE')
+     OR NOT has_column_privilege('service_role','public.companies','logo_url','UPDATE') THEN
+    RAISE EXCEPTION 'Existing Company insert/update permissions were not preserved';
+  END IF;
+  IF NOT has_function_privilege('authenticated',
+       'public.rpc_owner_set_company_timezone(text)', 'EXECUTE')
+     OR has_function_privilege('anon',
+       'public.rpc_owner_set_company_timezone(text)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'Company timezone RPC execution ACL is incorrect';
+  END IF;
+
+  INSERT INTO public.profiles(id,auth_user_id,company_id,role)
+  VALUES
+    ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1',v_company,'owner'),
+    ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2',v_company,'staff');
+
+  PERFORM set_config('test.company_id',v_company::text,true);
+  PERFORM set_config('test.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1',true);
+
+  v_lock_start := least(
+    (v_instant AT TIME ZONE 'Asia/Yangon')::date,
+    (v_instant AT TIME ZONE 'America/Los_Angeles')::date
+  ) - 1;
+  v_lock_end := greatest(
+    (clock_timestamp() AT TIME ZONE 'Asia/Yangon')::date,
+    (clock_timestamp() AT TIME ZONE 'America/Los_Angeles')::date
+  ) + 1;
+  INSERT INTO public.company_accounting_period_locks(company_id,period_start,period_end,is_locked)
+  VALUES (v_company,v_lock_start,v_lock_end,true);
+  BEGIN
+    PERFORM public.rpc_owner_set_company_timezone('America/Los_Angeles');
+    RAISE EXCEPTION 'Timezone change unexpectedly bypassed a locked accounting period';
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN
+    NULL;
+  END;
+  IF (SELECT accounting_timezone FROM public.companies WHERE id=v_company) <> 'Asia/Yangon'
+     OR EXISTS (SELECT 1 FROM public.audit_events
+       WHERE company_id=v_company AND event_name='company_accounting_timezone_changed') THEN
+    RAISE EXCEPTION 'Blocked timezone change modified company state or audit history';
+  END IF;
+  DELETE FROM public.company_accounting_period_locks
+  WHERE company_id=v_company AND period_start=v_lock_start AND period_end=v_lock_end;
+
+  PERFORM public.rpc_owner_set_company_timezone('America/Los_Angeles');
+
+  IF public.fn_company_accounting_date(v_company, TIMESTAMPTZ '2026-12-18 18:30:00+00')
+     <> DATE '2026-12-18' THEN
+    RAISE EXCEPTION 'Owner timezone RPC did not update the company accounting date';
+  END IF;
+  IF (SELECT count(*) FROM public.audit_events
+      WHERE company_id=v_company AND event_name='company_accounting_timezone_changed'
+        AND payload_json->>'before'='Asia/Yangon'
+        AND payload_json->>'after'='America/Los_Angeles') <> 1 THEN
+    RAISE EXCEPTION 'Timezone change did not record exact before/after audit evidence';
+  END IF;
+
+  PERFORM set_config('test.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1',true);
+  BEGIN
+    PERFORM public.rpc_owner_set_company_timezone('Mars/Olympus');
+    RAISE EXCEPTION 'Invalid IANA timezone unexpectedly succeeded';
+  EXCEPTION WHEN invalid_parameter_value THEN
+    NULL;
+  END;
+  IF (SELECT accounting_timezone FROM public.companies WHERE id=v_company) <> 'America/Los_Angeles'
+     OR (SELECT count(*) FROM public.audit_events
+         WHERE company_id=v_company AND event_name='company_accounting_timezone_changed') <> 1 THEN
+    RAISE EXCEPTION 'Invalid timezone changed company state or created an audit event';
+  END IF;
+
+  PERFORM set_config('test.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2',true);
+  BEGIN
+    PERFORM public.rpc_owner_set_company_timezone('Asia/Singapore');
+    RAISE EXCEPTION 'Non-owner unexpectedly changed company timezone';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+  IF (SELECT accounting_timezone FROM public.companies WHERE id=v_company) <> 'America/Los_Angeles' THEN
+    RAISE EXCEPTION 'Rejected non-owner timezone change modified company state';
+  END IF;
+END
+$timezone_runtime$;
 
 DO $assert$
 DECLARE
