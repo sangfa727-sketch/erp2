@@ -21,8 +21,8 @@ const normalizeRpc = (value) => value
 const expectedRpc = normalizeRpc(sourceRpc
   .replace('v_date date := coalesce(p_payment_date,current_date);',
     'v_date date := coalesce(p_payment_date, public.fn_company_accounting_date(v_company_id, null));')
-  .replace(/end if;\s*if p_amount is null/,
-    'end if; perform public.fn_assert_accounting_period_open_date(v_company_id, v_date); if p_amount is null'))
+  .replace(/end if;\s*end if;\s*select current_balance,contact_name into v_balance,v_name/,
+    'end if; end if; perform public.fn_assert_accounting_period_open_date(v_company_id, v_date); select current_balance,contact_name into v_balance,v_name'))
 const actualRpc = normalizeRpc(paymentRpc)
 
 const checks = [
