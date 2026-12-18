@@ -8,7 +8,11 @@ const checks = [
     migration.includes("to_regclass('public.transactions')") &&
     migration.includes("to_regclass('public.sales_returns')") &&
     migration.includes("to_regprocedure('public.fn_company_accounting_date(uuid,timestamptz)')") &&
-    migration.includes("to_regprocedure('public.fn_assert_accounting_period_open_date(uuid,date)')")],
+    migration.includes("to_regprocedure('public.fn_assert_accounting_period_open_date(uuid,date)')") &&
+    migration.includes("to_regprocedure('public.rpc_post_pos_sale_from_draft(uuid,text,jsonb)')") &&
+    migration.includes("to_regprocedure('public.rpc_post_pos_sale_from_draft_v2(uuid,text,jsonb)')") &&
+    migration.includes("to_regprocedure('public.rpc_reverse_pos_sale(uuid,uuid,text)')") &&
+    migration.includes("to_regprocedure('public.rpc_record_sales_return_v2(text,uuid,uuid,jsonb,numeric,text,uuid,text)')")],
   ['POS posted insert and draft-to-posted transition use transaction business instant',
     migration.includes("IF TG_OP = 'INSERT'") &&
     migration.includes('NOT coalesce(OLD.is_posted,false) AND coalesce(NEW.is_posted,false)') &&
@@ -32,6 +36,8 @@ const checks = [
     runtime.includes('Locked-period posted transaction insert unexpectedly succeeded') &&
     runtime.includes('Locked-period POS reversal unexpectedly succeeded') &&
     runtime.includes('Locked-period Sales Return unexpectedly succeeded') &&
+    runtime.includes('Rejected Sales Return did not roll back earlier stock mutation') &&
+    runtime.includes('Rejected POS reversal did not roll back earlier stock mutation') &&
     runtime.includes('2027-01-01 01:00:00+00') &&
     runtime.includes('2027-01-01 10:00:00+00') &&
     runtime.includes('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb')],

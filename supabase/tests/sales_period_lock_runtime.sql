@@ -41,12 +41,17 @@ BEGIN
     'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','2026-12-01 01:00:00+00',true);
 
   BEGIN
+    UPDATE public.products SET stock_qty=stock_qty+1
+    WHERE id='40000000-0000-4000-8000-000000000001';
     INSERT INTO public.sales_returns(id,company_id,return_date)
     VALUES ('30000000-0000-4000-8000-000000000001',
       'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','2026-12-18 04:00:00+00');
     RAISE EXCEPTION 'Locked-period Sales Return unexpectedly succeeded';
   EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
   END;
+  IF (SELECT stock_qty FROM public.products WHERE id='40000000-0000-4000-8000-000000000001') <> 10 THEN
+    RAISE EXCEPTION 'Rejected Sales Return did not roll back earlier stock mutation';
+  END IF;
   INSERT INTO public.sales_returns(id,company_id,return_date)
   VALUES ('30000000-0000-4000-8000-000000000002',
     'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','2027-01-01 10:00:00+00');
@@ -55,6 +60,8 @@ BEGIN
   VALUES ('20000000-0000-4000-8000-000000000005',
     'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','2026-11-20 04:00:00+00',true,false);
   BEGIN
+    UPDATE public.products SET stock_qty=stock_qty+2
+    WHERE id='40000000-0000-4000-8000-000000000001';
     UPDATE public.transactions SET is_reversed=true
     WHERE id='20000000-0000-4000-8000-000000000005';
     RAISE EXCEPTION 'Locked-period POS reversal unexpectedly succeeded';
@@ -64,6 +71,9 @@ BEGIN
       WHERE id='20000000-0000-4000-8000-000000000005') THEN
     RAISE EXCEPTION 'Rejected POS reversal changed transaction state';
   END IF;
+  IF (SELECT stock_qty FROM public.products WHERE id='40000000-0000-4000-8000-000000000001') <> 10 THEN
+    RAISE EXCEPTION 'Rejected POS reversal did not roll back earlier stock mutation';
+  END IF;
 
   UPDATE public.company_accounting_period_locks SET is_locked=false
   WHERE company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -71,6 +81,9 @@ BEGIN
   WHERE id='20000000-0000-4000-8000-000000000001';
   UPDATE public.transactions SET is_reversed=true
   WHERE id='20000000-0000-4000-8000-000000000005';
+  INSERT INTO public.sales_returns(id,company_id,return_date)
+  VALUES ('30000000-0000-4000-8000-000000000003',
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','2026-12-18 04:00:00+00');
 
   IF NOT EXISTS (
     SELECT 1 FROM pg_trigger

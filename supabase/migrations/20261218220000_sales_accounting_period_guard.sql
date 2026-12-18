@@ -9,7 +9,11 @@ BEGIN
      OR to_regclass('public.companies') IS NULL
      OR to_regclass('public.company_accounting_period_locks') IS NULL
      OR to_regprocedure('public.fn_company_accounting_date(uuid,timestamptz)') IS NULL
-     OR to_regprocedure('public.fn_assert_accounting_period_open_date(uuid,date)') IS NULL THEN
+     OR to_regprocedure('public.fn_assert_accounting_period_open_date(uuid,date)') IS NULL
+     OR to_regprocedure('public.rpc_post_pos_sale_from_draft(uuid,text,jsonb)') IS NULL
+     OR to_regprocedure('public.rpc_post_pos_sale_from_draft_v2(uuid,text,jsonb)') IS NULL
+     OR to_regprocedure('public.rpc_reverse_pos_sale(uuid,uuid,text)') IS NULL
+     OR to_regprocedure('public.rpc_record_sales_return_v2(text,uuid,uuid,jsonb,numeric,text,uuid,text)') IS NULL THEN
     RAISE EXCEPTION 'Sales accounting-period migration prerequisites are missing';
   END IF;
 

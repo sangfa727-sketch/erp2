@@ -27,6 +27,10 @@ CREATE TABLE public.transactions (
   is_posted boolean NOT NULL DEFAULT false,
   is_reversed boolean NOT NULL DEFAULT false
 );
+CREATE TABLE public.products (
+  id uuid PRIMARY KEY,
+  stock_qty numeric(18,2) NOT NULL
+);
 CREATE TABLE public.sales_returns (
   id uuid PRIMARY KEY,
   company_id uuid NOT NULL REFERENCES public.companies(id),
@@ -78,6 +82,7 @@ BEGIN
   RETURN (v_instant AT TIME ZONE v_tz)::date;
 END
 $fn$;
+REVOKE ALL ON FUNCTION public.fn_company_accounting_date(uuid,timestamptz) FROM PUBLIC,anon,authenticated,service_role;
 
 CREATE OR REPLACE FUNCTION public.fn_assert_accounting_period_open_date(
   p_company_id uuid, p_effective_date date
@@ -96,6 +101,7 @@ BEGIN
   END IF;
 END
 $fn$;
+REVOKE ALL ON FUNCTION public.fn_assert_accounting_period_open_date(uuid,date) FROM PUBLIC,anon,authenticated,service_role;
 
 INSERT INTO public.companies(id,accounting_timezone)
 VALUES
@@ -114,3 +120,6 @@ INSERT INTO public.company_accounting_period_locks(id,company_id,period_start,pe
 SELECT '10000000-0000-4000-8000-000000000003',
        'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',d,d,true
 FROM effective_date;
+
+INSERT INTO public.products(id,stock_qty)
+VALUES ('40000000-0000-4000-8000-000000000001',10);
