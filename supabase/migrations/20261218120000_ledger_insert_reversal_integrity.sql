@@ -255,6 +255,28 @@ begin
 end;
 $function$;
 
+do $preflight$
+begin
+  if exists (
+    select 1 from public.ledger
+    where reversal_of_entry_group_id is not null
+    group by company_id, reversal_of_entry_group_id
+    having count(distinct entry_group_id) <> 1
+  ) then
+    raise exception 'Existing ledger history contains multiple reversal groups for one original group';
+  end if;
+end;
+$preflight$;
+
+insert into public.ledger_reversal_claims(
+  company_id, original_entry_group_id, reversal_entry_group_id
+)
+select company_id, reversal_of_entry_group_id, min(entry_group_id)
+from public.ledger
+where reversal_of_entry_group_id is not null
+group by company_id, reversal_of_entry_group_id
+on conflict (company_id, original_entry_group_id) do nothing;
+
 drop trigger if exists trg_guard_ledger_insert_integrity on public.ledger;
 create trigger trg_guard_ledger_insert_integrity
 before insert on public.ledger
