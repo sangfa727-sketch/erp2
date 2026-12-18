@@ -74,12 +74,6 @@ begin
       using errcode = '23514';
   end if;
 
-  -- Serialize attempts to reverse the same original group. Hash collisions
-  -- only serialize unrelated requests; they cannot weaken the integrity check.
-  perform pg_advisory_xact_lock(hashtextextended(
-    new.company_id::text || ':' || new.reversal_of_entry_group_id::text, 0
-  ));
-
   if not exists (
     select 1
     from public.ledger o
@@ -91,14 +85,25 @@ begin
       using errcode = '23503';
   end if;
 
-  if exists (
-    select 1
-    from public.ledger prior
-    where prior.company_id = new.company_id
-      and prior.reversal_of_entry_group_id = new.reversal_of_entry_group_id
-      and prior.entry_group_id <> new.entry_group_id
+  insert into public.ledger_reversal_claims(
+    company_id, original_entry_group_id, reversal_entry_group_id
+  ) values (
+    new.company_id, new.reversal_of_entry_group_id, new.entry_group_id
+  ) on conflict (company_id, original_entry_group_id) do nothing;
+
+  perform 1
+  from public.ledger_reversal_claims c
+  where c.company_id = new.company_id
+    and c.original_entry_group_id = new.reversal_of_entry_group_id
+  for update;
+
+  if not exists (
+    select 1 from public.ledger_reversal_claims c
+    where c.company_id = new.company_id
+      and c.original_entry_group_id = new.reversal_of_entry_group_id
+      and c.reversal_entry_group_id = new.entry_group_id
   ) then
-    raise exception 'Original ledger group has already been reversed'
+    raise exception 'Original ledger group has already been claimed by another reversal'
       using errcode = '23505';
   end if;
 
