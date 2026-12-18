@@ -79,6 +79,9 @@ DECLARE
   v_payment_id uuid;
 BEGIN
   PERFORM set_config('app.company_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+  INSERT INTO public.company_accounting_period_locks(id,company_id,period_start,period_end,is_locked)
+  VALUES ('10000000-0000-4000-8000-000000000007',
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',v_payment_date,v_payment_date,true);
 
   INSERT INTO public.contacts(id,company_id,contact_name,contact_type,current_balance)
   VALUES ('70000000-0000-4000-8000-000000000001','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Runtime Supplier','supplier',100);
