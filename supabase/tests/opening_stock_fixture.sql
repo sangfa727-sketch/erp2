@@ -74,11 +74,15 @@ BEGIN
    ((NEW.debit > 0)::int + (NEW.credit > 0)::int) <> 1 THEN
    RAISE EXCEPTION 'Invalid debit/credit shape';
  END IF;
+ IF current_setting('test.pause_posting',true) = 'yes' THEN
+   PERFORM pg_sleep(3);
+ END IF;
  RETURN NEW;
 END
 $fn$;
 CREATE TRIGGER trg_test_ledger_guard BEFORE INSERT ON public.ledger
 FOR EACH ROW EXECUTE FUNCTION public.test_ledger_guard();
+GRANT UPDATE(landing_cost) ON public.products TO authenticated;
 
 INSERT INTO public.companies(id,name) VALUES
  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Synthetic Company A'),
