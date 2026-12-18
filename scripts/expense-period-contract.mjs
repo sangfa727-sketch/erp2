@@ -44,7 +44,7 @@ const checks = [
     runtime.includes('Expense moved out of its locked original period') &&
     runtime.includes('Expense delete in locked period succeeded') &&
     runtime.includes('Exact Expense idempotent replay was not read-only') &&
-    runtime.includes('Tenant B incorrectly inherited Tenant A period lock') === false &&
+    runtime.includes('Tenant B Expense incorrectly inherited Tenant A period lock') &&
     runtime.includes('Expense RPC did not post company-local date and balanced ledger atomically')],
 ]
 for (const [name, ok] of checks) process.stdout.write(`${ok ? 'PASS' : 'FAIL'} ${name}\n`)
