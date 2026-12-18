@@ -9,6 +9,8 @@ $roles$;
 CREATE SCHEMA IF NOT EXISTS auth;
 CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE
 AS $fn$ SELECT nullif(current_setting('test.user_id',true),'')::uuid $fn$;
+CREATE OR REPLACE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE
+AS $fn$ SELECT jsonb_build_object('role',current_setting('test.jwt_role',true)) $fn$;
 CREATE TABLE public.companies(id uuid PRIMARY KEY,name text NOT NULL);
 CREATE TABLE public.profiles(
  id uuid PRIMARY KEY, auth_user_id text NOT NULL, company_id uuid NOT NULL REFERENCES public.companies(id),
@@ -88,4 +90,4 @@ INSERT INTO public.company_chart_of_accounts(company_id,code,name,account_type) 
  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','1200','Inventory','Asset'),
  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','3000','Opening Balance Equity','Equity');
 GRANT USAGE ON SCHEMA public,auth TO authenticated;
-GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated;
+GRANT EXECUTE ON FUNCTION auth.uid(),auth.jwt() TO authenticated,service_role;
