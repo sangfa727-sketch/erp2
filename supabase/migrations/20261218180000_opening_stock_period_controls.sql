@@ -26,6 +26,10 @@ CREATE INDEX IF NOT EXISTS company_accounting_period_locks_active_range_idx
   WHERE is_locked;
 ALTER TABLE public.company_accounting_period_locks ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.company_accounting_period_locks FROM PUBLIC, anon, authenticated, service_role;
+GRANT SELECT ON TABLE public.company_accounting_period_locks TO authenticated;
+DROP POLICY IF EXISTS company_accounting_period_locks_company_read ON public.company_accounting_period_locks;
+CREATE POLICY company_accounting_period_locks_company_read ON public.company_accounting_period_locks
+  FOR SELECT TO authenticated USING (company_id = public.current_company_id());
 
 CREATE TABLE IF NOT EXISTS public.opening_stock_entries (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -59,8 +63,6 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, public, pg_temp
 AS $function$
-DECLARE
-  v_company_id uuid;
 BEGIN
   IF p_company_id IS NULL OR p_effective_at IS NULL THEN
     RAISE EXCEPTION 'Company and accounting date are required' USING ERRCODE = '22023';
@@ -458,7 +460,6 @@ DECLARE
   v_profile_id uuid;
   v_product_id uuid := gen_random_uuid();
   v_sku text;
-  v_suffix text;
   v_attempt integer;
 BEGIN
   PERFORM public.fn_assert_manual_permission(ARRAY['products']);
