@@ -10,7 +10,7 @@ import { getDb } from '@/lib/db'
 
 interface Product {
   id: string; name: string; sku: string; stock_qty: number
-  reorder_level: number; selling_price: number; base_cost: number
+  reorder_level: number; selling_price: number; base_cost: number; landing_cost: number | null
 }
 interface ModalState { type: 'in' | 'adjust' | null; product: Product | null }
 
@@ -21,6 +21,10 @@ export default function InventoryPage() {
   const [search, setSearch] = useState('')
   const [modal, setModal] = useState<ModalState>({ type: null, product: null })
   const [qty, setQty] = useState('')
+  const [reason, setReason] = useState('')
+  const [occurredAt, setOccurredAt] = useState(localDateInput())
+  const [requestId, setRequestId] = useState('')
+  const [idempotencyKey, setIdempotencyKey] = useState('')
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState('')
   const [loadError, setLoadError] = useState('')
@@ -37,7 +41,7 @@ export default function InventoryPage() {
         return
       }
       const { data, error } = await supabase.from('products')
-        .select('id,name,sku,stock_qty,reorder_level,selling_price,base_cost')
+        .select('id,name,sku,stock_qty,reorder_level,selling_price,base_cost,landing_cost')
         .eq('is_deleted', false).eq('company_id', cid).order('name')
       if (error) throw error
       setProducts(data || [])
@@ -59,7 +63,13 @@ export default function InventoryPage() {
   const lowStock = products.filter(p => p.stock_qty <= p.reorder_level)
 
   const openModal = (type: 'in' | 'adjust', product: Product) => {
-    setModal({ type, product }); setQty(''); setMsg('')
+    setModal({ type, product })
+    setQty('')
+    setReason('')
+    setOccurredAt(localDateInput())
+    setRequestId(crypto.randomUUID())
+    setIdempotencyKey(crypto.randomUUID())
+    setMsg('')
   }
   const closeModal = () => setModal({ type: null, product: null })
 
@@ -70,21 +80,41 @@ export default function InventoryPage() {
       setMsg(modal.type === 'in' ? 'ကုန်ဝင်အရေအတွက်ကို သုညထက်ကြီးသော အပေါင်းကိန်းဖြင့် ထည့်ပါ' : t.inv_err_qty)
       return
     }
+    if (!reason.trim() || reason.trim().length > 500) {
+      setMsg('ပြင်ဆင်ရသည့် အကြောင်းပြချက်ကို စာလုံး ၅၀၀ အတွင်း ဖြည့်ပါ။')
+      return
+    }
+    if (!occurredAt) {
+      setMsg('စာရင်းသွင်းသည့် ရက်စွဲကို ရွေးချယ်ပါ။')
+      return
+    }
     setSaving(true)
     setMsg('')
     try {
-      const { error } = await supabase.rpc('rpc_adjust_product_stock_v2', {
+      const { error } = await supabase.rpc('rpc_post_inventory_adjustment', {
+        p_request_id: requestId,
+        p_idempotency_key: idempotencyKey,
         p_product_id: modal.product.id,
         p_delta: qtyNum,
-        p_reason: modal.type === 'in' ? 'Manual stock intake' : 'Manual stock adjustment',
+        p_occurred_at: new Date(occurredAt + 'T12:00:00').toISOString(),
+        p_reason: reason.trim(),
       })
       if (error) throw error
       closeModal()
       setMsg('')
-      void fetchProducts()
+      await fetchProducts()
     } catch (error) {
       console.error('[Inventory] stock adjustment failed:', error)
-      setMsg('ကုန်လက်ကျန် ပြင်ဆင်၍မရပါ။ ပြန်လည်ကြိုးစားပါ။')
+      const detail = error instanceof Error ? error.message.toLowerCase() : ''
+      if (detail.includes('verified landed cost is missing')) {
+        setMsg('ဤပစ္စည်း၏ Landing Cost မရှိသေးပါ။ မူလဝယ်ယူ/GRN အထောက်အထားဖြင့် ကုန်ကျစရိတ်ကို အရင်စစ်ဆေးဖြည့်သွင်းပါ။')
+      } else if (detail.includes('accounting period is locked')) {
+        setMsg('ရွေးချယ်ထားသော စာရင်းကာလကို Lock လုပ်ထားသည်။ ခွင့်ပြုချက်ရှိသူထံမှ ကာလဖွင့်ခွင့်ရယူပါ။')
+      } else if (detail.includes('stock negative')) {
+        setMsg('ကုန်လက်ကျန်ထက် ပိုမိုလျှော့ချ၍မရပါ။')
+      } else {
+        setMsg('ကုန်လက်ကျန် ပြင်ဆင်၍မရပါ။ Permission၊ ကုန်ကျစရိတ်နှင့် စာရင်းကာလကို စစ်ဆေးပါ။')
+      }
     } finally {
       setSaving(false)
     }
@@ -232,6 +262,22 @@ export default function InventoryPage() {
                 className="pos-search w-full min-h-[56px] p-3 rounded-lg text-lg outline-none bg-canvas border border-line text-ink"
                 />
             </div>
+            <div className="mb-4">
+              <label className="block text-sm font-medium mb-1 text-ink-secondary">စာရင်းသွင်းသည့် ရက်စွဲ</label>
+              <input type="date" value={occurredAt} onChange={e => setOccurredAt(e.target.value)}
+                className="pos-search w-full min-h-[48px] p-3 rounded-lg text-sm outline-none bg-canvas border border-line text-ink" />
+            </div>
+            <div className="mb-4">
+              <label className="block text-sm font-medium mb-1 text-ink-secondary">ပြင်ဆင်ရသည့် အကြောင်းပြချက်</label>
+              <textarea value={reason} onChange={e => setReason(e.target.value)} maxLength={500} rows={3}
+                placeholder="ဥပမာ - Physical stock count နှင့် system balance ကွာခြားမှု"
+                className="pos-search w-full p-3 rounded-lg text-sm outline-none bg-canvas border border-line text-ink" />
+            </div>
+            {modal.product.landing_cost == null || Number(modal.product.landing_cost) <= 0 ? (
+              <p className="text-xs text-warning mb-3">Landing Cost မရှိသေးပါ။ ကုန်ကျစရိတ်ကို စစ်ဆေးအတည်ပြုပြီးမှ စာရင်းသွင်းနိုင်ပါမည်။</p>
+            ) : (
+              <p className="text-xs text-ink-secondary mb-3">လက်ရှိ Landing Cost: K {Number(modal.product.landing_cost).toLocaleString()} / unit</p>
+            )}
             {msg && <p className={'text-sm mb-3 ' + (msg.includes('✓') ? 'text-success' : 'text-danger')}>{msg}</p>}
             <div className="flex gap-2">
               <button onClick={() => !saving && closeModal()} disabled={saving} className="material-control flex-1 min-h-[52px] py-2.5 rounded-lg text-sm border border-line text-ink disabled:opacity-50"
