@@ -721,3 +721,13 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261218150000_seed_inventory_adjustment_accounts.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261218150000_seed_inventory_adjustment_accounts.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/coa_seed_contract.sql
+          createdb -h localhost -U postgres coa_seed_conflict_test
+          export PGPASSWORD=postgres
+          CONFLICT_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/coa_seed_conflict_test
+          psql "$CONFLICT_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/coa_seed_fixture.sql
+          psql "$CONFLICT_DATABASE_URL" -v ON_ERROR_STOP=1 -c "INSERT INTO public.company_chart_of_accounts(company_id,code,name,account_type,is_active) VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','3000','Opening Balance Equity','Equity',false)"
+          if psql "$CONFLICT_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261218150000_seed_inventory_adjustment_accounts.sql; then
+            echo "Expected inactive COA conflict to fail migration preflight"
+            exit 1
+          fi
+          psql "$CONFLICT_DATABASE_URL" -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF EXISTS (SELECT 1 FROM public.chart_of_accounts WHERE code='3000') THEN RAISE EXCEPTION 'Failed migration partially inserted global COA'; END IF; IF NOT EXISTS (SELECT 1 FROM public.company_chart_of_accounts WHERE code='3000' AND is_active=false) THEN RAISE EXCEPTION 'Failed migration changed inactive mapping'; END IF; END \$\$;"
