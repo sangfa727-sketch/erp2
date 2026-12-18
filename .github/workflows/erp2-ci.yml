@@ -691,3 +691,33 @@ jobs:
             fi
             grep -qi 'permission denied' "/tmp/truncate-$role.log"
           done
+
+  coa-seed-postgres17:
+    name: COA seed PostgreSQL 17
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: coa_seed_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d coa_seed_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Run isolated COA seed migration twice and verify existing/new companies
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/coa_seed_test
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/coa_seed_fixture.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261218150000_seed_inventory_adjustment_accounts.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261218150000_seed_inventory_adjustment_accounts.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/coa_seed_contract.sql
