@@ -17,10 +17,11 @@ CREATE TABLE IF NOT EXISTS public.company_accounting_period_locks (
   CONSTRAINT company_accounting_period_locks_unlock_check CHECK (
     (is_locked AND unlocked_by IS NULL AND unlocked_at IS NULL)
     OR (NOT is_locked AND unlocked_by IS NOT NULL AND unlocked_at IS NOT NULL)
-  ),
-  CONSTRAINT company_accounting_period_locks_company_period_key
-    UNIQUE (company_id, period_start, period_end)
+  )
 );
+CREATE UNIQUE INDEX IF NOT EXISTS company_accounting_period_locks_active_exact_key
+  ON public.company_accounting_period_locks(company_id, period_start, period_end)
+  WHERE is_locked;
 CREATE INDEX IF NOT EXISTS company_accounting_period_locks_active_range_idx
   ON public.company_accounting_period_locks(company_id, period_start, period_end)
   WHERE is_locked;
@@ -466,7 +467,8 @@ BEGIN
   IF v_company_id IS NULL THEN
     RAISE EXCEPTION 'No company context' USING ERRCODE = '42501';
   END IF;
-  IF p_name IS NULL OR length(btrim(p_name)) = 0 OR length(p_name) > 200 THEN
+  IF p_name IS NULL OR length(btrim(p_name)) = 0 OR length(p_name) > 200
+     OR p_unit IS NOT NULL AND length(p_unit) > 40 THEN
     RAISE EXCEPTION 'Product name is required (max 200 characters)' USING ERRCODE = '22023';
   END IF;
   IF coalesce(p_selling_price,0) <= 0 OR coalesce(p_base_cost,0) < 0
@@ -509,6 +511,9 @@ BEGIN
 
   IF p_sku IS NOT NULL AND length(btrim(p_sku)) > 0 THEN
     v_sku := btrim(p_sku);
+    PERFORM pg_advisory_xact_lock(hashtextextended(
+      v_company_id::text || '|product-sku|' || lower(v_sku), 0
+    ));
     IF EXISTS (
       SELECT 1 FROM public.products p
       WHERE p.company_id = v_company_id AND p.sku = v_sku
