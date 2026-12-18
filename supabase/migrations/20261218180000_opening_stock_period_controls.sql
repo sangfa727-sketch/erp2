@@ -67,7 +67,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS opening_stock_entries_one_active_product_idx
   ON public.opening_stock_entries(company_id, product_id)
   WHERE reversed_at IS NULL;
 -- Index the history probes so opening eligibility remains bounded as transaction volume grows.
-CREATE INDEX IF NOT EXISTS opening_stock_entries_request_lookup_idx
+CREATE UNIQUE INDEX IF NOT EXISTS opening_stock_entries_company_request_uidx
   ON public.opening_stock_entries(company_id, request_id);
 CREATE INDEX IF NOT EXISTS purchase_items_product_history_idx ON public.purchase_items(product_id);
 CREATE INDEX IF NOT EXISTS grn_items_product_history_idx ON public.grn_items(product_id);
