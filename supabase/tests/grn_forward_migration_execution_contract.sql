@@ -50,7 +50,7 @@ GRANT EXECUTE ON FUNCTION public.rpc_create_grn_v2(text,uuid,date,text,text,text
 \ir ../migrations/20261216162928_replace_grn_rpc_generated_cost_fix.sql
 
 CREATE FUNCTION public.current_company_id()
-RETURNS uuid LANGUAGE sql STABLE AS 'SELECT NULL::uuid';
+RETURNS uuid LANGUAGE sql STABLE AS $ SELECT nullif(current_setting('test.company_id', true), '')::uuid $;
 CREATE FUNCTION public.fn_assert_manual_permission(text[])
 RETURNS void LANGUAGE plpgsql AS 'BEGIN RETURN; END;';
 CREATE FUNCTION public.rpc_delete_grn_v2(uuid)
@@ -132,17 +132,56 @@ BEGIN
     RAISE EXCEPTION 'Asia/Yangon accounting date did not cross UTC midnight correctly';
   END IF;
 
-  UPDATE public.companies SET accounting_timezone='America/Los_Angeles' WHERE id=v_company;
-  IF public.fn_company_accounting_date(v_company, TIMESTAMPTZ '2026-12-18 18:30:00+00')
-     <> DATE '2026-12-18' THEN
-    RAISE EXCEPTION 'Company-specific timezone did not produce its own accounting date';
-  END IF;
-
   IF has_function_privilege('authenticated',
        'public.fn_company_accounting_date(uuid,timestamptz)', 'EXECUTE')
      OR has_function_privilege('anon',
        'public.fn_company_accounting_date(uuid,timestamptz)', 'EXECUTE') THEN
     RAISE EXCEPTION 'Internal company accounting date helper is exposed to API roles';
+  END IF;
+  IF has_column_privilege('authenticated','public.companies','accounting_timezone','UPDATE') THEN
+    RAISE EXCEPTION 'Authenticated users can directly update the company timezone';
+  END IF;
+  IF NOT has_function_privilege('authenticated',
+       'public.rpc_owner_set_company_timezone(text)', 'EXECUTE')
+     OR has_function_privilege('anon',
+       'public.rpc_owner_set_company_timezone(text)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'Company timezone RPC execution ACL is incorrect';
+  END IF;
+
+  CREATE OR REPLACE FUNCTION auth.uid()
+  RETURNS uuid LANGUAGE sql STABLE AS $uid$
+    SELECT nullif(current_setting('test.user_id', true), '')::uuid
+  $uid$;
+
+  INSERT INTO public.profiles(id,auth_user_id,company_id,role)
+  VALUES
+    ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1',v_company,'owner'),
+    ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2',v_company,'staff');
+
+  PERFORM set_config('test.company_id',v_company::text,true);
+  PERFORM set_config('test.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1',true);
+  PERFORM public.rpc_owner_set_company_timezone('America/Los_Angeles');
+
+  IF public.fn_company_accounting_date(v_company, TIMESTAMPTZ '2026-12-18 18:30:00+00')
+     <> DATE '2026-12-18' THEN
+    RAISE EXCEPTION 'Owner timezone RPC did not update the company accounting date';
+  END IF;
+  IF (SELECT count(*) FROM public.audit_events
+      WHERE company_id=v_company AND event_name='company_accounting_timezone_changed'
+        AND payload_json->>'before'='Asia/Yangon'
+        AND payload_json->>'after'='America/Los_Angeles') <> 1 THEN
+    RAISE EXCEPTION 'Timezone change did not record exact before/after audit evidence';
+  END IF;
+
+  PERFORM set_config('test.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2',true);
+  BEGIN
+    PERFORM public.rpc_owner_set_company_timezone('Asia/Singapore');
+    RAISE EXCEPTION 'Non-owner unexpectedly changed company timezone';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+  IF (SELECT accounting_timezone FROM public.companies WHERE id=v_company) <> 'America/Los_Angeles' THEN
+    RAISE EXCEPTION 'Rejected non-owner timezone change modified company state';
   END IF;
 END
 $timezone_runtime$;
