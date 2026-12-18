@@ -55,6 +55,8 @@ export default function InventoryPage() {
       const cid = await getCompanyId()
       if (!cid) {
         setProducts([])
+        setAdjustments([])
+        setCanReverse(false)
         setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
         return
       }
@@ -69,6 +71,8 @@ export default function InventoryPage() {
       ])
       if (error) throw error
       if (adjustmentError) throw adjustmentError
+      const confirmedCompanyId = await getCompanyId()
+      if (confirmedCompanyId !== cid) throw new Error('Active company changed during Inventory refresh')
       setProducts(data || [])
       setAdjustments((adjustmentRows || []) as AdjustmentEntry[])
       setCanReverse(!settingsPermission.error && settingsPermission.data === true)
