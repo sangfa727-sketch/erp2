@@ -19,7 +19,7 @@ interface AdjustmentEntry {
   occurred_at: string; reason: string; reversed_at: string | null; created_at: string;
   journal_entry_group_id: string; reversal_reason: string | null;
   created_by_profile?: { full_name: string }[] | null; reversed_by_profile?: { full_name: string }[] | null;
-  product?: { name: string; sku: string } | null
+  product?: { name: string; sku: string }[] | null
 }
 
 const localDateInput = () => {
@@ -332,7 +332,7 @@ export default function InventoryPage() {
               {adjustments.map(entry => (
                 <div key={entry.id} className="p-4 flex flex-col sm:flex-row sm:items-center gap-3 justify-between">
                   <div className="min-w-0">
-                    <p className="font-medium text-sm text-ink">{entry.product?.name || 'Product'} <span className="text-xs text-ink-secondary">({entry.product?.sku || '-'})</span></p>
+                    <p className="font-medium text-sm text-ink">{entry.product?.[0]?.name || 'Product'} <span className="text-xs text-ink-secondary">({entry.product?.[0]?.sku || '-'})</span></p>
                     <p className="text-xs text-ink-secondary mt-1">{Number(entry.quantity_delta)>0 ? 'Surplus' : 'Shrinkage'} · {new Date(entry.occurred_at).toLocaleDateString()} · {entry.reason}</p>
                     <p className="text-xs mt-1 text-ink-secondary">
                       {Number(entry.previous_quantity).toLocaleString()} → {Number(entry.new_quantity).toLocaleString()} · {Number(entry.quantity_delta) > 0 ? '+' : ''}{Number(entry.quantity_delta).toLocaleString()} units · K {Number(entry.adjustment_value).toLocaleString()}
@@ -403,7 +403,7 @@ export default function InventoryPage() {
           <div className="fixed inset-0 bg-black/50 flex items-end sm:items-center z-50 p-3 sm:p-4">
             <div className="payment-task erp-mobile-form-sheet rounded-t-2xl sm:rounded-xl p-5 w-full max-w-sm shadow-xl bg-surface-1 text-ink">
               <h2 className="text-lg font-bold mb-1">Reverse Inventory Adjustment</h2>
-              <p className="text-sm text-ink-secondary mb-4">{reverseModal.entry.product?.name || 'Product'} · {Number(reverseModal.entry.quantity_delta) > 0 ? '+' : ''}{Number(reverseModal.entry.quantity_delta).toLocaleString()} units</p>
+              <p className="text-sm text-ink-secondary mb-4">{reverseModal.entry.product?.[0]?.name || 'Product'} · {Number(reverseModal.entry.quantity_delta) > 0 ? '+' : ''}{Number(reverseModal.entry.quantity_delta).toLocaleString()} units</p>
               <div className="mb-4">
                 <label className="block text-sm font-medium mb-1 text-ink-secondary">Reversal Date</label>
                 <input type="date" value={reverseModal.occurredAt} onChange={e => setReverseModal(s => ({...s,occurredAt:e.target.value}))}
