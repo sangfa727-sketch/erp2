@@ -152,6 +152,7 @@ DECLARE
   v_company uuid := 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   v_lock_start date;
   v_lock_end date;
+  v_instant timestamptz := clock_timestamp();
 BEGIN
   IF public.fn_company_accounting_date(v_company, TIMESTAMPTZ '2026-12-18 18:30:00+00')
      <> DATE '2026-12-19' THEN
@@ -189,8 +190,8 @@ BEGIN
   PERFORM set_config('test.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1',true);
 
   v_lock_start := least(
-    (clock_timestamp() AT TIME ZONE 'Asia/Yangon')::date,
-    (clock_timestamp() AT TIME ZONE 'America/Los_Angeles')::date
+    (v_instant AT TIME ZONE 'Asia/Yangon')::date,
+    (v_instant AT TIME ZONE 'America/Los_Angeles')::date
   ) - 1;
   v_lock_end := greatest(
     (clock_timestamp() AT TIME ZONE 'Asia/Yangon')::date,
