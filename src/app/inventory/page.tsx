@@ -14,6 +14,11 @@ interface Product {
 }
 interface ModalState { type: 'in' | 'adjust' | null; product: Product | null }
 
+const localDateInput = () => {
+  const now = new Date()
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+}
+
 export default function InventoryPage() {
   const { t } = useI18n()
   const [products, setProducts] = useState<Product[]>([])
