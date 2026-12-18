@@ -39,7 +39,7 @@ export default function AdminProductsPage() {
   const [search, setSearch] = useState('')
   const [showCatModal, setShowCatModal] = useState(false)
   const [openingModal, setOpeningModal] = useState<{open:boolean;product:Product|null;quantity:string;unitCost:string;occurredAt:string;notes:string;requestId:string;idempotencyKey:string}>({
-    open:false,product:null,quantity:'',unitCost:'',occurredAt:localDateInput(),notes:'',requestId:'',idempotencyKey:''
+    open:false,product:null,quantity:'',unitCost:'',occurredAt:'',notes:'',requestId:'',idempotencyKey:''
   })
   const [openingSaving, setOpeningSaving] = useState(false)
   const [openingMsg, setOpeningMsg] = useState('')
