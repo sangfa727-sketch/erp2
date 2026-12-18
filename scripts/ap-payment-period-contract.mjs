@@ -31,7 +31,9 @@ const checks = [
     lowerMigration.includes("to_regprocedure('public.fn_assert_accounting_period_open_date(uuid,date)')") &&
     lowerMigration.includes("to_regprocedure('public.rpc_record_ap_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text)')")],
   ['omitted AP payment date uses company-local accounting date',
-    paymentRpc.includes('v_date date := coalesce(p_payment_date, public.fn_company_accounting_date(v_company_id, null));')],
+    paymentRpc.includes('v_date date;') &&
+    paymentRpc.includes('v_date := coalesce(p_payment_date, public.fn_company_accounting_date(v_company_id, null));') &&
+    paymentRpc.indexOf('from public.purchases') < paymentRpc.indexOf('v_date := coalesce(p_payment_date, public.fn_company_accounting_date(v_company_id, null));')],
   ['legacy idempotency request hash remains byte-for-byte compatible',
     paymentRpc.includes("'payment_date', coalesce(p_payment_date,current_date)")],
   ['exact idempotent replay returns before period assertion',
