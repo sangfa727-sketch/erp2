@@ -61,6 +61,23 @@ REVOKE ALL ON FUNCTION public.rpc_delete_grn_v2(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.rpc_delete_grn_v2(uuid) TO authenticated;
 
 CREATE TABLE public.companies (id uuid PRIMARY KEY);
+CREATE TABLE public.profiles (
+  id uuid PRIMARY KEY,
+  auth_user_id text,
+  company_id uuid,
+  role text,
+  is_active boolean DEFAULT true,
+  is_deleted boolean DEFAULT false,
+  created_at timestamptz DEFAULT now()
+);
+CREATE TABLE public.audit_events (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  company_id uuid,
+  user_id uuid,
+  event_name text,
+  payload_json jsonb,
+  created_at timestamptz DEFAULT now()
+);
 CREATE TABLE public.company_accounting_period_locks (
   company_id uuid NOT NULL,
   period_start date NOT NULL,
@@ -101,6 +118,34 @@ BEGIN
   END IF;
 END
 $period_runtime$;
+
+
+-- Company-local accounting date is independent of the PostgreSQL session TZ.
+\ir ../migrations/20261218200000_company_accounting_timezone.sql
+
+DO $timezone_runtime$
+DECLARE
+  v_company uuid := 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+BEGIN
+  IF public.fn_company_accounting_date(v_company, TIMESTAMPTZ '2026-12-18 18:30:00+00')
+     <> DATE '2026-12-19' THEN
+    RAISE EXCEPTION 'Asia/Yangon accounting date did not cross UTC midnight correctly';
+  END IF;
+
+  UPDATE public.companies SET accounting_timezone='America/Los_Angeles' WHERE id=v_company;
+  IF public.fn_company_accounting_date(v_company, TIMESTAMPTZ '2026-12-18 18:30:00+00')
+     <> DATE '2026-12-18' THEN
+    RAISE EXCEPTION 'Company-specific timezone did not produce its own accounting date';
+  END IF;
+
+  IF has_function_privilege('authenticated',
+       'public.fn_company_accounting_date(uuid,timestamptz)', 'EXECUTE')
+     OR has_function_privilege('anon',
+       'public.fn_company_accounting_date(uuid,timestamptz)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'Internal company accounting date helper is exposed to API roles';
+  END IF;
+END
+$timezone_runtime$;
 
 DO $assert$
 DECLARE
