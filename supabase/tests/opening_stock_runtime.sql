@@ -18,6 +18,10 @@ DECLARE
  v_post jsonb;
  v_product_id uuid;
  v_opening_id uuid;
+ v_product2_id uuid;
+ v_opening2_id uuid;
+ v_reversal_group_id uuid;
+ v_reversal jsonb;
  v_lock_id uuid;
  v_request uuid := '22222222-2222-4222-8222-222222222222';
 BEGIN
@@ -105,6 +109,96 @@ BEGIN
    RAISE EXCEPTION 'Zero opening quantity unexpectedly succeeded';
  EXCEPTION WHEN invalid_parameter_value THEN NULL;
  END;
+
+ -- A posting can be reversed and corrected only before downstream stock movement.
+ v_product := public.rpc_create_product_manual('Reversible opening product','pcs','REV-001',20,15,2,NULL);
+ v_product2_id := (v_product->>'product_id')::uuid;
+ v_post := public.rpc_post_opening_stock(
+   '12121212-1212-4212-8212-121212121212','opening-reversal-post-0001',
+   v_product2_id,5,20,'2026-09-01 12:00:00+00','Initial count to correct'
+ );
+ v_opening2_id := (v_post->>'opening_stock_id')::uuid;
+ v_reversal := public.rpc_reverse_opening_stock(
+   '13131313-1313-4313-8313-131313131313','opening-reversal-request-0001',
+   v_opening2_id,'Count verified lower than first entry','2026-09-02 12:00:00+00'
+ );
+ IF v_reversal->>'status' <> 'REVERSED'
+    OR (SELECT stock_qty FROM public.products WHERE id=v_product2_id) <> 0
+    OR (SELECT landing_cost FROM public.products WHERE id=v_product2_id) IS NOT NULL
+    OR (SELECT count(*) FROM public.ledger WHERE ref_id=v_opening2_id) <> 4
+    OR NOT EXISTS (
+      SELECT 1 FROM public.ledger
+      WHERE ref_id=v_opening2_id AND reversal_of_entry_group_id=
+        (SELECT journal_entry_group_id FROM public.opening_stock_entries WHERE id=v_opening2_id)
+        AND account_code='3000' AND debit=100
+    )
+    OR NOT EXISTS (
+      SELECT 1 FROM public.ledger
+      WHERE ref_id=v_opening2_id AND reversal_of_entry_group_id=
+        (SELECT journal_entry_group_id FROM public.opening_stock_entries WHERE id=v_opening2_id)
+        AND account_code='1200' AND credit=100
+    ) THEN
+   RAISE EXCEPTION 'Opening stock reversal did not restore product and create exact reversing journal';
+ END IF;
+ v_reversal_group_id := (v_reversal->>'reversal_entry_group_id')::uuid;
+ IF NOT EXISTS (
+   SELECT 1 FROM public.ledger_reversal_claims
+   WHERE company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+     AND original_entry_group_id=(SELECT journal_entry_group_id FROM public.opening_stock_entries WHERE id=v_opening2_id)
+     AND reversal_entry_group_id=v_reversal_group_id
+ ) OR NOT EXISTS (
+   SELECT 1 FROM public.audit_events
+   WHERE event_name='opening_stock_reversed' AND request_id='13131313-1313-4313-8313-131313131313'
+ ) THEN
+   RAISE EXCEPTION 'Opening stock reversal claim or audit event missing';
+ END IF;
+ v_reversal := public.rpc_reverse_opening_stock(
+   '13131313-1313-4313-8313-131313131313','opening-reversal-request-0001',
+   v_opening2_id,'Count verified lower than first entry','2026-09-02 12:00:00+00'
+ );
+ IF v_reversal->>'status' <> 'DUPLICATE' THEN
+   RAISE EXCEPTION 'Exact reversal retry was not idempotent';
+ END IF;
+ BEGIN
+   PERFORM public.rpc_reverse_opening_stock(
+     '14141414-1414-4414-8414-141414141414','opening-reversal-request-0001',
+     v_opening2_id,'Different reason','2026-09-02 12:00:00+00'
+   );
+   RAISE EXCEPTION 'Reversal idempotency key accepted a different request payload';
+ EXCEPTION WHEN unique_violation THEN NULL;
+ END;
+ v_post := public.rpc_post_opening_stock(
+   '15151515-1515-4515-8515-151515151515','opening-corrected-post-0001',
+   v_product2_id,4,21,'2026-09-03 12:00:00+00','Corrected opening count'
+ );
+ IF v_post->>'status' <> 'POSTED'
+    OR (SELECT stock_qty FROM public.products WHERE id=v_product2_id) <> 4
+    OR (SELECT count(*) FROM public.opening_stock_entries
+        WHERE company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+          AND product_id=v_product2_id AND reversed_at IS NULL) <> 1 THEN
+   RAISE EXCEPTION 'Corrected opening stock could not be posted after valid reversal';
+ END IF;
+
+ v_product := public.rpc_create_product_manual('Opening reversal blocked product','pcs','REV-BLOCK-1',20,15,2,NULL);
+ v_product2_id := (v_product->>'product_id')::uuid;
+ v_post := public.rpc_post_opening_stock(
+   '16161616-1616-4616-8616-161616161616','opening-reversal-block-post-0001',
+   v_product2_id,3,15,'2026-09-01 12:00:00+00','Opening before downstream movement'
+ );
+ v_opening2_id := (v_post->>'opening_stock_id')::uuid;
+ INSERT INTO public.transaction_items(product_id) VALUES(v_product2_id);
+ BEGIN
+   PERFORM public.rpc_reverse_opening_stock(
+     '17171717-1717-4717-8717-171717171717','opening-reversal-block-0001',
+     v_opening2_id,'Attempt after downstream sale','2026-09-02 12:00:00+00'
+   );
+   RAISE EXCEPTION 'Opening stock reversal unexpectedly allowed after downstream movement';
+ EXCEPTION WHEN check_violation THEN NULL;
+ END;
+ IF (SELECT stock_qty FROM public.products WHERE id=v_product2_id) <> 3
+    OR (SELECT reversed_at FROM public.opening_stock_entries WHERE id=v_opening2_id) IS NOT NULL THEN
+   RAISE EXCEPTION 'Blocked opening stock reversal changed product or source state';
+ END IF;
 
  -- A product with a prior sale must not be reclassified as an opening balance
  -- merely because its current stock has returned to zero.
