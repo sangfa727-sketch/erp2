@@ -19,6 +19,7 @@ on:
 
 jobs:
   ledger-insert-guard-postgres17:
+    name: Ledger insert guard PostgreSQL 17
     runs-on: ubuntu-latest
     services:
       postgres:
