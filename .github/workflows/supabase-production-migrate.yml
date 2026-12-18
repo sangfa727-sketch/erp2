@@ -20,7 +20,7 @@ on:
         description: "Exact comma-separated local-only migration versions expected; use none when no migrations are pending"
         required: true
         type: string
-        default: "20261218193000,20261218200000"
+        default: "20261219010000"
 
 permissions:
   contents: read
@@ -76,7 +76,8 @@ jobs:
             successful("Ledger insert guard PostgreSQL 17") and
             successful("COA seed PostgreSQL 17") and
             successful("Opening stock PostgreSQL 17 runtime") and
-            successful("AR payment accounting-period PostgreSQL 17")
+            successful("AR payment accounting-period PostgreSQL 17") and
+            successful("AP payment accounting-period PostgreSQL 17")
           ' <<< "$checks" >/dev/null
 
       - name: Install pinned Supabase CLI
