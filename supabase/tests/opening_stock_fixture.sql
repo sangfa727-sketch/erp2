@@ -109,7 +109,7 @@ BEGIN
  RETURN NEW;
 END
 $fn$;
-CREATE TRIGGER trg_test_ledger_guard BEFORE INSERT ON public.ledger
+CREATE TRIGGER trg_guard_ledger_insert_integrity BEFORE INSERT ON public.ledger
 FOR EACH ROW EXECUTE FUNCTION public.test_ledger_guard();
 CREATE OR REPLACE FUNCTION public.test_validate_reversal_group()
 RETURNS trigger LANGUAGE plpgsql AS $fn$
@@ -142,7 +142,7 @@ BEGIN
  RETURN NULL;
 END
 $fn$;
-CREATE CONSTRAINT TRIGGER trg_test_validate_reversal_group
+CREATE CONSTRAINT TRIGGER trg_validate_ledger_reversal_group
 AFTER INSERT ON public.ledger
 DEFERRABLE INITIALLY DEFERRED
 FOR EACH ROW EXECUTE FUNCTION public.test_validate_reversal_group();
