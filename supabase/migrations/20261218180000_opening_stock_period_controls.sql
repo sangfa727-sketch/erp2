@@ -43,11 +43,29 @@ CREATE TABLE IF NOT EXISTS public.opening_stock_entries (
   journal_entry_group_id uuid NOT NULL UNIQUE,
   request_id uuid NOT NULL,
   created_by uuid NOT NULL REFERENCES public.profiles(id),
+  previous_stock_qty numeric NOT NULL DEFAULT 0,
+  previous_landing_cost numeric,
+  reversed_at timestamptz,
+  reversal_entry_group_id uuid,
+  reversal_request_id uuid,
+  reversal_reason text,
+  reversed_by uuid REFERENCES public.profiles(id),
   notes text,
   created_at timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT opening_stock_entries_company_product_key UNIQUE(company_id, product_id),
-  CONSTRAINT opening_stock_entries_company_id_id_key UNIQUE(company_id, id)
+  CONSTRAINT opening_stock_entries_company_id_id_key UNIQUE(company_id, id),
+  CONSTRAINT opening_stock_entries_reversal_metadata_check CHECK (
+    (reversed_at IS NULL AND reversal_entry_group_id IS NULL
+      AND reversal_request_id IS NULL AND reversal_reason IS NULL AND reversed_by IS NULL)
+    OR
+    (reversed_at IS NOT NULL AND reversal_entry_group_id IS NOT NULL
+      AND reversal_request_id IS NOT NULL AND reversal_reason IS NOT NULL AND reversed_by IS NOT NULL)
+  ),
+  CONSTRAINT opening_stock_entries_reversal_group_key UNIQUE(company_id, reversal_entry_group_id),
+  CONSTRAINT opening_stock_entries_reversal_request_key UNIQUE(company_id, reversal_request_id)
 );
+CREATE UNIQUE INDEX IF NOT EXISTS opening_stock_entries_one_active_product_idx
+  ON public.opening_stock_entries(company_id, product_id)
+  WHERE reversed_at IS NULL;
 -- Index the history probes so opening eligibility remains bounded as transaction volume grows.
 CREATE INDEX IF NOT EXISTS opening_stock_entries_request_lookup_idx
   ON public.opening_stock_entries(company_id, request_id);
@@ -340,6 +358,7 @@ BEGIN
   IF EXISTS (
     SELECT 1 FROM public.opening_stock_entries e
     WHERE e.company_id = v_company_id AND e.product_id = p_product_id
+      AND e.reversed_at IS NULL
   ) THEN
     RAISE EXCEPTION 'Opening stock has already been posted for this product'
       USING ERRCODE = '23505';
@@ -376,11 +395,12 @@ BEGIN
 
   INSERT INTO public.opening_stock_entries(
     id, company_id, product_id, quantity, landing_unit_cost, total_cost,
-    occurred_at, journal_entry_group_id, request_id, created_by, notes
+    occurred_at, journal_entry_group_id, request_id, created_by,
+    previous_stock_qty, previous_landing_cost, notes
   ) VALUES (
     v_opening_id, v_company_id, p_product_id, p_quantity, p_landing_unit_cost,
     v_total_cost, p_occurred_at, v_entry_group_id, p_request_id, v_profile_id,
-    v_notes
+    coalesce(v_old_qty,0), v_old_landing_cost, v_notes
   );
 
   INSERT INTO public.ledger(company_id, account_code, debit, credit, entry_group_id, ref_id, description)
