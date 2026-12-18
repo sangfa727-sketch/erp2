@@ -427,6 +427,196 @@ BEGIN
 END;
 $function$;
 
+
+-- Reverse an Opening Stock posting only while no downstream stock movement has
+-- occurred. The reversal and restored product valuation are atomic.
+CREATE OR REPLACE FUNCTION public.rpc_reverse_opening_stock(
+  p_request_id uuid,
+  p_idempotency_key text,
+  p_opening_stock_id uuid,
+  p_reason text,
+  p_occurred_at timestamptz DEFAULT now()
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, extensions, public, pg_temp
+AS $function$
+DECLARE
+  v_company_id uuid := public.current_company_id();
+  v_profile_id uuid;
+  v_product_id uuid;
+  v_opening public.opening_stock_entries%ROWTYPE;
+  v_existing_request_id uuid;
+  v_existing_reversal public.opening_stock_entries%ROWTYPE;
+  v_existing_reversal_group_id uuid;
+  v_current_qty numeric;
+  v_current_landing_cost numeric;
+  v_reversal_group_id uuid := gen_random_uuid();
+  v_reason text := nullif(btrim(p_reason), '');
+BEGIN
+  PERFORM public.fn_assert_manual_permission(ARRAY['products', 'inventory', 'grn']);
+  IF v_company_id IS NULL THEN
+    RAISE EXCEPTION 'No company context' USING ERRCODE = '42501';
+  END IF;
+  IF p_request_id IS NULL OR p_idempotency_key IS NULL
+     OR length(btrim(p_idempotency_key)) < 8 OR length(p_idempotency_key) > 200
+     OR p_opening_stock_id IS NULL OR v_reason IS NULL OR length(v_reason) > 500
+     OR p_occurred_at IS NULL THEN
+    RAISE EXCEPTION 'Request, idempotency key, opening-stock id, reason and reversal date are required'
+      USING ERRCODE = '22023';
+  END IF;
+
+  SELECT p.id INTO v_profile_id
+  FROM public.profiles p
+  WHERE p.auth_user_id = auth.uid()::text
+    AND p.company_id = v_company_id
+    AND coalesce(p.is_active, true)
+    AND NOT coalesce(p.is_deleted, false)
+  ORDER BY p.created_at NULLS LAST, p.id
+  LIMIT 1;
+  IF v_profile_id IS NULL THEN
+    RAISE EXCEPTION 'Active staff profile not found' USING ERRCODE = '42501';
+  END IF;
+
+  IF NOT public.fn_claim_idempotency(v_company_id, 'OPENING_STOCK_REVERSE', p_idempotency_key, p_request_id) THEN
+    SELECT k.first_request_id INTO v_existing_request_id
+    FROM public.idempotency_keys k
+    WHERE k.company_id = v_company_id
+      AND k.scope = 'OPENING_STOCK_REVERSE'
+      AND k.key = p_idempotency_key
+    FOR UPDATE;
+    IF v_existing_request_id IS DISTINCT FROM p_request_id THEN
+      RAISE EXCEPTION 'Opening stock reversal idempotency key was reused with a different request id'
+        USING ERRCODE = '23505';
+    END IF;
+
+    SELECT e.* INTO v_existing_reversal
+    FROM public.opening_stock_entries e
+    WHERE e.company_id = v_company_id AND e.reversal_request_id = p_request_id;
+    IF NOT FOUND
+       OR v_existing_reversal.id IS DISTINCT FROM p_opening_stock_id
+       OR v_existing_reversal.reversal_reason IS DISTINCT FROM v_reason
+       OR v_existing_reversal.reversed_at IS DISTINCT FROM p_occurred_at THEN
+      RAISE EXCEPTION 'Opening stock reversal idempotency key was reused with a different payload'
+        USING ERRCODE = '23505';
+    END IF;
+    RETURN jsonb_build_object('success', true, 'status', 'DUPLICATE',
+      'opening_stock_id', v_existing_reversal.id,
+      'reversal_entry_group_id', v_existing_reversal.reversal_entry_group_id,
+      'reversed_at', v_existing_reversal.reversed_at);
+  END IF;
+
+  PERFORM public.fn_assert_accounting_period_open(v_company_id, p_occurred_at);
+
+  -- Read product id first, then lock product before source row to preserve the
+  -- same product -> opening-source lock order as the posting RPC.
+  SELECT e.product_id INTO v_product_id
+  FROM public.opening_stock_entries e
+  WHERE e.id = p_opening_stock_id AND e.company_id = v_company_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Opening stock entry not found in current company' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT p.stock_qty, p.landing_cost
+  INTO v_current_qty, v_current_landing_cost
+  FROM public.products p
+  WHERE p.id = v_product_id AND p.company_id = v_company_id
+    AND coalesce(p.is_deleted, false) = false
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Opening stock product not found or deleted' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT e.* INTO v_opening
+  FROM public.opening_stock_entries e
+  WHERE e.id = p_opening_stock_id AND e.company_id = v_company_id
+  FOR UPDATE;
+  IF NOT FOUND OR v_opening.reversed_at IS NOT NULL THEN
+    RAISE EXCEPTION 'Opening stock entry is already reversed or unavailable'
+      USING ERRCODE = '23505';
+  END IF;
+
+  IF coalesce(v_current_qty, 0) IS DISTINCT FROM v_opening.quantity
+     OR v_current_landing_cost IS DISTINCT FROM v_opening.landing_unit_cost THEN
+    RAISE EXCEPTION 'Opening stock cannot be reversed because current stock or landed cost has changed'
+      USING ERRCODE = '23514';
+  END IF;
+
+  -- A reversal is safe only before any downstream movement. Never infer a
+  -- compensating quantity from a later stock balance.
+  IF EXISTS (SELECT 1 FROM public.purchase_items i WHERE i.product_id = v_product_id)
+     OR EXISTS (SELECT 1 FROM public.grn_items i WHERE i.product_id = v_product_id)
+     OR EXISTS (SELECT 1 FROM public.transaction_items i WHERE i.product_id = v_product_id)
+     OR EXISTS (SELECT 1 FROM public.damage_inventory i WHERE i.product_id = v_product_id)
+     OR EXISTS (SELECT 1 FROM public.damaged_stock i WHERE i.product_id = v_product_id)
+     OR EXISTS (SELECT 1 FROM public.grn_product_cost_snapshots i WHERE i.product_id = v_product_id)
+     OR EXISTS (
+       SELECT 1 FROM public.audit_events a
+       WHERE a.event_name = 'manual_stock_adjustment'
+         AND a.payload_json->>'product_id' = v_product_id::text
+     ) THEN
+    RAISE EXCEPTION 'Opening stock cannot be reversed after downstream inventory activity; use a reviewed source correction'
+      USING ERRCODE = '23514';
+  END IF;
+
+  SELECT c.reversal_entry_group_id INTO v_existing_reversal_group_id
+  FROM public.ledger_reversal_claims c
+  WHERE c.company_id = v_company_id
+    AND c.original_entry_group_id = v_opening.journal_entry_group_id
+  FOR UPDATE;
+  IF NOT FOUND OR v_existing_reversal_group_id IS NOT NULL THEN
+    RAISE EXCEPTION 'Opening stock journal is already reversed or missing its reversal claim'
+      USING ERRCODE = '23505';
+  END IF;
+
+  -- Ledger reversal guard validates exact swapped lines and claims this original group.
+  INSERT INTO public.ledger(
+    company_id, account_code, debit, credit, entry_group_id, ref_id,
+    description, reversal_of_entry_group_id, reversal_reason
+  )
+  VALUES
+    (v_company_id, '3000', v_opening.total_cost, 0, v_reversal_group_id,
+      v_opening.id, 'Opening stock reversal - ' || v_opening.product_id,
+      v_opening.journal_entry_group_id, v_reason),
+    (v_company_id, '1200', 0, v_opening.total_cost, v_reversal_group_id,
+      v_opening.id, 'Inventory opening reversal - ' || v_opening.product_id,
+      v_opening.journal_entry_group_id, v_reason);
+
+  UPDATE public.products
+  SET stock_qty = v_opening.previous_stock_qty,
+      landing_cost = v_opening.previous_landing_cost
+  WHERE id = v_product_id AND company_id = v_company_id;
+
+  UPDATE public.opening_stock_entries
+  SET reversed_at = p_occurred_at,
+      reversal_entry_group_id = v_reversal_group_id,
+      reversal_request_id = p_request_id,
+      reversal_reason = v_reason,
+      reversed_by = v_profile_id
+  WHERE id = v_opening.id AND company_id = v_company_id
+    AND reversed_at IS NULL;
+
+  INSERT INTO public.audit_events(company_id, user_id, request_id, event_name, payload_json)
+  VALUES (v_company_id, v_profile_id, p_request_id, 'opening_stock_reversed', jsonb_build_object(
+    'opening_stock_id', v_opening.id, 'product_id', v_product_id,
+    'quantity_reversed', v_opening.quantity, 'landing_unit_cost_reversed', v_opening.landing_unit_cost,
+    'total_cost_reversed', v_opening.total_cost,
+    'quantity_restored', v_opening.previous_stock_qty,
+    'landing_cost_restored', v_opening.previous_landing_cost,
+    'original_entry_group_id', v_opening.journal_entry_group_id,
+    'reversal_entry_group_id', v_reversal_group_id,
+    'reason', v_reason, 'reversed_at', p_occurred_at
+  ));
+
+  RETURN jsonb_build_object('success', true, 'status', 'REVERSED',
+    'opening_stock_id', v_opening.id, 'product_id', v_product_id,
+    'reversal_entry_group_id', v_reversal_group_id,
+    'quantity_restored', v_opening.previous_stock_qty,
+    'landing_cost_restored', v_opening.previous_landing_cost);
+END;
+$function$;
+
 -- Preserve the existing Product Creation API signature, but prohibit stock/cost
 -- initialization outside the reviewed opening-stock workflow.
 CREATE OR REPLACE FUNCTION public.rpc_create_product(
@@ -650,9 +840,11 @@ GRANT EXECUTE ON FUNCTION public.rpc_create_product_manual(text,text,text,numeri
 REVOKE ALL ON FUNCTION public.rpc_lock_accounting_period(date,date,text) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.rpc_unlock_accounting_period(uuid,text) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.rpc_post_opening_stock(uuid,text,uuid,numeric,numeric,timestamptz,text) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.rpc_reverse_opening_stock(uuid,text,uuid,text,timestamptz) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.rpc_lock_accounting_period(date,date,text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_unlock_accounting_period(uuid,text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_post_opening_stock(uuid,text,uuid,numeric,numeric,timestamptz,text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_reverse_opening_stock(uuid,text,uuid,text,timestamptz) TO authenticated;
 REVOKE ALL ON FUNCTION public.rpc_create_product(uuid,text,text,text,numeric,numeric,numeric,numeric) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_create_product(uuid,text,text,text,numeric,numeric,numeric,numeric) TO service_role;
 
