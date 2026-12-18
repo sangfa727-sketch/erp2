@@ -812,4 +812,28 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/opening_stock_fixture.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261218180000_opening_stock_period_controls.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261218180000_opening_stock_period_controls.sql
+          # Race two distinct opening-stock requests for the same product.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "INSERT INTO public.products(id,company_id,sku,name,stock_qty,landing_cost) VALUES ('77777777-7777-4777-8777-777777777777','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','RACE-OPEN-1','Concurrent Opening Product',0,NULL)"
+          PGAPPNAME=opening_stock_first psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false); SELECT set_config('test.company_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false); SELECT set_config('test.permission','yes',false); SELECT set_config('test.pause_posting','yes',false); SELECT public.rpc_post_opening_stock('88888888-8888-4888-8888-888888888881','opening-concurrency-first-0001','77777777-7777-4777-8777-777777777777',4,10,'2026-10-01 12:00:00+00','first concurrent opening');" >/tmp/opening-stock-first.log 2>&1 &
+          first_pid=$!
+          waiting=0
+          for attempt in $(seq 1 100); do
+            waiting="$(psql "$DATABASE_URL" -Atq -c "SELECT count(*) FROM pg_stat_activity WHERE application_name='opening_stock_first' AND wait_event='PgSleep'")"
+            if [ "$waiting" = "1" ]; then break; fi
+            sleep 0.1
+          done
+          if [ "$waiting" != "1" ]; then
+            echo "First opening-stock transaction did not reach the controlled ledger pause"
+            cat /tmp/opening-stock-first.log
+            kill "$first_pid" 2>/dev/null || true
+            exit 1
+          fi
+          if psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false); SELECT set_config('test.company_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false); SELECT set_config('test.permission','yes',false); SELECT public.rpc_post_opening_stock('88888888-8888-4888-8888-888888888882','opening-concurrency-second-0001','77777777-7777-4777-8777-777777777777',4,10,'2026-10-01 12:00:00+00','second concurrent opening');" >/tmp/opening-stock-second.log 2>&1; then
+            wait "$first_pid"
+            echo "Concurrent second opening-stock posting unexpectedly succeeded"
+            exit 1
+          fi
+          wait "$first_pid"
+          grep -q "Opening stock can only be posted to a product with zero stock" /tmp/opening-stock-second.log
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF (SELECT stock_qty FROM public.products WHERE id='77777777-7777-4777-8777-777777777777') <> 4 OR (SELECT count(*) FROM public.opening_stock_entries WHERE product_id='77777777-7777-4777-8777-777777777777') <> 1 OR (SELECT count(*) FROM public.ledger WHERE ref_id=(SELECT id FROM public.opening_stock_entries WHERE product_id='77777777-7777-4777-8777-777777777777')) <> 2 THEN RAISE EXCEPTION 'Concurrent opening stock race produced duplicate or inconsistent postings'; END IF; END \$\$;"
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/opening_stock_runtime.sql
