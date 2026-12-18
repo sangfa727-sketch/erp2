@@ -161,7 +161,7 @@ BEGIN
    RAISE EXCEPTION 'Opening reversal unexpectedly succeeded without Settings permission';
  EXCEPTION WHEN insufficient_privilege THEN NULL;
  END;
- SELECT set_config('test.permissions','products,inventory,grn,settings',false);
+ PERFORM set_config('test.permissions','products,inventory,grn,settings',false);
  v_reversal := public.rpc_reverse_opening_stock(
    '13131313-1313-4313-8313-131313131313','opening-reversal-request-0001',
    v_opening2_id,'Count verified lower than first entry','2026-09-02 12:00:00+00'
