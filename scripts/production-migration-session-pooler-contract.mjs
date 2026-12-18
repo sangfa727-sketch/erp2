@@ -16,7 +16,7 @@ if (!workflow.includes('- PREFLIGHT')) throw new Error('The workflow must expose
 if (!workflow.includes("if: github.ref == 'refs/heads/main' && (inputs.confirm_production == 'PREFLIGHT' || inputs.confirm_production == 'APPLY')")) throw new Error('Preflight must run for PREFLIGHT and APPLY selections.');
 if (!workflow.includes("if: github.ref == 'refs/heads/main' && inputs.confirm_production == 'APPLY'")) throw new Error('The apply job must run only after an explicit APPLY selection.');
 if (!workflow.includes('  apply:\n    needs: preflight')) throw new Error('Apply must remain dependent on successful preflight.');
-if (!workflow.includes('default: "20261218190000"')) throw new Error('The expected pending list must include the reviewed inventory adjustment migration.');
+if (!workflow.includes('default: "20261218193000"')) throw new Error('The expected pending list must include the reviewed GRN accounting-period migration.');
 if (!workflow.includes('successful("Ledger insert guard PostgreSQL 17")')) throw new Error('Production preflight must require the Ledger insert and reversal integrity PostgreSQL 17 check to be green.');
 if (!ledgerWorkflow.includes('  push:\n    branches: [main]\n')) throw new Error('Ledger guard PostgreSQL 17 must run on every main revision so preflight can verify the exact migration SHA.');
 if (!workflow.includes('successful("API role privilege hardening PostgreSQL 17")')) throw new Error('Production preflight must require the API role privilege hardening PostgreSQL 17 check to be green.');
