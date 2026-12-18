@@ -63,7 +63,7 @@ export default function InventoryPage() {
           .select('id,name,sku,stock_qty,reorder_level,selling_price,base_cost,landing_cost')
           .eq('is_deleted', false).eq('company_id', cid).order('name'),
         supabase.from('inventory_adjustment_entries')
-          .select('id,product_id,quantity_delta,previous_quantity,new_quantity,landed_unit_cost,adjustment_value,occurred_at,reason,reversed_at,created_at,product:product_id(name,sku)')
+          .select('id,product_id,quantity_delta,previous_quantity,new_quantity,landed_unit_cost,adjustment_value,occurred_at,reason,reversed_at,created_at,product:products!inventory_adjustment_entries_product_id_fkey(name,sku)')
           .eq('company_id', cid).order('created_at', { ascending: false }).limit(100),
         supabase.rpc('fn_has_manual_permission', { p_required_permissions: ['settings'] }),
       ])
