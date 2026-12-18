@@ -78,6 +78,20 @@ BEGIN
     OR (SELECT count(*) FROM public.ledger WHERE ref_id=v_opening_id) <> 2 THEN
    RAISE EXCEPTION 'Idempotent replay created duplicate journal rows';
  END IF;
+ BEGIN
+   PERFORM public.rpc_post_opening_stock(
+     v_request,'opening-idempotency-0001',v_product_id,11,12.345,'2026-12-01 12:00:00+00','Verified opening count'
+   );
+   RAISE EXCEPTION 'Idempotency key unexpectedly accepted a changed payload';
+ EXCEPTION WHEN unique_violation THEN NULL;
+ END;
+ BEGIN
+   PERFORM public.rpc_post_opening_stock(
+     '23232323-2323-4232-8232-232323232323','opening-idempotency-0001',v_product_id,10,12.345,'2026-12-01 12:00:00+00','Verified opening count'
+   );
+   RAISE EXCEPTION 'Idempotency key unexpectedly accepted a different request id';
+ EXCEPTION WHEN unique_violation THEN NULL;
+ END;
 
  BEGIN
    PERFORM public.rpc_post_opening_stock(
