@@ -18,6 +18,17 @@ BEGIN
     RAISE EXCEPTION 'Rejected AR payment inserted a source row';
   END IF;
 
+  -- Updating an existing payment into a locked period must also be rejected.
+  BEGIN
+    UPDATE public.ar_payments SET payment_date='2026-12-18'
+    WHERE id='50000000-0000-4000-8000-000000000003';
+    RAISE EXCEPTION 'AR payment date update into a locked period unexpectedly succeeded';
+  EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
+  END;
+  IF (SELECT payment_date FROM public.ar_payments WHERE id='50000000-0000-4000-8000-000000000003') <> '2026-11-30'::date THEN
+    RAISE EXCEPTION 'Rejected AR payment date update changed the source row';
+  END IF;
+
   -- Explicit NULL payment_date must fall back to the company-local date and remain guarded.
   BEGIN
     INSERT INTO public.ar_payments(id,company_id,payment_date)
