@@ -8,6 +8,15 @@ BEGIN
 END
 $roles$;
 
+
+CREATE FUNCTION public.rpc_save_shipment_v2(
+  uuid,text,text,uuid,date,text,text,text,text,text,text,text,numeric,numeric,numeric,text,text
+) RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,public AS $rpc$
+  SELECT '{}'::jsonb
+$rpc$;
+REVOKE ALL ON FUNCTION public.rpc_save_shipment_v2(uuid,text,text,uuid,date,text,text,text,text,text,text,text,numeric,numeric,numeric,text,text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.rpc_save_shipment_v2(uuid,text,text,uuid,date,text,text,text,text,text,text,text,numeric,numeric,numeric,text,text) TO authenticated;
+
 CREATE TABLE public.companies (
   id uuid PRIMARY KEY,
   accounting_timezone text NOT NULL DEFAULT 'Asia/Yangon'
