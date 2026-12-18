@@ -20,7 +20,7 @@ on:
         description: "Exact comma-separated local-only migration versions expected; use none when no migrations are pending"
         required: true
         type: string
-        default: "20261217080000,20261217090000,20261217100000,20261217110000,20261217180000,20261218035859"
+        default: "20261218035859"
 
 permissions:
   contents: read
