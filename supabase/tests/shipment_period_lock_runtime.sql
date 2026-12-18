@@ -69,6 +69,14 @@ BEGIN
       'public.fn_guard_shipment_delivery_period()','EXECUTE') THEN
     RAISE EXCEPTION 'Trigger function must not be directly executable by API roles';
   END IF;
+  IF NOT has_function_privilege('authenticated',
+      'public.rpc_save_shipment_v2(uuid,text,text,uuid,date,text,text,text,text,text,text,text,numeric,numeric,numeric,text,text)','EXECUTE')
+     OR has_function_privilege('anon',
+      'public.rpc_save_shipment_v2(uuid,text,text,uuid,date,text,text,text,text,text,text,text,numeric,numeric,numeric,text,text)','EXECUTE')
+     OR has_function_privilege('PUBLIC',
+      'public.rpc_save_shipment_v2(uuid,text,text,uuid,date,text,text,text,text,text,text,text,numeric,numeric,numeric,text,text)','EXECUTE') THEN
+    RAISE EXCEPTION 'Shipment RPC execute grants were not preserved';
+  END IF;
   IF NOT EXISTS (
     SELECT 1 FROM pg_trigger
     WHERE tgname='shipments_accounting_period_delivery_guard'
