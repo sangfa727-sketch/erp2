@@ -48,6 +48,23 @@ begin
   end if;
 
   if new.reversal_of_entry_group_id is null then
+    if exists (
+      select 1 from public.ledger_reversal_claims c
+      where c.company_id = new.company_id
+        and c.original_entry_group_id = new.entry_group_id
+    ) then
+      raise exception 'A reversed original ledger group cannot receive additional rows'
+        using errcode = '23505';
+    end if;
+    if exists (
+      select 1 from public.ledger existing
+      where existing.company_id = new.company_id
+        and existing.entry_group_id = new.entry_group_id
+        and existing.reversal_of_entry_group_id is not null
+    ) then
+      raise exception 'A reversal entry group cannot receive normal ledger rows'
+        using errcode = '23505';
+    end if;
     if new.reversal_reason is not null then
       raise exception 'A non-reversal ledger entry cannot contain a reversal reason'
         using errcode = '23514';
@@ -71,6 +88,17 @@ begin
   if new.reversal_of_entry_group_id = new.entry_group_id
      or nullif(btrim(new.reversal_reason), '') is null then
     raise exception 'Reversal entry requires a distinct reversal group and a reason'
+      using errcode = '23514';
+  end if;
+
+  if exists (
+    select 1 from public.ledger existing
+    where existing.company_id = new.company_id
+      and existing.entry_group_id = new.entry_group_id
+      and (existing.reversal_of_entry_group_id is distinct from new.reversal_of_entry_group_id
+           or existing.reversal_reason is distinct from new.reversal_reason)
+  ) then
+    raise exception 'Ledger entry group cannot mix normal rows or different reversal targets'
       using errcode = '23514';
   end if;
 
