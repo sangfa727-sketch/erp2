@@ -44,6 +44,7 @@ BEGIN
     WHERE t.tgrelid = 'public.ledger'::regclass
       AND t.tgname = 'trg_validate_ledger_reversal_group'
       AND NOT t.tgisinternal AND t.tgenabled <> 'D'
+      AND t.tgdeferrable AND t.tginitdeferred
   ) THEN
     RAISE EXCEPTION 'Active Ledger insert and deferred reversal integrity triggers are required';
   END IF;
