@@ -9,6 +9,7 @@ const checks = [
   ['opening stock is unique per tenant product', /UNIQUE\s*\(company_id,\s*product_id\)/i.test(migration)],
   ['opening stock has idempotency claim', migration.includes("fn_claim_idempotency(v_company_id, 'OPENING_STOCK_POST'")],
   ['opening stock checks company period locks', migration.includes('fn_assert_accounting_period_open(v_company_id, p_occurred_at)')],
+  ['opening stock rejects prior purchase, GRN, sales and adjustment history', migration.includes('public.purchase_items') && migration.includes('public.grn_items') && migration.includes('public.transaction_items') && migration.includes('manual_stock_adjustment')],
   ['opening stock posts inventory debit', /'1200',\s*v_total_cost,\s*0/i.test(migration)],
   ['opening stock posts opening equity credit', /'3000',\s*0,\s*v_total_cost/i.test(migration)],
   ['opening stock and audit are one RPC transaction', migration.includes("'opening_stock_posted'") && migration.includes('INSERT INTO public.ledger')],
