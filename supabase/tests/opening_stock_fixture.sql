@@ -91,12 +91,12 @@ BEGIN
    INSERT INTO public.ledger_reversal_claims(company_id,original_entry_group_id)
    VALUES(NEW.company_id,NEW.entry_group_id) ON CONFLICT(company_id,original_entry_group_id) DO NOTHING;
  ELSE
-   INSERT INTO public.ledger_reversal_claims(company_id,original_entry_group_id,reversal_entry_group_id)
+   INSERT INTO public.ledger_reversal_claims AS claim(company_id,original_entry_group_id,reversal_entry_group_id)
    VALUES(NEW.company_id,NEW.reversal_of_entry_group_id,NEW.entry_group_id)
    ON CONFLICT(company_id,original_entry_group_id)
    DO UPDATE SET reversal_entry_group_id=EXCLUDED.reversal_entry_group_id
-   WHERE public.ledger_reversal_claims.reversal_entry_group_id IS NULL
-      OR public.ledger_reversal_claims.reversal_entry_group_id=EXCLUDED.reversal_entry_group_id;
+   WHERE claim.reversal_entry_group_id IS NULL
+      OR claim.reversal_entry_group_id=EXCLUDED.reversal_entry_group_id;
    IF NOT FOUND THEN RAISE EXCEPTION 'Original journal group already has a reversal'; END IF;
  END IF;
  IF current_setting('test.pause_posting',true) = 'yes' THEN
