@@ -1,0 +1,59 @@
+name: Ledger insert guard PostgreSQL 17
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'supabase/migrations/20261218120000_ledger_insert_reversal_integrity.sql'
+      - 'supabase/tests/ledger_insert_reversal_fixture.sql'
+      - 'supabase/tests/ledger_insert_reversal_runtime.sql'
+      - '.github/workflows/ledger-insert-guard-postgres17.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/migrations/20261218120000_ledger_insert_reversal_integrity.sql'
+      - 'supabase/tests/ledger_insert_reversal_fixture.sql'
+      - 'supabase/tests/ledger_insert_reversal_runtime.sql'
+      - '.github/workflows/ledger-insert-guard-postgres17.yml'
+  workflow_dispatch:
+
+jobs:
+  ledger-insert-guard-postgres17:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: ledger_guard_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d ledger_guard_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create API roles and synthetic schema
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d ledger_guard_test -v ON_ERROR_STOP=1 <<'SQL'
+          DO $roles$
+          BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='anon') THEN CREATE ROLE anon NOLOGIN; END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='service_role') THEN CREATE ROLE service_role NOLOGIN; END IF;
+          END
+          $roles$;
+          SQL
+          psql -h localhost -U postgres -d ledger_guard_test -v ON_ERROR_STOP=1 -f supabase/tests/ledger_insert_reversal_fixture.sql
+      - name: Apply migration twice and run runtime regression tests
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d ledger_guard_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261218120000_ledger_insert_reversal_integrity.sql
+          psql -h localhost -U postgres -d ledger_guard_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261218120000_ledger_insert_reversal_integrity.sql
+          psql -h localhost -U postgres -d ledger_guard_test -v ON_ERROR_STOP=1 -f supabase/tests/ledger_insert_reversal_runtime.sql
