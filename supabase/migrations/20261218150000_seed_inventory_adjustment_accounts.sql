@@ -15,11 +15,11 @@ BEGIN
 
   IF EXISTS (
     SELECT 1 FROM public.company_chart_of_accounts
-    WHERE (code='3000' AND (name IS DISTINCT FROM 'Opening Balance Equity' OR account_type IS DISTINCT FROM 'Equity'))
-       OR (code='4100' AND (name IS DISTINCT FROM 'Inventory Adjustment Gain' OR account_type IS DISTINCT FROM 'Revenue'))
-       OR (code='5110' AND (name IS DISTINCT FROM 'Inventory Shrinkage Loss' OR account_type IS DISTINCT FROM 'Expense'))
+    WHERE (code='3000' AND (name IS DISTINCT FROM 'Opening Balance Equity' OR account_type IS DISTINCT FROM 'Equity' OR is_active IS DISTINCT FROM true))
+       OR (code='4100' AND (name IS DISTINCT FROM 'Inventory Adjustment Gain' OR account_type IS DISTINCT FROM 'Revenue' OR is_active IS DISTINCT FROM true))
+       OR (code='5110' AND (name IS DISTINCT FROM 'Inventory Shrinkage Loss' OR account_type IS DISTINCT FROM 'Expense' OR is_active IS DISTINCT FROM true))
   ) THEN
-    RAISE EXCEPTION 'COA seed conflict: a company already uses a target code with a different definition';
+    RAISE EXCEPTION 'COA seed conflict: a company already uses a target code with a different definition or inactive status';
   END IF;
 END
 $preflight$;
@@ -53,7 +53,7 @@ BEGIN
     WHERE NOT EXISTS (
       SELECT 1 FROM public.company_chart_of_accounts coa
       WHERE coa.company_id=c.id AND coa.code=required.code
-        AND coa.name=required.name AND coa.account_type=required.account_type
+        AND coa.name=required.name AND coa.account_type=required.account_type AND coa.is_active IS TRUE
     )
   ) THEN
     RAISE EXCEPTION 'COA seed verification failed: one or more companies lack required inventory accounting accounts';
