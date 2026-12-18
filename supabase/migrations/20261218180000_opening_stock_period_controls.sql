@@ -432,7 +432,125 @@ BEGIN
 END;
 $function$;
 
+
+-- Manual Product Management must use an authenticated, tenant-scoped RPC.
+-- The legacy rpc_create_product remains service-role-only for its existing API route.
+CREATE OR REPLACE FUNCTION public.rpc_create_product_manual(
+  p_name text,
+  p_unit text DEFAULT 'ခု',
+  p_sku text DEFAULT NULL,
+  p_selling_price numeric DEFAULT 0,
+  p_base_cost numeric DEFAULT 0,
+  p_reorder_level numeric DEFAULT 5,
+  p_category_id integer DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, extensions, public, pg_temp
+AS $function$
+DECLARE
+  v_company_id uuid := public.current_company_id();
+  v_profile_id uuid;
+  v_product_id uuid := gen_random_uuid();
+  v_sku text;
+  v_suffix text;
+BEGIN
+  PERFORM public.fn_assert_manual_permission(ARRAY['products']);
+  IF v_company_id IS NULL THEN
+    RAISE EXCEPTION 'No company context' USING ERRCODE = '42501';
+  END IF;
+  IF p_name IS NULL OR length(btrim(p_name)) = 0 OR length(p_name) > 200 THEN
+    RAISE EXCEPTION 'Product name is required (max 200 characters)' USING ERRCODE = '22023';
+  END IF;
+  IF coalesce(p_selling_price,0) <= 0 OR coalesce(p_base_cost,0) < 0
+     OR coalesce(p_reorder_level,5) < 0
+     OR coalesce(p_selling_price,0)::text IN ('NaN','Infinity','-Infinity')
+     OR coalesce(p_base_cost,0)::text IN ('NaN','Infinity','-Infinity')
+     OR coalesce(p_reorder_level,5)::text IN ('NaN','Infinity','-Infinity') THEN
+    RAISE EXCEPTION 'Product prices and reorder level must be finite and valid'
+      USING ERRCODE = '22023';
+  END IF;
+  IF p_category_id IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM public.categories c
+    WHERE c.id = p_category_id AND c.company_id = v_company_id
+  ) THEN
+    RAISE EXCEPTION 'Product category does not belong to the current company'
+      USING ERRCODE = '42501';
+  END IF;
+
+  SELECT p.id INTO v_profile_id
+  FROM public.profiles p
+  WHERE p.auth_user_id = auth.uid()::text AND p.company_id = v_company_id
+    AND coalesce(p.is_active,true) AND NOT coalesce(p.is_deleted,false)
+  ORDER BY p.created_at NULLS LAST,p.id LIMIT 1;
+  IF v_profile_id IS NULL THEN
+    RAISE EXCEPTION 'Active staff profile not found' USING ERRCODE = '42501';
+  END IF;
+
+  -- Serialize duplicate-name checks for concurrent product creation in one tenant.
+  PERFORM pg_advisory_xact_lock(hashtextextended(
+    v_company_id::text || '|product-name|' || lower(btrim(p_name)), 0
+  ));
+  IF EXISTS (
+    SELECT 1 FROM public.products p
+    WHERE p.company_id = v_company_id
+      AND lower(btrim(p.name)) = lower(btrim(p_name))
+      AND coalesce(p.is_deleted,false) = false
+  ) THEN
+    RAISE EXCEPTION 'Product "%" already exists', p_name USING ERRCODE = '23505';
+  END IF;
+
+  IF p_sku IS NOT NULL AND length(btrim(p_sku)) > 0 THEN
+    v_sku := btrim(p_sku);
+    IF EXISTS (
+      SELECT 1 FROM public.products p
+      WHERE p.company_id = v_company_id AND p.sku = v_sku
+        AND coalesce(p.is_deleted,false) = false
+    ) THEN
+      RAISE EXCEPTION 'SKU "%" already exists', v_sku USING ERRCODE = '23505';
+    END IF;
+  ELSE
+    FOR v_suffix IN 1..5 LOOP
+      v_sku := 'AUTO-' || to_char(now(),'YYYYMMDD') || '-' ||
+        upper(substr(md5(random()::text || clock_timestamp()::text),1,6));
+      EXIT WHEN NOT EXISTS (
+        SELECT 1 FROM public.products p
+        WHERE p.company_id = v_company_id AND p.sku = v_sku
+      );
+    END LOOP;
+    IF v_sku IS NULL OR EXISTS (
+      SELECT 1 FROM public.products p WHERE p.company_id=v_company_id AND p.sku=v_sku
+    ) THEN
+      RAISE EXCEPTION 'Unable to allocate a unique product SKU; retry'
+        USING ERRCODE = '23505';
+    END IF;
+  END IF;
+
+  INSERT INTO public.products(
+    id,company_id,category_id,sku,name,unit,selling_price,base_cost,
+    landing_cost,stock_qty,reorder_level,is_deleted
+  ) VALUES (
+    v_product_id,v_company_id,p_category_id,v_sku,btrim(p_name),
+    coalesce(nullif(btrim(p_unit),''),'ခု'),coalesce(p_selling_price,0),
+    coalesce(p_base_cost,0),NULL,0,coalesce(p_reorder_level,5),false
+  );
+
+  INSERT INTO public.audit_events(company_id,user_id,event_name,payload_json)
+  VALUES (v_company_id,v_profile_id,'product_created',jsonb_build_object(
+    'product_id',v_product_id,'sku',v_sku,'name',btrim(p_name),
+    'stock_qty',0,'landing_cost',NULL,'base_cost',coalesce(p_base_cost,0),
+    'category_id',p_category_id
+  ));
+
+  RETURN jsonb_build_object('success',true,'product_id',v_product_id,
+    'product_name',btrim(p_name),'sku',v_sku,'stock_qty',0,'landing_cost',NULL);
+END;
+$function$;
+
 REVOKE ALL ON FUNCTION public.fn_assert_accounting_period_open(uuid,timestamptz) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION public.rpc_create_product_manual(text,text,text,numeric,numeric,numeric,integer) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.rpc_create_product_manual(text,text,text,numeric,numeric,numeric,integer) TO authenticated;
 REVOKE ALL ON FUNCTION public.rpc_lock_accounting_period(date,date,text) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.rpc_unlock_accounting_period(uuid,text) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.rpc_post_opening_stock(uuid,text,uuid,numeric,numeric,timestamptz,text) FROM PUBLIC, anon;
