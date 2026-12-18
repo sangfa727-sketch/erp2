@@ -690,7 +690,7 @@ jobs:
           test -n "$migration_file"
           cat > "$migration_file" <<'SQL'
           ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
-            REVOKE TRUNCATE, REFERENCES, TRIGGER ON TABLES FROM anon, authenticated, service_role;
+            REVOKE TRUNCATE, REFERENCES, TRIGGER ON TABLES FROM PUBLIC, anon, authenticated, service_role;
           DO $migration$
           DECLARE
             v_table record;
@@ -703,7 +703,7 @@ jobs:
                 AND c.relkind IN ('r', 'p')
             LOOP
               EXECUTE format(
-                'REVOKE TRUNCATE, REFERENCES, TRIGGER ON TABLE %I.%I FROM anon, authenticated, service_role',
+                'REVOKE TRUNCATE, REFERENCES, TRIGGER ON TABLE %I.%I FROM PUBLIC, anon, authenticated, service_role',
                 v_table.nspname,
                 v_table.relname
               );
@@ -721,11 +721,11 @@ jobs:
           END
           $roles$;
           ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
-            GRANT TRUNCATE, REFERENCES, TRIGGER ON TABLES TO anon, authenticated, service_role;
+            GRANT TRUNCATE, REFERENCES, TRIGGER ON TABLES TO PUBLIC, anon, authenticated, service_role;
           CREATE SCHEMA IF NOT EXISTS private_acl_fixture;
           CREATE TABLE public.acl_hardening_probe(id integer PRIMARY KEY, value text);
           CREATE TABLE private_acl_fixture.acl_hardening_probe(id integer PRIMARY KEY, value text);
-          GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON public.acl_hardening_probe TO anon, authenticated, service_role;
+          GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON public.acl_hardening_probe TO PUBLIC, anon, authenticated, service_role;
           GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON private_acl_fixture.acl_hardening_probe TO anon, authenticated, service_role;
           CREATE OR REPLACE FUNCTION public.acl_hardening_definer_probe()
           RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp
@@ -765,7 +765,7 @@ jobs:
               JOIN pg_catalog.pg_roles r ON r.oid=acl.grantee
               WHERE n.nspname='public'
                 AND d.defaclobjtype='r'
-                AND r.rolname IN ('anon','authenticated','service_role')
+                AND (acl.grantee=0 OR r.rolname IN ('anon','authenticated','service_role'))
                 AND acl.privilege_type IN ('TRUNCATE','REFERENCES','TRIGGER')
             ) THEN
               RAISE EXCEPTION 'Unsafe public default privileges remain';
