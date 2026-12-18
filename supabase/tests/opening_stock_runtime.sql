@@ -580,3 +580,35 @@ BEGIN
  END;
 END
 $inventory_adjustment$;
+
+
+-- Adjustment history is visible only to same-company users with an inventory-related permission.
+BEGIN;
+SET LOCAL ROLE authenticated;
+DO $inventory_adjustment_rls_allowed$
+DECLARE v_visible integer;
+BEGIN
+ SELECT count(*) INTO v_visible FROM public.inventory_adjustment_entries;
+ IF v_visible=0 THEN
+   RAISE EXCEPTION 'Inventory permission holder cannot read same-company adjustment history';
+ END IF;
+END
+$inventory_adjustment_rls_allowed$;
+RESET ROLE;
+COMMIT;
+
+SELECT set_config('test.permissions','settings',false);
+BEGIN;
+SET LOCAL ROLE authenticated;
+DO $inventory_adjustment_rls_denied$
+DECLARE v_visible integer;
+BEGIN
+ SELECT count(*) INTO v_visible FROM public.inventory_adjustment_entries;
+ IF v_visible<>0 THEN
+   RAISE EXCEPTION 'User without inventory-related permission can read adjustment history';
+ END IF;
+END
+$inventory_adjustment_rls_denied$;
+RESET ROLE;
+COMMIT;
+SELECT set_config('test.permissions','products,inventory,grn,settings',false);
