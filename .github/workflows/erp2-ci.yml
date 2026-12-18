@@ -691,3 +691,92 @@ jobs:
             fi
             grep -qi 'permission denied' "/tmp/truncate-$role.log"
           done
+
+  coa-seed-postgres17:
+    name: COA seed PostgreSQL 17
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: coa_seed_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d coa_seed_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Run isolated COA seed migration twice and verify existing/new companies
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/coa_seed_test
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/coa_seed_fixture.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261218150000_seed_inventory_adjustment_accounts.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261218150000_seed_inventory_adjustment_accounts.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/coa_seed_contract.sql
+          export PGPASSWORD=postgres
+          createdb -h localhost -U postgres coa_seed_conflict_test
+          CONFLICT_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/coa_seed_conflict_test
+          psql "$CONFLICT_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/coa_seed_fixture.sql
+          psql "$CONFLICT_DATABASE_URL" -v ON_ERROR_STOP=1 -c "INSERT INTO public.company_chart_of_accounts(company_id,code,name,account_type,is_active) VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','3000','Opening Balance Equity','Equity',false)"
+          if psql "$CONFLICT_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261218150000_seed_inventory_adjustment_accounts.sql; then
+            echo "Expected inactive COA conflict to fail migration preflight"
+            exit 1
+          fi
+          psql "$CONFLICT_DATABASE_URL" -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF EXISTS (SELECT 1 FROM public.chart_of_accounts WHERE code='3000') THEN RAISE EXCEPTION 'Failed migration partially inserted global COA'; END IF; IF NOT EXISTS (SELECT 1 FROM public.company_chart_of_accounts WHERE code='3000' AND is_active=false) THEN RAISE EXCEPTION 'Failed migration changed inactive mapping'; END IF; END \$\$;"
+          # Prove the migration lock serializes a concurrent company creation.
+          createdb -h localhost -U postgres coa_seed_concurrency_test
+          CONCURRENCY_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/coa_seed_concurrency_test
+          psql "$CONCURRENCY_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/coa_seed_fixture.sql
+          PGAPPNAME=coa_lock_holder psql "$CONCURRENCY_DATABASE_URL" -v ON_ERROR_STOP=1 -c "BEGIN; LOCK TABLE public.companies IN SHARE ROW EXCLUSIVE MODE; SELECT pg_sleep(8); COMMIT;" >/tmp/coa-lock-holder.log 2>&1 &
+          holder_pid=$!
+          holder_locked=0
+          for attempt in $(seq 1 100); do
+            holder_locked="$(psql "$CONCURRENCY_DATABASE_URL" -Atq -c "SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a ON a.pid=l.pid JOIN pg_class c ON c.oid=l.relation JOIN pg_namespace n ON n.oid=c.relnamespace WHERE a.application_name='coa_lock_holder' AND n.nspname='public' AND c.relname='companies' AND l.mode='ShareRowExclusiveLock' AND l.granted")"
+            if [ "$holder_locked" = "1" ]; then break; fi
+            sleep 0.1
+          done
+          if [ "$holder_locked" != "1" ]; then
+            echo "Synthetic lock holder failed to acquire the companies table lock"
+            cat /tmp/coa-lock-holder.log
+            kill "$holder_pid" 2>/dev/null || true
+            exit 1
+          fi
+          PGAPPNAME=coa_seed_migration psql "$CONCURRENCY_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261218150000_seed_inventory_adjustment_accounts.sql >/tmp/coa-migration.log 2>&1 &
+          migration_pid=$!
+          migration_waiting=0
+          for attempt in $(seq 1 100); do
+            migration_waiting="$(psql "$CONCURRENCY_DATABASE_URL" -Atq -c "SELECT count(*) FROM pg_stat_activity WHERE application_name='coa_seed_migration' AND wait_event_type='Lock'")"
+            if [ "$migration_waiting" = "1" ]; then break; fi
+            sleep 0.1
+          done
+          if [ "$migration_waiting" != "1" ]; then
+            echo "COA migration did not wait for the active company-table lock as expected"
+            cat /tmp/coa-migration.log
+            kill "$migration_pid" "$holder_pid" 2>/dev/null || true
+            exit 1
+          fi
+          PGAPPNAME=coa_company_insert psql "$CONCURRENCY_DATABASE_URL" -v ON_ERROR_STOP=1 -c "INSERT INTO public.companies(id,name) VALUES ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','Concurrent synthetic company')" >/tmp/coa-company-insert.log 2>&1 &
+          company_pid=$!
+          company_waiting=0
+          for attempt in $(seq 1 100); do
+            company_waiting="$(psql "$CONCURRENCY_DATABASE_URL" -Atq -c "SELECT count(*) FROM pg_stat_activity WHERE application_name='coa_company_insert' AND wait_event_type='Lock'")"
+            if [ "$company_waiting" = "1" ]; then break; fi
+            sleep 0.1
+          done
+          if [ "$company_waiting" != "1" ]; then
+            echo "Concurrent company creation was not serialized behind the COA migration"
+            kill "$migration_pid" "$company_pid" "$holder_pid" 2>/dev/null || true
+            exit 1
+          fi
+          wait "$holder_pid"
+          wait "$migration_pid"
+          wait "$company_pid"
+          psql "$CONCURRENCY_DATABASE_URL" -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF (SELECT count(*) FROM public.company_chart_of_accounts WHERE company_id='cccccccc-cccc-4ccc-8ccc-cccccccccccc' AND code IN ('3000','4100','5110')) <> 3 THEN RAISE EXCEPTION 'Concurrent company creation missed COA seed accounts'; END IF; END \$\$;"
