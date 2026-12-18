@@ -88,7 +88,7 @@ END
 $fn$;
 CREATE TRIGGER trg_test_ledger_guard BEFORE INSERT ON public.ledger
 FOR EACH ROW EXECUTE FUNCTION public.test_ledger_guard();
-GRANT UPDATE(landing_cost) ON public.products TO authenticated;
+
 
 INSERT INTO public.companies(id,name) VALUES
  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Synthetic Company A'),
