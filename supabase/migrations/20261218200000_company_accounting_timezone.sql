@@ -233,7 +233,12 @@ begin
   v_request_hash := encode(digest(jsonb_build_object(
     'supplier_id', p_supplier_id,
     'purchase_id', p_purchase_id,
-    'received_date', coalesce(p_received_date, v_company_date),
+    -- Preserve pre-migration idempotent retries that omitted received_date:
+    -- an existing GRN's stored business date is the original hash input.
+    'received_date', coalesce(p_received_date, (
+      select g.received_date from public.grn g
+      where g.company_id=v_company_id and g.grn_no=trim(p_grn_no)
+    ), v_company_date),
     'vehicle_no', nullif(trim(p_vehicle_no), ''),
     'carrier_name', nullif(trim(p_carrier_name), ''),
     'notes', nullif(trim(p_notes), ''),
