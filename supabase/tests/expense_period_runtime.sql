@@ -1,6 +1,18 @@
 \set ON_ERROR_STOP on
 \ir shipment_expense_runtime.sql
 
+-- Model the legacy Production overload, which must remain non-executable.
+CREATE OR REPLACE FUNCTION public.rpc_record_expense_v2(
+ p_expense_date date,p_category text,p_description text,p_amount numeric,
+ p_paid_by text DEFAULT 'cash',p_bank_account_id uuid DEFAULT NULL,
+ p_ref_type text DEFAULT 'general',p_ref_id uuid DEFAULT NULL
+) RETURNS jsonb LANGUAGE sql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp AS $fn$
+ SELECT jsonb_build_object('legacy_fixture',true)
+$fn$;
+GRANT EXECUTE ON FUNCTION public.rpc_record_expense_v2(date,text,text,numeric,text,uuid,text,uuid)
+ TO authenticated;
+
 DO $roles$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='service_role') THEN
@@ -186,6 +198,22 @@ BEGIN
      OR (SELECT count(*) FROM public.ledger WHERE ref_id=v_id) <> 2
      OR (SELECT coalesce(sum(debit-credit),0) FROM public.ledger WHERE ref_id=v_id) <> 0 THEN
     RAISE EXCEPTION 'Expense RPC did not post company-local date and balanced ledger atomically';
+  END IF;
+
+  -- A posted expense must remain immutable even while its period is open.
+  BEGIN
+    UPDATE public.expenses SET amount=amount+1 WHERE id=v_id;
+    RAISE EXCEPTION 'Posted Expense amount mutation was accepted';
+  EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
+  END;
+  BEGIN
+    DELETE FROM public.expenses WHERE id=v_id;
+    RAISE EXCEPTION 'Posted Expense delete was accepted';
+  EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
+  END;
+  IF (SELECT amount FROM public.expenses WHERE id=v_id) <> 25
+     OR (SELECT count(*) FROM public.ledger WHERE ref_id=v_id) <> 2 THEN
+    RAISE EXCEPTION 'Rejected posted Expense mutation changed accounting records';
   END IF;
 
   INSERT INTO public.company_accounting_period_locks(id,company_id,period_start,period_end,is_locked)
