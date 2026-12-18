@@ -50,13 +50,15 @@ GRANT EXECUTE ON FUNCTION public.rpc_create_grn_v2(text,uuid,date,text,text,text
 \ir ../migrations/20261216162928_replace_grn_rpc_generated_cost_fix.sql
 
 CREATE FUNCTION public.current_company_id()
-RETURNS uuid LANGUAGE sql STABLE AS $ SELECT NULL::uuid $;
+RETURNS uuid LANGUAGE sql STABLE AS 'SELECT NULL::uuid';
 CREATE FUNCTION public.fn_assert_manual_permission(text[])
-RETURNS void LANGUAGE sql AS $ SELECT $;
+RETURNS void LANGUAGE plpgsql AS 'BEGIN RETURN; END;';
 CREATE FUNCTION public.rpc_delete_grn_v2(uuid)
 RETURNS jsonb LANGUAGE sql SECURITY DEFINER
 SET search_path = pg_catalog, extensions, public, pg_temp
-AS $ SELECT '{}'::jsonb $;
+AS 'SELECT ''{}''::jsonb';
+REVOKE ALL ON FUNCTION public.rpc_delete_grn_v2(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.rpc_delete_grn_v2(uuid) TO authenticated;
 
 CREATE TABLE public.companies (id uuid PRIMARY KEY);
 CREATE TABLE public.company_accounting_period_locks (
