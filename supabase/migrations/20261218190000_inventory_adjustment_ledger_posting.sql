@@ -365,6 +365,10 @@ BEGIN
   IF NOT FOUND OR v_entry.reversed_at IS NOT NULL THEN
     RAISE EXCEPTION 'Active inventory adjustment not found' USING ERRCODE='23505';
   END IF;
+  IF p_occurred_at < v_entry.occurred_at THEN
+    RAISE EXCEPTION 'Reversal date cannot precede the original inventory adjustment date'
+      USING ERRCODE='22023';
+  END IF;
   IF v_current_quantity IS DISTINCT FROM v_entry.new_quantity
      OR v_current_landed_cost IS DISTINCT FROM v_entry.landed_unit_cost THEN
     RAISE EXCEPTION 'Inventory adjustment cannot be reversed after stock or landed cost has changed'
