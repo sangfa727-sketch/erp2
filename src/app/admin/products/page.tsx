@@ -12,18 +12,28 @@ import { getDb } from '@/lib/db'
 
 interface Product {
   id: string; name: string; sku: string; stock_qty: number
-  reorder_level: number; selling_price: number; base_cost: number
-  category_id: string | null; unit: string
+  reorder_level: number; selling_price: number; base_cost: number; landing_cost: number | null
+  category_id: number | null; unit: string
 }
-interface Category { id: string; name: string }
+interface Category { id: number; name: string }
+interface OpeningStockEntry {
+  id: string; product_id: string; quantity: number; landing_unit_cost: number;
+  occurred_at: string; reversed_at: string | null
+}
 
 const toEngNum = (s: string) => s.replace(/[၀-၉]/g, d => String('၀၁၂၃၄၅၆၇၈၉'.indexOf(d)))
 const EMPTY = { id: '', name: '', sku: '', reorder_level: 5, selling_price: 0, base_cost: 0, category_id: null, unit: 'ခု' }
+const localDateInput = () => {
+  const now = new Date()
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+}
 
 export default function AdminProductsPage() {
   const { t } = useI18n()
   const [products, setProducts] = useState<Product[]>([])
   const [categories, setCategories] = useState<Category[]>([])
+  const [openingProductIds, setOpeningProductIds] = useState<string[]>([])
+  const [openingEntries, setOpeningEntries] = useState<OpeningStockEntry[]>([])
   const [uoms, setUoms] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -33,6 +43,16 @@ export default function AdminProductsPage() {
   const [msg, setMsg] = useState('')
   const [search, setSearch] = useState('')
   const [showCatModal, setShowCatModal] = useState(false)
+  const [openingModal, setOpeningModal] = useState<{open:boolean;product:Product|null;quantity:string;unitCost:string;occurredAt:string;notes:string;requestId:string;idempotencyKey:string}>({
+    open:false,product:null,quantity:'',unitCost:'',occurredAt:'',notes:'',requestId:'',idempotencyKey:''
+  })
+  const [openingSaving, setOpeningSaving] = useState(false)
+  const [openingMsg, setOpeningMsg] = useState('')
+  const [reverseModal, setReverseModal] = useState<{open:boolean;entry:OpeningStockEntry|null;reason:string;occurredAt:string;requestId:string;idempotencyKey:string}>({
+    open:false,entry:null,reason:'',occurredAt:'',requestId:'',idempotencyKey:''
+  })
+  const [reverseSaving, setReverseSaving] = useState(false)
+  const [reverseMsg, setReverseMsg] = useState('')
   const [newCatName, setNewCatName] = useState('')
   const supabase = createClient()
   const [confirmState, setConfirmState] = useState<{open:boolean;msg:string;cb:()=>void}>({open:false,msg:'',cb:()=>{}})
@@ -47,25 +67,33 @@ export default function AdminProductsPage() {
       if (!cid) {
         setProducts([])
         setCategories([])
+        setOpeningProductIds([])
+        setOpeningEntries([])
         setUoms(['ခု'])
         setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
         return
       }
-      const [{ data: prods, error: productError }, { data: cats, error: categoryError }, { data: uomData, error: uomError }] = await Promise.all([
+      const [{ data: prods, error: productError }, { data: cats, error: categoryError }, { data: uomData, error: uomError }, { data: openingEntries, error: openingEntriesError }] = await Promise.all([
         supabase.from('products').select('*').eq('company_id', cid).eq('is_deleted', false).order('name'),
-        supabase.from('product_categories').select('id,name').eq('company_id', cid).order('name'),
-        supabase.from('uom').select('name').order('name')
+        supabase.from('categories').select('id,name').eq('company_id', cid).order('name'),
+        supabase.from('uom').select('name').order('name'),
+        supabase.from('opening_stock_entries').select('id,product_id,quantity,landing_unit_cost,occurred_at,reversed_at').eq('company_id', cid).is('reversed_at', null)
       ])
       if (productError) throw productError
       if (categoryError) throw categoryError
+      if (openingEntriesError) throw openingEntriesError
       if (uomError) console.warn('[Products] unit list unavailable; using default unit:', uomError)
       setProducts(prods || [])
       setCategories(cats || [])
+      setOpeningEntries((openingEntries || []) as OpeningStockEntry[])
+      setOpeningProductIds((openingEntries || []).map((entry: {product_id:string}) => entry.product_id))
       setUoms(uomData?.length ? uomData.map((u: any) => u.name) : ['ခု'])
     } catch (error) {
       console.error('[Products] load failed:', error)
       setProducts([])
       setCategories([])
+      setOpeningProductIds([])
+      setOpeningEntries([])
       setLoadError('ကုန်ပစ္စည်းအချက်အလက် ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
     } finally {
       setLoading(false)
@@ -97,11 +125,19 @@ export default function AdminProductsPage() {
         selling_price: Number(d.selling_price),
         base_cost: Number(d.base_cost || 0),
         reorder_level: Number(d.reorder_level ?? 5),
-        category_id: d.category_id || null,
+        category_id: d.category_id ? Number(d.category_id) : null,
         unit: d.unit || 'ခု',
       }
       const result = modal.mode === 'add'
-        ? await supabase.from('products').insert({ ...values, company_id: companyId })
+        ? await supabase.rpc('rpc_create_product_manual', {
+            p_name: values.name,
+            p_unit: values.unit,
+            p_sku: null,
+            p_selling_price: values.selling_price,
+            p_base_cost: values.base_cost,
+            p_reorder_level: values.reorder_level,
+            p_category_id: values.category_id,
+          })
         : await supabase.from('products').update(values).eq('id', d.id).eq('company_id', companyId)
       if (result.error) throw result.error
       closeModal()
@@ -139,7 +175,7 @@ export default function AdminProductsPage() {
     try {
       const companyId = await getCompanyId()
       if (!companyId) throw new Error('Missing company context')
-      const { error } = await supabase.from('product_categories').insert({ name, company_id: companyId })
+      const { error } = await supabase.from('categories').insert({ name, company_id: companyId })
       if (error) throw error
       setNewCatName('')
       await fetchAll()
@@ -151,15 +187,118 @@ export default function AdminProductsPage() {
     }
   }
 
+  const openOpeningStock = (product: Product) => {
+    setOpeningMsg('')
+    setOpeningModal({
+      open:true,product,quantity:'',unitCost:'',
+      occurredAt:localDateInput(),notes:'',
+      requestId:crypto.randomUUID(),idempotencyKey:crypto.randomUUID()
+    })
+  }
+
+  const handlePostOpeningStock = async () => {
+    const p = openingModal.product
+    const quantity = Number(toEngNum(openingModal.quantity))
+    const unitCost = Number(toEngNum(openingModal.unitCost))
+    if (!p) return
+    if (!Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(unitCost) || unitCost <= 0) {
+      setOpeningMsg('အဖွင့်လက်ကျန် အရေအတွက်နှင့် တစ်ယူနစ် Landing Cost ကို သုညထက်ကြီးသော တန်ဖိုးဖြင့် ဖြည့်ပါ။')
+      return
+    }
+    if (!openingModal.occurredAt) {
+      setOpeningMsg('စာရင်းစတင်သည့် ရက်စွဲကို ရွေးချယ်ပါ။')
+      return
+    }
+    setOpeningSaving(true)
+    setOpeningMsg('')
+    try {
+      const companyId = await getCompanyId()
+      if (!companyId) throw new Error('Missing company context')
+      const { error } = await supabase.rpc('rpc_post_opening_stock', {
+        p_request_id: openingModal.requestId,
+        p_idempotency_key: openingModal.idempotencyKey,
+        p_product_id: p.id,
+        p_quantity: quantity,
+        p_landing_unit_cost: unitCost,
+        p_occurred_at: new Date(openingModal.occurredAt + 'T12:00:00').toISOString(),
+        p_notes: openingModal.notes.trim() || null,
+      })
+      if (error) throw error
+      setOpeningModal(s => ({...s,open:false,product:null}))
+      await fetchAll()
+    } catch (error) {
+      console.error('[Products] opening stock posting failed:', error)
+      const reason = error instanceof Error ? error.message.toLowerCase() : ''
+      if (reason.includes('prior inventory activity')) {
+        setOpeningMsg('ဤပစ္စည်းတွင် ယခင် Purchase / GRN / Sales / Stock Adjustment မှတ်တမ်းရှိပြီးဖြစ်သောကြောင့် Opening Stock မတင်နိုင်ပါ။ မူလလုပ်ငန်းစဉ်မှတစ်ဆင့်သာ ဆက်လက်ဆောင်ရွက်ပါ။')
+      } else if (reason.includes('accounting period is locked')) {
+        setOpeningMsg('ရွေးချယ်ထားသော စာရင်းကာလကို Lock လုပ်ထားသည်။ ခွင့်ပြုချက်ရှိသူထံမှ ကာလဖွင့်ခွင့်ရယူပါ။')
+      } else {
+        setOpeningMsg('Opening Stock မတင်နိုင်ပါ။ Permission၊ Cost နှင့် Product အခြေအနေကို စစ်ဆေးပါ။')
+      }
+    } finally {
+      setOpeningSaving(false)
+    }
+  }
+
+  const openReverseOpeningStock = (entry: OpeningStockEntry) => {
+    setReverseMsg('')
+    setReverseModal({
+      open:true,entry,reason:'',occurredAt:localDateInput(),
+      requestId:crypto.randomUUID(),idempotencyKey:crypto.randomUUID()
+    })
+  }
+
+  const handleReverseOpeningStock = async () => {
+    const entry = reverseModal.entry
+    const reason = reverseModal.reason.trim()
+    if (!entry) return
+    if (!reason || reason.length > 500) {
+      setReverseMsg('ပြန်လည်ပယ်ဖျက်ရသည့် အကြောင်းပြချက်ကို စာလုံး ၅၀၀ အတွင်း ဖြည့်ပါ။')
+      return
+    }
+    if (!reverseModal.occurredAt) {
+      setReverseMsg('ပြန်လည်စာရင်းသွင်းသည့် ရက်စွဲကို ရွေးချယ်ပါ။')
+      return
+    }
+    setReverseSaving(true)
+    setReverseMsg('')
+    try {
+      const { error } = await supabase.rpc('rpc_reverse_opening_stock', {
+        p_request_id: reverseModal.requestId,
+        p_idempotency_key: reverseModal.idempotencyKey,
+        p_opening_stock_id: entry.id,
+        p_reason: reason,
+        p_occurred_at: new Date(reverseModal.occurredAt + 'T12:00:00').toISOString(),
+      })
+      if (error) throw error
+      setReverseModal(s => ({...s,open:false,entry:null}))
+      await fetchAll()
+    } catch (error) {
+      console.error('[Products] opening stock reversal failed:', error)
+      const reasonText = error instanceof Error ? error.message.toLowerCase() : ''
+      if (reasonText.includes('downstream inventory activity') || reasonText.includes('stock or landed cost has changed')) {
+        setReverseMsg('ဤစာရင်းနောက်ပိုင်း Purchase / GRN / Sales / Adjustment လုပ်ဆောင်ချက်ရှိနေသောကြောင့် တိုက်ရိုက်ပြန်မပယ်နိုင်ပါ။ မူလလုပ်ငန်းစဉ်ကို စစ်ဆေးပြီး Correction လုပ်ပါ။')
+      } else if (reasonText.includes('accounting period is locked')) {
+        setReverseMsg('ရွေးချယ်ထားသော စာရင်းကာလကို Lock လုပ်ထားသည်။ ခွင့်ပြုချက်ရှိသူထံမှ ကာလဖွင့်ခွင့်ရယူပါ။')
+      } else {
+        setReverseMsg('Opening Stock ကို ပြန်မပယ်နိုင်ပါ။ Permission၊ Journal နှင့် Product အခြေအနေကို စစ်ဆေးပါ။')
+      }
+    } finally {
+      setReverseSaving(false)
+    }
+  }
+
   const filtered = products.filter(p =>
     p.name.toLowerCase().includes(search.toLowerCase()) ||
     (p.sku || '').toLowerCase().includes(search.toLowerCase())
   )
-  const getCatName = (id: string | null) => categories.find(c => c.id === id)?.name || '-'
+  const getCatName = (id: number | null) => categories.find(c => c.id === id)?.name || '-'
 
   // Calculate totals
   const totalStock = filtered.reduce((sum, p) => sum + Number(p.stock_qty || 0), 0)
-  const totalValue = filtered.reduce((sum, p) => sum + (Number(p.stock_qty || 0) * Number(p.base_cost || 0)), 0)
+  const totalValue = filtered.reduce((sum, p) => sum + (Number(p.stock_qty || 0) * Number(p.landing_cost || 0)), 0)
+  const missingLandedCostCount = filtered.filter(p => Number(p.stock_qty || 0) > 0 && (p.landing_cost == null || Number(p.landing_cost) <= 0)).length
   const lowStockCount = filtered.filter(p => Number(p.stock_qty) <= Number(p.reorder_level)).length
 
   return (
@@ -197,6 +336,7 @@ export default function AdminProductsPage() {
           <div className="min-w-0 rounded-xl border p-3 md:p-4 bg-surface-1 border-line">
             <div className="text-xs font-medium mb-1 truncate text-ink-secondary">{(t as any).prod_stock_value || 'Stock Value'}</div>
             <div className="text-lg md:text-xl font-semibold tabular-nums truncate text-ink">K {totalValue.toLocaleString()}</div>
+            {missingLandedCostCount > 0 && <p className="text-[11px] text-warning mt-1">{missingLandedCostCount} ခု Cost စစ်ဆေးရန်</p>}
           </div>
           <div className={`min-w-0 rounded-xl border p-3 md:p-4 bg-surface-1 ${lowStockCount > 0 ? 'border-danger-border' : 'border-line'}`}>
             <div className={`text-xs font-medium mb-1 truncate ${lowStockCount > 0 ? 'text-danger' : 'text-ink-secondary'}`}>{(t as any).prod_low_stock || 'Low Stock'}</div>
@@ -233,6 +373,13 @@ export default function AdminProductsPage() {
                         <p className="text-xs mt-0.5 text-ink-secondary">{p.sku} · {getCatName(p.category_id)} · {p.unit}</p>
                       </div>
                       <div className="flex gap-1.5 flex-shrink-0">
+                        {openingEntries.find(entry => entry.product_id === p.id) ? (
+                          <button onClick={() => openReverseOpeningStock(openingEntries.find(entry => entry.product_id === p.id)!)}
+                            className="material-control min-h-[44px] px-2 py-1.5 rounded-xl text-xs font-medium border border-line text-ink">Reverse</button>
+                        ) : Number(p.stock_qty) === 0 && !openingProductIds.includes(p.id) ? (
+                          <button onClick={() => openOpeningStock(p)}
+                            className="material-control min-h-[44px] px-2 py-1.5 rounded-xl text-xs font-medium border border-line text-ink">Opening</button>
+                        ) : null}
                         <button onClick={() => openEdit(p)}
                           className="material-control min-h-[44px] px-3 py-1.5 rounded-xl text-xs font-medium text-white transition-colors hover:opacity-90 active:scale-95 bg-amber-500"
                          >{t.btn_edit}</button>
@@ -295,6 +442,13 @@ export default function AdminProductsPage() {
                           </td>
                           <td className="p-3 text-center">
                             <div className="flex gap-1.5 justify-center">
+                              {openingEntries.find(entry => entry.product_id === p.id) ? (
+                                <button onClick={() => openReverseOpeningStock(openingEntries.find(entry => entry.product_id === p.id)!)}
+                                  className="material-control px-2 py-1.5 rounded-lg text-xs font-medium border border-line text-ink min-h-11">Reverse</button>
+                              ) : Number(p.stock_qty) === 0 && !openingProductIds.includes(p.id) ? (
+                                <button onClick={() => openOpeningStock(p)}
+                                  className="material-control px-2 py-1.5 rounded-lg text-xs font-medium border border-line text-ink min-h-11">Opening</button>
+                              ) : null}
                               <button onClick={() => openEdit(p)} 
                                 className="px-3 py-1.5 rounded-lg text-xs font-medium text-white transition-colors hover:opacity-90 bg-amber-500 min-h-11 active:scale-95"
                                >{t.btn_edit}</button>
@@ -353,7 +507,7 @@ export default function AdminProductsPage() {
               </div>
               {modal.mode === 'add' && (
                 <p className="text-xs text-ink-secondary rounded-lg bg-canvas border border-line p-3">
-                  စတင်ကုန်လက်ကျန်ကို GRN ကုန်လက်ခံမှုမှတစ်ဆင့်သာ စာရင်းသွင်းနိုင်ပါသည်။
+                  Product အသစ်သည် Stock 0 ဖြင့် စတင်မည်။ အဖွင့်လက်ကျန်နှင့် Landing Cost ကို Product စာရင်းမှ Opening ဖြင့် သီးခြားအတည်ပြုတင်ပါ။
                 </p>
               )}
               <div className="grid grid-cols-2 gap-3">
@@ -380,6 +534,84 @@ export default function AdminProductsPage() {
               <button onClick={handleSave} disabled={saving} className="material-control flex-1 min-h-[52px] py-2.5 rounded-xl text-sm font-medium text-white disabled:opacity-50 transition-colors hover:opacity-90 bg-[var(--color-primary)]"
                >
                 {saving ? t.loading : '✓ ' + t.btn_save}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}</ERPModal>
+
+      <ERPModal open={reverseModal.open}>{reverseModal.open && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-[61] p-4">
+          <div className="payment-task erp-mobile-form-sheet rounded-2xl p-5 w-full max-w-md bg-surface-1 text-ink shadow-2xl">
+            <h2 className="text-lg font-bold mb-1">Opening Stock ပြန်လည်ပယ်ဖျက်ရန်</h2>
+            <p className="text-sm text-ink-secondary mb-3">
+              {reverseModal.entry?.product_id} · Qty {reverseModal.entry?.quantity} · Cost {reverseModal.entry?.landing_unit_cost}
+            </p>
+            <p className="text-xs text-ink-secondary rounded-lg bg-canvas border border-line p-3 mb-3">
+              နောက်ဆက်တွဲ Stock Movement မရှိသေးမှသာ Reverse လုပ်နိုင်သည်။ Reverse ပြီးပါက မူလ Journal ကို မဖျက်ဘဲ ပြောင်းပြန် Journal တင်ပြီး Product ၏ မူလတန်ဖိုးကို ပြန်ထားမည်။
+            </p>
+            <label className="block text-xs font-medium mb-1 text-ink-secondary">ပြန်လည်ပယ်ဖျက်သည့် ရက်စွဲ</label>
+            <input type="date" value={reverseModal.occurredAt}
+              onChange={e=>setReverseModal(s=>({...s,occurredAt:e.target.value}))}
+              className="w-full min-h-12 p-3 rounded-xl bg-canvas border border-line text-ink mb-3" />
+            <label className="block text-xs font-medium mb-1 text-ink-secondary">အကြောင်းပြချက် (မဖြစ်မနေ)</label>
+            <textarea value={reverseModal.reason} maxLength={500}
+              onChange={e=>setReverseModal(s=>({...s,reason:e.target.value}))}
+              className="w-full min-h-24 p-3 rounded-xl bg-canvas border border-line text-ink" />
+            {reverseMsg && <p role="alert" className="text-sm text-danger mt-3">{reverseMsg}</p>}
+            <div className="flex gap-2 mt-4">
+              <button onClick={()=>!reverseSaving&&setReverseModal(s=>({...s,open:false}))} disabled={reverseSaving}
+                className="material-control flex-1 min-h-12 rounded-xl border border-line text-ink">မလုပ်တော့ပါ</button>
+              <button onClick={handleReverseOpeningStock} disabled={reverseSaving}
+                className="material-control flex-1 min-h-12 rounded-xl text-white bg-[var(--color-primary)] disabled:opacity-50">
+                {reverseSaving?'ပြန်ပယ်နေသည်…':'Reverse လုပ်မည်'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}</ERPModal>
+
+      <ERPModal open={openingModal.open}>{openingModal.open && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-[60] p-4">
+          <div className="payment-task erp-mobile-form-sheet rounded-2xl p-5 w-full max-w-md bg-surface-1 text-ink shadow-2xl">
+            <h2 className="text-lg font-bold mb-1">Opening Stock တင်သွင်းရန်</h2>
+            <p className="text-sm text-ink-secondary mb-4">{openingModal.product?.name} · {openingModal.product?.sku}</p>
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-medium mb-1 text-ink-secondary">အဖွင့်လက်ကျန် အရေအတွက်</label>
+                <input type="number" min="0" step="0.0001" value={openingModal.quantity}
+                  onChange={e=>setOpeningModal(s=>({...s,quantity:e.target.value}))}
+                  className="w-full min-h-12 p-3 rounded-xl bg-canvas border border-line text-ink" />
+              </div>
+              <div>
+                <label className="block text-xs font-medium mb-1 text-ink-secondary">တစ်ယူနစ် Landing Cost</label>
+                <input type="number" min="0" step="0.0001" value={openingModal.unitCost}
+                  onChange={e=>setOpeningModal(s=>({...s,unitCost:e.target.value}))}
+                  className="w-full min-h-12 p-3 rounded-xl bg-canvas border border-line text-ink" />
+              </div>
+              <div>
+                <label className="block text-xs font-medium mb-1 text-ink-secondary">စာရင်းစတင်သည့် ရက်စွဲ</label>
+                <input type="date" value={openingModal.occurredAt}
+                  onChange={e=>setOpeningModal(s=>({...s,occurredAt:e.target.value}))}
+                  className="w-full min-h-12 p-3 rounded-xl bg-canvas border border-line text-ink" />
+              </div>
+              <div>
+                <label className="block text-xs font-medium mb-1 text-ink-secondary">အထောက်အထား / မှတ်ချက်</label>
+                <textarea value={openingModal.notes} maxLength={1000}
+                  onChange={e=>setOpeningModal(s=>({...s,notes:e.target.value}))}
+                  className="w-full min-h-20 p-3 rounded-xl bg-canvas border border-line text-ink" />
+              </div>
+              <p className="text-xs text-ink-secondary rounded-lg bg-canvas border border-line p-3">
+                စာရင်းတင်ပြီးပါက Dr 1200 Inventory / Cr 3000 Opening Balance Equity ဖြင့် Journal တင်မည်။ အတည်ပြုပြီးသော Opening Stock ကို ထပ်မံတင်၍မရပါ။
+              </p>
+            </div>
+            {openingMsg && <p role="alert" className="text-sm text-danger mt-3">{openingMsg}</p>}
+            <div className="flex gap-2 mt-4">
+              <button onClick={()=>!openingSaving&&setOpeningModal(s=>({...s,open:false}))} disabled={openingSaving}
+                className="material-control flex-1 min-h-12 rounded-xl border border-line text-ink">မလုပ်တော့ပါ</button>
+              <button onClick={handlePostOpeningStock} disabled={openingSaving}
+                className="material-control flex-1 min-h-12 rounded-xl text-white bg-[var(--color-primary)] disabled:opacity-50">
+                {openingSaving?'တင်သွင်းနေသည်…':'Opening Stock တင်မည်'}
               </button>
             </div>
           </div>
