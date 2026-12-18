@@ -4,7 +4,7 @@
 CREATE TABLE public.ar_payments (
   id uuid PRIMARY KEY,
   company_id uuid NOT NULL REFERENCES public.companies(id),
-  payment_date date NOT NULL
+  payment_date date
 );
 
 CREATE OR REPLACE FUNCTION public.rpc_record_ar_payment_v2(
