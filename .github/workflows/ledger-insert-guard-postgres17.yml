@@ -8,13 +8,10 @@ on:
       - 'supabase/tests/ledger_insert_reversal_fixture.sql'
       - 'supabase/tests/ledger_insert_reversal_runtime.sql'
       - '.github/workflows/ledger-insert-guard-postgres17.yml'
+  # Run on every main revision so production preflight can require this
+  # critical invariant check on the exact commit being migrated.
   push:
     branches: [main]
-    paths:
-      - 'supabase/migrations/20261218120000_ledger_insert_reversal_integrity.sql'
-      - 'supabase/tests/ledger_insert_reversal_fixture.sql'
-      - 'supabase/tests/ledger_insert_reversal_runtime.sql'
-      - '.github/workflows/ledger-insert-guard-postgres17.yml'
   workflow_dispatch:
 
 jobs:
