@@ -15,7 +15,7 @@ interface Product {
   reorder_level: number; selling_price: number; base_cost: number; landing_cost: number | null
   category_id: string | null; unit: string
 }
-interface Category { id: string; name: string }
+interface Category { id: number; name: string }
 
 const toEngNum = (s: string) => s.replace(/[၀-၉]/g, d => String('၀၁၂၃၄၅၆၇၈၉'.indexOf(d)))
 const EMPTY = { id: '', name: '', sku: '', reorder_level: 5, selling_price: 0, base_cost: 0, category_id: null, unit: 'ခု' }
@@ -24,6 +24,7 @@ export default function AdminProductsPage() {
   const { t } = useI18n()
   const [products, setProducts] = useState<Product[]>([])
   const [categories, setCategories] = useState<Category[]>([])
+  const [openingProductIds, setOpeningProductIds] = useState<string[]>([])
   const [uoms, setUoms] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -56,21 +57,25 @@ export default function AdminProductsPage() {
         setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
         return
       }
-      const [{ data: prods, error: productError }, { data: cats, error: categoryError }, { data: uomData, error: uomError }] = await Promise.all([
+      const [{ data: prods, error: productError }, { data: cats, error: categoryError }, { data: uomData, error: uomError }, { data: openingEntries, error: openingEntriesError }] = await Promise.all([
         supabase.from('products').select('*').eq('company_id', cid).eq('is_deleted', false).order('name'),
         supabase.from('categories').select('id,name').eq('company_id', cid).order('name'),
-        supabase.from('uom').select('name').order('name')
+        supabase.from('uom').select('name').order('name'),
+        supabase.from('opening_stock_entries').select('product_id').eq('company_id', cid)
       ])
       if (productError) throw productError
       if (categoryError) throw categoryError
+      if (openingEntriesError) throw openingEntriesError
       if (uomError) console.warn('[Products] unit list unavailable; using default unit:', uomError)
       setProducts(prods || [])
       setCategories(cats || [])
+      setOpeningProductIds((openingEntries || []).map((entry: {product_id:string}) => entry.product_id))
       setUoms(uomData?.length ? uomData.map((u: any) => u.name) : ['ခု'])
     } catch (error) {
       console.error('[Products] load failed:', error)
       setProducts([])
       setCategories([])
+      setOpeningProductIds([])
       setLoadError('ကုန်ပစ္စည်းအချက်အလက် ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
     } finally {
       setLoading(false)
@@ -215,7 +220,7 @@ export default function AdminProductsPage() {
     p.name.toLowerCase().includes(search.toLowerCase()) ||
     (p.sku || '').toLowerCase().includes(search.toLowerCase())
   )
-  const getCatName = (id: string | null) => categories.find(c => c.id === id)?.name || '-'
+  const getCatName = (id: number | null) => categories.find(c => c.id === id)?.name || '-'
 
   // Calculate totals
   const totalStock = filtered.reduce((sum, p) => sum + Number(p.stock_qty || 0), 0)
@@ -295,7 +300,7 @@ export default function AdminProductsPage() {
                         <p className="text-xs mt-0.5 text-ink-secondary">{p.sku} · {getCatName(p.category_id)} · {p.unit}</p>
                       </div>
                       <div className="flex gap-1.5 flex-shrink-0">
-                        {Number(p.stock_qty) === 0 && p.landing_cost == null && <button onClick={() => openOpeningStock(p)}
+                        {Number(p.stock_qty) === 0 && !openingProductIds.includes(p.id) && <button onClick={() => openOpeningStock(p)}
                           className="material-control min-h-[44px] px-2 py-1.5 rounded-xl text-xs font-medium border border-line text-ink">Opening</button>}
                         <button onClick={() => openEdit(p)}
                           className="material-control min-h-[44px] px-3 py-1.5 rounded-xl text-xs font-medium text-white transition-colors hover:opacity-90 active:scale-95 bg-amber-500"
