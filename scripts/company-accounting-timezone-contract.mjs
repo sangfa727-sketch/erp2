@@ -10,7 +10,7 @@ const ownerRpc = migration.split('CREATE OR REPLACE FUNCTION public.rpc_owner_se
 const checks = [
   ['company timezone defaults to Asia/Yangon and is not nullable', /ADD COLUMN IF NOT EXISTS accounting_timezone text NOT NULL DEFAULT 'Asia\/Yangon'/i.test(migration)],
   ['timezone values are checked against PostgreSQL IANA timezone catalog', ownerRpc.includes('FROM pg_timezone_names z WHERE z.name=v_new_timezone')],
-  ['company accounting date uses the selected timezone and explicit instant', dateHelper.includes('p_instant AT TIME ZONE v_timezone') && dateHelper.includes('FOR SHARE')],
+  ['company accounting date uses the selected timezone and explicit instant', dateHelper.includes('v_effective_instant AT TIME ZONE v_timezone') && dateHelper.includes('coalesce(p_instant, clock_timestamp())') && dateHelper.includes('FOR SHARE')],
   ['company timezone update is Owner-only and tenant scoped', ownerRpc.includes("lower(btrim(coalesce(p.role,'')))='owner'") && ownerRpc.includes('p.company_id=v_company_id') && ownerRpc.includes('FOR UPDATE')],
   ['timezone changes write before/after audit evidence atomically', ownerRpc.includes("'before',v_old_timezone") && ownerRpc.includes("'after',v_new_timezone") && ownerRpc.includes('INSERT INTO public.audit_events')],
   ['timezone changes cannot move current accounting date into or out of a locked period', ownerRpc.includes('v_old_date BETWEEN l.period_start AND l.period_end') && ownerRpc.includes('v_new_date BETWEEN l.period_start AND l.period_end') && ownerRpc.includes('FOR UPDATE')],
