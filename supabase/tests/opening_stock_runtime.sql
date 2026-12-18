@@ -470,6 +470,20 @@ BEGIN
  UPDATE public.company_chart_of_accounts SET is_active=true
  WHERE company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' AND code='4100';
 
+ -- A reversal cannot be backdated before its original adjustment.
+ BEGIN
+   PERFORM public.rpc_reverse_inventory_adjustment(
+     'a1000000-0000-4000-8000-000000000012','inventory-adjustment-reverse-before-date-0001',
+     v_adjustment_id,'2026-10-31 12:00:00+00','Invalid backdated reversal'
+   );
+   RAISE EXCEPTION 'Inventory adjustment reversal unexpectedly accepted a date before the original entry';
+ EXCEPTION WHEN invalid_parameter_value THEN NULL;
+ END;
+ IF (SELECT reversed_at FROM public.inventory_adjustment_entries WHERE id=v_adjustment_id) IS NOT NULL
+    OR (SELECT count(*) FROM public.ledger WHERE entry_group_id=v_group_id)<>2 THEN
+   RAISE EXCEPTION 'Rejected backdated reversal left partial source or journal state';
+ END IF;
+
  -- Reverse only the latest adjustment when there is no later stock activity.
  v_result:=public.rpc_reverse_inventory_adjustment(
    'a1000000-0000-4000-8000-000000000005','inventory-adjustment-reverse-0001',
