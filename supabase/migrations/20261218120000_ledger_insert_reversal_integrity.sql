@@ -381,13 +381,19 @@ $reversal_history_preflight$;
 insert into public.ledger_reversal_claims(
   company_id, original_entry_group_id, reversal_entry_group_id
 )
-select o.company_id, o.entry_group_id, min(r.entry_group_id)
-from public.ledger o
-left join public.ledger r
+select o.company_id, o.entry_group_id, r.entry_group_id
+from (
+  select distinct company_id, entry_group_id
+  from public.ledger
+  where reversal_of_entry_group_id is null
+) o
+left join (
+  select distinct company_id, reversal_of_entry_group_id, entry_group_id
+  from public.ledger
+  where reversal_of_entry_group_id is not null
+) r
   on r.company_id = o.company_id
  and r.reversal_of_entry_group_id = o.entry_group_id
-where o.reversal_of_entry_group_id is null
-group by o.company_id, o.entry_group_id
 on conflict (company_id, original_entry_group_id) do nothing;
 
 drop trigger if exists trg_guard_ledger_insert_integrity on public.ledger;
