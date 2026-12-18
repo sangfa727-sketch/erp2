@@ -13,7 +13,7 @@ import { getDb } from '@/lib/db'
 interface Product {
   id: string; name: string; sku: string; stock_qty: number
   reorder_level: number; selling_price: number; base_cost: number; landing_cost: number | null
-  category_id: string | null; unit: string
+  category_id: number | null; unit: string
 }
 interface Category { id: number; name: string }
 
