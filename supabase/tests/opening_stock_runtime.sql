@@ -21,10 +21,17 @@ DECLARE
  v_lock_id uuid;
  v_request uuid := '22222222-2222-4222-8222-222222222222';
 BEGIN
- v_product := public.rpc_create_product(
-   'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Opening test product','pcs','OPEN-001',20,15,0,2
+ INSERT INTO public.categories(company_id,name)
+ VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Synthetic Category');
+ v_product := public.rpc_create_product_manual(
+   'Opening test product','pcs','OPEN-001',20,15,2,
+   (SELECT id FROM public.categories WHERE name='Synthetic Category')
  );
  v_product_id := (v_product->>'product_id')::uuid;
+ IF NOT has_function_privilege('authenticated','public.rpc_create_product_manual(text,text,text,numeric,numeric,numeric,integer)','EXECUTE')
+    OR has_function_privilege('anon','public.rpc_create_product_manual(text,text,text,numeric,numeric,numeric,integer)','EXECUTE') THEN
+   RAISE EXCEPTION 'Manual product creation RPC must be authenticated-only';
+ END IF;
  IF (SELECT stock_qty FROM public.products WHERE id=v_product_id) <> 0
     OR (SELECT landing_cost FROM public.products WHERE id=v_product_id) IS NOT NULL THEN
    RAISE EXCEPTION 'New product must start with zero stock and unknown landed cost';
