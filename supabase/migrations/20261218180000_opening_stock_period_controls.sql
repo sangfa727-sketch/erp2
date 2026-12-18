@@ -357,11 +357,16 @@ DECLARE
   v_existing_id uuid;
   v_sku_collision_check uuid;
   v_random_suffix text;
-  v_company_id uuid := public.current_company_id();
 BEGIN
-  PERFORM public.fn_assert_manual_permission(ARRAY['products', 'inventory']);
-  IF v_company_id IS NULL OR p_company_id IS DISTINCT FROM v_company_id THEN
-    RAISE EXCEPTION 'Company context mismatch' USING ERRCODE = '42501';
+  -- This legacy RPC is intentionally server-only. Its API route pins company_id;
+  -- never broaden it to authenticated clients.
+  IF auth.jwt() ->> 'role' IS DISTINCT FROM 'service_role' THEN
+    RAISE EXCEPTION 'Service role required' USING ERRCODE = '42501';
+  END IF;
+  IF p_company_id IS NULL OR NOT EXISTS (
+    SELECT 1 FROM public.companies c WHERE c.id = p_company_id
+  ) THEN
+    RAISE EXCEPTION 'Valid company_id is required' USING ERRCODE = '22023';
   END IF;
   IF p_name IS NULL OR length(btrim(p_name)) = 0 THEN
     RAISE EXCEPTION 'Product name is required' USING ERRCODE = '22023';
@@ -381,7 +386,7 @@ BEGIN
 
   SELECT id INTO v_existing_id
   FROM public.products
-  WHERE company_id = v_company_id
+  WHERE company_id = p_company_id
     AND lower(trim(name)) = lower(trim(p_name))
     AND coalesce(is_deleted, false) = false
   LIMIT 1;
@@ -393,7 +398,7 @@ BEGIN
     v_random_suffix := upper(substr(md5(random()::text || clock_timestamp()::text), 1, 4));
     v_sku := 'AUTO-' || to_char(now(), 'YYYYMMDD') || '-' || v_random_suffix;
     SELECT id INTO v_sku_collision_check
-    FROM public.products WHERE company_id = v_company_id AND sku = v_sku LIMIT 1;
+    FROM public.products WHERE company_id = p_company_id AND sku = v_sku LIMIT 1;
     IF v_sku_collision_check IS NOT NULL THEN
       v_random_suffix := upper(substr(md5(random()::text || clock_timestamp()::text || 'retry'), 1, 6));
       v_sku := 'AUTO-' || to_char(now(), 'YYYYMMDD') || '-' || v_random_suffix;
@@ -402,7 +407,7 @@ BEGIN
     v_sku := trim(p_sku);
     SELECT id INTO v_sku_collision_check
     FROM public.products
-    WHERE company_id = v_company_id AND sku = v_sku
+    WHERE company_id = p_company_id AND sku = v_sku
       AND coalesce(is_deleted, false) = false
     LIMIT 1;
     IF v_sku_collision_check IS NOT NULL THEN
@@ -414,7 +419,7 @@ BEGIN
     id, company_id, sku, name, unit, selling_price, base_cost,
     landing_cost, stock_qty, reorder_level, is_deleted
   ) VALUES (
-    v_product_id, v_company_id, v_sku, trim(p_name),
+    v_product_id, p_company_id, v_sku, trim(p_name),
     coalesce(nullif(trim(p_unit), ''), 'ခု'),
     coalesce(p_selling_price, 0), coalesce(p_base_cost, 0),
     NULL, 0, coalesce(p_reorder_level, 5), false
@@ -434,7 +439,7 @@ REVOKE ALL ON FUNCTION public.rpc_post_opening_stock(uuid,text,uuid,numeric,nume
 GRANT EXECUTE ON FUNCTION public.rpc_lock_accounting_period(date,date,text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_unlock_accounting_period(uuid,text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_post_opening_stock(uuid,text,uuid,numeric,numeric,timestamptz,text) TO authenticated;
-REVOKE ALL ON FUNCTION public.rpc_create_product(uuid,text,text,text,numeric,numeric,numeric,numeric) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.rpc_create_product(uuid,text,text,text,numeric,numeric,numeric,numeric) TO authenticated;
+REVOKE ALL ON FUNCTION public.rpc_create_product(uuid,text,text,text,numeric,numeric,numeric,numeric) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_create_product(uuid,text,text,text,numeric,numeric,numeric,numeric) TO service_role;
 
 COMMIT;
