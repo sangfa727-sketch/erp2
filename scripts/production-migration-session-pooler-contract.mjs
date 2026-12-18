@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 
 const workflow = readFileSync('.github/workflows/supabase-production-migrate.yml', 'utf8');
+const ledgerWorkflow = readFileSync('.github/workflows/ledger-insert-guard-postgres17.yml', 'utf8');
 const count = (value) => workflow.split(value).length - 1;
 
 if (count('SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}') !== 2) throw new Error('Both jobs must receive SUPABASE_DB_URL from GitHub Actions secrets.');
@@ -17,6 +18,7 @@ if (!workflow.includes("if: github.ref == 'refs/heads/main' && inputs.confirm_pr
 if (!workflow.includes('  apply:\n    needs: preflight')) throw new Error('Apply must remain dependent on successful preflight.');
 if (!workflow.includes('default: "20261218150000"')) throw new Error('The expected pending list must include the reviewed COA seed migration.');
 if (!workflow.includes('successful("Ledger insert guard PostgreSQL 17")')) throw new Error('Production preflight must require the Ledger insert and reversal integrity PostgreSQL 17 check to be green.');
+if (!ledgerWorkflow.includes('  push:\n    branches: [main]\n')) throw new Error('Ledger guard PostgreSQL 17 must run on every main revision so preflight can verify the exact migration SHA.');
 if (!workflow.includes('successful("API role privilege hardening PostgreSQL 17")')) throw new Error('Production preflight must require the API role privilege hardening PostgreSQL 17 check to be green.');
 if (!workflow.includes('successful("COA seed PostgreSQL 17")')) throw new Error('Production preflight must require the COA seed PostgreSQL 17 check to be green.');
 process.stdout.write('Production migration workflow Session Pooler contract passed.\n');
