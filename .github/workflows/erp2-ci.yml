@@ -330,6 +330,8 @@ jobs:
 
       - name: GRN forward migration source contract
         run: node scripts/grn-forward-migration-contract.mjs
+      - name: GRN accounting-period source contract
+        run: node scripts/grn-accounting-period-contract.mjs
 
       - name: GRN forward migration execution contract
         env:
