@@ -61,7 +61,7 @@ jobs:
           psql -h localhost -U postgres -d ledger_guard_test -v ON_ERROR_STOP=1 -c "BEGIN; INSERT INTO public.ledger(company_id,account_code,debit,credit,entry_group_id,reversal_of_entry_group_id,reversal_reason) VALUES ('10000000-0000-4000-8000-000000000001','1001',0,75,'b0000000-0000-4000-8000-000000000001','a0000000-0000-4000-8000-000000000001','concurrent first'),('10000000-0000-4000-8000-000000000001','4000',75,0,'b0000000-0000-4000-8000-000000000001','a0000000-0000-4000-8000-000000000001','concurrent first'); SELECT pg_sleep(3); COMMIT;" >/tmp/ledger-reversal-first.log 2>&1 &
           first_pid=$!
           sleep 1
-          if psql -h localhost -U postgres -d ledger_guard_test -v ON_ERROR_STOP=1 -c "INSERT INTO public.ledger(company_id,account_code,debit,credit,entry_group_id,reversal_of_entry_group_id,reversal_reason) VALUES ('10000000-0000-4000-8000-000000000001','1200',0,75,'c0000000-0000-4000-8000-000000000001','a0000000-0000-4000-8000-000000000001','concurrent second');" >/tmp/ledger-reversal-second.log 2>&1; then
+          if psql -h localhost -U postgres -d ledger_guard_test -v ON_ERROR_STOP=1 -c "INSERT INTO public.ledger(company_id,account_code,debit,credit,entry_group_id,reversal_of_entry_group_id,reversal_reason) VALUES ('10000000-0000-4000-8000-000000000001','1001',0,75,'c0000000-0000-4000-8000-000000000001','a0000000-0000-4000-8000-000000000001','concurrent second');" >/tmp/ledger-reversal-second.log 2>&1; then
             wait "$first_pid"
             echo "Concurrent duplicate ledger reversal unexpectedly succeeded"
             exit 1
