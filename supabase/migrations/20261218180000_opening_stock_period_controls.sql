@@ -297,6 +297,24 @@ BEGIN
       USING ERRCODE = '23505';
   END IF;
 
+  -- Opening balances are only for products with no prior inventory lifecycle.
+  -- A zero current balance after earlier purchases/sales/adjustments is not a
+  -- new opening balance and must use the appropriate source workflow.
+  IF EXISTS (SELECT 1 FROM public.purchase_items i WHERE i.product_id = p_product_id)
+     OR EXISTS (SELECT 1 FROM public.grn_items i WHERE i.product_id = p_product_id)
+     OR EXISTS (SELECT 1 FROM public.transaction_items i WHERE i.product_id = p_product_id)
+     OR EXISTS (SELECT 1 FROM public.damage_inventory i WHERE i.product_id = p_product_id)
+     OR EXISTS (SELECT 1 FROM public.damaged_stock i WHERE i.product_id = p_product_id)
+     OR EXISTS (SELECT 1 FROM public.grn_product_cost_snapshots i WHERE i.product_id = p_product_id)
+     OR EXISTS (
+       SELECT 1 FROM public.audit_events a
+       WHERE a.event_name = 'manual_stock_adjustment'
+         AND a.payload_json->>'product_id' = p_product_id::text
+     ) THEN
+    RAISE EXCEPTION 'Opening stock is only available before any prior inventory activity; use the source transaction workflow'
+      USING ERRCODE = '23514';
+  END IF;
+
   v_total_cost := round(p_quantity * p_landing_unit_cost, 2);
   IF v_total_cost <= 0 OR v_total_cost::text IN ('NaN','Infinity','-Infinity') THEN
     RAISE EXCEPTION 'Opening stock total cost must be a finite positive amount after currency rounding'
