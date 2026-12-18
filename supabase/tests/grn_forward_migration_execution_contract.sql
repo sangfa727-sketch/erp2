@@ -50,7 +50,7 @@ GRANT EXECUTE ON FUNCTION public.rpc_create_grn_v2(text,uuid,date,text,text,text
 \ir ../migrations/20261216162928_replace_grn_rpc_generated_cost_fix.sql
 
 CREATE FUNCTION public.current_company_id()
-RETURNS uuid LANGUAGE sql STABLE AS $ SELECT nullif(current_setting('test.company_id', true), '')::uuid $;
+RETURNS uuid LANGUAGE sql STABLE AS $company$ SELECT nullif(current_setting('test.company_id', true), '')::uuid $company$;
 CREATE FUNCTION public.fn_assert_manual_permission(text[])
 RETURNS void LANGUAGE plpgsql AS 'BEGIN RETURN; END;';
 CREATE FUNCTION public.rpc_delete_grn_v2(uuid)
