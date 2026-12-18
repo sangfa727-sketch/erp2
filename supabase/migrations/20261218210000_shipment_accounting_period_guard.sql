@@ -8,7 +8,8 @@ BEGIN
      OR to_regclass('public.companies') IS NULL
      OR to_regclass('public.company_accounting_period_locks') IS NULL
      OR to_regprocedure('public.fn_company_accounting_date(uuid,timestamptz)') IS NULL
-     OR to_regprocedure('public.fn_assert_accounting_period_open_date(uuid,date)') IS NULL THEN
+     OR to_regprocedure('public.fn_assert_accounting_period_open_date(uuid,date)') IS NULL
+     OR to_regprocedure('public.rpc_save_shipment_v2(uuid,text,text,uuid,date,text,text,text,text,text,text,text,numeric,numeric,numeric,text,text)') IS NULL THEN
     RAISE EXCEPTION 'Shipment period-lock guard prerequisites are missing';
   END IF;
 END;
@@ -243,9 +244,6 @@ begin
 end;
 $function$
 ;
-
-NOTIFY pgrst, 'reload schema';
-
 
 NOTIFY pgrst, 'reload schema';
 COMMIT;
