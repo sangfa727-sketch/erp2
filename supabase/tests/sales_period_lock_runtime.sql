@@ -2,6 +2,7 @@
 
 \ir sales_period_lock_fixture.sql
 \ir ../migrations/20261218220000_sales_accounting_period_guard.sql
+\ir ../migrations/20261218220000_sales_accounting_period_guard.sql
 
 DO $tests$
 BEGIN
@@ -28,7 +29,6 @@ BEGIN
   EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
   END;
 
-  -- UTC Jan 1 01:00 is still Dec 31 in Los Angeles and must be blocked.
   BEGIN
     INSERT INTO public.transactions(id,company_id,created_at,is_posted)
     VALUES ('20000000-0000-4000-8000-000000000003',
@@ -36,7 +36,6 @@ BEGIN
     RAISE EXCEPTION 'LA-local December sale unexpectedly bypassed lock';
   EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
   END;
-  -- UTC Dec 1 01:00 is Nov 30 in Los Angeles and is outside the locked period.
   INSERT INTO public.transactions(id,company_id,created_at,is_posted)
   VALUES ('20000000-0000-4000-8000-000000000004',
     'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','2026-12-01 01:00:00+00',true);
@@ -48,7 +47,6 @@ BEGIN
     RAISE EXCEPTION 'Locked-period Sales Return unexpectedly succeeded';
   EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
   END;
-  -- UTC Jan 1 10:00 is Jan 1 in Los Angeles, outside the December lock.
   INSERT INTO public.sales_returns(id,company_id,return_date)
   VALUES ('30000000-0000-4000-8000-000000000002',
     'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','2027-01-01 10:00:00+00');
@@ -92,11 +90,14 @@ BEGIN
     RAISE EXCEPTION 'Sales trigger functions must not be directly executable by API roles';
   END IF;
 
-  IF NOT has_function_privilege('authenticated','public.rpc_post_pos_sale_from_draft_v2(uuid,text,jsonb)','EXECUTE')
+  IF NOT has_function_privilege('service_role','public.rpc_post_pos_sale_from_draft(uuid,text,jsonb)','EXECUTE')
+     OR has_function_privilege('authenticated','public.rpc_post_pos_sale_from_draft(uuid,text,jsonb)','EXECUTE')
+     OR NOT has_function_privilege('authenticated','public.rpc_post_pos_sale_from_draft_v2(uuid,text,jsonb)','EXECUTE')
      OR has_function_privilege('anon','public.rpc_post_pos_sale_from_draft_v2(uuid,text,jsonb)','EXECUTE')
      OR NOT has_function_privilege('authenticated','public.rpc_reverse_pos_sale(uuid,uuid,text)','EXECUTE')
      OR has_function_privilege('anon','public.rpc_reverse_pos_sale(uuid,uuid,text)','EXECUTE')
      OR NOT has_function_privilege('authenticated','public.rpc_record_sales_return_v2(text,uuid,uuid,jsonb,numeric,text,uuid,text)','EXECUTE')
+     OR NOT has_function_privilege('service_role','public.rpc_record_sales_return_v2(text,uuid,uuid,jsonb,numeric,text,uuid,text)','EXECUTE')
      OR has_function_privilege('anon','public.rpc_record_sales_return_v2(text,uuid,uuid,jsonb,numeric,text,uuid,text)','EXECUTE') THEN
     RAISE EXCEPTION 'Existing Sales RPC execute grants were not preserved';
   END IF;
@@ -104,6 +105,7 @@ BEGIN
   IF EXISTS (
     SELECT 1 FROM pg_proc p CROSS JOIN LATERAL aclexplode(p.proacl) a
     WHERE p.oid IN (
+      'public.rpc_post_pos_sale_from_draft(uuid,text,jsonb)'::regprocedure,
       'public.rpc_post_pos_sale_from_draft_v2(uuid,text,jsonb)'::regprocedure,
       'public.rpc_reverse_pos_sale(uuid,uuid,text)'::regprocedure,
       'public.rpc_record_sales_return_v2(text,uuid,uuid,jsonb,numeric,text,uuid,text)'::regprocedure
