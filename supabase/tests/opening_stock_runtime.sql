@@ -32,6 +32,9 @@ BEGIN
     OR has_function_privilege('anon','public.rpc_create_product_manual(text,text,text,numeric,numeric,numeric,integer)','EXECUTE') THEN
    RAISE EXCEPTION 'Manual product creation RPC must be authenticated-only';
  END IF;
+ IF has_column_privilege('authenticated','public.products','landing_cost','UPDATE') THEN
+   RAISE EXCEPTION 'Authenticated clients must not directly update landed inventory cost';
+ END IF;
  IF (SELECT stock_qty FROM public.products WHERE id=v_product_id) <> 0
     OR (SELECT landing_cost FROM public.products WHERE id=v_product_id) IS NOT NULL THEN
    RAISE EXCEPTION 'New product must start with zero stock and unknown landed cost';
@@ -90,6 +93,19 @@ BEGIN
    );
    RAISE EXCEPTION 'Zero opening quantity unexpectedly succeeded';
  EXCEPTION WHEN invalid_parameter_value THEN NULL;
+ END;
+
+ -- A product with a prior sale must not be reclassified as an opening balance
+ -- merely because its current stock has returned to zero.
+ v_product := public.rpc_create_product_manual('Previously active product','pcs','HISTORY-001',20,15,2,NULL);
+ INSERT INTO public.transaction_items(product_id) VALUES ((v_product->>'product_id')::uuid);
+ BEGIN
+   PERFORM public.rpc_post_opening_stock(
+     '45454545-4545-4545-8545-454545454545','opening-history-0001',
+     (v_product->>'product_id')::uuid,3,10,'2026-12-01 12:00:00+00',NULL
+   );
+   RAISE EXCEPTION 'Opening stock unexpectedly accepted a product with prior sales history';
+ EXCEPTION WHEN check_violation THEN NULL;
  END;
 
  INSERT INTO public.products(id,company_id,sku,name,stock_qty,landing_cost)
