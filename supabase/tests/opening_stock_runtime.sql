@@ -436,6 +436,38 @@ BEGIN
    RAISE EXCEPTION 'Missing-cost rejection left partial stock, source or journal state';
  END IF;
 
+ -- An inactive COA mapping must roll back the entire adjustment atomically.
+ INSERT INTO public.products(id,company_id,sku,name,stock_qty,landing_cost)
+ VALUES ('a1000000-0000-4000-8000-000000000011','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+         'ADJ-COA-ROLLBACK','Inactive COA rollback test',5,10);
+ UPDATE public.company_chart_of_accounts SET is_active=false
+ WHERE company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' AND code='4100';
+ v_before_ledger:=(SELECT count(*) FROM public.ledger);
+ BEGIN
+   PERFORM public.rpc_post_inventory_adjustment(
+     'a1000000-0000-4000-8000-000000000011','inventory-adjustment-inactive-coa-0001',
+     'a1000000-0000-4000-8000-000000000011',1,'2026-11-04 12:00:00+00','Inactive COA test'
+   );
+   RAISE EXCEPTION 'Expected inactive COA mapping to reject inventory adjustment';
+ EXCEPTION WHEN OTHERS THEN
+   IF SQLERRM <> 'Inactive or unmapped ledger account'
+      AND SQLERRM <> 'Expected inactive COA mapping to reject inventory adjustment' THEN
+     RAISE;
+   END IF;
+   IF SQLERRM = 'Expected inactive COA mapping to reject inventory adjustment' THEN
+     RAISE;
+   END IF;
+ END;
+ IF (SELECT stock_qty FROM public.products WHERE id='a1000000-0000-4000-8000-000000000011')<>5
+    OR EXISTS(SELECT 1 FROM public.inventory_adjustment_entries WHERE product_id='a1000000-0000-4000-8000-000000000011')
+    OR EXISTS(SELECT 1 FROM public.ledger WHERE ref_id IN
+      (SELECT id FROM public.inventory_adjustment_entries WHERE product_id='a1000000-0000-4000-8000-000000000011'))
+    OR (SELECT count(*) FROM public.ledger)<>v_before_ledger THEN
+   RAISE EXCEPTION 'Inactive COA adjustment failure left partial stock, source or ledger state';
+ END IF;
+ UPDATE public.company_chart_of_accounts SET is_active=true
+ WHERE company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' AND code='4100';
+
  -- Reverse only the latest adjustment when there is no later stock activity.
  v_result:=public.rpc_reverse_inventory_adjustment(
    'a1000000-0000-4000-8000-000000000005','inventory-adjustment-reverse-0001',
