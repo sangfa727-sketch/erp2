@@ -328,6 +328,10 @@ begin
          where r.company_id = v_group.company_id
            and r.entry_group_id = v_group.reversal_group_id
        )
+       or (select count(distinct r.reversal_reason)
+           from public.ledger r
+           where r.company_id = v_group.company_id
+             and r.entry_group_id = v_group.reversal_group_id) <> 1
        or exists (
          (select o.account_code, o.credit, o.debit
           from public.ledger o
