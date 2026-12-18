@@ -215,7 +215,14 @@ export default function AdminProductsPage() {
       await fetchAll()
     } catch (error) {
       console.error('[Products] opening stock posting failed:', error)
-      setOpeningMsg('Opening Stock မတင်နိုင်ပါ။ Period Lock၊ Permission နှင့် Cost အချက်အလက်များကို စစ်ဆေးပါ။')
+      const reason = error instanceof Error ? error.message.toLowerCase() : ''
+      if (reason.includes('prior inventory activity')) {
+        setOpeningMsg('ဤပစ္စည်းတွင် ယခင် Purchase / GRN / Sales / Stock Adjustment မှတ်တမ်းရှိပြီးဖြစ်သောကြောင့် Opening Stock မတင်နိုင်ပါ။ မူလလုပ်ငန်းစဉ်မှတစ်ဆင့်သာ ဆက်လက်ဆောင်ရွက်ပါ။')
+      } else if (reason.includes('accounting period is locked')) {
+        setOpeningMsg('ရွေးချယ်ထားသော စာရင်းကာလကို Lock လုပ်ထားသည်။ ခွင့်ပြုချက်ရှိသူထံမှ ကာလဖွင့်ခွင့်ရယူပါ။')
+      } else {
+        setOpeningMsg('Opening Stock မတင်နိုင်ပါ။ Permission၊ Cost နှင့် Product အခြေအနေကို စစ်ဆေးပါ။')
+      }
     } finally {
       setOpeningSaving(false)
     }
