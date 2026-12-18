@@ -249,8 +249,6 @@ BEGIN
     RAISE EXCEPTION 'Notes must be 1000 characters or fewer' USING ERRCODE = '22023';
   END IF;
 
-  PERFORM public.fn_assert_accounting_period_open(v_company_id, p_occurred_at);
-
   SELECT p.id INTO v_profile_id
   FROM public.profiles p
   WHERE p.auth_user_id = auth.uid()::text
@@ -263,9 +261,12 @@ BEGIN
     RAISE EXCEPTION 'Active staff profile not found' USING ERRCODE = '42501';
   END IF;
 
+  -- Return exact replays before checking a subsequently closed period.
   IF NOT public.fn_claim_idempotency(v_company_id, 'OPENING_STOCK_POST', p_idempotency_key, p_request_id) THEN
     RETURN jsonb_build_object('success', true, 'status', 'DUPLICATE', 'request_id', p_request_id);
   END IF;
+
+  PERFORM public.fn_assert_accounting_period_open(v_company_id, p_occurred_at);
 
   SELECT p.stock_qty, p.landing_cost, p.name, p.sku
   INTO v_old_qty, v_old_landing_cost, v_product_name, v_sku
