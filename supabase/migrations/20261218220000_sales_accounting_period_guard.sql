@@ -74,10 +74,16 @@ AS $function$
 DECLARE
   v_effective_date date;
 BEGIN
-  v_effective_date := public.fn_company_accounting_date(
-    NEW.company_id, coalesce(NEW.return_date, NEW.created_at)
-  );
-  PERFORM public.fn_assert_accounting_period_open_date(NEW.company_id, v_effective_date);
+  IF TG_OP = 'INSERT' THEN
+    v_effective_date := public.fn_company_accounting_date(
+      NEW.company_id, coalesce(NEW.return_date, NEW.created_at)
+    );
+    PERFORM public.fn_assert_accounting_period_open_date(NEW.company_id, v_effective_date);
+  ELSIF NOT coalesce(OLD.is_voided,false) AND coalesce(NEW.is_voided,false) THEN
+    -- Voiding an existing return creates a current-period compensating entry.
+    v_effective_date := public.fn_company_accounting_date(NEW.company_id, NULL);
+    PERFORM public.fn_assert_accounting_period_open_date(NEW.company_id, v_effective_date);
+  END IF;
   RETURN NEW;
 END;
 $function$;
@@ -99,7 +105,7 @@ FOR EACH ROW EXECUTE FUNCTION public.fn_guard_sales_transaction_period();
 
 DROP TRIGGER IF EXISTS sales_returns_accounting_period_guard ON public.sales_returns;
 CREATE TRIGGER sales_returns_accounting_period_guard
-BEFORE INSERT ON public.sales_returns
+BEFORE INSERT OR UPDATE OF is_voided ON public.sales_returns
 FOR EACH ROW EXECUTE FUNCTION public.fn_guard_sales_return_period();
 
 NOTIFY pgrst, 'reload schema';

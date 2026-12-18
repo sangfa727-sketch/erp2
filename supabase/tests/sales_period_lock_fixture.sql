@@ -35,7 +35,8 @@ CREATE TABLE public.sales_returns (
   id uuid PRIMARY KEY,
   company_id uuid NOT NULL REFERENCES public.companies(id),
   return_date timestamptz DEFAULT now(),
-  created_at timestamptz DEFAULT now()
+  created_at timestamptz DEFAULT now(),
+  is_voided boolean NOT NULL DEFAULT false
 );
 
 CREATE OR REPLACE FUNCTION public.fn_get_next_seq()

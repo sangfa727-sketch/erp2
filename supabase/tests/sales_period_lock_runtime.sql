@@ -56,6 +56,25 @@ BEGIN
   VALUES ('30000000-0000-4000-8000-000000000002',
     'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','2027-01-01 10:00:00+00');
 
+  INSERT INTO public.sales_returns(id,company_id,return_date,is_voided)
+  VALUES ('30000000-0000-4000-8000-000000000004',
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','2026-11-20 04:00:00+00',false);
+  BEGIN
+    UPDATE public.products SET stock_qty=stock_qty+3
+    WHERE id='40000000-0000-4000-8000-000000000001';
+    UPDATE public.sales_returns SET is_voided=true
+    WHERE id='30000000-0000-4000-8000-000000000004';
+    RAISE EXCEPTION 'Locked-period Sales Return void unexpectedly succeeded';
+  EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
+  END;
+  IF (SELECT is_voided FROM public.sales_returns
+      WHERE id='30000000-0000-4000-8000-000000000004') THEN
+    RAISE EXCEPTION 'Rejected Sales Return void changed return state';
+  END IF;
+  IF (SELECT stock_qty FROM public.products WHERE id='40000000-0000-4000-8000-000000000001') <> 10 THEN
+    RAISE EXCEPTION 'Rejected Sales Return void did not roll back earlier stock mutation';
+  END IF;
+
   INSERT INTO public.transactions(id,company_id,created_at,is_posted,is_reversed)
   VALUES ('20000000-0000-4000-8000-000000000005',
     'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','2026-11-20 04:00:00+00',true,false);
@@ -84,6 +103,8 @@ BEGIN
   INSERT INTO public.sales_returns(id,company_id,return_date)
   VALUES ('30000000-0000-4000-8000-000000000003',
     'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','2026-12-18 04:00:00+00');
+  UPDATE public.sales_returns SET is_voided=true
+  WHERE id='30000000-0000-4000-8000-000000000004';
 
   IF NOT EXISTS (
     SELECT 1 FROM pg_trigger

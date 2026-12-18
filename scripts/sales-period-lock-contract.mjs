@@ -30,12 +30,14 @@ const checks = [
   ['guards attach to insert, posting/reversal updates and Sales Return inserts',
     migration.includes('BEFORE INSERT ON public.transactions') &&
     migration.includes('BEFORE UPDATE OF is_posted, is_reversed') &&
-    migration.includes('BEFORE INSERT ON public.sales_returns')],
+    migration.includes('BEFORE INSERT OR UPDATE OF is_voided ON public.sales_returns')],
   ['runtime covers locked posting, direct insert, reversal, returns, timezone and tenant isolation',
     runtime.includes('Locked-period POS posting unexpectedly succeeded') &&
     runtime.includes('Locked-period posted transaction insert unexpectedly succeeded') &&
     runtime.includes('Locked-period POS reversal unexpectedly succeeded') &&
     runtime.includes('Locked-period Sales Return unexpectedly succeeded') &&
+    runtime.includes('Locked-period Sales Return void unexpectedly succeeded') &&
+    runtime.includes('Rejected Sales Return void did not roll back earlier stock mutation') &&
     runtime.includes('Rejected Sales Return did not roll back earlier stock mutation') &&
     runtime.includes('Rejected POS reversal did not roll back earlier stock mutation') &&
     runtime.includes('2027-01-01 01:00:00+00') &&
