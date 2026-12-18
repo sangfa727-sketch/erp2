@@ -85,7 +85,8 @@ begin
 
     select g.account_type into v_global_account_type
     from public.chart_of_accounts g
-    where g.code = new.account_code;
+    where g.code = new.account_code
+    for share;
 
     if found and v_company_account_type is distinct from v_global_account_type then
       raise exception 'Company ledger account type does not match the global account definition'
