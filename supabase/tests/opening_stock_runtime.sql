@@ -509,6 +509,9 @@ BEGIN
  v_adjustment_id:=(v_result->>'adjustment_id')::uuid;
  INSERT INTO public.transactions(id,company_id) VALUES
    ('a1000000-0000-4000-8000-000000000007','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+ -- now() is fixed at the enclosing DO transaction start; model a later committed source timestamp.
+ UPDATE public.transactions SET created_at=clock_timestamp()+interval '1 second'
+ WHERE id='a1000000-0000-4000-8000-000000000007';
  INSERT INTO public.transaction_items(transaction_id,product_id)
  VALUES ('a1000000-0000-4000-8000-000000000007','a1000000-0000-4000-8000-000000000006');
  BEGIN
