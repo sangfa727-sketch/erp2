@@ -38,7 +38,8 @@ insert into public.chart_of_accounts(code,name,account_type) values
  ('1001','Cash/Bank','Asset'),
  ('1200','Inventory','Asset'),
  ('2100','Accounts Payable','Liability'),
- ('4000','Revenue','Revenue');
+ ('4000','Revenue','Revenue'),
+ ('X003','Global Expense','Liability');
 insert into public.company_chart_of_accounts(company_id,code,name,account_type,is_active) values
  ('10000000-0000-4000-8000-000000000001','1001','Cash/Bank','Asset',true),
  ('10000000-0000-4000-8000-000000000001','1200','Inventory','Asset',true),
