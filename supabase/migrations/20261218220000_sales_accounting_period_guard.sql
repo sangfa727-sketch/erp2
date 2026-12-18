@@ -25,8 +25,8 @@ BEGIN
   ) OR NOT EXISTS (
     SELECT 1 FROM information_schema.columns
     WHERE table_schema='public' AND table_name='sales_returns'
-      AND column_name IN ('company_id','return_date')
-    GROUP BY table_schema,table_name HAVING count(*)=2
+      AND column_name IN ('company_id','return_date','is_voided','created_at')
+    GROUP BY table_schema,table_name HAVING count(*)=4
   ) THEN
     RAISE EXCEPTION 'Sales accounting-period source columns are missing';
   END IF;
