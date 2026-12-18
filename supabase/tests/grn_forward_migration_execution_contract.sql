@@ -123,6 +123,11 @@ $period_runtime$;
 -- Company-local accounting date is independent of the PostgreSQL session TZ.
 \ir ../migrations/20261218200000_company_accounting_timezone.sql
 
+CREATE OR REPLACE FUNCTION auth.uid()
+RETURNS uuid LANGUAGE sql STABLE AS $uid$
+  SELECT nullif(current_setting('test.user_id', true), '')::uuid
+$uid$;
+
 DO $timezone_runtime$
 DECLARE
   v_company uuid := 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -147,11 +152,6 @@ BEGIN
        'public.rpc_owner_set_company_timezone(text)', 'EXECUTE') THEN
     RAISE EXCEPTION 'Company timezone RPC execution ACL is incorrect';
   END IF;
-
-  CREATE OR REPLACE FUNCTION auth.uid()
-  RETURNS uuid LANGUAGE sql STABLE AS $uid$
-    SELECT nullif(current_setting('test.user_id', true), '')::uuid
-  $uid$;
 
   INSERT INTO public.profiles(id,auth_user_id,company_id,role)
   VALUES
