@@ -152,7 +152,7 @@ BEGIN
  ) THEN
    RAISE EXCEPTION 'Opening stock reversal claim or audit event missing';
  END IF;
- SELECT set_config('test.permissions','products,inventory,grn',false);
+ PERFORM set_config('test.permissions','products,inventory,grn',false);
  BEGIN
    PERFORM public.rpc_reverse_opening_stock(
      '13131313-1313-4313-8313-131313131314','opening-reversal-no-settings-0001',
