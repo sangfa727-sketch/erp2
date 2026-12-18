@@ -34,6 +34,19 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'Ledger reversal columns are required before Opening Stock reversal';
   END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_trigger t
+    WHERE t.tgrelid = 'public.ledger'::regclass
+      AND t.tgname = 'trg_guard_ledger_insert_integrity'
+      AND NOT t.tgisinternal AND t.tgenabled <> 'D'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM pg_trigger t
+    WHERE t.tgrelid = 'public.ledger'::regclass
+      AND t.tgname = 'trg_validate_ledger_reversal_group'
+      AND NOT t.tgisinternal AND t.tgenabled <> 'D'
+  ) THEN
+    RAISE EXCEPTION 'Active Ledger insert and deferred reversal integrity triggers are required';
+  END IF;
 END;
 $preflight$;
 
