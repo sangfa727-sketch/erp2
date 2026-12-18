@@ -20,7 +20,7 @@ on:
         description: "Exact comma-separated local-only migration versions expected; use none when no migrations are pending"
         required: true
         type: string
-        default: "20261217080000,20261217090000,20261217100000,20261217110000,20261217180000"
+        default: "20261218035859"
 
 permissions:
   contents: read
@@ -71,7 +71,8 @@ jobs:
             successful("POS total mismatch forward-migration contract") and
             successful("Product stock insert ACL regression contract") and
             successful("GRN forward-migration regression contract") and
-            successful("Shipment and Expense PostgreSQL 17 runtime")
+            successful("Shipment and Expense PostgreSQL 17 runtime") and
+            successful("API role privilege hardening PostgreSQL 17")
           ' <<< "$checks" >/dev/null
 
       - name: Install pinned Supabase CLI

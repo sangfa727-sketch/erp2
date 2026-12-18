@@ -651,3 +651,43 @@ jobs:
           END
           $assert_migration$;
           SQL
+
+
+  api-role-privilege-hardening:
+    name: API role privilege hardening PostgreSQL 17
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: api_role_acl_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d api_role_acl_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Execute isolated API role privilege hardening regression
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/api_role_acl_test
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/api_role_privilege_hardening_fixture.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261218035859_api_role_privilege_hardening.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261218035859_api_role_privilege_hardening.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/api_role_privilege_hardening_contract.sql
+          for role in anon authenticated service_role; do
+            if psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SET ROLE $role; TRUNCATE public.acl_hardening_probe;" >"/tmp/truncate-$role.log" 2>&1; then
+              echo "$role TRUNCATE unexpectedly succeeded"
+              exit 1
+            fi
+            grep -qi 'permission denied' "/tmp/truncate-$role.log"
+          done
