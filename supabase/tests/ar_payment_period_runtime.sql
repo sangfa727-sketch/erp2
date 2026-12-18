@@ -18,6 +18,15 @@ BEGIN
     RAISE EXCEPTION 'Rejected AR payment inserted a source row';
   END IF;
 
+  -- Explicit NULL payment_date must fall back to the company-local date and remain guarded.
+  BEGIN
+    INSERT INTO public.ar_payments(id,company_id,payment_date)
+    VALUES ('50000000-0000-4000-8000-000000000005',
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',NULL);
+    RAISE EXCEPTION 'NULL-date AR payment bypassed the locked company-local period';
+  EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
+  END;
+
   -- Same date in another tenant is evaluated against that tenant's own locks.
   INSERT INTO public.ar_payments(id,company_id,payment_date)
   VALUES ('50000000-0000-4000-8000-000000000002',
