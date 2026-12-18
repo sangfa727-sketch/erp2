@@ -296,6 +296,70 @@ begin
 end;
 $preflight$;
 
+do $reversal_history_preflight$
+declare
+  v_group record;
+  v_original_rows bigint;
+  v_reversal_rows bigint;
+begin
+  for v_group in
+    select company_id, reversal_of_entry_group_id as original_group_id,
+           entry_group_id as reversal_group_id
+    from public.ledger
+    where reversal_of_entry_group_id is not null
+    group by company_id, reversal_of_entry_group_id, entry_group_id
+  loop
+    select count(*) into v_original_rows
+    from public.ledger o
+    where o.company_id = v_group.company_id
+      and o.entry_group_id = v_group.original_group_id
+      and o.reversal_of_entry_group_id is null;
+
+    select count(*) into v_reversal_rows
+    from public.ledger r
+    where r.company_id = v_group.company_id
+      and r.entry_group_id = v_group.reversal_group_id
+      and r.reversal_of_entry_group_id = v_group.original_group_id
+      and nullif(btrim(r.reversal_reason), '') is not null;
+
+    if v_original_rows = 0 or v_original_rows <> v_reversal_rows
+       or v_reversal_rows <> (
+         select count(*) from public.ledger r
+         where r.company_id = v_group.company_id
+           and r.entry_group_id = v_group.reversal_group_id
+       )
+       or exists (
+         (select o.account_code, o.credit, o.debit
+          from public.ledger o
+          where o.company_id = v_group.company_id
+            and o.entry_group_id = v_group.original_group_id
+            and o.reversal_of_entry_group_id is null
+          except all
+          select r.account_code, r.debit, r.credit
+          from public.ledger r
+          where r.company_id = v_group.company_id
+            and r.entry_group_id = v_group.reversal_group_id
+            and r.reversal_of_entry_group_id = v_group.original_group_id)
+       )
+       or exists (
+         (select r.account_code, r.debit, r.credit
+          from public.ledger r
+          where r.company_id = v_group.company_id
+            and r.entry_group_id = v_group.reversal_group_id
+            and r.reversal_of_entry_group_id = v_group.original_group_id
+          except all
+          select o.account_code, o.credit, o.debit
+          from public.ledger o
+          where o.company_id = v_group.company_id
+            and o.entry_group_id = v_group.original_group_id
+            and o.reversal_of_entry_group_id is null)
+       ) then
+      raise exception 'Existing ledger reversal history failed exact row-count or swapped-amount preflight';
+    end if;
+  end loop;
+end;
+$reversal_history_preflight$;
+
 insert into public.ledger_reversal_claims(
   company_id, original_entry_group_id, reversal_entry_group_id
 )
