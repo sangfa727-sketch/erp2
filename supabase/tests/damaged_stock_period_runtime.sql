@@ -39,6 +39,14 @@ BEGIN
 END
 $fn$;
 
+DO $roles$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='service_role') THEN
+    CREATE ROLE service_role NOLOGIN;
+  END IF;
+END
+$roles$;
+
 \ir ../migrations/20261219030000_damaged_stock_accounting_period_guard.sql
 
 DO $test$
