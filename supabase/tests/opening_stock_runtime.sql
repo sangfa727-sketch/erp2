@@ -1,7 +1,7 @@
 \set ON_ERROR_STOP on
 SELECT set_config('test.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
 SELECT set_config('test.company_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
-SELECT set_config('test.permission','yes',false);
+SELECT set_config('test.permissions','products,inventory,grn,settings',false);
 SELECT set_config('test.jwt_role','service_role',false);
 DO $acl$
 BEGIN
@@ -152,6 +152,16 @@ BEGIN
  ) THEN
    RAISE EXCEPTION 'Opening stock reversal claim or audit event missing';
  END IF;
+ SELECT set_config('test.permissions','products,inventory,grn',false);
+ BEGIN
+   PERFORM public.rpc_reverse_opening_stock(
+     '13131313-1313-4313-8313-131313131314','opening-reversal-no-settings-0001',
+     v_opening2_id,'Unauthorized reversal attempt','2026-09-02 12:00:00+00'
+   );
+   RAISE EXCEPTION 'Opening reversal unexpectedly succeeded without Settings permission';
+ EXCEPTION WHEN insufficient_privilege THEN NULL;
+ END;
+ SELECT set_config('test.permissions','products,inventory,grn,settings',false);
  v_reversal := public.rpc_reverse_opening_stock(
    '13131313-1313-4313-8313-131313131313','opening-reversal-request-0001',
    v_opening2_id,'Count verified lower than first entry','2026-09-02 12:00:00+00'
