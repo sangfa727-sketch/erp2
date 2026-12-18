@@ -74,7 +74,7 @@ DECLARE
   v_company_id uuid := public.current_company_id();
   v_payment_id uuid := uuid_generate_v4();
   v_entry_group uuid := uuid_generate_v4();
-  v_date date := coalesce(p_payment_date, public.fn_company_accounting_date(v_company_id, NULL));
+  v_date date;
   v_balance numeric;
   v_name text;
   v_paid numeric;
@@ -138,7 +138,10 @@ BEGIN
     IF NOT FOUND THEN RAISE EXCEPTION 'Purchase not found for supplier'; END IF;
   END IF;
 
-  -- GRN locks Purchase before acquiring the company period lock; match that order to avoid deadlocks.
+  -- Resolve the company-local date only after the Purchase lock: the helper locks the company row.
+  -- This preserves GRN's Purchase -> Company lock order and avoids a company/purchase deadlock.
+  v_date := coalesce(p_payment_date, public.fn_company_accounting_date(v_company_id, NULL));
+
   -- The guard remains before Supplier/Bank locks and all source/balance/ledger mutations.
   PERFORM public.fn_assert_accounting_period_open_date(v_company_id, v_date);
 
