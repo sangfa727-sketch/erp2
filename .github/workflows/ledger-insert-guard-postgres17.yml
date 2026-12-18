@@ -1,0 +1,85 @@
+name: Ledger insert guard PostgreSQL 17
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'supabase/migrations/20261218120000_ledger_insert_reversal_integrity.sql'
+      - 'supabase/tests/ledger_insert_reversal_fixture.sql'
+      - 'supabase/tests/ledger_insert_reversal_runtime.sql'
+      - '.github/workflows/ledger-insert-guard-postgres17.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/migrations/20261218120000_ledger_insert_reversal_integrity.sql'
+      - 'supabase/tests/ledger_insert_reversal_fixture.sql'
+      - 'supabase/tests/ledger_insert_reversal_runtime.sql'
+      - '.github/workflows/ledger-insert-guard-postgres17.yml'
+  workflow_dispatch:
+
+jobs:
+  ledger-insert-guard-postgres17:
+    name: Ledger insert guard PostgreSQL 17
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: ledger_guard_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d ledger_guard_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create API roles and synthetic schema
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d ledger_guard_test -v ON_ERROR_STOP=1 <<'SQL'
+          DO $roles$
+          BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='anon') THEN CREATE ROLE anon NOLOGIN; END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='service_role') THEN CREATE ROLE service_role NOLOGIN; END IF;
+          END
+          $roles$;
+          SQL
+          psql -h localhost -U postgres -d ledger_guard_test -v ON_ERROR_STOP=1 -f supabase/tests/ledger_insert_reversal_fixture.sql
+      - name: Apply migration twice and run runtime regression tests
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d ledger_guard_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261218120000_ledger_insert_reversal_integrity.sql
+          psql -h localhost -U postgres -d ledger_guard_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261218120000_ledger_insert_reversal_integrity.sql
+          psql -h localhost -U postgres -d ledger_guard_test -v ON_ERROR_STOP=1 -f supabase/tests/ledger_insert_reversal_runtime.sql
+          psql -h localhost -U postgres -d ledger_guard_test -v ON_ERROR_STOP=1 -c "INSERT INTO public.ledger(company_id,account_code,debit,credit,entry_group_id) VALUES ('10000000-0000-4000-8000-000000000001','1001',75,0,'a0000000-0000-4000-8000-000000000001'),('10000000-0000-4000-8000-000000000001','4000',0,75,'a0000000-0000-4000-8000-000000000001')"
+          psql -h localhost -U postgres -d ledger_guard_test -v ON_ERROR_STOP=1 -c "BEGIN; INSERT INTO public.ledger(company_id,account_code,debit,credit,entry_group_id,reversal_of_entry_group_id,reversal_reason) VALUES ('10000000-0000-4000-8000-000000000001','1001',0,75,'b0000000-0000-4000-8000-000000000001','a0000000-0000-4000-8000-000000000001','concurrent first'),('10000000-0000-4000-8000-000000000001','4000',75,0,'b0000000-0000-4000-8000-000000000001','a0000000-0000-4000-8000-000000000001','concurrent first'); SELECT pg_sleep(3); COMMIT;" >/tmp/ledger-reversal-first.log 2>&1 &
+          first_pid=$!
+          sleep 1
+          if psql -h localhost -U postgres -d ledger_guard_test -v ON_ERROR_STOP=1 -c "INSERT INTO public.ledger(company_id,account_code,debit,credit,entry_group_id,reversal_of_entry_group_id,reversal_reason) VALUES ('10000000-0000-4000-8000-000000000001','1001',0,75,'c0000000-0000-4000-8000-000000000001','a0000000-0000-4000-8000-000000000001','concurrent second');" >/tmp/ledger-reversal-second.log 2>&1; then
+            wait "$first_pid"
+            echo "Concurrent duplicate ledger reversal unexpectedly succeeded"
+            exit 1
+          fi
+          wait "$first_pid"
+          grep -q "already been claimed by another reversal" /tmp/ledger-reversal-second.log
+          # A normal journal append racing with a reversal must serialize on the
+          # same group-lock row. The reversal omits the newly committed line and
+          # must therefore fail its deferred row-count/multiset validation.
+          psql -h localhost -U postgres -d ledger_guard_test -v ON_ERROR_STOP=1 -c "INSERT INTO public.ledger(company_id,account_code,debit,credit,entry_group_id) VALUES ('10000000-0000-4000-8000-000000000001','1001',50,0,'d1000000-0000-4000-8000-000000000001'),('10000000-0000-4000-8000-000000000001','4000',0,50,'d1000000-0000-4000-8000-000000000001')"
+          psql -h localhost -U postgres -d ledger_guard_test -v ON_ERROR_STOP=1 -c "BEGIN; INSERT INTO public.ledger(company_id,account_code,debit,credit,entry_group_id) VALUES ('10000000-0000-4000-8000-000000000001','1001',25,0,'d1000000-0000-4000-8000-000000000001'); SELECT pg_sleep(3); COMMIT;" >/tmp/ledger-append-first.log 2>&1 &
+          append_pid=$!
+          sleep 1
+          if psql -h localhost -U postgres -d ledger_guard_test -v ON_ERROR_STOP=1 -c "INSERT INTO public.ledger(company_id,account_code,debit,credit,entry_group_id,reversal_of_entry_group_id,reversal_reason) VALUES ('10000000-0000-4000-8000-000000000001','1001',0,50,'e1000000-0000-4000-8000-000000000001','d1000000-0000-4000-8000-000000000001','racing reversal'),('10000000-0000-4000-8000-000000000001','4000',50,0,'e1000000-0000-4000-8000-000000000001','d1000000-0000-4000-8000-000000000001','racing reversal');" >/tmp/ledger-append-second.log 2>&1; then
+            wait "$append_pid"
+            echo "Reversal racing with a committed original-group append unexpectedly succeeded"
+            exit 1
+          fi
+          wait "$append_pid"
+          grep -q "Reversal group is incomplete or contains inconsistent reversal metadata" /tmp/ledger-append-second.log

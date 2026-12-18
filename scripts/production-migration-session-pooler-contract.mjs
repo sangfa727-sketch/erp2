@@ -15,6 +15,7 @@ if (!workflow.includes('- PREFLIGHT')) throw new Error('The workflow must expose
 if (!workflow.includes("if: github.ref == 'refs/heads/main' && (inputs.confirm_production == 'PREFLIGHT' || inputs.confirm_production == 'APPLY')")) throw new Error('Preflight must run for PREFLIGHT and APPLY selections.');
 if (!workflow.includes("if: github.ref == 'refs/heads/main' && inputs.confirm_production == 'APPLY'")) throw new Error('The apply job must run only after an explicit APPLY selection.');
 if (!workflow.includes('  apply:\n    needs: preflight')) throw new Error('Apply must remain dependent on successful preflight.');
-if (!workflow.includes('default: "20261218035859"')) throw new Error('The expected pending list must include the reviewed API role privilege hardening migration.');
+if (!workflow.includes('default: "20261218120000"')) throw new Error('The expected pending list must include the reviewed Ledger insert and reversal integrity migration.');
+if (!workflow.includes('successful("Ledger insert guard PostgreSQL 17")')) throw new Error('Production preflight must require the Ledger insert and reversal integrity PostgreSQL 17 check to be green.');
 if (!workflow.includes('successful("API role privilege hardening PostgreSQL 17")')) throw new Error('Production preflight must require the API role privilege hardening PostgreSQL 17 check to be green.');
 process.stdout.write('Production migration workflow Session Pooler contract passed.\n');
