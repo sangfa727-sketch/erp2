@@ -73,11 +73,11 @@ BEGIN
     WHERE company_id=c AND disposition_id=disposition;
   IF return_case IS NULL THEN RAISE EXCEPTION 'Supplier Return fixture case missing'; END IF;
   PERFORM public.rpc_update_damaged_supplier_return_v2(
-    'period-accept-0001',return_case,'accepted',1,NULL,NULL,NULL,'accept before lock');
+    'period-accept-0001',return_case,'accepted',0.5,NULL,NULL,NULL,'accept before lock');
   PERFORM public.rpc_update_damaged_supplier_return_v2(
-    'period-reject-0001',return_case,'rejected',1,NULL,NULL,NULL,'reject partial balance');
+    'period-reject-0001',return_case,'rejected',0.5,NULL,NULL,NULL,'reject partial balance');
   PERFORM public.rpc_update_damaged_supplier_return_v2(
-    'period-credit-0001',return_case,'credit_note_confirmed',1,10,'CN-PERIOD-001',NULL,'credit before lock');
+    'period-credit-0001',return_case,'credit_note_confirmed',0.5,5,'CN-PERIOD-001',NULL,'credit before lock');
 
   INSERT INTO public.company_accounting_period_locks(
     company_id,period_start,period_end,is_locked
@@ -111,7 +111,7 @@ BEGIN
   rejected := false;
   BEGIN
     PERFORM public.rpc_update_damaged_supplier_return_v2(
-      'period-refund-0001',return_case,'refund_recorded',NULL,5,'REFUND-PERIOD-001',bank,'must reject');
+      'period-refund-0001',return_case,'refund_recorded',NULL,2.5,'REFUND-PERIOD-001',bank,'must reject');
   EXCEPTION WHEN SQLSTATE '55000' THEN rejected := true;
   END;
   IF NOT rejected
@@ -124,7 +124,7 @@ BEGIN
   rejected := false;
   BEGIN
     PERFORM public.rpc_update_damaged_supplier_return_v2(
-      'period-offset-0001',return_case,'offset_recorded',NULL,5,'OFFSET-PERIOD-001',NULL,'must reject');
+      'period-offset-0001',return_case,'offset_recorded',NULL,2.5,'OFFSET-PERIOD-001',NULL,'must reject');
   EXCEPTION WHEN SQLSTATE '55000' THEN rejected := true;
   END;
   IF NOT rejected
@@ -137,7 +137,7 @@ BEGIN
   rejected := false;
   BEGIN
     PERFORM public.rpc_update_damaged_supplier_return_v2(
-      'period-receipt-0001',return_case,'physical_return_received',0.5,NULL,
+      'period-receipt-0001',return_case,'physical_return_received',0.25,NULL,
       'RECEIPT-PERIOD-001',NULL,'must reject');
   EXCEPTION WHEN SQLSTATE '55000' THEN rejected := true;
   END;
@@ -152,6 +152,25 @@ BEGIN
     'period-accept-0002',return_case,'accepted',0.25,NULL,NULL,NULL,'non-financial acceptance');
   IF coalesce((result->>'success')::boolean,false) IS NOT TRUE THEN
     RAISE EXCEPTION 'Non-financial Supplier acceptance should remain available while locked';
+  END IF;
+
+  -- Discounted resale disposition is also an inventory mutation and is guarded.
+  rejected := false;
+  BEGIN
+    INSERT INTO public.damaged_stock_dispositions(
+      id,company_id,damaged_stock_id,action,quantity,resale_unit_price,
+      idempotency_key,request_hash,created_by
+    ) VALUES (
+      '44444444-4444-4444-8444-444444444447',c,damage,'discounted_resale',0.25,8,
+      'period-resale-0001','period-resale-hash','cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+    );
+  EXCEPTION WHEN SQLSTATE '55000' THEN rejected := true;
+  END;
+  IF NOT rejected OR EXISTS (
+    SELECT 1 FROM public.damaged_stock_dispositions
+    WHERE company_id=c AND idempotency_key='period-resale-0001'
+  ) THEN
+    RAISE EXCEPTION 'Locked-period discounted resale disposition was not rejected';
   END IF;
 
   -- Direct API execution of the trigger function remains denied.
