@@ -127,6 +127,13 @@ BEGIN
  IF EXISTS(SELECT 1 FROM public.company_accounting_period_locks WHERE id=v_lock_id AND is_locked) THEN
    RAISE EXCEPTION 'Accounting period unlock did not persist';
  END IF;
+ v_lock_id := (public.rpc_lock_accounting_period('2026-12-01','2026-12-31','Relock regression')->>'lock_id')::uuid;
+ PERFORM public.rpc_unlock_accounting_period(v_lock_id,'Relock regression cleanup');
+ IF (SELECT count(*) FROM public.company_accounting_period_locks
+     WHERE company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+       AND period_start='2026-12-01' AND period_end='2026-12-31') <> 2 THEN
+   RAISE EXCEPTION 'Accounting period must preserve lock history and allow relocking after unlock';
+ END IF;
 
  -- Atomic rollback: missing COA mapping must roll back stock, source and audit.
  INSERT INTO public.products(id,company_id,sku,name,stock_qty,landing_cost)
