@@ -13,6 +13,18 @@ const sourceEnd = lowerSource.indexOf('$function$;', sourceStart)
 const sourceRpc = lowerSource.slice(sourceStart, sourceEnd)
 const lowerRuntime = runtime.toLowerCase()
 
+const normalizeRpc = (value) => value
+  .replace(/--[^\n]*/g, '')
+  .replace(/\s+/g, '')
+  .replace(/public\./g, '')
+  .replace(/::(text|uuid|date)/g, '')
+const expectedRpc = normalizeRpc(sourceRpc
+  .replace('v_date date := coalesce(p_payment_date,current_date);',
+    'v_date date := coalesce(p_payment_date, public.fn_company_accounting_date(v_company_id, null));')
+  .replace(/end if;\s*if p_amount is null/,
+    'end if; perform public.fn_assert_accounting_period_open_date(v_company_id, v_date); if p_amount is null'))
+const actualRpc = normalizeRpc(paymentRpc)
+
 const checks = [
   ['migration preflights AP table, company-local date helper, period helper and canonical RPC',
     lowerMigration.includes("to_regclass('public.ap_payments')") &&
@@ -57,14 +69,8 @@ const checks = [
     lowerRuntime.includes('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb') &&
     lowerRuntime.includes('ap payment trigger function is directly executable') &&
     lowerRuntime.includes('existing ap payment rpc acl changed')],
-  ['source RPC retains idempotency, purchase reconciliation, balance checks and mutation sequence',
-    sourceRpc.includes("hashtextextended(v_company_id::text || ':ap:' || p_idempotency_key, 0)") &&
-    paymentRpc.includes("hashtextextended(v_company_id::text || ':ap:' || p_idempotency_key, 0)") &&
-    sourceRpc.includes('purchase has no verified receipt ledger') &&
-    sourceRpc.includes('purchase ap payment ledger does not reconcile') &&
-    sourceRpc.includes('unallocated supplier-level ap payments must be reconciled') &&
-    sourceRpc.includes('payment exceeds supplier balance') &&
-    sourceRpc.includes('update contacts set current_balance=coalesce(current_balance,0)-p_amount')],
+  ['AP RPC is otherwise token-equivalent to the existing production function',
+    expectedRpc === actualRpc],
 ]
 for (const [name, ok] of checks) process.stdout.write(`${ok ? 'PASS' : 'FAIL'} ${name}\\n`)
 if (checks.some(([, ok]) => !ok)) process.exit(1)
