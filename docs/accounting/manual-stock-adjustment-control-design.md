@@ -28,6 +28,20 @@ The Production catalog showed no Product UPDATE trigger that adds an accounting 
 
 Therefore the current manual quantity adjustment is an operational quantity mutation with an audit event, not a complete accounting adjustment workflow. This is a confirmed design/control gap. Do not infer a monetary discrepancy amount from the quantity delta alone.
 
+## 1.1 Implementation proposal — PR #112 (not yet merged)
+
+PR #112 introduces a replacement workflow; until its merge and Production migration, the confirmed Production finding above remains the live behavior.
+
+- A positive physical surplus posts **Dr 1200 Inventory / Cr 4100 Inventory Adjustment Gain**.
+- A negative unexplained shrinkage posts **Dr 5110 Inventory Shrinkage Loss / Cr 1200 Inventory**.
+- Both sides use a verified `landing_cost` snapshot and a rounded monetary value; missing or invalid landed cost blocks posting rather than guessing.
+- Stock quantity, immutable adjustment source, balanced journal and before/after audit event are committed in one RPC transaction.
+- Request/idempotency binding, tenant scoping and the reusable accounting-period lock helper are enforced.
+- Reversal uses the Ledger reversal-claim guard and is allowed only if stock/cost remain unchanged and no later stock-affecting source activity exists.
+- The legacy quantity-only RPC is revoked from API roles. Purchase receipts must continue through GRN; damaged goods must continue through the separate Damage workflow and account 5100 is not repurposed.
+
+Remaining work after this PR: a dedicated missing-landed-cost reconciliation queue for existing products, period-lock integration into every other posting workflow, two-person approval, and evidence-file/hash handling.
+
 ## 2. Separate the business events
 
 Do not use one generic quantity-delta operation for every inventory event.

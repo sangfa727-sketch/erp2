@@ -174,9 +174,11 @@ begin
     raise exception 'SECURITY/INTEGRITY: purchase draft deletion must be tenant-scoped, permission-checked and refuse received purchases';
   end if;
 
-  if not has_function_privilege('authenticated', 'public.rpc_adjust_product_stock_v2(uuid,numeric,text)', 'EXECUTE')
-     or has_function_privilege('anon', 'public.rpc_adjust_product_stock_v2(uuid,numeric,text)', 'EXECUTE') then
-    raise exception 'SECURITY: audited stock adjustment RPC grants are incorrect';
+  if not has_function_privilege('authenticated', 'public.rpc_post_inventory_adjustment(uuid,text,uuid,numeric,timestamptz,text)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.rpc_post_inventory_adjustment(uuid,text,uuid,numeric,timestamptz,text)', 'EXECUTE')
+     or has_function_privilege('service_role', 'public.rpc_post_inventory_adjustment(uuid,text,uuid,numeric,timestamptz,text)', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.rpc_adjust_product_stock_v2(uuid,numeric,text)', 'EXECUTE') then
+    raise exception 'SECURITY: journal-backed inventory adjustment RPC grants are incorrect or legacy quantity-only RPC remains callable';
   end if;
   if not has_function_privilege('authenticated', 'public.rpc_record_sales_return_v2(text,uuid,uuid,jsonb,numeric,text,uuid,text)', 'EXECUTE')
      or has_function_privilege('anon', 'public.rpc_record_sales_return_v2(text,uuid,uuid,jsonb,numeric,text,uuid,text)', 'EXECUTE')
@@ -1834,30 +1836,37 @@ begin
     raise exception 'FUNCTIONAL: Products-authorized staff could not delete a category';
   end if;
 
+  -- Manual surplus/shrinkage requires a verified landed-cost basis and a journal.
+  update public.products set landing_cost=coalesce(landing_cost,base_cost,1)
+   where id=current_setting('erp2_test.product_a')::uuid
+     and company_id=current_setting('erp2_test.company_a')::uuid;
   select stock_qty into v_stock_before from public.products where id=current_setting('erp2_test.product_a')::uuid;
-  v_stock_result := public.rpc_adjust_product_stock_v2(
-    current_setting('erp2_test.product_a')::uuid, 2, 'ERP2 stock adjustment regression'
+  v_stock_result := public.rpc_post_inventory_adjustment(
+    gen_random_uuid(),'manual-sec-adjust-'||gen_random_uuid(),
+    current_setting('erp2_test.product_a')::uuid,2,now(),'ERP2 stock adjustment regression'
   );
   if coalesce(v_stock_result->>'success','false') <> 'true'
-     or (v_stock_result->>'new_qty')::numeric <> v_stock_before+2 then
-    raise exception 'FUNCTIONAL: authorized staff stock adjustment RPC failed: %', v_stock_result;
+     or (v_stock_result->>'new_quantity')::numeric <> v_stock_before+2
+     or (select count(*) from public.ledger where ref_id=(v_stock_result->>'adjustment_id')::uuid)<>2 then
+    raise exception 'FUNCTIONAL: authorized journal-backed stock adjustment RPC failed: %', v_stock_result;
   end if;
   begin
-    perform public.rpc_adjust_product_stock_v2(
-      current_setting('erp2_test.product_a')::uuid, -999, 'ERP2 negative stock regression'
+    perform public.rpc_post_inventory_adjustment(
+      gen_random_uuid(),'manual-sec-adjust-overdraw-'||gen_random_uuid(),
+      current_setting('erp2_test.product_a')::uuid,-999,now(),'ERP2 negative stock regression'
     );
-    raise exception 'SECURITY: stock adjustment RPC allowed negative inventory';
+    raise exception 'SECURITY: inventory adjustment RPC allowed negative inventory';
   exception when sqlstate '22023' then
     null;
   end;
   perform set_config('request.jwt.claim.sub', v_admin::text, true);
   select count(*) into v_stock_audit_count from public.audit_events
    where company_id = current_setting('erp2_test.company_a')::uuid
-     and user_id = v_staff_profile and event_name = 'manual_stock_adjustment'
+     and user_id = v_staff_profile and event_name = 'inventory_adjustment_posted'
      and payload_json->>'product_id' = current_setting('erp2_test.product_a');
   if v_stock_audit_count <> 1
      or (select stock_qty from public.products where id=current_setting('erp2_test.product_a')::uuid) <> v_stock_before+2 then
-    raise exception 'ACCOUNTING: stock adjustment did not persist quantity and audit record exactly once';
+    raise exception 'ACCOUNTING: stock adjustment did not persist quantity, journal and audit record exactly once';
   end if;
 
   -- Every new GRN must link to a Purchase Order. Partial receipt posts stock,
@@ -2065,8 +2074,9 @@ begin
   update public.profiles set permissions = array['products','grn','purchases']::text[]
    where auth_user_id = v_staff::text and company_id = current_setting('erp2_test.company_a')::uuid;
   perform set_config('request.jwt.claim.sub', v_staff::text, true);
-  perform public.rpc_adjust_product_stock_v2(
-    current_setting('erp2_test.product_a')::uuid, -10, 'ERP2 GRN consumption regression'
+  perform public.rpc_post_inventory_adjustment(
+    gen_random_uuid(),'manual-sec-grn-consume-'||gen_random_uuid(),
+    current_setting('erp2_test.product_a')::uuid,-10,now(),'ERP2 GRN consumption regression'
   );
   begin
     perform public.rpc_delete_grn_v2(v_grn_id);
@@ -2078,8 +2088,9 @@ begin
      or (select stock_qty from public.products where id=current_setting('erp2_test.product_a')::uuid) <> v_stock_before-5 then
     raise exception 'DATA INTEGRITY: rejected GRN reversal changed the GRN or stock';
   end if;
-  perform public.rpc_adjust_product_stock_v2(
-    current_setting('erp2_test.product_a')::uuid, 10, 'ERP2 GRN restore regression'
+  perform public.rpc_post_inventory_adjustment(
+    gen_random_uuid(),'manual-sec-grn-restore-'||gen_random_uuid(),
+    current_setting('erp2_test.product_a')::uuid,10,now(),'ERP2 GRN restore regression'
   );
 
   -- GRN history must be hidden from a tenant user without GRN module permission.
