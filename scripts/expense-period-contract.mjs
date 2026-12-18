@@ -43,9 +43,11 @@ const checks = [
     runtime.includes('Direct Expense insert bypassed') &&
     runtime.includes('Expense moved out of its locked original period') &&
     runtime.includes('Expense delete in locked period succeeded') &&
-    runtime.includes('Posted Expense amount mutation was accepted') &&\n    runtime.includes('Posted Expense delete was accepted') &&
+    runtime.includes('Posted Expense amount mutation was accepted') &&
+    runtime.includes('Posted Expense delete was accepted') &&
     runtime.includes('Exact Expense idempotent replay was not read-only') &&
-    runtime.includes('Tenant B Expense incorrectly inherited Tenant A period lock') &&\n    migration.includes('to_regprocedure(\'public.rpc_record_expense_v2(date,text,text,numeric,text,uuid,text,uuid)\') IS NOT NULL') &&
+    runtime.includes('Tenant B Expense incorrectly inherited Tenant A period lock') &&
+    migration.includes('to_regprocedure(\'public.rpc_record_expense_v2(date,text,text,numeric,text,uuid,text,uuid)\') IS NOT NULL') &&
     runtime.includes('Expense RPC did not post company-local date and balanced ledger atomically')],
 ]
 for (const [name, ok] of checks) process.stdout.write(`${ok ? 'PASS' : 'FAIL'} ${name}\n`)
