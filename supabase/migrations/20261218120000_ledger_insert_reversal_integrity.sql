@@ -279,6 +279,14 @@ declare
   v_reversal_groups bigint;
 begin
   if old.ledger_entry_group_id is null then
+    if exists (
+      select 1 from public.ledger l
+      where l.company_id = old.company_id
+        and l.ref_id = old.id
+    ) then
+      raise exception 'GRN has ledger rows but no recorded ledger entry group; deletion is blocked'
+        using errcode = '23514';
+    end if;
     return old;
   end if;
 
