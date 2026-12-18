@@ -151,6 +151,10 @@ BEGIN
     RAISE EXCEPTION 'Expense company reassignment succeeded';
   EXCEPTION WHEN SQLSTATE '42501' THEN NULL;
   END;
+
+  -- The direct-mutation test's lock must not leak into the independent RPC test.
+  UPDATE public.company_accounting_period_locks SET is_locked=false
+  WHERE id='92000000-0000-4000-8000-000000000001';
 END
 $direct$;
 
