@@ -6,18 +6,18 @@ DO $preflight$
 BEGIN
   IF EXISTS (
     SELECT 1 FROM public.chart_of_accounts
-    WHERE (code='3000' AND (name <> 'Opening Balance Equity' OR account_type <> 'Equity'))
-       OR (code='4100' AND (name <> 'Inventory Adjustment Gain' OR account_type <> 'Revenue'))
-       OR (code='5110' AND (name <> 'Inventory Shrinkage Loss' OR account_type <> 'Expense'))
+    WHERE (code='3000' AND (name IS DISTINCT FROM 'Opening Balance Equity' OR account_type IS DISTINCT FROM 'Equity'))
+       OR (code='4100' AND (name IS DISTINCT FROM 'Inventory Adjustment Gain' OR account_type IS DISTINCT FROM 'Revenue'))
+       OR (code='5110' AND (name IS DISTINCT FROM 'Inventory Shrinkage Loss' OR account_type IS DISTINCT FROM 'Expense'))
   ) THEN
     RAISE EXCEPTION 'COA seed conflict: target global account code already has a different definition';
   END IF;
 
   IF EXISTS (
     SELECT 1 FROM public.company_chart_of_accounts
-    WHERE (code='3000' AND (name <> 'Opening Balance Equity' OR account_type <> 'Equity'))
-       OR (code='4100' AND (name <> 'Inventory Adjustment Gain' OR account_type <> 'Revenue'))
-       OR (code='5110' AND (name <> 'Inventory Shrinkage Loss' OR account_type <> 'Expense'))
+    WHERE (code='3000' AND (name IS DISTINCT FROM 'Opening Balance Equity' OR account_type IS DISTINCT FROM 'Equity'))
+       OR (code='4100' AND (name IS DISTINCT FROM 'Inventory Adjustment Gain' OR account_type IS DISTINCT FROM 'Revenue'))
+       OR (code='5110' AND (name IS DISTINCT FROM 'Inventory Shrinkage Loss' OR account_type IS DISTINCT FROM 'Expense'))
   ) THEN
     RAISE EXCEPTION 'COA seed conflict: a company already uses a target code with a different definition';
   END IF;
