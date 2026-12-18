@@ -97,8 +97,14 @@ CREATE POLICY inventory_adjustment_entries_company_read
   USING (company_id=public.current_company_id());
 
 -- Retire the former quantity-only RPC so it cannot bypass journal and period controls.
-REVOKE ALL ON FUNCTION public.rpc_adjust_product_stock_v2(uuid,numeric,text)
-  FROM PUBLIC,anon,authenticated,service_role;
+DO $legacy_acl$
+BEGIN
+  IF to_regprocedure('public.rpc_adjust_product_stock_v2(uuid,numeric,text)') IS NOT NULL THEN
+    REVOKE ALL ON FUNCTION public.rpc_adjust_product_stock_v2(uuid,numeric,text)
+      FROM PUBLIC,anon,authenticated,service_role;
+  END IF;
+END
+$legacy_acl$;
 
 CREATE OR REPLACE FUNCTION public.rpc_post_inventory_adjustment(
   p_request_id uuid,
@@ -192,6 +198,10 @@ BEGIN
     RAISE EXCEPTION 'Product not found in current company' USING ERRCODE='42501';
   END IF;
 
+  IF v_previous_quantity<0 OR v_previous_quantity::text IN ('NaN','Infinity','-Infinity') THEN
+    RAISE EXCEPTION 'Existing stock quantity is invalid; reconcile stock before adjustment'
+      USING ERRCODE='23514';
+  END IF;
   IF v_landed_unit_cost IS NULL OR v_landed_unit_cost<=0
      OR v_landed_unit_cost::text IN ('NaN','Infinity','-Infinity') THEN
     RAISE EXCEPTION 'Verified landed cost is missing; reconcile product cost before inventory adjustment'
