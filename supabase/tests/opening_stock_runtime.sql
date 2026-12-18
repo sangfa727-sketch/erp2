@@ -315,3 +315,204 @@ BEGIN
  WHERE company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' AND code='3000';
 END
 $test$;
+
+
+-- Inventory Adjustment: stock, valuation, journal, period, tenant and reversal invariants.
+DO $inventory_adjustment$
+DECLARE
+ v_result jsonb;
+ v_adjustment_id uuid;
+ v_group_id uuid;
+ v_reversal_group_id uuid;
+ v_lock_id uuid;
+ v_product_id uuid;
+ v_before_ledger integer;
+BEGIN
+ IF NOT has_function_privilege('authenticated',
+      'public.rpc_post_inventory_adjustment(uuid,text,uuid,numeric,timestamp with time zone,text)','EXECUTE')
+    OR NOT has_function_privilege('authenticated',
+      'public.rpc_reverse_inventory_adjustment(uuid,text,uuid,timestamp with time zone,text)','EXECUTE')
+    OR has_function_privilege('anon',
+      'public.rpc_post_inventory_adjustment(uuid,text,uuid,numeric,timestamp with time zone,text)','EXECUTE')
+    OR has_function_privilege('service_role',
+      'public.rpc_post_inventory_adjustment(uuid,text,uuid,numeric,timestamp with time zone,text)','EXECUTE') THEN
+   RAISE EXCEPTION 'Inventory adjustment RPC grants are not authenticated-only';
+ END IF;
+ IF NOT has_table_privilege('authenticated','public.inventory_adjustment_entries','SELECT')
+    OR has_table_privilege('authenticated','public.inventory_adjustment_entries','INSERT')
+    OR has_table_privilege('authenticated','public.inventory_adjustment_entries','UPDATE')
+    OR has_table_privilege('authenticated','public.inventory_adjustment_entries','DELETE')
+    OR has_table_privilege('service_role','public.inventory_adjustment_entries','SELECT') THEN
+   RAISE EXCEPTION 'Inventory adjustment source table grants are too broad or missing';
+ END IF;
+
+ INSERT INTO public.products(id,company_id,sku,name,stock_qty,landing_cost)
+ VALUES ('a1000000-0000-4000-8000-000000000001','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+         'ADJ-POS-01','Positive adjustment test',5,10);
+ v_product_id:='a1000000-0000-4000-8000-000000000001';
+ v_result:=public.rpc_post_inventory_adjustment(
+   'a1000000-0000-4000-8000-000000000001','inventory-adjustment-positive-0001',
+   v_product_id,2,'2026-11-01 12:00:00+00','Physical count found two extra units'
+ );
+ IF v_result->>'status'<>'POSTED' OR (v_result->>'adjustment_value')::numeric<>20
+    OR (SELECT stock_qty FROM public.products WHERE id=v_product_id)<>7
+    OR (SELECT count(*) FROM public.inventory_adjustment_entries WHERE product_id=v_product_id)<>1
+    OR NOT EXISTS(SELECT 1 FROM public.ledger WHERE ref_id=(v_result->>'adjustment_id')::uuid
+      AND account_code='1200' AND debit=20)
+    OR NOT EXISTS(SELECT 1 FROM public.ledger WHERE ref_id=(v_result->>'adjustment_id')::uuid
+      AND account_code='4100' AND credit=20)
+    OR (SELECT sum(debit-credit) FROM public.ledger WHERE ref_id=(v_result->>'adjustment_id')::uuid)<>0
+    OR NOT EXISTS(SELECT 1 FROM public.audit_events WHERE event_name='inventory_adjustment_posted'
+      AND request_id='a1000000-0000-4000-8000-000000000001'
+      AND payload_json->>'previous_quantity'='5' AND payload_json->>'new_quantity'='7'
+      AND payload_json->>'landed_unit_cost'='10' AND payload_json->>'adjustment_value'='20') THEN
+   RAISE EXCEPTION 'Positive adjustment did not atomically update stock, journal and before/after audit';
+ END IF;
+ v_adjustment_id:=(v_result->>'adjustment_id')::uuid;
+ v_group_id:=(v_result->>'journal_entry_group_id')::uuid;
+ v_result:=public.rpc_post_inventory_adjustment(
+   'a1000000-0000-4000-8000-000000000001','inventory-adjustment-positive-0001',
+   v_product_id,2,'2026-11-01 12:00:00+00','Physical count found two extra units'
+ );
+ IF v_result->>'status'<>'DUPLICATE'
+    OR (SELECT count(*) FROM public.ledger WHERE entry_group_id=v_group_id)<>2 THEN
+   RAISE EXCEPTION 'Positive adjustment idempotent replay duplicated ledger rows';
+ END IF;
+ BEGIN
+   PERFORM public.rpc_post_inventory_adjustment(
+     'a1000000-0000-4000-8000-000000000001','inventory-adjustment-positive-0001',
+     v_product_id,3,'2026-11-01 12:00:00+00','Physical count found two extra units'
+   );
+   RAISE EXCEPTION 'Adjustment idempotency key accepted a changed payload';
+ EXCEPTION WHEN unique_violation THEN NULL;
+ END;
+
+ INSERT INTO public.products(id,company_id,sku,name,stock_qty,landing_cost)
+ VALUES ('a1000000-0000-4000-8000-000000000002','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+         'ADJ-NEG-01','Negative adjustment test',5,10);
+ v_result:=public.rpc_post_inventory_adjustment(
+   'a1000000-0000-4000-8000-000000000002','inventory-adjustment-negative-0001',
+   'a1000000-0000-4000-8000-000000000002',-2,'2026-11-02 12:00:00+00','Physical count found two missing units'
+ );
+ IF v_result->>'status'<>'POSTED'
+    OR (SELECT stock_qty FROM public.products WHERE id='a1000000-0000-4000-8000-000000000002')<>3
+    OR NOT EXISTS(SELECT 1 FROM public.ledger WHERE ref_id=(v_result->>'adjustment_id')::uuid
+      AND account_code='5110' AND debit=20)
+    OR NOT EXISTS(SELECT 1 FROM public.ledger WHERE ref_id=(v_result->>'adjustment_id')::uuid
+      AND account_code='1200' AND credit=20)
+    OR (SELECT sum(debit-credit) FROM public.ledger WHERE ref_id=(v_result->>'adjustment_id')::uuid)<>0 THEN
+   RAISE EXCEPTION 'Negative adjustment did not post shrinkage loss and inventory credit correctly';
+ END IF;
+
+ v_before_ledger:=(SELECT count(*) FROM public.ledger);
+ BEGIN
+   PERFORM public.rpc_post_inventory_adjustment(
+     'a1000000-0000-4000-8000-000000000003','inventory-adjustment-overdraw-0001',
+     'a1000000-0000-4000-8000-000000000002',-4,'2026-11-03 12:00:00+00','Invalid overdraw'
+   );
+   RAISE EXCEPTION 'Inventory adjustment unexpectedly allowed negative stock';
+ EXCEPTION WHEN invalid_parameter_value THEN NULL;
+ END;
+ IF (SELECT count(*) FROM public.ledger)<>v_before_ledger
+    OR (SELECT stock_qty FROM public.products WHERE id='a1000000-0000-4000-8000-000000000002')<>3 THEN
+   RAISE EXCEPTION 'Rejected overdraw left partial stock or ledger state';
+ END IF;
+
+ INSERT INTO public.products(id,company_id,sku,name,stock_qty,landing_cost)
+ VALUES ('a1000000-0000-4000-8000-000000000004','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+         'ADJ-COST-01','Missing cost adjustment test',4,NULL);
+ v_before_ledger:=(SELECT count(*) FROM public.ledger);
+ BEGIN
+   PERFORM public.rpc_post_inventory_adjustment(
+     'a1000000-0000-4000-8000-000000000004','inventory-adjustment-cost-missing-0001',
+     'a1000000-0000-4000-8000-000000000004',1,'2026-11-04 12:00:00+00','Missing cost test'
+   );
+   RAISE EXCEPTION 'Inventory adjustment unexpectedly accepted missing landed cost';
+ EXCEPTION WHEN check_violation THEN NULL;
+ END;
+ IF (SELECT count(*) FROM public.ledger)<>v_before_ledger
+    OR (SELECT stock_qty FROM public.products WHERE id='a1000000-0000-4000-8000-000000000004')<>4
+    OR EXISTS(SELECT 1 FROM public.inventory_adjustment_entries WHERE product_id='a1000000-0000-4000-8000-000000000004') THEN
+   RAISE EXCEPTION 'Missing-cost rejection left partial stock, source or journal state';
+ END IF;
+
+ -- Reverse only the latest adjustment when there is no later stock activity.
+ v_result:=public.rpc_reverse_inventory_adjustment(
+   'a1000000-0000-4000-8000-000000000005','inventory-adjustment-reverse-0001',
+   v_adjustment_id,'2026-11-05 12:00:00+00','Original physical count was entered incorrectly'
+ );
+ IF v_result->>'status'<>'REVERSED'
+    OR (SELECT stock_qty FROM public.products WHERE id=v_product_id)<>5 THEN
+   RAISE EXCEPTION 'Inventory adjustment reversal did not restore the prior stock quantity';
+ END IF;
+ v_reversal_group_id:=(v_result->>'reversal_entry_group_id')::uuid;
+ IF (SELECT count(*) FROM public.ledger WHERE entry_group_id=v_reversal_group_id)<>2
+    OR EXISTS(SELECT 1 FROM public.ledger WHERE entry_group_id=v_reversal_group_id
+      AND reversal_of_entry_group_id IS DISTINCT FROM v_group_id)
+    OR NOT EXISTS(SELECT 1 FROM public.ledger_reversal_claims
+      WHERE company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+        AND original_entry_group_id=v_group_id AND reversal_entry_group_id=v_reversal_group_id)
+    OR NOT EXISTS(SELECT 1 FROM public.audit_events WHERE event_name='inventory_adjustment_reversed'
+      AND request_id='a1000000-0000-4000-8000-000000000005') THEN
+   RAISE EXCEPTION 'Inventory adjustment reversal journal, claim or audit is incomplete';
+ END IF;
+ v_result:=public.rpc_reverse_inventory_adjustment(
+   'a1000000-0000-4000-8000-000000000005','inventory-adjustment-reverse-0001',
+   v_adjustment_id,'2026-11-05 12:00:00+00','Original physical count was entered incorrectly'
+ );
+ IF v_result->>'status'<>'DUPLICATE' THEN
+   RAISE EXCEPTION 'Inventory adjustment reversal retry was not idempotent';
+ END IF;
+
+ -- Any downstream source activity blocks reversal even if current quantity happens to match.
+ INSERT INTO public.products(id,company_id,sku,name,stock_qty,landing_cost)
+ VALUES ('a1000000-0000-4000-8000-000000000006','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+         'ADJ-LATER-01','Downstream activity reversal test',5,10);
+ v_result:=public.rpc_post_inventory_adjustment(
+   'a1000000-0000-4000-8000-000000000006','inventory-adjustment-later-0001',
+   'a1000000-0000-4000-8000-000000000006',1,'2026-11-06 12:00:00+00','Count correction'
+ );
+ v_adjustment_id:=(v_result->>'adjustment_id')::uuid;
+ INSERT INTO public.transactions(id,company_id) VALUES
+   ('a1000000-0000-4000-8000-000000000007','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+ INSERT INTO public.transaction_items(transaction_id,product_id)
+ VALUES ('a1000000-0000-4000-8000-000000000007','a1000000-0000-4000-8000-000000000006');
+ BEGIN
+   PERFORM public.rpc_reverse_inventory_adjustment(
+     'a1000000-0000-4000-8000-000000000008','inventory-adjustment-later-reverse-0001',
+     v_adjustment_id,'2026-11-07 12:00:00+00','Must not reverse after sale'
+   );
+   RAISE EXCEPTION 'Inventory adjustment reversal unexpectedly passed downstream activity';
+ EXCEPTION WHEN check_violation THEN NULL;
+ END;
+ IF (SELECT stock_qty FROM public.products WHERE id='a1000000-0000-4000-8000-000000000006')<>6
+    OR (SELECT reversed_at FROM public.inventory_adjustment_entries WHERE id=v_adjustment_id) IS NOT NULL THEN
+   RAISE EXCEPTION 'Blocked reversal modified stock or adjustment history';
+ END IF;
+
+ -- Period lock blocks new postings for the locked effective date.
+ v_lock_id:=(public.rpc_lock_accounting_period('2026-11-08','2026-11-30','Inventory adjustment lock test')->>'lock_id')::uuid;
+ BEGIN
+   PERFORM public.rpc_post_inventory_adjustment(
+     'a1000000-0000-4000-8000-000000000009','inventory-adjustment-locked-period-0001',
+     v_product_id,1,'2026-11-10 12:00:00+00','Locked period attempt'
+   );
+   RAISE EXCEPTION 'Inventory adjustment unexpectedly posted in a locked accounting period';
+ EXCEPTION WHEN object_not_in_prerequisite_state THEN NULL;
+ END;
+ PERFORM public.rpc_unlock_accounting_period(v_lock_id,'Synthetic test cleanup');
+
+ -- Cross-tenant products cannot be adjusted from the active company.
+ INSERT INTO public.products(id,company_id,sku,name,stock_qty,landing_cost)
+ VALUES ('b1000000-0000-4000-8000-000000000001','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+         'ADJ-TENANT-B','Tenant B adjustment test',5,10);
+ BEGIN
+   PERFORM public.rpc_post_inventory_adjustment(
+     'a1000000-0000-4000-8000-000000000010','inventory-adjustment-tenant-b-0001',
+     'b1000000-0000-4000-8000-000000000001',1,'2026-11-11 12:00:00+00','Cross tenant attempt'
+   );
+   RAISE EXCEPTION 'Cross-tenant inventory adjustment unexpectedly succeeded';
+ EXCEPTION WHEN insufficient_privilege THEN NULL;
+ END;
+END
+$inventory_adjustment$;
