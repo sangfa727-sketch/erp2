@@ -77,6 +77,9 @@ INSERT INTO public.company_accounting_period_locks(
   'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', DATE '2026-11-01', DATE '2026-11-30', true
 );
 
+-- Date-only GRN periods must remain stable under a non-UTC session timezone.
+SET TIME ZONE 'Pacific/Kiritimati';
+
 DO $period_runtime$
 BEGIN
   PERFORM public.fn_assert_accounting_period_open_date(
