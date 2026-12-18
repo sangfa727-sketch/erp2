@@ -1,0 +1,47 @@
+name: Shipment Accounting Period Guard
+
+on:
+  push:
+    branches:
+      - main
+      - 'accounting/**'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'supabase/migrations/20261218210000_shipment_accounting_period_guard.sql'
+      - 'supabase/tests/shipment_period_lock_*.sql'
+      - 'scripts/shipment-period-lock-contract.mjs'
+      - '.github/workflows/shipment-period-lock.yml'
+
+jobs:
+  shipment-period-lock:
+    name: Shipment accounting-period PostgreSQL 17
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: shipment_period_lock_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d shipment_period_lock_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify source contract
+        run: node scripts/shipment-period-lock-contract.mjs
+      - name: Run isolated PostgreSQL 17 runtime
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/shipment_period_lock_test
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/shipment_period_lock_runtime.sql
