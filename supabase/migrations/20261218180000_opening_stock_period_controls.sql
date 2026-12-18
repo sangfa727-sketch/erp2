@@ -45,6 +45,10 @@ CREATE TABLE IF NOT EXISTS public.opening_stock_entries (
 );
 ALTER TABLE public.opening_stock_entries ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.opening_stock_entries FROM PUBLIC, anon, authenticated, service_role;
+GRANT SELECT ON TABLE public.opening_stock_entries TO authenticated;
+DROP POLICY IF EXISTS opening_stock_entries_company_read ON public.opening_stock_entries;
+CREATE POLICY opening_stock_entries_company_read ON public.opening_stock_entries
+  FOR SELECT TO authenticated USING (company_id = public.current_company_id());
 
 CREATE OR REPLACE FUNCTION public.fn_assert_accounting_period_open(
   p_company_id uuid,
@@ -278,8 +282,8 @@ BEGIN
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Product not found in current company' USING ERRCODE = '42501';
   END IF;
-  IF coalesce(v_old_qty, 0) <> 0 OR v_old_landing_cost IS NOT NULL THEN
-    RAISE EXCEPTION 'Opening stock can only be posted once to a product with zero stock and no landed cost'
+  IF coalesce(v_old_qty, 0) <> 0 THEN
+    RAISE EXCEPTION 'Opening stock can only be posted to a product with zero stock'
       USING ERRCODE = '23514';
   END IF;
   IF EXISTS (
@@ -548,6 +552,10 @@ BEGIN
     'product_name',btrim(p_name),'sku',v_sku,'stock_qty',0,'landing_cost',NULL);
 END;
 $function$;
+
+-- Direct client edits must not rewrite landed inventory valuation; trusted
+-- GRN/opening-stock SECURITY DEFINER workflows remain able to update it.
+REVOKE UPDATE(landing_cost) ON TABLE public.products FROM PUBLIC, anon, authenticated;
 
 REVOKE ALL ON FUNCTION public.fn_assert_accounting_period_open(uuid,timestamptz) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.rpc_create_product_manual(text,text,text,numeric,numeric,numeric,integer) FROM PUBLIC, anon;
