@@ -17,6 +17,8 @@ interface AdjustmentEntry {
   id: string; product_id: string; quantity_delta: number; previous_quantity: number;
   new_quantity: number; landed_unit_cost: number; adjustment_value: number;
   occurred_at: string; reason: string; reversed_at: string | null; created_at: string;
+  journal_entry_group_id: string; reversal_reason: string | null;
+  created_by_profile?: { full_name: string } | null; reversed_by_profile?: { full_name: string } | null;
   product?: { name: string; sku: string } | null
 }
 
@@ -65,7 +67,7 @@ export default function InventoryPage() {
           .select('id,name,sku,stock_qty,reorder_level,selling_price,base_cost,landing_cost')
           .eq('is_deleted', false).eq('company_id', cid).order('name'),
         supabase.from('inventory_adjustment_entries')
-          .select('id,product_id,quantity_delta,previous_quantity,new_quantity,landed_unit_cost,adjustment_value,occurred_at,reason,reversed_at,created_at,product:products!inventory_adjustment_entries_product_id_fkey(name,sku)')
+          .select('id,product_id,quantity_delta,previous_quantity,new_quantity,landed_unit_cost,adjustment_value,occurred_at,reason,reversed_at,reversal_reason,created_at,journal_entry_group_id,product:products!inventory_adjustment_entries_product_id_fkey(name,sku),created_by_profile:profiles!inventory_adjustment_entries_created_by_fkey(full_name),reversed_by_profile:profiles!inventory_adjustment_entries_reversed_by_fkey(full_name)')
           .eq('company_id', cid).order('created_at', { ascending: false }).limit(100),
         supabase.rpc('fn_has_manual_permission', { p_required_permissions: ['settings'] }),
       ])
@@ -331,11 +333,12 @@ export default function InventoryPage() {
                 <div key={entry.id} className="p-4 flex flex-col sm:flex-row sm:items-center gap-3 justify-between">
                   <div className="min-w-0">
                     <p className="font-medium text-sm text-ink">{entry.product?.name || 'Product'} <span className="text-xs text-ink-secondary">({entry.product?.sku || '-'})</span></p>
-                    <p className="text-xs text-ink-secondary mt-1">{new Date(entry.occurred_at).toLocaleDateString()} · {entry.reason}</p>
+                    <p className="text-xs text-ink-secondary mt-1">{Number(entry.quantity_delta)>0 ? 'Surplus' : 'Shrinkage'} · {new Date(entry.occurred_at).toLocaleDateString()} · {entry.reason}</p>
                     <p className="text-xs mt-1 text-ink-secondary">
                       {Number(entry.previous_quantity).toLocaleString()} → {Number(entry.new_quantity).toLocaleString()} · {Number(entry.quantity_delta) > 0 ? '+' : ''}{Number(entry.quantity_delta).toLocaleString()} units · K {Number(entry.adjustment_value).toLocaleString()}
                     </p>
-                    {entry.reversed_at && <p className="text-xs text-danger mt-1">Reversed · {new Date(entry.reversed_at).toLocaleDateString()}</p>}
+                    <p className="text-xs text-ink-secondary mt-1">By {entry.created_by_profile?.full_name || 'Staff'} · Journal {entry.journal_entry_group_id.slice(0,8)}</p>
+                    {entry.reversed_at && <p className="text-xs text-danger mt-1">Reversed · {new Date(entry.reversed_at).toLocaleDateString()} · {entry.reversed_by_profile?.full_name || 'Staff'} · {entry.reversal_reason}</p>}
                   </div>
                   {canReverse && !entry.reversed_at && (
                     <button onClick={() => openReverse(entry)} className="material-control min-h-[44px] px-3 rounded-lg text-xs font-semibold border border-line text-ink hover:bg-canvas">
