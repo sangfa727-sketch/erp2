@@ -1,0 +1,439 @@
+-- Opening stock posting and reusable company accounting-period locks.
+-- Opening inventory is posted once per product; later changes use stock adjustment / GRN workflows.
+BEGIN;
+
+CREATE TABLE IF NOT EXISTS public.company_accounting_period_locks (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  company_id uuid NOT NULL REFERENCES public.companies(id) ON DELETE CASCADE,
+  period_start date NOT NULL,
+  period_end date NOT NULL,
+  reason text NOT NULL,
+  is_locked boolean NOT NULL DEFAULT true,
+  locked_by uuid NOT NULL REFERENCES public.profiles(id),
+  locked_at timestamptz NOT NULL DEFAULT now(),
+  unlocked_by uuid REFERENCES public.profiles(id),
+  unlocked_at timestamptz,
+  CONSTRAINT company_accounting_period_locks_dates_check CHECK (period_start <= period_end),
+  CONSTRAINT company_accounting_period_locks_unlock_check CHECK (
+    (is_locked AND unlocked_by IS NULL AND unlocked_at IS NULL)
+    OR (NOT is_locked AND unlocked_by IS NOT NULL AND unlocked_at IS NOT NULL)
+  ),
+  CONSTRAINT company_accounting_period_locks_company_period_key
+    UNIQUE (company_id, period_start, period_end)
+);
+CREATE INDEX IF NOT EXISTS company_accounting_period_locks_active_range_idx
+  ON public.company_accounting_period_locks(company_id, period_start, period_end)
+  WHERE is_locked;
+ALTER TABLE public.company_accounting_period_locks ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.company_accounting_period_locks FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE TABLE IF NOT EXISTS public.opening_stock_entries (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  company_id uuid NOT NULL REFERENCES public.companies(id) ON DELETE CASCADE,
+  product_id uuid NOT NULL REFERENCES public.products(id),
+  quantity numeric NOT NULL CHECK (quantity > 0),
+  landing_unit_cost numeric NOT NULL CHECK (landing_unit_cost > 0),
+  total_cost numeric NOT NULL CHECK (total_cost > 0),
+  occurred_at timestamptz NOT NULL,
+  journal_entry_group_id uuid NOT NULL UNIQUE,
+  request_id uuid NOT NULL,
+  created_by uuid NOT NULL REFERENCES public.profiles(id),
+  notes text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT opening_stock_entries_company_product_key UNIQUE(company_id, product_id),
+  CONSTRAINT opening_stock_entries_company_id_id_key UNIQUE(company_id, id)
+);
+ALTER TABLE public.opening_stock_entries ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.opening_stock_entries FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION public.fn_assert_accounting_period_open(
+  p_company_id uuid,
+  p_effective_at timestamptz
+)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $function$
+DECLARE
+  v_company_id uuid;
+BEGIN
+  IF p_company_id IS NULL OR p_effective_at IS NULL THEN
+    RAISE EXCEPTION 'Company and accounting date are required' USING ERRCODE = '22023';
+  END IF;
+
+  -- Shared company-row lock serializes posting with period lock/unlock operations.
+  PERFORM 1 FROM public.companies c WHERE c.id = p_company_id FOR SHARE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Company does not exist' USING ERRCODE = '23503';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM public.company_accounting_period_locks l
+    WHERE l.company_id = p_company_id
+      AND l.is_locked
+      AND p_effective_at::date BETWEEN l.period_start AND l.period_end
+  ) THEN
+    RAISE EXCEPTION 'Accounting period is locked for the selected transaction date'
+      USING ERRCODE = '55000';
+  END IF;
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.rpc_lock_accounting_period(
+  p_period_start date,
+  p_period_end date,
+  p_reason text
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $function$
+DECLARE
+  v_company_id uuid := public.current_company_id();
+  v_profile_id uuid;
+  v_lock_id uuid;
+  v_reason text := nullif(btrim(p_reason), '');
+BEGIN
+  PERFORM public.fn_assert_manual_permission(ARRAY['settings']);
+  IF v_company_id IS NULL THEN
+    RAISE EXCEPTION 'No company context' USING ERRCODE = '42501';
+  END IF;
+  IF p_period_start IS NULL OR p_period_end IS NULL OR p_period_start > p_period_end
+     OR v_reason IS NULL OR length(v_reason) > 500 THEN
+    RAISE EXCEPTION 'Valid period dates and a reason (max 500 characters) are required'
+      USING ERRCODE = '22023';
+  END IF;
+
+  PERFORM 1 FROM public.companies c WHERE c.id = v_company_id FOR UPDATE;
+  SELECT p.id INTO v_profile_id
+  FROM public.profiles p
+  WHERE p.auth_user_id = auth.uid()::text
+    AND p.company_id = v_company_id
+    AND coalesce(p.is_active, true)
+    AND NOT coalesce(p.is_deleted, false)
+  ORDER BY p.created_at NULLS LAST, p.id
+  LIMIT 1;
+  IF v_profile_id IS NULL THEN
+    RAISE EXCEPTION 'Active staff profile not found' USING ERRCODE = '42501';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM public.company_accounting_period_locks l
+    WHERE l.company_id = v_company_id AND l.is_locked
+      AND daterange(l.period_start, l.period_end, '[]') &&
+          daterange(p_period_start, p_period_end, '[]')
+  ) THEN
+    RAISE EXCEPTION 'Requested period overlaps an existing active accounting lock'
+      USING ERRCODE = '23P01';
+  END IF;
+
+  INSERT INTO public.company_accounting_period_locks(
+    company_id, period_start, period_end, reason, locked_by
+  ) VALUES (v_company_id, p_period_start, p_period_end, v_reason, v_profile_id)
+  RETURNING id INTO v_lock_id;
+
+  INSERT INTO public.audit_events(company_id, user_id, event_name, payload_json)
+  VALUES (v_company_id, v_profile_id, 'accounting_period_locked', jsonb_build_object(
+    'lock_id', v_lock_id, 'period_start', p_period_start, 'period_end', p_period_end,
+    'reason', v_reason, 'is_locked', true
+  ));
+  RETURN jsonb_build_object('success', true, 'lock_id', v_lock_id);
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.rpc_unlock_accounting_period(
+  p_lock_id uuid,
+  p_reason text
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $function$
+DECLARE
+  v_company_id uuid := public.current_company_id();
+  v_profile_id uuid;
+  v_before public.company_accounting_period_locks%ROWTYPE;
+  v_reason text := nullif(btrim(p_reason), '');
+BEGIN
+  PERFORM public.fn_assert_manual_permission(ARRAY['settings']);
+  IF v_company_id IS NULL THEN
+    RAISE EXCEPTION 'No company context' USING ERRCODE = '42501';
+  END IF;
+  IF p_lock_id IS NULL OR v_reason IS NULL OR length(v_reason) > 500 THEN
+    RAISE EXCEPTION 'Lock id and unlock reason (max 500 characters) are required'
+      USING ERRCODE = '22023';
+  END IF;
+
+  PERFORM 1 FROM public.companies c WHERE c.id = v_company_id FOR UPDATE;
+  SELECT p.id INTO v_profile_id
+  FROM public.profiles p
+  WHERE p.auth_user_id = auth.uid()::text
+    AND p.company_id = v_company_id
+    AND coalesce(p.is_active, true)
+    AND NOT coalesce(p.is_deleted, false)
+  ORDER BY p.created_at NULLS LAST, p.id
+  LIMIT 1;
+  IF v_profile_id IS NULL THEN
+    RAISE EXCEPTION 'Active staff profile not found' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT * INTO v_before
+  FROM public.company_accounting_period_locks l
+  WHERE l.id = p_lock_id AND l.company_id = v_company_id
+  FOR UPDATE;
+  IF NOT FOUND OR NOT v_before.is_locked THEN
+    RAISE EXCEPTION 'Active accounting period lock not found in current company'
+      USING ERRCODE = '42501';
+  END IF;
+
+  UPDATE public.company_accounting_period_locks
+  SET is_locked = false, unlocked_by = v_profile_id, unlocked_at = now()
+  WHERE id = p_lock_id AND company_id = v_company_id;
+
+  INSERT INTO public.audit_events(company_id, user_id, event_name, payload_json)
+  VALUES (v_company_id, v_profile_id, 'accounting_period_unlocked', jsonb_build_object(
+    'lock_id', p_lock_id, 'period_start', v_before.period_start,
+    'period_end', v_before.period_end, 'previous_reason', v_before.reason,
+    'unlock_reason', v_reason, 'is_locked_before', true, 'is_locked_after', false
+  ));
+  RETURN jsonb_build_object('success', true, 'lock_id', p_lock_id, 'is_locked', false);
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.rpc_post_opening_stock(
+  p_request_id uuid,
+  p_idempotency_key text,
+  p_product_id uuid,
+  p_quantity numeric,
+  p_landing_unit_cost numeric,
+  p_occurred_at timestamptz DEFAULT now(),
+  p_notes text DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, extensions, public, pg_temp
+AS $function$
+DECLARE
+  v_company_id uuid := public.current_company_id();
+  v_profile_id uuid;
+  v_old_qty numeric;
+  v_old_landing_cost numeric;
+  v_total_cost numeric;
+  v_opening_id uuid := gen_random_uuid();
+  v_entry_group_id uuid := gen_random_uuid();
+  v_product_name text;
+  v_sku text;
+BEGIN
+  PERFORM public.fn_assert_manual_permission(ARRAY['products', 'inventory', 'grn']);
+  IF v_company_id IS NULL THEN
+    RAISE EXCEPTION 'No company context' USING ERRCODE = '42501';
+  END IF;
+  IF p_request_id IS NULL OR p_idempotency_key IS NULL
+     OR length(btrim(p_idempotency_key)) < 8 OR length(p_idempotency_key) > 200 THEN
+    RAISE EXCEPTION 'A request id and valid idempotency key are required' USING ERRCODE = '22023';
+  END IF;
+  IF p_product_id IS NULL OR p_quantity IS NULL OR p_landing_unit_cost IS NULL
+     OR p_quantity <= 0 OR p_landing_unit_cost <= 0
+     OR p_quantity::text IN ('NaN','Infinity','-Infinity')
+     OR p_landing_unit_cost::text IN ('NaN','Infinity','-Infinity')
+     OR p_occurred_at IS NULL THEN
+    RAISE EXCEPTION 'Opening quantity, finite positive landed unit cost and accounting date are required'
+      USING ERRCODE = '22023';
+  END IF;
+  IF p_notes IS NOT NULL AND length(p_notes) > 1000 THEN
+    RAISE EXCEPTION 'Notes must be 1000 characters or fewer' USING ERRCODE = '22023';
+  END IF;
+
+  PERFORM public.fn_assert_accounting_period_open(v_company_id, p_occurred_at);
+
+  SELECT p.id INTO v_profile_id
+  FROM public.profiles p
+  WHERE p.auth_user_id = auth.uid()::text
+    AND p.company_id = v_company_id
+    AND coalesce(p.is_active, true)
+    AND NOT coalesce(p.is_deleted, false)
+  ORDER BY p.created_at NULLS LAST, p.id
+  LIMIT 1;
+  IF v_profile_id IS NULL THEN
+    RAISE EXCEPTION 'Active staff profile not found' USING ERRCODE = '42501';
+  END IF;
+
+  IF NOT public.fn_claim_idempotency(v_company_id, 'OPENING_STOCK_POST', p_idempotency_key, p_request_id) THEN
+    RETURN jsonb_build_object('success', true, 'status', 'DUPLICATE', 'request_id', p_request_id);
+  END IF;
+
+  SELECT p.stock_qty, p.landing_cost, p.name, p.sku
+  INTO v_old_qty, v_old_landing_cost, v_product_name, v_sku
+  FROM public.products p
+  WHERE p.id = p_product_id
+    AND p.company_id = v_company_id
+    AND coalesce(p.is_deleted, false) = false
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Product not found in current company' USING ERRCODE = '42501';
+  END IF;
+  IF coalesce(v_old_qty, 0) <> 0 OR v_old_landing_cost IS NOT NULL THEN
+    RAISE EXCEPTION 'Opening stock can only be posted once to a product with zero stock and no landed cost'
+      USING ERRCODE = '23514';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM public.opening_stock_entries e
+    WHERE e.company_id = v_company_id AND e.product_id = p_product_id
+  ) THEN
+    RAISE EXCEPTION 'Opening stock has already been posted for this product'
+      USING ERRCODE = '23505';
+  END IF;
+
+  v_total_cost := round(p_quantity * p_landing_unit_cost, 2);
+  IF v_total_cost <= 0 OR v_total_cost::text IN ('NaN','Infinity','-Infinity') THEN
+    RAISE EXCEPTION 'Opening stock total cost must be a finite positive amount after currency rounding'
+      USING ERRCODE = '22023';
+  END IF;
+
+  -- Ledger insert guard validates tenant mapping, active COA and debit/credit shape.
+  UPDATE public.products
+  SET stock_qty = p_quantity, landing_cost = p_landing_unit_cost
+  WHERE id = p_product_id AND company_id = v_company_id;
+
+  INSERT INTO public.opening_stock_entries(
+    id, company_id, product_id, quantity, landing_unit_cost, total_cost,
+    occurred_at, journal_entry_group_id, request_id, created_by, notes
+  ) VALUES (
+    v_opening_id, v_company_id, p_product_id, p_quantity, p_landing_unit_cost,
+    v_total_cost, p_occurred_at, v_entry_group_id, p_request_id, v_profile_id,
+    nullif(btrim(p_notes), '')
+  );
+
+  INSERT INTO public.ledger(company_id, account_code, debit, credit, entry_group_id, ref_id, description)
+  VALUES
+    (v_company_id, '1200', v_total_cost, 0, v_entry_group_id, v_opening_id,
+      'Opening stock - ' || v_sku || ' - ' || v_product_name),
+    (v_company_id, '3000', 0, v_total_cost, v_entry_group_id, v_opening_id,
+      'Opening balance equity - ' || v_sku || ' - ' || v_product_name);
+
+  INSERT INTO public.audit_events(company_id, user_id, request_id, event_name, payload_json)
+  VALUES (v_company_id, v_profile_id, p_request_id, 'opening_stock_posted', jsonb_build_object(
+    'opening_stock_id', v_opening_id, 'product_id', p_product_id, 'sku', v_sku,
+    'product_name', v_product_name, 'quantity_before', v_old_qty,
+    'quantity_after', p_quantity, 'landing_cost_before', v_old_landing_cost,
+    'landing_unit_cost_after', p_landing_unit_cost, 'total_cost', v_total_cost,
+    'journal_entry_group_id', v_entry_group_id, 'occurred_at', p_occurred_at,
+    'notes', nullif(btrim(p_notes), '')
+  ));
+
+  RETURN jsonb_build_object('success', true, 'status', 'POSTED',
+    'opening_stock_id', v_opening_id, 'product_id', p_product_id,
+    'quantity', p_quantity, 'landing_unit_cost', p_landing_unit_cost,
+    'total_cost', v_total_cost, 'journal_entry_group_id', v_entry_group_id);
+END;
+$function$;
+
+-- Preserve the existing Product Creation API signature, but prohibit stock/cost
+-- initialization outside the reviewed opening-stock workflow.
+CREATE OR REPLACE FUNCTION public.rpc_create_product(
+  p_company_id uuid,
+  p_name text,
+  p_unit text DEFAULT 'ခု',
+  p_sku text DEFAULT NULL,
+  p_selling_price numeric DEFAULT 0,
+  p_base_cost numeric DEFAULT 0,
+  p_stock_qty numeric DEFAULT 0,
+  p_reorder_level numeric DEFAULT 5
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, extensions, public, pg_temp
+AS $function$
+DECLARE
+  v_product_id uuid := gen_random_uuid();
+  v_sku text;
+  v_existing_id uuid;
+  v_sku_collision_check uuid;
+  v_random_suffix text;
+  v_company_id uuid := public.current_company_id();
+BEGIN
+  PERFORM public.fn_assert_manual_permission(ARRAY['products', 'inventory']);
+  IF v_company_id IS NULL OR p_company_id IS DISTINCT FROM v_company_id THEN
+    RAISE EXCEPTION 'Company context mismatch' USING ERRCODE = '42501';
+  END IF;
+  IF p_name IS NULL OR length(btrim(p_name)) = 0 THEN
+    RAISE EXCEPTION 'Product name is required' USING ERRCODE = '22023';
+  END IF;
+  IF p_stock_qty IS NOT NULL AND (p_stock_qty <> 0 OR p_stock_qty::text IN ('NaN','Infinity','-Infinity')) THEN
+    RAISE EXCEPTION 'New products must start with zero stock; use the opening-stock workflow'
+      USING ERRCODE = '23514';
+  END IF;
+  IF coalesce(p_selling_price, 0) < 0 OR coalesce(p_base_cost, 0) < 0
+     OR coalesce(p_reorder_level, 5) < 0
+     OR coalesce(p_selling_price, 0)::text IN ('NaN','Infinity','-Infinity')
+     OR coalesce(p_base_cost, 0)::text IN ('NaN','Infinity','-Infinity')
+     OR coalesce(p_reorder_level, 5)::text IN ('NaN','Infinity','-Infinity') THEN
+    RAISE EXCEPTION 'Product prices, costs and reorder level must be finite and non-negative'
+      USING ERRCODE = '22023';
+  END IF;
+
+  SELECT id INTO v_existing_id
+  FROM public.products
+  WHERE company_id = v_company_id
+    AND lower(trim(name)) = lower(trim(p_name))
+    AND coalesce(is_deleted, false) = false
+  LIMIT 1;
+  IF v_existing_id IS NOT NULL THEN
+    RAISE EXCEPTION 'Product "%" already exists', p_name;
+  END IF;
+
+  IF p_sku IS NULL OR length(trim(p_sku)) = 0 THEN
+    v_random_suffix := upper(substr(md5(random()::text || clock_timestamp()::text), 1, 4));
+    v_sku := 'AUTO-' || to_char(now(), 'YYYYMMDD') || '-' || v_random_suffix;
+    SELECT id INTO v_sku_collision_check
+    FROM public.products WHERE company_id = v_company_id AND sku = v_sku LIMIT 1;
+    IF v_sku_collision_check IS NOT NULL THEN
+      v_random_suffix := upper(substr(md5(random()::text || clock_timestamp()::text || 'retry'), 1, 6));
+      v_sku := 'AUTO-' || to_char(now(), 'YYYYMMDD') || '-' || v_random_suffix;
+    END IF;
+  ELSE
+    v_sku := trim(p_sku);
+    SELECT id INTO v_sku_collision_check
+    FROM public.products
+    WHERE company_id = v_company_id AND sku = v_sku
+      AND coalesce(is_deleted, false) = false
+    LIMIT 1;
+    IF v_sku_collision_check IS NOT NULL THEN
+      RAISE EXCEPTION 'SKU "%" already exists', v_sku;
+    END IF;
+  END IF;
+
+  INSERT INTO public.products(
+    id, company_id, sku, name, unit, selling_price, base_cost,
+    landing_cost, stock_qty, reorder_level, is_deleted
+  ) VALUES (
+    v_product_id, v_company_id, v_sku, trim(p_name),
+    coalesce(nullif(trim(p_unit), ''), 'ခု'),
+    coalesce(p_selling_price, 0), coalesce(p_base_cost, 0),
+    NULL, 0, coalesce(p_reorder_level, 5), false
+  );
+
+  RETURN jsonb_build_object('success', true, 'product_id', v_product_id,
+    'product_name', trim(p_name), 'sku', v_sku,
+    'unit', coalesce(nullif(trim(p_unit), ''), 'ခု'),
+    'selling_price', coalesce(p_selling_price, 0), 'stock_qty', 0);
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.fn_assert_accounting_period_open(uuid,timestamptz) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION public.rpc_lock_accounting_period(date,date,text) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.rpc_unlock_accounting_period(uuid,text) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.rpc_post_opening_stock(uuid,text,uuid,numeric,numeric,timestamptz,text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.rpc_lock_accounting_period(date,date,text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_unlock_accounting_period(uuid,text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_post_opening_stock(uuid,text,uuid,numeric,numeric,timestamptz,text) TO authenticated;
+REVOKE ALL ON FUNCTION public.rpc_create_product(uuid,text,text,text,numeric,numeric,numeric,numeric) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.rpc_create_product(uuid,text,text,text,numeric,numeric,numeric,numeric) TO authenticated;
+
+COMMIT;
