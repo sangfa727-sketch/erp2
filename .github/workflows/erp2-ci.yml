@@ -324,6 +324,9 @@ jobs:
 
       - name: GRN save diagnostics source contract
         run: node scripts/grn-save-diagnostics-contract.mjs
+      - name: Opening stock and period lock source contract
+        run: node scripts/opening-stock-contract.mjs
+
 
       - name: GRN forward migration source contract
         run: node scripts/grn-forward-migration-contract.mjs
