@@ -235,6 +235,9 @@ DECLARE
   v_entry_group_id uuid := gen_random_uuid();
   v_product_name text;
   v_sku text;
+  v_existing_request_id uuid;
+  v_existing_opening public.opening_stock_entries%ROWTYPE;
+  v_notes text := nullif(btrim(p_notes), '');
 BEGIN
   PERFORM public.fn_assert_manual_permission(ARRAY['products', 'inventory', 'grn']);
   IF v_company_id IS NULL THEN
@@ -268,9 +271,40 @@ BEGIN
     RAISE EXCEPTION 'Active staff profile not found' USING ERRCODE = '42501';
   END IF;
 
-  -- Return exact replays before checking a subsequently closed period.
+  -- A replay is accepted only when both request identity and payload match
+  -- the already-committed source record. Reusing a key with changed data fails closed.
   IF NOT public.fn_claim_idempotency(v_company_id, 'OPENING_STOCK_POST', p_idempotency_key, p_request_id) THEN
-    RETURN jsonb_build_object('success', true, 'status', 'DUPLICATE', 'request_id', p_request_id);
+    SELECT k.first_request_id INTO v_existing_request_id
+    FROM public.idempotency_keys k
+    WHERE k.company_id = v_company_id
+      AND k.scope = 'OPENING_STOCK_POST'
+      AND k.key = p_idempotency_key
+    FOR UPDATE;
+
+    IF v_existing_request_id IS DISTINCT FROM p_request_id THEN
+      RAISE EXCEPTION 'Opening stock idempotency key was reused with a different request id'
+        USING ERRCODE = '23505';
+    END IF;
+
+    SELECT e.* INTO v_existing_opening
+    FROM public.opening_stock_entries e
+    WHERE e.company_id = v_company_id AND e.request_id = p_request_id;
+    IF NOT FOUND
+       OR v_existing_opening.product_id IS DISTINCT FROM p_product_id
+       OR v_existing_opening.quantity IS DISTINCT FROM p_quantity
+       OR v_existing_opening.landing_unit_cost IS DISTINCT FROM p_landing_unit_cost
+       OR v_existing_opening.occurred_at IS DISTINCT FROM p_occurred_at
+       OR v_existing_opening.notes IS DISTINCT FROM v_notes THEN
+      RAISE EXCEPTION 'Opening stock idempotency key was reused with a different payload'
+        USING ERRCODE = '23505';
+    END IF;
+
+    RETURN jsonb_build_object('success', true, 'status', 'DUPLICATE',
+      'request_id', p_request_id, 'opening_stock_id', v_existing_opening.id,
+      'product_id', v_existing_opening.product_id,
+      'quantity', v_existing_opening.quantity,
+      'total_cost', v_existing_opening.total_cost,
+      'journal_entry_group_id', v_existing_opening.journal_entry_group_id);
   END IF;
 
   PERFORM public.fn_assert_accounting_period_open(v_company_id, p_occurred_at);
@@ -332,7 +366,7 @@ BEGIN
   ) VALUES (
     v_opening_id, v_company_id, p_product_id, p_quantity, p_landing_unit_cost,
     v_total_cost, p_occurred_at, v_entry_group_id, p_request_id, v_profile_id,
-    nullif(btrim(p_notes), '')
+    v_notes
   );
 
   INSERT INTO public.ledger(company_id, account_code, debit, credit, entry_group_id, ref_id, description)
@@ -349,7 +383,7 @@ BEGIN
     'quantity_after', p_quantity, 'landing_cost_before', v_old_landing_cost,
     'landing_unit_cost_after', p_landing_unit_cost, 'total_cost', v_total_cost,
     'journal_entry_group_id', v_entry_group_id, 'occurred_at', p_occurred_at,
-    'notes', nullif(btrim(p_notes), '')
+    'notes', v_notes
   ));
 
   RETURN jsonb_build_object('success', true, 'status', 'POSTED',
