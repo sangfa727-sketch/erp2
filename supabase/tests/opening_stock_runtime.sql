@@ -364,8 +364,10 @@ BEGIN
     OR (SELECT sum(debit-credit) FROM public.ledger WHERE ref_id=(v_result->>'adjustment_id')::uuid)<>0
     OR NOT EXISTS(SELECT 1 FROM public.audit_events WHERE event_name='inventory_adjustment_posted'
       AND request_id='a1000000-0000-4000-8000-000000000001'
-      AND payload_json->>'previous_quantity'='5' AND payload_json->>'new_quantity'='7'
-      AND payload_json->>'landed_unit_cost'='10' AND payload_json->>'adjustment_value'='20') THEN
+      AND (payload_json->>'previous_quantity')::numeric=5
+      AND (payload_json->>'new_quantity')::numeric=7
+      AND (payload_json->>'landed_unit_cost')::numeric=10
+      AND (payload_json->>'adjustment_value')::numeric=20) THEN
    RAISE EXCEPTION 'Positive adjustment did not atomically update stock, journal and before/after audit';
  END IF;
  v_adjustment_id:=(v_result->>'adjustment_id')::uuid;
