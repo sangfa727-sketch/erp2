@@ -651,3 +651,129 @@ jobs:
           END
           $assert_migration$;
           SQL
+
+
+  api-role-privilege-hardening:
+    name: API role privilege hardening PostgreSQL 17
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: api_role_acl_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d api_role_acl_test"
+          --health-interval 10s
+          --timeout 5s
+          --retries 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: 3.5.0
+
+      - name: Create migration using Supabase CLI and execute isolated regression tests
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/api_role_acl_test
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          supabase migration new api_role_privilege_hardening
+          migration_file="$(find supabase/migrations -maxdepth 1 -type f -name '*_api_role_privilege_hardening.sql' -print -quit)"
+          test -n "$migration_file"
+          cat > "$migration_file" <<'SQL'
+          DO $migration$
+          DECLARE
+            v_table record;
+          BEGIN
+            FOR v_table IN
+              SELECT c.oid, n.nspname, c.relname
+              FROM pg_catalog.pg_class c
+              JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+              WHERE n.nspname = 'public'
+                AND c.relkind IN ('r', 'p')
+            LOOP
+              EXECUTE format(
+                'REVOKE TRUNCATE, REFERENCES, TRIGGER ON TABLE %I.%I FROM anon, authenticated, service_role',
+                v_table.nspname,
+                v_table.relname
+              );
+            END LOOP;
+          END
+          $migration$;
+          SQL
+          mkdir -p supabase/tests
+          cat > supabase/tests/api_role_privilege_hardening_fixture.sql <<'SQL'
+          DO $roles$
+          BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='anon') THEN CREATE ROLE anon NOLOGIN; END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='service_role') THEN CREATE ROLE service_role NOLOGIN BYPASSRLS; END IF;
+          END
+          $roles$;
+          CREATE SCHEMA IF NOT EXISTS private_acl_fixture;
+          CREATE TABLE public.acl_hardening_probe(id integer PRIMARY KEY, value text);
+          CREATE TABLE private_acl_fixture.acl_hardening_probe(id integer PRIMARY KEY, value text);
+          GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON public.acl_hardening_probe TO anon, authenticated, service_role;
+          GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON private_acl_fixture.acl_hardening_probe TO anon, authenticated, service_role;
+          CREATE OR REPLACE FUNCTION public.acl_hardening_definer_probe()
+          RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp
+          AS $fn$ INSERT INTO public.acl_hardening_probe VALUES (1,'security-definer-ok') ON CONFLICT (id) DO NOTHING $fn$;
+          GRANT EXECUTE ON FUNCTION public.acl_hardening_definer_probe() TO authenticated;
+          SQL
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/api_role_privilege_hardening_fixture.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration_file"
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration_file"
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $assert$
+          BEGIN
+            IF has_table_privilege('anon','public.acl_hardening_probe','TRUNCATE')
+              OR has_table_privilege('authenticated','public.acl_hardening_probe','TRUNCATE')
+              OR has_table_privilege('service_role','public.acl_hardening_probe','TRUNCATE')
+              OR has_table_privilege('authenticated','public.acl_hardening_probe','REFERENCES')
+              OR has_table_privilege('authenticated','public.acl_hardening_probe','TRIGGER') THEN
+              RAISE EXCEPTION 'Unsafe public table privileges remain after migration';
+            END IF;
+            IF NOT has_table_privilege('authenticated','public.acl_hardening_probe','SELECT')
+              OR NOT has_table_privilege('authenticated','public.acl_hardening_probe','INSERT')
+              OR NOT has_table_privilege('authenticated','public.acl_hardening_probe','UPDATE')
+              OR NOT has_table_privilege('authenticated','public.acl_hardening_probe','DELETE') THEN
+              RAISE EXCEPTION 'Expected DML privileges were changed';
+            END IF;
+            IF NOT has_table_privilege('authenticated','private_acl_fixture.acl_hardening_probe','TRUNCATE')
+              OR NOT has_table_privilege('authenticated','private_acl_fixture.acl_hardening_probe','REFERENCES')
+              OR NOT has_table_privilege('authenticated','private_acl_fixture.acl_hardening_probe','TRIGGER') THEN
+              RAISE EXCEPTION 'Migration escaped public schema boundary';
+            END IF;
+          END
+          $assert$;
+          SET ROLE authenticated;
+          SELECT public.acl_hardening_definer_probe();
+          RESET ROLE;
+          DO $assert$
+          BEGIN
+            IF (SELECT count(*) FROM public.acl_hardening_probe WHERE value='security-definer-ok') <> 1 THEN
+              RAISE EXCEPTION 'SECURITY DEFINER execution failed after privilege revocation';
+            END IF;
+          END
+          $assert$;
+          SQL
+          if psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'SET ROLE authenticated; TRUNCATE public.acl_hardening_probe;' >/tmp/truncate.log 2>&1; then
+            echo 'Authenticated TRUNCATE unexpectedly succeeded'
+            exit 1
+          fi
+          grep -qi 'permission denied' /tmp/truncate.log
+          rm -f "$migration_file"
+      - name: Upload CLI-generated migration artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-role-privilege-hardening-generated
+          path: supabase/tests/api_role_privilege_hardening_fixture.sql
+          if-no-files-found: error
