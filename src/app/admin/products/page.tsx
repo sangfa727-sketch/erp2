@@ -19,6 +19,10 @@ interface Category { id: number; name: string }
 
 const toEngNum = (s: string) => s.replace(/[၀-၉]/g, d => String('၀၁၂၃၄၅၆၇၈၉'.indexOf(d)))
 const EMPTY = { id: '', name: '', sku: '', reorder_level: 5, selling_price: 0, base_cost: 0, category_id: null, unit: 'ခု' }
+const localDateInput = () => {
+  const now = new Date()
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+}
 
 export default function AdminProductsPage() {
   const { t } = useI18n()
@@ -35,7 +39,7 @@ export default function AdminProductsPage() {
   const [search, setSearch] = useState('')
   const [showCatModal, setShowCatModal] = useState(false)
   const [openingModal, setOpeningModal] = useState<{open:boolean;product:Product|null;quantity:string;unitCost:string;occurredAt:string;notes:string;requestId:string;idempotencyKey:string}>({
-    open:false,product:null,quantity:'',unitCost:'',occurredAt:new Date().toISOString().slice(0,10),notes:'',requestId:'',idempotencyKey:''
+    open:false,product:null,quantity:'',unitCost:'',occurredAt:localDateInput(),notes:'',requestId:'',idempotencyKey:''
   })
   const [openingSaving, setOpeningSaving] = useState(false)
   const [openingMsg, setOpeningMsg] = useState('')
@@ -174,7 +178,7 @@ export default function AdminProductsPage() {
     setOpeningMsg('')
     setOpeningModal({
       open:true,product,quantity:'',unitCost:'',
-      occurredAt:new Date().toISOString().slice(0,10),notes:'',
+      occurredAt:localDateInput(),notes:'',
       requestId:crypto.randomUUID(),idempotencyKey:crypto.randomUUID()
     })
   }
