@@ -19,10 +19,9 @@ const normalizeRpc = (value) => value
   .replace(/public\./g, '')
   .replace(/::(text|uuid|date)/g, '')
 const expectedRpc = normalizeRpc(sourceRpc
-  .replace('v_date date := coalesce(p_payment_date,current_date);',
-    'v_date date := coalesce(p_payment_date, public.fn_company_accounting_date(v_company_id, null));')
+  .replace('v_date date := coalesce(p_payment_date,current_date);', 'v_date date;')
   .replace(/end if;\s*end if;\s*select current_balance,contact_name into v_balance,v_name/,
-    'end if; end if; perform public.fn_assert_accounting_period_open_date(v_company_id, v_date); select current_balance,contact_name into v_balance,v_name'))
+    'end if; end if; v_date := coalesce(p_payment_date, public.fn_company_accounting_date(v_company_id, null)); perform public.fn_assert_accounting_period_open_date(v_company_id, v_date); select current_balance,contact_name into v_balance,v_name'))
 const actualRpc = normalizeRpc(paymentRpc)
 
 const checks = [
@@ -44,6 +43,10 @@ const checks = [
     paymentRpc.indexOf('fn_assert_accounting_period_open_date(v_company_id, v_date)') < paymentRpc.indexOf('from public.contacts') &&
     paymentRpc.indexOf('fn_assert_accounting_period_open_date(v_company_id, v_date)') < paymentRpc.indexOf('from public.bank_accounts') &&
     paymentRpc.indexOf('fn_assert_accounting_period_open_date(v_company_id, v_date)') < paymentRpc.indexOf('insert into public.ap_payments')],
+  ['company-local date helper runs only after Purchase lock and before Company period assertion',
+    paymentRpc.indexOf('from public.purchases') < paymentRpc.indexOf('fn_company_accounting_date(v_company_id, null)') &&
+    paymentRpc.indexOf('fn_company_accounting_date(v_company_id, null)') < paymentRpc.indexOf('fn_assert_accounting_period_open_date(v_company_id, v_date)') &&
+    paymentRpc.indexOf('fn_assert_accounting_period_open_date(v_company_id, v_date)') < paymentRpc.indexOf('from public.contacts')],
   ['Purchase -> Supplier -> Bank lock order is preserved',
     paymentRpc.indexOf('from public.purchases') < paymentRpc.indexOf('from public.contacts') &&
     paymentRpc.indexOf('from public.contacts') < paymentRpc.indexOf('from public.bank_accounts')],
