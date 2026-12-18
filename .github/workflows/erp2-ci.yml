@@ -808,4 +808,5 @@ jobs:
           set -euo pipefail
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/opening_stock_fixture.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261218180000_opening_stock_period_controls.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261218180000_opening_stock_period_controls.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/opening_stock_runtime.sql
