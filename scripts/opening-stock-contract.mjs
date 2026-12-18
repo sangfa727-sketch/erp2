@@ -41,7 +41,7 @@ const checks = [
   ['legacy quantity-only stock RPC is disabled', adjustment.includes('REVOKE ALL ON FUNCTION public.rpc_adjust_product_stock_v2(uuid,numeric,text)')],
   ['Inventory UI calls journal-backed RPC with date and reason', inventoryPage.includes("rpc('rpc_post_inventory_adjustment'") && inventoryPage.includes('p_occurred_at:') && inventoryPage.includes('p_reason: reason.trim()')],
   ['Inventory UI no longer calls quantity-only stock RPC', !inventoryPage.includes("rpc('rpc_adjust_product_stock_v2'")],
-  ['Opening Stock PostgreSQL 17 job applies inventory adjustment migration twice and runs runtime assertions', (ci.match(/20261218190000_inventory_adjustment_ledger_posting\.sql/g) || []).length === 2 && ci.includes('supabase/tests/opening_stock_runtime.sql')),
+  ['Opening Stock PostgreSQL 17 job applies inventory adjustment migration twice and runs runtime assertions', (ci.match(/20261218190000_inventory_adjustment_ledger_posting\.sql/g) || []).length === 2 && ci.includes('supabase/tests/opening_stock_runtime.sql')],
   ['Production migration workflow expects inventory adjustment migration', workflow.includes('default: "20261218190000"')],
 ];
 
