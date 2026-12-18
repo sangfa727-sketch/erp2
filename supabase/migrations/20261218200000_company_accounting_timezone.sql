@@ -25,7 +25,13 @@ $preflight$;
 -- Existing Production grants include table-level UPDATE for authenticated and
 -- service_role. A column-level REVOKE alone cannot override those table grants.
 -- Replace them with an explicit compatibility allowlist that excludes timezone.
-REVOKE UPDATE ON TABLE public.companies FROM PUBLIC, anon, authenticated, service_role;
+REVOKE INSERT, UPDATE ON TABLE public.companies FROM PUBLIC, anon, authenticated, service_role;
+GRANT INSERT (
+  id, name, allow_negative_stock, is_active, created_at,
+  receipt_header, receipt_footer, show_logo, printer_paper,
+  printer_connection, printer_ip, printer_auto_print, allow_price_edit,
+  address, phone, email, logo_url, admin_permission_ceiling
+) ON TABLE public.companies TO anon, authenticated, service_role;
 GRANT UPDATE (
   id, name, allow_negative_stock, is_active, created_at,
   receipt_header, receipt_footer, show_logo, printer_paper,
