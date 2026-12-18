@@ -780,3 +780,32 @@ jobs:
           wait "$migration_pid"
           wait "$company_pid"
           psql "$CONCURRENCY_DATABASE_URL" -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF (SELECT count(*) FROM public.company_chart_of_accounts WHERE company_id='cccccccc-cccc-4ccc-8ccc-cccccccccccc' AND code IN ('3000','4100','5110')) <> 3 THEN RAISE EXCEPTION 'Concurrent company creation missed COA seed accounts'; END IF; END \$\$;"
+
+  opening-stock-postgres17:
+    name: Opening stock PostgreSQL 17 runtime
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: opening_stock_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d opening_stock_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Execute isolated opening stock and accounting-period runtime tests
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/opening_stock_test
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/opening_stock_fixture.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261218180000_opening_stock_period_controls.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/opening_stock_runtime.sql
