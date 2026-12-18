@@ -18,6 +18,11 @@ BEGIN
     RAISE EXCEPTION 'Rejected AR payment inserted a source row';
   END IF;
 
+  -- Seed a valid existing payment before testing guarded updates.
+  INSERT INTO public.ar_payments(id,company_id,payment_date)
+  VALUES ('50000000-0000-4000-8000-000000000003',
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','2026-11-30');
+
   -- Updating an existing payment into a locked period must also be rejected.
   BEGIN
     UPDATE public.ar_payments SET payment_date='2026-12-18'
@@ -54,10 +59,7 @@ BEGIN
   VALUES ('50000000-0000-4000-8000-000000000002',
     'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','2027-01-01');
 
-  -- A date outside the lock is allowed; unlocking permits the locked date.
-  INSERT INTO public.ar_payments(id,company_id,payment_date)
-  VALUES ('50000000-0000-4000-8000-000000000003',
-    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','2026-11-30');
+  -- Unlocking permits the previously locked date.
   UPDATE public.company_accounting_period_locks SET is_locked=false
   WHERE company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   INSERT INTO public.ar_payments(id,company_id,payment_date)
