@@ -38,12 +38,12 @@ BEGIN
     SELECT 1 FROM pg_trigger t
     WHERE t.tgrelid = 'public.ledger'::regclass
       AND t.tgname = 'trg_guard_ledger_insert_integrity'
-      AND NOT t.tgisinternal AND t.tgenabled <> 'D'
+      AND NOT t.tgisinternal AND t.tgenabled IN ('O','A')
   ) OR NOT EXISTS (
     SELECT 1 FROM pg_trigger t
     WHERE t.tgrelid = 'public.ledger'::regclass
       AND t.tgname = 'trg_validate_ledger_reversal_group'
-      AND NOT t.tgisinternal AND t.tgenabled <> 'D'
+      AND NOT t.tgisinternal AND t.tgenabled IN ('O','A')
       AND t.tgdeferrable AND t.tginitdeferred
   ) THEN
     RAISE EXCEPTION 'Active Ledger insert and deferred reversal integrity triggers are required';
