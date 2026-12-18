@@ -142,6 +142,8 @@ $period_runtime$;
 -- Company-local accounting date is independent of the PostgreSQL session TZ.
 \ir ../migrations/20261218200000_company_accounting_timezone.sql
 
+-- Supabase normally provisions this schema; the isolated PostgreSQL fixture must do so explicitly.
+CREATE SCHEMA IF NOT EXISTS auth;
 CREATE OR REPLACE FUNCTION auth.uid()
 RETURNS uuid LANGUAGE sql STABLE AS $uid$
   SELECT nullif(current_setting('test.user_id', true), '')::uuid
