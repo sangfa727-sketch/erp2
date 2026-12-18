@@ -18,7 +18,7 @@ CREATE TABLE public.profiles(
 );
 CREATE TABLE public.products(
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),company_id uuid NOT NULL REFERENCES public.companies(id),
- sku text NOT NULL,name text NOT NULL,unit text DEFAULT 'ခု',selling_price numeric DEFAULT 0,
+ category_id integer,sku text NOT NULL,name text NOT NULL,unit text DEFAULT 'ခု',selling_price numeric DEFAULT 0,
  base_cost numeric DEFAULT 0,landing_cost numeric,stock_qty numeric DEFAULT 0,
  reorder_level numeric DEFAULT 5,is_deleted boolean DEFAULT false
 );
