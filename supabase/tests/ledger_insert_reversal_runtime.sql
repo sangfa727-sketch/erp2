@@ -1,6 +1,19 @@
 -- Runtime regression tests; all data is synthetic and isolated to the CI database.
 \set ON_ERROR_STOP on
 
+do $history_backfill$
+begin
+  if not exists (
+    select 1 from public.ledger_reversal_claims
+    where company_id='10000000-0000-4000-8000-000000000001'
+      and original_entry_group_id='e0000000-0000-4000-8000-000000000001'
+      and reversal_entry_group_id='f0000000-0000-4000-8000-000000000002'
+  ) then
+    raise exception 'Historical reversal claim was not backfilled';
+  end if;
+end;
+$history_backfill$;
+
 -- Normal postings, including company-specific accounts, are accepted.
 insert into public.ledger(company_id,account_code,debit,credit,entry_group_id,description)
 values
