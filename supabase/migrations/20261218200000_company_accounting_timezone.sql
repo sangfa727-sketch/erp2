@@ -31,7 +31,7 @@ CREATE OR REPLACE FUNCTION public.fn_company_accounting_date(
 )
 RETURNS date
 LANGUAGE plpgsql
-STABLE
+VOLATILE
 SECURITY DEFINER
 SET search_path = pg_catalog, public, pg_temp
 AS $function$
