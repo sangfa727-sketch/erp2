@@ -18,7 +18,7 @@ interface AdjustmentEntry {
   new_quantity: number; landed_unit_cost: number; adjustment_value: number;
   occurred_at: string; reason: string; reversed_at: string | null; created_at: string;
   journal_entry_group_id: string; reversal_reason: string | null;
-  created_by_profile?: { full_name: string } | null; reversed_by_profile?: { full_name: string } | null;
+  created_by_profile?: { full_name: string }[] | null; reversed_by_profile?: { full_name: string }[] | null;
   product?: { name: string; sku: string } | null
 }
 
@@ -307,7 +307,7 @@ export default function InventoryPage() {
                       <td className="p-3 text-center">
                         <div className="flex gap-2 justify-center">
                           
-                          <button onClick={() => openModal('adjust', p)} className="px-3 py-1 rounded text-xs text-white bg-[var(--color-primary)] min-h-11 active:scale-95 hover:brightness-110">{t.inv_btn_adjust}</button>
+                          <button onClick={() => openModal(p)} className="px-3 py-1 rounded text-xs text-white bg-[var(--color-primary)] min-h-11 active:scale-95 hover:brightness-110">{t.inv_btn_adjust}</button>
                         </div>
                       </td>
                     </tr>
@@ -337,8 +337,8 @@ export default function InventoryPage() {
                     <p className="text-xs mt-1 text-ink-secondary">
                       {Number(entry.previous_quantity).toLocaleString()} → {Number(entry.new_quantity).toLocaleString()} · {Number(entry.quantity_delta) > 0 ? '+' : ''}{Number(entry.quantity_delta).toLocaleString()} units · K {Number(entry.adjustment_value).toLocaleString()}
                     </p>
-                    <p className="text-xs text-ink-secondary mt-1">By {entry.created_by_profile?.full_name || 'Staff'} · Journal {entry.journal_entry_group_id.slice(0,8)}</p>
-                    {entry.reversed_at && <p className="text-xs text-danger mt-1">Reversed · {new Date(entry.reversed_at).toLocaleDateString()} · {entry.reversed_by_profile?.full_name || 'Staff'} · {entry.reversal_reason}</p>}
+                    <p className="text-xs text-ink-secondary mt-1">By {entry.created_by_profile?.[0]?.full_name || 'Staff'} · Journal {entry.journal_entry_group_id.slice(0,8)}</p>
+                    {entry.reversed_at && <p className="text-xs text-danger mt-1">Reversed · {new Date(entry.reversed_at).toLocaleDateString()} · {entry.reversed_by_profile?.[0]?.full_name || 'Staff'} · {entry.reversal_reason}</p>}
                   </div>
                   {canReverse && !entry.reversed_at && (
                     <button onClick={() => openReverse(entry)} className="material-control min-h-[44px] px-3 rounded-lg text-xs font-semibold border border-line text-ink hover:bg-canvas">
