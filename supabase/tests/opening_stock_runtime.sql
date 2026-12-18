@@ -210,6 +210,32 @@ BEGIN
    RAISE EXCEPTION 'Blocked opening stock reversal changed product or source state';
  END IF;
 
+ -- Zero or sub-cent landed cost must fail closed without creating stock or journal rows.
+ v_product := public.rpc_create_product_manual('Missing cost product','pcs','COST-MISSING-1',20,15,2,NULL);
+ v_product2_id := (v_product->>'product_id')::uuid;
+ BEGIN
+   PERFORM public.rpc_post_opening_stock(
+     '18181818-1818-4818-8818-181818181818','opening-missing-cost-0001',
+     v_product2_id,2,0,'2026-09-01 12:00:00+00',NULL
+   );
+   RAISE EXCEPTION 'Opening stock unexpectedly accepted zero landed cost';
+ EXCEPTION WHEN invalid_parameter_value THEN NULL;
+ END;
+ BEGIN
+   PERFORM public.rpc_post_opening_stock(
+     '19191919-1919-4919-8919-191919191919','opening-subcent-cost-0001',
+     v_product2_id,0.0001,0.0001,'2026-09-01 12:00:00+00',NULL
+   );
+   RAISE EXCEPTION 'Opening stock unexpectedly accepted a total cost rounded to zero';
+ EXCEPTION WHEN invalid_parameter_value THEN NULL;
+ END;
+ IF (SELECT stock_qty FROM public.products WHERE id=v_product2_id) <> 0
+    OR EXISTS(SELECT 1 FROM public.opening_stock_entries WHERE product_id=v_product2_id)
+    OR EXISTS(SELECT 1 FROM public.ledger WHERE ref_id IN
+      (SELECT id FROM public.opening_stock_entries WHERE product_id=v_product2_id)) THEN
+   RAISE EXCEPTION 'Rejected missing-cost opening stock left partial state';
+ END IF;
+
  -- A product with a prior sale must not be reclassified as an opening balance
  -- merely because its current stock has returned to zero.
  v_product := public.rpc_create_product_manual('Previously active product','pcs','HISTORY-001',20,15,2,NULL);
