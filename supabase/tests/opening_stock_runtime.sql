@@ -88,6 +88,12 @@ BEGIN
  END;
 
  v_lock_id := (public.rpc_lock_accounting_period('2026-12-01','2026-12-31','Year-end close review')->>'lock_id')::uuid;
+ v_post := public.rpc_post_opening_stock(
+   v_request,'opening-idempotency-0001',v_product_id,10,12.345,'2026-12-01 12:00:00+00','Verified opening count'
+ );
+ IF v_post->>'status' <> 'DUPLICATE' THEN
+   RAISE EXCEPTION 'Idempotent replay should remain safe after the accounting period is locked';
+ END IF;
  BEGIN
    PERFORM public.rpc_post_opening_stock(
      '77777777-7777-4777-8777-777777777777','opening-period-locked-0001',
