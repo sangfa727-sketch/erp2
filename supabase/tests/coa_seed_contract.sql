@@ -4,15 +4,15 @@ BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM public.company_chart_of_accounts
     WHERE company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
-      AND code='3000' AND name='Opening Balance Equity' AND account_type='Equity'
+      AND code='3000' AND name='Opening Balance Equity' AND account_type='Equity' AND is_active IS TRUE
   ) OR NOT EXISTS (
     SELECT 1 FROM public.company_chart_of_accounts
     WHERE company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
-      AND code='4100' AND name='Inventory Adjustment Gain' AND account_type='Revenue'
+      AND code='4100' AND name='Inventory Adjustment Gain' AND account_type='Revenue' AND is_active IS TRUE
   ) OR NOT EXISTS (
     SELECT 1 FROM public.company_chart_of_accounts
     WHERE company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
-      AND code='5110' AND name='Inventory Shrinkage Loss' AND account_type='Expense'
+      AND code='5110' AND name='Inventory Shrinkage Loss' AND account_type='Expense' AND is_active IS TRUE
   ) THEN
     RAISE EXCEPTION 'Existing company was not backfilled with all three accounting accounts';
   END IF;
