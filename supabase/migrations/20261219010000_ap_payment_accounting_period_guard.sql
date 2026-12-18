@@ -28,8 +28,17 @@ SECURITY DEFINER
 SET search_path = pg_catalog, public, pg_temp
 AS $function$
 BEGIN
-  IF TG_OP = 'UPDATE' AND NEW.company_id IS DISTINCT FROM OLD.company_id THEN
-    RAISE EXCEPTION 'AP payment company cannot be changed' USING ERRCODE = '42501';
+  IF TG_OP = 'UPDATE' THEN
+    IF NEW.company_id IS DISTINCT FROM OLD.company_id THEN
+      RAISE EXCEPTION 'AP payment company cannot be changed' USING ERRCODE = '42501';
+    END IF;
+    -- A payment cannot be moved out of a period after that original period is locked.
+    IF NEW.payment_date IS DISTINCT FROM OLD.payment_date THEN
+      PERFORM public.fn_assert_accounting_period_open_date(
+        OLD.company_id,
+        coalesce(OLD.payment_date, public.fn_company_accounting_date(OLD.company_id, NULL))
+      );
+    END IF;
   END IF;
   PERFORM public.fn_assert_accounting_period_open_date(
     NEW.company_id,
