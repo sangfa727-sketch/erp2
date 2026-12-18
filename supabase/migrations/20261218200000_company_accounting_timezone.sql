@@ -22,9 +22,10 @@ BEGIN
 END;
 $preflight$;
 
--- Existing Production grants include table-level UPDATE for authenticated and
--- service_role. A column-level REVOKE alone cannot override those table grants.
--- Replace them with an explicit compatibility allowlist that excludes timezone.
+-- Existing Production grants include table-level INSERT for anon,
+-- authenticated and service_role, plus table-level UPDATE for authenticated and
+-- service_role. Column-level REVOKE alone cannot override table-level grants.
+-- Replace them with explicit compatibility allowlists that exclude timezone.
 REVOKE INSERT, UPDATE ON TABLE public.companies FROM PUBLIC, anon, authenticated, service_role;
 GRANT INSERT (
   id, name, allow_negative_stock, is_active, created_at,
