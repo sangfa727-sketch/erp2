@@ -1,0 +1,64 @@
+-- Add distinct equity, inventory-surplus, and shrinkage accounts.
+-- Existing damage-loss account 5100 remains unchanged.
+BEGIN;
+
+DO $preflight$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM public.chart_of_accounts
+    WHERE (code='3000' AND (name <> 'Opening Balance Equity' OR account_type <> 'Equity'))
+       OR (code='4100' AND (name <> 'Inventory Adjustment Gain' OR account_type <> 'Revenue'))
+       OR (code='5110' AND (name <> 'Inventory Shrinkage Loss' OR account_type <> 'Expense'))
+  ) THEN
+    RAISE EXCEPTION 'COA seed conflict: target global account code already has a different definition';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM public.company_chart_of_accounts
+    WHERE (code='3000' AND (name <> 'Opening Balance Equity' OR account_type <> 'Equity'))
+       OR (code='4100' AND (name <> 'Inventory Adjustment Gain' OR account_type <> 'Revenue'))
+       OR (code='5110' AND (name <> 'Inventory Shrinkage Loss' OR account_type <> 'Expense'))
+  ) THEN
+    RAISE EXCEPTION 'COA seed conflict: a company already uses a target code with a different definition';
+  END IF;
+END
+$preflight$;
+
+INSERT INTO public.chart_of_accounts(code, name, account_type)
+VALUES
+  ('3000', 'Opening Balance Equity', 'Equity'),
+  ('4100', 'Inventory Adjustment Gain', 'Revenue'),
+  ('5110', 'Inventory Shrinkage Loss', 'Expense')
+ON CONFLICT (code) DO NOTHING;
+
+-- Backfill every existing company. Future companies receive these accounts
+-- through fn_seed_company_chart_accounts(), which selects the global COA.
+INSERT INTO public.company_chart_of_accounts(company_id, code, name, account_type)
+SELECT c.id, a.code, a.name, a.account_type
+FROM public.companies c
+CROSS JOIN public.chart_of_accounts a
+WHERE a.code IN ('3000', '4100', '5110')
+ON CONFLICT (company_id, code) DO NOTHING;
+
+DO $verify$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM public.companies c
+    CROSS JOIN (VALUES
+      ('3000','Opening Balance Equity','Equity'),
+      ('4100','Inventory Adjustment Gain','Revenue'),
+      ('5110','Inventory Shrinkage Loss','Expense')
+    ) required(code,name,account_type)
+    WHERE NOT EXISTS (
+      SELECT 1 FROM public.company_chart_of_accounts coa
+      WHERE coa.company_id=c.id AND coa.code=required.code
+        AND coa.name=required.name AND coa.account_type=required.account_type
+    )
+  ) THEN
+    RAISE EXCEPTION 'COA seed verification failed: one or more companies lack required inventory accounting accounts';
+  END IF;
+END
+$verify$;
+
+COMMIT;
