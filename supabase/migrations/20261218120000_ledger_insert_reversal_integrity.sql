@@ -3,6 +3,10 @@
 -- current production data includes legacy split groups whose source workflow
 -- has not yet been established. New reversal groups are validated exactly.
 
+create table if not exists public.ledger_reversal_claims (company_id uuid not null, original_entry_group_id uuid not null, reversal_entry_group_id uuid not null, created_at timestamptz not null default now(), primary key(company_id, original_entry_group_id), unique(company_id,reversal_entry_group_id));
+alter table public.ledger_reversal_claims enable row level security;
+revoke all on table public.ledger_reversal_claims from public, anon, authenticated, service_role;
+
 create or replace function public.fn_guard_ledger_insert_integrity()
 returns trigger
 language plpgsql
