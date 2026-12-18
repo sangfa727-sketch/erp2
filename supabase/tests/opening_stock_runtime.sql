@@ -514,6 +514,19 @@ BEGIN
  WHERE id='a1000000-0000-4000-8000-000000000007';
  INSERT INTO public.transaction_items(transaction_id,product_id)
  VALUES ('a1000000-0000-4000-8000-000000000007','a1000000-0000-4000-8000-000000000006');
+ IF NOT EXISTS (
+   SELECT 1 FROM public.transaction_items ti JOIN public.transactions tr ON tr.id=ti.transaction_id
+   JOIN public.inventory_adjustment_entries e ON e.id=v_adjustment_id
+   WHERE ti.product_id='a1000000-0000-4000-8000-000000000006'
+     AND tr.company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+     AND tr.created_at>e.created_at
+ ) THEN
+   RAISE EXCEPTION 'Downstream transaction fixture timestamp is not later than adjustment source';
+ END IF;
+ INSERT INTO public.audit_events(company_id,event_name,payload_json,created_at)
+ VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','manual_stock_adjustment',
+   jsonb_build_object('product_id','a1000000-0000-4000-8000-000000000006'),
+   clock_timestamp()+interval '2 seconds');
  BEGIN
    PERFORM public.rpc_reverse_inventory_adjustment(
      'a1000000-0000-4000-8000-000000000008','inventory-adjustment-later-reverse-0001',
