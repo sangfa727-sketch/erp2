@@ -38,9 +38,11 @@ const checks = [
   ['exact idempotent replay returns before period assertion',
     paymentRpc.indexOf('if found then') < paymentRpc.indexOf('fn_assert_accounting_period_open_date(v_company_id, v_date)') &&
     paymentRpc.includes('idempotent_replay', paymentRpc.indexOf('if found then'))],
-  ['new AP payment is period-guarded before Purchase/Supplier/Bank/source/ledger mutations',
+  ['period guard follows Purchase lock and precedes Supplier/Bank locks and all source/ledger mutations',
     paymentRpc.includes('perform public.fn_assert_accounting_period_open_date(v_company_id, v_date)') &&
-    paymentRpc.indexOf('fn_assert_accounting_period_open_date(v_company_id, v_date)') < paymentRpc.indexOf('for update') &&
+    paymentRpc.indexOf('fn_assert_accounting_period_open_date(v_company_id, v_date)') > paymentRpc.indexOf('from public.purchases') &&
+    paymentRpc.indexOf('fn_assert_accounting_period_open_date(v_company_id, v_date)') < paymentRpc.indexOf('from public.contacts') &&
+    paymentRpc.indexOf('fn_assert_accounting_period_open_date(v_company_id, v_date)') < paymentRpc.indexOf('from public.bank_accounts') &&
     paymentRpc.indexOf('fn_assert_accounting_period_open_date(v_company_id, v_date)') < paymentRpc.indexOf('insert into public.ap_payments')],
   ['Purchase -> Supplier -> Bank lock order is preserved',
     paymentRpc.indexOf('from public.purchases') < paymentRpc.indexOf('from public.contacts') &&
