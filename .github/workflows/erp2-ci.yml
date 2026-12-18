@@ -668,7 +668,7 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U postgres -d api_role_acl_test"
           --health-interval 10s
-          --timeout 5s
+          --health-timeout 5s
           --retries 5
     steps:
       - name: Checkout
@@ -770,10 +770,11 @@ jobs:
             exit 1
           fi
           grep -qi 'permission denied' /tmp/truncate.log
-          rm -f "$migration_file"
       - name: Upload CLI-generated migration artifact
         uses: actions/upload-artifact@v4
         with:
           name: api-role-privilege-hardening-generated
-          path: supabase/tests/api_role_privilege_hardening_fixture.sql
+          path: |
+            supabase/migrations/*_api_role_privilege_hardening.sql
+            supabase/tests/api_role_privilege_hardening_fixture.sql
           if-no-files-found: error
