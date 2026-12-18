@@ -1,6 +1,14 @@
 \set ON_ERROR_STOP on
 \ir shipment_expense_runtime.sql
 
+DO $roles$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='service_role') THEN
+    CREATE ROLE service_role NOLOGIN;
+  END IF;
+END
+$roles$;
+
 -- Add the same company-local accounting-date and period-lock primitives used
 -- by Production. The existing fixture supplies auth, profiles, permissions,
 -- Expense, Bank and Ledger tables plus the canonical pre-guard Expense RPC.
