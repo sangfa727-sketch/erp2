@@ -2,8 +2,13 @@
 -- Disposable PostgreSQL 17 test only. Never run against Production.
 \ir damaged_supplier_return_lifecycle_runtime.sql
 
-ALTER TABLE public.companies
-  ADD COLUMN IF NOT EXISTS accounting_timezone text NOT NULL DEFAULT 'Asia/Yangon';
+CREATE TABLE IF NOT EXISTS public.companies (
+  id uuid PRIMARY KEY,
+  accounting_timezone text NOT NULL DEFAULT 'Asia/Yangon'
+);
+INSERT INTO public.companies(id,accounting_timezone)
+VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Asia/Yangon')
+ON CONFLICT (id) DO NOTHING;
 CREATE TABLE IF NOT EXISTS public.company_accounting_period_locks (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   company_id uuid NOT NULL REFERENCES public.companies(id),
