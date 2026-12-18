@@ -1,0 +1,261 @@
+-- Central database-level ledger insert and reversal integrity guard.
+-- This intentionally does not impose a generic entry_group balance rule:
+-- current production data includes legacy split groups whose source workflow
+-- has not yet been established. New reversal groups are validated exactly.
+
+create or replace function public.fn_guard_ledger_insert_integrity()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog, public, pg_temp
+as $function$
+declare
+  v_company_account_type text;
+  v_global_account_type text;
+  v_is_active boolean;
+begin
+  if new.company_id is null
+     or new.account_code is null
+     or new.entry_group_id is null
+     or new.debit is null
+     or new.credit is null then
+    raise exception 'Ledger entry requires company, account, entry group, debit and credit'
+      using errcode = '23502';
+  end if;
+
+  if new.debit < 0 or new.credit < 0
+     or new.debit::text in ('NaN', 'Infinity', '-Infinity')
+     or new.credit::text in ('NaN', 'Infinity', '-Infinity')
+     or (new.debit = 0 and new.credit = 0)
+     or (new.debit > 0 and new.credit > 0) then
+    raise exception 'Ledger entry must contain one positive finite debit or credit amount'
+      using errcode = '23514';
+  end if;
+
+  select c.account_type, c.is_active
+    into v_company_account_type, v_is_active
+  from public.company_chart_of_accounts c
+  where c.company_id = new.company_id
+    and c.code = new.account_code;
+
+  if not found then
+    raise exception 'Ledger account is not mapped to the entry company'
+      using errcode = '23503';
+  end if;
+
+  if new.reversal_of_entry_group_id is null then
+    if new.reversal_reason is not null then
+      raise exception 'A non-reversal ledger entry cannot contain a reversal reason'
+        using errcode = '23514';
+    end if;
+    if not v_is_active then
+      raise exception 'Inactive company ledger accounts cannot receive new postings'
+        using errcode = '23514';
+    end if;
+
+    select g.account_type into v_global_account_type
+    from public.chart_of_accounts g
+    where g.code = new.account_code;
+
+    if found and v_company_account_type is distinct from v_global_account_type then
+      raise exception 'Company ledger account type does not match the global account definition'
+        using errcode = '23514';
+    end if;
+    return new;
+  end if;
+
+  if new.reversal_of_entry_group_id = new.entry_group_id
+     or nullif(btrim(new.reversal_reason), '') is null then
+    raise exception 'Reversal entry requires a distinct reversal group and a reason'
+      using errcode = '23514';
+  end if;
+
+  -- Serialize attempts to reverse the same original group. Hash collisions
+  -- only serialize unrelated requests; they cannot weaken the integrity check.
+  perform pg_advisory_xact_lock(hashtextextended(
+    new.company_id::text || ':' || new.reversal_of_entry_group_id::text, 0
+  ));
+
+  if not exists (
+    select 1
+    from public.ledger o
+    where o.company_id = new.company_id
+      and o.entry_group_id = new.reversal_of_entry_group_id
+      and o.reversal_of_entry_group_id is null
+  ) then
+    raise exception 'Original ledger group for reversal does not exist'
+      using errcode = '23503';
+  end if;
+
+  if exists (
+    select 1
+    from public.ledger prior
+    where prior.company_id = new.company_id
+      and prior.reversal_of_entry_group_id = new.reversal_of_entry_group_id
+      and prior.entry_group_id <> new.entry_group_id
+  ) then
+    raise exception 'Original ledger group has already been reversed'
+      using errcode = '23505';
+  end if;
+
+  -- Historical reversals remain valid even if the account was deactivated
+  -- after its original posting. The composite company/account FK still applies.
+  return new;
+end;
+$function$;
+
+create or replace function public.fn_validate_ledger_reversal_group()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog, public, pg_temp
+as $function$
+declare
+  v_original_rows bigint;
+  v_reversal_rows bigint;
+  v_target_count bigint;
+  v_reason_count bigint;
+begin
+  if new.reversal_of_entry_group_id is null then
+    return null;
+  end if;
+
+  perform pg_advisory_xact_lock(hashtextextended(
+    new.company_id::text || ':' || new.reversal_of_entry_group_id::text, 0
+  ));
+
+  select count(*) into v_original_rows
+  from public.ledger o
+  where o.company_id = new.company_id
+    and o.entry_group_id = new.reversal_of_entry_group_id
+    and o.reversal_of_entry_group_id is null;
+
+  select count(*),
+         count(distinct r.reversal_of_entry_group_id),
+         count(distinct r.reversal_reason)
+    into v_reversal_rows, v_target_count, v_reason_count
+  from public.ledger r
+  where r.company_id = new.company_id
+    and r.entry_group_id = new.entry_group_id;
+
+  if v_original_rows = 0
+     or v_reversal_rows = 0
+     or v_original_rows <> v_reversal_rows
+     or v_target_count <> 1
+     or v_reason_count <> 1
+     or exists (
+       select 1
+       from public.ledger r
+       where r.company_id = new.company_id
+         and r.entry_group_id = new.entry_group_id
+         and (r.reversal_of_entry_group_id is distinct from new.reversal_of_entry_group_id
+              or nullif(btrim(r.reversal_reason), '') is null)
+     ) then
+    raise exception 'Reversal group is incomplete or contains inconsistent reversal metadata'
+      using errcode = '23514';
+  end if;
+
+  if exists (
+    select 1
+    from public.ledger r
+    where r.company_id = new.company_id
+      and r.reversal_of_entry_group_id = new.reversal_of_entry_group_id
+      and r.entry_group_id <> new.entry_group_id
+  ) then
+    raise exception 'Original ledger group has multiple reversal groups'
+      using errcode = '23505';
+  end if;
+
+  -- EXCEPT ALL performs duplicate-aware multiset comparison. Description,
+  -- ref_id and bank_account_id are deliberately excluded because source
+  -- workflows may legitimately change those dimensions during reversal.
+  if exists (
+    (select o.account_code, o.credit as debit, o.debit as credit
+     from public.ledger o
+     where o.company_id = new.company_id
+       and o.entry_group_id = new.reversal_of_entry_group_id
+       and o.reversal_of_entry_group_id is null
+     except all
+     select r.account_code, r.debit, r.credit
+     from public.ledger r
+     where r.company_id = new.company_id
+       and r.entry_group_id = new.entry_group_id)
+  ) or exists (
+    (select r.account_code, r.debit, r.credit
+     from public.ledger r
+     where r.company_id = new.company_id
+       and r.entry_group_id = new.entry_group_id
+     except all
+     select o.account_code, o.credit, o.debit
+     from public.ledger o
+     where o.company_id = new.company_id
+       and o.entry_group_id = new.reversal_of_entry_group_id
+       and o.reversal_of_entry_group_id is null)
+  ) then
+    raise exception 'Reversal rows do not exactly mirror the original account and swapped debit/credit amounts'
+      using errcode = '23514';
+  end if;
+
+  return null;
+end;
+$function$;
+
+create or replace function public.fn_guard_grn_ledger_reversal_before_delete()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog, public, pg_temp
+as $function$
+declare
+  v_original_rows bigint;
+  v_reversal_rows bigint;
+  v_reversal_groups bigint;
+begin
+  if old.ledger_entry_group_id is null then
+    return old;
+  end if;
+
+  select count(*) into v_original_rows
+  from public.ledger l
+  where l.company_id = old.company_id
+    and l.entry_group_id = old.ledger_entry_group_id
+    and l.ref_id = old.id
+    and l.reversal_of_entry_group_id is null;
+
+  select count(*), count(distinct l.entry_group_id)
+    into v_reversal_rows, v_reversal_groups
+  from public.ledger l
+  where l.company_id = old.company_id
+    and l.reversal_of_entry_group_id = old.ledger_entry_group_id
+    and l.ref_id = old.id;
+
+  if v_original_rows = 0
+     or v_reversal_rows <> v_original_rows
+     or v_reversal_groups <> 1 then
+    raise exception 'GRN cannot be deleted until its complete ledger journal has been reversed'
+      using errcode = '23514';
+  end if;
+
+  return old;
+end;
+$function$;
+
+drop trigger if exists trg_guard_ledger_insert_integrity on public.ledger;
+create trigger trg_guard_ledger_insert_integrity
+before insert on public.ledger
+for each row execute function public.fn_guard_ledger_insert_integrity();
+
+drop trigger if exists trg_validate_ledger_reversal_group on public.ledger;
+create constraint trigger trg_validate_ledger_reversal_group
+after insert on public.ledger
+deferrable initially deferred
+for each row execute function public.fn_validate_ledger_reversal_group();
+
+drop trigger if exists trg_guard_grn_ledger_reversal_before_delete on public.grn;
+create trigger trg_guard_grn_ledger_reversal_before_delete
+before delete on public.grn
+for each row execute function public.fn_guard_grn_ledger_reversal_before_delete();
+
+revoke all on function public.fn_guard_ledger_insert_integrity() from public, anon, authenticated, service_role;
+revoke all on function public.fn_validate_ledger_reversal_group() from public, anon, authenticated, service_role;
+revoke all on function public.fn_guard_grn_ledger_reversal_before_delete() from public, anon, authenticated, service_role;
