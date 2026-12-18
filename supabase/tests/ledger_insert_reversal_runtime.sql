@@ -32,7 +32,7 @@ begin
 end;
 $test$;
 
--- Original journal for a GRN: two rows with a balanced accounting basis.
+-- Original journal for a GRN: duplicate inventory lines exercise multiset matching.
 insert into public.ledger(company_id,account_code,debit,credit,entry_group_id,ref_id,description,bank_account_id)
 values
  ('10000000-0000-4000-8000-000000000001','1200',100,0,'30000000-0000-4000-8000-000000000001','40000000-0000-4000-8000-000000000001','inventory received A',null),
@@ -128,5 +128,23 @@ begin
   end;
 end;
 $test$;
+
+do $contract$
+begin
+  if not (select relrowsecurity from pg_class where oid='public.ledger_reversal_claims'::regclass) then
+    raise exception 'Reversal claim table must have RLS enabled';
+  end if;
+  if has_table_privilege('anon','public.ledger_reversal_claims','SELECT')
+     or has_table_privilege('authenticated','public.ledger_reversal_claims','SELECT')
+     or has_table_privilege('service_role','public.ledger_reversal_claims','SELECT') then
+    raise exception 'API roles must not directly read the private reversal claim table';
+  end if;
+  if has_function_privilege('anon','public.fn_guard_ledger_insert_integrity()'::regprocedure,'EXECUTE')
+     or has_function_privilege('authenticated','public.fn_validate_ledger_reversal_group()'::regprocedure,'EXECUTE')
+     or has_function_privilege('service_role','public.fn_guard_grn_ledger_reversal_before_delete()'::regprocedure,'EXECUTE') then
+    raise exception 'Trigger-only integrity functions must not be directly executable by API roles';
+  end if;
+end;
+$contract$;
 
 select 'LEDGER INSERT / REVERSAL / GRN DELETE REGRESSION TESTS PASSED' as result;
