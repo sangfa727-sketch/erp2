@@ -16,6 +16,7 @@ const checks = [
   ['opening stock and audit are one RPC transaction', migration.includes("'opening_stock_posted'") && migration.includes('INSERT INTO public.ledger')],
   ['opening stock reversal has an authenticated RPC and immutable reversal metadata', migration.includes('rpc_reverse_opening_stock') && migration.includes('reversal_entry_group_id') && migration.includes('opening_stock_reversed')],
   ['opening stock reversal blocks downstream stock movement', migration.includes('cannot be reversed after downstream inventory activity') && migration.includes('ledger_reversal_claims')],
+  ['migration preflight requires active Ledger insert and deferred reversal guards', migration.includes('trg_guard_ledger_insert_integrity') && migration.includes('trg_validate_ledger_reversal_group') && migration.includes('tginitdeferred')],
   ['reversal permits a corrected repost only after prior source is reversed', migration.includes('opening_stock_entries_one_active_product_idx') && migration.includes('WHERE reversed_at IS NULL')],
   ['manual product creation starts at zero and has no assumed landed cost', /coalesce\(p_base_cost,0\),NULL,0,coalesce\(p_reorder_level,5\)/i.test(migration)],
   ['legacy product creation remains server-role-only', migration.includes("auth.jwt() ->> 'role' IS DISTINCT FROM 'service_role'") && migration.includes('TO service_role;')],
@@ -28,6 +29,7 @@ const checks = [
   ['Product UI uses canonical integer categories table', page.includes("from('categories').select('id,name')") && page.includes("from('categories').insert")],
   ['Production migration preflight requires opening-stock PostgreSQL 17', workflow.includes('successful("Opening stock PostgreSQL 17 runtime")')],
   ['PostgreSQL 17 opening-stock CI job executes runtime tests', ci.includes('name: Opening stock PostgreSQL 17 runtime') && ci.includes('supabase/tests/opening_stock_runtime.sql')],
+  ['Concurrent posting test uses exact manual permission context', ci.includes("set_config('test.permissions','products,inventory,grn,settings',false)")],
 ];
 
 const failed = checks.filter(([, ok]) => !ok);
