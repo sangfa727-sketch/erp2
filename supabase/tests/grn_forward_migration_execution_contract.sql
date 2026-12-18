@@ -150,6 +150,8 @@ $uid$;
 DO $timezone_runtime$
 DECLARE
   v_company uuid := 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  v_lock_start date;
+  v_lock_end date;
 BEGIN
   IF public.fn_company_accounting_date(v_company, TIMESTAMPTZ '2026-12-18 18:30:00+00')
      <> DATE '2026-12-19' THEN
@@ -185,6 +187,31 @@ BEGIN
 
   PERFORM set_config('test.company_id',v_company::text,true);
   PERFORM set_config('test.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1',true);
+
+  v_lock_start := least(
+    (clock_timestamp() AT TIME ZONE 'Asia/Yangon')::date,
+    (clock_timestamp() AT TIME ZONE 'America/Los_Angeles')::date
+  ) - 1;
+  v_lock_end := greatest(
+    (clock_timestamp() AT TIME ZONE 'Asia/Yangon')::date,
+    (clock_timestamp() AT TIME ZONE 'America/Los_Angeles')::date
+  ) + 1;
+  INSERT INTO public.company_accounting_period_locks(company_id,period_start,period_end,is_locked)
+  VALUES (v_company,v_lock_start,v_lock_end,true);
+  BEGIN
+    PERFORM public.rpc_owner_set_company_timezone('America/Los_Angeles');
+    RAISE EXCEPTION 'Timezone change unexpectedly bypassed a locked accounting period';
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN
+    NULL;
+  END;
+  IF (SELECT accounting_timezone FROM public.companies WHERE id=v_company) <> 'Asia/Yangon'
+     OR EXISTS (SELECT 1 FROM public.audit_events
+       WHERE company_id=v_company AND event_name='company_accounting_timezone_changed') THEN
+    RAISE EXCEPTION 'Blocked timezone change modified company state or audit history';
+  END IF;
+  DELETE FROM public.company_accounting_period_locks
+  WHERE company_id=v_company AND period_start=v_lock_start AND period_end=v_lock_end;
+
   PERFORM public.rpc_owner_set_company_timezone('America/Los_Angeles');
 
   IF public.fn_company_accounting_date(v_company, TIMESTAMPTZ '2026-12-18 18:30:00+00')
