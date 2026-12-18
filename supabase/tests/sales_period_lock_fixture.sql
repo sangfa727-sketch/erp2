@@ -107,13 +107,10 @@ VALUES
  ('10000000-0000-4000-8000-000000000001','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','2026-12-01','2026-12-31',true),
  ('10000000-0000-4000-8000-000000000002','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','2026-12-01','2026-12-31',true);
 
--- Keep the reversal test deterministic even after the fixed December fixture
--- period is in the past: reversal accounting always uses today's local date.
+WITH effective_date AS (
+  SELECT (clock_timestamp() AT TIME ZONE 'Asia/Yangon')::date AS d
+)
 INSERT INTO public.company_accounting_period_locks(id,company_id,period_start,period_end,is_locked)
-VALUES (
- '10000000-0000-4000-8000-000000000003',
- 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
- (clock_timestamp() AT TIME ZONE 'Asia/Yangon')::date,
- (clock_timestamp() AT TIME ZONE 'Asia/Yangon')::date,
- true
-);
+SELECT '10000000-0000-4000-8000-000000000003',
+       'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',d,d,true
+FROM effective_date;
