@@ -455,6 +455,7 @@ DECLARE
   v_product_id uuid := gen_random_uuid();
   v_sku text;
   v_suffix text;
+  v_attempt integer;
 BEGIN
   PERFORM public.fn_assert_manual_permission(ARRAY['products']);
   IF v_company_id IS NULL THEN
@@ -511,7 +512,7 @@ BEGIN
       RAISE EXCEPTION 'SKU "%" already exists', v_sku USING ERRCODE = '23505';
     END IF;
   ELSE
-    FOR v_suffix IN 1..5 LOOP
+    FOR v_attempt IN 1..5 LOOP
       v_sku := 'AUTO-' || to_char(now(),'YYYYMMDD') || '-' ||
         upper(substr(md5(random()::text || clock_timestamp()::text),1,6));
       EXIT WHEN NOT EXISTS (
