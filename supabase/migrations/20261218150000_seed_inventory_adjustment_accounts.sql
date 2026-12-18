@@ -2,6 +2,13 @@
 -- Existing damage-loss account 5100 remains unchanged.
 BEGIN;
 
+-- Serialize company creation with this backfill. Without this lock, a company
+-- inserted after the backfill statement's snapshot could run the existing seed
+-- trigger before these uncommitted global accounts are visible, then commit
+-- without the three mappings. New company inserts wait until this transaction
+-- commits; their trigger then sees and seeds all global accounts.
+LOCK TABLE public.companies IN SHARE ROW EXCLUSIVE MODE;
+
 DO $preflight$
 BEGIN
   IF EXISTS (
