@@ -13,8 +13,8 @@ RETURNS uuid LANGUAGE sql STABLE
 AS $fn$ SELECT nullif(current_setting('app.company_id', true), '')::uuid $fn$;
 
 CREATE OR REPLACE FUNCTION public.fn_assert_manual_permission(text[])
-RETURNS void LANGUAGE sql STABLE
-AS $fn$ SELECT NULL::void $fn$;
+RETURNS void LANGUAGE plpgsql STABLE
+AS $fn$ BEGIN RETURN; END $fn$;
 
 CREATE TABLE public.contacts (
   id uuid PRIMARY KEY,
@@ -75,16 +75,16 @@ CREATE TABLE public.ledger (
 CREATE TABLE public.ap_payments (
   id uuid PRIMARY KEY,
   company_id uuid NOT NULL REFERENCES public.companies(id),
-  contact_id uuid NOT NULL,
+  contact_id uuid,
   purchase_id uuid,
   payment_date date,
-  amount numeric NOT NULL,
+  amount numeric,
   bank_account_id uuid,
-  payment_method text NOT NULL,
+  payment_method text,
   notes text,
   created_at timestamptz NOT NULL DEFAULT now(),
-  idempotency_key text NOT NULL,
-  request_hash text NOT NULL,
+  idempotency_key text,
+  request_hash text,
   UNIQUE(company_id, idempotency_key)
 );
 
