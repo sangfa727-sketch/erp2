@@ -75,10 +75,11 @@ DECLARE
   v_contact_before numeric;
   v_bank_before numeric;
   v_ledger_before integer;
-  v_payment_date date := DATE '2026-12-18';
+  v_payment_date date;
   v_payment_id uuid;
 BEGIN
   PERFORM set_config('app.company_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+  v_payment_date := public.fn_company_accounting_date('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', NULL);
   INSERT INTO public.company_accounting_period_locks(id,company_id,period_start,period_end,is_locked)
   VALUES ('10000000-0000-4000-8000-000000000007',
     'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',v_payment_date,v_payment_date,true);
@@ -104,7 +105,7 @@ BEGIN
     PERFORM public.rpc_record_ap_payment_v2(
       'ap-period-runtime-locked-001','70000000-0000-4000-8000-000000000001',25,'bank',
       '70000000-0000-4000-8000-000000000002','70000000-0000-4000-8000-000000000003',
-      v_payment_date,'locked-period test'
+      NULL,'locked-period test'
     );
     RAISE EXCEPTION 'Real AP payment RPC unexpectedly posted in a locked period';
   EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
@@ -125,7 +126,7 @@ BEGIN
   v_first := public.rpc_record_ap_payment_v2(
     'ap-period-runtime-locked-001','70000000-0000-4000-8000-000000000001',25,'bank',
     '70000000-0000-4000-8000-000000000002','70000000-0000-4000-8000-000000000003',
-    v_payment_date,'locked-period test'
+    NULL,'locked-period test'
   );
   v_payment_id := (v_first->>'payment_id')::uuid;
 
@@ -146,7 +147,7 @@ BEGIN
   v_replay := public.rpc_record_ap_payment_v2(
     'ap-period-runtime-locked-001','70000000-0000-4000-8000-000000000001',25,'bank',
     '70000000-0000-4000-8000-000000000002','70000000-0000-4000-8000-000000000003',
-    v_payment_date,'locked-period test'
+    NULL,'locked-period test'
   );
 
   IF coalesce((v_replay->>'idempotent_replay')::boolean,false) IS NOT TRUE
