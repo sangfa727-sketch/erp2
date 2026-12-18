@@ -29,5 +29,5 @@ const checks = [
     remove.includes('set search_path = pg_catalog, extensions, public, pg_temp')],
 ]
 const failed = checks.filter(([, ok]) => !ok)
-for (const [name, ok] of checks) process.stdout.write((ok ? 'PASS' : 'FAIL') + ' ' + name + '\\n')
+for (const [name, ok] of checks) console.log((ok ? 'PASS' : 'FAIL') + ' ' + name)
 if (failed.length) process.exit(1)
