@@ -529,16 +529,6 @@ BEGIN
 
   IF p_sku IS NOT NULL AND length(btrim(p_sku)) > 0 THEN
     v_sku := btrim(p_sku);
-    PERFORM pg_advisory_xact_lock(hashtextextended(
-      v_company_id::text || '|product-sku|' || lower(v_sku), 0
-    ));
-    IF EXISTS (
-      SELECT 1 FROM public.products p
-      WHERE p.company_id = v_company_id AND p.sku = v_sku
-        AND coalesce(p.is_deleted,false) = false
-    ) THEN
-      RAISE EXCEPTION 'SKU "%" already exists', v_sku USING ERRCODE = '23505';
-    END IF;
   ELSE
     FOR v_attempt IN 1..5 LOOP
       v_sku := 'AUTO-' || to_char(now(),'YYYYMMDD') || '-' ||
@@ -548,12 +538,21 @@ BEGIN
         WHERE p.company_id = v_company_id AND p.sku = v_sku
       );
     END LOOP;
-    IF v_sku IS NULL OR EXISTS (
-      SELECT 1 FROM public.products p WHERE p.company_id=v_company_id AND p.sku=v_sku
-    ) THEN
+    IF v_sku IS NULL THEN
       RAISE EXCEPTION 'Unable to allocate a unique product SKU; retry'
         USING ERRCODE = '23505';
     END IF;
+  END IF;
+
+  PERFORM pg_advisory_xact_lock(hashtextextended(
+    v_company_id::text || '|product-sku|' || lower(v_sku), 0
+  ));
+  IF EXISTS (
+    SELECT 1 FROM public.products p
+    WHERE p.company_id = v_company_id AND p.sku = v_sku
+      AND coalesce(p.is_deleted,false) = false
+  ) THEN
+    RAISE EXCEPTION 'SKU "%" already exists', v_sku USING ERRCODE = '23505';
   END IF;
 
   INSERT INTO public.products(
