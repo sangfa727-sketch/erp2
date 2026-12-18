@@ -50,6 +50,19 @@ values
  ('10000000-0000-4000-8000-000000000001','2100',200,0,'50000000-0000-4000-8000-000000000001','40000000-0000-4000-8000-000000000001','Reversal: payable', '30000000-0000-4000-8000-000000000001','GRN cancelled',null);
 set constraints all immediate;
 
+-- Once reversed, the original group is immutable against additional inserts.
+do $test$
+begin
+  begin
+    insert into public.ledger(company_id,account_code,debit,credit,entry_group_id)
+    values ('10000000-0000-4000-8000-000000000001','1200',1,0,
+      '30000000-0000-4000-8000-000000000001');
+    raise exception 'Expected append to reversed original group to fail';
+  exception when unique_violation then null;
+  end;
+end;
+$test$;
+
 -- GRN delete is allowed only after the complete reversal group exists.
 delete from public.grn where id='40000000-0000-4000-8000-000000000001';
 
