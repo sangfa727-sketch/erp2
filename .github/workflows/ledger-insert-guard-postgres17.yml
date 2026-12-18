@@ -69,3 +69,17 @@ jobs:
           fi
           wait "$first_pid"
           grep -q "already been claimed by another reversal" /tmp/ledger-reversal-second.log
+          # A normal journal append racing with a reversal must serialize on the
+          # same group-lock row. The reversal omits the newly committed line and
+          # must therefore fail its deferred row-count/multiset validation.
+          psql -h localhost -U postgres -d ledger_guard_test -v ON_ERROR_STOP=1 -c "INSERT INTO public.ledger(company_id,account_code,debit,credit,entry_group_id) VALUES ('10000000-0000-4000-8000-000000000001','1001',50,0,'d1000000-0000-4000-8000-000000000001'),('10000000-0000-4000-8000-000000000001','4000',0,50,'d1000000-0000-4000-8000-000000000001')"
+          psql -h localhost -U postgres -d ledger_guard_test -v ON_ERROR_STOP=1 -c "BEGIN; INSERT INTO public.ledger(company_id,account_code,debit,credit,entry_group_id) VALUES ('10000000-0000-4000-8000-000000000001','1001',25,0,'d1000000-0000-4000-8000-000000000001'); SELECT pg_sleep(3); COMMIT;" >/tmp/ledger-append-first.log 2>&1 &
+          append_pid=$!
+          sleep 1
+          if psql -h localhost -U postgres -d ledger_guard_test -v ON_ERROR_STOP=1 -c "INSERT INTO public.ledger(company_id,account_code,debit,credit,entry_group_id,reversal_of_entry_group_id,reversal_reason) VALUES ('10000000-0000-4000-8000-000000000001','1001',0,50,'e1000000-0000-4000-8000-000000000001','d1000000-0000-4000-8000-000000000001','racing reversal'),('10000000-0000-4000-8000-000000000001','4000',50,0,'e1000000-0000-4000-8000-000000000001','d1000000-0000-4000-8000-000000000001','racing reversal');" >/tmp/ledger-append-second.log 2>&1; then
+            wait "$append_pid"
+            echo "Reversal racing with a committed original-group append unexpectedly succeeded"
+            exit 1
+          fi
+          wait "$append_pid"
+          grep -q "Reversal group is incomplete or contains inconsistent reversal metadata" /tmp/ledger-append-second.log
