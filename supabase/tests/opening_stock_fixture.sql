@@ -42,6 +42,13 @@ CREATE TABLE public.ledger(
  created_at timestamptz DEFAULT now(),reversal_of_entry_group_id uuid,reversal_reason text,bank_account_id uuid,
  FOREIGN KEY(company_id,account_code) REFERENCES public.company_chart_of_accounts(company_id,code)
 );
+CREATE TABLE public.ledger_reversal_claims(
+ company_id uuid NOT NULL REFERENCES public.companies(id),
+ original_entry_group_id uuid NOT NULL,
+ reversal_entry_group_id uuid,
+ PRIMARY KEY(company_id,original_entry_group_id),
+ UNIQUE(company_id,reversal_entry_group_id)
+);
 CREATE TABLE public.audit_events(
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),company_id uuid NOT NULL REFERENCES public.companies(id),
  user_id uuid,request_id uuid,event_name text NOT NULL,payload_json jsonb NOT NULL DEFAULT '{}',created_at timestamptz NOT NULL DEFAULT now()
@@ -80,6 +87,18 @@ BEGIN
    ((NEW.debit > 0)::int + (NEW.credit > 0)::int) <> 1 THEN
    RAISE EXCEPTION 'Invalid debit/credit shape';
  END IF;
+ IF NEW.reversal_of_entry_group_id IS NULL THEN
+   INSERT INTO public.ledger_reversal_claims(company_id,original_entry_group_id)
+   VALUES(NEW.company_id,NEW.entry_group_id) ON CONFLICT(company_id,original_entry_group_id) DO NOTHING;
+ ELSE
+   INSERT INTO public.ledger_reversal_claims(company_id,original_entry_group_id,reversal_entry_group_id)
+   VALUES(NEW.company_id,NEW.reversal_of_entry_group_id,NEW.entry_group_id)
+   ON CONFLICT(company_id,original_entry_group_id)
+   DO UPDATE SET reversal_entry_group_id=EXCLUDED.reversal_entry_group_id
+   WHERE public.ledger_reversal_claims.reversal_entry_group_id IS NULL
+      OR public.ledger_reversal_claims.reversal_entry_group_id=EXCLUDED.reversal_entry_group_id;
+   IF NOT FOUND THEN RAISE EXCEPTION 'Original journal group already has a reversal'; END IF;
+ END IF;
  IF current_setting('test.pause_posting',true) = 'yes' THEN
    PERFORM pg_sleep(3);
  END IF;
@@ -88,6 +107,42 @@ END
 $fn$;
 CREATE TRIGGER trg_test_ledger_guard BEFORE INSERT ON public.ledger
 FOR EACH ROW EXECUTE FUNCTION public.test_ledger_guard();
+CREATE OR REPLACE FUNCTION public.test_validate_reversal_group()
+RETURNS trigger LANGUAGE plpgsql AS $fn$
+DECLARE
+ v_original_count integer;
+ v_reversal_count integer;
+BEGIN
+ IF NEW.reversal_of_entry_group_id IS NULL THEN RETURN NULL; END IF;
+ SELECT count(*) INTO v_original_count FROM public.ledger
+ WHERE company_id=NEW.company_id AND entry_group_id=NEW.reversal_of_entry_group_id;
+ SELECT count(*) INTO v_reversal_count FROM public.ledger
+ WHERE company_id=NEW.company_id AND entry_group_id=NEW.entry_group_id;
+ IF v_original_count=0 OR v_original_count<>v_reversal_count
+    OR EXISTS (
+      SELECT account_code,debit,credit FROM public.ledger
+      WHERE company_id=NEW.company_id AND entry_group_id=NEW.reversal_of_entry_group_id
+      EXCEPT ALL
+      SELECT account_code,credit,debit FROM public.ledger
+      WHERE company_id=NEW.company_id AND entry_group_id=NEW.entry_group_id
+    )
+    OR EXISTS (
+      SELECT account_code,credit,debit FROM public.ledger
+      WHERE company_id=NEW.company_id AND entry_group_id=NEW.entry_group_id
+      EXCEPT ALL
+      SELECT account_code,debit,credit FROM public.ledger
+      WHERE company_id=NEW.company_id AND entry_group_id=NEW.reversal_of_entry_group_id
+    ) THEN
+   RAISE EXCEPTION 'Reversal journal does not exactly mirror the original group';
+ END IF;
+ RETURN NULL;
+END
+$fn$;
+CREATE CONSTRAINT TRIGGER trg_test_validate_reversal_group
+AFTER INSERT ON public.ledger
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION public.test_validate_reversal_group();
+
 
 
 INSERT INTO public.companies(id,name) VALUES
