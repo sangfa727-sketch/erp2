@@ -48,6 +48,20 @@ CREATE TABLE IF NOT EXISTS public.opening_stock_entries (
   CONSTRAINT opening_stock_entries_company_product_key UNIQUE(company_id, product_id),
   CONSTRAINT opening_stock_entries_company_id_id_key UNIQUE(company_id, id)
 );
+-- Index the history probes so opening eligibility remains bounded as transaction volume grows.
+CREATE INDEX IF NOT EXISTS opening_stock_entries_request_lookup_idx
+  ON public.opening_stock_entries(company_id, request_id);
+CREATE INDEX IF NOT EXISTS purchase_items_product_history_idx ON public.purchase_items(product_id);
+CREATE INDEX IF NOT EXISTS grn_items_product_history_idx ON public.grn_items(product_id);
+CREATE INDEX IF NOT EXISTS transaction_items_product_history_idx ON public.transaction_items(product_id);
+CREATE INDEX IF NOT EXISTS damage_inventory_product_history_idx ON public.damage_inventory(product_id);
+CREATE INDEX IF NOT EXISTS damaged_stock_product_history_idx ON public.damaged_stock(product_id);
+CREATE INDEX IF NOT EXISTS grn_product_cost_snapshots_product_history_idx
+  ON public.grn_product_cost_snapshots(product_id);
+CREATE INDEX IF NOT EXISTS audit_events_manual_stock_product_history_idx
+  ON public.audit_events((payload_json->>'product_id'))
+  WHERE event_name = 'manual_stock_adjustment';
+
 ALTER TABLE public.opening_stock_entries ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.opening_stock_entries FROM PUBLIC, anon, authenticated, service_role;
 GRANT SELECT ON TABLE public.opening_stock_entries TO authenticated;
