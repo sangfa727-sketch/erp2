@@ -165,7 +165,8 @@ BEGIN
  -- Atomic rollback: missing COA mapping must roll back stock, source and audit.
  INSERT INTO public.products(id,company_id,sku,name,stock_qty,landing_cost)
  VALUES ('99999999-9999-4999-8999-999999999999','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','ROLLBACK-1','Rollback Product',0,NULL);
- DELETE FROM public.company_chart_of_accounts WHERE company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' AND code='3000';
+ UPDATE public.company_chart_of_accounts SET is_active=false
+ WHERE company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' AND code='3000';
  BEGIN
    PERFORM public.rpc_post_opening_stock(
      'aaaaaaaa-0000-4000-8000-000000000001','opening-rollback-0001',
@@ -180,5 +181,7 @@ BEGIN
     OR EXISTS(SELECT 1 FROM public.audit_events WHERE request_id='aaaaaaaa-0000-4000-8000-000000000001') THEN
    RAISE EXCEPTION 'Failed posting left partial stock, source or audit changes';
  END IF;
+ UPDATE public.company_chart_of_accounts SET is_active=true
+ WHERE company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' AND code='3000';
 END
 $test$;
