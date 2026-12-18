@@ -37,6 +37,18 @@ begin
       using errcode = '23514';
   end if;
 
+  -- Lock the tenant parent before claim/COA rows. This follows the FK
+  -- cascade order and avoids a company-delete versus posting lock inversion.
+  perform 1
+  from public.companies c
+  where c.id = new.company_id
+  for key share;
+
+  if not found then
+    raise exception 'Ledger company does not exist'
+      using errcode = '23503';
+  end if;
+
   if new.reversal_of_entry_group_id is null then
     insert into public.ledger_reversal_claims(
       company_id, original_entry_group_id
