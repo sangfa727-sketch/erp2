@@ -1,4 +1,6 @@
 -- Disposable PostgreSQL 17 fixture for ledger guard regression tests.
+create table public.companies (id uuid primary key);
+insert into public.companies(id) values ('10000000-0000-4000-8000-000000000001');
 create table public.chart_of_accounts (
   code text primary key,
   name text not null,
