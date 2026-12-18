@@ -35,7 +35,7 @@ GRANT UPDATE (
 
 CREATE OR REPLACE FUNCTION public.fn_company_accounting_date(
   p_company_id uuid,
-  p_instant timestamptz DEFAULT clock_timestamp()
+  p_instant timestamptz DEFAULT NULL
 )
 RETURNS date
 LANGUAGE plpgsql
@@ -45,9 +45,10 @@ SET search_path = pg_catalog, public, pg_temp
 AS $function$
 DECLARE
   v_timezone text;
+  v_effective_instant timestamptz;
 BEGIN
-  IF p_company_id IS NULL OR p_instant IS NULL THEN
-    RAISE EXCEPTION 'Company and accounting instant are required' USING ERRCODE='22023';
+  IF p_company_id IS NULL THEN
+    RAISE EXCEPTION 'Company is required' USING ERRCODE='22023';
   END IF;
 
   SELECT c.accounting_timezone INTO v_timezone
@@ -59,13 +60,18 @@ BEGIN
     RAISE EXCEPTION 'Company does not exist' USING ERRCODE='23503';
   END IF;
 
+  v_effective_instant := coalesce(p_instant, clock_timestamp());
+  IF v_effective_instant IS NULL THEN
+    RAISE EXCEPTION 'Accounting instant is required' USING ERRCODE='22023';
+  END IF;
+
   IF v_timezone IS NULL OR NOT EXISTS (
     SELECT 1 FROM pg_timezone_names z WHERE z.name=v_timezone
   ) THEN
     RAISE EXCEPTION 'Company accounting timezone is invalid; contact the Owner' USING ERRCODE='22023';
   END IF;
 
-  RETURN (p_instant AT TIME ZONE v_timezone)::date;
+  RETURN (v_effective_instant AT TIME ZONE v_timezone)::date;
 END;
 $function$;
 
@@ -82,7 +88,7 @@ DECLARE
   v_company_id uuid := public.current_company_id();
   v_profile_id uuid;
   v_old_timezone text;
-  v_effective_instant timestamptz := clock_timestamp();
+  v_effective_instant timestamptz;
   v_old_date date;
   v_new_date date;
   v_new_timezone text := nullif(btrim(p_timezone),'');
@@ -119,6 +125,10 @@ BEGIN
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Company not found' USING ERRCODE='23503';
   END IF;
+
+  -- Capture the instant only after acquiring the company lock so a long lock
+  -- wait cannot make a midnight boundary check use a stale accounting date.
+  v_effective_instant := clock_timestamp();
 
   IF v_old_timezone IS DISTINCT FROM v_new_timezone THEN
     IF v_old_timezone IS NULL OR NOT EXISTS (
