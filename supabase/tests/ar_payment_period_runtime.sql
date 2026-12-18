@@ -29,6 +29,17 @@ BEGIN
     RAISE EXCEPTION 'Rejected AR payment date update changed the source row';
   END IF;
 
+  -- An AR payment cannot be moved across company boundaries.
+  BEGIN
+    UPDATE public.ar_payments SET company_id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+    WHERE id='50000000-0000-4000-8000-000000000003';
+    RAISE EXCEPTION 'AR payment company reassignment unexpectedly succeeded';
+  EXCEPTION WHEN SQLSTATE '42501' THEN NULL;
+  END;
+  IF (SELECT company_id FROM public.ar_payments WHERE id='50000000-0000-4000-8000-000000000003') <> 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'::uuid THEN
+    RAISE EXCEPTION 'Rejected AR payment company reassignment changed the source row';
+  END IF;
+
   -- Explicit NULL payment_date must fall back to the company-local date and remain guarded.
   BEGIN
     INSERT INTO public.ar_payments(id,company_id,payment_date)
