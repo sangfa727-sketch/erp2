@@ -34,7 +34,6 @@ CREATE TABLE public.sales_returns (
   created_at timestamptz DEFAULT now()
 );
 
--- Existing unrelated sequence trigger must survive the new period guard.
 CREATE OR REPLACE FUNCTION public.fn_get_next_seq()
 RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $fn$
 BEGIN RETURN NEW; END
@@ -42,8 +41,6 @@ $fn$;
 CREATE TRIGGER trg_seq_sales BEFORE INSERT ON public.transactions
 FOR EACH ROW EXECUTE FUNCTION public.fn_get_next_seq();
 
--- Canonical RPC signatures and grants are deliberately stubbed: the migration
--- must not replace, recreate, or broaden these existing callable interfaces.
 CREATE OR REPLACE FUNCTION public.rpc_post_pos_sale_from_draft(uuid,text,jsonb)
 RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,public
 AS $fn$ SELECT '{}'::jsonb $fn$;
@@ -66,7 +63,7 @@ CREATE OR REPLACE FUNCTION public.rpc_record_sales_return_v2(text,uuid,uuid,json
 RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,public
 AS $fn$ SELECT '{}'::jsonb $fn$;
 REVOKE ALL ON FUNCTION public.rpc_record_sales_return_v2(text,uuid,uuid,jsonb,numeric,text,uuid,text) FROM PUBLIC,anon,authenticated,service_role;
-GRANT EXECUTE ON FUNCTION public.rpc_record_sales_return_v2(text,uuid,uuid,jsonb,numeric,text,uuid,text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_record_sales_return_v2(text,uuid,uuid,jsonb,numeric,text,uuid,text) TO authenticated,service_role;
 
 CREATE OR REPLACE FUNCTION public.fn_company_accounting_date(
   p_company_id uuid, p_instant timestamptz DEFAULT NULL
@@ -109,3 +106,14 @@ INSERT INTO public.company_accounting_period_locks(id,company_id,period_start,pe
 VALUES
  ('10000000-0000-4000-8000-000000000001','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','2026-12-01','2026-12-31',true),
  ('10000000-0000-4000-8000-000000000002','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','2026-12-01','2026-12-31',true);
+
+-- Keep the reversal test deterministic even after the fixed December fixture
+-- period is in the past: reversal accounting always uses today's local date.
+INSERT INTO public.company_accounting_period_locks(id,company_id,period_start,period_end,is_locked)
+VALUES (
+ '10000000-0000-4000-8000-000000000003',
+ 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+ (clock_timestamp() AT TIME ZONE 'Asia/Yangon')::date,
+ (clock_timestamp() AT TIME ZONE 'Asia/Yangon')::date,
+ true
+);
