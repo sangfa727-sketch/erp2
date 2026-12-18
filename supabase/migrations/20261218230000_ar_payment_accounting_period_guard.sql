@@ -28,7 +28,11 @@ SECURITY DEFINER
 SET search_path = pg_catalog, public, pg_temp
 AS $function$
 BEGIN
-  PERFORM public.fn_assert_accounting_period_open_date(NEW.company_id, NEW.payment_date);
+  -- payment_date is nullable in Production; explicit NULL must not bypass the period lock.
+  PERFORM public.fn_assert_accounting_period_open_date(
+    NEW.company_id,
+    coalesce(NEW.payment_date, public.fn_company_accounting_date(NEW.company_id, NULL))
+  );
   RETURN NEW;
 END;
 $function$;
