@@ -198,6 +198,19 @@ BEGIN
     RAISE EXCEPTION 'Timezone change did not record exact before/after audit evidence';
   END IF;
 
+  PERFORM set_config('test.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1',true);
+  BEGIN
+    PERFORM public.rpc_owner_set_company_timezone('Mars/Olympus');
+    RAISE EXCEPTION 'Invalid IANA timezone unexpectedly succeeded';
+  EXCEPTION WHEN invalid_parameter_value THEN
+    NULL;
+  END;
+  IF (SELECT accounting_timezone FROM public.companies WHERE id=v_company) <> 'America/Los_Angeles'
+     OR (SELECT count(*) FROM public.audit_events
+         WHERE company_id=v_company AND event_name='company_accounting_timezone_changed') <> 1 THEN
+    RAISE EXCEPTION 'Invalid timezone changed company state or created an audit event';
+  END IF;
+
   PERFORM set_config('test.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2',true);
   BEGIN
     PERFORM public.rpc_owner_set_company_timezone('Asia/Singapore');
