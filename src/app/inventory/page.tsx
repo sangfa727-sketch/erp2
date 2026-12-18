@@ -13,6 +13,12 @@ interface Product {
   reorder_level: number; selling_price: number; base_cost: number; landing_cost: number | null
 }
 interface ModalState { type: 'in' | 'adjust' | null; product: Product | null }
+interface AdjustmentEntry {
+  id: string; product_id: string; quantity_delta: number; previous_quantity: number;
+  new_quantity: number; landed_unit_cost: number; adjustment_value: number;
+  occurred_at: string; reason: string; reversed_at: string | null; created_at: string;
+  product?: { name: string; sku: string } | null
+}
 
 const localDateInput = () => {
   const now = new Date()
@@ -22,6 +28,8 @@ const localDateInput = () => {
 export default function InventoryPage() {
   const { t } = useI18n()
   const [products, setProducts] = useState<Product[]>([])
+  const [adjustments, setAdjustments] = useState<AdjustmentEntry[]>([])
+  const [canReverse, setCanReverse] = useState(false)
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [modal, setModal] = useState<ModalState>({ type: null, product: null })
@@ -33,6 +41,11 @@ export default function InventoryPage() {
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState('')
   const [loadError, setLoadError] = useState('')
+  const [reverseModal, setReverseModal] = useState<{open:boolean;entry:AdjustmentEntry|null;reason:string;occurredAt:string;requestId:string;idempotencyKey:string}>({
+    open:false,entry:null,reason:'',occurredAt:'',requestId:'',idempotencyKey:''
+  })
+  const [reverseSaving, setReverseSaving] = useState(false)
+  const [reverseMsg, setReverseMsg] = useState('')
   const supabase = createClient() // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS
 
   const fetchProducts = async () => {
@@ -45,14 +58,25 @@ export default function InventoryPage() {
         setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
         return
       }
-      const { data, error } = await supabase.from('products')
-        .select('id,name,sku,stock_qty,reorder_level,selling_price,base_cost,landing_cost')
-        .eq('is_deleted', false).eq('company_id', cid).order('name')
+      const [{ data, error }, { data: adjustmentRows, error: adjustmentError }, settingsPermission] = await Promise.all([
+        supabase.from('products')
+          .select('id,name,sku,stock_qty,reorder_level,selling_price,base_cost,landing_cost')
+          .eq('is_deleted', false).eq('company_id', cid).order('name'),
+        supabase.from('inventory_adjustment_entries')
+          .select('id,product_id,quantity_delta,previous_quantity,new_quantity,landed_unit_cost,adjustment_value,occurred_at,reason,reversed_at,created_at,product:product_id(name,sku)')
+          .eq('company_id', cid).order('created_at', { ascending: false }).limit(100),
+        supabase.rpc('fn_has_manual_permission', { p_required_permissions: ['settings'] }),
+      ])
       if (error) throw error
+      if (adjustmentError) throw adjustmentError
       setProducts(data || [])
+      setAdjustments((adjustmentRows || []) as AdjustmentEntry[])
+      setCanReverse(!settingsPermission.error && settingsPermission.data === true)
     } catch (error) {
       console.error('[Inventory] load failed:', error)
       setProducts([])
+      setAdjustments([])
+      setCanReverse(false)
       setLoadError('ကုန်လက်ကျန် အချက်အလက် ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
     } finally {
       setLoading(false)
@@ -77,6 +101,50 @@ export default function InventoryPage() {
     setMsg('')
   }
   const closeModal = () => setModal({ type: null, product: null })
+
+  const openReverse = (entry: AdjustmentEntry) => {
+    setReverseMsg('')
+    setReverseModal({
+      open:true,entry,reason:'',occurredAt:localDateInput(),
+      requestId:crypto.randomUUID(),idempotencyKey:crypto.randomUUID()
+    })
+  }
+
+  const handleReverse = async () => {
+    const entry = reverseModal.entry
+    const reasonText = reverseModal.reason.trim()
+    if (!entry || reverseSaving) return
+    if (!reasonText || reasonText.length > 500 || !reverseModal.occurredAt) {
+      setReverseMsg('ပြန်လည်ပယ်ဖျက်ရသည့် အကြောင်းပြချက်နှင့် ရက်စွဲကို ဖြည့်ပါ။')
+      return
+    }
+    setReverseSaving(true)
+    setReverseMsg('')
+    try {
+      const { error } = await supabase.rpc('rpc_reverse_inventory_adjustment', {
+        p_request_id: reverseModal.requestId,
+        p_idempotency_key: reverseModal.idempotencyKey,
+        p_adjustment_id: entry.id,
+        p_occurred_at: new Date(reverseModal.occurredAt + 'T12:00:00').toISOString(),
+        p_reason: reasonText,
+      })
+      if (error) throw error
+      setReverseModal(s => ({...s,open:false,entry:null}))
+      await fetchProducts()
+    } catch (error) {
+      console.error('[Inventory] adjustment reversal failed:', error)
+      const detail = error instanceof Error ? error.message.toLowerCase() : ''
+      if (detail.includes('downstream inventory activity') || detail.includes('stock or landed cost has changed')) {
+        setReverseMsg('ဤပြင်ဆင်မှုနောက်ပိုင်း Stock လှုပ်ရှားမှုရှိနေသောကြောင့် တိုက်ရိုက်ပြန်မပယ်နိုင်ပါ။ မူလစာရင်းများကို စစ်ဆေးပါ။')
+      } else if (detail.includes('accounting period is locked')) {
+        setReverseMsg('ရွေးချယ်ထားသော စာရင်းကာလကို Lock လုပ်ထားသည်။ ခွင့်ပြုချက်ရှိသူထံမှ ကာလဖွင့်ခွင့်ရယူပါ။')
+      } else {
+        setReverseMsg('ပြင်ဆင်မှုကို ပြန်မပယ်နိုင်ပါ။ Settings Permission နှင့် မူလစာရင်းအခြေအနေကို စစ်ဆေးပါ။')
+      }
+    } finally {
+      setReverseSaving(false)
+    }
+  }
 
   const handleSubmit = async () => {
     if (!modal.product || !qty || saving) return
@@ -249,6 +317,38 @@ export default function InventoryPage() {
         )}
       </main>
 
+      <section className="px-3 pb-6 md:px-6 max-w-5xl mx-auto">
+        <div className="rounded-xl border border-line bg-surface-1 overflow-hidden">
+          <div className="p-4 border-b border-line">
+            <h2 className="font-semibold text-ink">Inventory Adjustment History</h2>
+            <p className="text-xs text-ink-secondary mt-1">နောက်ဆုံး ပြင်ဆင်မှုမှတ်တမ်း ၁၀၀ ခု</p>
+          </div>
+          {adjustments.length === 0 ? (
+            <p className="p-5 text-sm text-ink-secondary">ပြင်ဆင်မှုမှတ်တမ်း မရှိသေးပါ။</p>
+          ) : (
+            <div className="divide-y divide-line">
+              {adjustments.map(entry => (
+                <div key={entry.id} className="p-4 flex flex-col sm:flex-row sm:items-center gap-3 justify-between">
+                  <div className="min-w-0">
+                    <p className="font-medium text-sm text-ink">{entry.product?.name || 'Product'} <span className="text-xs text-ink-secondary">({entry.product?.sku || '-'})</span></p>
+                    <p className="text-xs text-ink-secondary mt-1">{new Date(entry.occurred_at).toLocaleDateString()} · {entry.reason}</p>
+                    <p className="text-xs mt-1 text-ink-secondary">
+                      {Number(entry.previous_quantity).toLocaleString()} → {Number(entry.new_quantity).toLocaleString()} · {Number(entry.quantity_delta) > 0 ? '+' : ''}{Number(entry.quantity_delta).toLocaleString()} units · K {Number(entry.adjustment_value).toLocaleString()}
+                    </p>
+                    {entry.reversed_at && <p className="text-xs text-danger mt-1">Reversed · {new Date(entry.reversed_at).toLocaleDateString()}</p>}
+                  </div>
+                  {canReverse && !entry.reversed_at && (
+                    <button onClick={() => openReverse(entry)} className="material-control min-h-[44px] px-3 rounded-lg text-xs font-semibold border border-line text-ink hover:bg-canvas">
+                      Reverse
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+
       {/* Modal */}
       <ERPModal open={!!modal.type && !!modal.product}>{modal.type && modal.product && (
         <div className="fixed inset-0 bg-black/50 flex items-end sm:items-center z-50 p-3 sm:p-4">
@@ -295,6 +395,36 @@ export default function InventoryPage() {
           </div>
         </div>
       )}</ERPModal>
+
+      <ERPModal open={reverseModal.open && !!reverseModal.entry}>
+        {reverseModal.open && reverseModal.entry && (
+          <div className="fixed inset-0 bg-black/50 flex items-end sm:items-center z-50 p-3 sm:p-4">
+            <div className="payment-task erp-mobile-form-sheet rounded-t-2xl sm:rounded-xl p-5 w-full max-w-sm shadow-xl bg-surface-1 text-ink">
+              <h2 className="text-lg font-bold mb-1">Reverse Inventory Adjustment</h2>
+              <p className="text-sm text-ink-secondary mb-4">{reverseModal.entry.product?.name || 'Product'} · {Number(reverseModal.entry.quantity_delta) > 0 ? '+' : ''}{Number(reverseModal.entry.quantity_delta).toLocaleString()} units</p>
+              <div className="mb-4">
+                <label className="block text-sm font-medium mb-1 text-ink-secondary">Reversal Date</label>
+                <input type="date" value={reverseModal.occurredAt} onChange={e => setReverseModal(s => ({...s,occurredAt:e.target.value}))}
+                  className="pos-search w-full min-h-[48px] p-3 rounded-lg text-sm outline-none bg-canvas border border-line text-ink" />
+              </div>
+              <div className="mb-4">
+                <label className="block text-sm font-medium mb-1 text-ink-secondary">Reversal Reason</label>
+                <textarea value={reverseModal.reason} onChange={e => setReverseModal(s => ({...s,reason:e.target.value}))} maxLength={500} rows={3}
+                  className="pos-search w-full p-3 rounded-lg text-sm outline-none bg-canvas border border-line text-ink" />
+              </div>
+              {reverseMsg && <p role="alert" className="text-sm text-danger mb-3">{reverseMsg}</p>}
+              <div className="flex gap-2">
+                <button onClick={() => !reverseSaving && setReverseModal(s => ({...s,open:false,entry:null}))} disabled={reverseSaving}
+                  className="material-control flex-1 min-h-[52px] rounded-lg text-sm border border-line text-ink disabled:opacity-50">Cancel</button>
+                <button onClick={handleReverse} disabled={reverseSaving}
+                  className="material-control flex-1 min-h-[52px] rounded-lg text-sm font-semibold text-white disabled:opacity-50 bg-[var(--color-primary)]">
+                  {reverseSaving ? t.loading : 'Confirm Reversal'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </ERPModal>
     </AppLayout>
   )
 }
