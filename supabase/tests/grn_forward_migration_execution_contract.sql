@@ -60,7 +60,26 @@ AS 'SELECT ''{}''::jsonb';
 REVOKE ALL ON FUNCTION public.rpc_delete_grn_v2(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.rpc_delete_grn_v2(uuid) TO authenticated;
 
-CREATE TABLE public.companies (id uuid PRIMARY KEY);
+CREATE TABLE public.companies (
+  id uuid PRIMARY KEY,
+  name text NOT NULL DEFAULT 'Synthetic company',
+  allow_negative_stock boolean DEFAULT false,
+  is_active boolean DEFAULT true,
+  created_at timestamptz DEFAULT now(),
+  receipt_header text DEFAULT '',
+  receipt_footer text DEFAULT '',
+  show_logo boolean DEFAULT true,
+  printer_paper text DEFAULT 'thermal80',
+  printer_connection text DEFAULT 'browser',
+  printer_ip text DEFAULT '',
+  printer_auto_print boolean DEFAULT false,
+  allow_price_edit boolean DEFAULT false,
+  address text,
+  phone text,
+  email text,
+  logo_url text,
+  admin_permission_ceiling text[] NOT NULL DEFAULT ARRAY[]::text[]
+);
 CREATE TABLE public.profiles (
   id uuid PRIMARY KEY,
   auth_user_id text,
@@ -143,8 +162,14 @@ BEGIN
        'public.fn_company_accounting_date(uuid,timestamptz)', 'EXECUTE') THEN
     RAISE EXCEPTION 'Internal company accounting date helper is exposed to API roles';
   END IF;
-  IF has_column_privilege('authenticated','public.companies','accounting_timezone','UPDATE') THEN
-    RAISE EXCEPTION 'Authenticated users can directly update the company timezone';
+  IF has_column_privilege('authenticated','public.companies','accounting_timezone','UPDATE')
+     OR has_column_privilege('service_role','public.companies','accounting_timezone','UPDATE') THEN
+    RAISE EXCEPTION 'API roles can directly update the company timezone';
+  END IF;
+  IF NOT has_column_privilege('authenticated','public.companies','name','UPDATE')
+     OR NOT has_column_privilege('authenticated','public.companies','admin_permission_ceiling','UPDATE')
+     OR NOT has_column_privilege('service_role','public.companies','logo_url','UPDATE') THEN
+    RAISE EXCEPTION 'Existing Company update permissions were not preserved';
   END IF;
   IF NOT has_function_privilege('authenticated',
        'public.rpc_owner_set_company_timezone(text)', 'EXECUTE')
