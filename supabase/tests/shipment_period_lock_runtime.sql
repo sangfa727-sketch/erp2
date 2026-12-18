@@ -42,7 +42,7 @@ BEGIN
   -- A company with the same period lock cannot affect another tenant's period.
   INSERT INTO public.shipments(id,company_id,shipment_date,status)
   VALUES ('20000000-0000-4000-8000-000000000003',
-    'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','2026-12-18','delivered');
+    'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','2027-01-01','delivered');
 
   -- Unlocking the exact period permits delivery.
   UPDATE public.company_accounting_period_locks SET is_locked=false
