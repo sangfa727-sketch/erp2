@@ -66,10 +66,10 @@ BEGIN
   EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
   END;
 
-  -- Tenant B has no lock and may use the same calendar date.
+  -- Tenant B remains unaffected by Tenant A's lock on the exact same calendar date.
   INSERT INTO public.ap_payments(id,company_id,payment_date)
   VALUES ('60000000-0000-4000-8000-000000000002',
-    'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','2027-01-01');
+    'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','2026-12-18');
 
   UPDATE public.company_accounting_period_locks SET is_locked=false
   WHERE company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
