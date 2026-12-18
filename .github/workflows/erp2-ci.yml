@@ -812,7 +812,9 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/opening_stock_fixture.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261218180000_opening_stock_period_controls.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261218180000_opening_stock_period_controls.sql
-          # Race two distinct opening-stock requests for the same product.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261218190000_inventory_adjustment_ledger_posting.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261218190000_inventory_adjustment_ledger_posting.sql
+          # Race two duplicate opening-stock requests for the same product.
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "INSERT INTO public.products(id,company_id,sku,name,stock_qty,landing_cost) VALUES ('77777777-7777-4777-8777-777777777777','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','RACE-OPEN-1','Concurrent Opening Product',0,NULL)"
           PGAPPNAME=opening_stock_first psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false); SELECT set_config('test.company_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false); SELECT set_config('test.permissions','products,inventory,grn,settings',false); SELECT set_config('test.pause_posting','yes',false); SELECT public.rpc_post_opening_stock('88888888-8888-4888-8888-888888888881','opening-concurrency-first-0001','77777777-7777-4777-8777-777777777777',4,10,'2026-10-01 12:00:00+00','first concurrent opening');" >/tmp/opening-stock-first.log 2>&1 &
           first_pid=$!
