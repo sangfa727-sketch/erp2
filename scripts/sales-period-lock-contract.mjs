@@ -14,7 +14,7 @@ const checks = [
     migration.includes('NOT coalesce(OLD.is_posted,false) AND coalesce(NEW.is_posted,false)') &&
     migration.includes('fn_company_accounting_date(NEW.company_id, NEW.created_at)')],
   ['POS reversal uses current company-local accounting date',
-    migration.includes('NOT coalesce(OLD.is_reversed,false) AND coalesce(NEW.is_reversed,true)') &&
+    migration.includes('NOT coalesce(OLD.is_reversed,false) AND coalesce(NEW.is_reversed,false)') &&
     migration.includes('fn_company_accounting_date(NEW.company_id, NULL)')],
   ['Sales Return uses its own return instant and tenant company',
     migration.includes('coalesce(NEW.return_date, NEW.created_at)') &&
