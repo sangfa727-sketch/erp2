@@ -75,6 +75,16 @@ BEGIN
  END IF;
 END
 $fn$;
+CREATE OR REPLACE FUNCTION public.fn_has_manual_permission(p_required_permissions text[]) RETURNS boolean
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $fn$
+BEGIN
+ RETURN auth.uid() IS NOT NULL AND p_required_permissions IS NOT NULL AND EXISTS (
+   SELECT 1 FROM unnest(p_required_permissions) required(permission)
+   WHERE (',' || coalesce(current_setting('test.permissions',true),'') || ',')
+     LIKE '%,' || required.permission || ',%'
+ );
+END
+$fn$;
 CREATE OR REPLACE FUNCTION public.fn_claim_idempotency(p_company_id uuid,p_scope text,p_key text,p_request_id uuid)
 RETURNS boolean LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $fn$
 BEGIN
