@@ -19,7 +19,7 @@ const checks = [
   ['reversal permits a corrected repost only after prior source is reversed', migration.includes('opening_stock_entries_one_active_product_idx') && migration.includes('WHERE reversed_at IS NULL')],
   ['manual product creation starts at zero and has no assumed landed cost', /coalesce\(p_base_cost,0\),NULL,0,coalesce\(p_reorder_level,5\)/i.test(migration)],
   ['legacy product creation remains server-role-only', migration.includes("auth.jwt() ->> 'role' IS DISTINCT FROM 'service_role'") && migration.includes('TO service_role;')],
-  ['period lock and unlock require Settings permission', (migration.match(/fn_assert_manual_permission\(ARRAY\['settings'\]\)/g) || []).length === 2],
+  ['period lock, unlock and reversal require Settings permission', (migration.match(/fn_assert_manual_permission\(ARRAY\['settings'\]\)/g) || []).length === 3],
   ['opening source read is tenant scoped', migration.includes('company_id = public.current_company_id()')],
   ['Product UI uses manual create RPC', page.includes("rpc('rpc_create_product_manual'")],
   ['Product UI uses opening stock RPC', page.includes("rpc('rpc_post_opening_stock'")],
