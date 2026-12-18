@@ -73,8 +73,12 @@ BEGIN
       'public.rpc_save_shipment_v2(uuid,text,text,uuid,date,text,text,text,text,text,text,text,numeric,numeric,numeric,text,text)','EXECUTE')
      OR has_function_privilege('anon',
       'public.rpc_save_shipment_v2(uuid,text,text,uuid,date,text,text,text,text,text,text,text,numeric,numeric,numeric,text,text)','EXECUTE')
-     OR has_function_privilege('PUBLIC',
-      'public.rpc_save_shipment_v2(uuid,text,text,uuid,date,text,text,text,text,text,text,text,numeric,numeric,numeric,text,text)','EXECUTE') THEN
+     OR EXISTS (
+      SELECT 1 FROM pg_proc p
+      CROSS JOIN LATERAL aclexplode(p.proacl) a
+      WHERE p.oid='public.rpc_save_shipment_v2(uuid,text,text,uuid,date,text,text,text,text,text,text,text,numeric,numeric,numeric,text,text)'::regprocedure
+        AND a.grantee=0 AND a.privilege_type='EXECUTE'
+     ) THEN
     RAISE EXCEPTION 'Shipment RPC execute grants were not preserved';
   END IF;
   IF NOT EXISTS (
