@@ -28,6 +28,13 @@ const checks = [
     migration.includes('SECURITY DEFINER') &&
     migration.includes('SET search_path = pg_catalog, public, pg_temp') &&
     migration.includes('FROM PUBLIC, anon, authenticated, service_role')],
+  ['trigger covers inserts and accounting-date/company updates; NULL dates use company-local fallback and company reassignment is blocked',
+    migration.includes('BEFORE INSERT OR UPDATE OF company_id, payment_date ON public.ar_payments') &&
+    migration.includes('coalesce(NEW.payment_date, public.fn_company_accounting_date(NEW.company_id, NULL))') &&
+    migration.includes("NEW.company_id IS DISTINCT FROM OLD.company_id") &&
+    runtime.includes('NULL-date AR payment bypassed') &&
+    runtime.includes('date update into a locked period unexpectedly succeeded') &&
+    runtime.includes('company reassignment unexpectedly succeeded')],
   ['runtime covers locked period rejection, tenant isolation, unlock and ACL preservation',
     runtime.includes('Locked-period AR payment unexpectedly succeeded') &&
     runtime.includes('Rejected AR payment inserted a source row') &&
