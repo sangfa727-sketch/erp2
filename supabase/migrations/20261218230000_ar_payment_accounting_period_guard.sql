@@ -28,6 +28,9 @@ SECURITY DEFINER
 SET search_path = pg_catalog, public, pg_temp
 AS $function$
 BEGIN
+  IF TG_OP = 'UPDATE' AND NEW.company_id IS DISTINCT FROM OLD.company_id THEN
+    RAISE EXCEPTION 'AR payment company cannot be changed' USING ERRCODE = '42501';
+  END IF;
   -- payment_date is nullable in Production; explicit NULL must not bypass the period lock.
   PERFORM public.fn_assert_accounting_period_open_date(
     NEW.company_id,
