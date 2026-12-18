@@ -28,10 +28,11 @@ DECLARE
   v_effective_date date;
 BEGIN
   IF TG_OP = 'DELETE' THEN
-    PERFORM public.fn_assert_accounting_period_open_date(
-      OLD.company_id,
-      coalesce(OLD.expense_date, public.fn_company_accounting_date(OLD.company_id, NULL))
-    );
+    IF OLD.ledger_entry_group_id IS NOT NULL THEN
+      RAISE EXCEPTION 'Posted Expense cannot be deleted; use an approved reversal workflow'
+        USING ERRCODE = '55000';
+    END IF;
+    PERFORM public.fn_assert_accounting_period_open_date(OLD.company_id, OLD.expense_date);
     RETURN OLD;
   END IF;
 
@@ -39,20 +40,20 @@ BEGIN
     IF NEW.company_id IS DISTINCT FROM OLD.company_id THEN
       RAISE EXCEPTION 'Expense company cannot be changed' USING ERRCODE = '42501';
     END IF;
-
-    -- Do not allow an Expense to be moved out of a period after it is locked.
-    IF NEW.expense_date IS DISTINCT FROM OLD.expense_date THEN
-      PERFORM public.fn_assert_accounting_period_open_date(
-        OLD.company_id,
-        coalesce(OLD.expense_date, public.fn_company_accounting_date(OLD.company_id, NULL))
-      );
+    IF OLD.ledger_entry_group_id IS NOT NULL AND
+       ROW(NEW.expense_date, NEW.category, NEW.description, NEW.amount, NEW.paid_by,
+           NEW.bank_account_id, NEW.ref_type, NEW.ref_id, NEW.ledger_entry_group_id, NEW.is_voided)
+       IS DISTINCT FROM
+       ROW(OLD.expense_date, OLD.category, OLD.description, OLD.amount, OLD.paid_by,
+           OLD.bank_account_id, OLD.ref_type, OLD.ref_id, OLD.ledger_entry_group_id, OLD.is_voided) THEN
+      RAISE EXCEPTION 'Posted Expense is immutable; use an approved correction or reversal workflow'
+        USING ERRCODE = '55000';
     END IF;
+    -- Check both the original and destination accounting periods for every update.
+    PERFORM public.fn_assert_accounting_period_open_date(OLD.company_id, OLD.expense_date);
   END IF;
 
-  v_effective_date := coalesce(
-    NEW.expense_date,
-    public.fn_company_accounting_date(NEW.company_id, NULL)
-  );
+  v_effective_date := coalesce(NEW.expense_date, public.fn_company_accounting_date(NEW.company_id, NULL));
   NEW.expense_date := v_effective_date;
   PERFORM public.fn_assert_accounting_period_open_date(NEW.company_id, v_effective_date);
   RETURN NEW;
@@ -64,7 +65,7 @@ REVOKE ALL ON FUNCTION public.fn_guard_expense_accounting_period()
 
 DROP TRIGGER IF EXISTS expenses_accounting_period_guard ON public.expenses;
 CREATE TRIGGER expenses_accounting_period_guard
-BEFORE INSERT OR UPDATE OF company_id, expense_date OR DELETE
+BEFORE INSERT OR UPDATE OR DELETE
 ON public.expenses
 FOR EACH ROW EXECUTE FUNCTION public.fn_guard_expense_accounting_period();
 
@@ -179,8 +180,13 @@ REVOKE ALL ON FUNCTION public.rpc_record_expense_v2(text,date,text,text,numeric,
   FROM PUBLIC, anon, service_role;
 GRANT EXECUTE ON FUNCTION public.rpc_record_expense_v2(text,date,text,text,numeric,text,uuid,text,uuid)
   TO authenticated;
-REVOKE ALL ON FUNCTION public.rpc_record_expense_v2(date,text,text,numeric,text,uuid,text,uuid)
-  FROM PUBLIC, anon, authenticated, service_role;
+DO $legacy_acl$
+BEGIN
+  IF to_regprocedure('public.rpc_record_expense_v2(date,text,text,numeric,text,uuid,text,uuid)') IS NOT NULL THEN
+    EXECUTE 'REVOKE ALL ON FUNCTION public.rpc_record_expense_v2(date,text,text,numeric,text,uuid,text,uuid) FROM PUBLIC, anon, authenticated, service_role';
+  END IF;
+END
+$legacy_acl$;
 
 NOTIFY pgrst, 'reload schema';
 COMMIT;
