@@ -1,5 +1,6 @@
 -- Runtime regression tests; all data is synthetic and isolated to the CI database.
 \set ON_ERROR_STOP on
+BEGIN;
 
 do $history_backfill$
 begin
@@ -167,3 +168,4 @@ end;
 $contract$;
 
 select 'LEDGER INSERT / REVERSAL / GRN DELETE REGRESSION TESTS PASSED' as result;
+COMMIT;
