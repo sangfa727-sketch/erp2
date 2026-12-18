@@ -257,7 +257,7 @@ begin
   if exists (
     select 1
     from public.companies c
-    cross join (values ('1001'),('1100'),('1200'),('2100'),('4000'),('5000'),('5100'),('5200'),('6000')) required(code)
+    cross join (values ('1001'),('1100'),('1200'),('2100'),('3000'),('4000'),('4100'),('5000'),('5100'),('5110'),('5200'),('6000')) required(code)
     where not exists (
       select 1 from public.company_chart_of_accounts coa
       where coa.company_id = c.id and coa.code = required.code
@@ -707,6 +707,15 @@ begin
   ) or not exists (
     select 1 from public.company_chart_of_accounts
     where company_id = v_company_a and code = '4000'
+  ) or not exists (
+    select 1 from public.company_chart_of_accounts
+    where company_id = v_company_a and code = '3000' and account_type = 'Equity'
+  ) or not exists (
+    select 1 from public.company_chart_of_accounts
+    where company_id = v_company_a and code = '4100' and account_type = 'Revenue'
+  ) or not exists (
+    select 1 from public.company_chart_of_accounts
+    where company_id = v_company_a and code = '5110' and account_type = 'Expense'
   ) then
     raise exception 'FUNCTIONAL: company insert trigger did not seed financial accounts';
   end if;
