@@ -41,7 +41,7 @@ REVOKE ALL ON FUNCTION public.fn_guard_ar_payment_period()
 
 DROP TRIGGER IF EXISTS ar_payments_accounting_period_guard ON public.ar_payments;
 CREATE TRIGGER ar_payments_accounting_period_guard
-BEFORE INSERT ON public.ar_payments
+BEFORE INSERT OR UPDATE OF company_id, payment_date ON public.ar_payments
 FOR EACH ROW EXECUTE FUNCTION public.fn_guard_ar_payment_period();
 
 create or replace function public.rpc_record_ar_payment_v2(
