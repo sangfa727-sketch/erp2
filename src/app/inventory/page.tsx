@@ -263,7 +263,7 @@ export default function InventoryPage() {
                         <p className="text-lg font-bold text-ink-secondary">{Number(p.reorder_level).toLocaleString()}</p>
                       </div>
                     </div>
-                    <div className="grid grid-cols-1 gap-2"><div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 gap-2">
                       
                       <button onClick={() => openModal('adjust', p)}
                         className="material-control min-h-[48px] py-2 rounded-xl text-xs font-semibold bg-canvas border border-line text-ink active:scale-95"
