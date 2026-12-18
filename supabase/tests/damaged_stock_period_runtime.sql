@@ -2,6 +2,9 @@
 -- Disposable PostgreSQL 17 test only. Never run against Production.
 \ir damaged_supplier_return_lifecycle_runtime.sql
 
+-- Match the production disposition schema for the direct resale guard case.
+ALTER TABLE public.damaged_stock_dispositions ADD COLUMN resale_unit_price numeric(18,2);
+
 CREATE TABLE IF NOT EXISTS public.companies (
   id uuid PRIMARY KEY,
   accounting_timezone text NOT NULL DEFAULT 'Asia/Yangon'
