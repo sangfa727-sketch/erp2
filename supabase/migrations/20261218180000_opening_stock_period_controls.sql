@@ -2,6 +2,41 @@
 -- Opening inventory is posted once per product; later changes use stock adjustment / GRN workflows.
 BEGIN;
 
+DO $preflight$
+BEGIN
+  IF to_regclass('public.ledger_reversal_claims') IS NULL THEN
+    RAISE EXCEPTION 'Opening stock reversal requires the Ledger reversal-claims foundation';
+  END IF;
+  IF to_regprocedure('public.fn_assert_manual_permission(text[])') IS NULL
+     OR to_regprocedure('public.fn_claim_idempotency(uuid,text,text,uuid)') IS NULL
+     OR to_regprocedure('public.current_company_id()') IS NULL THEN
+    RAISE EXCEPTION 'Opening stock migration prerequisites are missing';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema='public' AND table_name='products'
+      AND column_name='category_id' AND data_type='integer'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema='public' AND table_name='categories'
+      AND column_name='id' AND data_type='integer'
+  ) THEN
+    RAISE EXCEPTION 'Product/category integer-key contract does not match this migration';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema='public' AND table_name='ledger'
+      AND column_name='reversal_of_entry_group_id'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema='public' AND table_name='ledger'
+      AND column_name='reversal_reason'
+  ) THEN
+    RAISE EXCEPTION 'Ledger reversal columns are required before Opening Stock reversal';
+  END IF;
+END;
+$preflight$;
+
 CREATE TABLE IF NOT EXISTS public.company_accounting_period_locks (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   company_id uuid NOT NULL REFERENCES public.companies(id) ON DELETE CASCADE,
