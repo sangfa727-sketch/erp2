@@ -8,6 +8,7 @@ const ci = readFileSync('.github/workflows/erp2-ci.yml', 'utf8');
 const checks = [
   ['opening stock is unique per tenant product', /UNIQUE\s*\(company_id,\s*product_id\)/i.test(migration)],
   ['opening stock has idempotency claim', migration.includes("fn_claim_idempotency(v_company_id, 'OPENING_STOCK_POST'")],
+  ['idempotency replay validates request id and exact payload', migration.includes('idempotency key was reused with a different request id') && migration.includes('idempotency key was reused with a different payload')],
   ['opening stock checks company period locks', migration.includes('fn_assert_accounting_period_open(v_company_id, p_occurred_at)')],
   ['opening stock rejects prior purchase, GRN, sales and adjustment history', migration.includes('public.purchase_items') && migration.includes('public.grn_items') && migration.includes('public.transaction_items') && migration.includes('manual_stock_adjustment')],
   ['opening stock posts inventory debit', /'1200',\s*v_total_cost,\s*0/i.test(migration)],
