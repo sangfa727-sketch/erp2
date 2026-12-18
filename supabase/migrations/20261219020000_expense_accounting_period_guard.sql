@@ -41,11 +41,7 @@ BEGIN
       RAISE EXCEPTION 'Expense company cannot be changed' USING ERRCODE = '42501';
     END IF;
     IF OLD.ledger_entry_group_id IS NOT NULL AND
-       ROW(NEW.expense_date, NEW.category, NEW.description, NEW.amount, NEW.paid_by,
-           NEW.bank_account_id, NEW.ref_type, NEW.ref_id, NEW.ledger_entry_group_id, NEW.is_voided)
-       IS DISTINCT FROM
-       ROW(OLD.expense_date, OLD.category, OLD.description, OLD.amount, OLD.paid_by,
-           OLD.bank_account_id, OLD.ref_type, OLD.ref_id, OLD.ledger_entry_group_id, OLD.is_voided) THEN
+       to_jsonb(NEW) IS DISTINCT FROM to_jsonb(OLD) THEN
       RAISE EXCEPTION 'Posted Expense is immutable; use an approved correction or reversal workflow'
         USING ERRCODE = '55000';
     END IF;
