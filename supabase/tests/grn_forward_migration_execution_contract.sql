@@ -165,14 +165,21 @@ BEGIN
        'public.fn_company_accounting_date(uuid,timestamptz)', 'EXECUTE') THEN
     RAISE EXCEPTION 'Internal company accounting date helper is exposed to API roles';
   END IF;
-  IF has_column_privilege('authenticated','public.companies','accounting_timezone','UPDATE')
+  IF has_column_privilege('anon','public.companies','accounting_timezone','INSERT')
+     OR has_column_privilege('authenticated','public.companies','accounting_timezone','INSERT')
+     OR has_column_privilege('service_role','public.companies','accounting_timezone','INSERT')
+     OR has_column_privilege('anon','public.companies','accounting_timezone','UPDATE')
+     OR has_column_privilege('authenticated','public.companies','accounting_timezone','UPDATE')
      OR has_column_privilege('service_role','public.companies','accounting_timezone','UPDATE') THEN
-    RAISE EXCEPTION 'API roles can directly update the company timezone';
+    RAISE EXCEPTION 'API roles can directly insert or update the company timezone';
   END IF;
-  IF NOT has_column_privilege('authenticated','public.companies','name','UPDATE')
+  IF NOT has_column_privilege('anon','public.companies','name','INSERT')
+     OR NOT has_column_privilege('authenticated','public.companies','name','INSERT')
+     OR NOT has_column_privilege('service_role','public.companies','name','INSERT')
+     OR NOT has_column_privilege('authenticated','public.companies','name','UPDATE')
      OR NOT has_column_privilege('authenticated','public.companies','admin_permission_ceiling','UPDATE')
      OR NOT has_column_privilege('service_role','public.companies','logo_url','UPDATE') THEN
-    RAISE EXCEPTION 'Existing Company update permissions were not preserved';
+    RAISE EXCEPTION 'Existing Company insert/update permissions were not preserved';
   END IF;
   IF NOT has_function_privilege('authenticated',
        'public.rpc_owner_set_company_timezone(text)', 'EXECUTE')
