@@ -10,7 +10,8 @@ BEGIN
      OR to_regprocedure('public.fn_assert_manual_permission(text[])') IS NULL
      OR to_regprocedure('public.fn_assert_accounting_period_open_date(uuid,date)') IS NULL
      OR to_regclass('public.audit_events') IS NULL
-     OR to_regclass('public.profiles') IS NULL THEN
+     OR to_regclass('public.profiles') IS NULL
+     OR to_regclass('public.company_accounting_period_locks') IS NULL THEN
     RAISE EXCEPTION 'Company timezone migration prerequisites are missing';
   END IF;
   IF NOT EXISTS (
@@ -81,6 +82,9 @@ DECLARE
   v_company_id uuid := public.current_company_id();
   v_profile_id uuid;
   v_old_timezone text;
+  v_effective_instant timestamptz := clock_timestamp();
+  v_old_date date;
+  v_new_date date;
   v_new_timezone text := nullif(btrim(p_timezone),'');
 BEGIN
   IF auth.uid() IS NULL OR v_company_id IS NULL THEN
@@ -117,6 +121,29 @@ BEGIN
   END IF;
 
   IF v_old_timezone IS DISTINCT FROM v_new_timezone THEN
+    IF v_old_timezone IS NULL OR NOT EXISTS (
+      SELECT 1 FROM pg_timezone_names z WHERE z.name=v_old_timezone
+    ) THEN
+      RAISE EXCEPTION 'Existing company accounting timezone is invalid; resolve it before changing settings'
+        USING ERRCODE='22023';
+    END IF;
+
+    -- A timezone change must not move the current accounting date into or out
+    -- of a locked period. Check both sides of the same instant before allowing it.
+    v_old_date := (v_effective_instant AT TIME ZONE v_old_timezone)::date;
+    v_new_date := (v_effective_instant AT TIME ZONE v_new_timezone)::date;
+    IF EXISTS (
+      SELECT 1 FROM public.company_accounting_period_locks l
+      WHERE l.company_id=v_company_id AND l.is_locked
+        AND (
+          v_old_date BETWEEN l.period_start AND l.period_end
+          OR v_new_date BETWEEN l.period_start AND l.period_end
+        )
+    ) THEN
+      RAISE EXCEPTION 'Company timezone cannot change while the current accounting date is covered by a locked period'
+        USING ERRCODE='55000';
+    END IF;
+
     UPDATE public.companies
     SET accounting_timezone=v_new_timezone
     WHERE id=v_company_id;
