@@ -75,7 +75,8 @@ jobs:
             successful("API role privilege hardening PostgreSQL 17") and
             successful("Ledger insert guard PostgreSQL 17") and
             successful("COA seed PostgreSQL 17") and
-            successful("Opening stock PostgreSQL 17 runtime")
+            successful("Opening stock PostgreSQL 17 runtime") and
+            successful("AR payment accounting-period PostgreSQL 17")
           ' <<< "$checks" >/dev/null
 
       - name: Install pinned Supabase CLI
