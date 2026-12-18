@@ -94,7 +94,7 @@ DROP POLICY IF EXISTS inventory_adjustment_entries_company_read ON public.invent
 CREATE POLICY inventory_adjustment_entries_company_read
   ON public.inventory_adjustment_entries
   FOR SELECT TO authenticated
-  USING (company_id=public.current_company_id());
+  USING (company_id=public.current_company_id() AND public.fn_has_manual_permission(ARRAY['products','inventory','grn']));
 
 -- Retire the former quantity-only RPC so it cannot bypass journal and period controls.
 DO $legacy_acl$
