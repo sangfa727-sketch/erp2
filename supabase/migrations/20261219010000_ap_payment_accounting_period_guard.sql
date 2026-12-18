@@ -110,10 +110,6 @@ BEGIN
     RETURN jsonb_build_object('success',true,'payment_id',v_existing_id,'ledger_entry_group_id',v_existing_group,'idempotent_replay',true);
   END IF;
 
-  -- Exact idempotent replay above remains read-only even when its period is now locked.
-  -- New AP posting must target an open company-local accounting period.
-  PERFORM public.fn_assert_accounting_period_open_date(v_company_id, v_date);
-
   IF p_amount IS NULL OR p_amount <= 0
      OR p_amount::text IN ('NaN', 'Infinity', '-Infinity') THEN
     RAISE EXCEPTION 'amount must be positive and finite' USING errcode = '22023';
@@ -132,6 +128,10 @@ BEGIN
     FOR UPDATE;
     IF NOT FOUND THEN RAISE EXCEPTION 'Purchase not found for supplier'; END IF;
   END IF;
+
+  -- GRN locks Purchase before acquiring the company period lock; match that order to avoid deadlocks.
+  -- The guard remains before Supplier/Bank locks and all source/balance/ledger mutations.
+  PERFORM public.fn_assert_accounting_period_open_date(v_company_id, v_date);
 
   SELECT current_balance,contact_name INTO v_balance,v_name
   FROM public.contacts
