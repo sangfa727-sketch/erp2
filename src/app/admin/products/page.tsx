@@ -53,6 +53,7 @@ export default function AdminProductsPage() {
       if (!cid) {
         setProducts([])
         setCategories([])
+        setOpeningProductIds([])
         setUoms(['ခု'])
         setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
         return
@@ -364,7 +365,7 @@ export default function AdminProductsPage() {
                           </td>
                           <td className="p-3 text-center">
                             <div className="flex gap-1.5 justify-center">
-                              {Number(p.stock_qty) === 0 && p.landing_cost == null && <button onClick={() => openOpeningStock(p)}
+                              {Number(p.stock_qty) === 0 && !openingProductIds.includes(p.id) && <button onClick={() => openOpeningStock(p)}
                                 className="material-control px-2 py-1.5 rounded-lg text-xs font-medium border border-line text-ink min-h-11">Opening</button>}
                               <button onClick={() => openEdit(p)} 
                                 className="px-3 py-1.5 rounded-lg text-xs font-medium text-white transition-colors hover:opacity-90 bg-amber-500 min-h-11 active:scale-95"
