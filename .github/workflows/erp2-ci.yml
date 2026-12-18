@@ -607,6 +607,8 @@ jobs:
 
       - name: Verify canonical GRN forward-migration source contract
         run: node scripts/grn-forward-migration-contract.mjs
+      - name: Verify company accounting timezone source contract
+        run: node scripts/company-accounting-timezone-contract.mjs
 
       - name: Execute isolated PostgreSQL GRN forward-migration and ACL contract
         env:
