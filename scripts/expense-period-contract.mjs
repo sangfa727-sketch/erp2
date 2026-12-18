@@ -28,9 +28,9 @@ const checks = [
     migration.indexOf('fn_assert_accounting_period_open_date(v_company_id, v_effective_date)') <
     migration.indexOf('INSERT INTO public.expenses')],
   ['database trigger guards insert, date/company update and delete',
-    migration.includes('BEFORE INSERT OR UPDATE OF company_id, expense_date OR DELETE') &&
+    migration.includes('BEFORE INSERT OR UPDATE OR DELETE') &&
     migration.includes('Expense company cannot be changed') &&
-    migration.includes('OLD.expense_date')],
+    migration.includes('OLD.expense_date') && migration.includes('Posted Expense is immutable') && migration.includes('Posted Expense cannot be deleted')],
   ['trigger function is SECURITY DEFINER with fixed search_path and no API execution',
     migration.includes('SECURITY DEFINER') &&
     migration.includes('SET search_path = pg_catalog, public, pg_temp') &&
@@ -42,9 +42,9 @@ const checks = [
   ['runtime covers locked insert/update/delete, tenant isolation, replay, local date and balanced ledger',
     runtime.includes('Direct Expense insert bypassed') &&
     runtime.includes('Expense moved out of its locked original period') &&
-    runtime.includes('Expense delete in locked period succeeded') &&
+    runtime.includes('Expense delete in locked period succeeded') &&\n    runtime.includes('Posted Expense amount mutation was accepted') &&\n    runtime.includes('Posted Expense delete was accepted') &&
     runtime.includes('Exact Expense idempotent replay was not read-only') &&
-    runtime.includes('Tenant B Expense incorrectly inherited Tenant A period lock') &&
+    runtime.includes('Tenant B Expense incorrectly inherited Tenant A period lock') &&\n    migration.includes('to_regprocedure(\'public.rpc_record_expense_v2(date,text,text,numeric,text,uuid,text,uuid)\') IS NOT NULL') &&
     runtime.includes('Expense RPC did not post company-local date and balanced ledger atomically')],
 ]
 for (const [name, ok] of checks) process.stdout.write(`${ok ? 'PASS' : 'FAIL'} ${name}\n`)
