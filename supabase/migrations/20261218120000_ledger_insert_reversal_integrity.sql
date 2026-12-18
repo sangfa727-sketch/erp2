@@ -123,6 +123,16 @@ begin
       using errcode = '23503';
   end if;
 
+  if exists (
+    select 1 from public.ledger mixed
+    where mixed.company_id = new.company_id
+      and mixed.entry_group_id = new.reversal_of_entry_group_id
+      and mixed.reversal_of_entry_group_id is not null
+  ) then
+    raise exception 'A reversal group cannot itself be used as an original journal'
+      using errcode = '23514';
+  end if;
+
   insert into public.ledger_reversal_claims(
     company_id, original_entry_group_id, reversal_entry_group_id
   ) values (
@@ -306,6 +316,15 @@ begin
     having count(distinct entry_group_id) <> 1
   ) then
     raise exception 'Existing ledger history contains multiple reversal groups for one original group';
+  end if;
+
+  if exists (
+    select 1 from public.ledger
+    group by company_id, entry_group_id
+    having bool_or(reversal_of_entry_group_id is null)
+       and bool_or(reversal_of_entry_group_id is not null)
+  ) then
+    raise exception 'Existing ledger history contains mixed normal and reversal rows in one entry group';
   end if;
 end;
 $preflight$;
