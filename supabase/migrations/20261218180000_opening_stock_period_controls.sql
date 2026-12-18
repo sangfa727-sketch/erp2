@@ -610,10 +610,6 @@ BEGIN
 END;
 $function$;
 
--- Direct client edits must not rewrite landed inventory valuation; trusted
--- GRN/opening-stock SECURITY DEFINER workflows remain able to update it.
-REVOKE UPDATE(landing_cost) ON TABLE public.products FROM PUBLIC, anon, authenticated;
-
 REVOKE ALL ON FUNCTION public.fn_assert_accounting_period_open(uuid,timestamptz) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.rpc_create_product_manual(text,text,text,numeric,numeric,numeric,integer) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.rpc_create_product_manual(text,text,text,numeric,numeric,numeric,integer) TO authenticated;
