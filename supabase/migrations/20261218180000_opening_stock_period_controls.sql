@@ -455,7 +455,7 @@ DECLARE
   v_reversal_group_id uuid := gen_random_uuid();
   v_reason text := nullif(btrim(p_reason), '');
 BEGIN
-  PERFORM public.fn_assert_manual_permission(ARRAY['products', 'inventory', 'grn']);
+  PERFORM public.fn_assert_manual_permission(ARRAY['settings']);
   IF v_company_id IS NULL THEN
     RAISE EXCEPTION 'No company context' USING ERRCODE = '42501';
   END IF;
