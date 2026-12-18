@@ -68,11 +68,11 @@ BEGIN
     WHERE company_id=c AND disposition_id=disposition;
   IF return_case IS NULL THEN RAISE EXCEPTION 'Supplier Return fixture case missing'; END IF;
   PERFORM public.rpc_update_damaged_supplier_return_v2(
-    'period-accept-0001',return_case,'accepted',2,NULL,NULL,NULL,'accept before lock');
+    'period-accept-0001',return_case,'accepted',1,NULL,NULL,NULL,'accept before lock');
   PERFORM public.rpc_update_damaged_supplier_return_v2(
-    'period-reject-0001',return_case,'rejected',0.5,NULL,NULL,NULL,'reject partial balance');
+    'period-reject-0001',return_case,'rejected',1,NULL,NULL,NULL,'reject partial balance');
   PERFORM public.rpc_update_damaged_supplier_return_v2(
-    'period-credit-0001',return_case,'credit_note_confirmed',2,20,'CN-PERIOD-001',NULL,'credit before lock');
+    'period-credit-0001',return_case,'credit_note_confirmed',1,10,'CN-PERIOD-001',NULL,'credit before lock');
 
   INSERT INTO public.company_accounting_period_locks(
     company_id,period_start,period_end,is_locked
