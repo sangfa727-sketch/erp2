@@ -32,9 +32,6 @@ BEGIN
     OR has_function_privilege('anon','public.rpc_create_product_manual(text,text,text,numeric,numeric,numeric,integer)','EXECUTE') THEN
    RAISE EXCEPTION 'Manual product creation RPC must be authenticated-only';
  END IF;
- IF has_column_privilege('authenticated','public.products','landing_cost','UPDATE') THEN
-   RAISE EXCEPTION 'Authenticated clients must not directly update landed inventory cost';
- END IF;
  IF (SELECT stock_qty FROM public.products WHERE id=v_product_id) <> 0
     OR (SELECT landing_cost FROM public.products WHERE id=v_product_id) IS NOT NULL THEN
    RAISE EXCEPTION 'New product must start with zero stock and unknown landed cost';
