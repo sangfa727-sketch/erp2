@@ -34,7 +34,9 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp AS $fn$
  SELECT coalesce(current_setting('test.permissions',true),'')='all'
    OR EXISTS(
-     SELECT 1 FROM unnest(string_to_array(coalesce(current_setting('test.permissions',true),''),',')) p
-     WHERE lower(trim(p))=ANY(SELECT lower(x) FROM unnest(p_required_permissions) x)
+     SELECT 1 FROM unnest(string_to_array(coalesce(current_setting('test.permissions',true),''),',')) AS granted(permission)
+     WHERE lower(trim(granted.permission))=ANY(
+       SELECT lower(required.permission) FROM unnest(p_required_permissions) AS required(permission)
+     )
    )
 $fn$;
