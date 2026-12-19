@@ -1047,6 +1047,8 @@
     "source_detail": "Source detail",
     "sale_transaction": "Sale transaction",
     "ledger_ar_total": "AR ledger total",
-    "voided": "voided"
+    "voided": "voided",
+    "verified": "Verified",
+    "review": "Review required"
   }
 }
