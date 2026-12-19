@@ -330,7 +330,7 @@ export default function MoneyFlowLedgerPage() {
       setCaseError('Case Timeline / Evidence ကို ဖတ်မရပါ။')
       setCaseEvents([])
     } else {
-      setCaseEvents([...(events || []).map((x:any) => ({...x, rowType:'event'})), ...(evidence || []).map((x:any) => ({...x, rowType:'evidence', event_type:'Evidence added', actor_id:x.added_by, reason:x.caption}))].sort((a:any,b:any)=>new Date(a.created_at).getTime()-new Date(b.created_at).getTime()))
+      setCaseEvents([...(events || []).filter((x:any) => x.event_type !== 'evidence_added').map((x:any) => ({...x, rowType:'event'})), ...(evidence || []).map((x:any) => ({...x, rowType:'evidence', event_type:'Evidence added', actor_id:x.added_by, reason:x.caption}))].sort((a:any,b:any)=>new Date(a.created_at).getTime()-new Date(b.created_at).getTime()))
     }
     setCaseLoading(false)
   }
@@ -339,14 +339,15 @@ export default function MoneyFlowLedgerPage() {
     if (!selectedCaseId) return
     const note = window.prompt('Case အတွက် စစ်ဆေးတွေ့ရှိချက် / Evidence note ရေးပါ')
     if (!note?.trim()) return
-    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(note.trim()))
+    const normalizedNote = note.trim().slice(0, 1000)
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(normalizedNote))
     const hash = Array.from(new Uint8Array(digest)).map(x => x.toString(16).padStart(2, '0')).join('')
     const { error } = await supabase.rpc('rpc_add_discrepancy_evidence', {
       p_case_id: selectedCaseId,
       p_evidence_type: 'note',
       p_storage_uri: null,
       p_content_sha256: hash,
-      p_caption: note.trim().slice(0, 1000),
+      p_caption: normalizedNote,
     })
     if (error) {
       setCaseError('Evidence note မသိမ်းနိုင်ပါ။ ' + error.message)
