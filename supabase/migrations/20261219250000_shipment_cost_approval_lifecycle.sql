@@ -48,6 +48,18 @@ $constraints$;
 CREATE INDEX IF NOT EXISTS shipment_cost_lines_company_review_queue_idx
   ON public.shipment_cost_lines(company_id,approval_status,submitted_at DESC);
 
+-- Finance reviewers need tenant-scoped read access to the source and its immutable events.
+DROP POLICY IF EXISTS shipment_cost_lines_finance_read ON public.shipment_cost_lines;
+CREATE POLICY shipment_cost_lines_finance_read ON public.shipment_cost_lines
+FOR SELECT TO authenticated
+USING (company_id=public.current_company_id()
+  AND public.fn_has_manual_permission(ARRAY['finance']));
+DROP POLICY IF EXISTS shipment_cost_events_finance_read ON public.shipment_cost_events;
+CREATE POLICY shipment_cost_events_finance_read ON public.shipment_cost_events
+FOR SELECT TO authenticated
+USING (company_id=public.current_company_id()
+  AND public.fn_has_manual_permission(ARRAY['finance']));
+
 CREATE TABLE IF NOT EXISTS public.shipment_cost_approval_requests (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   company_id uuid NOT NULL REFERENCES public.companies(id) ON DELETE CASCADE,
