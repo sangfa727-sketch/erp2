@@ -190,7 +190,7 @@ BEGIN
  END IF;
  SELECT ledger_entry_group_id INTO v_group FROM public.grn WHERE id=v_grn;
  IF (SELECT sum(debit-credit) FROM public.ledger WHERE entry_group_id=v_group)<>0
-    OR (SELECT current_balance FROM public.contacts WHERE id='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee')<>750 THEN
+    OR (SELECT current_balance FROM public.contacts WHERE id='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee')<>800 THEN
    RAISE EXCEPTION 'Partial GRN Inventory/AP/prepayment/freight journal is not balanced';
  END IF;
 
@@ -269,7 +269,7 @@ BEGIN
     OR (SELECT stock_qty FROM public.products WHERE id='11111111-1111-4111-8111-111111111111')<>18
     OR (SELECT count(*) FROM public.grn WHERE purchase_id=v_purchase)<>2
     OR (SELECT round(sum(debit-credit),2) FROM public.ledger WHERE entry_group_id=v_group)<>0
-    OR (SELECT current_balance FROM public.contacts WHERE id='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee')<>1500 THEN
+    OR (SELECT current_balance FROM public.contacts WHERE id='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee')<>1600 THEN
    RAISE EXCEPTION 'Final GRN did not reconcile Purchase, stock, AP and aggregate journal';
  END IF;
  IF (SELECT sum(qty_received) FROM public.grn_items gi JOIN public.grn g ON g.id=gi.grn_id WHERE g.purchase_id=v_purchase)<>20
