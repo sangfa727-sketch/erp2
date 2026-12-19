@@ -52,7 +52,8 @@ DECLARE
 BEGIN
   r:=public.rpc_create_transport_trip_v1('TRIP-RPC-001',NULL, 'two-stage test','trip-create-0001');
   trip_id:=(r->>'trip_id')::uuid;
-  replay:=public.rpc_create_transport_trip_v1('TRIP-RPC-001',NULL, 'two-stage test','trip-create-0001');
+  PERFORM set_config('test.created_trip_id',trip_id::text,false);
+  replay:public.rpc_create_transport_trip_v1('TRIP-RPC-001',NULL, 'two-stage test','trip-create-0001');
   IF (replay->>'trip_id')::uuid<>trip_id OR (replay->>'idempotent_replay')::boolean IS NOT TRUE THEN
     RAISE EXCEPTION 'Trip create retry did not return the original result';
   END IF;
@@ -82,6 +83,13 @@ BEGIN
   r:=public.rpc_transition_transport_trip_v1(trip_id,'planned',NULL,'trip-plan-0001');
   IF r->>'status'<>'planned' THEN RAISE EXCEPTION 'Trip did not enter Planned'; END IF;
 
+  failed:=false;
+  BEGIN
+    PERFORM public.rpc_add_stage_cargo_v1(stage2_id,cargo_id,10,'stage2-before-handoff');
+  EXCEPTION WHEN SQLSTATE '22023' THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Later Stage Cargo was accepted before prior-stage unloading'; END IF;
+
   r:=public.rpc_record_stage_cargo_movement_v1(stage_cargo1_id,'dispatched',10,'move-dispatch-01');
   IF (r->>'dispatched_qty')::numeric<>10 THEN RAISE EXCEPTION 'Dispatch quantity not recorded'; END IF;
   replay:=public.rpc_record_stage_cargo_movement_v1(stage_cargo1_id,'dispatched',10,'move-dispatch-01');
@@ -106,6 +114,12 @@ BEGIN
   -- A later Stage may only receive the full quantity verified as unloaded
   -- from the immediately preceding Stage, and can be populated while the
   -- overall Trip is already in transit.
+  failed:=false;
+  BEGIN
+    PERFORM public.rpc_add_stage_cargo_v1(stage2_id,cargo_id,11,'stage2-over-carry');
+  EXCEPTION WHEN SQLSTATE '22023' THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Later Stage Cargo exceeded verified prior-stage unload quantity'; END IF;
   r:=public.rpc_add_stage_cargo_v1(stage2_id,cargo_id,10,'stage-cargo-0002');
   stage_cargo2_id:=(r->>'stage_cargo_id')::uuid;
   PERFORM public.rpc_record_stage_cargo_movement_v1(stage_cargo2_id,'dispatched',10,'move-dispatch-02');
@@ -161,7 +175,7 @@ DECLARE failed boolean:=false;
 BEGIN
   BEGIN
     PERFORM public.rpc_transition_transport_trip_v1(
-      (SELECT id FROM public.transport_trips WHERE trip_reference='TRIP-RPC-001'),
+      nullif(current_setting('test.created_trip_id',true),'')::uuid,
       'cancelled','wrong tenant','tenant-trip-0001'
     );
   EXCEPTION WHEN insufficient_privilege THEN failed:=true;
@@ -186,7 +200,11 @@ $permission$;
 RESET ROLE;
 DO $privileges$
 BEGIN
-  IF has_table_privilege('authenticated','public.transport_trip_requests','SELECT')
+  IF has_table_privilege('authenticated','public.transport_trips','INSERT')
+     OR has_table_privilege('authenticated','public.trip_cargo','UPDATE')
+     OR has_table_privilege('authenticated','public.transport_stages','DELETE')
+     OR has_table_privilege('authenticated','public.transport_trip_events','INSERT')
+     OR has_table_privilege('authenticated','public.transport_trip_requests','SELECT')
      OR has_table_privilege('authenticated','public.transport_trip_requests','INSERT')
      OR has_table_privilege('authenticated','public.transport_trip_requests','UPDATE')
      OR has_table_privilege('authenticated','public.transport_trip_requests','DELETE') THEN
