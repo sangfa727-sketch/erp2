@@ -257,6 +257,9 @@ BEGIN
   IF NOT FOUND OR v_line.approval_status<>'approved' OR v_line.posting_status<>'unposted' THEN
     RAISE EXCEPTION 'Only an Approved and Unposted Shipment Cost can be recognized' USING ERRCODE='22023';
   END IF;
+  IF v_line.capitalization_class IS DISTINCT FROM 'operating_expense' THEN
+    RAISE EXCEPTION 'Shipment Cost AP credit recognition is restricted to operating expenses until landed-cost allocation is implemented' USING ERRCODE='22023';
+  END IF;
   IF v_line.payee_contact_id IS NULL THEN
     RAISE EXCEPTION 'Credit recognition requires an explicit supplier/payee' USING ERRCODE='22023';
   END IF;
