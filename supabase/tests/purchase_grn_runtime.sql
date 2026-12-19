@@ -136,7 +136,7 @@ CREATE OR REPLACE FUNCTION public.rpc_create_grn_v2(
  p_notes text,p_items jsonb,p_purchase_id uuid DEFAULT NULL
 ) RETURNS jsonb LANGUAGE sql SECURITY DEFINER
 SET search_path=pg_catalog,extensions,public,pg_temp AS $stub$ SELECT '{}'::jsonb $stub$;
-CREATE OR REPLACE FUNCTION public.rpc_delete_grn_v2(uuid)
+CREATE OR REPLACE FUNCTION public.rpc_delete_grn_v2(p_grn_id uuid)
 RETURNS jsonb LANGUAGE sql SECURITY DEFINER
 SET search_path=pg_catalog,extensions,public,pg_temp AS $stub$ SELECT '{}'::jsonb $stub$;
 
