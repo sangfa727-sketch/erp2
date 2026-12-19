@@ -55,30 +55,30 @@ BEGIN
   PERFORM set_config('test.permissions','finance',false);
   bad:=false;
   BEGIN
-    PERFORM public.rpc_create_fx_conversion_snapshot_v1('manual_adjustment','no-functional-currency',1,'USD',current_date,NULL,'snapshot-no-functional-01');
+    PERFORM public.fn_create_fx_conversion_snapshot_internal('manual_adjustment','no-functional-currency',1,'USD',current_date,NULL,'snapshot-no-functional-01');
   EXCEPTION WHEN SQLSTATE '55000' THEN bad:=true;
   END;
   IF NOT bad THEN RAISE EXCEPTION 'Snapshot accepted without configured functional currency'; END IF;
   PERFORM public.rpc_owner_set_functional_currency('JPY');
-  r:=public.rpc_create_fx_conversion_snapshot_v1('manual_adjustment','jpy-minor-unit',1.5,'JPY',current_date,NULL,'snapshot-jpy-minor-01');
+  r:=public.fn_create_fx_conversion_snapshot_internal('manual_adjustment','jpy-minor-unit',1.5,'JPY',current_date,NULL,'snapshot-jpy-minor-01');
   IF (r->>'functional_amount')::numeric<>2 THEN RAISE EXCEPTION 'JPY zero-minor-unit rounding failed'; END IF;
 
   PERFORM set_config('test.company_id',c4::text,false);
   PERFORM set_config('test.user_id',owner4::text,false);
   PERFORM public.rpc_owner_set_functional_currency('VND');
-  r:=public.rpc_create_fx_conversion_snapshot_v1('manual_adjustment','vnd-minor-unit',1.5,'VND',current_date,NULL,'snapshot-vnd-minor-01');
+  r:=public.fn_create_fx_conversion_snapshot_internal('manual_adjustment','vnd-minor-unit',1.5,'VND',current_date,NULL,'snapshot-vnd-minor-01');
   IF (r->>'functional_amount')::numeric<>2 THEN RAISE EXCEPTION 'VND zero-minor-unit rounding failed'; END IF;
 
   PERFORM set_config('test.company_id',c5::text,false);
   PERFORM set_config('test.user_id',owner5::text,false);
   PERFORM public.rpc_owner_set_functional_currency('KRW');
-  r:=public.rpc_create_fx_conversion_snapshot_v1('manual_adjustment','krw-minor-unit',1.5,'KRW',current_date,NULL,'snapshot-krw-minor-01');
+  r:=public.fn_create_fx_conversion_snapshot_internal('manual_adjustment','krw-minor-unit',1.5,'KRW',current_date,NULL,'snapshot-krw-minor-01');
   IF (r->>'functional_amount')::numeric<>2 THEN RAISE EXCEPTION 'KRW zero-minor-unit rounding failed'; END IF;
 
   PERFORM set_config('test.company_id',c6::text,false);
   PERFORM set_config('test.user_id',owner6::text,false);
   PERFORM public.rpc_owner_set_functional_currency('LAK');
-  r:=public.rpc_create_fx_conversion_snapshot_v1('manual_adjustment','lak-minor-unit',1.005,'LAK',current_date,NULL,'snapshot-lak-minor-01');
+  r:=public.fn_create_fx_conversion_snapshot_internal('manual_adjustment','lak-minor-unit',1.005,'LAK',current_date,NULL,'snapshot-lak-minor-01');
   IF (r->>'functional_amount')::numeric<>1.01 THEN RAISE EXCEPTION 'LAK two-minor-unit rounding failed'; END IF;
 
   PERFORM set_config('test.company_id',c1::text,false);
@@ -125,25 +125,25 @@ BEGIN
   PERFORM set_config('test.user_id',fin1::text,false);
 
   -- Exact approved rate, numeric arithmetic, and positive/negative half-unit rounding.
-  r:=public.rpc_create_fx_conversion_snapshot_v1('shipment_cost','cost-001',0.002,'USD',current_date,rate_today,'snapshot-positive-half-01');
+  r:=public.fn_create_fx_conversion_snapshot_internal('shipment_cost','cost-001',0.002,'USD',current_date,rate_today,'snapshot-positive-half-01');
   snap_id:=(r->>'snapshot_id')::uuid;
   IF (r->>'functional_amount')::numeric<>0.01 OR (r->>'idempotent_replay')::boolean THEN
     RAISE EXCEPTION 'Positive half-unit rounding or initial snapshot failed: %',r;
   END IF;
-  r:=public.rpc_create_fx_conversion_snapshot_v1('shipment_cost','cost-002',-0.002,'USD',current_date,rate_today,'snapshot-negative-half-01');
+  r:=public.fn_create_fx_conversion_snapshot_internal('shipment_cost','cost-002',-0.002,'USD',current_date,rate_today,'snapshot-negative-half-01');
   IF (r->>'functional_amount')::numeric<>-0.01 THEN
     RAISE EXCEPTION 'Negative half-unit rounding must be away from zero: %',r;
   END IF;
 
   -- Exact idempotent retry; changed payload on same key must fail without creating a row.
-  r:=public.rpc_create_fx_conversion_snapshot_v1('shipment_cost','cost-001',0.002,'USD',current_date,rate_today,'snapshot-positive-half-01');
+  r:=public.fn_create_fx_conversion_snapshot_internal('shipment_cost','cost-001',0.002,'USD',current_date,rate_today,'snapshot-positive-half-01');
   IF (r->>'snapshot_id')::uuid<>snap_id OR (r->>'idempotent_replay')::boolean IS NOT TRUE THEN
     RAISE EXCEPTION 'Snapshot exact retry did not replay';
   END IF;
   SELECT count(*) INTO n FROM public.fx_conversion_snapshots WHERE company_id=c1;
   bad:=false;
   BEGIN
-    PERFORM public.rpc_create_fx_conversion_snapshot_v1('shipment_cost','cost-001',0.003,'USD',current_date,rate_today,'snapshot-positive-half-01');
+    PERFORM public.fn_create_fx_conversion_snapshot_internal('shipment_cost','cost-001',0.003,'USD',current_date,rate_today,'snapshot-positive-half-01');
   EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true;
   END;
   IF NOT bad THEN RAISE EXCEPTION 'Changed payload idempotency reuse accepted'; END IF;
@@ -152,63 +152,63 @@ BEGIN
   END IF;
 
   -- Three calendar days inclusive; four days stale and future effective date are blocked.
-  r:=public.rpc_create_fx_conversion_snapshot_v1('manual_adjustment','boundary-day3',1,'USD',current_date,rate_day3,'snapshot-day3-boundary-01');
+  r:=public.fn_create_fx_conversion_snapshot_internal('manual_adjustment','boundary-day3',1,'USD',current_date,rate_day3,'snapshot-day3-boundary-01');
   IF (r->>'functional_amount')::numeric<>2.5 THEN RAISE EXCEPTION 'Day-3 inclusive boundary failed'; END IF;
   bad:=false;
-  BEGIN PERFORM public.rpc_create_fx_conversion_snapshot_v1('manual_adjustment','stale-day4',1,'USD',current_date,rate_day4,'snapshot-stale-day4-01');
+  BEGIN PERFORM public.fn_create_fx_conversion_snapshot_internal('manual_adjustment','stale-day4',1,'USD',current_date,rate_day4,'snapshot-stale-day4-01');
   EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true; END;
   IF NOT bad THEN RAISE EXCEPTION 'Four-day stale FX rate accepted'; END IF;
   bad:=false;
-  BEGIN PERFORM public.rpc_create_fx_conversion_snapshot_v1('manual_adjustment','future-rate',1,'USD',current_date,rate_future,'snapshot-future-rate-01');
+  BEGIN PERFORM public.fn_create_fx_conversion_snapshot_internal('manual_adjustment','future-rate',1,'USD',current_date,rate_future,'snapshot-future-rate-01');
   EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true; END;
   IF NOT bad THEN RAISE EXCEPTION 'Future-dated FX rate accepted'; END IF;
 
   -- Pending, rejected, wrong company and wrong currency pair must all fail closed.
   bad:=false;
-  BEGIN PERFORM public.rpc_create_fx_conversion_snapshot_v1('manual_adjustment','pending-rate',1,'USD',current_date-1,rate_pending,'snapshot-pending-rate-01');
+  BEGIN PERFORM public.fn_create_fx_conversion_snapshot_internal('manual_adjustment','pending-rate',1,'USD',current_date-1,rate_pending,'snapshot-pending-rate-01');
   EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true; END;
   IF NOT bad THEN RAISE EXCEPTION 'Pending FX rate accepted'; END IF;
   bad:=false;
-  BEGIN PERFORM public.rpc_create_fx_conversion_snapshot_v1('manual_adjustment','rejected-rate',1,'THB',current_date,rate_rejected,'snapshot-rejected-rate-01');
+  BEGIN PERFORM public.fn_create_fx_conversion_snapshot_internal('manual_adjustment','rejected-rate',1,'THB',current_date,rate_rejected,'snapshot-rejected-rate-01');
   EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true; END;
   IF NOT bad THEN RAISE EXCEPTION 'Rejected FX rate accepted'; END IF;
   bad:=false;
-  BEGIN PERFORM public.rpc_create_fx_conversion_snapshot_v1('manual_adjustment','wrong-tenant-rate',1,'THB',current_date,rate_other_company,'snapshot-wrong-tenant-rate-01');
+  BEGIN PERFORM public.fn_create_fx_conversion_snapshot_internal('manual_adjustment','wrong-tenant-rate',1,'THB',current_date,rate_other_company,'snapshot-wrong-tenant-rate-01');
   EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true; END;
   IF NOT bad THEN RAISE EXCEPTION 'Cross-company FX rate accepted'; END IF;
   bad:=false;
-  BEGIN PERFORM public.rpc_create_fx_conversion_snapshot_v1('manual_adjustment','wrong-pair',1,'THB',current_date,rate_today,'snapshot-wrong-pair-01');
+  BEGIN PERFORM public.fn_create_fx_conversion_snapshot_internal('manual_adjustment','wrong-pair',1,'THB',current_date,rate_today,'snapshot-wrong-pair-01');
   EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true; END;
   IF NOT bad THEN RAISE EXCEPTION 'Wrong currency-pair FX rate accepted'; END IF;
 
   -- Same-currency identity conversion is 1:1 and must not accept an FX row.
-  r:=public.rpc_create_fx_conversion_snapshot_v1('cash_receipt','same-currency',12.345,'MMK',current_date,NULL,'snapshot-same-currency-01');
+  r:=public.fn_create_fx_conversion_snapshot_internal('cash_receipt','same-currency',12.345,'MMK',current_date,NULL,'snapshot-same-currency-01');
   IF (r->>'functional_amount')::numeric<>12.35 THEN RAISE EXCEPTION 'Same-currency identity conversion failed'; END IF;
   bad:=false;
-  BEGIN PERFORM public.rpc_create_fx_conversion_snapshot_v1('cash_receipt','same-currency-with-rate',1,'MMK',current_date,rate_today,'snapshot-same-currency-rate-01');
+  BEGIN PERFORM public.fn_create_fx_conversion_snapshot_internal('cash_receipt','same-currency-with-rate',1,'MMK',current_date,rate_today,'snapshot-same-currency-rate-01');
   EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true; END;
   IF NOT bad THEN RAISE EXCEPTION 'Same-currency conversion accepted an FX rate ID'; END IF;
 
   -- Reject zero, non-finite, excessive precision and malformed inputs.
   bad:=false;
-  BEGIN PERFORM public.rpc_create_fx_conversion_snapshot_v1('manual_adjustment','zero-amount',0,'USD',current_date,rate_today,'snapshot-zero-amount-01');
+  BEGIN PERFORM public.fn_create_fx_conversion_snapshot_internal('manual_adjustment','zero-amount',0,'USD',current_date,rate_today,'snapshot-zero-amount-01');
   EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true; END;
   IF NOT bad THEN RAISE EXCEPTION 'Zero source amount accepted'; END IF;
   bad:=false;
-  BEGIN PERFORM public.rpc_create_fx_conversion_snapshot_v1('manual_adjustment','excess-precision',1.000000001,'USD',current_date,rate_today,'snapshot-excess-precision-01');
+  BEGIN PERFORM public.fn_create_fx_conversion_snapshot_internal('manual_adjustment','excess-precision',1.000000001,'USD',current_date,rate_today,'snapshot-excess-precision-01');
   EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true; END;
   IF NOT bad THEN RAISE EXCEPTION 'Excess source precision accepted'; END IF;
   bad:=false;
-  BEGIN PERFORM public.rpc_create_fx_conversion_snapshot_v1('manual_adjustment','infinite-amount','Infinity'::numeric,'USD',current_date,rate_today,'snapshot-infinite-amount-01');
+  BEGIN PERFORM public.fn_create_fx_conversion_snapshot_internal('manual_adjustment','infinite-amount','Infinity'::numeric,'USD',current_date,rate_today,'snapshot-infinite-amount-01');
   EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true; END;
   IF NOT bad THEN RAISE EXCEPTION 'Infinite source amount accepted'; END IF;
   bad:=false;
-  BEGIN PERFORM public.rpc_create_fx_conversion_snapshot_v1('manual_adjustment','unsupported-currency',1,'ZZZ',current_date,NULL,'snapshot-unsupported-currency-01');
+  BEGIN PERFORM public.fn_create_fx_conversion_snapshot_internal('manual_adjustment','unsupported-currency',1,'ZZZ',current_date,NULL,'snapshot-unsupported-currency-01');
   EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true; END;
   IF NOT bad THEN RAISE EXCEPTION 'Unsupported source currency accepted'; END IF;
   UPDATE public.currency_master SET is_active=false WHERE currency_code='EUR';
   bad:=false;
-  BEGIN PERFORM public.rpc_create_fx_conversion_snapshot_v1('manual_adjustment','inactive-currency',1,'EUR',current_date,NULL,'snapshot-inactive-currency-01');
+  BEGIN PERFORM public.fn_create_fx_conversion_snapshot_internal('manual_adjustment','inactive-currency',1,'EUR',current_date,NULL,'snapshot-inactive-currency-01');
   EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true; END;
   IF NOT bad THEN RAISE EXCEPTION 'Inactive source currency accepted'; END IF;
 
@@ -231,14 +231,14 @@ BEGIN
   -- Finance permission and active-company boundary.
   PERFORM set_config('test.permissions','shipments',false);
   bad:=false;
-  BEGIN PERFORM public.rpc_create_fx_conversion_snapshot_v1('shipment_cost','no-finance',1,'USD',current_date,rate_today,'snapshot-no-finance-01');
+  BEGIN PERFORM public.fn_create_fx_conversion_snapshot_internal('shipment_cost','no-finance',1,'USD',current_date,rate_today,'snapshot-no-finance-01');
   EXCEPTION WHEN insufficient_privilege THEN bad:=true; END;
   IF NOT bad THEN RAISE EXCEPTION 'Non-Finance actor created FX snapshot'; END IF;
   PERFORM set_config('test.permissions','finance',false);
   PERFORM set_config('test.company_id',c2::text,false);
   PERFORM set_config('test.user_id',owner2::text,false);
   bad:=false;
-  BEGIN PERFORM public.rpc_create_fx_conversion_snapshot_v1('manual_adjustment','foreign-snapshot',1,'THB',current_date,rate_today,'snapshot-foreign-tenant-01');
+  BEGIN PERFORM public.fn_create_fx_conversion_snapshot_internal('manual_adjustment','foreign-snapshot',1,'THB',current_date,rate_today,'snapshot-foreign-tenant-01');
   EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true; END;
   IF NOT bad THEN RAISE EXCEPTION 'Foreign tenant rate was accepted'; END IF;
 
@@ -246,8 +246,9 @@ BEGIN
      OR has_table_privilege('authenticated','public.fx_conversion_snapshots','UPDATE')
      OR has_table_privilege('authenticated','public.fx_conversion_snapshot_events','DELETE')
      OR has_table_privilege('anon','public.fx_conversion_snapshots','SELECT')
-     OR has_function_privilege('anon','public.rpc_create_fx_conversion_snapshot_v1(text,text,numeric,text,date,uuid,text)','EXECUTE')
-     OR has_function_privilege('service_role','public.rpc_create_fx_conversion_snapshot_v1(text,text,numeric,text,date,uuid,text)','EXECUTE') THEN
+     OR has_function_privilege('anon','public.fn_create_fx_conversion_snapshot_internal(text,text,numeric,text,date,uuid,text)','EXECUTE')
+     OR has_function_privilege('service_role','public.fn_create_fx_conversion_snapshot_internal(text,text,numeric,text,date,uuid,text)','EXECUTE')
+     OR has_function_privilege('authenticated','public.fn_create_fx_conversion_snapshot_internal(text,text,numeric,text,date,uuid,text)','EXECUTE') THEN
     RAISE EXCEPTION 'FX snapshot direct-write or privileged RPC ACL is unsafe';
   END IF;
 END
