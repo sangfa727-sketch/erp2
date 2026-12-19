@@ -168,7 +168,18 @@ BEGIN
   END;
   IF NOT failed THEN RAISE EXCEPTION 'Locked Shipment Cost Allocation was mutable'; END IF;
 
-  UPDATE public.shipment_cost_lines SET approval_status='approved',posting_status='posted' WHERE id=cost1;
+  failed:=false;
+  BEGIN
+    UPDATE public.shipment_cost_lines SET approval_status='approved',posting_status='posted' WHERE id=cost1;
+  EXCEPTION WHEN check_violation THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Shipment cost posting bypassed the required functional-currency/FX snapshot gate'; END IF;
+
+  UPDATE public.shipment_cost_lines
+  SET approval_status='approved',posting_status='posted',
+      functional_currency_code='MMK',fx_rate=1,functional_amount=100,
+      fx_rate_date=current_date,fx_source='isolated fixture: same-currency'
+  WHERE id=cost1;
 
   INSERT INTO public.shipment_cost_payables(
     id,company_id,cost_line_id,payee_contact_id,currency_code,recognized_amount,
