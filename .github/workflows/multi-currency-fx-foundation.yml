@@ -1,0 +1,38 @@
+name: Multi-Currency FX Foundation
+on:
+  push:
+    branches: [main, 'accounting/**']
+    paths:
+      - 'supabase/migrations/20261219210000_multi_currency_fx_foundation.sql'
+      - 'supabase/tests/fx_foundation_*.sql'
+      - '.github/workflows/multi-currency-fx-foundation.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'supabase/migrations/20261219210000_multi_currency_fx_foundation.sql'
+      - 'supabase/tests/fx_foundation_*.sql'
+      - '.github/workflows/multi-currency-fx-foundation.yml'
+jobs:
+  postgres17-runtime:
+    name: Multi-Currency FX Foundation PostgreSQL 17 Runtime
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: fx_foundation_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d fx_foundation_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply isolated fixture, migration and runtime assertions
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/fx_foundation_test
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/fx_foundation_runtime.sql
