@@ -439,7 +439,7 @@ BEGIN
   SELECT c.current_balance,c.contact_name INTO v_supplier_balance,v_supplier_name
   FROM public.contacts c
   WHERE c.id=v_payable.payee_contact_id AND c.company_id=v_company
-    AND lower(c.contact_type) IN ('supplier','both') AND NOT coalesce(c.is_deleted,false)
+    AND lower(c.contact_type) ='supplier' AND NOT coalesce(c.is_deleted,false)
   FOR UPDATE;
   IF NOT FOUND OR coalesce(v_supplier_balance,0)<p_amount THEN
     RAISE EXCEPTION 'Supplier balance is insufficient or supplier is inactive' USING ERRCODE='22023';
