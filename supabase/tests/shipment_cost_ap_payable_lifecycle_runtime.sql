@@ -111,6 +111,7 @@ BEGIN
     OR (SELECT posting_status FROM public.shipment_cost_lines WHERE id=cost_id)<>'posted'
     OR (SELECT current_balance FROM public.contacts WHERE id=supplier_id)<>100
     OR (SELECT recognized_amount FROM public.shipment_cost_payables WHERE id=payable_id)<>100
+    OR (SELECT recognition_date FROM public.shipment_cost_payables WHERE id=payable_id)<>current_date
     OR (SELECT sum(debit-credit) FROM public.ledger WHERE entry_group_id=group_id)<>0
     OR (SELECT debit FROM public.ledger WHERE entry_group_id=group_id AND account_code='5200')<>100
     OR (SELECT credit FROM public.ledger WHERE entry_group_id=group_id AND account_code='2100')<>100 THEN
@@ -143,12 +144,25 @@ BEGIN
     OR (replay->>'settlement_id')::uuid IS DISTINCT FROM settlement_id THEN
   RAISE EXCEPTION 'Cash settlement idempotent replay failed';
  END IF;
+ INSERT INTO public.company_accounting_period_locks(company_id,period_start,period_end,reason)
+ VALUES(c,current_date,current_date,'Settlement runtime lock');
+ bad:=false;
+ BEGIN
+  PERFORM public.rpc_settle_shipment_cost_payable_v1(
+   payable_id,1,'cash',NULL,current_date,'ap-settle-locked-01');
+ EXCEPTION WHEN SQLSTATE '55000' THEN bad:=true;
+ END;
+ IF NOT bad THEN RAISE EXCEPTION 'Locked period accepted Shipment Cost payable settlement'; END IF;
+ DELETE FROM public.company_accounting_period_locks WHERE company_id=c;
+
  result:=public.rpc_settle_shipment_cost_payable_v1(
   payable_id,60,'bank',bank_id,current_date,'ap-settle-bank-0001');
  IF (result->>'outstanding_amount')::numeric<>0
     OR (result->>'settlement_status')<>'paid'
     OR (SELECT current_balance FROM public.contacts WHERE id=supplier_id)<>0
-    OR (SELECT current_balance FROM public.bank_accounts WHERE id=bank_id)<>940 THEN
+    OR (SELECT current_balance FROM public.bank_accounts WHERE id=bank_id)<>940
+    OR (SELECT count(*) FROM public.shipment_cost_events WHERE cost_line_id=cost_id
+        AND event_type IN ('payable_recognized','payable_settled'))<>3 THEN
   RAISE EXCEPTION 'Final Bank settlement did not close payable and update balances';
  END IF;
  bad:=false;
