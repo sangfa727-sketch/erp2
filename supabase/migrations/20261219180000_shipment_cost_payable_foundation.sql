@@ -555,11 +555,17 @@ BEGIN
   IF TG_TABLE_NAME IN ('transport_trip_events','shipment_cost_payables','shipment_cost_settlements','shipment_cost_events') THEN
     RAISE EXCEPTION 'Shipment cost financial history is immutable; use a controlled reversal and replacement' USING ERRCODE='55000';
   END IF;
-  IF TG_TABLE_NAME='shipment_cost_allocations' AND OLD.allocation_status<>'draft' THEN
-    RAISE EXCEPTION 'Locked shipment cost allocations are immutable; use a controlled reversal and replacement' USING ERRCODE='55000';
-  END IF;
-  IF TG_TABLE_NAME='shipment_cost_lines' AND (OLD.approval_status<>'draft' OR OLD.posting_status<>'unposted') THEN
-    RAISE EXCEPTION 'Posted shipment cost lines are immutable; use a controlled reversal and replacement' USING ERRCODE='55000';
+  -- Keep table-specific OLD field access inside nested branches. PostgreSQL may
+  -- reorder boolean predicates, so a TG_TABLE_NAME AND OLD.column guard is unsafe
+  -- when this trigger function is shared across tables with different row types.
+  IF TG_TABLE_NAME='shipment_cost_allocations' THEN
+    IF OLD.allocation_status<>'draft' THEN
+      RAISE EXCEPTION 'Locked shipment cost allocations are immutable; use a controlled reversal and replacement' USING ERRCODE='55000';
+    END IF;
+  ELSIF TG_TABLE_NAME='shipment_cost_lines' THEN
+    IF OLD.approval_status<>'draft' OR OLD.posting_status<>'unposted' THEN
+      RAISE EXCEPTION 'Posted shipment cost lines are immutable; use a controlled reversal and replacement' USING ERRCODE='55000';
+    END IF;
   END IF;
   IF TG_OP='DELETE' THEN RETURN OLD; END IF;
   RETURN NEW;
