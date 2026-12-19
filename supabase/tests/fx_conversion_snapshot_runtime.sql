@@ -20,6 +20,14 @@ DECLARE
   owner5 uuid:='20000000-0000-4000-8000-000000000009';
   owner6 uuid:='20000000-0000-4000-8000-000000000010';
   fin3 uuid:='20000000-0000-4000-8000-000000000005';
+  fin3a uuid:='20000000-0000-4000-8000-000000000011';
+  fin3b uuid:='20000000-0000-4000-8000-000000000012';
+  fin4a uuid:='20000000-0000-4000-8000-000000000013';
+  fin4b uuid:='20000000-0000-4000-8000-000000000014';
+  fin5a uuid:='20000000-0000-4000-8000-000000000015';
+  fin5b uuid:='20000000-0000-4000-8000-000000000016';
+  fin6a uuid:='20000000-0000-4000-8000-000000000017';
+  fin6b uuid:='20000000-0000-4000-8000-000000000018';
   rate_today uuid;
   rate_day3 uuid;
   rate_day4 uuid;
@@ -27,6 +35,10 @@ DECLARE
   rate_pending uuid;
   rate_rejected uuid;
   rate_other_company uuid;
+  rate_jpy uuid;
+  rate_vnd uuid;
+  rate_krw uuid;
+  rate_lak uuid;
   r jsonb;
   snap_id uuid;
   n integer;
@@ -39,7 +51,11 @@ BEGIN
     (fin2,c1,fin2::text,'finance'),(owner2,c2,owner2::text,'owner'),
     (fin3,c2,fin3::text,'finance'),(owner3,c3,owner3::text,'owner'),
     (owner4,c4,owner4::text,'owner'),(owner5,c5,owner5::text,'owner'),
-    (owner6,c6,owner6::text,'owner');
+    (owner6,c6,owner6::text,'owner'),
+    (fin3a,c3,fin3a::text,'finance'),(fin3b,c3,fin3b::text,'finance'),
+    (fin4a,c4,fin4a::text,'finance'),(fin4b,c4,fin4b::text,'finance'),
+    (fin5a,c5,fin5a::text,'finance'),(fin5b,c5,fin5b::text,'finance'),
+    (fin6a,c6,fin6a::text,'finance'),(fin6b,c6,fin6b::text,'finance');
 
   IF (SELECT minor_unit FROM public.currency_master WHERE currency_code='MMK')<>2
      OR (SELECT minor_unit FROM public.currency_master WHERE currency_code='LAK')<>2
@@ -60,26 +76,68 @@ BEGIN
   END;
   IF NOT bad THEN RAISE EXCEPTION 'Snapshot accepted without configured functional currency'; END IF;
   PERFORM public.rpc_owner_set_functional_currency('JPY');
-  r:=public.fn_create_fx_conversion_snapshot_internal('manual_adjustment','jpy-minor-unit',1.5,'JPY',current_date,NULL,'snapshot-jpy-minor-01');
-  IF (r->>'functional_amount')::numeric<>2 THEN RAISE EXCEPTION 'JPY zero-minor-unit rounding failed'; END IF;
+  bad:=false;
+  BEGIN PERFORM public.fn_create_fx_conversion_snapshot_internal('manual_adjustment','jpy-invalid-source-precision',1.5,'JPY',current_date,NULL,'snapshot-jpy-invalid-precision-01');
+  EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true; END;
+  IF NOT bad THEN RAISE EXCEPTION 'JPY source amount with fractional minor unit accepted'; END IF;
+  r:=public.fn_create_fx_conversion_snapshot_internal('manual_adjustment','jpy-identity',2,'JPY',current_date,NULL,'snapshot-jpy-identity-01');
+  IF (r->>'functional_amount')::numeric<>2 THEN RAISE EXCEPTION 'JPY identity conversion failed'; END IF;
+  PERFORM set_config('test.user_id',fin3a::text,false);
+  r:=public.rpc_submit_fx_rate('USD',current_date,1.5,'PG17 test','USD-JPY','fx-snap-jpy-01');
+  rate_jpy:=(r->>'fx_rate_id')::uuid;
+  PERFORM set_config('test.user_id',fin3b::text,false);
+  PERFORM public.rpc_review_fx_rate(rate_jpy,true,'Independent JPY rate approval');
+  PERFORM set_config('test.user_id',fin3a::text,false);
+  r:=public.fn_create_fx_conversion_snapshot_internal('manual_adjustment','jpy-converted',1,'USD',current_date,rate_jpy,'snapshot-jpy-converted-01');
+  IF (r->>'functional_amount')::numeric<>2 THEN RAISE EXCEPTION 'JPY functional minor-unit conversion rounding failed'; END IF;
 
   PERFORM set_config('test.company_id',c4::text,false);
   PERFORM set_config('test.user_id',owner4::text,false);
   PERFORM public.rpc_owner_set_functional_currency('VND');
-  r:=public.fn_create_fx_conversion_snapshot_internal('manual_adjustment','vnd-minor-unit',1.5,'VND',current_date,NULL,'snapshot-vnd-minor-01');
-  IF (r->>'functional_amount')::numeric<>2 THEN RAISE EXCEPTION 'VND zero-minor-unit rounding failed'; END IF;
+  bad:=false;
+  BEGIN PERFORM public.fn_create_fx_conversion_snapshot_internal('manual_adjustment','vnd-invalid-source-precision',1.5,'VND',current_date,NULL,'snapshot-vnd-invalid-precision-01');
+  EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true; END;
+  IF NOT bad THEN RAISE EXCEPTION 'VND source amount with fractional minor unit accepted'; END IF;
+  PERFORM set_config('test.user_id',fin4a::text,false);
+  r:=public.rpc_submit_fx_rate('USD',current_date,1.5,'PG17 test','USD-VND','fx-snap-vnd-01');
+  rate_vnd:=(r->>'fx_rate_id')::uuid;
+  PERFORM set_config('test.user_id',fin4b::text,false);
+  PERFORM public.rpc_review_fx_rate(rate_vnd,true,'Independent VND rate approval');
+  PERFORM set_config('test.user_id',fin4a::text,false);
+  r:=public.fn_create_fx_conversion_snapshot_internal('manual_adjustment','vnd-converted',1,'USD',current_date,rate_vnd,'snapshot-vnd-converted-01');
+  IF (r->>'functional_amount')::numeric<>2 THEN RAISE EXCEPTION 'VND functional minor-unit conversion rounding failed'; END IF;
 
   PERFORM set_config('test.company_id',c5::text,false);
   PERFORM set_config('test.user_id',owner5::text,false);
   PERFORM public.rpc_owner_set_functional_currency('KRW');
-  r:=public.fn_create_fx_conversion_snapshot_internal('manual_adjustment','krw-minor-unit',1.5,'KRW',current_date,NULL,'snapshot-krw-minor-01');
-  IF (r->>'functional_amount')::numeric<>2 THEN RAISE EXCEPTION 'KRW zero-minor-unit rounding failed'; END IF;
+  bad:=false;
+  BEGIN PERFORM public.fn_create_fx_conversion_snapshot_internal('manual_adjustment','krw-invalid-source-precision',1.5,'KRW',current_date,NULL,'snapshot-krw-invalid-precision-01');
+  EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true; END;
+  IF NOT bad THEN RAISE EXCEPTION 'KRW source amount with fractional minor unit accepted'; END IF;
+  PERFORM set_config('test.user_id',fin5a::text,false);
+  r:=public.rpc_submit_fx_rate('USD',current_date,1.5,'PG17 test','USD-KRW','fx-snap-krw-01');
+  rate_krw:=(r->>'fx_rate_id')::uuid;
+  PERFORM set_config('test.user_id',fin5b::text,false);
+  PERFORM public.rpc_review_fx_rate(rate_krw,true,'Independent KRW rate approval');
+  PERFORM set_config('test.user_id',fin5a::text,false);
+  r:=public.fn_create_fx_conversion_snapshot_internal('manual_adjustment','krw-converted',1,'USD',current_date,rate_krw,'snapshot-krw-converted-01');
+  IF (r->>'functional_amount')::numeric<>2 THEN RAISE EXCEPTION 'KRW functional minor-unit conversion rounding failed'; END IF;
 
   PERFORM set_config('test.company_id',c6::text,false);
   PERFORM set_config('test.user_id',owner6::text,false);
   PERFORM public.rpc_owner_set_functional_currency('LAK');
-  r:=public.fn_create_fx_conversion_snapshot_internal('manual_adjustment','lak-minor-unit',1.005,'LAK',current_date,NULL,'snapshot-lak-minor-01');
-  IF (r->>'functional_amount')::numeric<>1.01 THEN RAISE EXCEPTION 'LAK two-minor-unit rounding failed'; END IF;
+  bad:=false;
+  BEGIN PERFORM public.fn_create_fx_conversion_snapshot_internal('manual_adjustment','lak-invalid-source-precision',1.005,'LAK',current_date,NULL,'snapshot-lak-invalid-precision-01');
+  EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true; END;
+  IF NOT bad THEN RAISE EXCEPTION 'LAK source amount with excess minor-unit precision accepted'; END IF;
+  PERFORM set_config('test.user_id',fin6a::text,false);
+  r:=public.rpc_submit_fx_rate('USD',current_date,1.005,'PG17 test','USD-LAK','fx-snap-lak-01');
+  rate_lak:=(r->>'fx_rate_id')::uuid;
+  PERFORM set_config('test.user_id',fin6b::text,false);
+  PERFORM public.rpc_review_fx_rate(rate_lak,true,'Independent LAK rate approval');
+  PERFORM set_config('test.user_id',fin6a::text,false);
+  r:=public.fn_create_fx_conversion_snapshot_internal('manual_adjustment','lak-converted',1,'USD',current_date,rate_lak,'snapshot-lak-converted-01');
+  IF (r->>'functional_amount')::numeric<>1.01 THEN RAISE EXCEPTION 'LAK functional minor-unit conversion rounding failed'; END IF;
 
   PERFORM set_config('test.company_id',c1::text,false);
 
@@ -106,15 +164,15 @@ BEGIN
   EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true; END;
   IF NOT bad THEN RAISE EXCEPTION 'Infinite FX rate accepted'; END IF;
 
-  r:=public.rpc_submit_fx_rate('USD',current_date,2.5,'PG17 test','TODAY','fx-snap-today-01');
+  r:=public.rpc_submit_fx_rate('USD',current_date,0.5,'PG17 test','TODAY','fx-snap-today-01');
   rate_today:=(r->>'fx_rate_id')::uuid;
-  r:=public.rpc_submit_fx_rate('USD',current_date-3,2.5,'PG17 test','DAY3','fx-snap-day3-01');
+  r:=public.rpc_submit_fx_rate('USD',current_date-3,0.5,'PG17 test','DAY3','fx-snap-day3-01');
   rate_day3:=(r->>'fx_rate_id')::uuid;
-  r:=public.rpc_submit_fx_rate('USD',current_date-4,2.5,'PG17 test','DAY4','fx-snap-day4-01');
+  r:=public.rpc_submit_fx_rate('USD',current_date-4,0.5,'PG17 test','DAY4','fx-snap-day4-01');
   rate_day4:=(r->>'fx_rate_id')::uuid;
-  r:=public.rpc_submit_fx_rate('USD',current_date+1,2.5,'PG17 test','FUTURE','fx-snap-future-01');
+  r:=public.rpc_submit_fx_rate('USD',current_date+1,0.5,'PG17 test','FUTURE','fx-snap-future-01');
   rate_future:=(r->>'fx_rate_id')::uuid;
-  r:=public.rpc_submit_fx_rate('USD',current_date-1,2.5,'PG17 test','PENDING','fx-snap-pending-01');
+  r:=public.rpc_submit_fx_rate('USD',current_date-1,0.5,'PG17 test','PENDING','fx-snap-pending-01');
   rate_pending:=(r->>'fx_rate_id')::uuid;
   r:=public.rpc_submit_fx_rate('THB',current_date,1.25,'PG17 test','REJECTED','fx-snap-rejected-01');
   rate_rejected:=(r->>'fx_rate_id')::uuid;
@@ -147,25 +205,25 @@ BEGIN
   PERFORM set_config('test.user_id',fin1::text,false);
 
   -- Exact approved rate, numeric arithmetic, and positive/negative half-unit rounding.
-  r:=public.fn_create_fx_conversion_snapshot_internal('shipment_cost','cost-001',0.002,'USD',current_date,rate_today,'snapshot-positive-half-01');
+  r:=public.fn_create_fx_conversion_snapshot_internal('shipment_cost','cost-001',0.01,'USD',current_date,rate_today,'snapshot-positive-half-01');
   snap_id:=(r->>'snapshot_id')::uuid;
   IF (r->>'functional_amount')::numeric<>0.01 OR (r->>'idempotent_replay')::boolean THEN
     RAISE EXCEPTION 'Positive half-unit rounding or initial snapshot failed: %',r;
   END IF;
-  r:=public.fn_create_fx_conversion_snapshot_internal('shipment_cost','cost-002',-0.002,'USD',current_date,rate_today,'snapshot-negative-half-01');
+  r:=public.fn_create_fx_conversion_snapshot_internal('shipment_cost','cost-002',-0.01,'USD',current_date,rate_today,'snapshot-negative-half-01');
   IF (r->>'functional_amount')::numeric<>-0.01 THEN
     RAISE EXCEPTION 'Negative half-unit rounding must be away from zero: %',r;
   END IF;
 
   -- Exact idempotent retry; changed payload on same key must fail without creating a row.
-  r:=public.fn_create_fx_conversion_snapshot_internal('shipment_cost','cost-001',0.002,'USD',current_date,rate_today,'snapshot-positive-half-01');
+  r:=public.fn_create_fx_conversion_snapshot_internal('shipment_cost','cost-001',0.01,'USD',current_date,rate_today,'snapshot-positive-half-01');
   IF (r->>'snapshot_id')::uuid<>snap_id OR (r->>'idempotent_replay')::boolean IS NOT TRUE THEN
     RAISE EXCEPTION 'Snapshot exact retry did not replay';
   END IF;
   SELECT count(*) INTO n FROM public.fx_conversion_snapshots WHERE company_id=c1;
   bad:=false;
   BEGIN
-    PERFORM public.fn_create_fx_conversion_snapshot_internal('shipment_cost','cost-001',0.003,'USD',current_date,rate_today,'snapshot-positive-half-01');
+    PERFORM public.fn_create_fx_conversion_snapshot_internal('shipment_cost','cost-001',0.02,'USD',current_date,rate_today,'snapshot-positive-half-01');
   EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true;
   END;
   IF NOT bad THEN RAISE EXCEPTION 'Changed payload idempotency reuse accepted'; END IF;
@@ -175,7 +233,7 @@ BEGIN
 
   -- Three calendar days inclusive; four days stale and future effective date are blocked.
   r:=public.fn_create_fx_conversion_snapshot_internal('manual_adjustment','boundary-day3',1,'USD',current_date,rate_day3,'snapshot-day3-boundary-01');
-  IF (r->>'functional_amount')::numeric<>2.5 THEN RAISE EXCEPTION 'Day-3 inclusive boundary failed'; END IF;
+  IF (r->>'functional_amount')::numeric<>0.5 THEN RAISE EXCEPTION 'Day-3 inclusive boundary failed'; END IF;
   bad:=false;
   BEGIN PERFORM public.fn_create_fx_conversion_snapshot_internal('manual_adjustment','stale-day4',1,'USD',current_date,rate_day4,'snapshot-stale-day4-01');
   EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true; END;
@@ -204,8 +262,12 @@ BEGIN
   IF NOT bad THEN RAISE EXCEPTION 'Wrong currency-pair FX rate accepted'; END IF;
 
   -- Same-currency identity conversion is 1:1 and must not accept an FX row.
-  r:=public.fn_create_fx_conversion_snapshot_internal('cash_receipt','same-currency',12.345,'MMK',current_date,NULL,'snapshot-same-currency-01');
-  IF (r->>'functional_amount')::numeric<>12.35 THEN RAISE EXCEPTION 'Same-currency identity conversion failed'; END IF;
+  bad:=false;
+  BEGIN PERFORM public.fn_create_fx_conversion_snapshot_internal('cash_receipt','invalid-mmk-source-precision',12.345,'MMK',current_date,NULL,'snapshot-invalid-mmk-precision-01');
+  EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true; END;
+  IF NOT bad THEN RAISE EXCEPTION 'MMK source amount with excess minor-unit precision accepted'; END IF;
+  r:=public.fn_create_fx_conversion_snapshot_internal('cash_receipt','same-currency',12.34,'MMK',current_date,NULL,'snapshot-same-currency-01');
+  IF (r->>'functional_amount')::numeric<>12.34 THEN RAISE EXCEPTION 'Same-currency identity conversion failed'; END IF;
   bad:=false;
   BEGIN PERFORM public.fn_create_fx_conversion_snapshot_internal('cash_receipt','same-currency-with-rate',1,'MMK',current_date,rate_today,'snapshot-same-currency-rate-01');
   EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true; END;
