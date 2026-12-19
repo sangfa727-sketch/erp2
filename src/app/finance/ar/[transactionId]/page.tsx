@@ -90,7 +90,7 @@ export default function ARTransactionSourceDetailPage() {
                 <div className="erp-record-metric"><p className="erp-record-metric-label">{tr.received_at_sale}</p><p className="erp-record-metric-value">K {money(tx.amount_received)}</p></div>
                 <div className="erp-record-metric"><p className="erp-record-metric-label">{tr.calculated_outstanding}</p><p className="erp-record-metric-value">K {money(integrity.verified_outstanding)}</p></div>
                 <div className="erp-record-metric"><p className="erp-record-metric-label">{tr.customer_balance}</p><p className="erp-record-metric-value">{tx.customer_current_balance == null ? '—' : `K ${money(tx.customer_current_balance)}`}</p></div>
-                <div className="erp-record-metric"><p className="erp-record-metric-label">{tr.unallocated_payments}</p><p className="erp-record-metric-value">K {money(integrity.unallocated_customer_payment)}</p></div>
+                <div className="erp-record-metric"><p className="erp-record-metric-label">{tr.unallocated_payments}</p><p className="erp-record-metric-value">{tx.customer_id ? `K ${money(integrity.unallocated_customer_payment)}` : '—'}</p></div>
                 <div className="erp-record-metric"><p className="erp-record-metric-label">{tr.balance_variance}</p><p className="erp-record-metric-value">{detail.customer_reconciliation?.balance_variance == null ? '—' : `K ${money(detail.customer_reconciliation.balance_variance)}`}</p></div>
               </div>
             </section>
