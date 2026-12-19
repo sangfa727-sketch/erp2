@@ -1,7 +1,6 @@
 \set ON_ERROR_STOP on
 \i supabase/tests/shipment_cost_fx_snapshot_fixture.sql
 \i supabase/migrations/20261219180000_shipment_cost_payable_foundation.sql
-\i supabase/migrations/20261219200000_shipment_operational_rpc_lifecycle.sql
 \i supabase/migrations/20261219210000_multi_currency_fx_foundation.sql
 \i supabase/migrations/20261219230000_fx_conversion_snapshot_engine.sql
 \i supabase/migrations/20261219240000_shipment_cost_fx_snapshot_integration.sql
