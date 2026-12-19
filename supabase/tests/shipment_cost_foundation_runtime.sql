@@ -101,6 +101,15 @@ BEGIN
   INSERT INTO public.stage_cargo(id,company_id,stage_id,trip_cargo_id,planned_qty,dispatched_qty,created_by)
   VALUES(stage_cargo1,c1,stage1,cargo1,10,10,u1);
 
+  INSERT INTO public.transport_trip_events(company_id,trip_id,stage_id,trip_cargo_id,stage_cargo_id,event_type,actor_profile_id,after_snapshot)
+  VALUES(c1,trip1,stage1,cargo1,stage_cargo1,'stage_cargo_dispatched',u1,'{"dispatched_qty":10}');
+  failed:=false;
+  BEGIN
+    UPDATE public.transport_trip_events SET reason='tampered' WHERE trip_id=trip1;
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Transport trip event history was mutable'; END IF;
+
   failed:=false;
   BEGIN
     INSERT INTO public.stage_cargo(company_id,stage_id,trip_cargo_id,planned_qty,created_by)
@@ -207,6 +216,7 @@ BEGIN
   IF NOT failed THEN RAISE EXCEPTION 'Posted Shipment Cost Line was mutable'; END IF;
 
   IF has_table_privilege('authenticated','public.transport_trips','INSERT')
+     OR has_table_privilege('authenticated','public.transport_trip_events','INSERT')
      OR has_table_privilege('authenticated','public.shipment_cost_payables','UPDATE')
      OR has_table_privilege('authenticated','public.shipment_cost_settlements','DELETE') THEN
     RAISE EXCEPTION 'Authenticated direct write privileges unexpectedly granted';
