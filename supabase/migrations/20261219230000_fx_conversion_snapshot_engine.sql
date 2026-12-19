@@ -118,6 +118,7 @@ DECLARE
   v_source_id text := nullif(btrim(p_source_id),'');
   v_key text := btrim(coalesce(p_idempotency_key,''));
   v_minor smallint;
+  v_source_minor smallint;
   v_rate numeric(24,12) := 1;
   v_rate_date date;
   v_rate_source text := 'functional currency identity';
@@ -149,10 +150,10 @@ BEGIN
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Functional currency is unsupported or inactive' USING ERRCODE='22023';
   END IF;
-  IF NOT EXISTS (
-    SELECT 1 FROM public.currency_master c
-    WHERE c.currency_code=v_source AND c.is_active
-  ) THEN
+  SELECT c.minor_unit INTO v_source_minor
+  FROM public.currency_master c
+  WHERE c.currency_code=v_source AND c.is_active;
+  IF NOT FOUND THEN
     RAISE EXCEPTION 'Source currency is unsupported or inactive' USING ERRCODE='22023';
   END IF;
   IF v_source_type !~ '^[a-z][a-z0-9_]{1,63}$'
@@ -162,7 +163,7 @@ BEGIN
      OR p_source_amount=0
      OR p_source_amount::text IN ('NaN','Infinity','-Infinity')
      OR abs(p_source_amount)>=10000000000000000
-     OR p_source_amount<>round(p_source_amount,8)
+     OR p_source_amount<>round(p_source_amount,v_source_minor)
      OR length(v_key) NOT BETWEEN 8 AND 128 THEN
     RAISE EXCEPTION 'Invalid source identity, amount precision, transaction date or idempotency key'
       USING ERRCODE='22023';
