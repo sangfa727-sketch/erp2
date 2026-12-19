@@ -1047,6 +1047,8 @@
     "source_detail": "รายละเอียดต้นทาง",
     "sale_transaction": "รายการขาย",
     "ledger_ar_total": "ยอดรวมบัญชี AR",
-    "voided": "ยกเลิกแล้ว"
+    "voided": "ยกเลิกแล้ว",
+    "verified": "ตรวจสอบแล้ว",
+    "review": "ต้องตรวจสอบ"
   }
 }
