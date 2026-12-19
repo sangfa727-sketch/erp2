@@ -1,0 +1,242 @@
+\set ON_ERROR_STOP on
+\i supabase/tests/shipment_cost_fx_snapshot_fixture.sql
+
+ALTER TABLE public.contacts
+  ADD COLUMN contact_name text NOT NULL DEFAULT 'Supplier',
+  ADD COLUMN current_balance numeric NOT NULL DEFAULT 0;
+ALTER TABLE public.bank_accounts
+  ADD COLUMN current_balance numeric NOT NULL DEFAULT 0,
+  ADD COLUMN opening_balance numeric NOT NULL DEFAULT 0;
+
+CREATE TABLE public.chart_of_accounts(
+  code text PRIMARY KEY,name text NOT NULL,account_type text NOT NULL
+);
+CREATE TABLE public.company_chart_of_accounts(
+  company_id uuid NOT NULL REFERENCES public.companies(id),
+  code text NOT NULL REFERENCES public.chart_of_accounts(code),
+  name text NOT NULL,account_type text NOT NULL,is_active boolean NOT NULL DEFAULT true,
+  PRIMARY KEY(company_id,code)
+);
+CREATE TABLE public.ledger(
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  company_id uuid NOT NULL,account_code text NOT NULL,
+  debit numeric NOT NULL DEFAULT 0,credit numeric NOT NULL DEFAULT 0,
+  entry_group_id uuid NOT NULL,reversal_of_entry_group_id uuid,ref_id uuid,
+  description text,created_at timestamptz NOT NULL DEFAULT now(),bank_account_id uuid
+);
+CREATE TABLE public.company_accounting_period_locks(
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),company_id uuid NOT NULL,
+  period_start date NOT NULL,period_end date NOT NULL,reason text NOT NULL,
+  is_locked boolean NOT NULL DEFAULT true
+);
+CREATE OR REPLACE FUNCTION public.fn_company_accounting_date(p_company_id uuid,p_at timestamptz DEFAULT NULL)
+RETURNS date LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp
+AS $fn$
+  SELECT ((coalesce(p_at,now()) AT TIME ZONE c.accounting_timezone)::date)
+  FROM public.companies c WHERE c.id=p_company_id
+$fn$;
+CREATE OR REPLACE FUNCTION public.fn_assert_accounting_period_open_date(p_company_id uuid,p_date date)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp
+AS $fn$
+BEGIN
+  IF p_company_id IS NULL OR p_date IS NULL THEN
+    RAISE EXCEPTION 'Company and accounting date are required' USING ERRCODE='22023';
+  END IF;
+  PERFORM 1 FROM public.companies WHERE id=p_company_id FOR SHARE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Company does not exist' USING ERRCODE='23503'; END IF;
+  IF EXISTS(SELECT 1 FROM public.company_accounting_period_locks
+    WHERE company_id=p_company_id AND is_locked AND p_date BETWEEN period_start AND period_end) THEN
+    RAISE EXCEPTION 'Accounting period is locked for the selected transaction date' USING ERRCODE='55000';
+  END IF;
+END
+$fn$;
+
+\i supabase/migrations/20261219180000_shipment_cost_payable_foundation.sql
+\i supabase/migrations/20261219210000_multi_currency_fx_foundation.sql
+\i supabase/migrations/20261219230000_fx_conversion_snapshot_engine.sql
+\i supabase/migrations/20261219240000_shipment_cost_fx_snapshot_integration.sql
+\i supabase/migrations/20261219250000_shipment_cost_approval_lifecycle.sql
+\i supabase/migrations/20261220200000_shipment_cost_ap_payable_lifecycle.sql
+
+INSERT INTO public.chart_of_accounts(code,name,account_type) VALUES
+ ('5200','Freight Clearing','Expense'),('2100','Accounts Payable','Liability'),('1001','Cash and Bank','Asset');
+
+DO $lifecycle$
+DECLARE
+ c uuid:='10000000-0000-4000-8000-000000000001';
+ owner_id uuid:='20000000-0000-4000-8000-000000000001';
+ creator_id uuid:='20000000-0000-4000-8000-000000000002';
+ reviewer_id uuid:='20000000-0000-4000-8000-000000000003';
+ supplier_id uuid:='50000000-0000-4000-8000-000000000001';
+ bank_id uuid:='60000000-0000-4000-8000-000000000001';
+ trip_id uuid:='30000000-0000-4000-8000-000000000001';
+ result jsonb; replay jsonb; cost_id uuid; payable_id uuid; settlement_id uuid;
+ no_supplier_cost uuid; unapproved_cost uuid; locked_cost uuid;
+ rate_id uuid; foreign_cost uuid; bad boolean; n integer; group_id uuid;
+BEGIN
+ INSERT INTO public.companies(id,accounting_timezone) VALUES(c,'Asia/Yangon');
+ INSERT INTO public.profiles(id,company_id,auth_user_id,role) VALUES
+  (owner_id,c,owner_id::text,'owner'),
+  (creator_id,c,creator_id::text,'finance'),
+  (reviewer_id,c,reviewer_id::text,'finance');
+ INSERT INTO public.contacts(id,company_id,contact_type,is_deleted,contact_name,current_balance)
+ VALUES(supplier_id,c,'supplier',false,'Carrier One',0);
+ INSERT INTO public.bank_accounts(id,company_id,is_active,is_deleted,current_balance,opening_balance)
+ VALUES(bank_id,c,true,false,1000,1000);
+ INSERT INTO public.company_chart_of_accounts(company_id,code,name,account_type,is_active)
+ SELECT c,code,name,account_type,true FROM public.chart_of_accounts;
+ INSERT INTO public.transport_trips(id,company_id,trip_reference,created_by)
+ VALUES(trip_id,c,'AP-LIFECYCLE-TRIP',owner_id);
+
+ PERFORM set_config('test.company_id',c::text,false);
+ PERFORM set_config('test.user_id',owner_id::text,false);
+ PERFORM set_config('test.permissions','finance,shipments,ap',false);
+ PERFORM public.rpc_owner_set_functional_currency('MMK');
+
+ -- Same-currency cost: independent submit/review, then Credit recognition.
+ PERFORM set_config('test.user_id',creator_id::text,false);
+ result:=public.rpc_create_shipment_cost_line_with_fx_v1(
+  trip_id,NULL,'freight','Carrier freight',100,'MMK',supplier_id,now(),
+  'capitalizable',NULL,'ap-cost-create-001');
+ cost_id:=(result->>'cost_line_id')::uuid;
+ PERFORM public.rpc_submit_shipment_cost_line_v1(cost_id,'ap-submit-0001');
+ PERFORM set_config('test.user_id',reviewer_id::text,false);
+ PERFORM public.rpc_review_shipment_cost_line_v1(cost_id,'approved',NULL,'ap-review-0001');
+ result:=public.rpc_post_shipment_cost_payable_v1(cost_id,current_date,'ap-recognize-0001');
+ payable_id:=(result->>'payable_id')::uuid;
+ group_id:=(result->>'ledger_entry_group_id')::uuid;
+ IF result->>'recognition_status'<>'recognized_credit'
+    OR (SELECT posting_status FROM public.shipment_cost_lines WHERE id=cost_id)<>'posted'
+    OR (SELECT current_balance FROM public.contacts WHERE id=supplier_id)<>100
+    OR (SELECT recognized_amount FROM public.shipment_cost_payables WHERE id=payable_id)<>100
+    OR (SELECT sum(debit-credit) FROM public.ledger WHERE entry_group_id=group_id)<>0
+    OR (SELECT debit FROM public.ledger WHERE entry_group_id=group_id AND account_code='5200')<>100
+    OR (SELECT credit FROM public.ledger WHERE entry_group_id=group_id AND account_code='2100')<>100 THEN
+   RAISE EXCEPTION 'Credit recognition did not atomically create payable, supplier balance and balanced ledger';
+ END IF;
+ replay:=public.rpc_post_shipment_cost_payable_v1(cost_id,current_date,'ap-recognize-0001');
+ IF (replay->>'idempotent_replay')::boolean IS NOT TRUE
+    OR (replay->>'payable_id')::uuid IS DISTINCT FROM payable_id THEN
+   RAISE EXCEPTION 'Credit recognition idempotent replay failed';
+ END IF;
+ bad:=false;
+ BEGIN
+  PERFORM public.rpc_post_shipment_cost_payable_v1(cost_id,current_date+1,'ap-recognize-0001');
+ EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true;
+ END;
+ IF NOT bad THEN RAISE EXCEPTION 'Recognition idempotency key accepted changed payload'; END IF;
+
+ -- Partial Cash settlement, then Bank settlement of the exact remainder.
+ result:=public.rpc_settle_shipment_cost_payable_v1(
+  payable_id,40,'cash',NULL,current_date,'ap-settle-cash-0001');
+ settlement_id:=(result->>'settlement_id')::uuid;
+ IF (result->>'outstanding_amount')::numeric<>60
+    OR (result->>'settlement_status')<>'partially_paid'
+    OR (SELECT current_balance FROM public.contacts WHERE id=supplier_id)<>60 THEN
+  RAISE EXCEPTION 'Partial Cash settlement did not preserve the outstanding payable';
+ END IF;
+ replay:=public.rpc_settle_shipment_cost_payable_v1(
+  payable_id,40,'cash',NULL,current_date,'ap-settle-cash-0001');
+ IF (replay->>'idempotent_replay')::boolean IS NOT TRUE
+    OR (replay->>'settlement_id')::uuid IS DISTINCT FROM settlement_id THEN
+  RAISE EXCEPTION 'Cash settlement idempotent replay failed';
+ END IF;
+ result:=public.rpc_settle_shipment_cost_payable_v1(
+  payable_id,60,'bank',bank_id,current_date,'ap-settle-bank-0001');
+ IF (result->>'outstanding_amount')::numeric<>0
+    OR (result->>'settlement_status')<>'paid'
+    OR (SELECT current_balance FROM public.contacts WHERE id=supplier_id)<>0
+    OR (SELECT current_balance FROM public.bank_accounts WHERE id=bank_id)<>940 THEN
+  RAISE EXCEPTION 'Final Bank settlement did not close payable and update balances';
+ END IF;
+ bad:=false;
+ BEGIN
+  PERFORM public.rpc_settle_shipment_cost_payable_v1(
+   payable_id,0.01,'cash',NULL,current_date,'ap-settle-overpay-01');
+ EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true;
+ END;
+ IF NOT bad THEN RAISE EXCEPTION 'Overpayment was accepted'; END IF;
+
+ -- Missing supplier and unapproved source cannot be recognized.
+ PERFORM set_config('test.user_id',creator_id::text,false);
+ result:=public.rpc_create_shipment_cost_line_with_fx_v1(
+  trip_id,NULL,'handling','No supplier',20,'MMK',NULL,now(),
+  'operating_expense',NULL,'ap-cost-create-002');
+ no_supplier_cost:=(result->>'cost_line_id')::uuid;
+ PERFORM public.rpc_submit_shipment_cost_line_v1(no_supplier_cost,'ap-submit-0002');
+ PERFORM set_config('test.user_id',reviewer_id::text,false);
+ PERFORM public.rpc_review_shipment_cost_line_v1(no_supplier_cost,'approved',NULL,'ap-review-0002');
+ bad:=false;
+ BEGIN PERFORM public.rpc_post_shipment_cost_payable_v1(no_supplier_cost,current_date,'ap-recognize-nosupplier'); 
+ EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true; END;
+ IF NOT bad THEN RAISE EXCEPTION 'Credit recognition accepted a missing supplier'; END IF;
+
+ PERFORM set_config('test.user_id',creator_id::text,false);
+ result:=public.rpc_create_shipment_cost_line_with_fx_v1(
+  trip_id,NULL,'handling','Not approved',15,'MMK',supplier_id,now(),
+  'operating_expense',NULL,'ap-cost-create-003');
+ unapproved_cost:=(result->>'cost_line_id')::uuid;
+ bad:=false;
+ BEGIN PERFORM public.rpc_post_shipment_cost_payable_v1(unapproved_cost,current_date,'ap-recognize-unapproved');
+ EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true; END;
+ IF NOT bad THEN RAISE EXCEPTION 'Unapproved cost was recognized as AP'; END IF;
+
+ -- Foreign-currency snapshot is valid for capture but blocked from AP posting until FX AP policy exists.
+ PERFORM set_config('test.user_id',creator_id::text,false);
+ result:=public.rpc_submit_fx_rate('USD',current_date,2100,'FX AP test','USD-MMK','ap-fx-rate-01');
+ rate_id:=(result->>'fx_rate_id')::uuid;
+ PERFORM set_config('test.user_id',reviewer_id::text,false);
+ PERFORM public.rpc_review_fx_rate(rate_id,true,'Independent reviewer');
+ PERFORM set_config('test.user_id',creator_id::text,false);
+ result:=public.rpc_create_shipment_cost_line_with_fx_v1(
+  trip_id,NULL,'freight','USD freight',1,'USD',supplier_id,now(),
+  'capitalizable',rate_id,'ap-cost-create-004');
+ foreign_cost:=(result->>'cost_line_id')::uuid;
+ PERFORM public.rpc_submit_shipment_cost_line_v1(foreign_cost,'ap-submit-0004');
+ PERFORM set_config('test.user_id',reviewer_id::text,false);
+ PERFORM public.rpc_review_shipment_cost_line_v1(foreign_cost,'approved',NULL,'ap-review-0004');
+ bad:=false;
+ BEGIN PERFORM public.rpc_post_shipment_cost_payable_v1(foreign_cost,current_date,'ap-recognize-fx-foreign');
+ EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true; END;
+ IF NOT bad THEN RAISE EXCEPTION 'Foreign-currency AP recognition was enabled without FX subledger policy'; END IF;
+
+ -- Locked accounting period blocks new recognition, while an exact prior replay remains read-only.
+ PERFORM set_config('test.user_id',creator_id::text,false);
+ result:=public.rpc_create_shipment_cost_line_with_fx_v1(
+  trip_id,NULL,'handling','Locked period cost',30,'MMK',supplier_id,now(),
+  'operating_expense',NULL,'ap-cost-create-005');
+ locked_cost:=(result->>'cost_line_id')::uuid;
+ PERFORM public.rpc_submit_shipment_cost_line_v1(locked_cost,'ap-submit-0005');
+ PERFORM set_config('test.user_id',reviewer_id::text,false);
+ PERFORM public.rpc_review_shipment_cost_line_v1(locked_cost,'approved',NULL,'ap-review-0005');
+ INSERT INTO public.company_accounting_period_locks(company_id,period_start,period_end,reason)
+ VALUES(c,current_date,current_date,'Runtime lock');
+ bad:=false;
+ BEGIN PERFORM public.rpc_post_shipment_cost_payable_v1(locked_cost,current_date,'ap-recognize-locked');
+ EXCEPTION WHEN SQLSTATE '55000' THEN bad:=true; END;
+ IF NOT bad THEN RAISE EXCEPTION 'Locked period accepted Shipment Cost payable recognition'; END IF;
+ DELETE FROM public.company_accounting_period_locks WHERE company_id=c;
+
+ -- Tenant B cannot recognize a Tenant A payable source.
+ PERFORM set_config('test.company_id','10000000-0000-4000-8000-000000000002',false);
+ bad:=false;
+ BEGIN PERFORM public.rpc_post_shipment_cost_payable_v1(cost_id,current_date,'ap-tenant-leak-01');
+ EXCEPTION WHEN SQLSTATE '22023' OR insufficient_privilege THEN bad:=true; END;
+ IF NOT bad THEN RAISE EXCEPTION 'Cross-tenant Shipment Cost recognition was accepted'; END IF;
+
+ -- No direct API writes or anonymous/service-role RPC execution.
+ IF has_table_privilege('authenticated','public.shipment_cost_finance_requests','INSERT')
+    OR has_table_privilege('authenticated','public.shipment_cost_payables','INSERT')
+    OR has_table_privilege('authenticated','public.shipment_cost_settlements','INSERT')
+    OR has_function_privilege('anon',to_regprocedure('public.rpc_post_shipment_cost_payable_v1(uuid,date,text)'),'EXECUTE')
+    OR has_function_privilege('service_role',to_regprocedure('public.rpc_settle_shipment_cost_payable_v1(uuid,numeric,text,uuid,date,text)'),'EXECUTE')
+    OR NOT has_function_privilege('authenticated',to_regprocedure('public.rpc_post_shipment_cost_payable_v1(uuid,date,text)'),'EXECUTE')
+    OR NOT has_function_privilege('authenticated',to_regprocedure('public.rpc_settle_shipment_cost_payable_v1(uuid,numeric,text,uuid,date,text)'),'EXECUTE') THEN
+   RAISE EXCEPTION 'Shipment Cost AP payable ACL is unsafe';
+ END IF;
+END
+$lifecycle$;
+
+SELECT 'Shipment Cost AP Payable Lifecycle PostgreSQL 17 Runtime: PASS' AS result;
