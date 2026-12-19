@@ -291,7 +291,7 @@ CREATE TABLE IF NOT EXISTS public.shipment_cost_settlements (
     (payment_method='cash' AND bank_account_id IS NULL)
     OR (payment_method='bank' AND bank_account_id IS NOT NULL)
   ),
-  CONSTRAINT shipment_cost_settlements_request_hash_check CHECK (request_hash ~ '^[0-9a-f]{64}
+  CONSTRAINT shipment_cost_settlements_request_hash_check CHECK (length(request_hash)=64 AND request_hash !~ '[^0-9a-f]' )
 );
 
 CREATE TABLE IF NOT EXISTS public.shipment_cost_events (
