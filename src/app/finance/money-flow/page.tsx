@@ -322,6 +322,26 @@ export default function MoneyFlowLedgerPage() {
     setCaseLoading(false)
   }
 
+  const addCaseNote = async () => {
+    if (!selectedCaseId) return
+    const note = window.prompt('Case အတွက် စစ်ဆေးတွေ့ရှိချက် / Evidence note ရေးပါ')
+    if (!note?.trim()) return
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(note.trim()))
+    const hash = Array.from(new Uint8Array(digest)).map(x => x.toString(16).padStart(2, '0')).join('')
+    const { error } = await supabase.rpc('rpc_add_discrepancy_evidence', {
+      p_case_id: selectedCaseId,
+      p_evidence_type: 'note',
+      p_storage_uri: null,
+      p_content_sha256: hash,
+      p_caption: note.trim().slice(0, 1000),
+    })
+    if (error) {
+      setCaseError('Evidence note မသိမ်းနိုင်ပါ။ ' + error.message)
+      return
+    }
+    await loadCaseTimeline(selectedCaseId)
+  }
+
   const transitionCase = async (nextStatus: string) => {
     if (!selectedCaseId) return
     const reason = window.prompt('ဤအခြေအနေပြောင်းလဲမှုအတွက် အကြောင်းပြချက်ရေးပါ')
@@ -483,7 +503,7 @@ export default function MoneyFlowLedgerPage() {
             {!discrepancyCases.length && !caseError && <p className="text-xs text-[var(--color-text-secondary)]">လက်ရှိကာလတွင် Persistent Case မရှိသေးပါ။</p>}
           </div>
           {selectedCaseId && <div className="mt-3 rounded-xl border border-line p-3">
-            <div className="flex items-center justify-between gap-2"><b className="text-sm">Case Investigation Timeline</b><button className="text-xs underline min-h-11 px-2" onClick={()=>setSelectedCaseId(null)}>Close</button></div>
+            <div className="flex items-center justify-between gap-2"><b className="text-sm">Case Investigation Timeline</b><div className="flex gap-1"><button className="text-xs underline min-h-11 px-2" onClick={()=>void addCaseNote()}>Add evidence note</button><button className="text-xs underline min-h-11 px-2" onClick={()=>setSelectedCaseId(null)}>Close</button></div></div>
             {caseLoading ? <p className="text-xs py-3">Loading timeline…</p> : <div className="mt-2 space-y-2">{caseEvents.map((e:any)=><div key={e.rowType+'-'+e.id} className="border-l-2 border-line pl-3 py-1">
               <p className="text-xs font-semibold">{e.event_type?.replaceAll('_',' ')} · {new Date(e.created_at).toLocaleString()}</p><p className="text-xs text-[var(--color-text-secondary)]">Actor: {e.actor_id}</p>{e.reason && <p className="text-xs">{e.reason}</p>}
               {e.payload?.root_cause && <p className="text-xs">Root cause: {e.payload.root_cause}</p>}
