@@ -765,7 +765,7 @@ export default function ARPage() {
                       <p className="erp-record-name">{row.customer_name || t.ar_unknown_customer}</p>
                       <p className="erp-record-meta">{row.trans_no}</p>
                       <span className="erp-record-pill erp-record-pill--danger mt-2"><TriangleAlert className="w-3.5 h-3.5" aria-hidden="true" />{getARReviewLabel(row.status, t)}</span>
-                      <Link href={`/finance/ar/${row.transaction_id}`} className="erp-record-action erp-record-action--tone mt-2 inline-flex">Source detail <ChevronRight className="w-4 h-4" aria-hidden="true" /></Link>
+                      <Link href={`/finance/ar/${row.transaction_id}`} className="erp-record-action erp-record-action--tone mt-2 inline-flex">{t.ar_source_detail.source_detail} <ChevronRight className="w-4 h-4" aria-hidden="true" /></Link>
                     </div>
                     <div className="erp-record-amount">
                       <p className="erp-record-amount-value !text-[var(--color-danger)]">K {Number(row.review_balance || 0).toLocaleString()}</p>
@@ -914,7 +914,7 @@ export default function ARPage() {
                       </div>
                       {debt > 0 && s.payment_enabled && (
                         <div className="erp-record-card-actions">
-                          <Link href={`/finance/ar/${s.id}`} onClick={e => e.stopPropagation()} className="erp-record-action erp-record-action--tone">Source detail <ChevronRight className="w-4 h-4" aria-hidden="true" /></Link>
+                          <Link href={`/finance/ar/${s.id}`} onClick={e => e.stopPropagation()} className="erp-record-action erp-record-action--tone">{t.ar_source_detail.source_detail} <ChevronRight className="w-4 h-4" aria-hidden="true" /></Link>
                           <button type="button" onClick={(e) => { e.stopPropagation(); openReceive(s); }} className="erp-record-action erp-record-action--success">
                             <Banknote className="w-4 h-4" aria-hidden="true" />{t.ar_receive_btn}
                           </button>
@@ -973,7 +973,7 @@ export default function ARPage() {
                           <td className="is-numeric text-success">K {Number(s.amount_received).toLocaleString()}</td>
                           <td className="is-numeric font-bold text-warning">K {debt.toLocaleString()}</td>
                           <td className="is-center">
-                            <Link href={`/finance/ar/${s.id}`} onClick={e => e.stopPropagation()} className="erp-record-action erp-record-action--tone mb-1">Detail</Link>
+                            <Link href={`/finance/ar/${s.id}`} onClick={e => e.stopPropagation()} className="erp-record-action erp-record-action--tone mb-1">{t.ar_source_detail.source_detail}</Link>
                             {debt > 0 && s.payment_enabled && (
                               <button type="button" onClick={(e) => { e.stopPropagation(); openReceive(s); }} className="erp-record-action erp-record-action--success">
                                 <Banknote className="w-4 h-4" aria-hidden="true" />{t.ar_receive_btn}
@@ -1036,7 +1036,7 @@ export default function ARPage() {
                         </td>
                         <td className="text-ink-muted">{p.notes||'-'}</td>
                         <td className="is-numeric font-bold text-success">K {Number(p.amount).toLocaleString()}</td>
-                        <td className="is-center">{p.transaction_id ? <Link href={`/finance/ar/${p.transaction_id}`} className="erp-record-action erp-record-action--tone">Detail</Link> : '-'}</td>
+                        <td className="is-center">{p.transaction_id ? <Link href={`/finance/ar/${p.transaction_id}`} className="erp-record-action erp-record-action--tone">{t.ar_source_detail.source_detail}</Link> : '-'}</td>
                       </tr>
                     ))}
                   </tbody>
