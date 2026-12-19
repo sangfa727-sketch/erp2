@@ -107,6 +107,18 @@ $lifecycle$;
 SET ROLE authenticated;
 SELECT set_config('test.company_id','10000000-0000-4000-8000-000000000001',false);
 SELECT set_config('test.user_id','20000000-0000-4000-8000-000000000003',false);
+SELECT set_config('test.permissions','finance',false);
+DO $finance_read$
+DECLARE cost_count integer; event_count integer;
+BEGIN
+ SELECT count(*) INTO cost_count FROM public.shipment_cost_lines;
+ SELECT count(*) INTO event_count FROM public.shipment_cost_events
+ WHERE event_type IN('submitted','approved','rejected');
+ IF cost_count<>2 OR event_count<>4 THEN
+  RAISE EXCEPTION 'Finance-only reviewer must read same-company cost sources and review events';
+ END IF;
+END
+$finance_read$;
 SELECT set_config('test.permissions','finance,shipments',false);
 DO $acl$
 DECLARE failed boolean:=false;
