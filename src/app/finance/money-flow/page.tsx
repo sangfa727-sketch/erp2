@@ -454,7 +454,7 @@ export default function MoneyFlowLedgerPage() {
     const companyId = await getCompanyId()
     if (!companyId || contextId !== caseActionSequence.current || timelineId !== caseTimelineSequence.current || selectedCaseId !== caseId || await getCompanyId() !== companyId) return
     const reason = window.prompt('ဤအခြေအနေပြောင်းလဲမှုအတွက် အကြောင်းပြချက်ရေးပါ')
-    if (!reason?.trim() || contextId !== caseActionSequence.current || timelineId !== caseTimelineSequence.current) return
+    if (!reason?.trim() || contextId !== caseActionSequence.current || timelineId !== caseTimelineSequence.current || selectedCaseId !== caseId || await getCompanyId() !== companyId) return
     const selected = discrepancyCases.find(x => x.id === caseId)
     const { error } = await supabase.rpc('rpc_transition_discrepancy_case', {
       p_case_id: caseId,
