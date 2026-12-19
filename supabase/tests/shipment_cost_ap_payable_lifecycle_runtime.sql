@@ -77,7 +77,7 @@ DECLARE
  bank_id uuid:='60000000-0000-4000-8000-000000000001';
  trip_id uuid:='30000000-0000-4000-8000-000000000001';
  result jsonb; replay jsonb; cost_id uuid; v_payable_id uuid; settlement_id uuid;
- no_supplier_cost uuid; unapproved_cost uuid; locked_cost uuid; concurrent_cost uuid;
+ no_supplier_cost uuid; unapproved_cost uuid; locked_cost uuid; concurrent_cost uuid; capitalizable_cost uuid;
  rate_id uuid; foreign_cost uuid; bad boolean; n integer; group_id uuid;
 BEGIN
  INSERT INTO public.companies(id,accounting_timezone) VALUES(c,'Asia/Yangon');
@@ -103,7 +103,7 @@ BEGIN
  PERFORM set_config('test.user_id',creator_id::text,false);
  result:=public.rpc_create_shipment_cost_line_with_fx_v1(
   trip_id,NULL,'freight','Carrier freight',100,'MMK',supplier_id,now(),
-  'capitalizable',NULL,'ap-cost-create-001');
+  'operating_expense',NULL,'ap-cost-create-001');
  cost_id:=(result->>'cost_line_id')::uuid;
  PERFORM public.rpc_submit_shipment_cost_line_v1(cost_id,'ap-submit-0001');
  PERFORM set_config('test.user_id',reviewer_id::text,false);
@@ -219,6 +219,20 @@ BEGIN
  EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true; END;
  IF NOT bad THEN RAISE EXCEPTION 'Unapproved cost was recognized as AP'; END IF;
 
+ -- Capitalizable shipment costs must not be expensed through the AP recognition path.
+ PERFORM set_config('test.user_id',creator_id::text,false);
+ result:=public.rpc_create_shipment_cost_line_with_fx_v1(
+  trip_id,NULL,'freight','Capitalizable freight',25,'MMK',supplier_id,now(),
+  'capitalizable',NULL,'ap-cost-create-capitalizable');
+ capitalizable_cost:=(result->>'cost_line_id')::uuid;
+ PERFORM public.rpc_submit_shipment_cost_line_v1(capitalizable_cost,'ap-submit-capitalizable');
+ PERFORM set_config('test.user_id',reviewer_id::text,false);
+ PERFORM public.rpc_review_shipment_cost_line_v1(capitalizable_cost,'approved',NULL,'ap-review-capitalizable');
+ bad:=false;
+ BEGIN PERFORM public.rpc_post_shipment_cost_payable_v1(capitalizable_cost,current_date,'ap-recognize-capitalizable');
+ EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true; END;
+ IF NOT bad THEN RAISE EXCEPTION 'Capitalizable Shipment Cost was incorrectly recognized directly as expense'; END IF;
+
  -- Foreign-currency snapshot is valid for capture but blocked from AP posting until FX AP policy exists.
  PERFORM set_config('test.user_id',creator_id::text,false);
  result:=public.rpc_submit_fx_rate('USD',current_date,2100,'FX AP test','USD-MMK','ap-fx-rate-01');
@@ -228,7 +242,7 @@ BEGIN
  PERFORM set_config('test.user_id',creator_id::text,false);
  result:=public.rpc_create_shipment_cost_line_with_fx_v1(
   trip_id,NULL,'freight','USD freight',1,'USD',supplier_id,now(),
-  'capitalizable',rate_id,'ap-cost-create-004');
+  'operating_expense',rate_id,'ap-cost-create-004');
  foreign_cost:=(result->>'cost_line_id')::uuid;
  PERFORM public.rpc_submit_shipment_cost_line_v1(foreign_cost,'ap-submit-0004');
  PERFORM set_config('test.user_id',reviewer_id::text,false);
@@ -259,7 +273,7 @@ BEGIN
  PERFORM set_config('test.user_id',creator_id::text,false);
  result:=public.rpc_create_shipment_cost_line_with_fx_v1(
   trip_id,NULL,'freight','Concurrent freight',55,'MMK',supplier_id,now(),
-  'capitalizable',NULL,'ap-cost-create-concurrent');
+  'operating_expense',NULL,'ap-cost-create-concurrent');
  concurrent_cost:=(result->>'cost_line_id')::uuid;
  PERFORM public.rpc_submit_shipment_cost_line_v1(concurrent_cost,'ap-submit-concurrent');
  PERFORM set_config('test.user_id',reviewer_id::text,false);
