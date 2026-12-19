@@ -16,14 +16,17 @@ DECLARE
   product1 uuid:='50000000-0000-4000-8000-000000000001';
   product2 uuid:='50000000-0000-4000-8000-000000000002';
   line1 uuid:='60000000-0000-4000-8000-000000000001';
+  line2 uuid:='60000000-0000-4000-8000-000000000002';
   trip1 uuid:='70000000-0000-4000-8000-000000000001';
   trip2 uuid:='70000000-0000-4000-8000-000000000002';
   stage1 uuid:='80000000-0000-4000-8000-000000000001';
   stage2 uuid:='80000000-0000-4000-8000-000000000002';
   stage3 uuid:='80000000-0000-4000-8000-000000000003';
   cargo1 uuid:='90000000-0000-4000-8000-000000000001';
+  cargo2 uuid:='90000000-0000-4000-8000-000000000002';
   stage_cargo1 uuid:='a0000000-0000-4000-8000-000000000001';
   stage_cargo2 uuid:='a0000000-0000-4000-8000-000000000002';
+  stage_cargo3 uuid:='a0000000-0000-4000-8000-000000000003';
   cost1 uuid:='b0000000-0000-4000-8000-000000000001';
   payable1 uuid:='c0000000-0000-4000-8000-000000000001';
   bank1 uuid:='d0000000-0000-4000-8000-000000000001';
@@ -36,7 +39,7 @@ BEGIN
     (supplier1,c1,'supplier',false),(customer1,c1,'customer',false),(supplier2,c2,'supplier',false);
   INSERT INTO public.purchases VALUES(purchase1,c1,supplier1),(purchase2,c2,supplier2);
   INSERT INTO public.products VALUES(product1,c1,'box',false),(product2,c2,'box',false);
-  INSERT INTO public.purchase_items VALUES(line1,purchase1,product1,10);
+  INSERT INTO public.purchase_items VALUES(line1,purchase1,product1,10),(line2,purchase1,product1,2);
   INSERT INTO public.bank_accounts VALUES(bank1,c1,true,false);
   PERFORM set_config('test.company_id',c1::text,false);
   PERFORM set_config('test.permissions','shipments,ap',false);
@@ -66,7 +69,8 @@ BEGIN
   INSERT INTO public.trip_cargo(
     id,company_id,trip_id,purchase_id,purchase_line_id,product_id,planned_qty,
     purchase_unit_snapshot,stock_unit_snapshot,created_by
-  ) VALUES(cargo1,c1,trip1,purchase1,line1,product1,10,'box','box',u1);
+  ) VALUES(cargo1,c1,trip1,purchase1,line1,product1,10,'box','box',u1),
+          (cargo2,c1,trip1,purchase1,line2,product1,2,'box','box',u1);
 
   failed:=false;
   BEGIN
@@ -102,7 +106,8 @@ BEGIN
         (stage3,c1,trip1,2,'Hub','Destination',carrier1,'Carrier One',u1);
 
   INSERT INTO public.stage_cargo(id,company_id,stage_id,trip_cargo_id,planned_qty,dispatched_qty,created_by)
-  VALUES(stage_cargo1,c1,stage1,cargo1,10,10,u1);
+  VALUES(stage_cargo1,c1,stage1,cargo1,10,10,u1),
+        (stage_cargo3,c1,stage1,cargo2,2,2,u1);
 
   INSERT INTO public.transport_trip_events(company_id,trip_id,stage_id,trip_cargo_id,stage_cargo_id,event_type,actor_profile_id,after_snapshot)
   VALUES(c1,trip1,stage1,cargo1,stage_cargo1,'stage_cargo_dispatched',u1,'{"dispatched_qty":10}');
@@ -181,6 +186,21 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN failed:=true;
   END;
   IF NOT failed THEN RAISE EXCEPTION 'Allocation to a different Purchase was accepted'; END IF;
+
+  failed:=false;
+  BEGIN
+    INSERT INTO public.shipment_cost_allocations(company_id,cost_line_id,trip_cargo_id,purchase_id,allocated_amount,allocation_basis,created_by)
+    VALUES(c1,cost1,cargo2,purchase1,1,'direct',u1);
+  EXCEPTION WHEN SQLSTATE '22023' THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Aggregate shipment cost allocations exceeded source cost amount'; END IF;
+
+  failed:=false;
+  BEGIN
+    UPDATE public.shipment_cost_lines SET amount=99 WHERE id=cost1;
+  EXCEPTION WHEN SQLSTATE '22023' THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Source cost amount was reduced below active allocations'; END IF;
 
   UPDATE public.shipment_cost_allocations SET allocation_status='locked' WHERE company_id=c1 AND cost_line_id=cost1;
   failed:=false;
