@@ -96,7 +96,7 @@ export default function ARTransactionSourceDetailPage() {
             </section>
             <section className="erp-record-section mb-4">
               <div className="erp-record-section-header"><h2 className="erp-record-section-title"><ReceiptText className="inline w-4 h-4 mr-2" />{tr.sale_ledger}</h2><span className="erp-record-count">{detail.source_ledger?.length || 0}</span></div>
-              <LedgerRows rows={detail.source_ledger || []} />
+              <LedgerRows rows={detail.source_ledger || []} tr={tr} />
             </section>
             <section className="erp-record-section mb-4">
               <div className="erp-record-section-header"><h2 className="erp-record-section-title"><History className="inline w-4 h-4 mr-2" />{tr.payments}</h2><span className="erp-record-count">{detail.payments?.length || 0}</span></div>
@@ -104,7 +104,7 @@ export default function ARTransactionSourceDetailPage() {
                 <article key={payment.id} className="erp-record-card mb-3">
                   <div className="erp-record-card-head"><div><p className="erp-record-name">{payment.payment_method || tr.payment} · {payment.payment_date || ''}</p><p className="erp-record-meta">{payment.notes || payment.id}</p></div><strong>K {money(payment.amount)}</strong></div>
                   <p className="text-xs text-ink-muted mt-2">{tr.ledger_ar_total}: K {money(payment.ledger_ar_total)}</p>
-                  <LedgerRows rows={payment.ledger || []} />
+                  <LedgerRows rows={payment.ledger || []} tr={tr} />
                 </article>
               ))}
             </section>
@@ -114,7 +114,7 @@ export default function ARTransactionSourceDetailPage() {
                 <article key={item.id} className="erp-record-card mb-3">
                   <div className="erp-record-card-head"><div><p className="erp-record-name">{item.refund_method} return {item.is_voided ? tr.voided : ''}</p><p className="erp-record-meta">{item.created_at ? new Date(item.created_at).toLocaleString() : item.id}</p></div><strong>K {money(item.total_amount)}</strong></div>
                   <p className="text-xs text-ink-muted mt-2">{tr.ledger_ar_total}: K {money(item.ledger_ar_total)}</p>
-                  <LedgerRows rows={item.ledger || []} />
+                  <LedgerRows rows={item.ledger || []} tr={tr} />
                 </article>
               ))}
             </section>
@@ -126,7 +126,7 @@ export default function ARTransactionSourceDetailPage() {
   )
 }
 
-function LedgerRows({ rows }: { rows: Record<string, any>[] }) {
+function LedgerRows({ rows, tr }: { rows: Record<string, any>[]; tr: Record<string, string> }) {
   if (!rows.length) return <p className="text-xs text-ink-muted mt-2">{tr.no_ledger}</p>
   return <div className="overflow-x-auto mt-2"><table className="erp-record-table min-w-[560px]"><thead><tr><th>{tr.account}</th><th>{tr.description}</th><th className="is-numeric">{tr.debit}</th><th className="is-numeric">{tr.credit}</th><th>{tr.journal_group}</th></tr></thead><tbody>{rows.map((line: any) => <tr key={line.id}><td>{line.account_code}</td><td>{line.description || '-'}</td><td className="is-numeric">K {money(line.debit)}</td><td className="is-numeric">K {money(line.credit)}</td><td className="text-xs">{line.entry_group_id || '-'}</td></tr>)}</tbody></table></div>
 }
