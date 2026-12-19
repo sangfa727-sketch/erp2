@@ -88,6 +88,24 @@ BEGIN
   PERFORM public.rpc_owner_set_functional_currency('MMK');
   PERFORM set_config('test.user_id',fin1::text,false);
 
+  -- The rate submission boundary rejects non-positive and non-finite inputs.
+  bad:=false;
+  BEGIN PERFORM public.rpc_submit_fx_rate('USD',current_date,0,'PG17 test',NULL,'fx-snap-zero-rate-01');
+  EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true; END;
+  IF NOT bad THEN RAISE EXCEPTION 'Zero FX rate accepted'; END IF;
+  bad:=false;
+  BEGIN PERFORM public.rpc_submit_fx_rate('USD',current_date,-1,'PG17 test',NULL,'fx-snap-negative-rate-01');
+  EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true; END;
+  IF NOT bad THEN RAISE EXCEPTION 'Negative FX rate accepted'; END IF;
+  bad:=false;
+  BEGIN PERFORM public.rpc_submit_fx_rate('USD',current_date,'NaN'::numeric,'PG17 test',NULL,'fx-snap-nan-rate-01');
+  EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true; END;
+  IF NOT bad THEN RAISE EXCEPTION 'NaN FX rate accepted'; END IF;
+  bad:=false;
+  BEGIN PERFORM public.rpc_submit_fx_rate('USD',current_date,'Infinity'::numeric,'PG17 test',NULL,'fx-snap-infinite-rate-01');
+  EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true; END;
+  IF NOT bad THEN RAISE EXCEPTION 'Infinite FX rate accepted'; END IF;
+
   r:=public.rpc_submit_fx_rate('USD',current_date,2.5,'PG17 test','TODAY','fx-snap-today-01');
   rate_today:=(r->>'fx_rate_id')::uuid;
   r:=public.rpc_submit_fx_rate('USD',current_date-3,2.5,'PG17 test','DAY3','fx-snap-day3-01');
@@ -107,6 +125,10 @@ BEGIN
   PERFORM public.rpc_review_fx_rate(rate_day4,true,'Independent test approval');
   PERFORM public.rpc_review_fx_rate(rate_future,true,'Independent test approval');
   PERFORM public.rpc_review_fx_rate(rate_rejected,false,'Rejected test rate');
+  bad:=false;
+  BEGIN UPDATE public.fx_rates SET rate=3 WHERE id=rate_today;
+  EXCEPTION WHEN SQLSTATE '55000' THEN bad:=true; END;
+  IF NOT bad THEN RAISE EXCEPTION 'Approved FX rate mutation accepted'; END IF;
 
   PERFORM set_config('test.company_id',c2::text,false);
   PERFORM set_config('test.user_id',owner2::text,false);
