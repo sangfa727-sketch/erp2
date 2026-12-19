@@ -88,6 +88,8 @@ begin
   from public.ar_payments ap
   where ap.company_id=v_company_id and ap.contact_id=v_tx.customer_id and ap.transaction_id is null;
 
+  v_outstanding := v_source_ar-v_payment_ledger-v_return_ledger;
+
   if v_tx.customer_id is null then v_status := 'unassigned_customer';
   elsif v_customer.id is null then v_status := 'missing_customer';
   elsif coalesce(v_customer.is_deleted,false) then v_status := 'deleted_customer';
@@ -97,10 +99,9 @@ begin
   elsif v_payment_rows>0 and (abs(v_payment_total-v_payment_ledger)>0.01
       or v_payment_total>coalesce(v_tx.amount_received,0)+0.01) then v_status := 'payment_ledger_mismatch';
   elsif v_return_rows>0 and abs(v_credit_return_total-v_return_ledger)>0.01 then v_status := 'return_ledger_mismatch';
+  elsif v_outstanding < -0.01 then v_status := 'negative_receivable_review';
   elsif v_unallocated>0.01 then v_status := 'unallocated_customer_payment';
   end if;
-
-  v_outstanding := v_source_ar-v_payment_ledger-v_return_ledger;
 
   select coalesce(jsonb_agg(jsonb_build_object(
     'id',l.id,'account_code',l.account_code,'debit',l.debit,'credit',l.credit,
