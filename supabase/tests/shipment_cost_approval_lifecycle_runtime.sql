@@ -137,10 +137,10 @@ DECLARE failed boolean:=false;
 BEGIN
  IF has_table_privilege('authenticated','public.shipment_cost_lines','UPDATE')
     OR has_table_privilege('authenticated','public.shipment_cost_lines','DELETE')
-    OR has_table_privilege('anon','public.rpc_submit_shipment_cost_line_v1(uuid,text)','EXECUTE')
-    OR has_function_privilege('service_role','public.rpc_review_shipment_cost_line_v1(uuid,text,text,text)','EXECUTE')
-    OR NOT has_function_privilege('authenticated','public.rpc_submit_shipment_cost_line_v1(uuid,text)','EXECUTE')
-    OR NOT has_function_privilege('authenticated','public.rpc_review_shipment_cost_line_v1(uuid,text,text,text)','EXECUTE') THEN
+    OR has_table_privilege('anon',to_regprocedure('public.rpc_submit_shipment_cost_line_v1(uuid,text)'),'EXECUTE')
+    OR has_function_privilege('service_role',to_regprocedure('public.rpc_review_shipment_cost_line_v1(uuid,text,text,text)'),'EXECUTE')
+    OR NOT has_function_privilege('authenticated',to_regprocedure('public.rpc_submit_shipment_cost_line_v1(uuid,text)'),'EXECUTE')
+    OR NOT has_function_privilege('authenticated',to_regprocedure('public.rpc_review_shipment_cost_line_v1(uuid,text,text,text)'),'EXECUTE') THEN
   RAISE EXCEPTION 'Shipment Cost approval ACL is unsafe';
  END IF;
  BEGIN
