@@ -25,6 +25,8 @@ declare
   v_source_ledger jsonb := '[]'::jsonb;
   v_payments jsonb := '[]'::jsonb;
   v_returns jsonb := '[]'::jsonb;
+  v_customer_reconciliation jsonb := null;
+  v_reconciliation jsonb;
   v_outstanding numeric := 0;
 begin
   perform public.fn_assert_manual_permission(array['ar']);
@@ -87,6 +89,13 @@ begin
   select coalesce(sum(ap.amount),0) into v_unallocated
   from public.ar_payments ap
   where ap.company_id=v_company_id and ap.contact_id=v_tx.customer_id and ap.transaction_id is null;
+
+  if v_tx.customer_id is not null then
+    v_reconciliation := public.rpc_ar_reconciliation_v1(1,0);
+    select item into v_customer_reconciliation
+    from jsonb_array_elements(coalesce(v_reconciliation->'customer_reconciliation','[]'::jsonb)) item
+    where item->>'customer_id'=v_tx.customer_id::text;
+  end if;
 
   v_outstanding := v_source_ar-v_payment_ledger-v_return_ledger;
 
@@ -168,7 +177,8 @@ begin
       'credit_return_ledger_ar',v_return_ledger,'unallocated_customer_payment',v_unallocated,
       'verified_outstanding',v_outstanding
     ),
-    'source_ledger',v_source_ledger,'payments',v_payments,'returns',v_returns
+    'source_ledger',v_source_ledger,'payments',v_payments,'returns',v_returns,
+    'customer_reconciliation',v_customer_reconciliation
   );
 end
 $function$;
