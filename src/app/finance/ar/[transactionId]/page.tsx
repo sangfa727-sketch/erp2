@@ -80,7 +80,7 @@ export default function ARTransactionSourceDetailPage() {
                   {status === 'verified' ? <ShieldCheck className="w-3.5 h-3.5" /> : <TriangleAlert className="w-3.5 h-3.5" />}{status}
                 </span>
               </div>
-              <div className="erp-record-metrics erp-record-metrics--4">
+              <div className="erp-record-metrics erp-record-metrics--5">
                 <div className="erp-record-metric"><p className="erp-record-metric-label">Sale total</p><p className="erp-record-metric-value">K {money(tx.total_amount)}</p></div>
                 <div className="erp-record-metric"><p className="erp-record-metric-label">Received at sale</p><p className="erp-record-metric-value">K {money(tx.amount_received)}</p></div>
                 <div className="erp-record-metric"><p className="erp-record-metric-label">Calculated outstanding (review status applies)</p><p className="erp-record-metric-value">K {money(integrity.verified_outstanding)}</p></div>
