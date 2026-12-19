@@ -392,6 +392,30 @@ BEGIN
     RAISE EXCEPTION 'An open Shipment Cost payable was not found in the active company' USING ERRCODE='42501';
   END IF;
 
+  IF NOT EXISTS (
+    SELECT 1 FROM public.shipment_cost_lines l
+    WHERE l.company_id=v_company AND l.id=v_payable.cost_line_id
+      AND l.approval_status='approved' AND l.posting_status='posted'
+      AND l.recognition_method='credit' AND l.payee_contact_id=v_payable.payee_contact_id
+      AND l.currency_code=v_payable.currency_code AND l.amount=v_payable.recognized_amount
+  ) THEN
+    RAISE EXCEPTION 'Shipment Cost payable source is no longer a verified posted Credit obligation' USING ERRCODE='22023';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.ledger l
+    WHERE l.company_id=v_company AND l.entry_group_id=v_payable.ledger_entry_group_id
+    GROUP BY l.company_id,l.entry_group_id
+    HAVING count(*)=2
+      AND count(*) FILTER (WHERE l.ref_id=v_payable.cost_line_id
+        AND l.account_code='5200' AND l.debit=v_payable.recognized_amount AND l.credit=0)=1
+      AND count(*) FILTER (WHERE l.ref_id=v_payable.cost_line_id
+        AND l.account_code='2100' AND l.debit=0 AND l.credit=v_payable.recognized_amount)=1
+      AND sum(l.debit)=v_payable.recognized_amount
+      AND sum(l.credit)=v_payable.recognized_amount
+  ) THEN
+    RAISE EXCEPTION 'Shipment Cost payable recognition journal is missing or does not match the immutable payable source' USING ERRCODE='22023';
+  END IF;
+
   v_date:=coalesce(p_settlement_date,public.fn_company_accounting_date(v_company,now()));
   PERFORM public.fn_assert_accounting_period_open_date(v_company,v_date);
 
