@@ -55,9 +55,6 @@ begin
       (v_tx.ledger_entry_group_id is not null and
        (l.entry_group_id=v_tx.ledger_entry_group_id or l.reversal_of_entry_group_id=v_tx.ledger_entry_group_id)));
 
-  v_expected_source_ar := greatest(0,coalesce(v_tx.total_amount,0)
-    - greatest(0,coalesce(v_tx.amount_received,0)));
-
   select count(*)::integer,coalesce(sum(ap.amount),0),
          coalesce(sum(coalesce(pl.payment_ledger,0)),0)
     into v_payment_rows,v_payment_total,v_payment_ledger
@@ -68,6 +65,11 @@ begin
     where l.company_id=v_company_id and l.ref_id=ap.id and l.account_code='1100'
   ) pl on true
   where ap.company_id=v_company_id and ap.transaction_id=v_tx.id;
+
+  -- amount_received is cumulative; subtract only the payment rows linked to this sale
+  -- to derive the original sale-time receipt before comparing the source AR journal.
+  v_expected_source_ar := greatest(0,coalesce(v_tx.total_amount,0)
+    - greatest(0,coalesce(v_tx.amount_received,0)-v_payment_total));
 
   select count(*)::integer,
          coalesce(sum(case when not coalesce(sr.is_voided,false) then sr.total_amount else 0 end),0),
