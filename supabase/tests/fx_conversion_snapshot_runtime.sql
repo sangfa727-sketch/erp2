@@ -7,10 +7,18 @@ DO $test$
 DECLARE
   c1 uuid:='10000000-0000-4000-8000-000000000001';
   c2 uuid:='10000000-0000-4000-8000-000000000002';
+  c3 uuid:='10000000-0000-4000-8000-000000000003';
+  c4 uuid:='10000000-0000-4000-8000-000000000004';
+  c5 uuid:='10000000-0000-4000-8000-000000000005';
+  c6 uuid:='10000000-0000-4000-8000-000000000006';
   owner1 uuid:='20000000-0000-4000-8000-000000000001';
   fin1 uuid:='20000000-0000-4000-8000-000000000002';
   fin2 uuid:='20000000-0000-4000-8000-000000000003';
   owner2 uuid:='20000000-0000-4000-8000-000000000004';
+  owner3 uuid:='20000000-0000-4000-8000-000000000007';
+  owner4 uuid:='20000000-0000-4000-8000-000000000008';
+  owner5 uuid:='20000000-0000-4000-8000-000000000009';
+  owner6 uuid:='20000000-0000-4000-8000-000000000010';
   fin3 uuid:='20000000-0000-4000-8000-000000000005';
   rate_today uuid;
   rate_day3 uuid;
@@ -25,11 +33,13 @@ DECLARE
   bad boolean;
   got numeric;
 BEGIN
-  INSERT INTO public.companies VALUES(c1),(c2);
+  INSERT INTO public.companies VALUES(c1),(c2),(c3),(c4),(c5),(c6);
   INSERT INTO public.profiles(id,company_id,auth_user_id,role) VALUES
     (owner1,c1,owner1::text,'owner'),(fin1,c1,fin1::text,'finance'),
     (fin2,c1,fin2::text,'finance'),(owner2,c2,owner2::text,'owner'),
-    (fin3,c2,fin3::text,'finance');
+    (fin3,c2,fin3::text,'finance'),(owner3,c3,owner3::text,'owner'),
+    (owner4,c4,owner4::text,'owner'),(owner5,c5,owner5::text,'owner'),
+    (owner6,c6,owner6::text,'owner');
 
   IF (SELECT minor_unit FROM public.currency_master WHERE currency_code='MMK')<>2
      OR (SELECT minor_unit FROM public.currency_master WHERE currency_code='LAK')<>2
@@ -39,7 +49,40 @@ BEGIN
     RAISE EXCEPTION 'Currency minor-unit metadata regression';
   END IF;
 
+  -- Missing functional currency is a hard stop.
+  PERFORM set_config('test.company_id',c3::text,false);
+  PERFORM set_config('test.user_id',owner3::text,false);
+  PERFORM set_config('test.permissions','finance',false);
+  bad:=false;
+  BEGIN
+    PERFORM public.rpc_create_fx_conversion_snapshot_v1('manual_adjustment','no-functional-currency',1,'USD',current_date,NULL,'snapshot-no-functional-01');
+  EXCEPTION WHEN SQLSTATE '55000' THEN bad:=true;
+  END;
+  IF NOT bad THEN RAISE EXCEPTION 'Snapshot accepted without configured functional currency'; END IF;
+  PERFORM public.rpc_owner_set_functional_currency('JPY');
+  r:=public.rpc_create_fx_conversion_snapshot_v1('manual_adjustment','jpy-minor-unit',1.5,'JPY',current_date,NULL,'snapshot-jpy-minor-01');
+  IF (r->>'functional_amount')::numeric<>2 THEN RAISE EXCEPTION 'JPY zero-minor-unit rounding failed'; END IF;
+
+  PERFORM set_config('test.company_id',c4::text,false);
+  PERFORM set_config('test.user_id',owner4::text,false);
+  PERFORM public.rpc_owner_set_functional_currency('VND');
+  r:=public.rpc_create_fx_conversion_snapshot_v1('manual_adjustment','vnd-minor-unit',1.5,'VND',current_date,NULL,'snapshot-vnd-minor-01');
+  IF (r->>'functional_amount')::numeric<>2 THEN RAISE EXCEPTION 'VND zero-minor-unit rounding failed'; END IF;
+
+  PERFORM set_config('test.company_id',c5::text,false);
+  PERFORM set_config('test.user_id',owner5::text,false);
+  PERFORM public.rpc_owner_set_functional_currency('KRW');
+  r:=public.rpc_create_fx_conversion_snapshot_v1('manual_adjustment','krw-minor-unit',1.5,'KRW',current_date,NULL,'snapshot-krw-minor-01');
+  IF (r->>'functional_amount')::numeric<>2 THEN RAISE EXCEPTION 'KRW zero-minor-unit rounding failed'; END IF;
+
+  PERFORM set_config('test.company_id',c6::text,false);
+  PERFORM set_config('test.user_id',owner6::text,false);
+  PERFORM public.rpc_owner_set_functional_currency('LAK');
+  r:=public.rpc_create_fx_conversion_snapshot_v1('manual_adjustment','lak-minor-unit',1.005,'LAK',current_date,NULL,'snapshot-lak-minor-01');
+  IF (r->>'functional_amount')::numeric<>1.01 THEN RAISE EXCEPTION 'LAK two-minor-unit rounding failed'; END IF;
+
   PERFORM set_config('test.company_id',c1::text,false);
+
   PERFORM set_config('test.user_id',owner1::text,false);
   PERFORM set_config('test.permissions','finance',false);
   PERFORM public.rpc_owner_set_functional_currency('MMK');
@@ -163,6 +206,11 @@ BEGIN
   BEGIN PERFORM public.rpc_create_fx_conversion_snapshot_v1('manual_adjustment','unsupported-currency',1,'ZZZ',current_date,NULL,'snapshot-unsupported-currency-01');
   EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true; END;
   IF NOT bad THEN RAISE EXCEPTION 'Unsupported source currency accepted'; END IF;
+  UPDATE public.currency_master SET is_active=false WHERE currency_code='EUR';
+  bad:=false;
+  BEGIN PERFORM public.rpc_create_fx_conversion_snapshot_v1('manual_adjustment','inactive-currency',1,'EUR',current_date,NULL,'snapshot-inactive-currency-01');
+  EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true; END;
+  IF NOT bad THEN RAISE EXCEPTION 'Inactive source currency accepted'; END IF;
 
   -- Immutable snapshot, event, and approved-rate provenance.
   bad:=false;
@@ -190,7 +238,7 @@ BEGIN
   PERFORM set_config('test.company_id',c2::text,false);
   PERFORM set_config('test.user_id',owner2::text,false);
   bad:=false;
-  BEGIN PERFORM public.rpc_create_fx_conversion_snapshot_v1('manual_adjustment','foreign-snapshot',1,'USD',current_date,rate_today,'snapshot-foreign-tenant-01');
+  BEGIN PERFORM public.rpc_create_fx_conversion_snapshot_v1('manual_adjustment','foreign-snapshot',1,'THB',current_date,rate_today,'snapshot-foreign-tenant-01');
   EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true; END;
   IF NOT bad THEN RAISE EXCEPTION 'Foreign tenant rate was accepted'; END IF;
 
