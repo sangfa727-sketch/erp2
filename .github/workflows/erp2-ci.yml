@@ -216,6 +216,9 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261216162938_secure_ar_ledger_reconciliation.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/ar_reconciliation_contract.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/ar_reconciliation_runtime.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261220230000_ar_transaction_source_detail.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/ar_transaction_source_detail_contract.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/ar_transaction_source_detail_runtime.sql
 
       - name: Damaged Supplier Return settlement runtime
         env:
