@@ -5,6 +5,7 @@ DO $t$
 DECLARE c1 uuid:='10000000-0000-4000-8000-000000000001'; c2 uuid:='10000000-0000-4000-8000-000000000002'; o1 uuid:='20000000-0000-4000-8000-000000000001'; f1 uuid:='20000000-0000-4000-8000-000000000002'; f2 uuid:='20000000-0000-4000-8000-000000000003'; o2 uuid:='20000000-0000-4000-8000-000000000004'; rid uuid; r jsonb; fx record; bad boolean;
 BEGIN
  INSERT INTO public.companies VALUES(c1),(c2);
+ IF (SELECT minor_unit FROM public.currency_master WHERE currency_code='MMK')<>2 OR (SELECT minor_unit FROM public.currency_master WHERE currency_code='LAK')<>2 OR (SELECT minor_unit FROM public.currency_master WHERE currency_code='JPY')<>0 OR (SELECT minor_unit FROM public.currency_master WHERE currency_code='VND')<>0 THEN RAISE EXCEPTION 'ISO 4217 minor-unit seed mismatch'; END IF;
  INSERT INTO public.profiles(id,company_id,auth_user_id,role) VALUES(o1,c1,o1::text,'owner'),(f1,c1,f1::text,'finance'),(f2,c1,f2::text,'finance'),(o2,c2,o2::text,'owner');
  PERFORM set_config('test.company_id',c1::text,false); PERFORM set_config('test.user_id',o1::text,false); PERFORM set_config('test.permissions','finance',false);
  bad:=false; BEGIN PERFORM public.rpc_submit_fx_rate('USD',current_date,2,'manual',NULL,'fx-key-0001'); EXCEPTION WHEN SQLSTATE '55000' THEN bad:=true; END; IF NOT bad THEN RAISE EXCEPTION 'FX submit without functional currency accepted'; END IF;
