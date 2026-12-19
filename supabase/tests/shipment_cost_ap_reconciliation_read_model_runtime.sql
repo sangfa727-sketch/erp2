@@ -10,9 +10,12 @@ DECLARE
   v_user uuid;
   v_data jsonb;
   v_row jsonb;
+  v_payable_id uuid;
+  v_cost_line_id uuid;
+  v_settlement jsonb;
   v_failed boolean := false;
 BEGIN
-  SELECT company_id,user_id INTO v_company,v_user
+  SELECT company_id,user_id,cost_line_id INTO v_company,v_user,v_cost_line_id
   FROM public.shipment_cost_ap_concurrency_fixture
   LIMIT 1;
   IF v_company IS NULL OR v_user IS NULL THEN
@@ -59,6 +62,29 @@ BEGIN
      OR (v_row->>'payee_name')<>'Carrier One'
      OR (v_row->>'payment_enabled')::boolean IS NOT TRUE THEN
     RAISE EXCEPTION 'Open Shipment Cost payable source lineage or outstanding balance is incorrect';
+  END IF;
+
+  SELECT id INTO v_payable_id
+  FROM public.shipment_cost_payables
+  WHERE company_id=v_company AND cost_line_id=v_cost_line_id;
+  IF v_payable_id IS NULL THEN
+    RAISE EXCEPTION 'Concurrent Shipment Cost payable was not created';
+  END IF;
+  v_settlement:=public.rpc_settle_shipment_cost_payable_v1(
+    v_payable_id,20,'cash',NULL,current_date,'ap-read-model-partial-01'
+  );
+  IF (v_settlement->>'outstanding_amount')::numeric<>35 THEN
+    RAISE EXCEPTION 'Partial Shipment Cost settlement RPC returned incorrect outstanding balance';
+  END IF;
+  v_data:=public.rpc_ap_shipment_cost_payables_v1(1000,0);
+  SELECT value INTO v_row
+  FROM jsonb_array_elements(v_data->'payables') value
+  WHERE value->>'payable_id'=v_payable_id::text;
+  IF v_row->>'source_status'<>'verified'
+     OR (v_row->>'paid_to_date')::numeric<>20
+     OR (v_row->>'outstanding_amount')::numeric<>35
+     OR (v_row->>'settlement_count')::integer<>1 THEN
+    RAISE EXCEPTION 'Partial Shipment Cost AP balance did not derive from its verified settlement journal';
   END IF;
 
   -- A different company must receive an empty result, never another tenant's rows.
