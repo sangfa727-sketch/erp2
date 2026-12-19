@@ -35,6 +35,8 @@ BEGIN
       p.ledger_entry_group_id AS recognition_ledger_group_id,
       p.recognized_at,
       p.recognition_date,
+      p.status AS payable_status,
+      l.payee_contact_id AS source_payee_contact_id,
       c.id AS matched_payee_id,
       c.contact_type AS payee_contact_type,
       c.is_deleted AS payee_is_deleted,
@@ -148,7 +150,9 @@ BEGIN
       CASE
         WHEN sr.approval_status<>'approved' OR sr.posting_status<>'posted'
           OR sr.recognition_method<>'credit'
+          OR sr.payable_status IS DISTINCT FROM 'open'
           OR sr.payee_contact_id IS NULL
+          OR sr.source_payee_contact_id IS DISTINCT FROM sr.payee_contact_id
           OR sr.matched_payee_id IS NULL
           OR sr.payee_contact_type IS DISTINCT FROM 'supplier'
           OR coalesce(sr.payee_is_deleted,true)
