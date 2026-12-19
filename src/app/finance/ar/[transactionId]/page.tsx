@@ -40,7 +40,7 @@ export default function ARTransactionSourceDetailPage() {
         const companyAfter = await getCompanyId()
         if (companyAfter !== companyBefore) throw new Error('Active company changed while loading source detail')
         if (active) setDetail(data as Detail)
-      } catch (cause) {
+      } catch {
         if (active) {
           setDetail(null)
           setError('စာရင်းအသေးစိတ်ကို ရယူ၍မရပါ။ AR permission နှင့် လက်ရှိ Company ကို စစ်ဆေးပါ။')
@@ -83,7 +83,7 @@ export default function ARTransactionSourceDetailPage() {
               <div className="erp-record-metrics erp-record-metrics--4">
                 <div className="erp-record-metric"><p className="erp-record-metric-label">Sale total</p><p className="erp-record-metric-value">K {money(tx.total_amount)}</p></div>
                 <div className="erp-record-metric"><p className="erp-record-metric-label">Received at sale</p><p className="erp-record-metric-value">K {money(tx.amount_received)}</p></div>
-                <div className="erp-record-metric"><p className="erp-record-metric-label">Verified outstanding</p><p className="erp-record-metric-value">K {money(integrity.verified_outstanding)}</p></div>
+                <div className="erp-record-metric"><p className="erp-record-metric-label">Calculated outstanding (review status applies)</p><p className="erp-record-metric-value">K {money(integrity.verified_outstanding)}</p></div>
                 <div className="erp-record-metric"><p className="erp-record-metric-label">Customer unallocated</p><p className="erp-record-metric-value">K {money(integrity.unallocated_customer_payment)}</p></div>
               </div>
             </section>
