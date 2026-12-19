@@ -832,7 +832,7 @@ export default function ARPage() {
                   {loading ? (
                     <tr><td colSpan={4}><div className="erp-record-empty" aria-busy="true">{t.loading}</div></td></tr>
                   ) : customerList.length === 0 ? (
-                    <tr><td colSpan={4}><div className="erp-record-empty"><span className="erp-record-empty-icon"><CircleCheck className="w-5 h-5" /></span>{t.ar_no_debt}</div></td></tr>
+                    <tr><td colSpan={5}><div className="erp-record-empty"><span className="erp-record-empty-icon"><CircleCheck className="w-5 h-5" /></span>{t.ar_no_debt}</div></td></tr>
                   ) : customerList.map(c => (
                     <tr key={c.id} data-pressable className="cursor-pointer" onClick={() => setFilterCustomer(c.id)}>
                       <td>
@@ -1007,6 +1007,7 @@ export default function ARPage() {
                       <span className="erp-record-meta block">{p.payment_date}{p.notes ? ` · ${p.notes}` : ''}</span>
                     </span>
                     <span className="erp-record-amount"><span className="erp-record-amount-value block !text-[var(--color-success)]">K {Number(p.amount).toLocaleString()}</span></span>
+                    {p.transaction_id && <Link href={`/finance/ar/${p.transaction_id}`} className="erp-record-action erp-record-action--tone">Source detail</Link>}
                   </article>
                 ))}
               </div>
@@ -1018,6 +1019,7 @@ export default function ARPage() {
                       <th>{t.ar_col_payment}</th>
                       <th>{t.ar_notes}</th>
                       <th className="is-numeric">{t.col_amount}</th>
+                      <th className="is-center">Source</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1034,6 +1036,7 @@ export default function ARPage() {
                         </td>
                         <td className="text-ink-muted">{p.notes||'-'}</td>
                         <td className="is-numeric font-bold text-success">K {Number(p.amount).toLocaleString()}</td>
+                        <td className="is-center">{p.transaction_id ? <Link href={`/finance/ar/${p.transaction_id}`} className="erp-record-action erp-record-action--tone">Detail</Link> : '-'}</td>
                       </tr>
                     ))}
                   </tbody>
