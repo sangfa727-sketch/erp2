@@ -8,7 +8,7 @@ import { getCompanyId } from '@/lib/getCompanyId'
 import { getDb } from '@/lib/db'
 import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/lib/i18n'
-import { Send, Banknote, Landmark, ArrowLeft, Building2, ChevronRight, CircleCheck, History, PackageCheck, ReceiptText, ShieldCheck, WalletCards } from 'lucide-react'
+import { Send, Banknote, Landmark, ArrowLeft, Building2, ChevronRight, CircleCheck, History, PackageCheck, ReceiptText, ShieldCheck, TriangleAlert, WalletCards } from 'lucide-react'
 import { clearPendingRequest, discardUnsubmittedRequest, getPendingRequestKey, markPendingRequestAttempted } from '@/lib/idempotency'
 import { toEnglishNumber } from '@/lib/utils'
 import { MoneyFlowMethodPicker, MoneyFlowImpact } from '@/components/finance/MoneyFlowUX'
@@ -72,6 +72,9 @@ export default function APPage() {
   const [notes, setNotes] = useState('')
   const [payDate, setPayDate] = useState(getLocalDateInput())
   const [filterSupplier, setFilterSupplier] = useState('')
+  // Main list is primary; review / commitments live in their own views,
+  // reached from noti buttons that only appear when there is something to see.
+  const [view, setView] = useState<'main' | 'review' | 'commitment'>('main')
 
   const fetchAll = async () => {
     setLoading(true)
@@ -183,6 +186,8 @@ export default function APPage() {
   const filteredPayments = filterSupplier
     ? payments.filter(p => p.contact_id === filterSupplier)
     : payments
+  const visibleUnresolved = unresolvedPurchases.filter(p => !filterSupplier || p.supplier_id === filterSupplier)
+  const visibleCommitments = openCommitments.filter(p => !filterSupplier || p.supplier_id === filterSupplier)
 
   const openPay = (purchase: CreditPurchase) => {
     const maxAmt = Math.min(Number(purchase.payable_amount), Number(purchase.supplier_current_balance))
@@ -256,9 +261,9 @@ export default function APPage() {
               <p className="erp-record-subtitle">{t.ap_ledger_verified}</p>
             </div>
           </div>
-          {filterSupplier && (
+          {(filterSupplier || view !== 'main') && (
             <div className="erp-record-header-actions">
-              <button type="button" onClick={() => {setFilterSupplier('');setPurchasePage(1);setPaymentPage(1)}} className="erp-record-action">
+              <button type="button" onClick={() => {setFilterSupplier('');setView('main');setPurchasePage(1);setPaymentPage(1)}} className="erp-record-action">
                 <ArrowLeft className="w-4 h-4" aria-hidden="true" />{t.ap_show_all}
               </button>
             </div>
@@ -267,6 +272,7 @@ export default function APPage() {
 
         {loadError && <div role="alert" className="erp-record-alert">{loadError}</div>}
 
+        {!filterSupplier && view === 'main' && (
         <section className="erp-record-hero" aria-label={t.ap_total}>
           <div className="min-w-0">
             <p className="erp-record-hero-label"><Send className="w-4 h-4" aria-hidden="true" />{t.ap_total}</p>
@@ -278,18 +284,48 @@ export default function APPage() {
           </div>
           <span className="erp-record-hero-icon" aria-hidden="true"><WalletCards className="w-7 h-7" /></span>
         </section>
+        )}
 
-        {unresolvedPurchases.length > 0 && (
+        {!filterSupplier && view === 'main' && (unresolvedPurchases.length > 0 || openCommitments.length > 0) && (
+          <div className="erp-record-attention">
+            {unresolvedPurchases.length > 0 && (
+              <button type="button" className="erp-record-attention-btn erp-record-attention-btn--warning" onClick={() => setView('review')}>
+                <span className="erp-record-attention-icon" aria-hidden="true"><TriangleAlert className="w-5 h-5" /></span>
+                <span className="erp-record-attention-text">{t.ap_review_title}</span>
+                <span className="erp-record-attention-badge">{unresolvedPurchases.length}</span>
+                <ChevronRight className="erp-record-attention-chevron w-5 h-5" aria-hidden="true" />
+              </button>
+            )}
+            {openCommitments.length > 0 && (
+              <button type="button" className="erp-record-attention-btn erp-record-attention-btn--info" onClick={() => setView('commitment')}>
+                <span className="erp-record-attention-icon" aria-hidden="true"><PackageCheck className="w-5 h-5" /></span>
+                <span className="erp-record-attention-text">{t.ap_commitment_title}</span>
+                <span className="erp-record-attention-badge">{openCommitments.length}</span>
+                <ChevronRight className="erp-record-attention-chevron w-5 h-5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        )}
+
+        {!filterSupplier && view !== 'main' && (
+          <div className="erp-record-subview-bar">
+            <button type="button" onClick={() => setView('main')} className="erp-record-action">
+              <ArrowLeft className="w-4 h-4" aria-hidden="true" />{t.ap_supplier_list}
+            </button>
+          </div>
+        )}
+
+        {((!filterSupplier && view === 'review' && unresolvedPurchases.length > 0) || (filterSupplier && visibleUnresolved.length > 0)) && (
           <section className="erp-record-section erp-record-section--warning" aria-label="Unresolved legacy purchase balances">
             <div className="erp-record-section-header erp-record-section-header--warning">
               <div className="min-w-0">
                 <h2 className="erp-record-section-title">{t.ap_review_title}</h2>
-                <p className="erp-record-section-desc">{t.ap_review_desc}</p>
+                {!filterSupplier && <p className="erp-record-section-desc">{t.ap_review_desc}</p>}
               </div>
-              <span className="erp-record-count">{unresolvedPurchases.length}</span>
+              <span className="erp-record-count">{visibleUnresolved.length}</span>
             </div>
             <div className="erp-record-cards">
-              {unresolvedPurchases.map(p => (
+              {visibleUnresolved.map(p => (
                 <article key={p.id} className="erp-record-card">
                   <div className="erp-record-card-head">
                     <div className="min-w-0">
@@ -319,17 +355,17 @@ export default function APPage() {
           </section>
         )}
 
-        {openCommitments.length > 0 && (
+        {((!filterSupplier && view === 'commitment' && openCommitments.length > 0) || (filterSupplier && visibleCommitments.length > 0)) && (
           <section className="erp-record-section erp-record-section--info" aria-label="Open purchase commitments">
             <div className="erp-record-section-header erp-record-section-header--info">
               <div className="min-w-0">
                 <h2 className="erp-record-section-title">{t.ap_commitment_title}</h2>
-                <p className="erp-record-section-desc">{t.ap_commitment_desc}</p>
+                {!filterSupplier && <p className="erp-record-section-desc">{t.ap_commitment_desc}</p>}
               </div>
-              <span className="erp-record-count">{openCommitments.length}</span>
+              <span className="erp-record-count">{visibleCommitments.length}</span>
             </div>
             <div className="erp-record-cards">
-              {openCommitments.map(p => (
+              {visibleCommitments.map(p => (
                 <article key={p.id} className="erp-record-card">
                   <div className="erp-record-card-head">
                     <div className="min-w-0">
@@ -349,6 +385,7 @@ export default function APPage() {
         )}
 
         {!filterSupplier ? (
+          view === 'main' && (
           <section className="erp-record-section" aria-label={t.ap_supplier_list}>
             <div className="erp-record-section-header">
               <div className="min-w-0">
@@ -415,6 +452,7 @@ export default function APPage() {
               </table>
             </div>
           </section>
+          )
         ) : (
           <div>
             <section className="erp-record-section" aria-label={selectedSupplierData?.name}>

@@ -335,12 +335,14 @@ export default function BankAccountsPage() {
                       <p className="erp-record-metric-value">{Number(a.opening_balance || 0).toLocaleString()} Ks</p>
                     </div>
                   </div>
-                  <div className="erp-record-card-actions mt-auto pt-4">
-                    <button type="button" onClick={() => openEdit(a)} className="erp-record-action">
-                      <Pencil className="w-4 h-4" aria-hidden="true" />{(t as any).bank_edit}
+                  <div className="erp-record-card-actions erp-record-card-actions--compact mt-auto pt-3">
+                    <button type="button" onClick={() => openEdit(a)} className="erp-record-icon-button"
+                      aria-label={(t as any).bank_edit} title={(t as any).bank_edit}>
+                      <Pencil className="w-[18px] h-[18px]" aria-hidden="true" />
                     </button>
-                    <button type="button" onClick={() => handleDelete(a.id)} className="erp-record-action erp-record-action--danger">
-                      <Trash2 className="w-4 h-4" aria-hidden="true" />{(t as any).bank_delete}
+                    <button type="button" onClick={() => handleDelete(a.id)} className="erp-record-icon-button erp-record-icon-button--danger"
+                      aria-label={(t as any).bank_delete} title={(t as any).bank_delete}>
+                      <Trash2 className="w-[18px] h-[18px]" aria-hidden="true" />
                     </button>
                   </div>
                 </article>
