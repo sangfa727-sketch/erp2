@@ -216,6 +216,13 @@ BEGIN
   END;
   IF NOT failed THEN RAISE EXCEPTION 'Source cost amount was reduced below active allocations'; END IF;
 
+  failed:=false;
+  BEGIN
+    UPDATE public.shipment_cost_lines SET trip_id=trip2,stage_id=NULL WHERE id=cost1;
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Shipment Cost Line with allocations was reassigned to another Trip'; END IF;
+
   UPDATE public.shipment_cost_allocations SET allocation_status='locked' WHERE company_id=c1 AND cost_line_id=cost1;
   failed:=false;
   BEGIN
