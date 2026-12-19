@@ -259,7 +259,20 @@ export default function MoneyFlowLedgerPage() {
         const severity = /unbalanced|exceeds|non-positive|could not be loaded|negative/i.test(issue) ? 'critical'
           : /missing|mismatch|without ledger/i.test(issue) ? 'high' : 'warning'
         const sourceMatch = issue.match(/[0-9a-f]{8}-[0-9a-f-]{27,}/i)
-        const sourceRefs = { origin: 'money_flow_reconciliation', issue_text: issue, source_id: sourceMatch?.[0] || null }
+        const ledgerGroupMatch = issue.match(/Ledger group ([0-9a-f-]{36})/i)
+        const sourceRecord =
+          (issue.startsWith('POS Sale') ? salesRows.find((x:any) => issue.includes(x.trans_no || '___') || issue.includes(x.id.slice(0,8))) : null) ||
+          (issue.startsWith('AR Payment') ? (ar.data || []).find((x:any) => issue.includes(x.id.slice(0,8))) : null) ||
+          (issue.startsWith('AP Payment') ? (ap.data || []).find((x:any) => issue.includes(x.id.slice(0,8))) : null) ||
+          (issue.startsWith('Expense') ? (expenses.data || []).find((x:any) => issue.includes(x.id.slice(0,8))) : null) ||
+          (issue.startsWith('Sales Return') ? (returns.data || []).find((x:any) => issue.includes(x.id.slice(0,8))) : null)
+        const sourceRefs = {
+          origin: 'money_flow_reconciliation',
+          issue_text: issue,
+          source_table: ledgerGroupMatch ? 'ledger' : sourceRecord ? (issue.startsWith('POS Sale') ? 'transactions' : issue.startsWith('AR Payment') ? 'ar_payments' : issue.startsWith('AP Payment') ? 'ap_payments' : issue.startsWith('Expense') ? 'expenses' : 'sales_returns') : null,
+          source_id: ledgerGroupMatch?.[1] || sourceRecord?.id || sourceMatch?.[0] || null,
+          source_reference: sourceRecord?.trans_no || sourceRecord?.id || ledgerGroupMatch?.[1] || null,
+        }
         const { error: createError } = await supabase.rpc('rpc_create_discrepancy_case', {
           p_issue_key: 'money-flow:' + issueHash,
           p_category: category,
@@ -499,7 +512,7 @@ export default function MoneyFlowLedgerPage() {
           <div className="space-y-2">
             {discrepancyCases.map((c:any) => <button key={c.id} onClick={()=>void loadCaseTimeline(c.id)} className={`w-full text-left rounded-xl p-3 border ${selectedCaseId===c.id?'border-[var(--color-primary)] bg-canvas':'border-line bg-canvas'}`}>
               <div className="flex flex-wrap items-center gap-2"><b className="text-xs">{c.severity.toUpperCase()}</b><span className="text-xs">{c.category}</span><span className="ml-auto text-xs font-semibold">{c.status.replaceAll('_',' ').toUpperCase()}</span></div>
-              <p className="text-sm mt-1">{c.summary}</p><p className="text-[10px] mt-1 text-[var(--color-text-secondary)]">Case {c.id} · Source {c.source_refs?.source_id || 'reference not identified'} · Updated {new Date(c.updated_at).toLocaleString()}</p>
+              <p className="text-sm mt-1">{c.summary}</p><p className="text-[10px] mt-1 text-[var(--color-text-secondary)]">Case {c.id} · Source {c.source_refs?.source_table ? c.source_refs.source_table + ' · ' : ''}{c.source_refs?.source_reference || c.source_refs?.source_id || 'reference not identified'} · Updated {new Date(c.updated_at).toLocaleString()}</p>
             </button>)}
             {!discrepancyCases.length && !caseError && <p className="text-xs text-[var(--color-text-secondary)]">လက်ရှိကာလတွင် Persistent Case မရှိသေးပါ။</p>}
           </div>
