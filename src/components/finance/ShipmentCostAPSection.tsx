@@ -175,7 +175,7 @@ export default function ShipmentCostAPSection() {
     }
     const storageKey = `erp2:shipment-cost-ap:settlement:${selected.payable_id}`
     try {
-      const idempotencyKey = await getPendingRequestKey(storageKey, payload, undefined, { blockDifferentAttempted: true })
+      const idempotencyKey = await getPendingRequestKey(storageKey, payload)
       markPendingRequestAttempted(storageKey, idempotencyKey)
       setRequestLocked(true)
       const { data, error: rpcError } = await supabase.rpc('rpc_settle_shipment_cost_payable_v1', {
@@ -315,7 +315,7 @@ export default function ShipmentCostAPSection() {
                 <h3 id="shipment-cost-settlement-title" className="text-lg font-bold text-ink">Shipment Cost ပေးချေမှု</h3>
                 <p className="text-xs text-ink-muted">{selected.trip_reference} · {selected.payee_name}</p>
               </div>
-              <button type="button" onClick={closeSettlement} disabled={saving}
+              <button type="button" onClick={closeSettlement} disabled={saving || requestLocked}
                 className="min-h-11 min-w-11 rounded-lg text-ink-muted hover:bg-surface-2" aria-label="Close settlement dialog">
                 <X className="mx-auto h-5 w-5" />
               </button>
