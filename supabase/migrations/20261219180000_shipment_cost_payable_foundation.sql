@@ -223,10 +223,10 @@ CREATE TABLE IF NOT EXISTS public.shipment_cost_lines (
   ),
   CONSTRAINT shipment_cost_lines_currency_check CHECK (length(currency_code)=3 AND currency_code=upper(currency_code) AND currency_code !~ '[^A-Z]'),
   CONSTRAINT shipment_cost_lines_fx_snapshot_check CHECK (
-    (functional_currency_code IS NULL AND fx_rate IS NULL AND functional_amount IS NULL AND fx_rate_date IS NULL)
+    (functional_currency_code IS NULL AND fx_rate IS NULL AND functional_amount IS NULL AND fx_rate_date IS NULL AND fx_source IS NULL)
     OR
     (functional_currency_code IS NOT NULL AND fx_rate IS NOT NULL AND functional_amount IS NOT NULL
-      AND fx_rate_date IS NOT NULL AND length(functional_currency_code)=3
+      AND fx_rate_date IS NOT NULL AND length(trim(fx_source)) BETWEEN 1 AND 120 AND length(functional_currency_code)=3
       AND functional_currency_code=upper(functional_currency_code)
       AND functional_currency_code !~ '[^A-Z]'
       AND fx_rate > 0 AND fx_rate::text NOT IN ('NaN','Infinity','-Infinity')
@@ -262,6 +262,8 @@ CREATE TABLE IF NOT EXISTS public.shipment_cost_allocations (
   CONSTRAINT shipment_cost_allocations_amount_check CHECK (
     allocated_amount > 0 AND allocated_amount::text NOT IN ('NaN','Infinity','-Infinity')
     AND rounding_adjustment::text NOT IN ('NaN','Infinity','-Infinity')
+    AND (basis_quantity IS NULL OR (basis_quantity > 0 AND basis_quantity::text NOT IN ('NaN','Infinity','-Infinity')))
+    AND (basis_value IS NULL OR (basis_value > 0 AND basis_value::text NOT IN ('NaN','Infinity','-Infinity')))
   ),
   CONSTRAINT shipment_cost_allocations_basis_check CHECK (
     (allocation_basis IN ('direct','manual') AND basis_quantity IS NULL AND basis_value IS NULL)
@@ -314,6 +316,7 @@ CREATE TABLE IF NOT EXISTS public.shipment_cost_settlements (
   CONSTRAINT shipment_cost_settlements_payable_fk FOREIGN KEY(company_id,payable_id)
     REFERENCES public.shipment_cost_payables(company_id,id) ON DELETE RESTRICT,
   CONSTRAINT shipment_cost_settlements_request_key UNIQUE(company_id,idempotency_key),
+  CONSTRAINT shipment_cost_settlements_idempotency_key_check CHECK (length(trim(idempotency_key)) BETWEEN 8 AND 128),
   CONSTRAINT shipment_cost_settlements_amount_check CHECK (
     amount > 0 AND amount::text NOT IN ('NaN','Infinity','-Infinity')
   ),
@@ -399,6 +402,7 @@ BEGIN
       RAISE EXCEPTION 'Carrier contact must be an active supplier in the same company' USING ERRCODE='42501';
     END IF;
   ELSIF TG_TABLE_NAME='trip_cargo' THEN
+    PERFORM pg_advisory_xact_lock(hashtextextended(v_company::text||':trip-cargo:'||NEW.purchase_line_id::text,0));
     SELECT p.company_id, pr.unit, pi.purchase_id, pi.product_id,
            pi.qty, coalesce(pi.received_qty,0), t.status
       INTO v_purchase_id, v_product_unit, v_stage_trip_id, v_product_id,
@@ -472,6 +476,10 @@ BEGIN
       SELECT 1 FROM public.shipment_cost_lines l
       WHERE l.id=NEW.cost_line_id AND l.company_id=v_company AND l.trip_id=v_trip_id
         AND l.approval_status='draft' AND l.posting_status='unposted'
+        AND (l.stage_id IS NULL OR EXISTS (
+          SELECT 1 FROM public.stage_cargo sc
+          WHERE sc.company_id=v_company AND sc.stage_id=l.stage_id AND sc.trip_cargo_id=NEW.trip_cargo_id
+        ))
     ) THEN
       RAISE EXCEPTION 'Cost allocation Cargo and Cost Line must belong to the same Trip and company' USING ERRCODE='42501';
     END IF;
