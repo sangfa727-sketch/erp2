@@ -163,9 +163,22 @@ BEGIN
   BEGIN PERFORM public.rpc_submit_fx_rate('USD',current_date,'Infinity'::numeric,'PG17 test',NULL,'fx-snap-infinite-rate-01');
   EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true; END;
   IF NOT bad THEN RAISE EXCEPTION 'Infinite FX rate accepted'; END IF;
+  bad:=false;
+  BEGIN PERFORM public.rpc_submit_fx_rate('USD',current_date,1.0000000000001,'PG17 test',NULL,'fx-snap-excess-precision-01');
+  EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true; END;
+  IF NOT bad THEN RAISE EXCEPTION 'FX rate with more than 12 decimal places accepted'; END IF;
+  bad:=false;
+  BEGIN PERFORM public.rpc_submit_fx_rate('USD',current_date,1000000000000,'PG17 test',NULL,'fx-snap-rate-overflow-01');
+  EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true; END;
+  IF NOT bad THEN RAISE EXCEPTION 'FX rate beyond numeric(24,12) range accepted'; END IF;
 
   r:=public.rpc_submit_fx_rate('USD',current_date,0.5,'PG17 test','TODAY','fx-snap-today-01');
   rate_today:=(r->>'fx_rate_id')::uuid;
+  IF (SELECT rate FROM public.fx_rates WHERE id=rate_today)
+     <> (SELECT (snapshot->>'rate')::numeric FROM public.fx_rate_events
+         WHERE fx_rate_id=rate_today AND event_type='submitted') THEN
+    RAISE EXCEPTION 'Submitted FX rate differs from persisted rate snapshot';
+  END IF;
   r:=public.rpc_submit_fx_rate('USD',current_date-3,0.5,'PG17 test','DAY3','fx-snap-day3-01');
   rate_day3:=(r->>'fx_rate_id')::uuid;
   r:=public.rpc_submit_fx_rate('USD',current_date-4,0.5,'PG17 test','DAY4','fx-snap-day4-01');
