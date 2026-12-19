@@ -12,6 +12,8 @@ CREATE TABLE IF NOT EXISTS public.discrepancy_cases (
     CHECK (status IN ('open','investigating','awaiting_approval','resolved','verified','closed')),
   summary text NOT NULL CHECK (length(btrim(summary)) BETWEEN 1 AND 1000),
   source_refs jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(source_refs) = 'object'),
+  before_snapshot jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(before_snapshot) = 'object'),
+  after_snapshot jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(after_snapshot) = 'object'),
   root_cause text,
   assigned_to uuid,
   investigation_submitted_by uuid,
@@ -112,7 +114,9 @@ CREATE OR REPLACE FUNCTION public.rpc_create_discrepancy_case(
   p_category text,
   p_severity text,
   p_summary text,
-  p_source_refs jsonb DEFAULT '{}'::jsonb
+  p_source_refs jsonb DEFAULT '{}'::jsonb,
+  p_before_snapshot jsonb DEFAULT '{}'::jsonb,
+  p_after_snapshot jsonb DEFAULT '{}'::jsonb
 )
 RETURNS uuid
 LANGUAGE plpgsql
@@ -123,6 +127,7 @@ DECLARE
   v_company_id uuid := public.current_company_id();
   v_actor uuid := auth.uid();
   v_case_id uuid;
+  v_existing public.discrepancy_cases%ROWTYPE;
 BEGIN
   IF v_actor IS NULL OR v_company_id IS NULL THEN
     RAISE EXCEPTION 'Authenticated company context required' USING ERRCODE = '42501';
@@ -130,16 +135,20 @@ BEGIN
   PERFORM public.fn_assert_manual_permission(ARRAY['money_flow']::text[]);
   IF p_issue_key IS NULL OR length(btrim(p_issue_key)) NOT BETWEEN 1 AND 180
      OR p_summary IS NULL OR length(btrim(p_summary)) NOT BETWEEN 1 AND 1000
-     OR jsonb_typeof(coalesce(p_source_refs, '{}'::jsonb)) <> 'object' THEN
+     OR jsonb_typeof(coalesce(p_source_refs, '{}'::jsonb)) <> 'object'
+     OR jsonb_typeof(coalesce(p_before_snapshot, '{}'::jsonb)) <> 'object'
+     OR jsonb_typeof(coalesce(p_after_snapshot, '{}'::jsonb)) <> 'object' THEN
     RAISE EXCEPTION 'Invalid discrepancy case identity, summary, or source references'
       USING ERRCODE = '22023';
   END IF;
 
   INSERT INTO public.discrepancy_cases(
-    company_id, issue_key, category, severity, summary, source_refs, created_by
+    company_id, issue_key, category, severity, summary, source_refs,
+    before_snapshot, after_snapshot, created_by
   ) VALUES (
     v_company_id, btrim(p_issue_key), p_category, p_severity, btrim(p_summary),
-    coalesce(p_source_refs, '{}'::jsonb), v_actor
+    coalesce(p_source_refs, '{}'::jsonb), coalesce(p_before_snapshot, '{}'::jsonb),
+    coalesce(p_after_snapshot, '{}'::jsonb), v_actor
   )
   ON CONFLICT (company_id, issue_key) DO NOTHING
   RETURNING id INTO v_case_id;
@@ -150,17 +159,28 @@ BEGIN
     ) VALUES (
       v_company_id, v_case_id, 'case_opened', v_actor, 'open',
       'Initial discrepancy registration',
-      jsonb_build_object('category',p_category,'severity',p_severity,'source_refs',coalesce(p_source_refs,'{}'::jsonb))
+      jsonb_build_object('category',p_category,'severity',p_severity,'source_refs',coalesce(p_source_refs,'{}'::jsonb),
+        'before_snapshot',coalesce(p_before_snapshot,'{}'::jsonb),'after_snapshot',coalesce(p_after_snapshot,'{}'::jsonb))
     );
     RETURN v_case_id;
   END IF;
 
-  SELECT id INTO v_case_id
+  SELECT * INTO v_existing
   FROM public.discrepancy_cases
   WHERE company_id = v_company_id AND issue_key = btrim(p_issue_key);
+  v_case_id := v_existing.id;
   IF v_case_id IS NULL THEN
     RAISE EXCEPTION 'Discrepancy case registration conflicted; retry safely'
       USING ERRCODE = '40001';
+  END IF;
+  IF v_existing.category IS DISTINCT FROM p_category
+     OR v_existing.severity IS DISTINCT FROM p_severity
+     OR v_existing.summary IS DISTINCT FROM btrim(p_summary)
+     OR v_existing.source_refs IS DISTINCT FROM coalesce(p_source_refs,'{}'::jsonb)
+     OR v_existing.before_snapshot IS DISTINCT FROM coalesce(p_before_snapshot,'{}'::jsonb)
+     OR v_existing.after_snapshot IS DISTINCT FROM coalesce(p_after_snapshot,'{}'::jsonb) THEN
+    RAISE EXCEPTION 'Issue key already exists with different source evidence; refusing unsafe idempotent replay'
+      USING ERRCODE = '22023';
   END IF;
   RETURN v_case_id;
 END;
@@ -290,10 +310,10 @@ END;
 $function$;
 
 REVOKE ALL ON FUNCTION public.fn_reject_discrepancy_history_mutation() FROM PUBLIC, anon, authenticated, service_role;
-REVOKE ALL ON FUNCTION public.rpc_create_discrepancy_case(text,text,text,text,jsonb) FROM PUBLIC, anon, service_role;
+REVOKE ALL ON FUNCTION public.rpc_create_discrepancy_case(text,text,text,text,jsonb,jsonb,jsonb) FROM PUBLIC, anon, service_role;
 REVOKE ALL ON FUNCTION public.rpc_transition_discrepancy_case(uuid,text,text,text) FROM PUBLIC, anon, service_role;
 REVOKE ALL ON FUNCTION public.rpc_add_discrepancy_evidence(uuid,text,text,text,text) FROM PUBLIC, anon, service_role;
-GRANT EXECUTE ON FUNCTION public.rpc_create_discrepancy_case(text,text,text,text,jsonb) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_create_discrepancy_case(text,text,text,text,jsonb,jsonb,jsonb) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_transition_discrepancy_case(uuid,text,text,text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_add_discrepancy_evidence(uuid,text,text,text,text) TO authenticated;
 
