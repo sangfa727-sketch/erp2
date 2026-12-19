@@ -5,7 +5,7 @@ import { Inter } from 'next/font/google'
 import {
   ArrowRight, ArrowUpRight, BarChart3, Building2, Check, ChevronDown,
   CircleCheck, Fingerprint, History, Landmark, LayoutDashboard, Lock,
-  Menu, Mic, Package, PackageCheck, Receipt, ShieldCheck, ShoppingBag,
+  Menu, Mic, Package, PackageCheck, ShieldCheck, ShoppingBag,
   ShoppingCart, TrendingDown, TrendingUp, TriangleAlert, Truck, Users,
   Warehouse, X, type LucideIcon,
 } from 'lucide-react'
@@ -142,7 +142,7 @@ function Rotator({ words }: { words: string[] }) {
 function Eyebrow({ children, dark = true }: { children: React.ReactNode; dark?: boolean }) {
   return (
     <span
-      className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-[0.18em] ${
+      className={`lp-eyebrow inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-[0.18em] ${
         dark
           ? 'border-white/15 bg-white/5 text-[#94A3B8]'
           : 'border-[#E2E8F0] bg-white text-[#5B6B82]'
@@ -163,7 +163,7 @@ function SectionHead({
     <Reveal className={`max-w-3xl ${center ? 'mx-auto text-center' : ''}`}>
       <Eyebrow dark={dark}>{eyebrow}</Eyebrow>
       <h2
-        className={`mt-5 text-3xl font-extrabold leading-[1.15] tracking-tight sm:text-4xl lg:text-[44px] lg:leading-[1.1] ${
+        className={`lp-section-title mt-5 text-3xl sm:text-4xl lg:text-[44px] ${
           dark ? 'text-[#F8FAFC]' : 'text-[#0B1220]'
         }`}
       >
@@ -340,8 +340,8 @@ function Kpi({
 }) {
   return (
     <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3 sm:p-3.5">
-      <p className="truncate text-[11px] font-medium text-[#94A3B8]">{label}</p>
-      <p className="mt-1 font-mono text-base font-semibold tabular-nums text-white sm:text-lg">{value}</p>
+      <p className="text-[11px] font-medium leading-snug text-[#94A3B8]">{label}</p>
+      <p className="mt-1 whitespace-nowrap font-mono text-base font-semibold tabular-nums text-white sm:text-lg">{value}</p>
       <p className={`mt-0.5 flex items-center gap-1 text-[11px] font-semibold ${up ? 'text-[#10B981]' : 'text-[#F87171]'}`}>
         {up ? <TrendingUp size={12} aria-hidden="true" /> : <TrendingDown size={12} aria-hidden="true" />}
         {delta}
@@ -361,10 +361,10 @@ function DashboardPreview() {
     { icon: Users, label: t.employees },
   ]
   const txns = [
-    { name: 'Premium Rice 25kg × 4', amount: 'K 185,000', paid: true },
-    { name: 'Cooking Oil 5L × 12', amount: 'K 216,000', paid: true },
+    { name: 'Rice 25kg × 4', amount: 'K 185,000', paid: true },
+    { name: 'Cooking Oil × 12', amount: 'K 216,000', paid: true },
     { name: 'Sugar 1kg × 50', amount: 'K 145,000', paid: false },
-    { name: 'Instant Noodles (box) × 8', amount: 'K 96,000', paid: true },
+    { name: 'Noodles × 8', amount: 'K 96,000', paid: true },
   ]
   const bars = [38, 52, 44, 63, 58, 74, 69, 86]
 
@@ -392,7 +392,7 @@ function DashboardPreview() {
 
         <div className="flex">
           {/* mini sidebar */}
-          <div className="hidden w-36 shrink-0 flex-col gap-1 border-r border-white/10 p-3 md:flex" aria-hidden="true">
+          <div className="hidden w-36 shrink-0 flex-col gap-1 border-r border-white/10 p-3 min-[1800px]:flex" aria-hidden="true">
             {sideItems.map((s) => (
               <span
                 key={s.label}
@@ -408,14 +408,14 @@ function DashboardPreview() {
 
           <div className="min-w-0 flex-1 p-3.5 sm:p-5">
             {/* KPI row */}
-            <div className="grid grid-cols-2 gap-2.5 xl:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
               <Kpi label={t.lp_dash_revenue} value="K 4.82M" delta="+12.4%" />
-              <Kpi label={t.lp_dash_sales} value="K 685,400" delta="+8.1%" />
+              <Kpi label={t.lp_dash_sales} value="K 685K" delta="+8.1%" />
               <Kpi label={t.lp_dash_profit} value="K 1.24M" delta="+5.6%" />
               <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3 sm:p-3.5">
-                <p className="truncate text-[11px] font-medium text-[#94A3B8]">{t.lp_dash_inventory}</p>
-                <p className="mt-1 font-mono text-base font-semibold tabular-nums text-white sm:text-lg">
-                  1,284 <span className="text-[11px] font-medium text-[#94A3B8]">{t.lp_dash_in_stock}</span>
+                <p className="text-[11px] font-medium leading-snug text-[#94A3B8]">{t.lp_dash_inventory}</p>
+                <p className="mt-1 whitespace-nowrap font-mono text-base font-semibold tabular-nums text-white sm:text-lg">
+                  1,284
                 </p>
                 <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10" aria-hidden="true">
                   <div className="h-full w-[92%] rounded-full bg-[#10B981]" />
@@ -468,9 +468,6 @@ function DashboardPreview() {
                 <ul className="mt-2.5 space-y-2.5">
                   {txns.map((x) => (
                     <li key={x.name} className="flex items-center gap-2.5">
-                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/5 text-[#94A3B8]">
-                        <Receipt size={13} aria-hidden="true" />
-                      </span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-xs font-medium text-[#E2E8F0]">{x.name}</span>
                         <span className={`text-[10px] font-semibold ${x.paid ? 'text-[#10B981]' : 'text-[#FBBF24]'}`}>
@@ -488,7 +485,7 @@ function DashboardPreview() {
       </div>
 
       {/* floating cards */}
-      <div className="lp-float absolute -left-3 top-16 hidden items-center gap-2.5 rounded-2xl border border-white/10 bg-[#172033]/95 px-3.5 py-3 shadow-2xl shadow-black/40 backdrop-blur sm:flex lg:-left-10">
+      <div className="lp-float absolute -bottom-7 left-6 hidden items-center gap-2.5 rounded-2xl border border-white/10 bg-[#172033]/95 px-3.5 py-3 shadow-2xl shadow-black/40 backdrop-blur sm:flex">
         <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#10B981]/15 text-[#10B981]">
           <CircleCheck size={18} aria-hidden="true" />
         </span>
@@ -497,7 +494,7 @@ function DashboardPreview() {
           <span className="block font-mono text-[11px] tabular-nums text-[#94A3B8]">POS · K 45,000</span>
         </span>
       </div>
-      <div className="lp-float-slow absolute -right-3 bottom-14 hidden items-center gap-2.5 rounded-2xl border border-white/10 bg-[#172033]/95 px-3.5 py-3 shadow-2xl shadow-black/40 backdrop-blur sm:flex lg:-right-8">
+      <div className="lp-float-slow absolute -bottom-7 right-6 hidden items-center gap-2.5 rounded-2xl border border-white/10 bg-[#172033]/95 px-3.5 py-3 shadow-2xl shadow-black/40 backdrop-blur sm:flex">
         <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#FBBF24]/15 text-[#FBBF24]">
           <TriangleAlert size={18} aria-hidden="true" />
         </span>
@@ -512,7 +509,7 @@ function DashboardPreview() {
 
 /* ---------------- Hero ---------------- */
 function Hero() {
-  const { lang, t } = useI18n()
+  const { t } = useI18n()
   const words = [
     t.lp_rot_business, t.lp_rot_sales, t.lp_rot_inventory,
     t.lp_rot_accounting, t.lp_rot_purchasing, t.lp_rot_operations,
@@ -534,18 +531,25 @@ function Hero() {
             <Eyebrow>{t.lp_eyebrow}</Eyebrow>
           </Reveal>
           <Reveal delay={90}>
-            <h1
-              className={`mt-6 text-4xl font-extrabold tracking-tight text-white sm:text-5xl xl:text-[64px] ${
-                lang === 'my' ? 'leading-[1.3]' : 'leading-[1.08]'
-              }`}
-            >
-              {t.lp_hero_pre}{' '}
+            <h1 className="lp-hero-title mt-6 text-[#F8FAFC]">
+              {t.lp_hero_pre.split(' ').map((w, i) => (
+                <span key={i}>
+                  {i > 0 ? ' ' : ''}
+                  <span className="whitespace-nowrap">{w}</span>
+                </span>
+              ))}{' '}
               <Rotator words={words} />
-              {t.lp_hero_post}
+              {t.lp_hero_post.startsWith('.') ? '' : ' '}
+              {t.lp_hero_post.split(' ').map((w, i) => (
+                <span key={i}>
+                  {i > 0 ? ' ' : ''}
+                  <span className="whitespace-nowrap">{w}</span>
+                </span>
+              ))}
             </h1>
           </Reveal>
           <Reveal delay={180}>
-            <p className="mt-6 max-w-xl text-base leading-relaxed text-[#94A3B8] sm:text-lg">
+            <p className="lp-hero-desc mt-6 max-w-xl text-base text-[#94A3B8] sm:text-lg">
               {t.lp_hero_desc}
             </p>
           </Reveal>
@@ -1231,7 +1235,7 @@ function FinalCta() {
             <div className="flex justify-center">
               <LogoMark size={52} />
             </div>
-            <h2 className="mx-auto mt-7 max-w-2xl text-3xl font-extrabold leading-[1.15] tracking-tight text-white sm:text-4xl lg:text-5xl">
+            <h2 className="lp-section-title mx-auto mt-7 max-w-2xl text-3xl text-white sm:text-4xl lg:text-5xl">
               {t.lp_cta_title}
             </h2>
             <p className="mx-auto mt-4 max-w-xl text-base leading-relaxed text-[#94A3B8] sm:text-lg">
@@ -1332,6 +1336,7 @@ export default function PremiumLandingPage() {
   const { lang } = useI18n()
   return (
     <div
+      lang={lang}
       className={`lp-root ${inter.variable} min-h-screen overflow-x-clip`}
       style={{ fontFamily: FONT_BY_LANG[lang] ?? FONT_BY_LANG.my, colorScheme: 'dark' }}
     >

@@ -45,6 +45,63 @@ html:has(.lp-root) {
   -webkit-mask-image: radial-gradient(ellipse 90% 70% at 50% 0%, black 55%, transparent 100%);
 }
 
+/* ---- Display typography ----
+   Latin display type can sit tight; Myanmar/Thai glyphs carry marks above
+   and below the baseline, so they get their real 700 weight, normal
+   tracking, and enough leading that stacked lines never touch. (The old
+   xl:text-[64px] utility silently reset line-height to 1 at laptop widths,
+   overriding leading-[1.3] — that was the cramped-headline bug.) */
+.lp-hero-title {
+  font-size: clamp(2.35rem, 4.8vw, 3.75rem);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+.lp-root[lang='my'] .lp-hero-title {
+  font-size: clamp(2.1rem, 4.35vw, 3.5rem);
+  font-weight: 700;
+  line-height: 1.5;
+  letter-spacing: 0;
+}
+.lp-root[lang='th'] .lp-hero-title {
+  font-size: clamp(2.2rem, 4.6vw, 3.65rem);
+  font-weight: 700;
+  line-height: 1.34;
+  letter-spacing: 0;
+}
+.lp-section-title {
+  font-weight: 800;
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+.lp-root[lang='my'] .lp-section-title {
+  font-weight: 700;
+  line-height: 1.45;
+  letter-spacing: 0;
+}
+.lp-root[lang='th'] .lp-section-title {
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0;
+}
+.lp-hero-desc {
+  line-height: 1.7;
+}
+.lp-root[lang='my'] .lp-hero-desc {
+  line-height: 1.95;
+}
+.lp-root[lang='th'] .lp-hero-desc {
+  line-height: 1.85;
+}
+/* Uppercase + wide tracking is a Latin device; it only distorts Myanmar. */
+.lp-root[lang='my'] .lp-eyebrow,
+.lp-root[lang='th'] .lp-eyebrow {
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+
 /* ---- Scroll reveal (fade-up, transform/opacity only) ---- */
 .lp-reveal {
   opacity: 0;
@@ -64,12 +121,20 @@ html:has(.lp-root) {
   display: inline-grid;
   vertical-align: bottom;
   overflow: hidden;
-  padding-bottom: 0.14em; /* room for descenders (Myanmar/Thai) */
-  margin-bottom: -0.14em;
+  /* Room for marks above and below the baseline (Myanmar/Thai) so the
+     slide mask never shaves glyph parts. */
+  padding-top: 0.22em;
+  padding-bottom: 0.22em;
+  margin-top: -0.22em;
+  margin-bottom: -0.22em;
 }
 .lp-rot-word {
   grid-area: 1 / 1;
   white-space: nowrap;
+  background: linear-gradient(92deg, #34d399 0%, #10b981 45%, #38bdf8 115%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
   opacity: 0;
   transform: translateY(70%);
   transition:
