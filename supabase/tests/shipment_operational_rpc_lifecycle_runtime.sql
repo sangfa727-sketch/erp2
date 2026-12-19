@@ -112,7 +112,8 @@ BEGIN
   PERFORM public.rpc_record_stage_cargo_movement_v1(stage_cargo1_id,'unloaded',4,'move-unload-03');
 
   SELECT count(*) INTO n FROM public.transport_trip_events e
-  WHERE e.trip_id=trip_id AND e.company_id='11000000-0000-4000-8000-000000000001';
+  WHERE e.trip_id=(SELECT t.id FROM public.transport_trips t WHERE t.trip_reference='TRIP-RPC-001')
+    AND e.company_id='11000000-0000-4000-8000-000000000001';
   IF n<10 THEN RAISE EXCEPTION 'Expected append-only operational audit events, found %',n; END IF;
 
   r:=public.rpc_transition_transport_trip_v1(trip_id,'completed',NULL,'trip-complete-01');
