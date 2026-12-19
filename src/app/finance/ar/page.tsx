@@ -1007,7 +1007,7 @@ export default function ARPage() {
                       <span className="erp-record-meta block">{p.payment_date}{p.notes ? ` · ${p.notes}` : ''}</span>
                     </span>
                     <span className="erp-record-amount"><span className="erp-record-amount-value block !text-[var(--color-success)]">K {Number(p.amount).toLocaleString()}</span></span>
-                    {p.transaction_id && <Link href={`/finance/ar/${p.transaction_id}`} className="erp-record-action erp-record-action--tone">Source detail</Link>}
+                    {p.transaction_id && <Link href={`/finance/ar/${p.transaction_id}`} className="erp-record-action erp-record-action--tone">{t.ar_source_detail.source_detail}</Link>}
                   </article>
                 ))}
               </div>
