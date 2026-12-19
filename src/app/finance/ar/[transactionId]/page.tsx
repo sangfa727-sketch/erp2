@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import AppLayout from '@/components/layout/AppLayout'
+import { useI18n } from '@/lib/i18n'
 import { createClient } from '@/lib/supabase'
 import { getCompanyId } from '@/lib/getCompanyId'
 import { ArrowLeft, ShieldCheck, TriangleAlert, ReceiptText, History, RotateCcw } from 'lucide-react'
@@ -19,6 +20,8 @@ type Detail = {
 const money = (value: unknown) => Number(value || 0).toLocaleString()
 
 export default function ARTransactionSourceDetailPage() {
+  const { t } = useI18n()
+  const tr = t.ar_source_detail
   const params = useParams<{ transactionId: string }>()
   const router = useRouter()
   const supabase = createClient()
@@ -44,7 +47,7 @@ export default function ARTransactionSourceDetailPage() {
       } catch {
         if (active) {
           setDetail(null)
-          setError('စာရင်းအသေးစိတ်ကို ရယူ၍မရပါ။ AR permission နှင့် လက်ရှိ Company ကို စစ်ဆေးပါ။')
+          setError(tr.error)
         }
       } finally {
         if (active) setLoading(false)
@@ -76,7 +79,7 @@ export default function ARTransactionSourceDetailPage() {
           <>
             <section className="erp-record-section mb-4">
               <div className="erp-record-section-header">
-                <div><h2 className="erp-record-section-title">{String(tx.trans_no || 'Sale transaction')}</h2><p className="erp-record-section-desc">{tx.customer_name || 'Unknown customer'} · {tx.created_at ? new Date(tx.created_at).toLocaleString() : ''}</p></div>
+                <div><h2 className="erp-record-section-title">{String(tx.trans_no || 'Sale transaction')}</h2><p className="erp-record-section-desc">{tx.customer_name || tr.unknown_customer} · {tx.created_at ? new Date(tx.created_at).toLocaleString() : ''}</p></div>
                 <span className={status === 'verified' ? 'erp-record-pill erp-record-pill--success' : 'erp-record-pill erp-record-pill--danger'}>
                   {status === 'verified' ? <ShieldCheck className="w-3.5 h-3.5" /> : <TriangleAlert className="w-3.5 h-3.5" />}{status}
                 </span>
@@ -98,7 +101,7 @@ export default function ARTransactionSourceDetailPage() {
               <div className="erp-record-section-header"><h2 className="erp-record-section-title"><History className="inline w-4 h-4 mr-2" />Payment Allocations</h2><span className="erp-record-count">{detail.payments?.length || 0}</span></div>
               {(detail.payments || []).length === 0 ? <p className="erp-record-empty">No transaction-linked payments.</p> : (detail.payments || []).map((payment: any) => (
                 <article key={payment.id} className="erp-record-card mb-3">
-                  <div className="erp-record-card-head"><div><p className="erp-record-name">{payment.payment_method || 'Payment'} · {payment.payment_date || ''}</p><p className="erp-record-meta">{payment.notes || payment.id}</p></div><strong>K {money(payment.amount)}</strong></div>
+                  <div className="erp-record-card-head"><div><p className="erp-record-name">{payment.payment_method || tr.payment} · {payment.payment_date || ''}</p><p className="erp-record-meta">{payment.notes || payment.id}</p></div><strong>K {money(payment.amount)}</strong></div>
                   <p className="text-xs text-ink-muted mt-2">AR ledger total: K {money(payment.ledger_ar_total)}</p>
                   <LedgerRows rows={payment.ledger || []} />
                 </article>
