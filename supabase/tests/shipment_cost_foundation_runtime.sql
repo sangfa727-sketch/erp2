@@ -118,7 +118,7 @@ BEGIN
   BEGIN
     INSERT INTO public.shipment_cost_lines(company_id,trip_id,cost_code,description,amount,currency_code,incurred_at,created_by)
     VALUES(c1,trip1,'freight','Bad currency',10,'MMKK',now(),u1);
-  EXCEPTION WHEN check_violation THEN failed:=true;
+  EXCEPTION WHEN SQLSTATE '22023' OR check_violation THEN failed:=true;
   END;
   IF NOT failed THEN RAISE EXCEPTION 'Invalid currency code was accepted'; END IF;
 
@@ -141,6 +141,14 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN failed:=true;
   END;
   IF NOT failed THEN RAISE EXCEPTION 'Allocation to a different Purchase was accepted'; END IF;
+
+  UPDATE public.shipment_cost_allocations SET allocation_status='locked' WHERE company_id=c1 AND cost_line_id=cost1;
+  failed:=false;
+  BEGIN
+    UPDATE public.shipment_cost_allocations SET allocated_amount=99 WHERE company_id=c1 AND cost_line_id=cost1;
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Locked Shipment Cost Allocation was mutable'; END IF;
 
   UPDATE public.shipment_cost_lines SET approval_status='approved',posting_status='posted' WHERE id=cost1;
 
