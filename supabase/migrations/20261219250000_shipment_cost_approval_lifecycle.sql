@@ -234,9 +234,22 @@ BEGIN
  IF NOT FOUND OR v_line.approval_status<>'draft' OR v_line.posting_status<>'unposted' THEN
   RAISE EXCEPTION 'Only an unposted Draft Shipment Cost can be submitted' USING ERRCODE='22023';
  END IF;
- IF v_line.fx_conversion_snapshot_id IS NULL OR v_line.fx_rate_id IS NULL
-    OR v_line.functional_currency_code IS NULL OR v_line.functional_amount IS NULL THEN
-  RAISE EXCEPTION 'A verified immutable FX conversion snapshot is required before submission' USING ERRCODE='22023';
+ IF v_line.fx_conversion_snapshot_id IS NULL
+    OR v_line.functional_currency_code IS NULL OR v_line.functional_amount IS NULL
+    OR NOT EXISTS (
+      SELECT 1 FROM public.fx_conversion_snapshots s
+      WHERE s.company_id=v_company AND s.id=v_line.fx_conversion_snapshot_id
+        AND s.source_type='shipment_cost_line' AND s.source_id=v_line.id::text
+        AND s.source_amount=v_line.amount AND s.source_currency_code=v_line.currency_code
+        AND s.functional_amount=v_line.functional_amount
+        AND s.functional_currency_code=v_line.functional_currency_code
+        AND s.fx_rate_id IS NOT DISTINCT FROM v_line.fx_rate_id
+        AND s.fx_rate=v_line.fx_rate AND s.fx_rate_date=v_line.fx_rate_date
+        AND s.fx_rate_source=v_line.fx_source
+        AND s.transaction_date=(v_line.incurred_at AT TIME ZONE
+          (SELECT c.accounting_timezone FROM public.companies c WHERE c.id=v_company))::date
+    ) THEN
+  RAISE EXCEPTION 'A verified immutable source-bound FX conversion snapshot is required before submission' USING ERRCODE='22023';
  END IF;
  IF v_line.capitalization_class='pending_policy' THEN
   RAISE EXCEPTION 'Shipment Cost capitalization policy must be resolved before submission' USING ERRCODE='22023';
