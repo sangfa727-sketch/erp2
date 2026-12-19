@@ -365,6 +365,7 @@ export default function MoneyFlowLedgerPage() {
     await loadCaseTimeline(selectedCaseId)
   }
 
+  const issueMeta = (issue: string) => {
     const source = ['POS Sale','AR Payment','AP Payment','Expense','Sales Return'].find(s => issue.startsWith(s))
     const href: Record<string,string> = {
       'POS Sale':'/reports/sales',
