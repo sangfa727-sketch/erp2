@@ -486,7 +486,10 @@ BEGIN
   IF p_target_status='planned' THEN
     IF v_trip.status<>'draft'
        OR NOT EXISTS (SELECT 1 FROM public.trip_cargo c WHERE c.company_id=v_company AND c.trip_id=p_trip_id)
-       OR NOT EXISTS (SELECT 1 FROM public.transport_stages s WHERE s.company_id=v_company AND s.trip_id=p_trip_id)
+       OR NOT EXISTS (SELECT 1 FROM public.transport_stages s
+         WHERE s.company_id=v_company AND s.trip_id=p_trip_id AND s.stage_no=1 AND s.status='planned')
+       OR EXISTS (SELECT 1 FROM public.transport_stages s
+         WHERE s.company_id=v_company AND s.trip_id=p_trip_id AND s.status<>'planned')
        OR EXISTS (
          SELECT 1 FROM public.trip_cargo c
          WHERE c.company_id=v_company AND c.trip_id=p_trip_id
@@ -534,7 +537,10 @@ BEGIN
        OR EXISTS (SELECT 1 FROM public.stage_cargo sc
          JOIN public.transport_stages s ON s.id=sc.stage_id AND s.company_id=sc.company_id
          WHERE sc.company_id=v_company AND s.trip_id=p_trip_id
-           AND (sc.dispatched_qty>0 OR sc.received_qty>0 OR sc.unloaded_qty>0)) THEN
+           AND (sc.dispatched_qty>0 OR sc.received_qty>0 OR sc.unloaded_qty>0))
+       OR EXISTS (SELECT 1 FROM public.shipment_cost_lines l
+         WHERE l.company_id=v_company AND l.trip_id=p_trip_id
+           AND (l.approval_status<>'draft' OR l.posting_status<>'unposted')) THEN
       RAISE EXCEPTION 'Trip cannot be cancelled after cargo movement begins' USING ERRCODE='22023';
     END IF;
     UPDATE public.transport_trips SET status='cancelled',updated_at=now()
