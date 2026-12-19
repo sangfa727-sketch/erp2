@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { getCompanyId } from '@/lib/getCompanyId'
-import { AlertTriangle, CheckCircle2, Clock3, Route, Truck } from 'lucide-react'
+import { getPendingRequestKey, markPendingRequestAttempted, clearPendingRequest } from '@/lib/idempotency'
+import { AlertTriangle, CheckCircle2, Clock3, Route, Truck, Wallet, X } from 'lucide-react'
 
 interface ShipmentCostSettlement {
   settlement_id: string
@@ -41,14 +42,34 @@ interface ShipmentCostPayable {
   payment_enabled: boolean
 }
 
+interface BankAccount {
+  id: string
+  account_name: string
+  current_balance: number
+}
+
 const money = (value: number, currency: string) =>
   `${Number(value || 0).toLocaleString(undefined, { maximumFractionDigits: 6 })} ${currency}`
+
+const getLocalDateInput = () => {
+  const now = new Date()
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+}
 
 export default function ShipmentCostAPSection() {
   const supabase = createClient()
   const [rows, setRows] = useState<ShipmentCostPayable[]>([])
+  const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [selected, setSelected] = useState<ShipmentCostPayable | null>(null)
+  const [amount, setAmount] = useState('')
+  const [paymentMethod, setPaymentMethod] = useState<'cash' | 'bank'>('cash')
+  const [bankAccountId, setBankAccountId] = useState('')
+  const [settlementDate, setSettlementDate] = useState(getLocalDateInput())
+  const [saving, setSaving] = useState(false)
+  const [actionError, setActionError] = useState('')
+  const [actionMessage, setActionMessage] = useState('')
 
   const load = async () => {
     setLoading(true)
@@ -57,6 +78,7 @@ export default function ShipmentCostAPSection() {
       const companyId = await getCompanyId()
       if (!companyId) {
         setRows([])
+        setBankAccounts([])
         return
       }
       const result: ShipmentCostPayable[] = []
@@ -73,13 +95,23 @@ export default function ShipmentCostAPSection() {
         offset += batch.length
         if (offset > 100000) throw new Error('Shipment Cost AP pagination safety limit reached')
       }
+      const { data: banks, error: bankError } = await supabase
+        .from('bank_accounts')
+        .select('id,account_name,current_balance')
+        .eq('company_id', companyId)
+        .eq('is_active', true)
+        .eq('is_deleted', false)
+        .order('account_name', { ascending: true })
+      if (bankError) throw bankError
       const verifiedCompanyId = await getCompanyId()
       if (verifiedCompanyId !== companyId) throw new Error('Active company changed during Shipment Cost AP refresh')
       setRows(result)
+      setBankAccounts((banks || []) as BankAccount[])
     } catch (cause) {
       const diagnostic = cause as { code?: unknown }
       const code = typeof diagnostic?.code === 'string' ? diagnostic.code : 'UNKNOWN'
       setRows([])
+      setBankAccounts([])
       setError(`Shipment Cost AP စာရင်း ရယူ၍မရပါ။ (Error Code: ${code})`)
     } finally {
       setLoading(false)
@@ -87,6 +119,82 @@ export default function ShipmentCostAPSection() {
   }
 
   useEffect(() => { void load() }, [])
+
+  const openSettlement = (row: ShipmentCostPayable) => {
+    setSelected(row)
+    setAmount(String(Math.min(Number(row.outstanding_amount), Number(row.supplier_current_balance))))
+    setPaymentMethod('cash')
+    setBankAccountId('')
+    setSettlementDate(getLocalDateInput())
+    setActionError('')
+    setActionMessage('')
+  }
+
+  const closeSettlement = () => {
+    if (saving) return
+    setSelected(null)
+    setActionError('')
+  }
+
+  const selectedBank = bankAccounts.find(account => account.id === bankAccountId)
+  const maxAmount = selected
+    ? Math.min(
+        Number(selected.outstanding_amount),
+        Number(selected.supplier_current_balance),
+        paymentMethod === 'bank' ? Number(selectedBank?.current_balance || 0) : Number.POSITIVE_INFINITY,
+      )
+    : 0
+
+  const handleSettle = async () => {
+    if (!selected || saving) return
+    const numericAmount = Number(amount)
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0 || numericAmount > maxAmount) {
+      setActionError('ပေးချေမည့်ပမာဏသည် ကျန်ရှိငွေ၊ Supplier လက်ကျန်နှင့် ရွေးထားသော Bank လက်ကျန်တို့အတွင်း ဖြစ်ရပါမည်။')
+      return
+    }
+    if (!settlementDate) {
+      setActionError('ပေးချေသည့်နေ့စွဲကို ရွေးချယ်ပါ။')
+      return
+    }
+    if (paymentMethod === 'bank' && !bankAccountId) {
+      setActionError('Bank Account ကို ရွေးချယ်ပါ။')
+      return
+    }
+
+    setSaving(true)
+    setActionError('')
+    setActionMessage('')
+    const payload = {
+      p_payable_id: selected.payable_id,
+      p_amount: numericAmount,
+      p_payment_method: paymentMethod,
+      p_bank_account_id: paymentMethod === 'bank' ? bankAccountId : null,
+      p_settlement_date: settlementDate,
+    }
+    const storageKey = `erp2:shipment-cost-ap:settlement:${selected.payable_id}`
+    try {
+      const idempotencyKey = await getPendingRequestKey(storageKey, payload)
+      markPendingRequestAttempted(storageKey, idempotencyKey)
+      const { data, error: rpcError } = await supabase.rpc('rpc_settle_shipment_cost_payable_v1', {
+        ...payload,
+        p_idempotency_key: idempotencyKey,
+      })
+      if (rpcError) throw rpcError
+      const response = data as { success?: boolean; outstanding_amount?: number; settlement_status?: string }
+      if (!response?.success) throw new Error('Settlement response was not confirmed')
+      clearPendingRequest(storageKey, idempotencyKey)
+      setActionMessage('ပေးချေမှုကို မှတ်တမ်းတင်ပြီးပါပြီ။')
+      setSelected(null)
+      await load()
+    } catch (cause) {
+      const diagnostic = cause as { code?: unknown; message?: unknown }
+      const code = typeof diagnostic?.code === 'string' ? diagnostic.code : 'UNKNOWN'
+      const message = typeof diagnostic?.message === 'string' ? diagnostic.message : ''
+      setActionError(`ပေးချေမှု မအောင်မြင်ပါ။ စာရင်းကို ပြန်စစ်ပြီး ထပ်ကြိုးစားပါ။ (${code}) ${message}`)
+    } finally {
+      setSaving(false)
+    }
+  }
 
   const reviewCount = rows.filter(row => row.source_status !== 'verified').length
   const outstandingRows = rows.filter(row => row.outstanding_amount > 0.000001)
@@ -102,6 +210,7 @@ export default function ShipmentCostAPSection() {
       </div>
 
       {error && <p role="alert" className="text-sm text-danger px-3 py-2">{error}</p>}
+      {actionMessage && <p role="status" className="text-sm text-success px-3 py-2">{actionMessage}</p>}
       {loading ? (
         <div className="erp-record-empty"><Clock3 className="w-5 h-5" /> စာရင်းရယူနေသည်…</div>
       ) : rows.length === 0 ? (
@@ -133,7 +242,7 @@ export default function ShipmentCostAPSection() {
                       <p className="text-sm text-ink mt-1">{row.payee_name} · {row.cost_code}</p>
                       <p className="text-xs text-ink-muted">{row.description}</p>
                     </div>
-                    <span className={verified ? (paid ? 'erp-record-pill' : 'erp-record-pill') : 'erp-record-pill text-danger'}>
+                    <span className={verified ? 'erp-record-pill' : 'erp-record-pill text-danger'}>
                       {verified ? (paid ? 'Paid' : row.paid_to_date > 0 ? 'Partially paid' : 'Unpaid') : 'Integrity review'}
                     </span>
                   </div>
@@ -172,11 +281,95 @@ export default function ShipmentCostAPSection() {
                       </div>
                     </details>
                   )}
+                  {row.payment_enabled && row.outstanding_amount > 0.000001 && (
+                    <div className="flex justify-end">
+                      <button type="button" onClick={() => openSettlement(row)}
+                        className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:brightness-110 disabled:opacity-50">
+                        <Wallet className="w-4 h-4" /> ပေးချေမည်
+                      </button>
+                    </div>
+                  )}
                 </article>
               )
             })}
           </div>
         </>
+      )}
+
+      {selected && (
+        <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/50 p-0 md:items-center md:p-4"
+          role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) closeSettlement() }}>
+          <div role="dialog" aria-modal="true" aria-labelledby="shipment-cost-settlement-title"
+            className="w-full max-w-lg space-y-4 rounded-t-2xl bg-surface-1 p-5 shadow-xl md:rounded-2xl">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h3 id="shipment-cost-settlement-title" className="text-lg font-bold text-ink">Shipment Cost ပေးချေမှု</h3>
+                <p className="text-xs text-ink-muted">{selected.trip_reference} · {selected.payee_name}</p>
+              </div>
+              <button type="button" onClick={closeSettlement} disabled={saving}
+                className="min-h-11 min-w-11 rounded-lg text-ink-muted hover:bg-surface-2" aria-label="Close settlement dialog">
+                <X className="mx-auto h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 rounded-xl bg-surface-2 p-3 text-sm">
+              <div><p className="text-xs text-ink-muted">Outstanding</p><strong>{money(selected.outstanding_amount,selected.currency_code)}</strong></div>
+              <div><p className="text-xs text-ink-muted">Supplier Balance</p><strong>{money(selected.supplier_current_balance,selected.currency_code)}</strong></div>
+            </div>
+
+            <div>
+              <label htmlFor="shipment-cost-settlement-amount" className="mb-1 block text-sm font-medium text-ink">ပေးချေမည့်ပမာဏ</label>
+              <input id="shipment-cost-settlement-amount" type="number" min="0.000001" max={maxAmount}
+                step="any" inputMode="decimal" value={amount} onChange={event => setAmount(event.target.value)}
+                className="w-full rounded-lg border border-line bg-surface-1 p-3 text-base text-ink" />
+              <p className="mt-1 text-xs text-ink-muted">အများဆုံး: {money(maxAmount,selected.currency_code)}</p>
+            </div>
+
+            <div>
+              <label htmlFor="shipment-cost-payment-method" className="mb-1 block text-sm font-medium text-ink">ပေးချေမှုနည်းလမ်း</label>
+              <select id="shipment-cost-payment-method" value={paymentMethod}
+                onChange={event => { setPaymentMethod(event.target.value as 'cash' | 'bank'); setBankAccountId('') }}
+                className="w-full rounded-lg border border-line bg-surface-1 p-3 text-sm text-ink">
+                <option value="cash">Cash</option>
+                <option value="bank">Bank</option>
+              </select>
+            </div>
+
+            {paymentMethod === 'bank' && (
+              <div>
+                <label htmlFor="shipment-cost-bank-account" className="mb-1 block text-sm font-medium text-ink">Bank Account</label>
+                <select id="shipment-cost-bank-account" value={bankAccountId} onChange={event => setBankAccountId(event.target.value)}
+                  className="w-full rounded-lg border border-line bg-surface-1 p-3 text-sm text-ink">
+                  <option value="">Bank Account ရွေးချယ်ပါ</option>
+                  {bankAccounts.map(account => (
+                    <option key={account.id} value={account.id}>
+                      {account.account_name} · {money(Number(account.current_balance),selected.currency_code)}
+                    </option>
+                  ))}
+                </select>
+                {bankAccounts.length === 0 && <p className="mt-1 text-xs text-danger">အသုံးပြုနိုင်သော Bank Account မရှိပါ။</p>}
+              </div>
+            )}
+
+            <div>
+              <label htmlFor="shipment-cost-settlement-date" className="mb-1 block text-sm font-medium text-ink">ပေးချေသည့်နေ့စွဲ</label>
+              <input id="shipment-cost-settlement-date" type="date" value={settlementDate}
+                onChange={event => setSettlementDate(event.target.value)}
+                className="w-full rounded-lg border border-line bg-surface-1 p-3 text-sm text-ink" />
+            </div>
+
+            {actionError && <p role="alert" className="rounded-lg bg-danger-bg p-3 text-sm text-danger">{actionError}</p>}
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button type="button" onClick={closeSettlement} disabled={saving}
+                className="min-h-11 rounded-lg border border-line px-4 py-2 text-sm text-ink disabled:opacity-50">မလုပ်တော့ပါ</button>
+              <button type="button" onClick={() => void handleSettle()}
+                disabled={saving || !selected.payment_enabled || maxAmount <= 0 || (paymentMethod === 'bank' && (!bankAccountId || !selectedBank))}
+                className="min-h-11 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+                {saving ? 'သိမ်းဆည်းနေသည်…' : 'ပေးချေမှု အတည်ပြုမည်'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </section>
   )
