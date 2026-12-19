@@ -13,6 +13,7 @@ type Detail = {
   source_ledger?: Record<string, any>[]
   payments?: Record<string, any>[]
   returns?: Record<string, any>[]
+  customer_reconciliation?: Record<string, any> | null
 }
 
 const money = (value: unknown) => Number(value || 0).toLocaleString()
@@ -80,12 +81,13 @@ export default function ARTransactionSourceDetailPage() {
                   {status === 'verified' ? <ShieldCheck className="w-3.5 h-3.5" /> : <TriangleAlert className="w-3.5 h-3.5" />}{status}
                 </span>
               </div>
-              <div className="erp-record-metrics erp-record-metrics--5">
+              <div className="erp-record-metrics erp-record-metrics--6">
                 <div className="erp-record-metric"><p className="erp-record-metric-label">Sale total</p><p className="erp-record-metric-value">K {money(tx.total_amount)}</p></div>
                 <div className="erp-record-metric"><p className="erp-record-metric-label">Received at sale</p><p className="erp-record-metric-value">K {money(tx.amount_received)}</p></div>
                 <div className="erp-record-metric"><p className="erp-record-metric-label">Calculated outstanding (review status applies)</p><p className="erp-record-metric-value">K {money(integrity.verified_outstanding)}</p></div>
                 <div className="erp-record-metric"><p className="erp-record-metric-label">Customer current balance</p><p className="erp-record-metric-value">K {money(tx.customer_current_balance)}</p></div>
                 <div className="erp-record-metric"><p className="erp-record-metric-label">Unallocated customer payments</p><p className="erp-record-metric-value">K {money(integrity.unallocated_customer_payment)}</p></div>
+                <div className="erp-record-metric"><p className="erp-record-metric-label">Customer balance variance</p><p className="erp-record-metric-value">K {money(detail.customer_reconciliation?.balance_variance)}</p></div>
               </div>
             </section>
             <section className="erp-record-section mb-4">
