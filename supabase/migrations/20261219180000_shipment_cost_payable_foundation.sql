@@ -24,8 +24,8 @@ BEGIN
   ) OR NOT EXISTS (
     SELECT 1 FROM information_schema.columns
     WHERE table_schema='public' AND table_name='purchase_items'
-      AND column_name IN ('purchase_id','product_id','qty')
-    GROUP BY table_schema,table_name HAVING count(*)=3
+      AND column_name IN ('purchase_id','product_id','qty','received_qty')
+    GROUP BY table_schema,table_name HAVING count(*)=4
   ) THEN
     RAISE EXCEPTION 'Shipment cost foundation source columns do not match audited schema';
   END IF;
@@ -70,7 +70,7 @@ CREATE TABLE IF NOT EXISTS public.trip_cargo (
   company_id uuid NOT NULL REFERENCES public.companies(id) ON DELETE CASCADE,
   trip_id uuid NOT NULL,
   purchase_id uuid NOT NULL REFERENCES public.purchases(id) ON DELETE RESTRICT,
-  purchase_line_id uuid REFERENCES public.purchase_items(id) ON DELETE RESTRICT,
+  purchase_line_id uuid NOT NULL REFERENCES public.purchase_items(id) ON DELETE RESTRICT,
   product_id uuid NOT NULL REFERENCES public.products(id) ON DELETE RESTRICT,
   planned_qty numeric(20,6) NOT NULL,
   purchase_unit_snapshot text NOT NULL,
@@ -328,6 +328,9 @@ DECLARE
   v_product_id uuid;
   v_contact_type text;
   v_product_unit text;
+  v_purchase_line_qty numeric;
+  v_purchase_received_qty numeric;
+  v_other_trip_cargo_qty numeric;
 BEGIN
   IF TG_TABLE_NAME='shipment_cost_events' THEN
     IF NOT EXISTS (SELECT 1 FROM public.profiles p WHERE p.id=NEW.actor_profile_id AND p.company_id=v_company) THEN
@@ -349,20 +352,30 @@ BEGIN
       RAISE EXCEPTION 'Carrier contact must be an active supplier in the same company' USING ERRCODE='42501';
     END IF;
   ELSIF TG_TABLE_NAME='trip_cargo' THEN
-    SELECT p.company_id, pr.unit, pi.purchase_id, pi.product_id
-      INTO v_purchase_id, v_product_unit, v_stage_trip_id, v_product_id
+    SELECT p.company_id, pr.unit, pi.purchase_id, pi.product_id,
+           pi.qty, coalesce(pi.received_qty,0)
+      INTO v_purchase_id, v_product_unit, v_stage_trip_id, v_product_id,
+           v_purchase_line_qty, v_purchase_received_qty
     FROM public.purchases p
     JOIN public.products pr ON pr.id=NEW.product_id AND pr.company_id=v_company
-    LEFT JOIN public.purchase_items pi ON pi.id=NEW.purchase_line_id
+    JOIN public.purchase_items pi ON pi.id=NEW.purchase_line_id
+      AND pi.purchase_id=p.id AND pi.product_id=NEW.product_id
     WHERE p.id=NEW.purchase_id AND p.company_id=v_company
-      AND (NEW.purchase_line_id IS NULL OR (pi.purchase_id=NEW.purchase_id AND pi.product_id=NEW.product_id))
-      AND NOT coalesce(pr.is_deleted,false);
+      AND NOT coalesce(pr.is_deleted,false)
+    FOR UPDATE OF pi;
     IF NOT FOUND THEN
       RAISE EXCEPTION 'Trip cargo Purchase, Purchase line and Product must belong to the same company and match' USING ERRCODE='42501';
     END IF;
     IF NEW.purchase_unit_snapshot IS DISTINCT FROM v_product_unit
        OR NEW.stock_unit_snapshot IS DISTINCT FROM v_product_unit THEN
       RAISE EXCEPTION 'Purchase and Stock units must match exactly until an approved unit-conversion foundation exists' USING ERRCODE='22023';
+    END IF;
+    SELECT coalesce(sum(c.planned_qty),0) INTO v_other_trip_cargo_qty
+    FROM public.trip_cargo c
+    WHERE c.company_id=v_company AND c.purchase_line_id=NEW.purchase_line_id
+      AND c.id IS DISTINCT FROM NEW.id;
+    IF NEW.planned_qty > greatest(0,v_purchase_line_qty-v_purchase_received_qty-v_other_trip_cargo_qty) THEN
+      RAISE EXCEPTION 'Trip cargo quantity exceeds the unreceived Purchase line quantity across active Trips' USING ERRCODE='22023';
     END IF;
   ELSIF TG_TABLE_NAME='stage_cargo' THEN
     SELECT s.trip_id INTO v_trip_id FROM public.transport_stages s
