@@ -15,6 +15,113 @@ BEGIN
 END
 $preflight$;
 
+-- Reject precision that would be silently rounded by fx_rates.rate numeric(24,12).
+-- Keep the submitted value, stored rate, and immutable submission event identical.
+CREATE OR REPLACE FUNCTION public.rpc_submit_fx_rate(
+  p_source_currency_code text,
+  p_effective_date date,
+  p_rate numeric,
+  p_rate_source text,
+  p_source_reference text,
+  p_idempotency_key text
+) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp
+AS $fx$
+DECLARE
+  v_company uuid:=public.current_company_id();
+  v_profile uuid;
+  v_functional text;
+  v_source_code text:=upper(btrim(coalesce(p_source_currency_code,'')));
+  v_source text:=nullif(btrim(p_rate_source),'');
+  v_ref text:=nullif(btrim(p_source_reference),'');
+  v_key text:=btrim(coalesce(p_idempotency_key,''));
+  v_hash text;
+  v_existing public.fx_rates%rowtype;
+  v_id uuid:=gen_random_uuid();
+BEGIN
+  IF auth.uid() IS NULL OR v_company IS NULL THEN
+    RAISE EXCEPTION 'Authenticated active company context required' USING ERRCODE='42501';
+  END IF;
+  IF NOT public.fn_has_manual_permission(ARRAY['finance']) THEN
+    RAISE EXCEPTION 'Finance permission required' USING ERRCODE='42501';
+  END IF;
+  v_profile:=public.fn_fx_active_profile(v_company);
+  IF v_profile IS NULL THEN
+    RAISE EXCEPTION 'Active company profile not found' USING ERRCODE='42501';
+  END IF;
+  SELECT s.functional_currency_code INTO v_functional
+  FROM public.company_currency_settings s WHERE s.company_id=v_company;
+  IF v_functional IS NULL THEN
+    RAISE EXCEPTION 'Owner must configure functional currency before FX rates' USING ERRCODE='55000';
+  END IF;
+  IF v_source_code=v_functional THEN
+    RAISE EXCEPTION 'Same-currency transactions do not require an FX rate' USING ERRCODE='22023';
+  END IF;
+  IF NOT EXISTS(
+    SELECT 1 FROM public.currency_master c
+    WHERE c.currency_code=v_source_code AND c.is_active
+  ) THEN
+    RAISE EXCEPTION 'Source currency unsupported or inactive' USING ERRCODE='22023';
+  END IF;
+  IF p_effective_date IS NULL OR p_rate IS NULL OR p_rate<=0
+     OR p_rate::text IN('NaN','Infinity','-Infinity')
+     OR p_rate>=1000000000000
+     OR p_rate<>round(p_rate,12)
+     OR v_source IS NULL OR length(v_source)>120
+     OR length(v_key) NOT BETWEEN 8 AND 128 THEN
+    RAISE EXCEPTION 'Valid effective date, finite positive rate (<=12 decimal places), source and idempotency key required'
+      USING ERRCODE='22023';
+  END IF;
+  IF v_ref IS NOT NULL AND length(v_ref)>240 THEN
+    RAISE EXCEPTION 'Source reference too long' USING ERRCODE='22023';
+  END IF;
+  v_hash:=encode(extensions.digest(jsonb_build_object(
+    'currency',v_source_code,'functional',v_functional,'date',p_effective_date,
+    'rate',p_rate,'source',v_source,'reference',v_ref
+  )::text,'sha256'),'hex');
+  PERFORM pg_advisory_xact_lock(
+    hashtextextended(v_company::text||':fx-rate:'||v_key,0)
+  );
+  SELECT * INTO v_existing FROM public.fx_rates
+  WHERE company_id=v_company AND idempotency_key=v_key FOR UPDATE;
+  IF FOUND THEN
+    IF v_existing.request_hash<>v_hash THEN
+      RAISE EXCEPTION 'FX idempotency key reused with different payload' USING ERRCODE='22023';
+    END IF;
+    RETURN jsonb_build_object(
+      'success',true,'fx_rate_id',v_existing.id,'status',v_existing.status,
+      'idempotent_replay',true
+    );
+  END IF;
+  INSERT INTO public.fx_rates(
+    id,company_id,source_currency_code,functional_currency_code,effective_date,
+    rate,rate_source,source_reference,submitted_by,idempotency_key,request_hash
+  ) VALUES(
+    v_id,v_company,v_source_code,v_functional,p_effective_date,
+    p_rate,v_source,v_ref,v_profile,v_key,v_hash
+  );
+  INSERT INTO public.fx_rate_events(
+    company_id,fx_rate_id,event_type,actor_profile_id,reason,snapshot
+  ) VALUES(
+    v_company,v_id,'submitted',v_profile,'FX rate submitted',
+    jsonb_build_object(
+      'source_currency_code',v_source_code,
+      'functional_currency_code',v_functional,
+      'effective_date',p_effective_date,'rate',p_rate,
+      'rate_source',v_source,'source_reference',v_ref
+    )
+  );
+  RETURN jsonb_build_object(
+    'success',true,'fx_rate_id',v_id,'status','pending','idempotent_replay',false
+  );
+END
+$fx$;
+REVOKE ALL ON FUNCTION public.rpc_submit_fx_rate(text,date,numeric,text,text,text)
+  FROM PUBLIC,anon,service_role;
+GRANT EXECUTE ON FUNCTION public.rpc_submit_fx_rate(text,date,numeric,text,text,text)
+  TO authenticated;
+
 CREATE TABLE public.fx_conversion_snapshots (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   company_id uuid NOT NULL REFERENCES public.companies(id) ON DELETE RESTRICT,
