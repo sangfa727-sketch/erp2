@@ -1,0 +1,28 @@
+name: AI POS endpoint security contract
+
+on:
+  push:
+    branches:
+      - main
+      - 'security/**'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'src/app/api/ai/pos/route.ts'
+      - 'scripts/ai-pos-route-security-contract.mjs'
+      - '.github/workflows/ai-pos-route-security.yml'
+
+jobs:
+  ai-pos-route-security:
+    name: AI POS route security contract
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify legacy endpoint fails closed
+        run: node scripts/ai-pos-route-security-contract.mjs
