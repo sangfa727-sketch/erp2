@@ -863,3 +863,51 @@ jobs:
           grep -q "Opening stock can only be posted to a product with zero stock" /tmp/opening-stock-second.log
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF (SELECT stock_qty FROM public.products WHERE id='77777777-7777-4777-8777-777777777777') <> 4 OR (SELECT count(*) FROM public.opening_stock_entries WHERE product_id='77777777-7777-4777-8777-777777777777') <> 1 OR (SELECT count(*) FROM public.ledger WHERE ref_id=(SELECT id FROM public.opening_stock_entries WHERE product_id='77777777-7777-4777-8777-777777777777')) <> 2 THEN RAISE EXCEPTION 'Concurrent opening stock race produced duplicate or inconsistent postings'; END IF; END \$\$;"
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/opening_stock_runtime.sql
+
+
+  purchase-grn-postgres17:
+    name: Purchase to GRN PostgreSQL 17 runtime
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: purchase_grn_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d purchase_grn_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Execute isolated Purchase to GRN accounting runtime
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/purchase_grn_test
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/purchase_grn_runtime.sql
+          # Race two identical requests. The first pauses inside its ledger transaction;
+          # the second must wait and return the original GRN without duplicating stock or journal rows.
+          PGAPPNAME=grn_idempotency_first psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','dddddddd-dddd-4ddd-8ddd-dddddddddddd',false); SELECT set_config('test.pause_grn','yes',false); SELECT public.rpc_create_grn_v2('GRN-RACE-001','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',DATE '2026-12-19',NULL,'Concurrent Carrier','same request','[{\"purchase_item_id\":\"66666666-6666-4666-8666-666666666666\",\"product_id\":\"44444444-4444-4444-8444-444444444444\",\"qty_received\":1,\"qty_good\":1,\"qty_damaged\":0,\"unit_cost\":100}]'::jsonb,'55555555-5555-4555-8555-555555555555');" >/tmp/grn-idempotency-first.log 2>&1 &
+          first_pid=$!
+          waiting=0
+          for attempt in $(seq 1 100); do
+            waiting="$(psql "$DATABASE_URL" -Atq -c "SELECT count(*) FROM pg_stat_activity WHERE application_name='grn_idempotency_first' AND wait_event='PgSleep'")"
+            if [ "$waiting" = "1" ]; then break; fi
+            sleep 0.1
+          done
+          if [ "$waiting" != "1" ]; then
+            echo "First GRN request did not reach the controlled ledger pause"
+            cat /tmp/grn-idempotency-first.log
+            kill "$first_pid" 2>/dev/null || true
+            exit 1
+          fi
+          PGAPPNAME=grn_idempotency_second psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','dddddddd-dddd-4ddd-8ddd-dddddddddddd',false); SELECT public.rpc_create_grn_v2('GRN-RACE-001','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',DATE '2026-12-19',NULL,'Concurrent Carrier','same request','[{\"purchase_item_id\":\"66666666-6666-4666-8666-666666666666\",\"product_id\":\"44444444-4444-4444-8444-444444444444\",\"qty_received\":1,\"qty_good\":1,\"qty_damaged\":0,\"unit_cost\":100}]'::jsonb,'55555555-5555-4555-8555-555555555555');" >/tmp/grn-idempotency-second.log 2>&1
+          wait "$first_pid"
+          grep -q '"idempotent_replay": true' /tmp/grn-idempotency-second.log
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "DO \$\$ DECLARE v_grn uuid; BEGIN SELECT id INTO v_grn FROM public.grn WHERE company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' AND grn_no='GRN-RACE-001'; IF v_grn IS NULL OR (SELECT count(*) FROM public.grn WHERE grn_no='GRN-RACE-001')<>1 OR (SELECT stock_qty FROM public.products WHERE id='44444444-4444-4444-8444-444444444444')<>1 OR (SELECT received_qty FROM public.purchase_items WHERE id='66666666-6666-4666-8666-666666666666')<>1 OR (SELECT count(*) FROM public.ledger WHERE ref_id=v_grn)<>2 OR (SELECT round(sum(debit-credit),2) FROM public.ledger WHERE ref_id=v_grn)<>0 THEN RAISE EXCEPTION 'Concurrent duplicate GRN requests created duplicate or inconsistent stock/accounting'; END IF; END \$\$;"

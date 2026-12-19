@@ -1,0 +1,335 @@
+\set ON_ERROR_STOP on
+-- Disposable PostgreSQL 17 runtime fixture. Never run against Production.
+DO $roles$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='anon') THEN CREATE ROLE anon NOLOGIN; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='service_role') THEN CREATE ROLE service_role NOLOGIN; END IF;
+END
+$roles$;
+CREATE SCHEMA IF NOT EXISTS auth;
+CREATE SCHEMA IF NOT EXISTS extensions;
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp" WITH SCHEMA extensions;
+CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
+CREATE OR REPLACE FUNCTION auth.uid()
+RETURNS uuid LANGUAGE sql STABLE AS $fn$
+ SELECT nullif(current_setting('test.user_id',true),'')::uuid
+$fn$;
+
+CREATE TABLE public.companies(
+ id uuid PRIMARY KEY, name text DEFAULT 'Synthetic', accounting_timezone text NOT NULL DEFAULT 'Asia/Yangon',
+ allow_negative_stock boolean DEFAULT false, is_active boolean DEFAULT true, created_at timestamptz DEFAULT now(),
+ receipt_header text DEFAULT '', receipt_footer text DEFAULT '', show_logo boolean DEFAULT true,
+ printer_paper text DEFAULT 'thermal80', printer_connection text DEFAULT 'browser', printer_ip text DEFAULT '',
+ printer_auto_print boolean DEFAULT false, allow_price_edit boolean DEFAULT false, address text, phone text,
+ email text, logo_url text, admin_permission_ceiling text[] NOT NULL DEFAULT '{}'
+);
+CREATE TABLE public.profiles(
+ id uuid PRIMARY KEY, auth_user_id text NOT NULL, company_id uuid NOT NULL, role text DEFAULT 'staff',
+ permissions text[] DEFAULT '{}', is_active boolean DEFAULT true, is_deleted boolean DEFAULT false,
+ created_at timestamptz DEFAULT now(), full_name text
+);
+CREATE OR REPLACE FUNCTION public.current_company_id()
+RETURNS uuid LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $fn$
+ SELECT p.company_id FROM public.profiles p
+ WHERE p.auth_user_id=auth.uid()::text AND coalesce(p.is_active,true) AND NOT coalesce(p.is_deleted,false)
+ ORDER BY p.created_at,p.id LIMIT 1
+$fn$;
+CREATE OR REPLACE FUNCTION public.fn_assert_manual_permission(p_required_permissions text[])
+RETURNS void LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $fn$
+BEGIN
+ IF auth.uid() IS NULL OR public.current_company_id() IS NULL OR NOT EXISTS(
+   SELECT 1 FROM public.profiles p
+   WHERE p.auth_user_id=auth.uid()::text AND p.company_id=public.current_company_id()
+     AND coalesce(p.is_active,true) AND NOT coalesce(p.is_deleted,false)
+     AND (lower(coalesce(p.role,''))='owner'
+       OR EXISTS(SELECT 1 FROM unnest(coalesce(p.permissions,'{}'::text[])) x
+         WHERE lower(x)='all' OR lower(x)=ANY(SELECT lower(y) FROM unnest(p_required_permissions) y)))
+ ) THEN RAISE EXCEPTION 'Permission denied' USING ERRCODE='42501'; END IF;
+END
+$fn$;
+CREATE TABLE public.company_accounting_period_locks(
+ company_id uuid NOT NULL, period_start date NOT NULL, period_end date NOT NULL,
+ is_locked boolean NOT NULL DEFAULT true, CHECK(period_start<=period_end)
+);
+CREATE TABLE public.audit_events(
+ id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, company_id uuid NOT NULL, user_id uuid,
+ event_name text NOT NULL, payload_json jsonb NOT NULL DEFAULT '{}', created_at timestamptz DEFAULT now()
+);
+CREATE TABLE public.contacts(
+ id uuid PRIMARY KEY, company_id uuid NOT NULL, contact_type text, is_deleted boolean DEFAULT false,
+ current_balance numeric(18,2) DEFAULT 0
+);
+CREATE TABLE public.products(
+ id uuid PRIMARY KEY DEFAULT extensions.uuid_generate_v4(), company_id uuid NOT NULL,
+ name text NOT NULL, base_cost numeric(18,4) DEFAULT 0, landing_cost numeric(18,4),
+ selling_price numeric(18,2) DEFAULT 0, stock_qty numeric(18,2) DEFAULT 0,
+ unit text DEFAULT 'ခု', reorder_level numeric DEFAULT 5, is_deleted boolean DEFAULT false
+);
+CREATE TABLE public.purchases(
+ id uuid PRIMARY KEY DEFAULT extensions.uuid_generate_v4(), company_id uuid NOT NULL, supplier_id uuid,
+ po_no text, items_total numeric(18,2) NOT NULL DEFAULT 0, amount_paid numeric(18,2) DEFAULT 0,
+ prepaid_amount numeric(18,2) DEFAULT 0, transport_fee numeric(18,2) DEFAULT 0,
+ grand_total numeric(18,2) GENERATED ALWAYS AS (items_total+transport_fee) STORED,
+ is_received boolean NOT NULL DEFAULT false, received_at timestamptz, received_by text,
+ ledger_entry_group_id uuid, recorded_by uuid
+);
+CREATE TABLE public.purchase_items(
+ id uuid PRIMARY KEY DEFAULT extensions.uuid_generate_v4(), purchase_id uuid NOT NULL REFERENCES public.purchases(id),
+ product_id uuid NOT NULL REFERENCES public.products(id), qty numeric(18,2) NOT NULL,
+ unit_price numeric(18,2) NOT NULL, received_qty numeric(18,2) NOT NULL DEFAULT 0
+);
+CREATE TABLE public.ap_payments(
+ id uuid PRIMARY KEY DEFAULT extensions.uuid_generate_v4(), company_id uuid NOT NULL,
+ purchase_id uuid, amount numeric(18,2) NOT NULL DEFAULT 0
+);
+CREATE TABLE public.grn(
+ id uuid PRIMARY KEY, company_id uuid NOT NULL, grn_no text NOT NULL, supplier_id uuid,
+ purchase_id uuid, received_date date NOT NULL, received_by text, vehicle_no text, carrier_name text,
+ notes text, request_hash text, created_at timestamptz DEFAULT now(), ledger_entry_group_id uuid,
+ accounting_total numeric(18,2) NOT NULL DEFAULT 0, accounting_paid numeric(18,2) NOT NULL DEFAULT 0,
+ accounting_shipment_transport_fee numeric(18,2) NOT NULL DEFAULT 0,
+ UNIQUE(company_id,grn_no)
+);
+CREATE TABLE public.grn_items(
+ id uuid PRIMARY KEY DEFAULT extensions.uuid_generate_v4(), grn_id uuid NOT NULL REFERENCES public.grn(id),
+ product_id uuid NOT NULL, purchase_item_id uuid, batch_no text, qty_received numeric(18,2) NOT NULL,
+ qty_good numeric(18,2) NOT NULL, qty_damaged numeric(18,2) NOT NULL, unit_cost numeric(18,2) NOT NULL,
+ CONSTRAINT grn_items_good_damaged_qty_check CHECK(qty_received=qty_good+qty_damaged)
+);
+CREATE TABLE public.damaged_stock(
+ id uuid PRIMARY KEY DEFAULT extensions.uuid_generate_v4(), company_id uuid NOT NULL, product_id uuid NOT NULL,
+ supplier_id uuid, qty numeric(18,2) NOT NULL, unit_cost numeric(18,2) NOT NULL,
+ total_cost numeric(18,2) GENERATED ALWAYS AS (qty*unit_cost) STORED,
+ note text, status text DEFAULT 'pending', ap_posted boolean DEFAULT false, created_by uuid,
+ source_grn_id uuid, source_grn_item_id uuid, disposition text DEFAULT 'quarantine',
+ landed_unit_cost numeric(18,4), qty_remaining numeric(18,2)
+);
+CREATE TABLE public.grn_receipt_tombstones(
+ company_id uuid NOT NULL, grn_no text NOT NULL, request_hash text, deleted_at timestamptz DEFAULT now(),
+ deleted_by uuid, PRIMARY KEY(company_id,grn_no)
+);
+CREATE TABLE public.grn_product_cost_snapshots(
+ company_id uuid NOT NULL, grn_id uuid NOT NULL REFERENCES public.grn(id) ON DELETE CASCADE,
+ product_id uuid NOT NULL REFERENCES public.products(id), previous_stock_qty numeric NOT NULL,
+ previous_base_cost numeric NOT NULL, previous_landing_cost numeric NOT NULL,
+ resulting_stock_qty numeric NOT NULL, resulting_base_cost numeric NOT NULL,
+ resulting_landing_cost numeric NOT NULL, PRIMARY KEY(grn_id,product_id)
+);
+CREATE TABLE public.shipments(
+ id uuid PRIMARY KEY, company_id uuid NOT NULL, ref_type text, ref_id uuid, status text
+);
+CREATE TABLE public.purchase_shipment_costs(
+ id uuid PRIMARY KEY DEFAULT extensions.uuid_generate_v4(), company_id uuid NOT NULL,
+ purchase_id uuid NOT NULL, amount numeric(18,2) NOT NULL
+);
+CREATE TABLE public.ledger(
+ id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, company_id uuid NOT NULL, account_code text NOT NULL,
+ debit numeric(18,2) NOT NULL DEFAULT 0, credit numeric(18,2) NOT NULL DEFAULT 0,
+ ref_id uuid, entry_group_id uuid NOT NULL, description text, created_at timestamptz DEFAULT now(),
+ bank_account_id uuid, reversal_of_entry_group_id uuid, reversal_reason text
+);
+
+-- The canonical Purchase Draft RPC and GRN posting RPC are loaded from migrations.
+CREATE OR REPLACE FUNCTION public.rpc_create_grn_v2(
+ p_grn_no text,p_supplier_id uuid,p_received_date date,p_vehicle_no text,p_carrier_name text,
+ p_notes text,p_items jsonb,p_purchase_id uuid DEFAULT NULL
+) RETURNS jsonb LANGUAGE sql SECURITY DEFINER
+SET search_path=pg_catalog,extensions,public,pg_temp AS $stub$ SELECT '{}'::jsonb $stub$;
+CREATE OR REPLACE FUNCTION public.rpc_delete_grn_v2(p_grn_id uuid)
+RETURNS jsonb LANGUAGE sql SECURITY DEFINER
+SET search_path=pg_catalog,extensions,public,pg_temp AS $stub$ SELECT '{}'::jsonb $stub$;
+
+\ir ../migrations/20261208144531_allow_purchase_permission_for_inline_products.sql
+\ir ../migrations/20261218193000_grn_accounting_period_enforcement.sql
+\ir ../migrations/20261218200000_company_accounting_timezone.sql
+REVOKE ALL ON FUNCTION public.rpc_save_purchase_draft_v2(uuid,uuid,jsonb,numeric) FROM PUBLIC, anon, service_role;
+GRANT EXECUTE ON FUNCTION public.rpc_save_purchase_draft_v2(uuid,uuid,jsonb,numeric) TO authenticated;
+REVOKE ALL ON FUNCTION public.rpc_create_grn_v2(text,uuid,date,text,text,text,jsonb,uuid) FROM PUBLIC, anon, service_role;
+GRANT EXECUTE ON FUNCTION public.rpc_create_grn_v2(text,uuid,date,text,text,text,jsonb,uuid) TO authenticated;
+REVOKE ALL ON FUNCTION public.rpc_delete_grn_v2(uuid) FROM PUBLIC, anon, service_role;
+GRANT EXECUTE ON FUNCTION public.rpc_delete_grn_v2(uuid) TO authenticated;
+
+INSERT INTO public.companies(id,name) VALUES
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Synthetic Company A'),
+ ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','Synthetic Company B');
+INSERT INTO public.profiles(id,auth_user_id,company_id,role,permissions,full_name) VALUES
+ ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','owner','{}','Runtime Owner A'),
+ ('cccccccc-cccc-4ccc-8ccc-cccccccccccd','dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+  'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','owner','{}','Runtime Owner B');
+INSERT INTO public.contacts(id,company_id,contact_type,current_balance) VALUES
+ ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','supplier',0),
+ ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeef','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','supplier',0);
+INSERT INTO public.products(id,company_id,name,base_cost,landing_cost,selling_price,stock_qty) VALUES
+ ('11111111-1111-4111-8111-111111111111','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Synthetic Goods',0,0,150,0),
+ ('33333333-3333-4333-8333-333333333333','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Free Sample',0,0,0,0),
+ ('22222222-2222-4222-8222-222222222222','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','Tenant B Goods',0,0,150,0);
+
+SELECT set_config('test.user_id','dddddddd-dddd-4ddd-8ddd-dddddddddddd',false);
+
+DO $runtime$
+DECLARE
+ v_po jsonb; v_purchase uuid; v_item uuid; v_free_item uuid; v_result jsonb; v_grn uuid; v_group uuid;
+ v_before_stock numeric; v_before_balance numeric; v_before_ledger bigint;
+ v_replay jsonb; v_tenant_denied boolean:=false; v_lock_denied boolean:=false;
+BEGIN
+ v_po:=public.rpc_save_purchase_draft_v2(NULL,'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+   jsonb_build_array(
+     jsonb_build_object('product_id','11111111-1111-4111-8111-111111111111','qty',20,'unit_price',100),
+     jsonb_build_object('product_id','33333333-3333-4333-8333-333333333333','qty',5,'unit_price',0)
+   ),500);
+ v_purchase:=(v_po->>'purchase_id')::uuid;
+ SELECT id INTO v_item FROM public.purchase_items WHERE purchase_id=v_purchase AND product_id='11111111-1111-4111-8111-111111111111';
+ SELECT id INTO v_free_item FROM public.purchase_items WHERE purchase_id=v_purchase AND product_id='33333333-3333-4333-8333-333333333333';
+ IF v_purchase IS NULL OR (v_po->>'items_total')::numeric<>2000
+    OR (SELECT stock_qty FROM public.products WHERE id='11111111-1111-4111-8111-111111111111')<>0 THEN
+   RAISE EXCEPTION 'Purchase draft did not persist commercial lines without moving stock';
+ END IF;
+ UPDATE public.purchases SET transport_fee=100 WHERE id=v_purchase;
+ INSERT INTO public.purchase_shipment_costs(company_id,purchase_id,amount)
+ VALUES('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',v_purchase,100);
+ v_result:=public.rpc_create_grn_v2('GRN-RUNTIME-001','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+   DATE '2026-12-19',NULL,'Synthetic Carrier','partial receipt',
+   jsonb_build_array(jsonb_build_object('purchase_item_id',v_item,'product_id','11111111-1111-4111-8111-111111111111',
+     'qty_received',10,'qty_good',8,'qty_damaged',2,'unit_cost',100),
+     jsonb_build_object('purchase_item_id',v_free_item,'product_id','33333333-3333-4333-8333-333333333333',
+       'qty_received',5,'qty_good',5,'qty_damaged',0,'unit_cost',0)),v_purchase);
+ v_grn:=(v_result->>'grn_id')::uuid;
+ IF v_grn IS NULL OR (SELECT received_qty FROM public.purchase_items WHERE id=v_item)<>10
+    OR (SELECT stock_qty FROM public.products WHERE id='11111111-1111-4111-8111-111111111111')<>8
+    OR (SELECT count(*) FROM public.damaged_stock WHERE source_grn_id=v_grn AND qty=2 AND qty_remaining=2)<>1
+    OR (SELECT landing_cost FROM public.products WHERE id='11111111-1111-4111-8111-111111111111')<>110
+    OR (SELECT stock_qty FROM public.products WHERE id='33333333-3333-4333-8333-333333333333')<>5 THEN
+   RAISE EXCEPTION 'Partial GRN did not correctly split good/damaged quantities or capitalize freight';
+ END IF;
+ SELECT ledger_entry_group_id INTO v_group FROM public.grn WHERE id=v_grn;
+ IF (SELECT sum(debit-credit) FROM public.ledger WHERE entry_group_id=v_group)<>0
+    OR (SELECT current_balance FROM public.contacts WHERE id='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee')<>800 THEN
+   RAISE EXCEPTION 'Partial GRN Inventory/AP/prepayment/freight journal is not balanced';
+ END IF;
+
+ -- Exact retry is read-only and returns the original receipt identity.
+ v_replay:=public.rpc_create_grn_v2('GRN-RUNTIME-001','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+   DATE '2026-12-19',NULL,'Synthetic Carrier','partial receipt',
+   jsonb_build_array(
+     jsonb_build_object('purchase_item_id',v_item,'product_id','11111111-1111-4111-8111-111111111111',
+       'qty_received',10,'qty_good',8,'qty_damaged',2,'unit_cost',100),
+     jsonb_build_object('purchase_item_id',v_free_item,'product_id','33333333-3333-4333-8333-333333333333',
+       'qty_received',5,'qty_good',5,'qty_damaged',0,'unit_cost',0)),v_purchase);
+ IF coalesce((v_replay->>'idempotent_replay')::boolean,false) IS NOT TRUE
+    OR (SELECT count(*) FROM public.grn WHERE purchase_id=v_purchase)<>1
+    OR (SELECT stock_qty FROM public.products WHERE id='11111111-1111-4111-8111-111111111111')<>8 THEN
+   RAISE EXCEPTION 'GRN idempotent replay duplicated receipt or stock';
+ END IF;
+
+ -- Invalid physical split must roll back every affected source and accounting row.
+ SELECT stock_qty INTO v_before_stock FROM public.products WHERE id='11111111-1111-4111-8111-111111111111';
+ SELECT current_balance INTO v_before_balance FROM public.contacts WHERE id='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+ SELECT count(*) INTO v_before_ledger FROM public.ledger;
+ BEGIN
+   PERFORM public.rpc_create_grn_v2('GRN-RUNTIME-BAD','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+     DATE '2026-12-19',NULL,'Synthetic Carrier','invalid split',
+     jsonb_build_array(jsonb_build_object('purchase_item_id',v_item,'product_id','11111111-1111-4111-8111-111111111111',
+       'qty_received',2,'qty_good',2,'qty_damaged',1,'unit_cost',100)),v_purchase);
+   RAISE EXCEPTION 'Invalid GRN physical split unexpectedly succeeded';
+ EXCEPTION WHEN check_violation OR invalid_parameter_value THEN NULL;
+ END;
+ IF (SELECT stock_qty FROM public.products WHERE id='11111111-1111-4111-8111-111111111111')<>v_before_stock
+    OR (SELECT current_balance FROM public.contacts WHERE id='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee')<>v_before_balance
+    OR (SELECT count(*) FROM public.ledger)<>v_before_ledger
+    OR EXISTS(SELECT 1 FROM public.grn WHERE grn_no='GRN-RUNTIME-BAD') THEN
+   RAISE EXCEPTION 'Failed GRN left partial source, stock, supplier or ledger mutations';
+ END IF;
+
+ -- Tenant B cannot receive against Tenant A's Purchase.
+ PERFORM set_config('test.user_id','dddddddd-dddd-4ddd-8ddd-dddddddddddd',true);
+ UPDATE public.profiles SET company_id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+ WHERE auth_user_id='dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+ BEGIN
+   PERFORM public.rpc_create_grn_v2('GRN-CROSS-TENANT','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeef',
+     DATE '2026-12-19',NULL,'Carrier',NULL,
+     jsonb_build_array(jsonb_build_object('purchase_item_id',v_item,'qty_received',1,'qty_good',1,'qty_damaged',0,'unit_cost',100)),
+     v_purchase);
+ EXCEPTION WHEN insufficient_privilege THEN v_tenant_denied:=true;
+ END;
+ IF NOT v_tenant_denied THEN RAISE EXCEPTION 'Cross-tenant Purchase receipt unexpectedly succeeded'; END IF;
+ UPDATE public.profiles SET company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+ WHERE auth_user_id='dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+
+ -- Locked accounting date rejects a new receipt but still permits an exact replay.
+ INSERT INTO public.company_accounting_period_locks(company_id,period_start,period_end,is_locked)
+ VALUES('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',DATE '2026-12-19',DATE '2026-12-19',true);
+ BEGIN
+   PERFORM public.rpc_create_grn_v2('GRN-RUNTIME-LOCKED','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+     DATE '2026-12-19',NULL,'Carrier',NULL,
+     jsonb_build_array(jsonb_build_object('purchase_item_id',v_item,'qty_received',1,'qty_good',1,'qty_damaged',0,'unit_cost',100)),
+     v_purchase);
+ EXCEPTION WHEN object_not_in_prerequisite_state THEN v_lock_denied:=true;
+ END;
+ IF NOT v_lock_denied THEN RAISE EXCEPTION 'Locked accounting period unexpectedly accepted a new GRN'; END IF;
+ v_replay:=public.rpc_create_grn_v2('GRN-RUNTIME-001','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+   DATE '2026-12-19',NULL,'Synthetic Carrier','partial receipt',
+   jsonb_build_array(
+     jsonb_build_object('purchase_item_id',v_item,'product_id','11111111-1111-4111-8111-111111111111',
+       'qty_received',10,'qty_good',8,'qty_damaged',2,'unit_cost',100),
+     jsonb_build_object('purchase_item_id',v_free_item,'product_id','33333333-3333-4333-8333-333333333333',
+       'qty_received',5,'qty_good',5,'qty_damaged',0,'unit_cost',0)),v_purchase);
+ IF coalesce((v_replay->>'idempotent_replay')::boolean,false) IS NOT TRUE THEN
+   RAISE EXCEPTION 'Exact idempotent retry was blocked by the period lock';
+ END IF;
+ DELETE FROM public.company_accounting_period_locks WHERE company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+
+ -- Complete the remaining ten units and reconcile cumulative quantities and values.
+ v_result:=public.rpc_create_grn_v2('GRN-RUNTIME-002','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+   DATE '2026-12-19',NULL,'Synthetic Carrier','final receipt',
+   jsonb_build_array(jsonb_build_object('purchase_item_id',v_item,'product_id','11111111-1111-4111-8111-111111111111',
+     'qty_received',10,'qty_good',10,'qty_damaged',0,'unit_cost',100)),v_purchase);
+ IF (SELECT received_qty FROM public.purchase_items WHERE id=v_item)<>20
+    OR (SELECT is_received FROM public.purchases WHERE id=v_purchase) IS NOT TRUE
+    OR (SELECT stock_qty FROM public.products WHERE id='11111111-1111-4111-8111-111111111111')<>18
+    OR (SELECT count(*) FROM public.grn WHERE purchase_id=v_purchase)<>2
+    OR (SELECT round(sum(debit-credit),2) FROM public.ledger WHERE entry_group_id=v_group)<>0
+    OR (SELECT current_balance FROM public.contacts WHERE id='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee')<>1600 THEN
+   RAISE EXCEPTION 'Final GRN did not reconcile Purchase, stock, AP and aggregate journal';
+ END IF;
+ IF (SELECT sum(qty_received) FROM public.grn_items gi JOIN public.grn g ON g.id=gi.grn_id WHERE g.purchase_id=v_purchase)<>25
+    OR (SELECT sum(accounting_total) FROM public.grn WHERE purchase_id=v_purchase)<>2200
+    OR (SELECT sum(accounting_paid) FROM public.grn WHERE purchase_id=v_purchase)<>500
+    OR (SELECT sum(accounting_shipment_transport_fee) FROM public.grn WHERE purchase_id=v_purchase)<>100 THEN
+   RAISE EXCEPTION 'Cumulative GRN source accounting does not reconcile to the Purchase';
+ END IF;
+END
+$runtime$;
+
+
+-- Pause the first concurrent receipt inside its journal transaction so the
+-- second identical request must wait on the same Purchase/GRN serialization.
+CREATE OR REPLACE FUNCTION public.test_pause_grn_ledger_insert()
+RETURNS trigger LANGUAGE plpgsql AS $pause$
+BEGIN
+ IF current_setting('test.pause_grn',true)='yes' THEN
+   PERFORM set_config('test.pause_grn','no',true);
+   PERFORM pg_sleep(4);
+ END IF;
+ RETURN NEW;
+END
+$pause$;
+CREATE TRIGGER test_pause_grn_ledger_insert
+BEFORE INSERT ON public.ledger
+FOR EACH ROW EXECUTE FUNCTION public.test_pause_grn_ledger_insert();
+
+INSERT INTO public.products(id,company_id,name,base_cost,landing_cost,stock_qty)
+VALUES('44444444-4444-4444-8444-444444444444',
+       'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Concurrent GRN Product',0,0,0);
+INSERT INTO public.purchases(
+ id,company_id,supplier_id,items_total,amount_paid,prepaid_amount,transport_fee,is_received
+) VALUES(
+ '55555555-5555-4555-8555-555555555555',
+ 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+ 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,0,false
+);
+INSERT INTO public.purchase_items(id,purchase_id,product_id,qty,unit_price,received_qty)
+VALUES('66666666-6666-4666-8666-666666666666',
+       '55555555-5555-4555-8555-555555555555',
+       '44444444-4444-4444-8444-444444444444',1,100,0);
