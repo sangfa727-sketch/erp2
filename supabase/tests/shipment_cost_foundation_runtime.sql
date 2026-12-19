@@ -80,7 +80,7 @@ BEGIN
     INSERT INTO public.trip_cargo(company_id,trip_id,purchase_id,purchase_line_id,product_id,planned_qty,
       purchase_unit_snapshot,stock_unit_snapshot,created_by)
     VALUES(c1,trip1,purchase1,line1,product1,1,'piece','piece',u1);
-  EXCEPTION WHEN check_violation OR insufficient_privilege THEN failed:=true;
+  EXCEPTION WHEN SQLSTATE '22023' OR insufficient_privilege THEN failed:=true;
   END;
   IF NOT failed THEN RAISE EXCEPTION 'Mismatched Purchase/Stock unit was accepted'; END IF;
 
@@ -104,7 +104,7 @@ BEGIN
   BEGIN
     INSERT INTO public.stage_cargo(company_id,stage_id,trip_cargo_id,planned_qty,created_by)
     VALUES(c1,stage1,cargo1,11,u1);
-  EXCEPTION WHEN check_violation THEN failed:=true;
+  EXCEPTION WHEN SQLSTATE '22023' THEN failed:=true;
   END;
   IF NOT failed THEN RAISE EXCEPTION 'Stage Cargo quantity above Trip Cargo quantity was accepted'; END IF;
 
@@ -142,9 +142,12 @@ BEGIN
   END;
   IF NOT failed THEN RAISE EXCEPTION 'Allocation to a different Purchase was accepted'; END IF;
 
+  UPDATE public.shipment_cost_lines SET approval_status='approved',posting_status='posted' WHERE id=cost1;
+
   INSERT INTO public.shipment_cost_payables(
-    id,company_id,cost_line_id,payee_contact_id,currency_code,recognized_amount,created_by
-  ) VALUES(payable1,c1,cost1,supplier1,'MMK',100,u1);
+    id,company_id,cost_line_id,payee_contact_id,currency_code,recognized_amount,
+    ledger_entry_group_id,recognized_at,created_by
+  ) VALUES(payable1,c1,cost1,supplier1,'MMK',100,'f0000000-0000-4000-8000-000000000001',now(),u1);
 
   failed:=false;
   BEGIN
@@ -156,15 +159,15 @@ BEGIN
 
   INSERT INTO public.shipment_cost_settlements(
     company_id,payable_id,settlement_date,amount,payment_method,bank_account_id,
-    idempotency_key,request_hash,created_by
-  ) VALUES(c1,payable1,current_date,25,'bank',bank1,'shipment-pay-0001',repeat('a',64),u1);
+    ledger_entry_group_id,idempotency_key,request_hash,created_by
+  ) VALUES(c1,payable1,current_date,25,'bank',bank1,'f0000000-0000-4000-8000-000000000002','shipment-pay-0001',repeat('a',64),u1);
 
   failed:=false;
   BEGIN
     INSERT INTO public.shipment_cost_settlements(
       company_id,payable_id,settlement_date,amount,payment_method,bank_account_id,
-      idempotency_key,request_hash,created_by
-    ) VALUES(c1,payable1,current_date,10,'bank',null,'shipment-pay-0002',repeat('b',64),u1);
+      ledger_entry_group_id,idempotency_key,request_hash,created_by
+    ) VALUES(c1,payable1,current_date,10,'bank',null,'f0000000-0000-4000-8000-000000000003','shipment-pay-0002',repeat('b',64),u1);
   EXCEPTION WHEN check_violation THEN failed:=true;
   END;
   IF NOT failed THEN RAISE EXCEPTION 'Bank settlement without bank account was accepted'; END IF;
@@ -179,7 +182,6 @@ BEGIN
   END;
   IF NOT failed THEN RAISE EXCEPTION 'Shipment cost audit event was mutable'; END IF;
 
-  UPDATE public.shipment_cost_lines SET posting_status='posted' WHERE id=cost1;
   failed:=false;
   BEGIN
     UPDATE public.shipment_cost_lines SET amount=200 WHERE id=cost1;
