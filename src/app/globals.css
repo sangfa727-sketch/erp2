@@ -1326,3 +1326,281 @@ select:focus-visible {
     transition: none;
   }
 }
+
+/* ── Premium operational record surfaces (AP / AR / Damage / Bank) ─────────
+   Presentation-only contract for dense finance records. Every colour comes
+   from the active theme tokens, so light, dark and classic stay coherent.
+   Mobile records become self-contained cards; desktop keeps scannable tables. */
+.erp-record-page {
+  --record-tone: var(--color-info);
+  --record-tone-bg: var(--color-info-bg);
+  --record-tone-border: var(--color-info-border);
+  color: var(--color-text);
+}
+.erp-record-page--danger { --record-tone: var(--color-danger); --record-tone-bg: var(--color-danger-bg); --record-tone-border: var(--color-danger-border); }
+.erp-record-page--warning { --record-tone: var(--color-warning); --record-tone-bg: var(--color-warning-bg); --record-tone-border: var(--color-warning-border); }
+.erp-record-page--success { --record-tone: var(--color-success); --record-tone-bg: var(--color-success-bg); --record-tone-border: var(--color-success-border); }
+.erp-record-header {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: 14px; margin-bottom: 16px;
+}
+.erp-record-heading { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.erp-record-heading-icon {
+  display: flex; align-items: center; justify-content: center; flex: 0 0 auto;
+  width: 44px; height: 44px; border-radius: 14px;
+  color: var(--record-tone); background: var(--record-tone-bg);
+  border: 1px solid var(--record-tone-border);
+  box-shadow: var(--shadow-sm);
+}
+.erp-record-subtitle { margin-top: 2px; color: var(--text-muted); font-size: 12px; line-height: 1.45; }
+.erp-record-header-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.erp-record-hero {
+  position: relative; overflow: hidden; isolation: isolate;
+  display: flex; align-items: center; justify-content: space-between; gap: 18px;
+  margin-bottom: 14px; padding: 18px;
+  border: 1px solid var(--record-tone-border); border-radius: 20px;
+  background:
+    radial-gradient(circle at 92% -30%, color-mix(in srgb, var(--record-tone) 20%, transparent), transparent 42%),
+    linear-gradient(135deg, color-mix(in srgb, var(--record-tone-bg) 72%, var(--surface-1)), var(--surface-1) 68%);
+  box-shadow: var(--shadow-md);
+}
+.erp-record-hero::before {
+  content: ""; position: absolute; inset: 0 auto 0 0; width: 4px;
+  background: var(--record-tone);
+}
+.erp-record-hero-label {
+  display: flex; align-items: center; gap: 7px;
+  color: var(--record-tone); font-size: 12px; font-weight: 700; line-height: 1.45;
+}
+.erp-record-hero-value {
+  margin-top: 3px; color: var(--text-strong);
+  font-size: clamp(1.65rem, 4vw, 2.35rem); font-weight: 800;
+  line-height: 1.15; letter-spacing: -.035em; font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.erp-record-hero-meta { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
+.erp-record-hero-icon {
+  display: flex; align-items: center; justify-content: center; flex: 0 0 auto;
+  width: 58px; height: 58px; border-radius: 18px;
+  color: var(--record-tone); background: color-mix(in srgb, var(--surface-1) 78%, var(--record-tone-bg));
+  border: 1px solid var(--record-tone-border); box-shadow: var(--shadow-sm);
+}
+.erp-record-pill {
+  display: inline-flex; align-items: center; gap: 5px; max-width: 100%;
+  min-height: 26px; padding: 4px 9px; border-radius: 999px;
+  border: 1px solid var(--color-border); background: var(--surface-1);
+  color: var(--color-text-secondary); font-size: 11px; font-weight: 650; line-height: 1.35;
+}
+.erp-record-pill--tone { color: var(--record-tone); background: var(--record-tone-bg); border-color: var(--record-tone-border); }
+.erp-record-pill--success { color: var(--color-success); background: var(--color-success-bg); border-color: var(--color-success-border); }
+.erp-record-pill--warning { color: var(--color-warning); background: var(--color-warning-bg); border-color: var(--color-warning-border); }
+.erp-record-pill--danger { color: var(--color-danger); background: var(--color-danger-bg); border-color: var(--color-danger-border); }
+.erp-record-pill--info { color: var(--color-info); background: var(--color-info-bg); border-color: var(--color-info-border); }
+.erp-record-alert {
+  margin-bottom: 14px; padding: 12px 14px; border-radius: 14px;
+  border: 1px solid var(--color-danger-border); background: var(--color-danger-bg);
+  color: var(--color-danger); font-size: 13px; line-height: 1.55;
+}
+.erp-record-section {
+  overflow: hidden; margin-bottom: 14px;
+  border: 1px solid var(--color-border); border-radius: 18px;
+  background: var(--surface-1); box-shadow: var(--shadow-sm);
+}
+.erp-record-section--warning { border-color: var(--color-warning-border); }
+.erp-record-section--danger { border-color: var(--color-danger-border); }
+.erp-record-section--info { border-color: var(--color-info-border); }
+.erp-record-section-header {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+  padding: 14px 16px; border-bottom: 1px solid var(--color-border);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--surface-2) 72%, var(--surface-1)), var(--surface-1));
+}
+.erp-record-section-header--warning { background: linear-gradient(180deg, var(--color-warning-bg), var(--surface-1)); border-bottom-color: var(--color-warning-border); }
+.erp-record-section-header--danger { background: linear-gradient(180deg, var(--color-danger-bg), var(--surface-1)); border-bottom-color: var(--color-danger-border); }
+.erp-record-section-header--info { background: linear-gradient(180deg, var(--color-info-bg), var(--surface-1)); border-bottom-color: var(--color-info-border); }
+.erp-record-section-title { color: var(--text-strong); font-size: 14px; font-weight: 750; line-height: 1.45; }
+.erp-record-section-desc { margin-top: 3px; color: var(--text-muted); font-size: 12px; line-height: 1.55; }
+.erp-record-count {
+  flex: 0 0 auto; min-width: 30px; padding: 4px 8px; border-radius: 999px;
+  background: var(--surface-2); border: 1px solid var(--color-border);
+  color: var(--color-text-secondary); font-size: 11px; font-weight: 750; text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.erp-record-list { display: flex; flex-direction: column; }
+.erp-record-row {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0;
+  padding: 13px 16px; border: 0; border-bottom: 1px solid var(--color-border);
+  background: var(--surface-1); color: var(--color-text); text-align: left;
+  transition: background-color var(--motion-micro) var(--motion-ease), transform var(--motion-micro) var(--motion-ease);
+}
+.erp-record-row:last-child { border-bottom: 0; }
+button.erp-record-row { cursor: pointer; }
+button.erp-record-row:hover { background: var(--surface-2); }
+button.erp-record-row:active { transform: scale(.997); }
+.erp-record-row:focus-visible, .erp-record-action:focus-visible, .erp-record-icon-button:focus-visible {
+  outline: 2px solid var(--color-primary); outline-offset: 2px;
+}
+.erp-record-avatar {
+  display: flex; align-items: center; justify-content: center; flex: 0 0 auto;
+  width: 42px; height: 42px; border-radius: 13px;
+  color: var(--record-tone); background: var(--record-tone-bg);
+  border: 1px solid var(--record-tone-border); font-size: 15px; font-weight: 800;
+}
+.erp-record-main { flex: 1 1 auto; min-width: 0; }
+.erp-record-name { color: var(--text-strong); font-size: 14px; font-weight: 750; line-height: 1.45; overflow-wrap: anywhere; }
+.erp-record-meta { margin-top: 2px; color: var(--text-muted); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.erp-record-amount { flex: 0 0 auto; text-align: right; }
+.erp-record-amount-value { color: var(--record-tone); font-size: 15px; font-weight: 800; line-height: 1.35; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.erp-record-amount-label { margin-top: 2px; color: var(--text-muted); font-size: 11px; line-height: 1.4; }
+.erp-record-chevron { flex: 0 0 auto; color: var(--text-muted); }
+.erp-record-table-wrap { overflow-x: auto; overscroll-behavior-x: contain; }
+.erp-record-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+.erp-record-table thead th {
+  padding: 10px 14px; border-bottom: 1px solid var(--color-border);
+  background: var(--surface-2); color: var(--text-muted);
+  font-size: 11px; font-weight: 750; line-height: 1.45; letter-spacing: .025em;
+  text-align: left; white-space: nowrap;
+}
+.erp-record-table tbody td {
+  padding: 12px 14px; border-bottom: 1px solid var(--color-border);
+  color: var(--color-text); line-height: 1.5; vertical-align: middle;
+}
+.erp-record-table tbody tr:last-child td { border-bottom: 0; }
+.erp-record-table tbody tr { transition: background-color var(--motion-micro) var(--motion-ease); }
+.erp-record-table tbody tr:hover { background: color-mix(in srgb, var(--surface-2) 68%, var(--surface-1)); }
+.erp-record-table .is-numeric { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.erp-record-table .is-center { text-align: center; }
+.erp-record-table .is-selected { background: var(--color-warning-bg); }
+.erp-record-action {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 44px; padding: 9px 14px; border-radius: 12px;
+  border: 1px solid var(--color-border); background: var(--surface-1);
+  color: var(--color-text); font-size: 12px; font-weight: 750; line-height: 1.35;
+  transition: background-color var(--motion-micro) var(--motion-ease), border-color var(--motion-micro) var(--motion-ease), transform var(--motion-micro) var(--motion-ease), filter var(--motion-micro) var(--motion-ease);
+}
+.erp-record-action:hover:not(:disabled) { background: var(--surface-2); border-color: var(--color-primary); }
+.erp-record-action:active:not(:disabled) { transform: scale(.98); }
+.erp-record-action:disabled { opacity: .48; cursor: not-allowed; }
+.erp-record-action--primary { border-color: var(--color-primary); background: var(--color-primary); color: #fff; box-shadow: var(--shadow-sm); }
+.erp-record-action--primary:hover:not(:disabled) { background: var(--color-primary); filter: brightness(1.08); }
+.erp-record-action--tone { border-color: var(--record-tone-border); background: var(--record-tone-bg); color: var(--record-tone); }
+.erp-record-action--tone:hover:not(:disabled) { background: color-mix(in srgb, var(--record-tone-bg) 72%, var(--surface-1)); border-color: var(--record-tone); }
+.erp-record-action--success { border-color: var(--color-success-border); background: var(--color-success-bg); color: var(--color-success); }
+.erp-record-action--warning { border-color: var(--color-warning-border); background: var(--color-warning-bg); color: var(--color-warning); }
+.erp-record-action--danger { border-color: var(--color-danger-border); background: var(--color-danger-bg); color: var(--color-danger); }
+.erp-record-action--danger:hover:not(:disabled) { background: color-mix(in srgb, var(--color-danger-bg) 72%, var(--surface-1)); border-color: var(--color-danger); }
+.erp-record-icon-button {
+  display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
+  width: 44px; height: 44px; border-radius: 12px;
+  border: 1px solid var(--color-border); background: var(--surface-1); color: var(--color-text-secondary);
+  transition: background-color var(--motion-micro) var(--motion-ease), color var(--motion-micro) var(--motion-ease), transform var(--motion-micro) var(--motion-ease);
+}
+.erp-record-icon-button:hover:not(:disabled) { background: var(--surface-2); color: var(--text-strong); }
+.erp-record-icon-button:active:not(:disabled) { transform: scale(.96); }
+.erp-record-icon-button--danger { border-color: var(--color-danger-border); background: var(--color-danger-bg); color: var(--color-danger); }
+.erp-record-empty {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+  padding: 34px 18px; color: var(--text-muted); font-size: 13px; line-height: 1.55; text-align: center;
+}
+.erp-record-empty-icon {
+  display: flex; align-items: center; justify-content: center;
+  width: 46px; height: 46px; border-radius: 15px;
+  background: var(--surface-2); border: 1px solid var(--color-border); color: var(--text-muted);
+}
+.erp-record-cards { display: flex; flex-direction: column; gap: 10px; padding: 12px; background: color-mix(in srgb, var(--surface-2) 52%, var(--surface-1)); }
+.erp-record-card {
+  min-width: 0; padding: 14px; border: 1px solid var(--color-border); border-radius: 16px;
+  background: var(--surface-1); box-shadow: var(--shadow-sm);
+}
+.erp-record-card.is-selected { border-color: var(--color-warning-border); background: linear-gradient(180deg, var(--color-warning-bg), var(--surface-1) 52%); }
+.erp-record-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.erp-record-date { color: var(--text-muted); font-size: 12px; line-height: 1.5; }
+.erp-record-items {
+  display: flex; flex-direction: column; gap: 1px; overflow: hidden;
+  margin-top: 12px; border: 1px solid var(--color-border); border-radius: 12px; background: var(--surface-2);
+}
+.erp-record-item {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  padding: 8px 10px; background: color-mix(in srgb, var(--surface-1) 72%, var(--surface-2));
+  font-size: 12px; line-height: 1.5;
+}
+.erp-record-item-name { min-width: 0; color: var(--text-strong); font-weight: 650; overflow-wrap: anywhere; }
+.erp-record-item-meta { flex: 0 0 auto; color: var(--text-muted); text-align: right; font-variant-numeric: tabular-nums; }
+.erp-record-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.erp-record-metrics--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.erp-record-metrics--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.erp-record-metric {
+  min-width: 0; padding: 10px; border: 1px solid var(--color-border); border-radius: 12px;
+  background: var(--surface-2);
+}
+.erp-record-metric-label { color: var(--text-muted); font-size: 11px; line-height: 1.45; overflow-wrap: anywhere; }
+.erp-record-metric-value { margin-top: 3px; color: var(--text-strong); font-size: 13px; font-weight: 800; line-height: 1.4; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.erp-record-metric-value--tone { color: var(--record-tone); }
+.erp-record-metric-value--success { color: var(--color-success); }
+.erp-record-metric-value--warning { color: var(--color-warning); }
+.erp-record-metric-value--danger { color: var(--color-danger); }
+.erp-record-card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.erp-record-card-actions > * { flex: 1 1 150px; }
+.erp-record-pagination {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 11px 14px; border-top: 1px solid var(--color-border); background: var(--surface-1);
+  color: var(--text-muted); font-size: 12px; line-height: 1.45;
+}
+.erp-record-pagination-actions { display: flex; gap: 8px; }
+.erp-record-summary-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+.erp-record-summary-card {
+  min-width: 0; padding: 13px 14px; border: 1px solid var(--color-border); border-radius: 16px;
+  background: var(--surface-1); box-shadow: var(--shadow-sm);
+}
+.erp-record-summary-label { color: var(--text-muted); font-size: 11px; font-weight: 650; line-height: 1.5; }
+.erp-record-summary-value { margin-top: 4px; color: var(--text-strong); font-size: 16px; font-weight: 800; line-height: 1.35; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.erp-record-notice {
+  margin-bottom: 14px; padding: 13px 15px; border-radius: 16px;
+  border: 1px solid var(--color-info-border); background: var(--color-info-bg); color: var(--color-info);
+  font-size: 12px; line-height: 1.65;
+}
+.erp-record-notice summary { cursor: pointer; font-weight: 750; }
+.erp-record-notice summary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; border-radius: 6px; }
+.erp-record-checkbox {
+  width: 20px; height: 20px; flex: 0 0 auto; accent-color: var(--color-primary); cursor: pointer;
+}
+.erp-record-checkbox:disabled { cursor: not-allowed; opacity: .5; }
+.erp-record-modal-summary {
+  margin-bottom: 14px; padding: 13px 14px; border-radius: 14px;
+  border: 1px solid var(--record-tone-border); background: var(--record-tone-bg);
+}
+.erp-record-floating-bar {
+  position: fixed; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); z-index: 40;
+  display: flex; align-items: center; gap: 12px;
+  width: min(560px, calc(100vw - 24px)); padding: 10px;
+  transform: translateX(-50%);
+  border: 1px solid var(--color-border); border-radius: 18px;
+  background: color-mix(in srgb, var(--surface-1) 94%, transparent);
+  color: var(--color-text); box-shadow: var(--shadow-lg);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+}
+@media (min-width: 768px) {
+  .erp-record-floating-bar { left: calc(50% + 112px); }
+  .erp-record-metrics--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .erp-record-summary-grid--5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .erp-record-summary-grid--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 767px) {
+  .erp-record-header { align-items: stretch; flex-direction: column; }
+  .erp-record-header-actions { justify-content: stretch; }
+  .erp-record-header-actions > * { flex: 1 1 auto; }
+  .erp-record-hero { padding: 16px; }
+  .erp-record-hero-icon { width: 48px; height: 48px; border-radius: 15px; }
+  .erp-record-row { padding: 12px; gap: 10px; }
+  .erp-record-avatar { width: 40px; height: 40px; }
+  .erp-record-section-header { padding: 13px 14px; }
+  .erp-record-cards { padding: 10px; }
+  .erp-record-pagination { align-items: stretch; flex-direction: column; }
+  .erp-record-pagination-actions > * { flex: 1 1 0; }
+}
+@media (max-width: 420px) {
+  .erp-record-hero-icon { display: none; }
+}
+@media (max-width: 360px) {
+  .erp-record-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .erp-record-metrics > :last-child:nth-child(3) { grid-column: 1 / -1; }
+}

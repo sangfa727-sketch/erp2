@@ -9,7 +9,7 @@ import { getCompanyId } from '@/lib/getCompanyId'
 import { getDb } from '@/lib/db'
 import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/lib/i18n'
-import { Inbox, User, Banknote, Landmark, Wallet } from 'lucide-react'
+import { Inbox, User, Banknote, Landmark, Wallet, ArrowLeft, ChevronRight, CircleCheck, History, Plus, ReceiptText, ShieldCheck, TriangleAlert, Users, WalletCards, X } from 'lucide-react'
 import { toEnglishNumber } from '@/lib/utils'
 import { clearPendingRequest, discardUnsubmittedRequest, getPendingRequestKey, markPendingRequestAttempted } from '@/lib/idempotency'
 import { MoneyFlowMethodPicker, MoneyFlowImpact } from '@/components/finance/MoneyFlowUX'
@@ -615,280 +615,396 @@ export default function ARPage() {
 
   return (
     <AppLayout>
-      <div className="px-3 py-4 md:p-6 max-w-5xl mx-auto">
-        <div className="flex items-center justify-between gap-3 mb-4">
-          <h1 className="text-xl md:text-2xl font-bold text-[var(--color-text)]">{t.ar}</h1>
-          <div className="flex gap-2">
+      <div className={`erp-record-page erp-record-page--warning px-3 py-4 md:p-6 max-w-6xl mx-auto ${selectedSales.length > 0 ? 'pb-32 md:pb-28' : ''}`}>
+        <div className="erp-record-header">
+          <div className="erp-record-heading">
+            <span className="erp-record-heading-icon" aria-hidden="true"><Inbox className="w-5 h-5" /></span>
+            <div className="min-w-0">
+              <h1 className="text-xl md:text-2xl font-bold text-ink">{t.ar}</h1>
+              <p className="erp-record-subtitle">{t.ar_verified_invoice_balance}</p>
+            </div>
+          </div>
+          <div className="erp-record-header-actions">
             {filterCustomer && (
-              <button onClick={() => setFilterCustomer('')}
-                className="text-sm text-info hover:underline px-3 py-1 bg-info-bg rounded-full border border-info-border min-h-11">
-                ← {t.ar_show_all}
+              <button type="button" onClick={() => setFilterCustomer('')} className="erp-record-action">
+                <ArrowLeft className="w-4 h-4" aria-hidden="true" />{t.ar_show_all}
               </button>
             )}
-            <button onClick={() => {
+            <button type="button" onClick={() => {
               setManualARRequestKey(null)
               setAddModal(true); setMsg('')
-            }}
-              className="px-4 py-2 bg-orange-500 text-white rounded-lg text-sm font-medium hover:bg-orange-600">
-              {t.ar_add_debt_btn}
+            }} className="erp-record-action erp-record-action--primary">
+              <Plus className="w-4 h-4" aria-hidden="true" />{t.ar_add_debt_btn}
             </button>
           </div>
         </div>
 
-        {loadError && <div role="alert" className="mb-4 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger">{loadError}</div>}
+        {loadError && <div role="alert" className="erp-record-alert">{loadError}</div>}
 
-        {/* Total AR */}
-        <div className="rounded-xl p-4 mb-4 bg-[var(--tint-warning-gradient)] border border-warning-border shadow-[0_4px_20px_rgba(249,115,22,0.1),0_1px_4px_rgba(0,0,0,0.05)]">
-          <div className="flex items-center justify-between">
-            <div>
-              <div className="text-sm font-medium mb-1 text-[var(--color-warning)]"><Inbox className="inline w-4 h-4 mr-1" />{t.ar_total}</div>
-              <div className="text-3xl font-bold text-[var(--color-warning)]">K {totalAR.toLocaleString()}</div>
-              <div className="text-xs mt-1 text-[var(--color-warning)]">{customerList.length} customers · ကြွေးကျန်</div>
-            </div>
-            <div className="w-14 h-14 rounded-2xl flex items-center justify-center bg-[rgba(249,115,22,0.15)]"
-             >
-              <Inbox className="w-7 h-7 text-warning" />
+        <section className="erp-record-hero" aria-label={t.ar_total}>
+          <div className="min-w-0">
+            <p className="erp-record-hero-label"><Inbox className="w-4 h-4" aria-hidden="true" />{t.ar_total}</p>
+            <p className="erp-record-hero-value">K {totalAR.toLocaleString()}</p>
+            <div className="erp-record-hero-meta">
+              <span className="erp-record-pill erp-record-pill--tone"><Users className="w-3.5 h-3.5" aria-hidden="true" />{customerList.length} {t.ar_customer_list}</span>
+              <span className="erp-record-pill"><ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />{t.ar_verified_invoice_balance}</span>
             </div>
           </div>
-        </div>
+          <span className="erp-record-hero-icon" aria-hidden="true"><WalletCards className="w-7 h-7" /></span>
+        </section>
 
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4">
-          <div className="rounded-xl border border-line bg-surface-1 p-3">
-            <p className="text-xs text-ink-muted">{t.ar_verified_invoice_balance}</p>
-            <p className="mt-1 font-bold text-warning">K {Number(reconciliationSummary.verified_receivable || 0).toLocaleString()}</p>
+        <div className="erp-record-summary-grid erp-record-summary-grid--5">
+          <div className="erp-record-summary-card">
+            <p className="erp-record-summary-label">{t.ar_verified_invoice_balance}</p>
+            <p className="erp-record-summary-value text-warning">K {Number(reconciliationSummary.verified_receivable || 0).toLocaleString()}</p>
           </div>
-          <div className="rounded-xl border border-line bg-surface-1 p-3">
-            <p className="text-xs text-ink-muted">{t.ar_review_balance}</p>
-            <p className="mt-1 font-bold text-danger">K {Number(reconciliationSummary.review_receivable || 0).toLocaleString()}</p>
+          <div className="erp-record-summary-card">
+            <p className="erp-record-summary-label">{t.ar_review_balance}</p>
+            <p className="erp-record-summary-value text-danger">K {Number(reconciliationSummary.review_receivable || 0).toLocaleString()}</p>
           </div>
-          <div className="rounded-xl border border-line bg-surface-1 p-3">
-            <p className="text-xs text-ink-muted">{t.ar_customer_balance_control}</p>
-            <p className="mt-1 font-bold">K {Number(reconciliationSummary.customer_balance_total || 0).toLocaleString()}</p>
+          <div className="erp-record-summary-card">
+            <p className="erp-record-summary-label">{t.ar_customer_balance_control}</p>
+            <p className="erp-record-summary-value">K {Number(reconciliationSummary.customer_balance_total || 0).toLocaleString()}</p>
           </div>
-          <div className="rounded-xl border border-line bg-surface-1 p-3">
-            <p className="text-xs text-ink-muted">{t.ar_unallocated_payment}</p>
-            <p className="mt-1 font-bold">K {Number(reconciliationSummary.unallocated_customer_payments || 0).toLocaleString()}</p>
+          <div className="erp-record-summary-card">
+            <p className="erp-record-summary-label">{t.ar_unallocated_payment}</p>
+            <p className="erp-record-summary-value">K {Number(reconciliationSummary.unallocated_customer_payments || 0).toLocaleString()}</p>
           </div>
-          <div className="rounded-xl border border-line bg-surface-1 p-3">
-            <p className="text-xs text-ink-muted">{t.ar_balance_variance}</p>
-            <p className="mt-1 font-bold text-danger">K {Number(reconciliationSummary.customer_balance_variance_total || 0).toLocaleString()}</p>
+          <div className="erp-record-summary-card col-span-2 md:col-span-1">
+            <p className="erp-record-summary-label">{t.ar_balance_variance}</p>
+            <p className="erp-record-summary-value text-danger">K {Number(reconciliationSummary.customer_balance_variance_total || 0).toLocaleString()}</p>
           </div>
         </div>
 
         {visibleCustomerReconciliation.length > 0 && (
-          <div className="rounded-xl overflow-hidden mb-6 border border-warning-border bg-surface-1">
-            <div className="p-4 border-b border-warning-border bg-warning-bg">
-              <h2 className="font-bold text-warning">{t.ar_balance_mismatch_title}</h2>
-              <p className="mt-1 text-xs text-warning">{t.ar_balance_mismatch_desc}</p>
+          <section className="erp-record-section erp-record-section--warning" aria-label={t.ar_balance_mismatch_title}>
+            <div className="erp-record-section-header erp-record-section-header--warning">
+              <div className="min-w-0">
+                <h2 className="erp-record-section-title">{t.ar_balance_mismatch_title}</h2>
+                <p className="erp-record-section-desc">{t.ar_balance_mismatch_desc}</p>
+              </div>
+              <span className="erp-record-count">{visibleCustomerReconciliation.length}</span>
             </div>
-            <div className="divide-y divide-line">
+            <div className="erp-record-cards">
               {visibleCustomerReconciliation.map(row => (
-                <div key={row.customer_id} className="p-3 grid grid-cols-2 md:grid-cols-6 gap-2 text-xs">
-                  <div className="col-span-2 md:col-span-1 min-w-0">
-                    <p className="font-semibold text-sm">{row.customer_name}</p>
-                    <p className={Number(row.balance_variance) > 0 ? 'text-warning' : 'text-danger'}>
-                      {Number(row.balance_variance) > 0 ? t.ar_balance_customer_higher : t.ar_balance_ledger_higher}
-                    </p>
+                <article key={row.customer_id} className="erp-record-card">
+                  <div className="erp-record-card-head">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="erp-record-avatar" aria-hidden="true">{row.customer_name.charAt(0)}</span>
+                      <div className="min-w-0">
+                        <p className="erp-record-name">{row.customer_name}</p>
+                        <p className="erp-record-meta">{Number(row.balance_variance) > 0 ? t.ar_balance_customer_higher : t.ar_balance_ledger_higher}</p>
+                      </div>
+                    </div>
+                    <div className="erp-record-amount">
+                      <p className="erp-record-amount-value !text-[var(--color-danger)]">K {Number(row.balance_variance).toLocaleString()}</p>
+                      <p className="erp-record-amount-label">{t.ar_variance}</p>
+                    </div>
                   </div>
-                  <div><p className="text-ink-muted">{t.ar_customer_balance}</p><p className="font-semibold">K {Number(row.current_balance).toLocaleString()}</p></div>
-                  <div><p className="text-ink-muted">{t.ar_verified_ar}</p><p className="font-semibold">K {Number(row.verified_invoice_balance).toLocaleString()}</p></div>
-                  <div><p className="text-ink-muted">{t.ar_review_ar}</p><p className="font-semibold">K {Number(row.review_invoice_balance).toLocaleString()}</p></div>
-                  <div><p className="text-ink-muted">{t.ar_unallocated_payment}</p><p className="font-semibold">K {Number(row.unallocated_payment_total).toLocaleString()}</p></div>
-                  <div><p className="text-ink-muted">{t.ar_variance}</p><p className="font-bold text-danger">K {Number(row.balance_variance).toLocaleString()}</p></div>
-                </div>
+                  <div className="erp-record-metrics erp-record-metrics--4">
+                    <div className="erp-record-metric"><p className="erp-record-metric-label">{t.ar_customer_balance}</p><p className="erp-record-metric-value">K {Number(row.current_balance).toLocaleString()}</p></div>
+                    <div className="erp-record-metric"><p className="erp-record-metric-label">{t.ar_verified_ar}</p><p className="erp-record-metric-value erp-record-metric-value--warning">K {Number(row.verified_invoice_balance).toLocaleString()}</p></div>
+                    <div className="erp-record-metric"><p className="erp-record-metric-label">{t.ar_review_ar}</p><p className="erp-record-metric-value erp-record-metric-value--danger">K {Number(row.review_invoice_balance).toLocaleString()}</p></div>
+                    <div className="erp-record-metric"><p className="erp-record-metric-label">{t.ar_unallocated_payment}</p><p className="erp-record-metric-value">K {Number(row.unallocated_payment_total).toLocaleString()}</p></div>
+                  </div>
+                </article>
               ))}
             </div>
-          </div>
+          </section>
         )}
 
         {visibleReviewRows.length > 0 && (
-          <div className="rounded-xl overflow-hidden mb-6 border border-danger-border bg-surface-1">
-            <div className="p-4 border-b border-danger-border bg-danger-bg">
-              <h2 className="font-bold text-danger">{t.ar_review_list_title} ({visibleReviewRows.length})</h2>
-              <p className="mt-1 text-xs text-danger">{t.ar_review_list_desc}</p>
+          <section className="erp-record-section erp-record-section--danger" aria-label={t.ar_review_list_title}>
+            <div className="erp-record-section-header erp-record-section-header--danger">
+              <div className="min-w-0">
+                <h2 className="erp-record-section-title">{t.ar_review_list_title}</h2>
+                <p className="erp-record-section-desc">{t.ar_review_list_desc}</p>
+              </div>
+              <span className="erp-record-count">{visibleReviewRows.length}</span>
             </div>
-            <div className="divide-y divide-line">
+            <div className="erp-record-cards">
               {visibleReviewRows.map(row => (
-                <div key={row.transaction_id} className="p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
-                  <div className="min-w-0">
-                    <p className="font-semibold text-sm">{row.customer_name || t.ar_unknown_customer} · {row.trans_no}</p>
-                    <p className="text-xs text-danger">{getARReviewLabel(row.status, t)}</p>
-                    <p className="text-xs text-ink-muted">{t.ar_expected_source}: K {Number(row.expected_source_balance || 0).toLocaleString()} · {t.ar_ledger_source}: K {Number(row.source_ledger_balance || 0).toLocaleString()}</p>
-                    {Number(row.unallocated_payment_total || 0) > 0 && <p className="text-xs text-ink-muted">{t.ar_unallocated_payment}: K {Number(row.unallocated_payment_total).toLocaleString()}</p>}
-                    {Number(row.credit_return_total || 0) > 0 && <p className="text-xs text-ink-muted">{t.ar_credit_returns}: K {Number(row.credit_return_total).toLocaleString()}</p>}
+                <article key={row.transaction_id} className="erp-record-card">
+                  <div className="erp-record-card-head">
+                    <div className="min-w-0">
+                      <p className="erp-record-name">{row.customer_name || t.ar_unknown_customer}</p>
+                      <p className="erp-record-meta">{row.trans_no}</p>
+                      <span className="erp-record-pill erp-record-pill--danger mt-2"><TriangleAlert className="w-3.5 h-3.5" aria-hidden="true" />{getARReviewLabel(row.status, t)}</span>
+                    </div>
+                    <div className="erp-record-amount">
+                      <p className="erp-record-amount-value !text-[var(--color-danger)]">K {Number(row.review_balance || 0).toLocaleString()}</p>
+                      <p className="erp-record-amount-label">{t.ar_review_balance}</p>
+                    </div>
                   </div>
-                  <p className="text-sm font-bold text-danger">K {Number(row.review_balance || 0).toLocaleString()}</p>
-                </div>
+                  <div className="erp-record-metrics erp-record-metrics--4">
+                    <div className="erp-record-metric"><p className="erp-record-metric-label">{t.ar_expected_source}</p><p className="erp-record-metric-value">K {Number(row.expected_source_balance || 0).toLocaleString()}</p></div>
+                    <div className="erp-record-metric"><p className="erp-record-metric-label">{t.ar_ledger_source}</p><p className="erp-record-metric-value">K {Number(row.source_ledger_balance || 0).toLocaleString()}</p></div>
+                    {Number(row.unallocated_payment_total || 0) > 0 && (
+                      <div className="erp-record-metric"><p className="erp-record-metric-label">{t.ar_unallocated_payment}</p><p className="erp-record-metric-value erp-record-metric-value--warning">K {Number(row.unallocated_payment_total).toLocaleString()}</p></div>
+                    )}
+                    {Number(row.credit_return_total || 0) > 0 && (
+                      <div className="erp-record-metric"><p className="erp-record-metric-label">{t.ar_credit_returns}</p><p className="erp-record-metric-value">K {Number(row.credit_return_total).toLocaleString()}</p></div>
+                    )}
+                  </div>
+                </article>
               ))}
             </div>
-          </div>
+          </section>
         )}
 
         {!filterCustomer ? (
-          /* Customer List */
-          <div className="rounded-xl overflow-hidden mb-6 bg-surface-1 border border-line shadow-md">
-            <div className="p-4 border-b bg-canvas border-line">
-              <h2 className="font-bold text-[var(--color-text)]">{t.ar_customer_list}</h2>
+          <section className="erp-record-section" aria-label={t.ar_customer_list}>
+            <div className="erp-record-section-header">
+              <div className="min-w-0">
+                <h2 className="erp-record-section-title">{t.ar_customer_list}</h2>
+                <p className="erp-record-section-desc">{t.ar_col_times} · {t.ar_col_debt}</p>
+              </div>
+              <span className="erp-record-count">{customerList.length}</span>
             </div>
-            {/* Mobile */}
-            <div className="md:hidden divide-y">
-              {loading ? <p className="text-center p-8 text-ink-muted">{t.loading}</p>
-              : customerList.length===0 ? <p className="text-center p-8 text-ink-muted">{t.ar_no_debt}</p>
-              : customerList.map(c => (
-                <div key={c.id} data-pressable className="p-4 flex items-center justify-between cursor-pointer transition-colors hover:bg-surface-2 border-b-[0.5px] border-line"
-
-                  onClick={()=>setFilterCustomer(c.id)}>
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold bg-[rgba(249,115,22,0.12)] text-warning"
-                     >
-                      {c.name.charAt(0)}
-                    </div>
-                    <div>
-                      <p className="font-bold text-sm text-[var(--color-text)]">{c.name}</p>
-                      <p className="text-xs text-ink-muted">{c.sales.length} {t.ar_times}</p>
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <p className="font-bold text-warning">K {c.totalDebt.toLocaleString()}</p>
-                    <p className="text-xs text-info mt-0.5">{t.ar_view_btn} →</p>
-                  </div>
-                </div>
+            <div className="erp-record-list md:hidden">
+              {loading ? (
+                <div className="erp-record-empty" aria-busy="true"><span className="erp-record-empty-icon"><ReceiptText className="w-5 h-5" /></span>{t.loading}</div>
+              ) : customerList.length === 0 ? (
+                <div className="erp-record-empty"><span className="erp-record-empty-icon"><CircleCheck className="w-5 h-5" /></span>{t.ar_no_debt}</div>
+              ) : customerList.map(c => (
+                <button key={c.id} type="button" data-pressable className="erp-record-row" onClick={() => setFilterCustomer(c.id)}>
+                  <span className="erp-record-avatar" aria-hidden="true">{c.name.charAt(0)}</span>
+                  <span className="erp-record-main">
+                    <span className="erp-record-name block">{c.name}</span>
+                    <span className="erp-record-meta block">{c.sales.length} {t.ar_times}</span>
+                  </span>
+                  <span className="erp-record-amount">
+                    <span className="erp-record-amount-value block">K {c.totalDebt.toLocaleString()}</span>
+                    <span className="erp-record-amount-label block">{t.ar_col_debt}</span>
+                  </span>
+                  <ChevronRight className="erp-record-chevron w-5 h-5" aria-hidden="true" />
+                </button>
               ))}
             </div>
-            {/* Desktop */}
-            <table className="hidden md:table w-full text-sm">
-              <thead className="bg-canvas border-b border-line">
-                <tr>
-                  <th className="text-left p-3 font-semibold text-ink-muted uppercase tracking-wide text-xs">{t.col_name}</th>
-                  <th className="text-center p-3 font-semibold text-ink-muted uppercase tracking-wide text-xs">{t.ar_col_times}</th>
-                  <th className="text-right p-3 font-semibold text-ink-muted uppercase tracking-wide text-xs">{t.ar_col_debt}</th>
-                  <th className="text-center p-3 font-semibold text-ink-muted uppercase tracking-wide text-xs">{t.col_action}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {loading ? (
-                  <tr><td colSpan={4} className="text-center p-8 text-ink-muted">{t.loading}</td></tr>
-                ) : customerList.length === 0 ? (
-                  <tr><td colSpan={4} className="text-center p-8 text-ink-muted">{t.ar_no_debt}</td></tr>
-                ) : customerList.map(c => (
-                  <tr key={c.id} data-pressable className="border-b hover:bg-surface-2 cursor-pointer" onClick={() => setFilterCustomer(c.id)}>
-                    <td className="p-3 font-medium text-info">{c.name}</td>
-                    <td className="p-3 text-center text-ink-muted">{c.sales.length} {t.ar_times}</td>
-                    <td className="p-3 text-right font-bold text-warning">K {c.totalDebt.toLocaleString()}</td>
-                    <td className="p-3 text-center">
-                      <span className="px-3 py-1 bg-info-bg text-info rounded text-xs">{t.ar_view_btn}</span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          /* Customer Detail */
-          <div>
-            <div className="rounded-xl overflow-hidden mb-6 bg-surface-1 border border-line shadow-md">
-              <div className="p-4 border-b bg-[image:var(--tint-warning-gradient)] border-warning-border">
-                <h2 className="font-bold text-lg text-[var(--color-text)]">{selectedCustomerData?.name || t.ar_unknown_customer}</h2>
-                <p className="text-sm text-[var(--color-warning)]">{t.ar_col_debt}: <span className="font-bold">K {selectedCustomerData?.totalDebt.toLocaleString()}</span></p>
-              </div>
-              <div className="overflow-x-auto"><table className="w-full text-sm min-w-[600px]">
-                <thead className="bg-surface-2 border-b">
+            <div className="erp-record-table-wrap hidden md:block">
+              <table className="erp-record-table">
+                <thead>
                   <tr>
-                    <th className="p-3 w-8">
-                      <input type="checkbox" className="w-4 h-4"
-                        checked={selectedSales.length === (selectedCustomerData?.sales.filter(s=>s.payment_enabled).length||0) && selectedSales.length > 0}
-                        onChange={e => {
-                          if (e.target.checked) setSelectedSales(selectedCustomerData?.sales.filter(s=>s.payment_enabled).map(s=>s.id)||[])
-                          else setSelectedSales([])
-                        }}/>
-                    </th>
-                    <th className="text-left p-3 font-semibold text-ink-muted">{t.col_date}</th>
-                    <th className="text-left p-3 font-semibold text-ink-muted">{t.ar_items}</th>
-                    <th className="text-right p-3 font-semibold text-ink-muted">{t.col_total}</th>
-                    <th className="text-right p-3 font-semibold text-ink-muted">{t.ar_paid}</th>
-                    <th className="text-right p-3 font-semibold text-ink-muted">{t.ar_col_debt}</th>
-                    <th className="text-center p-3 font-semibold text-ink-muted">{t.col_action}</th>
+                    <th>{t.col_name}</th>
+                    <th className="is-center">{t.ar_col_times}</th>
+                    <th className="is-numeric">{t.ar_col_debt}</th>
+                    <th className="is-center">{t.col_action}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {selectedCustomerData?.sales.map(s => {
-                    const debt = Number(s.outstanding_balance || 0)
-                    return (
-                      <tr key={s.id} data-pressable
-                        className={"border-b cursor-pointer transition-colors " + (selectedSales.includes(s.id) ? "bg-warning-bg" : "hover:bg-surface-2")}
-                        onClick={() => debt > 0 && s.payment_enabled && !batchPlan && toggleSale(s.id)}>
-                        <td className="p-3" onClick={e => e.stopPropagation()}>
-                          {debt > 0 && s.payment_enabled && <input type="checkbox" className="w-4 h-4" checked={selectedSales.includes(s.id)} onChange={() => toggleSale(s.id)} disabled={!!batchPlan}/>}
-                        </td>
-                        <td className="p-3 text-xs text-ink-muted">
-                          {new Date(s.created_at).toLocaleDateString()}<br/>
-                          <span className="text-ink-muted">{new Date(s.created_at).toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'})}</span>
-                        </td>
-                        <td className="p-3">
-                          <div className="space-y-1">
-                            {(s.items||[]).map((item,i) => (
-                              <div key={i} className="flex items-center gap-1 text-xs min-w-0">
-                                <span className="font-medium text-ink truncate">{(item.product as any)?.name||'-'}</span>
-                                <span className="text-ink-muted">×</span>
-                                <span className="text-info font-bold">{item.quantity} {(item.product as any)?.unit||'ခု'}</span>
-                                <span className="text-ink-muted">@ K {Number(item.unit_price).toLocaleString()}</span>
-                              </div>
-                            ))}
-                          </div>
-                        </td>
-                        <td className="p-3 text-right font-bold">K {Number(s.total_amount).toLocaleString()}</td>
-                        <td className="p-3 text-right text-success">K {Number(s.amount_received).toLocaleString()}</td>
-                        <td className="p-3 text-right font-bold text-warning">K {debt.toLocaleString()}</td>
-                        <td className="p-3 text-center">
-                          {debt > 0 && s.payment_enabled && (
-                            <button onClick={(e) => { e.stopPropagation(); openReceive(s); }}
-                              className="px-3 py-1 bg-green-500 text-white rounded text-xs hover:bg-green-600 min-h-11 transition-all active:scale-95">
-                              {t.ar_receive_btn}
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-              </div>
-            </div>
-
-            {/* Payment History */}
-            <div className="rounded-xl overflow-hidden bg-surface-1 border border-line shadow-md">
-              <div className="p-4 border-b bg-canvas border-line">
-                <h2 className="font-bold text-ink-secondary">{t.ar_history}</h2>
-              </div>
-              <div className="overflow-x-auto"><table className="w-full text-sm min-w-[600px]">
-                <thead className="bg-surface-2 border-b">
-                  <tr>
-                    <th className="text-left p-3 font-semibold text-ink-muted">{t.col_date}</th>
-                    <th className="text-left p-3 font-semibold text-ink-muted">{t.ar_col_payment}</th>
-                    <th className="text-left p-3 font-semibold text-ink-muted">{t.ar_notes}</th>
-                    <th className="text-right p-3 font-semibold text-ink-muted">{t.col_amount}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredPayments.length === 0 ? (
-                    <tr><td colSpan={4} className="text-center p-8 text-ink-muted">{t.no_data}</td></tr>
-                  ) : filteredPayments.map(p => (
-                    <tr key={p.id} className="border-b hover:bg-surface-2">
-                      <td className="p-3 text-xs text-ink-muted">{p.payment_date}</td>
-                      <td className="p-3 text-xs">{p.payment_method==='cash' ? t.ar_cash : <><Landmark className="inline w-3.5 h-3.5 mr-1" />{(p.bank_account as any)?.account_name||p.payment_method}</>}</td>
-                      <td className="p-3 text-xs text-ink-muted">{p.notes||'-'}</td>
-                      <td className="p-3 text-right font-bold text-success">K {Number(p.amount).toLocaleString()}</td>
+                  {loading ? (
+                    <tr><td colSpan={4}><div className="erp-record-empty" aria-busy="true">{t.loading}</div></td></tr>
+                  ) : customerList.length === 0 ? (
+                    <tr><td colSpan={4}><div className="erp-record-empty"><span className="erp-record-empty-icon"><CircleCheck className="w-5 h-5" /></span>{t.ar_no_debt}</div></td></tr>
+                  ) : customerList.map(c => (
+                    <tr key={c.id} data-pressable className="cursor-pointer" onClick={() => setFilterCustomer(c.id)}>
+                      <td>
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span className="erp-record-avatar" aria-hidden="true">{c.name.charAt(0)}</span>
+                          <span className="erp-record-name">{c.name}</span>
+                        </div>
+                      </td>
+                      <td className="is-center text-ink-muted">{c.sales.length} {t.ar_times}</td>
+                      <td className="is-numeric font-bold text-warning">K {c.totalDebt.toLocaleString()}</td>
+                      <td className="is-center">
+                        <button type="button" className="erp-record-action erp-record-action--tone" onClick={(e) => {e.stopPropagation();setFilterCustomer(c.id)}}>
+                          {t.ar_view_btn.replace(' →','')}<ChevronRight className="w-4 h-4" aria-hidden="true" />
+                        </button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-              </div>
             </div>
+          </section>
+        ) : (
+          <div>
+            <section className="erp-record-section" aria-label={selectedCustomerData?.name || t.ar_unknown_customer}>
+              <div className="erp-record-section-header erp-record-section-header--warning">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="erp-record-avatar" aria-hidden="true">{(selectedCustomerData?.name || t.ar_unknown_customer).charAt(0)}</span>
+                  <div className="min-w-0">
+                    <h2 className="erp-record-section-title">{selectedCustomerData?.name || t.ar_unknown_customer}</h2>
+                    <p className="erp-record-section-desc">{selectedCustomerData?.sales.length || 0} {t.ar_times}</p>
+                  </div>
+                </div>
+                <div className="erp-record-amount">
+                  <p className="erp-record-amount-value">K {selectedCustomerData?.totalDebt.toLocaleString()}</p>
+                  <p className="erp-record-amount-label">{t.ar_col_debt}</p>
+                </div>
+              </div>
+
+              <div className="erp-record-cards md:hidden">
+                {selectedCustomerData?.sales.map(s => {
+                  const debt = Number(s.outstanding_balance || 0)
+                  const selected = selectedSales.includes(s.id)
+                  return (
+                    <article key={s.id} data-pressable
+                      className={`erp-record-card ${selected ? 'is-selected' : ''}`}
+                      onClick={() => debt > 0 && s.payment_enabled && !batchPlan && toggleSale(s.id)}>
+                      <div className="erp-record-card-head">
+                        <div className="flex items-start gap-3 min-w-0">
+                          {debt > 0 && s.payment_enabled && (
+                            <span className="flex min-h-11 min-w-11 items-center justify-center -ml-2 -mt-2" onClick={e => e.stopPropagation()}>
+                              <input type="checkbox" className="erp-record-checkbox" checked={selected} onChange={() => toggleSale(s.id)} disabled={!!batchPlan} aria-label={t.ar_selected} />
+                            </span>
+                          )}
+                          <div>
+                            <p className="erp-record-name">{new Date(s.created_at).toLocaleDateString()}</p>
+                            <p className="erp-record-date">{new Date(s.created_at).toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'})}</p>
+                          </div>
+                        </div>
+                        <div className="erp-record-amount">
+                          <p className="erp-record-amount-value">K {debt.toLocaleString()}</p>
+                          <p className="erp-record-amount-label">{t.ar_col_debt}</p>
+                        </div>
+                      </div>
+                      {(s.items || []).length > 0 && (
+                        <div className="erp-record-items">
+                          {(s.items || []).map((item,i) => (
+                            <div key={i} className="erp-record-item">
+                              <span className="erp-record-item-name">{(item.product as any)?.name || '-'}</span>
+                              <span className="erp-record-item-meta">{item.quantity} {(item.product as any)?.unit || 'ခု'} @ K {Number(item.unit_price).toLocaleString()}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      <div className="erp-record-metrics">
+                        <div className="erp-record-metric"><p className="erp-record-metric-label">{t.col_total}</p><p className="erp-record-metric-value">K {Number(s.total_amount).toLocaleString()}</p></div>
+                        <div className="erp-record-metric"><p className="erp-record-metric-label">{t.ar_paid}</p><p className="erp-record-metric-value erp-record-metric-value--success">K {Number(s.amount_received).toLocaleString()}</p></div>
+                        <div className="erp-record-metric"><p className="erp-record-metric-label">{t.ar_col_debt}</p><p className="erp-record-metric-value erp-record-metric-value--warning">K {debt.toLocaleString()}</p></div>
+                      </div>
+                      {debt > 0 && s.payment_enabled && (
+                        <div className="erp-record-card-actions">
+                          <button type="button" onClick={(e) => { e.stopPropagation(); openReceive(s); }} className="erp-record-action erp-record-action--success">
+                            <Banknote className="w-4 h-4" aria-hidden="true" />{t.ar_receive_btn}
+                          </button>
+                        </div>
+                      )}
+                    </article>
+                  )
+                })}
+              </div>
+
+              <div className="erp-record-table-wrap hidden md:block">
+                <table className="erp-record-table min-w-[820px]">
+                  <thead>
+                    <tr>
+                      <th className="is-center w-12">
+                        <input type="checkbox" className="erp-record-checkbox"
+                          checked={selectedSales.length === (selectedCustomerData?.sales.filter(s=>s.payment_enabled).length||0) && selectedSales.length > 0}
+                          onChange={e => {
+                            if (e.target.checked) setSelectedSales(selectedCustomerData?.sales.filter(s=>s.payment_enabled).map(s=>s.id)||[])
+                            else setSelectedSales([])
+                          }} aria-label={t.ar_selected} />
+                      </th>
+                      <th>{t.col_date}</th>
+                      <th>{t.ar_items}</th>
+                      <th className="is-numeric">{t.col_total}</th>
+                      <th className="is-numeric">{t.ar_paid}</th>
+                      <th className="is-numeric">{t.ar_col_debt}</th>
+                      <th className="is-center">{t.col_action}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {selectedCustomerData?.sales.map(s => {
+                      const debt = Number(s.outstanding_balance || 0)
+                      return (
+                        <tr key={s.id} data-pressable
+                          className={`cursor-pointer ${selectedSales.includes(s.id) ? 'is-selected' : ''}`}
+                          onClick={() => debt > 0 && s.payment_enabled && !batchPlan && toggleSale(s.id)}>
+                          <td className="is-center" onClick={e => e.stopPropagation()}>
+                            {debt > 0 && s.payment_enabled && <input type="checkbox" className="erp-record-checkbox" checked={selectedSales.includes(s.id)} onChange={() => toggleSale(s.id)} disabled={!!batchPlan} aria-label={t.ar_selected} />}
+                          </td>
+                          <td className="whitespace-nowrap">
+                            <span className="font-semibold text-ink">{new Date(s.created_at).toLocaleDateString()}</span>
+                            <span className="block text-xs text-ink-muted">{new Date(s.created_at).toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'})}</span>
+                          </td>
+                          <td>
+                            <div className="erp-record-items !mt-0 min-w-[240px]">
+                              {(s.items||[]).map((item,i) => (
+                                <div key={i} className="erp-record-item">
+                                  <span className="erp-record-item-name">{(item.product as any)?.name||'-'}</span>
+                                  <span className="erp-record-item-meta">{item.quantity} {(item.product as any)?.unit||'ခု'} @ K {Number(item.unit_price).toLocaleString()}</span>
+                                </div>
+                              ))}
+                            </div>
+                          </td>
+                          <td className="is-numeric font-bold">K {Number(s.total_amount).toLocaleString()}</td>
+                          <td className="is-numeric text-success">K {Number(s.amount_received).toLocaleString()}</td>
+                          <td className="is-numeric font-bold text-warning">K {debt.toLocaleString()}</td>
+                          <td className="is-center">
+                            {debt > 0 && s.payment_enabled && (
+                              <button type="button" onClick={(e) => { e.stopPropagation(); openReceive(s); }} className="erp-record-action erp-record-action--success">
+                                <Banknote className="w-4 h-4" aria-hidden="true" />{t.ar_receive_btn}
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <section className="erp-record-section" aria-label={t.ar_history}>
+              <div className="erp-record-section-header">
+                <div className="min-w-0">
+                  <h2 className="erp-record-section-title">{t.ar_history}</h2>
+                  <p className="erp-record-section-desc">{t.ar_col_payment} · {t.col_amount}</p>
+                </div>
+                <span className="erp-record-count">{filteredPayments.length}</span>
+              </div>
+              <div className="erp-record-list md:hidden">
+                {filteredPayments.length === 0 ? (
+                  <div className="erp-record-empty"><span className="erp-record-empty-icon"><History className="w-5 h-5" /></span>{t.no_data}</div>
+                ) : filteredPayments.map(p => (
+                  <article key={p.id} className="erp-record-row">
+                    <span className="erp-record-avatar" aria-hidden="true">{p.payment_method==='cash' ? <Banknote className="w-5 h-5" /> : <Landmark className="w-5 h-5" />}</span>
+                    <span className="erp-record-main">
+                      <span className="erp-record-name block">{p.payment_method==='cash' ? t.ar_cash : (p.bank_account as any)?.account_name || p.payment_method}</span>
+                      <span className="erp-record-meta block">{p.payment_date}{p.notes ? ` · ${p.notes}` : ''}</span>
+                    </span>
+                    <span className="erp-record-amount"><span className="erp-record-amount-value block !text-[var(--color-success)]">K {Number(p.amount).toLocaleString()}</span></span>
+                  </article>
+                ))}
+              </div>
+              <div className="erp-record-table-wrap hidden md:block">
+                <table className="erp-record-table min-w-[680px]">
+                  <thead>
+                    <tr>
+                      <th>{t.col_date}</th>
+                      <th>{t.ar_col_payment}</th>
+                      <th>{t.ar_notes}</th>
+                      <th className="is-numeric">{t.col_amount}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredPayments.length === 0 ? (
+                      <tr><td colSpan={4}><div className="erp-record-empty"><span className="erp-record-empty-icon"><History className="w-5 h-5" /></span>{t.no_data}</div></td></tr>
+                    ) : filteredPayments.map(p => (
+                      <tr key={p.id}>
+                        <td className="whitespace-nowrap text-ink-muted">{p.payment_date}</td>
+                        <td>
+                          <span className="erp-record-pill">
+                            {p.payment_method==='cash' ? <Banknote className="w-3.5 h-3.5" aria-hidden="true" /> : <Landmark className="w-3.5 h-3.5" aria-hidden="true" />}
+                            {p.payment_method==='cash' ? t.ar_cash : (p.bank_account as any)?.account_name || p.payment_method}
+                          </span>
+                        </td>
+                        <td className="text-ink-muted">{p.notes||'-'}</td>
+                        <td className="is-numeric font-bold text-success">K {Number(p.amount).toLocaleString()}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
           </div>
         )}
         {hasMoreRows && (
           <div className="flex justify-center my-5">
-            <button onClick={loadMoreRows} disabled={loadingMore} className="px-4 py-2 rounded-lg border border-line bg-surface-1 text-sm font-medium disabled:opacity-50">
+            <button type="button" onClick={loadMoreRows} disabled={loadingMore} className="erp-record-action">
               {loadingMore ? t.loading : t.ar_load_more}
             </button>
           </div>
@@ -897,10 +1013,10 @@ export default function ARPage() {
 
       {/* Receive Payment Modal */}
       <ERPModal open={!!receiveModal.open && !!receiveModal.txn}>{receiveModal.open && receiveModal.txn && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-end md:items-center justify-center z-50 p-0 md:p-4">
-          <div className="payment-task erp-mobile-form-sheet rounded-t-2xl md:rounded-xl p-4 md:p-6 w-full md:max-w-md shadow-xl max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 bg-black/50 flex items-end md:items-center justify-center z-50 p-0 md:p-4">
+          <div className="payment-task erp-mobile-form-sheet erp-record-page erp-record-page--warning rounded-t-2xl md:rounded-2xl p-4 md:p-6 w-full md:max-w-md shadow-xl max-h-[90vh] overflow-y-auto border border-line">
             <h2 className="text-lg font-bold mb-2">{t.ar_modal_title}</h2>
-            <div className="bg-warning-bg rounded-lg p-3 mb-4 text-sm">
+            <div className="erp-record-modal-summary text-sm">
               <p className="font-medium text-ink"><User className="inline w-4 h-4 mr-1" />{(receiveModal.txn.customer as any)?.contact_name}</p>
               <p className="text-warning">{t.ar_col_debt}: <span className="font-bold">K {Number(receiveModal.txn.outstanding_balance || 0).toLocaleString()}</span></p>
               <div className="mt-2 space-y-0.5">
@@ -927,6 +1043,17 @@ export default function ARPage() {
                   { value:'bank', icon:<Landmark className="w-4 h-4" />, label:t.ar_bank },
                 ]}
               />
+              <MoneyFlowImpact
+                direction="in"
+                amount={Number(amount || 0)}
+                routeLabel={payMethod === 'cash' ? t.ar_cash : t.ar_bank}
+                accountLabel={payMethod === 'bank'
+                  ? (bankAccounts.find(b => b.id === bankAccountId)?.account_name || t.ar_bank_account)
+                  : undefined}
+                helper={payMethod === 'bank'
+                  ? t.money_bank_in_helper
+                  : t.money_cash_in_helper}
+              />
               {payMethod==='bank' && (
                 <div>
                   <label className="block text-xs font-medium text-ink-secondary mb-1">{t.ar_bank_account}</label>
@@ -949,8 +1076,8 @@ export default function ARPage() {
             </div>
             {msg && <p className={'text-sm mt-3 '+(msg.includes('✓')?'text-success':'text-danger')}>{msg}</p>}
             <div className="flex gap-2 mt-4">
-              <button onClick={() => { discardUnsubmittedRequest('erp2:ar:pending:' + (receiveModal.txn?.id || ''), requestKey); setReceiveModal({open:false,txn:null}); setRequestKey(null); setMsg('') }} disabled={saving} className="flex-1 py-2 border border-line rounded-lg text-sm min-h-11 disabled:opacity-50">{t.btn_cancel}</button>
-              <button onClick={handleReceive} disabled={saving} className="flex-1 py-2 bg-green-600 text-white rounded-lg text-sm disabled:opacity-50 min-h-11">
+              <button onClick={() => { discardUnsubmittedRequest('erp2:ar:pending:' + (receiveModal.txn?.id || ''), requestKey); setReceiveModal({open:false,txn:null}); setRequestKey(null); setMsg('') }} disabled={saving} className="erp-record-action flex-1">{t.btn_cancel}</button>
+              <button onClick={handleReceive} disabled={saving} className="erp-record-action erp-record-action--primary flex-1">
                 {saving ? t.loading : t.ar_confirm_btn}
               </button>
             </div>
@@ -960,8 +1087,8 @@ export default function ARPage() {
 
       {/* Add Manual AR Modal */}
       <ERPModal open={!!addModal}>{addModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-end md:items-center justify-center z-50 p-0 md:p-4">
-          <div className="payment-task erp-mobile-form-sheet rounded-t-2xl md:rounded-xl p-4 md:p-6 w-full md:max-w-md shadow-xl max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 bg-black/50 flex items-end md:items-center justify-center z-50 p-0 md:p-4">
+          <div className="payment-task erp-mobile-form-sheet erp-record-page erp-record-page--warning rounded-t-2xl md:rounded-2xl p-4 md:p-6 w-full md:max-w-md shadow-xl max-h-[90vh] overflow-y-auto border border-line">
             <h2 className="text-lg font-bold mb-4">{t.ar_add_debt_title}</h2>
             <div className="space-y-3">
               <div>
@@ -991,8 +1118,8 @@ export default function ARPage() {
             </div>
             {msg && <p className={'text-sm mt-3 '+(msg.includes('✓')?'text-success':'text-danger')}>{msg}</p>}
             <div className="flex gap-2 mt-4">
-              <button onClick={() => { discardUnsubmittedRequest('erp2:ar:manual:pending', manualARRequestKey); setAddModal(false); setManualARRequestKey(null); setMsg('') }} disabled={saving} className="flex-1 py-2 border border-line rounded-lg text-sm min-h-11 disabled:opacity-50">{t.btn_cancel}</button>
-              <button onClick={handleAddManualAR} disabled={saving} className="flex-1 py-2 bg-orange-500 text-white rounded-lg text-sm disabled:opacity-50 min-h-11">
+              <button onClick={() => { discardUnsubmittedRequest('erp2:ar:manual:pending', manualARRequestKey); setAddModal(false); setManualARRequestKey(null); setMsg('') }} disabled={saving} className="erp-record-action flex-1">{t.btn_cancel}</button>
+              <button onClick={handleAddManualAR} disabled={saving} className="erp-record-action erp-record-action--primary flex-1">
                 {saving ? t.loading : t.ar_add_debt_confirm}
               </button>
             </div>
@@ -1002,44 +1129,19 @@ export default function ARPage() {
 
       {/* Batch Payment Floating Bar */}
       {selectedSales.length > 0 && (
-        <div className="fixed bottom-6 left-1/2 md:left-[calc(50%+112px)] z-40 flex items-center gap-3 px-5 py-3 rounded-2xl"
-          style={{
-            transform: 'translateX(-50%)',
-            backgroundColor: '#1e293b',
-            boxShadow: '0 8px 32px rgba(0,0,0,0.35), 0 2px 8px rgba(0,0,0,0.2)',
-            border: '1px solid rgba(255,255,255,0.1)',
-            backdropFilter: 'blur(12px)',
-            minWidth: '320px',
-            maxWidth: '90vw',
-          }}>
-          {/* Left - selection info */}
-          <div className="flex items-center gap-2 flex-1">
-            <div className="w-8 h-8 bg-orange-500/20 rounded-full flex items-center justify-center flex-shrink-0">
-              <span className="text-orange-400 font-bold text-xs">{selectedSales.length}</span>
-            </div>
-            <div>
-              <p className="text-white text-xs font-medium leading-none mb-0.5">{t.ar_selected}</p>
-              <p className="text-orange-400 font-bold text-sm leading-none">K {getSelectedTotal(selectedCustomerData).toLocaleString()}</p>
-            </div>
+        <div className="erp-record-page erp-record-page--warning erp-record-floating-bar" role="region" aria-label={t.ar_batch_payment}>
+          <span className="erp-record-avatar" aria-hidden="true">{selectedSales.length}</span>
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-medium text-ink-muted leading-tight">{t.ar_selected}</p>
+            <p className="text-base font-bold text-warning leading-tight tabular-nums">K {getSelectedTotal(selectedCustomerData).toLocaleString()}</p>
           </div>
-
-          {/* Divider */}
-          <div className="w-px h-8 bg-white/10"/>
-
-          {/* Clear button */}
-          <button disabled={!!batchPlan} onClick={() => setSelectedSales([])}
-            className="p-2 rounded-xl text-white/50 hover:text-white hover:bg-white/10 transition-all text-xs min-h-11 min-w-11 disabled:opacity-50">
-            ✕
+          <button type="button" disabled={!!batchPlan} onClick={() => setSelectedSales([])}
+            className="erp-record-icon-button" aria-label={t.common_cancel}>
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
-
-          {/* Pay button */}
-          <button onClick={() => setShowBatchModal(true)}
-            className="flex items-center gap-2 px-4 py-2 rounded-xl text-white text-sm font-semibold transition-all active:scale-95"
-            style={{
-              background: 'linear-gradient(135deg, #10b981, #059669)',
-              boxShadow: '0 2px 12px rgba(16,185,129,0.4)',
-            }}>
-            <Wallet className="w-4 h-4" />
+          <button type="button" onClick={() => setShowBatchModal(true)}
+            className="erp-record-action erp-record-action--success">
+            <Wallet className="w-4 h-4" aria-hidden="true" />
             <span>{t.ar_pay}</span>
           </button>
         </div>
@@ -1047,17 +1149,17 @@ export default function ARPage() {
 
       {/* Batch Payment Modal */}
       <ERPModal open={showBatchModal}>{showBatchModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-surface-1 rounded-2xl p-6 w-full max-w-sm shadow-2xl">
-            <h3 className="font-bold text-lg mb-4">{t.ar_batch_payment}</h3>
-            <div className="mb-4 p-3 bg-warning-bg rounded-xl">
+        <div className="fixed inset-0 bg-black/50 flex items-end sm:items-center justify-center z-50 sm:p-4">
+          <div className="erp-mobile-form-sheet erp-record-page erp-record-page--warning bg-surface-1 rounded-t-2xl sm:rounded-2xl p-5 sm:p-6 w-full sm:max-w-sm shadow-2xl max-h-[90vh] overflow-y-auto border border-line">
+            <h3 className="font-bold text-lg mb-4 text-ink">{t.ar_batch_payment}</h3>
+            <div className="erp-record-modal-summary">
               <p className="text-sm text-ink-muted">{selectedSales.length} ခု • စုစုပေါင်း</p>
-              <p className="text-2xl font-bold text-warning">K {getSelectedTotal(selectedCustomerData).toLocaleString()}</p>
+              <p className="text-2xl font-bold text-warning tabular-nums">K {getSelectedTotal(selectedCustomerData).toLocaleString()}</p>
             </div>
             <div className="grid grid-cols-3 gap-2 mb-4">
               {([['cash','Cash'],['bank','Bank'],['split','Split']] as [string,string][]).map(([val,label]) => (
-                <button key={val} onClick={() => setBatchPayMethod(val as any)} disabled={!!batchPlan}
-                  className={"p-2 min-h-11 rounded-xl border-2 text-center text-xs font-medium transition-all disabled:opacity-50 " + (batchPayMethod===val ? "border-info bg-info-bg text-info" : "border-line")}>
+                <button type="button" key={val} onClick={() => setBatchPayMethod(val as any)} disabled={!!batchPlan} aria-pressed={batchPayMethod===val}
+                  className={`erp-record-action ${batchPayMethod===val ? 'erp-record-action--tone' : ''}`}>
                   {label}
                 </button>
               ))}
@@ -1066,7 +1168,7 @@ export default function ARPage() {
               <div className="mb-3">
                 <label className="block text-xs font-medium mb-1 text-ink-muted">{t.ar_bank_account}</label>
                 <ERPSelect value={batchBankId} onChange={e => setBatchBankId(e.target.value)} disabled={!!batchPlan}
-                  className="w-full p-2 border rounded-xl text-sm">
+                  className="pos-search min-h-[48px] w-full p-2 rounded-xl text-sm">
                   <option value="">{t.common_select}</option>
                   {bankAccounts.map(b => <option key={b.id} value={b.id}>{b.account_name}</option>)}
                 </ERPSelect>
@@ -1076,15 +1178,15 @@ export default function ARPage() {
               <div className="mb-3">
                 <label className="block text-xs font-medium mb-1 text-ink-muted">{t.ar_cash_amount}</label>
                 <input type="number" value={batchCash} onChange={e => setBatchCash(e.target.value)} disabled={!!batchPlan}
-                  className="w-full p-2 border rounded-xl text-sm" placeholder="0" />
+                  className="pos-search min-h-[48px] w-full p-2 rounded-xl text-sm" placeholder="0" />
                 {batchCash && <p className="text-xs text-ink-muted mt-1">Bank: K {Math.max(0, getSelectedTotal(selectedCustomerData) - (parseFloat(batchCash)||0)).toLocaleString()}</p>}
               </div>
             )}
             <div className="flex gap-2 mt-4">
-              <button onClick={() => setShowBatchModal(false)} disabled={batchSaving}
-                className="material-control flex-1 min-h-[52px] rounded-xl text-sm disabled:opacity-50" >{t.common_cancel}</button>
-              <button onClick={handleBatchPay} disabled={batchSaving}
-                className="flex-1 py-2 bg-green-500 text-white rounded-xl text-sm font-medium disabled:opacity-50">
+              <button type="button" onClick={() => setShowBatchModal(false)} disabled={batchSaving}
+                className="erp-record-action flex-1">{t.common_cancel}</button>
+              <button type="button" onClick={handleBatchPay} disabled={batchSaving}
+                className="erp-record-action erp-record-action--primary flex-1">
                 {batchSaving ? 'ချေနေသည်...' : '✓ ချေမည်'}
               </button>
             </div>

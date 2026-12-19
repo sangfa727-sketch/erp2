@@ -8,7 +8,7 @@ import { getCompanyId } from '@/lib/getCompanyId'
 import { getDb } from '@/lib/db'
 import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/lib/i18n'
-import { Send, Banknote, Landmark } from 'lucide-react'
+import { Send, Banknote, Landmark, ArrowLeft, Building2, ChevronRight, CircleCheck, History, PackageCheck, ReceiptText, ShieldCheck, WalletCards } from 'lucide-react'
 import { clearPendingRequest, discardUnsubmittedRequest, getPendingRequestKey, markPendingRequestAttempted } from '@/lib/idempotency'
 import { toEnglishNumber } from '@/lib/utils'
 import { MoneyFlowMethodPicker, MoneyFlowImpact } from '@/components/finance/MoneyFlowUX'
@@ -247,221 +247,358 @@ export default function APPage() {
 
   return (
     <AppLayout>
-      <div className="px-3 py-4 md:p-6 max-w-5xl mx-auto">
-        <div className="flex items-center justify-between gap-3 mb-4">
-          <h1 className="text-xl md:text-2xl font-bold text-ink">{t.ap}</h1>
+      <div className="erp-record-page erp-record-page--danger px-3 py-4 md:p-6 max-w-6xl mx-auto">
+        <div className="erp-record-header">
+          <div className="erp-record-heading">
+            <span className="erp-record-heading-icon" aria-hidden="true"><Send className="w-5 h-5" /></span>
+            <div className="min-w-0">
+              <h1 className="text-xl md:text-2xl font-bold text-ink">{t.ap}</h1>
+              <p className="erp-record-subtitle">{t.ap_ledger_verified}</p>
+            </div>
+          </div>
           {filterSupplier && (
-            <button onClick={() => {setFilterSupplier('');setPurchasePage(1);setPaymentPage(1)}} className="text-sm text-info hover:underline px-3 py-1 bg-info-bg rounded-full border border-info-border min-h-11">
-              ← {t.ap_show_all}
-            </button>
+            <div className="erp-record-header-actions">
+              <button type="button" onClick={() => {setFilterSupplier('');setPurchasePage(1);setPaymentPage(1)}} className="erp-record-action">
+                <ArrowLeft className="w-4 h-4" aria-hidden="true" />{t.ap_show_all}
+              </button>
+            </div>
           )}
         </div>
 
-        {loadError && <div role="alert" className="mb-4 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger">{loadError}</div>}
+        {loadError && <div role="alert" className="erp-record-alert">{loadError}</div>}
 
-        {/* Total AP */}
-        <div className="rounded-xl border border-danger-border bg-danger-bg p-4 mb-4 shadow-sm">
-          <div className="text-sm text-danger mb-1"><Send className="inline w-4 h-4 mr-1" />{t.ap_total} · {t.ap_ledger_verified}</div>
-          <div className="text-3xl font-bold text-danger">K {totalAP.toLocaleString()}</div>
-          <div className="text-xs text-danger mt-1">{supplierList.length} {t.ap_supplier_count}</div>
-        </div>
+        <section className="erp-record-hero" aria-label={t.ap_total}>
+          <div className="min-w-0">
+            <p className="erp-record-hero-label"><Send className="w-4 h-4" aria-hidden="true" />{t.ap_total}</p>
+            <p className="erp-record-hero-value">K {totalAP.toLocaleString()}</p>
+            <div className="erp-record-hero-meta">
+              <span className="erp-record-pill erp-record-pill--tone"><Building2 className="w-3.5 h-3.5" aria-hidden="true" />{supplierList.length} {t.ap_supplier_count}</span>
+              <span className="erp-record-pill"><ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />{t.ap_ledger_verified}</span>
+            </div>
+          </div>
+          <span className="erp-record-hero-icon" aria-hidden="true"><WalletCards className="w-7 h-7" /></span>
+        </section>
 
         {unresolvedPurchases.length > 0 && (
-          <section className="rounded-xl border border-warning-border bg-warning-bg p-4 mb-4" aria-label="Unresolved legacy purchase balances">
-            <h2 className="font-bold text-ink mb-2">{t.ap_review_title}</h2>
-            <p className="text-xs text-ink-muted mb-3">{t.ap_review_desc}</p>
-            {unresolvedPurchases.map(p => (
-              <div key={p.id} className="flex justify-between gap-3 border-t border-warning-border py-2 text-sm">
-                <span>{p.po_no || p.id.slice(0,8)} · {(p.supplier as any)?.contact_name || '-'}</span>
-                <strong>{p.source_status === 'payment_integrity_review'
-                  ? t.ap_review_label + ' · ' + (p.review_reason === 'grn_without_ledger' ? t.ap_review_missing_grn_ledger : p.review_reason === 'linked_payment_ledger_mismatch' ? t.ap_review_payment_mismatch : t.ap_review_unallocated_supplier_payment) + ' · ' + t.ap_source_ap + ' K ' + Number(p.source_ap).toLocaleString() + ' / ' + t.ap_linked_payment + ' K ' + Number(p.payment_total).toLocaleString() + ' / ' + t.ap_unlinked_payment + ' K ' + Number(p.unlinked_supplier_payment_total).toLocaleString()
-                  : t.ap_unresolved_balance + ' K ' + Number(p.unresolved_candidate_balance).toLocaleString()}</strong>
+          <section className="erp-record-section erp-record-section--warning" aria-label="Unresolved legacy purchase balances">
+            <div className="erp-record-section-header erp-record-section-header--warning">
+              <div className="min-w-0">
+                <h2 className="erp-record-section-title">{t.ap_review_title}</h2>
+                <p className="erp-record-section-desc">{t.ap_review_desc}</p>
               </div>
-            ))}
+              <span className="erp-record-count">{unresolvedPurchases.length}</span>
+            </div>
+            <div className="erp-record-cards">
+              {unresolvedPurchases.map(p => (
+                <article key={p.id} className="erp-record-card">
+                  <div className="erp-record-card-head">
+                    <div className="min-w-0">
+                      <p className="erp-record-name">{(p.supplier as any)?.contact_name || '-'}</p>
+                      <p className="erp-record-meta">{p.po_no || p.id.slice(0,8)}</p>
+                    </div>
+                    <span className="erp-record-pill erp-record-pill--warning">
+                      {p.source_status === 'payment_integrity_review'
+                        ? t.ap_review_label + ' · ' + (p.review_reason === 'grn_without_ledger' ? t.ap_review_missing_grn_ledger : p.review_reason === 'linked_payment_ledger_mismatch' ? t.ap_review_payment_mismatch : t.ap_review_unallocated_supplier_payment)
+                        : t.ap_review_label}
+                    </span>
+                  </div>
+                  {p.source_status === 'payment_integrity_review' ? (
+                    <div className="erp-record-metrics">
+                      <div className="erp-record-metric"><p className="erp-record-metric-label">{t.ap_source_ap}</p><p className="erp-record-metric-value">K {Number(p.source_ap).toLocaleString()}</p></div>
+                      <div className="erp-record-metric"><p className="erp-record-metric-label">{t.ap_linked_payment}</p><p className="erp-record-metric-value erp-record-metric-value--success">K {Number(p.payment_total).toLocaleString()}</p></div>
+                      <div className="erp-record-metric"><p className="erp-record-metric-label">{t.ap_unlinked_payment}</p><p className="erp-record-metric-value erp-record-metric-value--warning">K {Number(p.unlinked_supplier_payment_total).toLocaleString()}</p></div>
+                    </div>
+                  ) : (
+                    <div className="erp-record-metrics erp-record-metrics--2">
+                      <div className="erp-record-metric"><p className="erp-record-metric-label">{t.ap_unresolved_balance}</p><p className="erp-record-metric-value erp-record-metric-value--warning">K {Number(p.unresolved_candidate_balance).toLocaleString()}</p></div>
+                    </div>
+                  )}
+                </article>
+              ))}
+            </div>
           </section>
         )}
 
         {openCommitments.length > 0 && (
-          <section className="rounded-xl border border-line bg-surface-2 p-4 mb-4" aria-label="Open purchase commitments">
-            <h2 className="font-bold text-ink mb-2">{t.ap_commitment_title}</h2>
-            <p className="text-xs text-ink-muted mb-3">{t.ap_commitment_desc}</p>
-            {openCommitments.map(p => (
-              <div key={p.id} className="flex justify-between gap-3 border-t border-line py-2 text-sm">
-                <span>{p.po_no || p.id.slice(0,8)} · {(p.supplier as any)?.contact_name || '-'}<br/><small className="text-ink-muted">{p.grn_count > 0 ? t.ap_partial_grn : t.ap_not_arrived}</small></span>
-                <span className="text-right">{t.ap_goods_commitment} K {Number(p.open_commitment_balance).toLocaleString()}<br/><small className="text-ink-muted">{t.ap_unallocated_advance} K {Number(p.advance_amount).toLocaleString()}</small></span>
+          <section className="erp-record-section erp-record-section--info" aria-label="Open purchase commitments">
+            <div className="erp-record-section-header erp-record-section-header--info">
+              <div className="min-w-0">
+                <h2 className="erp-record-section-title">{t.ap_commitment_title}</h2>
+                <p className="erp-record-section-desc">{t.ap_commitment_desc}</p>
               </div>
-            ))}
+              <span className="erp-record-count">{openCommitments.length}</span>
+            </div>
+            <div className="erp-record-cards">
+              {openCommitments.map(p => (
+                <article key={p.id} className="erp-record-card">
+                  <div className="erp-record-card-head">
+                    <div className="min-w-0">
+                      <p className="erp-record-name">{(p.supplier as any)?.contact_name || '-'}</p>
+                      <p className="erp-record-meta">{p.po_no || p.id.slice(0,8)}</p>
+                    </div>
+                    <span className="erp-record-pill erp-record-pill--info"><PackageCheck className="w-3.5 h-3.5" aria-hidden="true" />{p.grn_count > 0 ? t.ap_partial_grn : t.ap_not_arrived}</span>
+                  </div>
+                  <div className="erp-record-metrics erp-record-metrics--2">
+                    <div className="erp-record-metric"><p className="erp-record-metric-label">{t.ap_goods_commitment}</p><p className="erp-record-metric-value">K {Number(p.open_commitment_balance).toLocaleString()}</p></div>
+                    <div className="erp-record-metric"><p className="erp-record-metric-label">{t.ap_unallocated_advance}</p><p className="erp-record-metric-value erp-record-metric-value--warning">K {Number(p.advance_amount).toLocaleString()}</p></div>
+                  </div>
+                </article>
+              ))}
+            </div>
           </section>
         )}
 
         {!filterSupplier ? (
-          /* Supplier List View */
-          <div className="rounded-xl overflow-hidden mb-6">
-            <div className="p-4 border-b bg-surface-2">
-              <h2 className="font-bold text-ink-secondary">{t.ap_supplier_list}</h2>
+          <section className="erp-record-section" aria-label={t.ap_supplier_list}>
+            <div className="erp-record-section-header">
+              <div className="min-w-0">
+                <h2 className="erp-record-section-title">{t.ap_supplier_list}</h2>
+                <p className="erp-record-section-desc">{t.ap_supplier_balance} · {t.ap_col_debt}</p>
+              </div>
+              <span className="erp-record-count">{supplierList.length}</span>
             </div>
-            {/* Mobile */}
-            <div className="md:hidden divide-y">
-              {loading ? <p className="text-center p-8 text-ink-muted">{t.loading}</p>
-              : supplierList.length===0 ? <p className="text-center p-8 text-ink-muted">{t.ap_no_debt}</p>
-              : supplierList.map(s => (
-                <div key={s.id} data-pressable className="p-4 flex items-center justify-between cursor-pointer hover:bg-surface-2" onClick={()=>{setFilterSupplier(s.id);setPurchasePage(1);setPaymentPage(1)}}>
-                  <div>
-                    <p className="font-bold text-info">{s.name}</p>
-                    <p className="text-xs text-ink-muted">{s.purchases.length} {t.ap_col_times}</p>
-                    <p className="text-xs text-ink-muted">ပေးသွင်းသူလက်ကျန် K {s.supplierBalance.toLocaleString()}</p>
-                  </div>
-                  <div className="text-right">
-                    <p className="font-bold text-danger">K {s.totalDebt.toLocaleString()}</p>
-                    <p className="text-xs text-blue-500">{t.ap_view_btn}</p>
-                  </div>
-                </div>
+            <div className="erp-record-list md:hidden">
+              {loading ? (
+                <div className="erp-record-empty" aria-busy="true"><span className="erp-record-empty-icon"><ReceiptText className="w-5 h-5" /></span>{t.loading}</div>
+              ) : supplierList.length === 0 ? (
+                <div className="erp-record-empty"><span className="erp-record-empty-icon"><CircleCheck className="w-5 h-5" /></span>{t.ap_no_debt}</div>
+              ) : supplierList.map(s => (
+                <button key={s.id} type="button" data-pressable className="erp-record-row" onClick={() => {setFilterSupplier(s.id);setPurchasePage(1);setPaymentPage(1)}}>
+                  <span className="erp-record-avatar" aria-hidden="true">{s.name.charAt(0)}</span>
+                  <span className="erp-record-main">
+                    <span className="erp-record-name block">{s.name}</span>
+                    <span className="erp-record-meta block">{s.purchases.length} {t.ap_col_times} · {t.ap_supplier_balance} K {s.supplierBalance.toLocaleString()}</span>
+                  </span>
+                  <span className="erp-record-amount">
+                    <span className="erp-record-amount-value block">K {s.totalDebt.toLocaleString()}</span>
+                    <span className="erp-record-amount-label block">{t.ap_col_debt}</span>
+                  </span>
+                  <ChevronRight className="erp-record-chevron w-5 h-5" aria-hidden="true" />
+                </button>
               ))}
             </div>
-            {/* Desktop */}
-            <table className="hidden md:table w-full text-sm">
-              <thead className="bg-surface-2 border-b">
-                <tr>
-                  <th className="text-left p-3 font-semibold text-ink-muted">{t.col_name}</th>
-                  <th className="text-center p-3 font-semibold text-ink-muted">{t.ap_col_times}</th>
-                  <th className="text-right p-3 font-semibold text-ink-muted">{t.ap_col_debt}</th>
-                  <th className="text-center p-3 font-semibold text-ink-muted">{t.col_action}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {loading ? (
-                  <tr><td colSpan={4} className="text-center p-8 text-ink-muted">{t.loading}</td></tr>
-                ) : supplierList.length === 0 ? (
-                  <tr><td colSpan={4} className="text-center p-8 text-ink-muted">{t.ap_no_debt}</td></tr>
-                ) : supplierList.map(s => (
-                  <tr key={s.id} data-pressable className="border-b hover:bg-surface-2 cursor-pointer" onClick={() => {setFilterSupplier(s.id);setPurchasePage(1);setPaymentPage(1)}}>
-                    <td className="p-3 font-medium text-info hover:underline">{s.name}<div className="text-xs font-normal text-ink-muted">{t.ap_supplier_balance}: K {s.supplierBalance.toLocaleString()}</div></td>
-                    <td className="p-3 text-center text-ink-muted">{s.purchases.length} {t.ap_col_times}</td>
-                    <td className="p-3 text-right font-bold text-danger">K {s.totalDebt.toLocaleString()}</td>
-                    <td className="p-3 text-center">
-                      <span className="px-3 py-1 bg-info-bg text-info rounded text-xs">{t.ap_view_btn}</span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          /* Selected Supplier Detail View */
-          <div>
-            <div className="rounded-xl overflow-hidden mb-6">
-              <div className="p-4 border-b bg-danger-bg flex justify-between items-center">
-                <div>
-                  <h2 className="font-bold text-lg text-ink">{selectedSupplierData?.name}</h2>
-                  <p className="text-sm text-danger">{t.ap_debt_label}: <span className="font-bold">K {selectedSupplierData?.totalDebt.toLocaleString()}</span></p>
-                </div>
-              </div>
-              <div className="overflow-x-auto"><table className="w-full text-sm min-w-[600px]">
-                <thead className="bg-surface-2 border-b">
+            <div className="erp-record-table-wrap hidden md:block">
+              <table className="erp-record-table">
+                <thead>
                   <tr>
-                    <th className="text-left p-3 font-semibold text-ink-muted">{t.col_date}</th>
-                    <th className="text-left p-3 font-semibold text-ink-muted">{t.ap_items}</th>
-                    <th className="text-right p-3 font-semibold text-ink-muted">{t.col_total}</th>
-                    <th className="text-right p-3 font-semibold text-ink-muted">{t.ap_paid}</th>
-                    <th className="text-right p-3 font-semibold text-ink-muted">{t.ap_col_debt}</th>
-                    <th className="text-center p-3 font-semibold text-ink-muted">{t.col_action}</th>
+                    <th>{t.col_name}</th>
+                    <th className="is-center">{t.ap_col_times}</th>
+                    <th className="is-numeric">{t.ap_supplier_balance}</th>
+                    <th className="is-numeric">{t.ap_col_debt}</th>
+                    <th className="is-center">{t.col_action}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {selectedSupplierData?.purchases.slice((purchasePage - 1) * 50, purchasePage * 50).map(p => {
-                    const debt = Number(p.payable_amount)
-                    return (
-                      <tr key={p.id} className="border-b hover:bg-surface-2">
-                        <td className="p-3 text-xs text-ink-muted">
-                          {new Date(p.created_at).toLocaleDateString()}<br/>
-                          <span className="text-ink-muted">{new Date(p.created_at).toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'})}</span>
-                        </td>
-                        <td className="p-3">
-                          <div className="space-y-1">
-                            {(p.items || []).map((item, i) => (
-                              <div key={i} className="flex items-center gap-1 text-xs">
-                                <span className="font-medium text-ink">{(item.product as any)?.name || '-'}</span>
-                                <span className="text-ink-muted">×</span>
-                                <span className="text-info font-bold">{item.qty} {(item.product as any)?.unit || 'ခု'}</span>
-                                <span className="text-ink-muted">@ K {Number(item.unit_price).toLocaleString()}</span>
-                              </div>
-                            ))}
-                          </div>
-                        </td>
-                        <td className="p-3 text-right font-bold">K {Number(p.grand_total).toLocaleString()}</td>
-                        <td className="p-3 text-right text-success">K {Number(p.amount_paid).toLocaleString()}</td>
-                        <td className="p-3 text-right font-bold text-danger">K {debt.toLocaleString()}</td>
-                        <td className="p-3 text-center">
-                          {p.payment_enabled && debt > 0 && (
-                            <button onClick={() => openPay(p)}
-                              className="px-3 py-1 bg-orange-500 text-white rounded text-xs hover:bg-orange-600 min-h-11 transition-all active:scale-95">
-                              {t.ap_pay_btn}
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-              </div>
-              <div className="flex items-center justify-between p-3 text-xs text-ink-muted">
-                <span>ဝယ်ယူမှု {Math.min((purchasePage - 1) * 50 + 1, selectedSupplierData?.purchases.length || 0)}–{Math.min(purchasePage * 50, selectedSupplierData?.purchases.length || 0)} / {selectedSupplierData?.purchases.length || 0}</span>
-                <div className="flex gap-2">
-                  <button onClick={() => setPurchasePage(p => Math.max(1,p-1))} disabled={purchasePage===1} className="px-3 py-2 border border-line rounded disabled:opacity-40"  >{t.common_previous}</button>
-                  <button onClick={() => setPurchasePage(p => Math.min(Math.ceil((selectedSupplierData?.purchases.length || 0)/50),p+1))} disabled={purchasePage>=Math.ceil((selectedSupplierData?.purchases.length || 0)/50)} className="px-3 py-2 border border-line rounded disabled:opacity-40" >{t.common_next}</button>
-                </div>
-              </div>
-            </div>
-
-            {/* Payment History */}
-            <div className="rounded-xl overflow-hidden">
-              <div className="p-4 border-b bg-surface-2">
-                <h2 className="font-bold text-ink-secondary">{t.ap_history}</h2>
-              </div>
-              <div className="overflow-x-auto"><table className="w-full text-sm min-w-[600px]">
-                <thead className="bg-surface-2 border-b">
-                  <tr>
-                    <th className="text-left p-3 font-semibold text-ink-muted">{t.col_date}</th>
-                    <th className="text-left p-3 font-semibold text-ink-muted">{t.ap_col_payment}</th>
-                    <th className="text-left p-3 font-semibold text-ink-muted">{t.ap_notes}</th>
-                    <th className="text-right p-3 font-semibold text-ink-muted">{t.col_amount}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredPayments.length === 0 ? (
-                    <tr><td colSpan={4} className="text-center p-8 text-ink-muted">{t.no_data}</td></tr>
-                  ) : filteredPayments.slice((paymentPage - 1) * 50, paymentPage * 50).map(p => (
-                    <tr key={p.id} className="border-b hover:bg-surface-2">
-                      <td className="p-3 text-xs text-ink-muted">{p.payment_date}</td>
-                      <td className="p-3 text-xs">
-                        {p.payment_method === 'cash' ? t.ap_cash : (p.bank_account as any)?.account_name || p.payment_method}
+                  {loading ? (
+                    <tr><td colSpan={5}><div className="erp-record-empty" aria-busy="true">{t.loading}</div></td></tr>
+                  ) : supplierList.length === 0 ? (
+                    <tr><td colSpan={5}><div className="erp-record-empty"><span className="erp-record-empty-icon"><CircleCheck className="w-5 h-5" /></span>{t.ap_no_debt}</div></td></tr>
+                  ) : supplierList.map(s => (
+                    <tr key={s.id} data-pressable className="cursor-pointer" onClick={() => {setFilterSupplier(s.id);setPurchasePage(1);setPaymentPage(1)}}>
+                      <td>
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span className="erp-record-avatar" aria-hidden="true">{s.name.charAt(0)}</span>
+                          <span className="erp-record-name">{s.name}</span>
+                        </div>
                       </td>
-                      <td className="p-3 text-xs text-ink-muted">{p.notes || '-'}</td>
-                      <td className="p-3 text-right font-bold text-danger">K {Number(p.amount).toLocaleString()}</td>
+                      <td className="is-center text-ink-muted">{s.purchases.length} {t.ap_col_times}</td>
+                      <td className="is-numeric">K {s.supplierBalance.toLocaleString()}</td>
+                      <td className="is-numeric font-bold text-danger">K {s.totalDebt.toLocaleString()}</td>
+                      <td className="is-center">
+                        <button type="button" className="erp-record-action erp-record-action--tone" onClick={(e) => {e.stopPropagation();setFilterSupplier(s.id);setPurchasePage(1);setPaymentPage(1)}}>
+                          {t.ap_view_btn.replace(' →','')}<ChevronRight className="w-4 h-4" aria-hidden="true" />
+                        </button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-              </div>
-              <div className="flex items-center justify-between p-3 text-xs text-ink-muted">
-                <span>ပေးချေမှု {Math.min((paymentPage - 1) * 50 + 1, filteredPayments.length)}–{Math.min(paymentPage * 50, filteredPayments.length)} / {filteredPayments.length}</span>
-                <div className="flex gap-2">
-                  <button onClick={() => setPaymentPage(p => Math.max(1,p-1))} disabled={paymentPage===1} className="px-3 py-2 border border-line rounded disabled:opacity-40" >{t.common_previous}</button>
-                  <button onClick={() => setPaymentPage(p => Math.min(Math.ceil(filteredPayments.length/50),p+1))} disabled={paymentPage>=Math.ceil(filteredPayments.length/50)} className="px-3 py-2 border border-line rounded disabled:opacity-40">{t.common_next}</button>
+            </div>
+          </section>
+        ) : (
+          <div>
+            <section className="erp-record-section" aria-label={selectedSupplierData?.name}>
+              <div className="erp-record-section-header erp-record-section-header--danger">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="erp-record-avatar" aria-hidden="true">{selectedSupplierData?.name.charAt(0)}</span>
+                  <div className="min-w-0">
+                    <h2 className="erp-record-section-title">{selectedSupplierData?.name}</h2>
+                    <p className="erp-record-section-desc">{selectedSupplierData?.purchases.length} {t.ap_col_times} · {t.ap_supplier_balance} K {selectedSupplierData?.supplierBalance.toLocaleString()}</p>
+                  </div>
+                </div>
+                <div className="erp-record-amount">
+                  <p className="erp-record-amount-value">K {selectedSupplierData?.totalDebt.toLocaleString()}</p>
+                  <p className="erp-record-amount-label">{t.ap_debt_label}</p>
                 </div>
               </div>
-            </div>
+
+              <div className="erp-record-cards md:hidden">
+                {selectedSupplierData?.purchases.slice((purchasePage - 1) * 50, purchasePage * 50).map(p => {
+                  const debt = Number(p.payable_amount)
+                  return (
+                    <article key={p.id} className="erp-record-card">
+                      <div className="erp-record-card-head">
+                        <div>
+                          <p className="erp-record-name">{new Date(p.created_at).toLocaleDateString()}</p>
+                          <p className="erp-record-date">{new Date(p.created_at).toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'})}{p.po_no ? ` · ${p.po_no}` : ''}</p>
+                        </div>
+                        <div className="erp-record-amount">
+                          <p className="erp-record-amount-value">K {debt.toLocaleString()}</p>
+                          <p className="erp-record-amount-label">{t.ap_col_debt}</p>
+                        </div>
+                      </div>
+                      {(p.items || []).length > 0 && (
+                        <div className="erp-record-items">
+                          {(p.items || []).map((item, i) => (
+                            <div key={i} className="erp-record-item">
+                              <span className="erp-record-item-name">{(item.product as any)?.name || '-'}</span>
+                              <span className="erp-record-item-meta">{item.qty} {(item.product as any)?.unit || 'ခု'} @ K {Number(item.unit_price).toLocaleString()}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      <div className="erp-record-metrics">
+                        <div className="erp-record-metric"><p className="erp-record-metric-label">{t.col_total}</p><p className="erp-record-metric-value">K {Number(p.grand_total).toLocaleString()}</p></div>
+                        <div className="erp-record-metric"><p className="erp-record-metric-label">{t.ap_paid}</p><p className="erp-record-metric-value erp-record-metric-value--success">K {Number(p.amount_paid).toLocaleString()}</p></div>
+                        <div className="erp-record-metric"><p className="erp-record-metric-label">{t.ap_col_debt}</p><p className="erp-record-metric-value erp-record-metric-value--danger">K {debt.toLocaleString()}</p></div>
+                      </div>
+                      {p.payment_enabled && debt > 0 && (
+                        <div className="erp-record-card-actions">
+                          <button type="button" onClick={() => openPay(p)} className="erp-record-action erp-record-action--tone">
+                            <Banknote className="w-4 h-4" aria-hidden="true" />{t.ap_pay_btn}
+                          </button>
+                        </div>
+                      )}
+                    </article>
+                  )
+                })}
+              </div>
+
+              <div className="erp-record-table-wrap hidden md:block">
+                <table className="erp-record-table min-w-[760px]">
+                  <thead>
+                    <tr>
+                      <th>{t.col_date}</th>
+                      <th>{t.ap_items}</th>
+                      <th className="is-numeric">{t.col_total}</th>
+                      <th className="is-numeric">{t.ap_paid}</th>
+                      <th className="is-numeric">{t.ap_col_debt}</th>
+                      <th className="is-center">{t.col_action}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {selectedSupplierData?.purchases.slice((purchasePage - 1) * 50, purchasePage * 50).map(p => {
+                      const debt = Number(p.payable_amount)
+                      return (
+                        <tr key={p.id}>
+                          <td className="whitespace-nowrap">
+                            <span className="font-semibold text-ink">{new Date(p.created_at).toLocaleDateString()}</span>
+                            <span className="block text-xs text-ink-muted">{new Date(p.created_at).toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'})}{p.po_no ? ` · ${p.po_no}` : ''}</span>
+                          </td>
+                          <td>
+                            <div className="erp-record-items !mt-0 min-w-[240px]">
+                              {(p.items || []).map((item, i) => (
+                                <div key={i} className="erp-record-item">
+                                  <span className="erp-record-item-name">{(item.product as any)?.name || '-'}</span>
+                                  <span className="erp-record-item-meta">{item.qty} {(item.product as any)?.unit || 'ခု'} @ K {Number(item.unit_price).toLocaleString()}</span>
+                                </div>
+                              ))}
+                            </div>
+                          </td>
+                          <td className="is-numeric font-bold">K {Number(p.grand_total).toLocaleString()}</td>
+                          <td className="is-numeric text-success">K {Number(p.amount_paid).toLocaleString()}</td>
+                          <td className="is-numeric font-bold text-danger">K {debt.toLocaleString()}</td>
+                          <td className="is-center">
+                            {p.payment_enabled && debt > 0 && (
+                              <button type="button" onClick={() => openPay(p)} className="erp-record-action erp-record-action--tone">
+                                <Banknote className="w-4 h-4" aria-hidden="true" />{t.ap_pay_btn}
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <div className="erp-record-pagination">
+                <span>ဝယ်ယူမှု {Math.min((purchasePage - 1) * 50 + 1, selectedSupplierData?.purchases.length || 0)}–{Math.min(purchasePage * 50, selectedSupplierData?.purchases.length || 0)} / {selectedSupplierData?.purchases.length || 0}</span>
+                <div className="erp-record-pagination-actions">
+                  <button type="button" onClick={() => setPurchasePage(p => Math.max(1,p-1))} disabled={purchasePage===1} className="erp-record-action">{t.common_previous}</button>
+                  <button type="button" onClick={() => setPurchasePage(p => Math.min(Math.ceil((selectedSupplierData?.purchases.length || 0)/50),p+1))} disabled={purchasePage>=Math.ceil((selectedSupplierData?.purchases.length || 0)/50)} className="erp-record-action">{t.common_next}</button>
+                </div>
+              </div>
+            </section>
+
+            <section className="erp-record-section" aria-label={t.ap_history}>
+              <div className="erp-record-section-header">
+                <div className="min-w-0">
+                  <h2 className="erp-record-section-title">{t.ap_history}</h2>
+                  <p className="erp-record-section-desc">{t.ap_col_payment} · {t.col_amount}</p>
+                </div>
+                <span className="erp-record-count">{filteredPayments.length}</span>
+              </div>
+              <div className="erp-record-list md:hidden">
+                {filteredPayments.length === 0 ? (
+                  <div className="erp-record-empty"><span className="erp-record-empty-icon"><History className="w-5 h-5" /></span>{t.no_data}</div>
+                ) : filteredPayments.slice((paymentPage - 1) * 50, paymentPage * 50).map(p => (
+                  <article key={p.id} className="erp-record-row">
+                    <span className="erp-record-avatar" aria-hidden="true">{p.payment_method === 'cash' ? <Banknote className="w-5 h-5" /> : <Landmark className="w-5 h-5" />}</span>
+                    <span className="erp-record-main">
+                      <span className="erp-record-name block">{p.payment_method === 'cash' ? t.ap_cash : (p.bank_account as any)?.account_name || p.payment_method}</span>
+                      <span className="erp-record-meta block">{p.payment_date}{p.notes ? ` · ${p.notes}` : ''}</span>
+                    </span>
+                    <span className="erp-record-amount"><span className="erp-record-amount-value block">K {Number(p.amount).toLocaleString()}</span></span>
+                  </article>
+                ))}
+              </div>
+              <div className="erp-record-table-wrap hidden md:block">
+                <table className="erp-record-table min-w-[680px]">
+                  <thead>
+                    <tr>
+                      <th>{t.col_date}</th>
+                      <th>{t.ap_col_payment}</th>
+                      <th>{t.ap_notes}</th>
+                      <th className="is-numeric">{t.col_amount}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredPayments.length === 0 ? (
+                      <tr><td colSpan={4}><div className="erp-record-empty"><span className="erp-record-empty-icon"><History className="w-5 h-5" /></span>{t.no_data}</div></td></tr>
+                    ) : filteredPayments.slice((paymentPage - 1) * 50, paymentPage * 50).map(p => (
+                      <tr key={p.id}>
+                        <td className="whitespace-nowrap text-ink-muted">{p.payment_date}</td>
+                        <td>
+                          <span className="erp-record-pill">
+                            {p.payment_method === 'cash' ? <Banknote className="w-3.5 h-3.5" aria-hidden="true" /> : <Landmark className="w-3.5 h-3.5" aria-hidden="true" />}
+                            {p.payment_method === 'cash' ? t.ap_cash : (p.bank_account as any)?.account_name || p.payment_method}
+                          </span>
+                        </td>
+                        <td className="text-ink-muted">{p.notes || '-'}</td>
+                        <td className="is-numeric font-bold text-danger">K {Number(p.amount).toLocaleString()}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="erp-record-pagination">
+                <span>ပေးချေမှု {Math.min((paymentPage - 1) * 50 + 1, filteredPayments.length)}–{Math.min(paymentPage * 50, filteredPayments.length)} / {filteredPayments.length}</span>
+                <div className="erp-record-pagination-actions">
+                  <button type="button" onClick={() => setPaymentPage(p => Math.max(1,p-1))} disabled={paymentPage===1} className="erp-record-action">{t.common_previous}</button>
+                  <button type="button" onClick={() => setPaymentPage(p => Math.min(Math.ceil(filteredPayments.length/50),p+1))} disabled={paymentPage>=Math.ceil(filteredPayments.length/50)} className="erp-record-action">{t.common_next}</button>
+                </div>
+              </div>
+            </section>
           </div>
         )}
       </div>
 
       {/* Pay Modal */}
       <ERPModal open={!!modal.open && !!modal.purchase}>{modal.open && modal.purchase && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-end md:items-center justify-center z-50 p-0 md:p-4">
-          <div className="payment-task erp-mobile-form-sheet rounded-t-2xl md:rounded-xl p-4 md:p-6 w-full md:max-w-md shadow-xl max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 bg-black/50 flex items-end md:items-center justify-center z-50 p-0 md:p-4">
+          <div className="payment-task erp-mobile-form-sheet erp-record-page erp-record-page--danger rounded-t-2xl md:rounded-2xl p-4 md:p-6 w-full md:max-w-md shadow-xl max-h-[90vh] overflow-y-auto border border-line">
             <h2 className="text-lg font-bold mb-2">{t.ap_modal_title}</h2>
-            <div className="bg-danger-bg rounded-lg p-3 mb-4 text-sm">
+            <div className="erp-record-modal-summary text-sm">
               <p className="font-medium text-ink">{(modal.purchase.supplier as any)?.contact_name}</p>
               <p className="text-danger">{t.ap_debt_label}: <span className="font-bold">K {Number(modal.purchase.payable_amount).toLocaleString()}</span></p>
               <div className="mt-2 space-y-0.5">
@@ -522,8 +659,8 @@ export default function APPage() {
             </div>
             {msg && <p className={'text-sm mt-3 ' + (msg.includes('✓')?'text-success':'text-danger')}>{msg}</p>}
             <div className="flex gap-2 mt-4">
-              <button onClick={() => { discardUnsubmittedRequest('erp2:ap:pending:' + (modal.purchase?.id || ''), requestKey); setModal({open:false,purchase:null}); setRequestKey(null); setMsg('') }} disabled={saving} className="flex-1 py-2 border border-line rounded-lg text-sm min-h-11 disabled:opacity-50">{t.btn_cancel}</button>
-              <button onClick={handleSave} disabled={saving} className="flex-1 py-2 bg-orange-600 text-white rounded-lg text-sm disabled:opacity-50 min-h-11">
+              <button onClick={() => { discardUnsubmittedRequest('erp2:ap:pending:' + (modal.purchase?.id || ''), requestKey); setModal({open:false,purchase:null}); setRequestKey(null); setMsg('') }} disabled={saving} className="erp-record-action flex-1">{t.btn_cancel}</button>
+              <button onClick={handleSave} disabled={saving} className="erp-record-action erp-record-action--primary flex-1">
                 {saving ? t.loading : t.ap_confirm_btn}
               </button>
             </div>

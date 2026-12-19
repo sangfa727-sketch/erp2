@@ -1,17 +1,18 @@
 'use client'
 import ERPModal from '@/components/ui/ERPModal'
 import Button from '@/components/ui/Button'
+import ERPSelect from '@/components/ui/ERPSelect'
 import { useEffect, useState, type FormEvent } from 'react'
 import { createClient } from '@/lib/supabase'
 import { getCompanyId } from '@/lib/getCompanyId'
 import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/lib/i18n'
-import { StickyNote } from 'lucide-react'
+import { CircleCheck, ClipboardList, PackageX, StickyNote, Undo2, Warehouse } from 'lucide-react'
 
 const STATUS_COLORS: Record<string,string> = {
-  pending: 'bg-warning-bg text-warning',
-  posted: 'bg-success-bg text-success',
-  void: 'bg-danger-bg text-danger',
+  pending: 'erp-record-pill--warning',
+  posted: 'erp-record-pill--success',
+  void: 'erp-record-pill--danger',
 }
 
 export default function DamagedStockPage() {
@@ -313,105 +314,168 @@ export default function DamagedStockPage() {
 
   return (
     <AppLayout>
-      <div className="px-3 py-4 md:p-6 max-w-6xl mx-auto">
-        <div className="flex items-center justify-between gap-3 mb-4">
-          <div>
-            <h1 className="text-xl md:text-2xl font-bold text-ink">{tAny.dmg_title}</h1>
+      <div className="erp-record-page erp-record-page--danger px-3 py-4 md:p-6 max-w-6xl mx-auto">
+        <div className="erp-record-header">
+          <div className="erp-record-heading">
+            <span className="erp-record-heading-icon" aria-hidden="true"><PackageX className="w-5 h-5" /></span>
+            <div className="min-w-0">
+              <h1 className="text-xl md:text-2xl font-bold text-ink">{tAny.dmg_title}</h1>
+              <p className="erp-record-subtitle">{tAny.dmg_subtitle}</p>
+            </div>
           </div>
-          <span className="text-xs px-3 py-2 rounded-lg bg-warning-bg text-warning border border-warning-border">GRN မှ အလိုအလျောက်မှတ်တမ်းတင်သည်</span>
+          <div className="erp-record-header-actions">
+            <span className="erp-record-pill erp-record-pill--warning"><ClipboardList className="w-3.5 h-3.5" aria-hidden="true" />GRN မှ အလိုအလျောက်မှတ်တမ်းတင်သည်</span>
+          </div>
         </div>
 
-        {loadError && <div role="alert" className="mb-4 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger">{loadError}</div>}
+        {loadError && <div role="alert" className="erp-record-alert">{loadError}</div>}
 
-        <div className="mb-4 rounded-xl border border-info-border bg-info-bg p-3 text-sm text-info">
-          ပျက်စီးပစ္စည်းများသည် Quarantine Inventory Asset အဖြစ် ဆက်လက်ရှိနေသည်။ Supplier ထံ Physical Dispatch လုပ်ခြင်းသည် Transit မှတ်တမ်းသာဖြစ်ပြီး Inventory/AP/Supplier Balance ကို မပြောင်းပါ။ Supplier Acceptance နှင့် Credit Note Quantity/Amount အတည်ပြုပြီးမှသာ 1200 Inventory၊ 2100 AP၊ 5100 Damage Loss နှင့် 5200 Freight Loss ကို စာရင်းတင်သည်။ Supplier Reject ဖြစ်ပါက ပစ္စည်း အမှန်တကယ်ပြန်ရောက်ပြီး Evidence Reference မှတ်တမ်းတင်မှ Quarantine ပြန်တိုးသည်။
-        </div>
+        <details className="erp-record-notice">
+          <summary>ပျက်စီးပစ္စည်းများသည် Quarantine Inventory Asset အဖြစ် ဆက်လက်ရှိနေသည်။</summary>
+          <p className="mt-2">Supplier ထံ Physical Dispatch လုပ်ခြင်းသည် Transit မှတ်တမ်းသာဖြစ်ပြီး Inventory/AP/Supplier Balance ကို မပြောင်းပါ။ Supplier Acceptance နှင့် Credit Note Quantity/Amount အတည်ပြုပြီးမှသာ 1200 Inventory၊ 2100 AP၊ 5100 Damage Loss နှင့် 5200 Freight Loss ကို စာရင်းတင်သည်။ Supplier Reject ဖြစ်ပါက ပစ္စည်း အမှန်တကယ်ပြန်ရောက်ပြီး Evidence Reference မှတ်တမ်းတင်မှ Quarantine ပြန်တိုးသည်။</p>
+        </details>
 
-        {/* Summary */}
-        <div className="bg-danger-bg border border-danger-border rounded-xl p-4 mb-4">
-          <p className="text-sm text-danger">Quarantine Inventory Value — <span className="font-bold text-lg">K {totalLoss.toLocaleString()}</span></p>
-        </div>
-
-        {/* Mobile Card View */}
-        <div className="md:hidden space-y-3">
-          {loading?<p className="text-center text-ink-muted py-8">{t.loading}</p>
-          :items.length===0?<p className="text-center text-ink-muted py-8">{tAny.dmg_no_records}</p>
-          :items.map(item=>(
-            <div key={item.id} className="bg-surface-1 rounded-xl shadow-sm p-4 border-l-4 border-red-400">
-              <div className="flex justify-between items-start mb-2">
-                <div>
-                  <p className="font-bold text-ink">{item.product?.name} <span className="text-xs text-ink-muted">{item.product?.unit}</span></p>
-                  <p className="text-xs text-ink-muted">{item.supplier?.contact_name||'-'} {item.source_grn_id ? '· GRN '+String(item.source_grn_id).slice(0,8) : ''}</p>
-                </div>
-                <span className={`text-xs px-2 py-1 rounded-full ${STATUS_COLORS[item.status]||''}`}>{tAny['dmg_status_'+item.status]||item.status}</span>
-              </div>
-              <div className="flex justify-between text-sm mb-2">
-                <span className="text-ink-muted">လက်ကျန်: {Number(item.qty_remaining ?? item.qty ?? 0).toLocaleString()} / {Number(item.qty).toLocaleString()} × K {Number(item.landed_unit_cost ?? item.unit_cost).toLocaleString()}</span>
-                <span className="font-bold text-danger">K {(Number(item.qty_remaining ?? item.qty ?? 0) * Number(item.landed_unit_cost ?? item.unit_cost ?? 0)).toLocaleString()}</span>
-              </div>
-              {item.note&&<p className="text-xs text-ink-muted mb-2"><StickyNote className="inline w-3.5 h-3.5 mr-1" />{item.note}</p>}
-              <div className="flex justify-between items-center gap-2">
-                <span className="text-xs text-ink-muted">{new Date(item.created_at).toLocaleDateString()}</span>
-                {item.status === 'pending' && Number(item.qty_remaining ?? item.qty ?? 0) > 0 && ['quarantine','partially_disposed'].includes(item.disposition) && (
-                  <div className="flex flex-wrap gap-2">
-                    {item.supplier_id && canManageDamage && canManagePurchases && <button onClick={() => openSupplierReturn(item)} className="px-3 py-2 rounded-lg bg-amber-600 text-white text-xs font-semibold min-h-11 active:scale-95 hover:brightness-110">Supplier Return</button>}
-                    {canManageDamage && canManagePos && <Button size="sm" onClick={() => openDiscountedResale(item)}>Discounted Resale</Button>}
-                  </div>
-                )}
-              </div>
+        <section className="erp-record-hero" aria-label="Quarantine Inventory Value">
+          <div className="min-w-0">
+            <p className="erp-record-hero-label"><Warehouse className="w-4 h-4" aria-hidden="true" />Quarantine Inventory Value</p>
+            <p className="erp-record-hero-value">K {totalLoss.toLocaleString()}</p>
+            <div className="erp-record-hero-meta">
+              <span className="erp-record-pill erp-record-pill--tone">{items.length} {tAny.dmg_product}</span>
+              <span className="erp-record-pill">{items.filter(item => item.status === 'pending').length} {tAny.dmg_status_pending}</span>
+              <span className="erp-record-pill"><Undo2 className="w-3.5 h-3.5" aria-hidden="true" />{supplierReturns.length} Supplier Return</span>
             </div>
-          ))}
-        </div>
+          </div>
+          <span className="erp-record-hero-icon" aria-hidden="true"><PackageX className="w-7 h-7" /></span>
+        </section>
 
-        {/* Desktop Table */}
-        <div className="hidden md:block bg-surface-1 rounded-xl shadow-sm overflow-x-auto">
-          <table className="w-full text-sm min-w-[600px]">
-            <thead className="bg-surface-2 border-b">
-              <tr>
-                <th className="text-left p-3 font-semibold text-ink-muted">{tAny.dmg_product}</th>
-                <th className="text-left p-3 font-semibold text-ink-muted">{tAny.dmg_supplier}</th>
-                <th className="text-right p-3 font-semibold text-ink-muted">{tAny.dmg_qty}</th>
-                <th className="text-right p-3 font-semibold text-ink-muted">{tAny.dmg_unit_cost}</th>
-                <th className="text-right p-3 font-semibold text-ink-muted">{tAny.dmg_total_cost}</th>
-                <th className="text-left p-3 font-semibold text-ink-muted">{tAny.dmg_status}</th>
-                <th className="text-left p-3 font-semibold text-ink-muted">{tAny.dmg_date}</th>
-                <th className="text-right p-3 font-semibold text-ink-muted">Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading?(<tr><td colSpan={8} className="text-center p-8 text-ink-muted">{t.loading}</td></tr>)
-              :items.length===0?(<tr><td colSpan={8} className="text-center p-8 text-ink-muted">{tAny.dmg_no_records}</td></tr>)
-              :items.map(item=>(
-                <tr key={item.id} className="border-b hover:bg-surface-2">
-                  <td className="p-3 font-medium">{item.product?.name} <span className="text-xs text-ink-muted">{item.product?.unit}</span></td>
-                  <td className="p-3 text-ink-muted">{item.supplier?.contact_name||'-'}</td>
-                  <td className="p-3 text-right">{Number(item.qty_remaining ?? item.qty ?? 0).toLocaleString()} / {Number(item.qty).toLocaleString()}</td>
-                  <td className="p-3 text-right">K {Number(item.unit_cost).toLocaleString()}</td>
-                  <td className="p-3 text-right font-bold text-danger">K {(Number(item.qty_remaining ?? item.qty ?? 0) * Number(item.landed_unit_cost ?? item.unit_cost ?? 0)).toLocaleString()}</td>
-                  <td className="p-3">
-                    <span className={`text-xs px-2 py-1 rounded-full ${STATUS_COLORS[item.status]||''}`}>{tAny['dmg_status_'+item.status]||item.status}</span>
-                  </td>
-                  <td className="p-3 text-xs text-ink-muted">{new Date(item.created_at).toLocaleDateString()}</td>
-                  <td className="p-3 text-right">
-                    {item.status === 'pending' && Number(item.qty_remaining ?? item.qty ?? 0) > 0 && ['quarantine','partially_disposed'].includes(item.disposition) ? (
-                      <div className="flex flex-wrap justify-end gap-2">
-                        {item.supplier_id && canManageDamage && canManagePurchases && <button onClick={() => openSupplierReturn(item)} className="px-3 py-2 rounded-lg bg-amber-600 text-white text-xs font-semibold min-h-11 active:scale-95 hover:brightness-110">Supplier Return</button>}
-                        {canManageDamage && canManagePos && <Button size="sm" onClick={() => openDiscountedResale(item)}>Discounted Resale</Button>}
+        <section className="erp-record-section" aria-label={tAny.dmg_title}>
+          <div className="erp-record-section-header">
+            <div className="min-w-0">
+              <h2 className="erp-record-section-title">{tAny.dmg_product}</h2>
+              <p className="erp-record-section-desc">{tAny.dmg_supplier} · {tAny.dmg_qty} · {tAny.dmg_total_cost}</p>
+            </div>
+            <span className="erp-record-count">{items.length}</span>
+          </div>
+
+          <div className="erp-record-cards md:hidden">
+            {loading ? (
+              <div className="erp-record-empty" aria-busy="true"><span className="erp-record-empty-icon"><PackageX className="w-5 h-5" /></span>{t.loading}</div>
+            ) : items.length === 0 ? (
+              <div className="erp-record-empty"><span className="erp-record-empty-icon"><CircleCheck className="w-5 h-5" /></span>{tAny.dmg_no_records}</div>
+            ) : items.map(item => {
+              const remaining = Number(item.qty_remaining ?? item.qty ?? 0)
+              const landedUnitCost = Number(item.landed_unit_cost ?? item.unit_cost ?? 0)
+              return (
+                <article key={item.id} className="erp-record-card">
+                  <div className="erp-record-card-head">
+                    <div className="flex items-start gap-3 min-w-0">
+                      <span className="erp-record-avatar" aria-hidden="true"><PackageX className="w-5 h-5" /></span>
+                      <div className="min-w-0">
+                        <p className="erp-record-name">{item.product?.name} <span className="text-xs font-medium text-ink-muted">{item.product?.unit}</span></p>
+                        <p className="erp-record-meta">{item.supplier?.contact_name || '-'}{item.source_grn_id ? ' · GRN ' + String(item.source_grn_id).slice(0,8) : ''}</p>
+                        <p className="erp-record-date">{new Date(item.created_at).toLocaleDateString()}</p>
                       </div>
-                    ) : <span className="text-xs text-ink-muted">—</span>}
-                  </td>
+                    </div>
+                    <span className={`erp-record-pill ${STATUS_COLORS[item.status] || ''}`}>{tAny['dmg_status_' + item.status] || item.status}</span>
+                  </div>
+                  <div className="erp-record-metrics">
+                    <div className="erp-record-metric"><p className="erp-record-metric-label">{tAny.dmg_qty}</p><p className="erp-record-metric-value">{remaining.toLocaleString()} / {Number(item.qty).toLocaleString()}</p></div>
+                    <div className="erp-record-metric"><p className="erp-record-metric-label">Landed {tAny.dmg_unit_cost}</p><p className="erp-record-metric-value">K {landedUnitCost.toLocaleString()}</p></div>
+                    <div className="erp-record-metric"><p className="erp-record-metric-label">{tAny.dmg_total_cost}</p><p className="erp-record-metric-value erp-record-metric-value--danger">K {(remaining * landedUnitCost).toLocaleString()}</p></div>
+                  </div>
+                  {item.note && <p className="erp-record-meta mt-3"><StickyNote className="inline w-3.5 h-3.5 mr-1" />{item.note}</p>}
+                  {item.status === 'pending' && remaining > 0 && ['quarantine','partially_disposed'].includes(item.disposition) && (
+                    <div className="erp-record-card-actions">
+                      {item.supplier_id && canManageDamage && canManagePurchases && (
+                        <button type="button" onClick={() => openSupplierReturn(item)} className="erp-record-action erp-record-action--warning">
+                          <Undo2 className="w-4 h-4" aria-hidden="true" />Supplier Return
+                        </button>
+                      )}
+                      {canManageDamage && canManagePos && (
+                        <button type="button" onClick={() => openDiscountedResale(item)} className="erp-record-action erp-record-action--primary">Discounted Resale</button>
+                      )}
+                    </div>
+                  )}
+                </article>
+              )
+            })}
+          </div>
+
+          <div className="erp-record-table-wrap hidden md:block">
+            <table className="erp-record-table min-w-[920px]">
+              <thead>
+                <tr>
+                  <th>{tAny.dmg_product}</th>
+                  <th>{tAny.dmg_supplier}</th>
+                  <th className="is-numeric">{tAny.dmg_qty}</th>
+                  <th className="is-numeric">Landed {tAny.dmg_unit_cost}</th>
+                  <th className="is-numeric">{tAny.dmg_total_cost}</th>
+                  <th>{tAny.dmg_status}</th>
+                  <th>{tAny.dmg_date}</th>
+                  <th className="is-numeric">{tAny.dmg_action}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {loading ? (
+                  <tr><td colSpan={8}><div className="erp-record-empty" aria-busy="true">{t.loading}</div></td></tr>
+                ) : items.length === 0 ? (
+                  <tr><td colSpan={8}><div className="erp-record-empty"><span className="erp-record-empty-icon"><CircleCheck className="w-5 h-5" /></span>{tAny.dmg_no_records}</div></td></tr>
+                ) : items.map(item => {
+                  const remaining = Number(item.qty_remaining ?? item.qty ?? 0)
+                  const landedUnitCost = Number(item.landed_unit_cost ?? item.unit_cost ?? 0)
+                  return (
+                    <tr key={item.id}>
+                      <td>
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span className="erp-record-avatar" aria-hidden="true"><PackageX className="w-5 h-5" /></span>
+                          <div className="min-w-0">
+                            <p className="erp-record-name">{item.product?.name} <span className="text-xs font-medium text-ink-muted">{item.product?.unit}</span></p>
+                            {item.source_grn_id && <p className="erp-record-meta">GRN {String(item.source_grn_id).slice(0,8)}</p>}
+                            {item.note && <p className="erp-record-meta"><StickyNote className="inline w-3.5 h-3.5 mr-1" />{item.note}</p>}
+                          </div>
+                        </div>
+                      </td>
+                      <td className="text-ink-muted">{item.supplier?.contact_name || '-'}</td>
+                      <td className="is-numeric font-semibold">{remaining.toLocaleString()} / {Number(item.qty).toLocaleString()}</td>
+                      <td className="is-numeric">
+                        K {landedUnitCost.toLocaleString()}
+                        {Number(item.unit_cost || 0) !== landedUnitCost && <span className="block text-xs text-ink-muted">{tAny.dmg_unit_cost}: K {Number(item.unit_cost).toLocaleString()}</span>}
+                      </td>
+                      <td className="is-numeric font-bold text-danger">K {(remaining * landedUnitCost).toLocaleString()}</td>
+                      <td><span className={`erp-record-pill ${STATUS_COLORS[item.status] || ''}`}>{tAny['dmg_status_' + item.status] || item.status}</span></td>
+                      <td className="whitespace-nowrap text-ink-muted">{new Date(item.created_at).toLocaleDateString()}</td>
+                      <td className="is-numeric">
+                        {item.status === 'pending' && remaining > 0 && ['quarantine','partially_disposed'].includes(item.disposition) ? (
+                          <div className="flex flex-wrap justify-end gap-2">
+                            {item.supplier_id && canManageDamage && canManagePurchases && (
+                              <button type="button" onClick={() => openSupplierReturn(item)} className="erp-record-action erp-record-action--warning">
+                                <Undo2 className="w-4 h-4" aria-hidden="true" />Supplier Return
+                              </button>
+                            )}
+                            {canManageDamage && canManagePos && (
+                              <button type="button" onClick={() => openDiscountedResale(item)} className="erp-record-action erp-record-action--primary">Discounted Resale</button>
+                            )}
+                          </div>
+                        ) : <span className="text-ink-muted">—</span>}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
         {supplierReturns.length > 0 && (
-          <section className="mt-6 rounded-xl border border-line bg-surface-1 p-4">
-            <div className="mb-3">
-              <h2 className="font-bold text-ink">Supplier Return Settlement Tracking</h2>
-              <p className="text-xs text-ink-muted mt-1">Dispatch သည် Transit မှတ်တမ်းသာဖြစ်သည်။ Acceptance နှင့် Credit Note ကို Quantity အလိုက် အတည်ပြုပြီးမှ Accounting တင်သည်။ Rejection ဖြစ်ပါက Physical Receipt Evidence ရမှ Quarantine ပြန်တိုးသည်။ Legacy မှတ်တမ်းများကို ပြန်လည်စာရင်းမတင်နိုင်ပါ။</p>
+          <section className="erp-record-section erp-record-section--info" aria-label="Supplier Return Settlement Tracking">
+            <div className="erp-record-section-header erp-record-section-header--info">
+              <div className="min-w-0">
+                <h2 className="erp-record-section-title">Supplier Return Settlement Tracking</h2>
+                <p className="erp-record-section-desc">Dispatch သည် Transit မှတ်တမ်းသာဖြစ်သည်။ Acceptance နှင့် Credit Note ကို Quantity အလိုက် အတည်ပြုပြီးမှ Accounting တင်သည်။ Rejection ဖြစ်ပါက Physical Receipt Evidence ရမှ Quarantine ပြန်တိုးသည်။ Legacy မှတ်တမ်းများကို ပြန်လည်စာရင်းမတင်နိုင်ပါ။</p>
+              </div>
+              <span className="erp-record-count">{supplierReturns.length}</span>
             </div>
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+            <div className="erp-record-cards lg:!grid lg:grid-cols-2">
               {supplierReturns.map(item => {
                 const creditAmount = Number(item.credit_note_amount || 0)
                 const creditNoteRefunded = Number(item.credit_note_refunded_amount || 0)
@@ -435,43 +499,47 @@ export default function DamagedStockPage() {
                 const canReceivePhysicalReturn = canManageDamage && canManagePurchases && item.status !== 'legacy_review'
                   && rejectedQuantity > receivedQuantity
                 return (
-                  <article key={item.id} className="rounded-lg border border-line p-3 min-w-0">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="font-semibold text-ink truncate">{item.supplier?.contact_name || 'Supplier'} · {Number(item.quantity).toLocaleString()} units</p>
-                        <p className="text-xs text-ink-muted mt-1">Return ID: {String(item.id).slice(0,8)} · {new Date(item.created_at).toLocaleDateString()}</p>
+                  <article key={item.id} className="erp-record-card">
+                    <div className="erp-record-card-head">
+                      <div className="flex items-start gap-3 min-w-0">
+                        <span className="erp-record-avatar" aria-hidden="true"><Undo2 className="w-5 h-5" /></span>
+                        <div className="min-w-0">
+                          <p className="erp-record-name">{item.supplier?.contact_name || 'Supplier'} · {Number(item.quantity).toLocaleString()} units</p>
+                          <p className="erp-record-meta">Return ID: {String(item.id).slice(0,8)} · {new Date(item.created_at).toLocaleDateString()}</p>
+                        </div>
                       </div>
-                      <span className="shrink-0 rounded-full bg-info-bg px-2 py-1 text-xs text-info">{({awaiting_supplier:'Supplier အတည်ပြုရန်',accepted:'Supplier လက်ခံပြီး',credit_note_confirmed:'Credit Note အတည်ပြုပြီး',partially_refunded:'တစ်စိတ်တစ်ပိုင်း Refund',partially_offset:'တစ်စိတ်တစ်ပိုင်း Offset',partially_settled:'တစ်စိတ်တစ်ပိုင်းရှင်းပြီး',refunded:'Refund ပြီး',offset:'Offset ပြီး',settled:'Credit Note အပြည့်အဝရှင်းပြီး',rejected:'Supplier ငြင်းပယ် — ပစ္စည်းပြန်ရောက်ရန်စောင့်ဆိုင်း',rejected_return_received:'ပစ္စည်းတစ်စိတ်တစ်ပိုင်း/အားလုံး ပြန်လက်ခံပြီး',legacy_review:'အထောက်အထား ပြန်စစ်ရန်'} as Record<string,string>)[item.status] || item.status}</span>
+                      <span className="erp-record-pill erp-record-pill--info">{({awaiting_supplier:'Supplier အတည်ပြုရန်',accepted:'Supplier လက်ခံပြီး',credit_note_confirmed:'Credit Note အတည်ပြုပြီး',partially_refunded:'တစ်စိတ်တစ်ပိုင်း Refund',partially_offset:'တစ်စိတ်တစ်ပိုင်း Offset',partially_settled:'တစ်စိတ်တစ်ပိုင်းရှင်းပြီး',refunded:'Refund ပြီး',offset:'Offset ပြီး',settled:'Credit Note အပြည့်အဝရှင်းပြီး',rejected:'Supplier ငြင်းပယ် — ပစ္စည်းပြန်ရောက်ရန်စောင့်ဆိုင်း',rejected_return_received:'ပစ္စည်းတစ်စိတ်တစ်ပိုင်း/အားလုံး ပြန်လက်ခံပြီး',legacy_review:'အထောက်အထား ပြန်စစ်ရန်'} as Record<string,string>)[item.status] || item.status}</span>
                     </div>
-                    <div className="grid grid-cols-2 gap-2 mt-3 text-xs">
-                      <p className="text-ink-muted">Dispatch Estimate: <strong className="text-ink">K {Number(item.supplier_amount).toLocaleString()}</strong></p>
-                      <p className="text-ink-muted">Freight Estimate: <strong className="text-ink">K {Number(item.freight_loss_amount).toLocaleString()}</strong></p>
-                      <p className="text-ink-muted">Accepted Qty: <strong className="text-ink">{acceptedQuantity.toLocaleString()}</strong></p>
-                      <p className="text-ink-muted">Rejected Qty: <strong className="text-ink">{rejectedQuantity.toLocaleString()}</strong></p>
-                      <p className="text-ink-muted">Credit Note Qty: <strong className="text-ink">{creditedQuantity.toLocaleString()}</strong></p>
-                      <p className="text-ink-muted">Physical Return Received: <strong className="text-ink">{receivedQuantity.toLocaleString()} / {rejectedQuantity.toLocaleString()}</strong></p>
-                      <p className="text-ink-muted">Credit Note: <strong className="text-ink">K {creditAmount.toLocaleString()}</strong></p>
-                      <p className="text-ink-muted">Credit Note Refunded: <strong className="text-ink">K {creditNoteRefunded.toLocaleString()}</strong></p>
-                      <p className="text-ink-muted">Refunded: <strong className="text-ink">K {Number(item.refunded_amount||0).toLocaleString()}</strong></p>
-                      <p className="text-ink-muted">AP Offset: <strong className="text-ink">K {Number(item.offset_amount||0).toLocaleString()}</strong></p>
+                    <div className="erp-record-metrics erp-record-metrics--4">
+                      <div className="erp-record-metric"><p className="erp-record-metric-label">Dispatch Estimate</p><p className="erp-record-metric-value">K {Number(item.supplier_amount).toLocaleString()}</p></div>
+                      <div className="erp-record-metric"><p className="erp-record-metric-label">Freight Estimate</p><p className="erp-record-metric-value">K {Number(item.freight_loss_amount).toLocaleString()}</p></div>
+                      <div className="erp-record-metric"><p className="erp-record-metric-label">Accepted Qty</p><p className="erp-record-metric-value erp-record-metric-value--success">{acceptedQuantity.toLocaleString()}</p></div>
+                      <div className="erp-record-metric"><p className="erp-record-metric-label">Rejected Qty</p><p className="erp-record-metric-value erp-record-metric-value--danger">{rejectedQuantity.toLocaleString()}</p></div>
+                      <div className="erp-record-metric"><p className="erp-record-metric-label">Credit Note Qty</p><p className="erp-record-metric-value">{creditedQuantity.toLocaleString()}</p></div>
+                      <div className="erp-record-metric"><p className="erp-record-metric-label">Physical Return Received</p><p className="erp-record-metric-value">{receivedQuantity.toLocaleString()} / {rejectedQuantity.toLocaleString()}</p></div>
+                      <div className="erp-record-metric"><p className="erp-record-metric-label">Credit Note</p><p className="erp-record-metric-value">K {creditAmount.toLocaleString()}</p></div>
+                      <div className="erp-record-metric"><p className="erp-record-metric-label">Credit Note Refunded</p><p className="erp-record-metric-value">K {creditNoteRefunded.toLocaleString()}</p></div>
+                      <div className="erp-record-metric"><p className="erp-record-metric-label">Refunded</p><p className="erp-record-metric-value erp-record-metric-value--success">K {Number(item.refunded_amount||0).toLocaleString()}</p></div>
+                      <div className="erp-record-metric"><p className="erp-record-metric-label">AP Offset</p><p className="erp-record-metric-value">K {Number(item.offset_amount||0).toLocaleString()}</p></div>
                     </div>
                     {item.events?.length > 0 && (
-                      <div className="mt-3 border-t border-line pt-2 space-y-1">
+                      <div className="erp-record-items">
                         {item.events.slice().sort((a: any, b: any) => Date.parse(b.created_at) - Date.parse(a.created_at)).slice(0,3).map((event: any, index: number) => (
-                          <p key={event.created_at + event.action + index} className="text-xs text-ink-muted">
-                            {event.action.replace(/_/g,' ')}{Number(event.quantity || 0) > 0 ? ` · Qty ${Number(event.quantity).toLocaleString()}` : ''} · K {Number(event.amount || 0).toLocaleString()} · {event.reference || '—'} · {new Date(event.created_at).toLocaleDateString()}
-                          </p>
+                          <div key={event.created_at + event.action + index} className="erp-record-item">
+                            <span className="erp-record-item-name">{event.action.replace(/_/g,' ')}{Number(event.quantity || 0) > 0 ? ` · Qty ${Number(event.quantity).toLocaleString()}` : ''}</span>
+                            <span className="erp-record-item-meta">K {Number(event.amount || 0).toLocaleString()} · {event.reference || '—'} · {new Date(event.created_at).toLocaleDateString()}</span>
+                          </div>
                         ))}
                       </div>
                     )}
                     {canManageDamage && canManagePurchases && (
-                      <div className="flex flex-wrap gap-2 mt-3">
-                        {canAccept && <button onClick={() => openSupplierReturnCaseAction(item,'accepted')} className="px-3 py-2 rounded-lg border border-line text-xs min-h-10">Record Accepted Qty</button>}
-                        {canConfirmNote && <button onClick={() => openSupplierReturnCaseAction(item,'credit_note_confirmed')} className="px-3 py-2 rounded-lg border border-line text-xs min-h-10">Confirm Credit Note</button>}
-                        {canRefund && <button onClick={() => openSupplierReturnCaseAction(item,'refund_recorded')} className="px-3 py-2 rounded-lg border border-line text-xs min-h-10">Record Refund</button>}
-                        {canOffset && <button onClick={() => openSupplierReturnCaseAction(item,'offset_recorded')} className="px-3 py-2 rounded-lg border border-line text-xs min-h-10">Record AP Offset</button>}
-                        {item.status !== 'legacy_review' && remainingUndecidedQuantity > 0 && <button onClick={() => openSupplierReturnCaseAction(item,'rejected')} className="px-3 py-2 rounded-lg border border-danger-border text-danger text-xs min-h-10">Supplier Rejected</button>}
-                        {canReceivePhysicalReturn && <button onClick={() => openSupplierReturnCaseAction(item,'physical_return_received')} className="px-3 py-2 rounded-lg border border-success-border text-success text-xs min-h-10">Record Physical Receipt</button>}
+                      <div className="erp-record-card-actions">
+                        {canAccept && <button type="button" onClick={() => openSupplierReturnCaseAction(item,'accepted')} className="erp-record-action">Record Accepted Qty</button>}
+                        {canConfirmNote && <button type="button" onClick={() => openSupplierReturnCaseAction(item,'credit_note_confirmed')} className="erp-record-action">Confirm Credit Note</button>}
+                        {canRefund && <button type="button" onClick={() => openSupplierReturnCaseAction(item,'refund_recorded')} className="erp-record-action erp-record-action--success">Record Refund</button>}
+                        {canOffset && <button type="button" onClick={() => openSupplierReturnCaseAction(item,'offset_recorded')} className="erp-record-action">Record AP Offset</button>}
+                        {item.status !== 'legacy_review' && remainingUndecidedQuantity > 0 && <button type="button" onClick={() => openSupplierReturnCaseAction(item,'rejected')} className="erp-record-action erp-record-action--danger">Supplier Rejected</button>}
+                        {canReceivePhysicalReturn && <button type="button" onClick={() => openSupplierReturnCaseAction(item,'physical_return_received')} className="erp-record-action erp-record-action--success">Record Physical Receipt</button>}
                       </div>
                     )}
                   </article>
@@ -483,8 +551,8 @@ export default function DamagedStockPage() {
       </div>
 
       <ERPModal open={!!resellingItem}>{resellingItem && (
-        <div className="fixed inset-0 z-[100] bg-black/50 flex items-center justify-center p-4">
-          <form onSubmit={submitDiscountedResale} className="w-full max-w-md rounded-2xl bg-surface-1 shadow-xl p-5 space-y-4">
+        <div className="fixed inset-0 z-[100] bg-black/50 flex items-end sm:items-center justify-center sm:p-4">
+          <form onSubmit={submitDiscountedResale} className="erp-mobile-form-sheet erp-record-page erp-record-page--danger w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl bg-surface-1 shadow-xl p-5 space-y-4 max-h-[90vh] overflow-y-auto border border-line">
             <div>
               <h2 className="text-lg font-bold text-ink">Discounted Resale</h2>
               <p className="text-sm text-ink-muted mt-1">{resellingItem.product?.name}</p>
@@ -495,16 +563,16 @@ export default function DamagedStockPage() {
               <input type="number" min="0.01" step="0.01" max={Number(resellingItem.qty_remaining ?? resellingItem.qty ?? 0)}
                 value={resaleQuantity} disabled={resaleAttempted || reselling}
                 onChange={e=>setResaleQuantity(e.target.value)}
-                required className="mt-1 w-full rounded-lg border border-line px-3 py-2" />
+                required className="pos-search mt-1 w-full px-3 py-2 text-sm" />
             </label>
             <label className="block text-sm font-medium text-ink-secondary">
               Discounted unit price (Company price override ဖွင့်ထားရန်လိုသည်)
               <input type="number" min="0.01" step="0.01" max={Number(resellingItem.product?.selling_price||0)}
                 value={resalePrice} disabled={resaleAttempted || reselling}
                 onChange={e=>setResalePrice(e.target.value)}
-                required className="mt-1 w-full rounded-lg border border-line px-3 py-2" />
+                required className="pos-search mt-1 w-full px-3 py-2 text-sm" />
             </label>
-            <div className="rounded-lg bg-info-bg border border-info-border p-3 text-sm text-info">
+            <div className="erp-record-notice !mb-0">
               ရောင်းရငွေ: K {(Math.round(Number(resaleQuantity||0)*Number(resalePrice||0)*100)/100).toLocaleString()}<br/>
               Landed cost: K {(Math.round(Number(resaleQuantity||0)*Number(resellingItem.landed_unit_cost||0)*100)/100).toLocaleString()}<br/>
               ခန့်မှန်းအမြတ်/အရှုံး: K {((Math.round(Number(resaleQuantity||0)*Number(resalePrice||0)*100)/100)-(Math.round(Number(resaleQuantity||0)*Number(resellingItem.landed_unit_cost||0)*100)/100)).toLocaleString()}
@@ -513,13 +581,13 @@ export default function DamagedStockPage() {
               မှတ်ချက် (မဖြစ်မနေမဟုတ်)
               <textarea value={resaleNote} disabled={resaleAttempted || reselling}
                 onChange={e=>setResaleNote(e.target.value)} rows={2}
-                className="mt-1 w-full rounded-lg border border-line px-3 py-2" />
+                className="pos-search mt-1 w-full px-3 py-2 text-sm" />
             </label>
             {resaleError && <p className="text-sm text-danger">{resaleError}</p>}
             <div className="flex justify-end gap-2">
               <button type="button" disabled={reselling}
                 onClick={()=>{setResellingItem(null);setResaleRequestKey('');setResaleAttempted(false);void fetchAll()}}
-                className="px-4 py-2 rounded-lg border border-line text-ink-secondary min-h-11 disabled:opacity-50">ပယ်ဖျက်</button>
+                className="erp-record-action">ပယ်ဖျက်</button>
               <Button type="submit" disabled={reselling}>
                 {reselling ? 'လုပ်ဆောင်နေသည်…' : 'Discounted Resale အတည်ပြုမည်'}
               </Button>
@@ -529,8 +597,8 @@ export default function DamagedStockPage() {
       )}</ERPModal>
 
       <ERPModal open={!!returningItem}>{returningItem && (
-        <div className="fixed inset-0 z-[100] bg-black/50 flex items-center justify-center p-4">
-          <form onSubmit={submitSupplierReturn} className="w-full max-w-md rounded-2xl bg-surface-1 shadow-xl p-5 space-y-4">
+        <div className="fixed inset-0 z-[100] bg-black/50 flex items-end sm:items-center justify-center sm:p-4">
+          <form onSubmit={submitSupplierReturn} className="erp-mobile-form-sheet erp-record-page erp-record-page--danger w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl bg-surface-1 shadow-xl p-5 space-y-4 max-h-[90vh] overflow-y-auto border border-line">
             <div>
               <h2 className="text-lg font-bold text-ink">Supplier Return</h2>
               <p className="text-sm text-ink-muted mt-1">{returningItem.product?.name} · {returningItem.supplier?.contact_name}</p>
@@ -541,24 +609,24 @@ export default function DamagedStockPage() {
               <input
                 type="number" min="0.01" step="0.01" max={Number(returningItem.qty_remaining ?? returningItem.qty ?? 0)}
                 value={returnQuantity} disabled={returnAttempted || returning} onChange={e=>setReturnQuantity(e.target.value)}
-                required className="mt-1 w-full rounded-lg border border-line px-3 py-2"
+                required className="pos-search mt-1 w-full px-3 py-2 text-sm"
               />
             </label>
-            <div className="rounded-lg bg-warning-bg border border-warning-border p-3 text-sm text-warning">
+            <div className="erp-record-modal-summary text-sm text-warning">
               Physical Dispatch Quantity: {Number(returnQuantity||0).toLocaleString()}<br/>
               Accounting: Dispatch အချိန်တွင် Journal/AP/Supplier Balance မပြောင်းပါ။ Supplier Acceptance နှင့် အတည်ပြု Credit Note ရမှသာ Accounting ပြုလုပ်မည်။
             </div>
             <label className="block text-sm font-medium text-ink-secondary">
               မှတ်ချက် (မဖြစ်မနေမဟုတ်)
               <textarea value={returnNote} disabled={returnAttempted || returning} onChange={e=>setReturnNote(e.target.value)} rows={2}
-                className="mt-1 w-full rounded-lg border border-line px-3 py-2" />
+                className="pos-search mt-1 w-full px-3 py-2 text-sm" />
             </label>
             {returnError && <p className="text-sm text-danger">{returnError}</p>}
             <div className="flex justify-end gap-2">
               <button type="button" disabled={returning} onClick={()=>{setReturningItem(null);setReturnRequestKey('');setReturnAttempted(false);void fetchAll()}}
-                className="px-4 py-2 rounded-lg border border-line text-ink-secondary min-h-11 disabled:opacity-50">ပယ်ဖျက်</button>
+                className="erp-record-action">ပယ်ဖျက်</button>
               <button type="submit" disabled={returning}
-                className="px-4 py-2 rounded-lg bg-amber-600 text-white font-semibold disabled:opacity-50 min-h-11 active:scale-95 hover:brightness-110">
+                className="erp-record-action erp-record-action--primary">
                 {returning ? 'လုပ်ဆောင်နေသည်…' : 'Supplier ထံ ပြန်ပို့မှု မှတ်တမ်းတင်မည်'}
               </button>
             </div>
@@ -568,8 +636,8 @@ export default function DamagedStockPage() {
 
       <ERPModal open={!!returnCaseAction}>
         {returnCaseAction && (
-          <div className="fixed inset-0 z-[100] bg-black/50 flex items-center justify-center p-4">
-            <form onSubmit={submitSupplierReturnCaseAction} className="w-full max-w-md rounded-2xl bg-surface-1 shadow-xl p-5 space-y-4 max-h-[90vh] overflow-y-auto">
+          <div className="fixed inset-0 z-[100] bg-black/50 flex items-end sm:items-center justify-center sm:p-4">
+            <form onSubmit={submitSupplierReturnCaseAction} className="erp-mobile-form-sheet erp-record-page erp-record-page--danger w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl bg-surface-1 shadow-xl p-5 space-y-4 max-h-[90vh] overflow-y-auto border border-line">
               <div>
                 <h2 className="text-lg font-bold text-ink">Supplier Return — {({
                   accepted:'Supplier Acceptance',
@@ -592,11 +660,11 @@ export default function DamagedStockPage() {
                         : Math.max(0,Number(returnCaseAction.rejected_quantity||0)-Number(returnCaseAction.physical_return_received_quantity||0))}
                     value={returnCaseQuantity} disabled={returnCaseAttempted || returnCaseSubmitting}
                     onChange={e=>setReturnCaseQuantity(e.target.value)} required
-                    className="mt-1 w-full rounded-lg border border-line px-3 py-2" />
+                    className="pos-search mt-1 w-full px-3 py-2 text-sm" />
                 </label>
               )}
               {returnCaseActionType === 'credit_note_confirmed' && (
-                <div className="rounded-lg border border-info-border bg-info-bg p-3 text-xs text-info space-y-1">
+                <div className="erp-record-notice !mb-0 space-y-1">
                   {(() => {
                     const creditedBefore = Number(returnCaseAction.credit_note_quantity || 0)
                     const requestedQuantity = Number(returnCaseQuantity || 0)
@@ -626,7 +694,7 @@ export default function DamagedStockPage() {
                           - Math.round((Number(returnCaseAction.credit_note_quantity||0)*Number(returnCaseAction.supplier_unit_cost||0)+Number.EPSILON)*100)/100)
                       : Math.max(0,Number(returnCaseAction.credit_note_amount||0)-Number(returnCaseAction.credit_note_refunded_amount||0)-Number(returnCaseAction.offset_amount||0))}
                     value={returnCaseAmount} disabled={returnCaseAttempted || returnCaseSubmitting}
-                    onChange={e=>setReturnCaseAmount(e.target.value)} required className="mt-1 w-full rounded-lg border border-line px-3 py-2" />
+                    onChange={e=>setReturnCaseAmount(e.target.value)} required className="pos-search mt-1 w-full px-3 py-2 text-sm" />
                 </label>
               )}
               {['credit_note_confirmed','refund_recorded','offset_recorded','rejected','physical_return_received'].includes(returnCaseActionType) && (
@@ -634,31 +702,31 @@ export default function DamagedStockPage() {
                   Reference
                   <input value={returnCaseReference} disabled={returnCaseAttempted || returnCaseSubmitting}
                     onChange={e=>setReturnCaseReference(e.target.value)} required={['credit_note_confirmed','offset_recorded','physical_return_received'].includes(returnCaseActionType)}
-                    className="mt-1 w-full rounded-lg border border-line px-3 py-2" placeholder="Credit Note / Bank Ref / Invoice Ref / Physical Receipt Evidence" />
+                    className="pos-search mt-1 w-full px-3 py-2 text-sm" placeholder="Credit Note / Bank Ref / Invoice Ref / Physical Receipt Evidence" />
                 </label>
               )}
               {returnCaseActionType === 'refund_recorded' && (
                 <label className="block text-sm font-medium text-ink-secondary">
                   Refund လက်ခံသည့် Bank/Cash Account
-                  <select value={returnCaseBankId} disabled={returnCaseAttempted || returnCaseSubmitting}
-                    onChange={e=>setReturnCaseBankId(e.target.value)} required className="mt-1 w-full rounded-lg border border-line px-3 py-2">
+                  <ERPSelect value={returnCaseBankId} disabled={returnCaseAttempted || returnCaseSubmitting}
+                    onChange={e=>setReturnCaseBankId(e.target.value)} required className="pos-search mt-1 w-full px-3 py-2 text-sm">
                     <option value="">ရွေးချယ်ပါ</option>
                     {bankAccounts.map(bank => <option key={bank.id} value={bank.id}>{bank.account_name || bank.bank_name || bank.name || bank.id}</option>)}
-                  </select>
+                  </ERPSelect>
                 </label>
               )}
               <label className="block text-sm font-medium text-ink-secondary">
                 မှတ်ချက်
                 <textarea value={returnCaseNote} disabled={returnCaseAttempted || returnCaseSubmitting}
-                  onChange={e=>setReturnCaseNote(e.target.value)} rows={2} className="mt-1 w-full rounded-lg border border-line px-3 py-2" />
+                  onChange={e=>setReturnCaseNote(e.target.value)} rows={2} className="pos-search mt-1 w-full px-3 py-2 text-sm" />
               </label>
               {returnCaseError && <p role="alert" className="text-sm text-danger">{returnCaseError}</p>}
               <div className="flex justify-end gap-2">
                 <button type="button" disabled={returnCaseSubmitting}
                   onClick={()=>{setReturnCaseAction(null);setReturnCaseRequestKey('');setReturnCaseAttempted(false)}}
-                  className="px-4 py-2 rounded-lg border border-line text-ink-secondary min-h-11">ပယ်ဖျက်</button>
+                  className="erp-record-action">ပယ်ဖျက်</button>
                 <button type="submit" disabled={returnCaseSubmitting}
-                  className="px-4 py-2 rounded-lg bg-accent text-white font-semibold min-h-11 disabled:opacity-50">
+                  className="erp-record-action erp-record-action--primary">
                   {returnCaseSubmitting ? 'လုပ်ဆောင်နေသည်…' : 'အတည်ပြုမည်'}
                 </button>
               </div>
