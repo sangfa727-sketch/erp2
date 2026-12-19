@@ -216,6 +216,360 @@ CREATE TABLE IF NOT EXISTS public.shipment_cost_allocations (
   basis_unit text,
   basis_value numeric(20,6),
   rounding_adjustment numeric(20,6) NOT NULL DEFAULT 0,
+  allocation_status text NOT NULL DEFAULT 'draft' CHECK (allocation_status IN ('draft','locked','reversed')),
+  created_by uuid NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT shipment_cost_allocations_company_id_id_key UNIQUE(company_id,id),
+  CONSTRAINT shipment_cost_allocations_cost_cargo_key UNIQUE(company_id,cost_line_id,trip_cargo_id),
+  CONSTRAINT shipment_cost_allocations_cost_fk FOREIGN KEY(company_id,cost_line_id)
+    REFERENCES public.shipment_cost_lines(company_id,id) ON DELETE RESTRICT,
+  CONSTRAINT shipment_cost_allocations_cargo_fk FOREIGN KEY(company_id,trip_cargo_id)
+    REFERENCES public.trip_cargo(company_id,id) ON DELETE RESTRICT,
+  CONSTRAINT shipment_cost_allocations_amount_check CHECK (
+    allocated_amount > 0 AND allocated_amount::text NOT IN ('NaN','Infinity','-Infinity')
+    AND rounding_adjustment::text NOT IN ('NaN','Infinity','-Infinity')
+  ),
+  CONSTRAINT shipment_cost_allocations_basis_check CHECK (
+    (allocation_basis IN ('direct','manual') AND basis_quantity IS NULL AND basis_value IS NULL)
+    OR (allocation_basis='quantity' AND basis_quantity > 0 AND basis_unit IS NOT NULL)
+    OR (allocation_basis IN ('weight','volume') AND basis_quantity > 0 AND basis_unit IS NOT NULL)
+    OR (allocation_basis='value' AND basis_value > 0)
+  )
+);
+
+CREATE TABLE IF NOT EXISTS public.shipment_cost_payables (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  company_id uuid NOT NULL REFERENCES public.companies(id) ON DELETE CASCADE,
+  cost_line_id uuid NOT NULL,
+  payee_contact_id uuid NOT NULL REFERENCES public.contacts(id) ON DELETE RESTRICT,
+  currency_code text NOT NULL,
+  recognized_amount numeric(20,6) NOT NULL,
+  ledger_entry_group_id uuid,
+  recognized_at timestamptz,
+  status text NOT NULL DEFAULT 'open'
+    CHECK (status IN ('open','partially_paid','paid','on_hold','reversed')),
+  created_by uuid NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT shipment_cost_payables_company_id_id_key UNIQUE(company_id,id),
+  CONSTRAINT shipment_cost_payables_cost_key UNIQUE(company_id,cost_line_id),
+  CONSTRAINT shipment_cost_payables_cost_fk FOREIGN KEY(company_id,cost_line_id)
+    REFERENCES public.shipment_cost_lines(company_id,id) ON DELETE RESTRICT,
+  CONSTRAINT shipment_cost_payables_amount_check CHECK (
+    recognized_amount > 0 AND recognized_amount::text NOT IN ('NaN','Infinity','-Infinity')
+  ),
+  CONSTRAINT shipment_cost_payables_currency_check CHECK (currency_code ~ '^[A-Z]{3}$'),
+  CONSTRAINT shipment_cost_payables_recognition_check CHECK (
+    ledger_entry_group_id IS NOT NULL AND recognized_at IS NOT NULL
+  )
+);
+
+CREATE TABLE IF NOT EXISTS public.shipment_cost_settlements (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  company_id uuid NOT NULL REFERENCES public.companies(id) ON DELETE CASCADE,
+  payable_id uuid NOT NULL,
+  settlement_date date NOT NULL,
+  amount numeric(20,6) NOT NULL,
+  payment_method text NOT NULL CHECK (payment_method IN ('cash','bank')),
+  bank_account_id uuid REFERENCES public.bank_accounts(id) ON DELETE RESTRICT,
+  ledger_entry_group_id uuid NOT NULL,
+  idempotency_key text NOT NULL,
+  request_hash text NOT NULL,
+  created_by uuid NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT shipment_cost_settlements_company_id_id_key UNIQUE(company_id,id),
+  CONSTRAINT shipment_cost_settlements_payable_fk FOREIGN KEY(company_id,payable_id)
+    REFERENCES public.shipment_cost_payables(company_id,id) ON DELETE RESTRICT,
+  CONSTRAINT shipment_cost_settlements_request_key UNIQUE(company_id,idempotency_key),
+  CONSTRAINT shipment_cost_settlements_amount_check CHECK (
+    amount > 0 AND amount::text NOT IN ('NaN','Infinity','-Infinity')
+  ),
+  CONSTRAINT shipment_cost_settlements_bank_check CHECK (
+    (payment_method='cash' AND bank_account_id IS NULL)
+    OR (payment_method='bank' AND bank_account_id IS NOT NULL)
+  ),
+  CONSTRAINT shipment_cost_settlements_request_hash_check CHECK (request_hash ~ '^[0-9a-f]{64}
+);
+
+CREATE TABLE IF NOT EXISTS public.shipment_cost_events (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  company_id uuid NOT NULL REFERENCES public.companies(id) ON DELETE CASCADE,
+  cost_line_id uuid NOT NULL,
+  event_type text NOT NULL,
+  actor_profile_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
+  reason text,
+  before_snapshot jsonb NOT NULL DEFAULT '{}'::jsonb,
+  after_snapshot jsonb NOT NULL DEFAULT '{}'::jsonb,
+  evidence_sha256 text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT shipment_cost_events_cost_fk FOREIGN KEY(company_id,cost_line_id)
+    REFERENCES public.shipment_cost_lines(company_id,id) ON DELETE RESTRICT,
+  CONSTRAINT shipment_cost_events_hash_check CHECK (
+    evidence_sha256 IS NULL OR evidence_sha256 ~ '^[0-9a-f]{64}$'
+  )
+);
+
+-- Enforce tenant and parent consistency for legacy entities which do not yet
+-- expose composite company-scoped foreign keys. These checks are DB-boundary guards.
+CREATE OR REPLACE FUNCTION public.fn_validate_shipment_cost_foundation_links()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $function$
+DECLARE
+  v_company uuid := NEW.company_id;
+  v_trip_id uuid;
+  v_stage_trip_id uuid;
+  v_purchase_id uuid;
+  v_product_id uuid;
+  v_contact_type text;
+  v_product_unit text;
+BEGIN
+  IF TG_TABLE_NAME='shipment_cost_events' THEN
+    IF NOT EXISTS (SELECT 1 FROM public.profiles p WHERE p.id=NEW.actor_profile_id AND p.company_id=v_company) THEN
+      RAISE EXCEPTION 'Shipment cost event actor must belong to the same company' USING ERRCODE='42501';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM public.shipment_cost_lines l WHERE l.id=NEW.cost_line_id AND l.company_id=v_company) THEN
+      RAISE EXCEPTION 'Shipment cost event source must belong to the same company' USING ERRCODE='42501';
+    END IF;
+  ELSE
+    IF NOT EXISTS (SELECT 1 FROM public.profiles p WHERE p.id=NEW.created_by AND p.company_id=v_company) THEN
+      RAISE EXCEPTION 'Shipment workflow actor must belong to the same company' USING ERRCODE='42501';
+    END IF;
+  END IF;
+  IF TG_TABLE_NAME='transport_carrier_profiles' THEN
+    SELECT lower(c.contact_type) INTO v_contact_type
+    FROM public.contacts c
+    WHERE c.id=NEW.contact_id AND c.company_id=v_company AND NOT coalesce(c.is_deleted,false);
+    IF v_contact_type IS DISTINCT FROM 'supplier' THEN
+      RAISE EXCEPTION 'Carrier contact must be an active supplier in the same company' USING ERRCODE='42501';
+    END IF;
+  ELSIF TG_TABLE_NAME='trip_cargo' THEN
+    SELECT p.company_id, pr.unit, pi.purchase_id, pi.product_id
+      INTO v_purchase_id, v_product_unit, v_stage_trip_id, v_product_id
+    FROM public.purchases p
+    JOIN public.products pr ON pr.id=NEW.product_id AND pr.company_id=v_company
+    LEFT JOIN public.purchase_items pi ON pi.id=NEW.purchase_line_id
+    WHERE p.id=NEW.purchase_id AND p.company_id=v_company
+      AND (NEW.purchase_line_id IS NULL OR (pi.purchase_id=NEW.purchase_id AND pi.product_id=NEW.product_id))
+      AND NOT coalesce(pr.is_deleted,false);
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'Trip cargo Purchase, Purchase line and Product must belong to the same company and match' USING ERRCODE='42501';
+    END IF;
+    IF NEW.purchase_unit_snapshot IS DISTINCT FROM v_product_unit
+       OR NEW.stock_unit_snapshot IS DISTINCT FROM v_product_unit THEN
+      RAISE EXCEPTION 'Purchase and Stock units must match exactly until an approved unit-conversion foundation exists' USING ERRCODE='22023';
+    END IF;
+  ELSIF TG_TABLE_NAME='stage_cargo' THEN
+    SELECT s.trip_id INTO v_trip_id FROM public.transport_stages s
+    WHERE s.id=NEW.stage_id AND s.company_id=v_company;
+    SELECT c.trip_id INTO v_stage_trip_id FROM public.trip_cargo c
+    WHERE c.id=NEW.trip_cargo_id AND c.company_id=v_company;
+    IF v_trip_id IS NULL OR v_stage_trip_id IS NULL OR v_trip_id IS DISTINCT FROM v_stage_trip_id THEN
+      RAISE EXCEPTION 'Stage Cargo must reference a Stage and Cargo from the same Trip and company' USING ERRCODE='42501';
+    END IF;
+    IF NEW.planned_qty > (SELECT c.planned_qty FROM public.trip_cargo c WHERE c.id=NEW.trip_cargo_id AND c.company_id=v_company) THEN
+      RAISE EXCEPTION 'Stage cargo quantity cannot exceed the Trip Cargo planned quantity' USING ERRCODE='22023';
+    END IF;
+  ELSIF TG_TABLE_NAME='shipment_cost_lines' THEN
+    SELECT t.id INTO v_trip_id FROM public.transport_trips t
+    WHERE t.id=NEW.trip_id AND t.company_id=v_company;
+    IF v_trip_id IS NULL THEN
+      RAISE EXCEPTION 'Shipment cost Trip is not in the active company' USING ERRCODE='42501';
+    END IF;
+    IF NEW.stage_id IS NOT NULL AND NOT EXISTS (
+      SELECT 1 FROM public.transport_stages s
+      WHERE s.id=NEW.stage_id AND s.company_id=v_company AND s.trip_id=NEW.trip_id
+    ) THEN
+      RAISE EXCEPTION 'Shipment cost Stage must belong to the selected Trip and company' USING ERRCODE='42501';
+    END IF;
+    IF NEW.payee_contact_id IS NOT NULL AND NOT EXISTS (
+      SELECT 1 FROM public.contacts c WHERE c.id=NEW.payee_contact_id
+        AND c.company_id=v_company AND lower(c.contact_type)='supplier'
+        AND NOT coalesce(c.is_deleted,false)
+    ) THEN
+      RAISE EXCEPTION 'Shipment cost payee must be an active supplier in the same company' USING ERRCODE='42501';
+    END IF;
+  ELSIF TG_TABLE_NAME='shipment_cost_allocations' THEN
+    SELECT c.purchase_id,c.trip_id INTO v_purchase_id,v_trip_id
+    FROM public.trip_cargo c WHERE c.id=NEW.trip_cargo_id AND c.company_id=v_company;
+    IF v_purchase_id IS NULL OR v_purchase_id IS DISTINCT FROM NEW.purchase_id THEN
+      RAISE EXCEPTION 'Cost allocation Purchase must match its Trip Cargo' USING ERRCODE='42501';
+    END IF;
+    IF NOT EXISTS (
+      SELECT 1 FROM public.shipment_cost_lines l
+      WHERE l.id=NEW.cost_line_id AND l.company_id=v_company AND l.trip_id=v_trip_id
+        AND l.approval_status='draft' AND l.posting_status='unposted'
+    ) THEN
+      RAISE EXCEPTION 'Cost allocation Cargo and Cost Line must belong to the same Trip and company' USING ERRCODE='42501';
+    END IF;
+  ELSIF TG_TABLE_NAME='shipment_cost_payables' THEN
+    IF NOT EXISTS (
+      SELECT 1 FROM public.shipment_cost_lines l
+      JOIN public.contacts c ON c.id=NEW.payee_contact_id
+      WHERE l.id=NEW.cost_line_id AND l.company_id=v_company
+        AND l.payee_contact_id=NEW.payee_contact_id
+        AND l.currency_code=NEW.currency_code
+        AND l.amount=NEW.recognized_amount
+        AND l.approval_status='approved' AND l.posting_status='posted'
+        AND l.capitalization_class<>'pending_policy'
+        AND c.company_id=v_company AND lower(c.contact_type)='supplier'
+        AND NOT coalesce(c.is_deleted,false)
+    ) THEN
+      RAISE EXCEPTION 'Shipment payable must match its source cost, currency and same-company payee' USING ERRCODE='42501';
+    END IF;
+  ELSIF TG_TABLE_NAME='shipment_cost_settlements' THEN
+    IF NOT EXISTS (
+      SELECT 1 FROM public.shipment_cost_payables p
+      WHERE p.id=NEW.payable_id AND p.company_id=v_company
+    ) THEN
+      RAISE EXCEPTION 'Shipment settlement payable is not in the active company' USING ERRCODE='42501';
+    END IF;
+    IF NEW.bank_account_id IS NOT NULL AND NOT EXISTS (
+      SELECT 1 FROM public.bank_accounts b
+      WHERE b.id=NEW.bank_account_id AND b.company_id=v_company
+        AND b.is_active=true AND b.is_deleted=false
+    ) THEN
+      RAISE EXCEPTION 'Shipment settlement bank account is not active in the same company' USING ERRCODE='42501';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.fn_guard_shipment_cost_foundation_immutable()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $function$
+BEGIN
+  IF TG_TABLE_NAME IN ('shipment_cost_payables','shipment_cost_settlements','shipment_cost_events') THEN
+    RAISE EXCEPTION 'Shipment cost financial history is immutable; use a controlled reversal and replacement' USING ERRCODE='55000';
+  END IF;
+  IF TG_TABLE_NAME='shipment_cost_allocations' AND OLD.allocation_status<>'draft' THEN
+    RAISE EXCEPTION 'Locked shipment cost allocations are immutable; use a controlled reversal and replacement' USING ERRCODE='55000';
+  END IF;
+  IF TG_TABLE_NAME='shipment_cost_lines' AND (OLD.approval_status<>'draft' OR OLD.posting_status<>'unposted') THEN
+    RAISE EXCEPTION 'Posted shipment cost lines are immutable; use a controlled reversal and replacement' USING ERRCODE='55000';
+  END IF;
+  IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+  RETURN NEW;
+END;
+$function$;
+
+DROP TRIGGER IF EXISTS transport_trips_company_guard ON public.transport_trips;
+CREATE TRIGGER transport_trips_company_guard BEFORE INSERT OR UPDATE ON public.transport_trips
+FOR EACH ROW EXECUTE FUNCTION public.fn_validate_shipment_cost_foundation_links();
+DROP TRIGGER IF EXISTS transport_stages_company_guard ON public.transport_stages;
+CREATE TRIGGER transport_stages_company_guard BEFORE INSERT OR UPDATE ON public.transport_stages
+FOR EACH ROW EXECUTE FUNCTION public.fn_validate_shipment_cost_foundation_links();
+DROP TRIGGER IF EXISTS shipment_cost_events_company_guard ON public.shipment_cost_events;
+CREATE TRIGGER shipment_cost_events_company_guard BEFORE INSERT OR UPDATE ON public.shipment_cost_events
+FOR EACH ROW EXECUTE FUNCTION public.fn_validate_shipment_cost_foundation_links();
+DROP TRIGGER IF EXISTS transport_carrier_profiles_company_guard ON public.transport_carrier_profiles;
+CREATE TRIGGER transport_carrier_profiles_company_guard BEFORE INSERT OR UPDATE ON public.transport_carrier_profiles
+FOR EACH ROW EXECUTE FUNCTION public.fn_validate_shipment_cost_foundation_links();
+DROP TRIGGER IF EXISTS trip_cargo_company_guard ON public.trip_cargo;
+CREATE TRIGGER trip_cargo_company_guard BEFORE INSERT OR UPDATE ON public.trip_cargo
+FOR EACH ROW EXECUTE FUNCTION public.fn_validate_shipment_cost_foundation_links();
+DROP TRIGGER IF EXISTS stage_cargo_company_guard ON public.stage_cargo;
+CREATE TRIGGER stage_cargo_company_guard BEFORE INSERT OR UPDATE ON public.stage_cargo
+FOR EACH ROW EXECUTE FUNCTION public.fn_validate_shipment_cost_foundation_links();
+DROP TRIGGER IF EXISTS shipment_cost_lines_company_guard ON public.shipment_cost_lines;
+CREATE TRIGGER shipment_cost_lines_company_guard BEFORE INSERT OR UPDATE ON public.shipment_cost_lines
+FOR EACH ROW EXECUTE FUNCTION public.fn_validate_shipment_cost_foundation_links();
+DROP TRIGGER IF EXISTS shipment_cost_allocations_company_guard ON public.shipment_cost_allocations;
+CREATE TRIGGER shipment_cost_allocations_company_guard BEFORE INSERT OR UPDATE ON public.shipment_cost_allocations
+FOR EACH ROW EXECUTE FUNCTION public.fn_validate_shipment_cost_foundation_links();
+DROP TRIGGER IF EXISTS shipment_cost_payables_company_guard ON public.shipment_cost_payables;
+CREATE TRIGGER shipment_cost_payables_company_guard BEFORE INSERT OR UPDATE ON public.shipment_cost_payables
+FOR EACH ROW EXECUTE FUNCTION public.fn_validate_shipment_cost_foundation_links();
+DROP TRIGGER IF EXISTS shipment_cost_settlements_company_guard ON public.shipment_cost_settlements;
+CREATE TRIGGER shipment_cost_settlements_company_guard BEFORE INSERT OR UPDATE ON public.shipment_cost_settlements
+FOR EACH ROW EXECUTE FUNCTION public.fn_validate_shipment_cost_foundation_links();
+
+DROP TRIGGER IF EXISTS shipment_cost_allocations_immutable ON public.shipment_cost_allocations;
+CREATE TRIGGER shipment_cost_allocations_immutable BEFORE UPDATE OR DELETE ON public.shipment_cost_allocations
+FOR EACH ROW EXECUTE FUNCTION public.fn_guard_shipment_cost_foundation_immutable();
+DROP TRIGGER IF EXISTS shipment_cost_payables_immutable ON public.shipment_cost_payables;
+CREATE TRIGGER shipment_cost_payables_immutable BEFORE UPDATE OR DELETE ON public.shipment_cost_payables
+FOR EACH ROW EXECUTE FUNCTION public.fn_guard_shipment_cost_foundation_immutable();
+DROP TRIGGER IF EXISTS shipment_cost_settlements_immutable ON public.shipment_cost_settlements;
+CREATE TRIGGER shipment_cost_settlements_immutable BEFORE UPDATE OR DELETE ON public.shipment_cost_settlements
+FOR EACH ROW EXECUTE FUNCTION public.fn_guard_shipment_cost_foundation_immutable();
+DROP TRIGGER IF EXISTS shipment_cost_events_immutable ON public.shipment_cost_events;
+CREATE TRIGGER shipment_cost_events_immutable BEFORE UPDATE OR DELETE ON public.shipment_cost_events
+FOR EACH ROW EXECUTE FUNCTION public.fn_guard_shipment_cost_foundation_immutable();
+DROP TRIGGER IF EXISTS shipment_cost_lines_posted_immutable ON public.shipment_cost_lines;
+CREATE TRIGGER shipment_cost_lines_posted_immutable BEFORE UPDATE OR DELETE ON public.shipment_cost_lines
+FOR EACH ROW EXECUTE FUNCTION public.fn_guard_shipment_cost_foundation_immutable();
+
+CREATE INDEX IF NOT EXISTS transport_trips_company_status_idx ON public.transport_trips(company_id,status,created_at DESC);
+CREATE INDEX IF NOT EXISTS trip_cargo_company_purchase_idx ON public.trip_cargo(company_id,purchase_id);
+CREATE INDEX IF NOT EXISTS transport_stages_company_trip_idx ON public.transport_stages(company_id,trip_id,stage_no);
+CREATE INDEX IF NOT EXISTS stage_cargo_company_stage_idx ON public.stage_cargo(company_id,stage_id);
+CREATE INDEX IF NOT EXISTS shipment_cost_lines_company_trip_idx ON public.shipment_cost_lines(company_id,trip_id,created_at DESC);
+CREATE INDEX IF NOT EXISTS shipment_cost_lines_company_payee_idx ON public.shipment_cost_lines(company_id,payee_contact_id);
+CREATE INDEX IF NOT EXISTS shipment_cost_allocations_company_purchase_idx ON public.shipment_cost_allocations(company_id,purchase_id);
+CREATE INDEX IF NOT EXISTS shipment_cost_payables_company_payee_idx ON public.shipment_cost_payables(company_id,payee_contact_id,status);
+CREATE INDEX IF NOT EXISTS shipment_cost_settlements_company_payable_idx ON public.shipment_cost_settlements(company_id,payable_id,settlement_date);
+
+DO $rls$
+DECLARE
+  v_table text;
+BEGIN
+  FOREACH v_table IN ARRAY ARRAY[
+    'transport_carrier_profiles','transport_trips','trip_cargo','transport_stages',
+    'stage_cargo','shipment_cost_lines','shipment_cost_allocations',
+    'shipment_cost_payables','shipment_cost_settlements','shipment_cost_events'
+  ] LOOP
+    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY',v_table);
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC, anon, authenticated, service_role',v_table);
+    EXECUTE format('GRANT SELECT ON TABLE public.%I TO authenticated',v_table);
+    EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I',v_table||'_company_read',v_table);
+    IF v_table IN ('shipment_cost_payables','shipment_cost_settlements') THEN
+      EXECUTE format(
+        'CREATE POLICY %I ON public.%I FOR SELECT TO authenticated USING (company_id=public.current_company_id() AND public.fn_has_manual_permission(ARRAY[''ap'']))',
+        v_table||'_company_read',v_table
+      );
+    ELSE
+      EXECUTE format(
+        'CREATE POLICY %I ON public.%I FOR SELECT TO authenticated USING (company_id=public.current_company_id() AND (public.fn_has_manual_permission(ARRAY[''shipments'']) OR public.fn_has_manual_permission(ARRAY[''ap''])))',
+        v_table||'_company_read',v_table
+      );
+    END IF;
+  END LOOP;
+END;
+$rls$;
+
+REVOKE ALL ON FUNCTION public.fn_validate_shipment_cost_foundation_links() FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.fn_guard_shipment_cost_foundation_immutable() FROM PUBLIC,anon,authenticated,service_role;
+
+NOTIFY pgrst,'reload schema';
+COMMIT;
+
+      AND fx_rate > 0 AND fx_rate::text NOT IN ('NaN','Infinity','-Infinity')
+      AND functional_amount > 0 AND functional_amount::text NOT IN ('NaN','Infinity','-Infinity'))
+  ),
+  CONSTRAINT shipment_cost_lines_evidence_hash_check CHECK (
+    evidence_sha256 IS NULL OR evidence_sha256 ~ '^[0-9a-f]{64}$'
+  )
+);
+
+CREATE TABLE IF NOT EXISTS public.shipment_cost_allocations (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  company_id uuid NOT NULL REFERENCES public.companies(id) ON DELETE CASCADE,
+  cost_line_id uuid NOT NULL,
+  trip_cargo_id uuid NOT NULL,
+  purchase_id uuid NOT NULL REFERENCES public.purchases(id) ON DELETE RESTRICT,
+  allocated_amount numeric(20,6) NOT NULL,
+  allocation_basis text NOT NULL
+    CHECK (allocation_basis IN ('direct','manual','quantity','weight','volume','value')),
+  basis_quantity numeric(20,6),
+  basis_unit text,
+  basis_value numeric(20,6),
+  rounding_adjustment numeric(20,6) NOT NULL DEFAULT 0,
   created_by uuid NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
   created_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT shipment_cost_allocations_company_id_id_key UNIQUE(company_id,id),
@@ -287,6 +641,236 @@ CREATE TABLE IF NOT EXISTS public.shipment_cost_settlements (
     OR (payment_method='bank' AND bank_account_id IS NOT NULL)
   ),
   CONSTRAINT shipment_cost_settlements_request_hash_check CHECK (length(trim(request_hash)) BETWEEN 1 AND 128)
+);
+
+CREATE TABLE IF NOT EXISTS public.shipment_cost_events (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  company_id uuid NOT NULL REFERENCES public.companies(id) ON DELETE CASCADE,
+  cost_line_id uuid NOT NULL,
+  event_type text NOT NULL,
+  actor_profile_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
+  reason text,
+  before_snapshot jsonb NOT NULL DEFAULT '{}'::jsonb,
+  after_snapshot jsonb NOT NULL DEFAULT '{}'::jsonb,
+  evidence_sha256 text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT shipment_cost_events_cost_fk FOREIGN KEY(company_id,cost_line_id)
+    REFERENCES public.shipment_cost_lines(company_id,id) ON DELETE RESTRICT,
+  CONSTRAINT shipment_cost_events_hash_check CHECK (
+    evidence_sha256 IS NULL OR evidence_sha256 ~ '^[0-9a-f]{64}$'
+  )
+);
+
+-- Enforce tenant and parent consistency for legacy entities which do not yet
+-- expose composite company-scoped foreign keys. These checks are DB-boundary guards.
+CREATE OR REPLACE FUNCTION public.fn_validate_shipment_cost_foundation_links()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $function$
+DECLARE
+  v_company uuid := NEW.company_id;
+  v_trip_id uuid;
+  v_stage_trip_id uuid;
+  v_purchase_id uuid;
+  v_product_id uuid;
+  v_contact_type text;
+  v_product_unit text;
+BEGIN
+  IF TG_TABLE_NAME='transport_carrier_profiles' THEN
+    SELECT lower(c.contact_type) INTO v_contact_type
+    FROM public.contacts c
+    WHERE c.id=NEW.contact_id AND c.company_id=v_company AND NOT coalesce(c.is_deleted,false);
+    IF v_contact_type IS DISTINCT FROM 'supplier' THEN
+      RAISE EXCEPTION 'Carrier contact must be an active supplier in the same company' USING ERRCODE='42501';
+    END IF;
+  ELSIF TG_TABLE_NAME='trip_cargo' THEN
+    SELECT p.company_id, pr.unit, pi.purchase_id, pi.product_id
+      INTO v_purchase_id, v_product_unit, v_stage_trip_id, v_product_id
+    FROM public.purchases p
+    JOIN public.products pr ON pr.id=NEW.product_id AND pr.company_id=v_company
+    LEFT JOIN public.purchase_items pi ON pi.id=NEW.purchase_line_id
+    WHERE p.id=NEW.purchase_id AND p.company_id=v_company
+      AND (NEW.purchase_line_id IS NULL OR (pi.purchase_id=NEW.purchase_id AND pi.product_id=NEW.product_id))
+      AND NOT coalesce(pr.is_deleted,false);
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'Trip cargo Purchase, Purchase line and Product must belong to the same company and match' USING ERRCODE='42501';
+    END IF;
+    IF NEW.purchase_unit_snapshot IS DISTINCT FROM v_product_unit
+       OR NEW.stock_unit_snapshot IS DISTINCT FROM v_product_unit THEN
+      RAISE EXCEPTION 'Purchase and Stock units must match exactly until an approved unit-conversion foundation exists' USING ERRCODE='22023';
+    END IF;
+  ELSIF TG_TABLE_NAME='stage_cargo' THEN
+    SELECT s.trip_id INTO v_trip_id FROM public.transport_stages s
+    WHERE s.id=NEW.stage_id AND s.company_id=v_company;
+    SELECT c.trip_id INTO v_stage_trip_id FROM public.trip_cargo c
+    WHERE c.id=NEW.trip_cargo_id AND c.company_id=v_company;
+    IF v_trip_id IS NULL OR v_stage_trip_id IS NULL OR v_trip_id IS DISTINCT FROM v_stage_trip_id THEN
+      RAISE EXCEPTION 'Stage Cargo must reference a Stage and Cargo from the same Trip and company' USING ERRCODE='42501';
+    END IF;
+  ELSIF TG_TABLE_NAME='shipment_cost_lines' THEN
+    SELECT t.id INTO v_trip_id FROM public.transport_trips t
+    WHERE t.id=NEW.trip_id AND t.company_id=v_company;
+    IF v_trip_id IS NULL THEN
+      RAISE EXCEPTION 'Shipment cost Trip is not in the active company' USING ERRCODE='42501';
+    END IF;
+    IF NEW.stage_id IS NOT NULL AND NOT EXISTS (
+      SELECT 1 FROM public.transport_stages s
+      WHERE s.id=NEW.stage_id AND s.company_id=v_company AND s.trip_id=NEW.trip_id
+    ) THEN
+      RAISE EXCEPTION 'Shipment cost Stage must belong to the selected Trip and company' USING ERRCODE='42501';
+    END IF;
+    IF NEW.payee_contact_id IS NOT NULL AND NOT EXISTS (
+      SELECT 1 FROM public.contacts c WHERE c.id=NEW.payee_contact_id
+        AND c.company_id=v_company AND lower(c.contact_type)='supplier'
+        AND NOT coalesce(c.is_deleted,false)
+    ) THEN
+      RAISE EXCEPTION 'Shipment cost payee must be an active supplier in the same company' USING ERRCODE='42501';
+    END IF;
+  ELSIF TG_TABLE_NAME='shipment_cost_allocations' THEN
+    SELECT c.purchase_id,c.trip_id INTO v_purchase_id,v_trip_id
+    FROM public.trip_cargo c WHERE c.id=NEW.trip_cargo_id AND c.company_id=v_company;
+    IF v_purchase_id IS NULL OR v_purchase_id IS DISTINCT FROM NEW.purchase_id THEN
+      RAISE EXCEPTION 'Cost allocation Purchase must match its Trip Cargo' USING ERRCODE='42501';
+    END IF;
+    IF NOT EXISTS (
+      SELECT 1 FROM public.shipment_cost_lines l
+      WHERE l.id=NEW.cost_line_id AND l.company_id=v_company AND l.trip_id=v_trip_id
+    ) THEN
+      RAISE EXCEPTION 'Cost allocation Cargo and Cost Line must belong to the same Trip and company' USING ERRCODE='42501';
+    END IF;
+  ELSIF TG_TABLE_NAME='shipment_cost_payables' THEN
+    IF NOT EXISTS (
+      SELECT 1 FROM public.shipment_cost_lines l
+      JOIN public.contacts c ON c.id=NEW.payee_contact_id
+      WHERE l.id=NEW.cost_line_id AND l.company_id=v_company
+        AND l.payee_contact_id=NEW.payee_contact_id
+        AND l.currency_code=NEW.currency_code
+        AND l.amount=NEW.recognized_amount
+        AND c.company_id=v_company AND lower(c.contact_type)='supplier'
+        AND NOT coalesce(c.is_deleted,false)
+    ) THEN
+      RAISE EXCEPTION 'Shipment payable must match its source cost, currency and same-company payee' USING ERRCODE='42501';
+    END IF;
+  ELSIF TG_TABLE_NAME='shipment_cost_settlements' THEN
+    IF NOT EXISTS (
+      SELECT 1 FROM public.shipment_cost_payables p
+      WHERE p.id=NEW.payable_id AND p.company_id=v_company
+    ) THEN
+      RAISE EXCEPTION 'Shipment settlement payable is not in the active company' USING ERRCODE='42501';
+    END IF;
+    IF NEW.bank_account_id IS NOT NULL AND NOT EXISTS (
+      SELECT 1 FROM public.bank_accounts b
+      WHERE b.id=NEW.bank_account_id AND b.company_id=v_company
+        AND b.is_active=true AND b.is_deleted=false
+    ) THEN
+      RAISE EXCEPTION 'Shipment settlement bank account is not active in the same company' USING ERRCODE='42501';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.fn_guard_shipment_cost_foundation_immutable()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $function$
+BEGIN
+  IF TG_TABLE_NAME IN ('shipment_cost_allocations','shipment_cost_payables','shipment_cost_settlements','shipment_cost_events') THEN
+    RAISE EXCEPTION 'Shipment cost financial history is immutable; use a controlled reversal and replacement' USING ERRCODE='55000';
+  END IF;
+  IF TG_TABLE_NAME='shipment_cost_lines' AND OLD.posting_status<>'unposted' THEN
+    RAISE EXCEPTION 'Posted shipment cost lines are immutable; use a controlled reversal and replacement' USING ERRCODE='55000';
+  END IF;
+  RETURN CASE WHEN TG_OP='DELETE' THEN OLD ELSE NEW END;
+END;
+$function$;
+
+DROP TRIGGER IF EXISTS transport_carrier_profiles_company_guard ON public.transport_carrier_profiles;
+CREATE TRIGGER transport_carrier_profiles_company_guard BEFORE INSERT OR UPDATE ON public.transport_carrier_profiles
+FOR EACH ROW EXECUTE FUNCTION public.fn_validate_shipment_cost_foundation_links();
+DROP TRIGGER IF EXISTS trip_cargo_company_guard ON public.trip_cargo;
+CREATE TRIGGER trip_cargo_company_guard BEFORE INSERT OR UPDATE ON public.trip_cargo
+FOR EACH ROW EXECUTE FUNCTION public.fn_validate_shipment_cost_foundation_links();
+DROP TRIGGER IF EXISTS stage_cargo_company_guard ON public.stage_cargo;
+CREATE TRIGGER stage_cargo_company_guard BEFORE INSERT OR UPDATE ON public.stage_cargo
+FOR EACH ROW EXECUTE FUNCTION public.fn_validate_shipment_cost_foundation_links();
+DROP TRIGGER IF EXISTS shipment_cost_lines_company_guard ON public.shipment_cost_lines;
+CREATE TRIGGER shipment_cost_lines_company_guard BEFORE INSERT OR UPDATE ON public.shipment_cost_lines
+FOR EACH ROW EXECUTE FUNCTION public.fn_validate_shipment_cost_foundation_links();
+DROP TRIGGER IF EXISTS shipment_cost_allocations_company_guard ON public.shipment_cost_allocations;
+CREATE TRIGGER shipment_cost_allocations_company_guard BEFORE INSERT OR UPDATE ON public.shipment_cost_allocations
+FOR EACH ROW EXECUTE FUNCTION public.fn_validate_shipment_cost_foundation_links();
+DROP TRIGGER IF EXISTS shipment_cost_payables_company_guard ON public.shipment_cost_payables;
+CREATE TRIGGER shipment_cost_payables_company_guard BEFORE INSERT OR UPDATE ON public.shipment_cost_payables
+FOR EACH ROW EXECUTE FUNCTION public.fn_validate_shipment_cost_foundation_links();
+DROP TRIGGER IF EXISTS shipment_cost_settlements_company_guard ON public.shipment_cost_settlements;
+CREATE TRIGGER shipment_cost_settlements_company_guard BEFORE INSERT OR UPDATE ON public.shipment_cost_settlements
+FOR EACH ROW EXECUTE FUNCTION public.fn_validate_shipment_cost_foundation_links();
+
+DROP TRIGGER IF EXISTS shipment_cost_allocations_immutable ON public.shipment_cost_allocations;
+CREATE TRIGGER shipment_cost_allocations_immutable BEFORE UPDATE OR DELETE ON public.shipment_cost_allocations
+FOR EACH ROW EXECUTE FUNCTION public.fn_guard_shipment_cost_foundation_immutable();
+DROP TRIGGER IF EXISTS shipment_cost_payables_immutable ON public.shipment_cost_payables;
+CREATE TRIGGER shipment_cost_payables_immutable BEFORE UPDATE OR DELETE ON public.shipment_cost_payables
+FOR EACH ROW EXECUTE FUNCTION public.fn_guard_shipment_cost_foundation_immutable();
+DROP TRIGGER IF EXISTS shipment_cost_settlements_immutable ON public.shipment_cost_settlements;
+CREATE TRIGGER shipment_cost_settlements_immutable BEFORE UPDATE OR DELETE ON public.shipment_cost_settlements
+FOR EACH ROW EXECUTE FUNCTION public.fn_guard_shipment_cost_foundation_immutable();
+DROP TRIGGER IF EXISTS shipment_cost_events_immutable ON public.shipment_cost_events;
+CREATE TRIGGER shipment_cost_events_immutable BEFORE UPDATE OR DELETE ON public.shipment_cost_events
+FOR EACH ROW EXECUTE FUNCTION public.fn_guard_shipment_cost_foundation_immutable();
+DROP TRIGGER IF EXISTS shipment_cost_lines_posted_immutable ON public.shipment_cost_lines;
+CREATE TRIGGER shipment_cost_lines_posted_immutable BEFORE UPDATE OR DELETE ON public.shipment_cost_lines
+FOR EACH ROW EXECUTE FUNCTION public.fn_guard_shipment_cost_foundation_immutable();
+
+CREATE INDEX IF NOT EXISTS transport_trips_company_status_idx ON public.transport_trips(company_id,status,created_at DESC);
+CREATE INDEX IF NOT EXISTS trip_cargo_company_purchase_idx ON public.trip_cargo(company_id,purchase_id);
+CREATE INDEX IF NOT EXISTS transport_stages_company_trip_idx ON public.transport_stages(company_id,trip_id,stage_no);
+CREATE INDEX IF NOT EXISTS stage_cargo_company_stage_idx ON public.stage_cargo(company_id,stage_id);
+CREATE INDEX IF NOT EXISTS shipment_cost_lines_company_trip_idx ON public.shipment_cost_lines(company_id,trip_id,created_at DESC);
+CREATE INDEX IF NOT EXISTS shipment_cost_lines_company_payee_idx ON public.shipment_cost_lines(company_id,payee_contact_id);
+CREATE INDEX IF NOT EXISTS shipment_cost_allocations_company_purchase_idx ON public.shipment_cost_allocations(company_id,purchase_id);
+CREATE INDEX IF NOT EXISTS shipment_cost_payables_company_payee_idx ON public.shipment_cost_payables(company_id,payee_contact_id,status);
+CREATE INDEX IF NOT EXISTS shipment_cost_settlements_company_payable_idx ON public.shipment_cost_settlements(company_id,payable_id,settlement_date);
+
+DO $rls$
+DECLARE
+  v_table text;
+BEGIN
+  FOREACH v_table IN ARRAY ARRAY[
+    'transport_carrier_profiles','transport_trips','trip_cargo','transport_stages',
+    'stage_cargo','shipment_cost_lines','shipment_cost_allocations',
+    'shipment_cost_payables','shipment_cost_settlements','shipment_cost_events'
+  ] LOOP
+    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY',v_table);
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC, anon, authenticated, service_role',v_table);
+    EXECUTE format('GRANT SELECT ON TABLE public.%I TO authenticated',v_table);
+    EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I',v_table||'_company_read',v_table);
+    IF v_table IN ('shipment_cost_payables','shipment_cost_settlements') THEN
+      EXECUTE format(
+        'CREATE POLICY %I ON public.%I FOR SELECT TO authenticated USING (company_id=public.current_company_id() AND public.fn_has_manual_permission(ARRAY[''ap'']))',
+        v_table||'_company_read',v_table
+      );
+    ELSE
+      EXECUTE format(
+        'CREATE POLICY %I ON public.%I FOR SELECT TO authenticated USING (company_id=public.current_company_id() AND (public.fn_has_manual_permission(ARRAY[''shipments'']) OR public.fn_has_manual_permission(ARRAY[''ap''])))',
+        v_table||'_company_read',v_table
+      );
+    END IF;
+  END LOOP;
+END;
+$rls$;
+
+REVOKE ALL ON FUNCTION public.fn_validate_shipment_cost_foundation_links() FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.fn_guard_shipment_cost_foundation_immutable() FROM PUBLIC,anon,authenticated,service_role;
+
+NOTIFY pgrst,'reload schema';
+COMMIT;
+)
 );
 
 CREATE TABLE IF NOT EXISTS public.shipment_cost_events (
