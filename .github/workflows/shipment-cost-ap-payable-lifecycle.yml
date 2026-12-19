@@ -58,3 +58,24 @@ jobs:
         run: |
           set -euo pipefail
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/shipment_cost_ap_payable_lifecycle_runtime.sql
+          read -r company_id cost_id user_id < <(psql "$DATABASE_URL" -X -At -F ' ' -c "SELECT company_id,cost_line_id,user_id FROM public.shipment_cost_ap_concurrency_fixture LIMIT 1")
+          call_recognition() {
+            psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -At -c "SELECT set_config('test.company_id','$company_id',false); SELECT set_config('test.user_id','$user_id',false); SELECT set_config('test.permissions','finance,ap',false); SELECT public.rpc_post_shipment_cost_payable_v1('$cost_id',current_date,'ap-concurrent-recognize-001');"
+          }
+          call_recognition > /tmp/shipment-cost-ap-first.log 2>&1 &
+          first_pid=$!
+          sleep 0.2
+          call_recognition > /tmp/shipment-cost-ap-second.log 2>&1
+          wait "$first_pid"
+          if ! grep -q '"success": true' /tmp/shipment-cost-ap-first.log || ! grep -q '"success": true' /tmp/shipment-cost-ap-second.log; then
+            cat /tmp/shipment-cost-ap-first.log /tmp/shipment-cost-ap-second.log
+            echo "Concurrent Shipment Cost payable recognition failed"
+            exit 1
+          fi
+          replay_count=$(grep -h -c '"idempotent_replay": true' /tmp/shipment-cost-ap-first.log /tmp/shipment-cost-ap-second.log | awk '{s+=$1} END {print s+0}')
+          if [ "$replay_count" -ne 1 ]; then
+            cat /tmp/shipment-cost-ap-first.log /tmp/shipment-cost-ap-second.log
+            echo "Expected exactly one concurrent idempotent replay, got $replay_count"
+            exit 1
+          fi
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "DO \$\$ DECLARE n integer; BEGIN SELECT count(*) INTO n FROM public.shipment_cost_payables WHERE cost_line_id='$cost_id'; IF n<>1 THEN RAISE EXCEPTION 'Concurrent duplicate recognition created % payables',n; END IF; SELECT count(*) INTO n FROM public.shipment_cost_finance_requests WHERE company_id='$company_id' AND request_type='recognize_credit' AND idempotency_key='ap-concurrent-recognize-001'; IF n<>1 THEN RAISE EXCEPTION 'Concurrent request idempotency record count is %',n; END IF; END \$\$;"
