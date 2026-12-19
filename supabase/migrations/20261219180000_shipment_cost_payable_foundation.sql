@@ -158,6 +158,33 @@ CREATE TABLE IF NOT EXISTS public.stage_cargo (
   )
 );
 
+CREATE TABLE IF NOT EXISTS public.transport_trip_events (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  company_id uuid NOT NULL REFERENCES public.companies(id) ON DELETE CASCADE,
+  trip_id uuid NOT NULL,
+  stage_id uuid,
+  trip_cargo_id uuid,
+  stage_cargo_id uuid,
+  event_type text NOT NULL,
+  actor_profile_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
+  reason text,
+  before_snapshot jsonb NOT NULL DEFAULT '{}'::jsonb,
+  after_snapshot jsonb NOT NULL DEFAULT '{}'::jsonb,
+  evidence_sha256 text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT transport_trip_events_trip_fk FOREIGN KEY(company_id,trip_id)
+    REFERENCES public.transport_trips(company_id,id) ON DELETE RESTRICT,
+  CONSTRAINT transport_trip_events_stage_fk FOREIGN KEY(company_id,stage_id)
+    REFERENCES public.transport_stages(company_id,id) ON DELETE RESTRICT,
+  CONSTRAINT transport_trip_events_cargo_fk FOREIGN KEY(company_id,trip_cargo_id)
+    REFERENCES public.trip_cargo(company_id,id) ON DELETE RESTRICT,
+  CONSTRAINT transport_trip_events_stage_cargo_fk FOREIGN KEY(company_id,stage_cargo_id)
+    REFERENCES public.stage_cargo(company_id,id) ON DELETE RESTRICT,
+  CONSTRAINT transport_trip_events_hash_check CHECK (
+    evidence_sha256 IS NULL OR (length(evidence_sha256)=64 AND evidence_sha256 !~ '[^0-9a-f]')
+  )
+);
+
 CREATE TABLE IF NOT EXISTS public.shipment_cost_lines (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   company_id uuid NOT NULL REFERENCES public.companies(id) ON DELETE CASCADE,
@@ -336,7 +363,23 @@ DECLARE
   v_other_trip_cargo_qty numeric;
   v_trip_status text;
 BEGIN
-  IF TG_TABLE_NAME='shipment_cost_events' THEN
+  IF TG_TABLE_NAME='transport_trip_events' THEN
+    IF NOT EXISTS (SELECT 1 FROM public.profiles p WHERE p.id=NEW.actor_profile_id AND p.company_id=v_company) THEN
+      RAISE EXCEPTION 'Transport event actor must belong to the same company' USING ERRCODE='42501';
+    END IF;
+    IF NEW.stage_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.transport_stages s WHERE s.id=NEW.stage_id AND s.company_id=v_company AND s.trip_id=NEW.trip_id) THEN
+      RAISE EXCEPTION 'Transport event Stage must belong to the referenced Trip' USING ERRCODE='42501';
+    END IF;
+    IF NEW.trip_cargo_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.trip_cargo c WHERE c.id=NEW.trip_cargo_id AND c.company_id=v_company AND c.trip_id=NEW.trip_id) THEN
+      RAISE EXCEPTION 'Transport event Cargo must belong to the referenced Trip' USING ERRCODE='42501';
+    END IF;
+    IF NEW.stage_cargo_id IS NOT NULL AND NOT EXISTS (
+      SELECT 1 FROM public.stage_cargo sc JOIN public.transport_stages st ON st.id=sc.stage_id AND st.company_id=sc.company_id
+      WHERE sc.id=NEW.stage_cargo_id AND sc.company_id=v_company AND st.trip_id=NEW.trip_id
+    ) THEN
+      RAISE EXCEPTION 'Transport event Stage Cargo must belong to the referenced Trip' USING ERRCODE='42501';
+    END IF;
+  ELSIF TG_TABLE_NAME='shipment_cost_events' THEN
     IF NOT EXISTS (SELECT 1 FROM public.profiles p WHERE p.id=NEW.actor_profile_id AND p.company_id=v_company) THEN
       RAISE EXCEPTION 'Shipment cost event actor must belong to the same company' USING ERRCODE='42501';
     END IF;
@@ -473,7 +516,7 @@ SECURITY DEFINER
 SET search_path = pg_catalog, public, pg_temp
 AS $function$
 BEGIN
-  IF TG_TABLE_NAME IN ('shipment_cost_payables','shipment_cost_settlements','shipment_cost_events') THEN
+  IF TG_TABLE_NAME IN ('transport_trip_events','shipment_cost_payables','shipment_cost_settlements','shipment_cost_events') THEN
     RAISE EXCEPTION 'Shipment cost financial history is immutable; use a controlled reversal and replacement' USING ERRCODE='55000';
   END IF;
   IF TG_TABLE_NAME='shipment_cost_allocations' AND OLD.allocation_status<>'draft' THEN
@@ -492,6 +535,9 @@ CREATE TRIGGER transport_trips_company_guard BEFORE INSERT OR UPDATE ON public.t
 FOR EACH ROW EXECUTE FUNCTION public.fn_validate_shipment_cost_foundation_links();
 DROP TRIGGER IF EXISTS transport_stages_company_guard ON public.transport_stages;
 CREATE TRIGGER transport_stages_company_guard BEFORE INSERT OR UPDATE ON public.transport_stages
+FOR EACH ROW EXECUTE FUNCTION public.fn_validate_shipment_cost_foundation_links();
+DROP TRIGGER IF EXISTS transport_trip_events_company_guard ON public.transport_trip_events;
+CREATE TRIGGER transport_trip_events_company_guard BEFORE INSERT OR UPDATE ON public.transport_trip_events
 FOR EACH ROW EXECUTE FUNCTION public.fn_validate_shipment_cost_foundation_links();
 DROP TRIGGER IF EXISTS shipment_cost_events_company_guard ON public.shipment_cost_events;
 CREATE TRIGGER shipment_cost_events_company_guard BEFORE INSERT OR UPDATE ON public.shipment_cost_events
@@ -527,6 +573,9 @@ FOR EACH ROW EXECUTE FUNCTION public.fn_guard_shipment_cost_foundation_immutable
 DROP TRIGGER IF EXISTS shipment_cost_settlements_immutable ON public.shipment_cost_settlements;
 CREATE TRIGGER shipment_cost_settlements_immutable BEFORE UPDATE OR DELETE ON public.shipment_cost_settlements
 FOR EACH ROW EXECUTE FUNCTION public.fn_guard_shipment_cost_foundation_immutable();
+DROP TRIGGER IF EXISTS transport_trip_events_immutable ON public.transport_trip_events;
+CREATE TRIGGER transport_trip_events_immutable BEFORE UPDATE OR DELETE ON public.transport_trip_events
+FOR EACH ROW EXECUTE FUNCTION public.fn_guard_shipment_cost_foundation_immutable();
 DROP TRIGGER IF EXISTS shipment_cost_events_immutable ON public.shipment_cost_events;
 CREATE TRIGGER shipment_cost_events_immutable BEFORE UPDATE OR DELETE ON public.shipment_cost_events
 FOR EACH ROW EXECUTE FUNCTION public.fn_guard_shipment_cost_foundation_immutable();
@@ -538,6 +587,7 @@ CREATE INDEX IF NOT EXISTS transport_trips_company_status_idx ON public.transpor
 CREATE INDEX IF NOT EXISTS trip_cargo_company_purchase_idx ON public.trip_cargo(company_id,purchase_id);
 CREATE INDEX IF NOT EXISTS transport_stages_company_trip_idx ON public.transport_stages(company_id,trip_id,stage_no);
 CREATE INDEX IF NOT EXISTS stage_cargo_company_stage_idx ON public.stage_cargo(company_id,stage_id);
+CREATE INDEX IF NOT EXISTS transport_trip_events_company_trip_idx ON public.transport_trip_events(company_id,trip_id,created_at DESC);
 CREATE INDEX IF NOT EXISTS shipment_cost_lines_company_trip_idx ON public.shipment_cost_lines(company_id,trip_id,created_at DESC);
 CREATE INDEX IF NOT EXISTS shipment_cost_lines_company_payee_idx ON public.shipment_cost_lines(company_id,payee_contact_id);
 CREATE INDEX IF NOT EXISTS shipment_cost_allocations_company_purchase_idx ON public.shipment_cost_allocations(company_id,purchase_id);
@@ -550,7 +600,7 @@ DECLARE
 BEGIN
   FOREACH v_table IN ARRAY ARRAY[
     'transport_carrier_profiles','transport_trips','trip_cargo','transport_stages',
-    'stage_cargo','shipment_cost_lines','shipment_cost_allocations',
+    'stage_cargo','transport_trip_events','shipment_cost_lines','shipment_cost_allocations',
     'shipment_cost_payables','shipment_cost_settlements','shipment_cost_events'
   ] LOOP
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY',v_table);
