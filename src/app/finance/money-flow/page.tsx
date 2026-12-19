@@ -45,7 +45,11 @@ export default function MoneyFlowLedgerPage() {
   const [integritySummary, setIntegritySummary] = useState<any>(null)
   const [lastRefreshed, setLastRefreshed] = useState<string | null>(null)
   const [issueFilter, setIssueFilter] = useState(false)
-  const [resolvedIssues, setResolvedIssues] = useState<Set<string>>(new Set())
+  const [discrepancyCases, setDiscrepancyCases] = useState<any[]>([])
+  const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null)
+  const [caseEvents, setCaseEvents] = useState<any[]>([])
+  const [caseLoading, setCaseLoading] = useState(false)
+  const [caseError, setCaseError] = useState<string | null>(null)
   const [ledgerDetails, setLedgerDetails] = useState<any[]>([])
   const [detailGroup, setDetailGroup] = useState<string | null>(null)
   const [bankReconciliation, setBankReconciliation] = useState<any[]>([])
@@ -238,7 +242,45 @@ export default function MoneyFlowLedgerPage() {
     if (integrity?.purchases_ledger_link_missing_but_source_ledger_exists) issues.push('Legacy Purchases: source ledger exists but requires manual reconciliation')
     if (integrity?.posted_sales_without_ledger) issues.push('Legacy Sales: posted sales without ledger remain for manual review')
     if (integrity?.purchases_received_without_ledger) issues.push('Legacy Purchases: received purchases without ledger remain for manual review')
-    setAuditIssues(Array.from(new Set(issues)))
+    const uniqueIssues = Array.from(new Set(issues))
+    setAuditIssues(uniqueIssues)
+    // Persist each detected reconciliation issue using a deterministic SHA-256 identity.
+    // Empty snapshots are intentional: this page does not invent accounting before/after values.
+    try {
+      for (const issue of uniqueIssues) {
+        const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(issue.trim().toLowerCase()))
+        const issueHash = Array.from(new Uint8Array(digest)).map(x => x.toString(16).padStart(2, '0')).join('')
+        const category = /ledger|journal|debit|credit/i.test(issue) ? 'ledger'
+          : /stock|inventory|quantity|cost/i.test(issue) ? 'stock'
+          : /bank|cash|account mapping/i.test(issue) ? 'cash_bank'
+          : /receivable|\bAR\b/i.test(issue) ? 'ar'
+          : /payable|\bAP\b|purchase/i.test(issue) ? 'ap' : 'source_mapping'
+        const severity = /unbalanced|exceeds|non-positive|could not be loaded|negative/i.test(issue) ? 'critical'
+          : /missing|mismatch|without ledger/i.test(issue) ? 'high' : 'warning'
+        const sourceMatch = issue.match(/[0-9a-f]{8}-[0-9a-f-]{27,}/i)
+        const sourceRefs = { origin: 'money_flow_reconciliation', issue_text: issue, source_id: sourceMatch?.[0] || null }
+        const { error: createError } = await supabase.rpc('rpc_create_discrepancy_case', {
+          p_issue_key: 'money-flow:' + issueHash,
+          p_category: category,
+          p_severity: severity,
+          p_summary: issue.slice(0, 1000),
+          p_source_refs: sourceRefs,
+          p_before_snapshot: {},
+          p_after_snapshot: {},
+        })
+        if (createError) throw createError
+      }
+      const { data: cases, error: casesError } = await supabase
+        .from('discrepancy_cases')
+        .select('id,issue_key,category,severity,status,summary,source_refs,before_snapshot,after_snapshot,root_cause,created_by,created_at,updated_at,assigned_to,investigation_submitted_by,resolved_by,verified_by,closed_by')
+        .eq('company_id', companyId)
+        .order('updated_at', { ascending: false })
+        .limit(100)
+      if (casesError) throw casesError
+      setDiscrepancyCases(cases || [])
+    } catch (caseLoadError: any) {
+      setCaseError('Discrepancy Case များကို သိမ်းဆည်း/ဖတ်ရှု၍မရပါ။ Permission နှင့် DB migration ကို စစ်ဆေးပါ။ ' + (caseLoadError?.message || ''))
+    }
     setEntries(rows)
     setLastRefreshed(new Date().toLocaleString())
     setLoading(false)
@@ -262,7 +304,46 @@ export default function MoneyFlowLedgerPage() {
 
   const accountReconciliation = accountSummary.map(a => ({...a, net:a.in-a.out, expected:a.current === null ? null : a.current-a.in+a.out}))
 
-  const issueMeta = (issue: string) => {
+  const loadCaseTimeline = async (caseId: string) => {
+    setSelectedCaseId(caseId)
+    setCaseLoading(true)
+    setCaseError(null)
+    const [{ data: events, error: eventsError }, { data: evidence, error: evidenceError }] = await Promise.all([
+      supabase.from('discrepancy_case_events').select('id,event_type,actor_id,from_status,to_status,reason,payload,created_at').eq('case_id', caseId).order('created_at'),
+      supabase.from('discrepancy_evidence').select('id,evidence_type,storage_uri,content_sha256,caption,added_by,created_at').eq('case_id', caseId).order('created_at'),
+    ])
+    if (eventsError || evidenceError) {
+      setCaseError('Case Timeline / Evidence ကို ဖတ်မရပါ။')
+      setCaseEvents([])
+    } else {
+      setCaseEvents([...(events || []).map((x:any) => ({...x, rowType:'event'})), ...(evidence || []).map((x:any) => ({...x, rowType:'evidence', event_type:'Evidence added', actor_id:x.added_by, reason:x.caption}))].sort((a:any,b:any)=>new Date(a.created_at).getTime()-new Date(b.created_at).getTime()))
+    }
+    setCaseLoading(false)
+  }
+
+  const transitionCase = async (nextStatus: string) => {
+    if (!selectedCaseId) return
+    const reason = window.prompt('ဤအခြေအနေပြောင်းလဲမှုအတွက် အကြောင်းပြချက်ရေးပါ')
+    if (!reason?.trim()) return
+    const selected = discrepancyCases.find(x => x.id === selectedCaseId)
+    const { error } = await supabase.rpc('rpc_transition_discrepancy_case', {
+      p_case_id: selectedCaseId,
+      p_to_status: nextStatus,
+      p_reason: reason.trim(),
+      p_root_cause: nextStatus === 'resolved' ? (selected?.root_cause || 'Unknown / Under Investigation') : null,
+    })
+    if (error) {
+      setCaseError('Status ပြောင်းလဲမှု မအောင်မြင်ပါ။ ' + error.message)
+      return
+    }
+    const companyId = await getCompanyId()
+    if (companyId) {
+      const { data } = await supabase.from('discrepancy_cases').select('*').eq('company_id', companyId).order('updated_at', {ascending:false}).limit(100)
+      setDiscrepancyCases(data || [])
+    }
+    await loadCaseTimeline(selectedCaseId)
+  }
+
     const source = ['POS Sale','AR Payment','AP Payment','Expense','Sales Return'].find(s => issue.startsWith(s))
     const href: Record<string,string> = {
       'POS Sale':'/reports/sales',
@@ -355,10 +436,10 @@ export default function MoneyFlowLedgerPage() {
               <div className="font-bold text-[var(--color-text)]"><TriangleAlert className="inline w-4 h-4 mr-1.5 align-[-2px] text-warning" />Audit Issues</div>
               <div className="text-xs mt-1 text-[var(--color-text-secondary)]">Data mapping / loading anomalies that need review — not a claim of accounting error.</div>
             </div>
-            <button onClick={()=>setIssueFilter(v=>!v)} className={`px-2.5 py-1 min-h-11 rounded-full text-xs font-bold ${auditIssues.length ? 'bg-warning-bg text-warning' : 'bg-success-bg text-success'}`}>{auditIssues.filter(i=>!resolvedIssues.has(i)).length ? auditIssues.filter(i=>!resolvedIssues.has(i)).length + ' review' : '✓ Clear'}</button>
+            <button onClick={()=>setIssueFilter(v=>!v)} className={`px-2.5 py-1 min-h-11 rounded-full text-xs font-bold ${auditIssues.length ? 'bg-warning-bg text-warning' : 'bg-success-bg text-success'}`}>{auditIssues.length ? auditIssues.length + ' review' : '✓ Clear'}</button>
           </div>
           {auditIssues.length > 0 && <div className="mt-3 space-y-1.5">
-            {auditIssues.filter(issue => !resolvedIssues.has(issue)).slice(0,6).map((issue,i)=>{
+            {auditIssues.slice(0,6).map((issue,i)=>{
               const meta = issueMeta(issue)
               return <div key={issue} className="rounded-lg px-3 py-2 bg-warning-bg text-warning">
                 <div className="flex items-start gap-2">
@@ -369,12 +450,11 @@ export default function MoneyFlowLedgerPage() {
                 <div className="mt-2 flex items-center gap-2">
                   {meta.href && <button onClick={()=>{ if(meta.href) window.location.href=meta.href }} className="min-h-11 px-2 inline-flex items-center text-xs font-semibold underline">Review {meta.source}</button>}
                   {issue.startsWith('Ledger group ') && <button onClick={()=>openLedgerGroup(issue.match(/Ledger group ([0-9a-f-]{36})/)?.[1] || '')} className="min-h-11 px-2 inline-flex items-center text-xs font-semibold underline">View ledger rows</button>}
-                  <button onClick={()=>setResolvedIssues(prev=>new Set(prev).add(issue))} className="min-h-11 px-2 inline-flex items-center text-xs font-semibold opacity-70 hover:opacity-100">Mark reviewed</button>
                 </div>
               </div>
             })}
             {issueFilter && auditIssues.length > 0 && <div className="mt-2 text-xs font-semibold text-info">Filtered to records associated with review issues</div>}
-            {auditIssues.filter(issue => !resolvedIssues.has(issue)).length > 6 && <div className="text-xs text-[var(--color-text-secondary)]">+{auditIssues.filter(issue => !resolvedIssues.has(issue)).length-6} more issues</div>}
+            {auditIssues.length > 6 && <div className="text-xs text-[var(--color-text-secondary)]">+{auditIssues.length-6} more issues</div>}
           </div>}
           {lastRefreshed && <div className="mt-2 text-xs text-[var(--color-text-secondary)]">Last refreshed: {lastRefreshed}</div>}
           {detailGroup && (
@@ -387,6 +467,30 @@ export default function MoneyFlowLedgerPage() {
             </div>
           )}
         </div>
+
+        <section className="rounded-2xl p-4 mb-4 bg-surface-1 border border-line">
+          <div className="flex items-center justify-between gap-3 mb-3">
+            <div><h2 className="font-bold text-[var(--color-text)]">Persistent Discrepancy Cases</h2><p className="text-xs text-[var(--color-text-secondary)]">Reconciliation issue များကို DB တွင်သိမ်းဆည်းပြီး စစ်ဆေးမှုမှတ်တမ်းနှင့် ချိတ်ဆက်ထားသည်။</p></div>
+            <span className="text-xs font-semibold">{discrepancyCases.length} cases</span>
+          </div>
+          {caseError && <p role="alert" className="text-xs text-danger mb-2">{caseError}</p>}
+          <div className="space-y-2">
+            {discrepancyCases.map((c:any) => <button key={c.id} onClick={()=>void loadCaseTimeline(c.id)} className={`w-full text-left rounded-xl p-3 border ${selectedCaseId===c.id?'border-[var(--color-primary)] bg-canvas':'border-line bg-canvas'}`}>
+              <div className="flex flex-wrap items-center gap-2"><b className="text-xs">{c.severity.toUpperCase()}</b><span className="text-xs">{c.category}</span><span className="ml-auto text-xs font-semibold">{c.status.replaceAll('_',' ').toUpperCase()}</span></div>
+              <p className="text-sm mt-1">{c.summary}</p><p className="text-[10px] mt-1 text-[var(--color-text-secondary)]">Case {c.id} · Updated {new Date(c.updated_at).toLocaleString()}</p>
+            </button>)}
+            {!discrepancyCases.length && !caseError && <p className="text-xs text-[var(--color-text-secondary)]">လက်ရှိကာလတွင် Persistent Case မရှိသေးပါ။</p>}
+          </div>
+          {selectedCaseId && <div className="mt-3 rounded-xl border border-line p-3">
+            <div className="flex items-center justify-between gap-2"><b className="text-sm">Case Investigation Timeline</b><button className="text-xs underline min-h-11 px-2" onClick={()=>setSelectedCaseId(null)}>Close</button></div>
+            {caseLoading ? <p className="text-xs py-3">Loading timeline…</p> : <div className="mt-2 space-y-2">{caseEvents.map((e:any)=><div key={e.rowType+'-'+e.id} className="border-l-2 border-line pl-3 py-1">
+              <p className="text-xs font-semibold">{e.event_type?.replaceAll('_',' ')} · {new Date(e.created_at).toLocaleString()}</p><p className="text-xs text-[var(--color-text-secondary)]">Actor: {e.actor_id}</p>{e.reason && <p className="text-xs">{e.reason}</p>}
+              {e.payload?.root_cause && <p className="text-xs">Root cause: {e.payload.root_cause}</p>}
+              {e.rowType==='evidence' && <p className="text-xs break-all">SHA-256: {e.content_sha256 || 'Not supplied'} · {e.storage_uri || ''}</p>}
+            </div>)}</div>}
+            {(() => { const c=discrepancyCases.find((x:any)=>x.id===selectedCaseId); if(!c) return null; const next:Record<string,string>={open:'investigating',investigating:'awaiting_approval',awaiting_approval:'resolved',resolved:'verified',verified:'closed'}; const n=next[c.status]; return n ? <button onClick={()=>void transitionCase(n)} className="mt-3 min-h-11 px-3 rounded-lg bg-[var(--color-primary)] text-white text-xs font-semibold">Move to {n.replaceAll('_',' ')}</button> : <p className="mt-3 text-xs">Case closed.</p> })()}
+          </div>}
+        </section>
 
         {bankReconciliation.some((b:any) => b.status === 'legacy') && (
           <div className="rounded-2xl p-4 mb-4 bg-surface-1 border border-amber-500">
