@@ -38,7 +38,9 @@ CREATE TABLE IF NOT EXISTS public.discrepancy_evidence (
   added_by uuid NOT NULL,
   created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   CHECK (storage_uri IS NOT NULL OR content_sha256 IS NOT NULL),
-  CHECK (content_sha256 IS NULL OR content_sha256 ~ '^[0-9a-f]{64}
+  CHECK (content_sha256 IS NULL OR content_sha256 ~ '^[0-9a-f]{64}$'),
+  FOREIGN KEY (company_id, case_id) REFERENCES public.discrepancy_cases(company_id, id) ON DELETE RESTRICT
+);
 
 CREATE TABLE IF NOT EXISTS public.discrepancy_case_events (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
