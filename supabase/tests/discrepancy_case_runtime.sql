@@ -67,13 +67,19 @@ BEGIN
 
   v_case := public.rpc_create_discrepancy_case(
     'ledger:entry-group:0001','ledger','critical','Unbalanced ledger group',
-    jsonb_build_object('entry_group_id','00000000-0000-4000-8000-000000000001')
+    jsonb_build_object('entry_group_id','00000000-0000-4000-8000-000000000001'),
+    jsonb_build_object('debit',300000,'credit',0),
+    jsonb_build_object('debit',300000,'credit',300000)
   );
   v_replay := public.rpc_create_discrepancy_case(
     'ledger:entry-group:0001','ledger','critical','Unbalanced ledger group',
-    jsonb_build_object('entry_group_id','00000000-0000-4000-8000-000000000001')
+    jsonb_build_object('entry_group_id','00000000-0000-4000-8000-000000000001'),
+    jsonb_build_object('debit',300000,'credit',0),
+    jsonb_build_object('debit',300000,'credit',300000)
   );
   IF v_case IS DISTINCT FROM v_replay
+     OR (SELECT before_snapshot FROM public.discrepancy_cases WHERE id=v_case) <> '{"debit": 300000, "credit": 0}'::jsonb
+     OR (SELECT after_snapshot FROM public.discrepancy_cases WHERE id=v_case) <> '{"debit": 300000, "credit": 300000}'::jsonb
      OR (SELECT count(*) FROM public.discrepancy_cases WHERE company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')<>1
      OR (SELECT count(*) FROM public.discrepancy_case_events WHERE case_id=v_case AND event_type='case_opened')<>1 THEN
     RAISE EXCEPTION 'Idempotent case creation created duplicate cases or opening events';
@@ -161,9 +167,9 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
 
-  IF has_function_privilege('anon','public.rpc_create_discrepancy_case(text,text,text,text,jsonb)','EXECUTE')
-     OR has_function_privilege('service_role','public.rpc_create_discrepancy_case(text,text,text,text,jsonb)','EXECUTE')
-     OR NOT has_function_privilege('authenticated','public.rpc_create_discrepancy_case(text,text,text,text,jsonb)','EXECUTE') THEN
+  IF has_function_privilege('anon','public.rpc_create_discrepancy_case(text,text,text,text,jsonb,jsonb,jsonb)','EXECUTE')
+     OR has_function_privilege('service_role','public.rpc_create_discrepancy_case(text,text,text,text,jsonb,jsonb,jsonb)','EXECUTE')
+     OR NOT has_function_privilege('authenticated','public.rpc_create_discrepancy_case(text,text,text,text,jsonb,jsonb,jsonb)','EXECUTE') THEN
     RAISE EXCEPTION 'Case RPC execution ACL is not least-privilege';
   END IF;
   IF has_table_privilege('authenticated','public.discrepancy_cases','INSERT')
