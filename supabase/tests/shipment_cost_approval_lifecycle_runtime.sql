@@ -46,6 +46,18 @@ BEGIN
   trip_id,NULL,'freight','Approval lifecycle test',100,'MMK',supplier_id,now(),
   'capitalizable',NULL,'approval-cost-create-001');
  cost_approve:=(r->>'cost_line_id')::uuid;
+ IF NOT EXISTS (
+  SELECT 1 FROM public.shipment_cost_lines l
+  JOIN public.fx_conversion_snapshots s
+    ON s.company_id=l.company_id AND s.id=l.fx_conversion_snapshot_id
+  WHERE l.id=cost_approve AND l.fx_rate_id IS NULL
+    AND s.source_type='shipment_cost_line' AND s.source_id=l.id::text
+    AND s.source_currency_code='MMK' AND s.functional_currency_code='MMK'
+    AND s.fx_rate=1 AND s.fx_rate_id IS NULL
+    AND s.source_amount=l.amount AND s.functional_amount=l.functional_amount
+ ) THEN
+  RAISE EXCEPTION 'Same-currency cost must have a valid immutable 1:1 snapshot without an FX rate row';
+ END IF;
  r:=public.rpc_submit_shipment_cost_line_v1(cost_approve,'approval-submit-0001');
  IF r->>'approval_status'<>'submitted' THEN RAISE EXCEPTION 'Cost was not submitted'; END IF;
  replay:=public.rpc_submit_shipment_cost_line_v1(cost_approve,'approval-submit-0001');
