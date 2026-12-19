@@ -912,12 +912,14 @@ export default function ARPage() {
                         <div className="erp-record-metric"><p className="erp-record-metric-label">{t.ar_paid}</p><p className="erp-record-metric-value erp-record-metric-value--success">K {Number(s.amount_received).toLocaleString()}</p></div>
                         <div className="erp-record-metric"><p className="erp-record-metric-label">{t.ar_col_debt}</p><p className="erp-record-metric-value erp-record-metric-value--warning">K {debt.toLocaleString()}</p></div>
                       </div>
-                      {debt > 0 && s.payment_enabled && (
+                      {debt > 0 && (
                         <div className="erp-record-card-actions">
                           <Link href={`/finance/ar/${s.id}`} onClick={e => e.stopPropagation()} className="erp-record-action erp-record-action--tone">{t.ar_source_detail.source_detail} <ChevronRight className="w-4 h-4" aria-hidden="true" /></Link>
-                          <button type="button" onClick={(e) => { e.stopPropagation(); openReceive(s); }} className="erp-record-action erp-record-action--success">
-                            <Banknote className="w-4 h-4" aria-hidden="true" />{t.ar_receive_btn}
-                          </button>
+                          {s.payment_enabled && (
+                            <button type="button" onClick={(e) => { e.stopPropagation(); openReceive(s); }} className="erp-record-action erp-record-action--success">
+                              <Banknote className="w-4 h-4" aria-hidden="true" />{t.ar_receive_btn}
+                            </button>
+                          )}
                         </div>
                       )}
                     </article>
