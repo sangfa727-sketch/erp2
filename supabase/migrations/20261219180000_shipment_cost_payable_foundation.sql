@@ -125,7 +125,7 @@ CREATE TABLE IF NOT EXISTS public.transport_stages (
     AND length(trim(carrier_name_snapshot)) BETWEEN 1 AND 160
   ),
   CONSTRAINT transport_stages_arrival_check CHECK (
-    actual_arrival_at IS NULL OR actual_departure_at IS NULL OR actual_arrival_at >= actual_departure_at
+    actual_arrival_at IS NULL OR (actual_departure_at IS NOT NULL AND actual_arrival_at >= actual_departure_at)
   )
 );
 
@@ -226,7 +226,7 @@ CREATE TABLE IF NOT EXISTS public.shipment_cost_lines (
     (functional_currency_code IS NULL AND fx_rate IS NULL AND functional_amount IS NULL AND fx_rate_date IS NULL AND fx_source IS NULL)
     OR
     (functional_currency_code IS NOT NULL AND fx_rate IS NOT NULL AND functional_amount IS NOT NULL
-      AND fx_rate_date IS NOT NULL AND length(trim(fx_source)) BETWEEN 1 AND 120 AND length(functional_currency_code)=3
+      AND fx_rate_date IS NOT NULL AND fx_source IS NOT NULL AND length(trim(fx_source)) BETWEEN 1 AND 120 AND length(functional_currency_code)=3
       AND functional_currency_code=upper(functional_currency_code)
       AND functional_currency_code !~ '[^A-Z]'
       AND fx_rate > 0 AND fx_rate::text NOT IN ('NaN','Infinity','-Infinity')
@@ -267,9 +267,9 @@ CREATE TABLE IF NOT EXISTS public.shipment_cost_allocations (
   ),
   CONSTRAINT shipment_cost_allocations_basis_check CHECK (
     (allocation_basis IN ('direct','manual') AND basis_quantity IS NULL AND basis_value IS NULL)
-    OR (allocation_basis='quantity' AND basis_quantity > 0 AND basis_unit IS NOT NULL)
-    OR (allocation_basis IN ('weight','volume') AND basis_quantity > 0 AND basis_unit IS NOT NULL)
-    OR (allocation_basis='value' AND basis_value > 0)
+    OR (allocation_basis='quantity' AND basis_quantity IS NOT NULL AND basis_quantity > 0 AND basis_unit IS NOT NULL)
+    OR (allocation_basis IN ('weight','volume') AND basis_quantity IS NOT NULL AND basis_quantity > 0 AND basis_unit IS NOT NULL)
+    OR (allocation_basis='value' AND basis_value IS NOT NULL AND basis_value > 0)
   )
 );
 
