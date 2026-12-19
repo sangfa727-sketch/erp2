@@ -1044,6 +1044,9 @@
     "read_only_note": "Ledger မှတ်တမ်းများကို စစ်ဆေးရန်သာ ပြသထားသည်။ ဤစာမျက်နှာမှ စာရင်းတင်ခြင်း၊ ပြင်ဆင်ခြင်း၊ Reconcile သို့မဟုတ် Auto-repair မလုပ်ပါ။",
     "unknown_customer": "မသိရှိရသော Customer",
     "payment": "ငွေလက်ခံမှု",
-    "source_detail": "မူရင်းမှတ်တမ်း"
+    "source_detail": "မူရင်းမှတ်တမ်း",
+    "sale_transaction": "အရောင်းစာရင်း",
+    "ledger_ar_total": "AR Ledger စုစုပေါင်း",
+    "voided": "ပယ်ဖျက်ပြီး"
   }
 }
