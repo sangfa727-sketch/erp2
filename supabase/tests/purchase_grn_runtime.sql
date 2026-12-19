@@ -301,3 +301,35 @@ BEGIN
  END IF;
 END
 $runtime$;
+
+
+-- Pause the first concurrent receipt inside its journal transaction so the
+-- second identical request must wait on the same Purchase/GRN serialization.
+CREATE OR REPLACE FUNCTION public.test_pause_grn_ledger_insert()
+RETURNS trigger LANGUAGE plpgsql AS $pause$
+BEGIN
+ IF current_setting('test.pause_grn',true)='yes' THEN
+   PERFORM set_config('test.pause_grn','no',true);
+   PERFORM pg_sleep(4);
+ END IF;
+ RETURN NEW;
+END
+$pause$;
+CREATE TRIGGER test_pause_grn_ledger_insert
+BEFORE INSERT ON public.ledger
+FOR EACH ROW EXECUTE FUNCTION public.test_pause_grn_ledger_insert();
+
+INSERT INTO public.products(id,company_id,name,base_cost,landing_cost,stock_qty)
+VALUES('44444444-4444-4444-8444-444444444444',
+       'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Concurrent GRN Product',0,0,0);
+INSERT INTO public.purchases(
+ id,company_id,supplier_id,items_total,amount_paid,prepaid_amount,transport_fee,is_received
+) VALUES(
+ '55555555-5555-4555-8555-555555555555',
+ 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+ 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,0,false
+);
+INSERT INTO public.purchase_items(id,purchase_id,product_id,qty,unit_price,received_qty)
+VALUES('66666666-6666-4666-8666-666666666666',
+       '55555555-5555-4555-8555-555555555555',
+       '44444444-4444-4444-8444-444444444444',1,100,0);
