@@ -59,6 +59,9 @@ export default function MoneyFlowLedgerPage() {
   const load = async () => {
     const requestId = ++loadSequence.current
     setLoading(true)
+    setSelectedCaseId(null)
+    setCaseEvents([])
+    setCaseError(null)
     if (!from || !to || from > to) {
       setEntries([])
       setOpeningBalances({})
@@ -267,6 +270,7 @@ export default function MoneyFlowLedgerPage() {
     // Empty snapshots are intentional: this page does not invent accounting before/after values.
     try {
       for (const issue of uniqueIssues) {
+        if (requestId !== loadSequence.current || await getCompanyId() !== companyId) return
         const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(issue.trim().toLowerCase()))
         const issueHash = Array.from(new Uint8Array(digest)).map(x => x.toString(16).padStart(2, '0')).join('')
         const category = /ledger|journal|debit|credit/i.test(issue) ? 'ledger'
@@ -291,6 +295,7 @@ export default function MoneyFlowLedgerPage() {
           source_id: ledgerGroupMatch?.[1] || sourceRecord?.id || sourceMatch?.[0] || null,
           source_reference: sourceRecord?.trans_no || sourceRecord?.id || ledgerGroupMatch?.[1] || null,
         }
+        if (requestId !== loadSequence.current || await getCompanyId() !== companyId) return
         const { error: createError } = await supabase.rpc('rpc_create_discrepancy_case', {
           p_issue_key: 'money-flow:' + issueHash,
           p_category: category,
@@ -300,17 +305,24 @@ export default function MoneyFlowLedgerPage() {
           p_before_snapshot: {},
           p_after_snapshot: {},
         })
+        if (requestId !== loadSequence.current) return
         if (createError) throw createError
       }
+      if (requestId !== loadSequence.current || await getCompanyId() !== companyId) return
       const { data: cases, error: casesError } = await supabase
         .from('discrepancy_cases')
         .select('id,issue_key,category,severity,status,summary,source_refs,before_snapshot,after_snapshot,root_cause,created_by,created_at,updated_at,assigned_to,investigation_submitted_by,resolved_by,verified_by,closed_by')
         .eq('company_id', companyId)
         .order('updated_at', { ascending: false })
         .limit(100)
+      if (requestId !== loadSequence.current) return
       if (casesError) throw casesError
       setDiscrepancyCases(cases || [])
     } catch (caseLoadError: any) {
+      if (requestId !== loadSequence.current) return
+      setDiscrepancyCases([])
+      setSelectedCaseId(null)
+      setCaseEvents([])
       setCaseError('Discrepancy Case များကို သိမ်းဆည်း/ဖတ်ရှု၍မရပါ။ Permission နှင့် DB migration ကို စစ်ဆေးပါ။ ' + (caseLoadError?.message || ''))
     }
     setEntries(rows)
