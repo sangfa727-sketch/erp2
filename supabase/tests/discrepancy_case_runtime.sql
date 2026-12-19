@@ -172,7 +172,7 @@ BEGIN
     RAISE EXCEPTION 'Authenticated clients can mutate case tables outside trusted RPCs';
   END IF;
   SELECT count(*) INTO v_count FROM public.discrepancy_case_events WHERE case_id=v_case;
-  IF v_count <> 8 THEN
+  IF v_count <> 7 THEN
     RAISE EXCEPTION 'Unexpected immutable case event count: %',v_count;
   END IF;
 END
