@@ -68,6 +68,7 @@ export default function ShipmentCostAPSection() {
   const [bankAccountId, setBankAccountId] = useState('')
   const [settlementDate, setSettlementDate] = useState(getLocalDateInput())
   const [saving, setSaving] = useState(false)
+  const [requestLocked, setRequestLocked] = useState(false)
   const [actionError, setActionError] = useState('')
   const [actionMessage, setActionMessage] = useState('')
 
@@ -128,10 +129,11 @@ export default function ShipmentCostAPSection() {
     setSettlementDate(getLocalDateInput())
     setActionError('')
     setActionMessage('')
+    setRequestLocked(false)
   }
 
   const closeSettlement = () => {
-    if (saving) return
+    if (saving || requestLocked) return
     setSelected(null)
     setActionError('')
   }
@@ -173,18 +175,25 @@ export default function ShipmentCostAPSection() {
     }
     const storageKey = `erp2:shipment-cost-ap:settlement:${selected.payable_id}`
     try {
-      const idempotencyKey = await getPendingRequestKey(storageKey, payload)
+      const idempotencyKey = await getPendingRequestKey(storageKey, payload, undefined, { blockDifferentAttempted: true })
       markPendingRequestAttempted(storageKey, idempotencyKey)
+      setRequestLocked(true)
       const { data, error: rpcError } = await supabase.rpc('rpc_settle_shipment_cost_payable_v1', {
         ...payload,
         p_idempotency_key: idempotencyKey,
       })
-      if (rpcError) throw rpcError
+      if (rpcError) {
+        // A definitive PostgREST error means the transaction was rejected; a retry may be edited.
+        clearPendingRequest(storageKey, idempotencyKey)
+        setRequestLocked(false)
+        throw rpcError
+      }
       const response = data as { success?: boolean; outstanding_amount?: number; settlement_status?: string }
       if (!response?.success) throw new Error('Settlement response was not confirmed')
       clearPendingRequest(storageKey, idempotencyKey)
       setActionMessage('ပေးချေမှုကို မှတ်တမ်းတင်ပြီးပါပြီ။')
       setSelected(null)
+      setRequestLocked(false)
       await load()
     } catch (cause) {
       const diagnostic = cause as { code?: unknown; message?: unknown }
@@ -320,7 +329,7 @@ export default function ShipmentCostAPSection() {
             <div>
               <label htmlFor="shipment-cost-settlement-amount" className="mb-1 block text-sm font-medium text-ink">ပေးချေမည့်ပမာဏ</label>
               <input id="shipment-cost-settlement-amount" type="number" min="0.000001" max={maxAmount}
-                step="any" inputMode="decimal" value={amount} onChange={event => setAmount(event.target.value)}
+                step="any" inputMode="decimal" value={amount} onChange={event => setAmount(event.target.value)} disabled={requestLocked}
                 className="w-full rounded-lg border border-line bg-surface-1 p-3 text-base text-ink" />
               <p className="mt-1 text-xs text-ink-muted">အများဆုံး: {money(maxAmount,selected.currency_code)}</p>
             </div>
@@ -328,7 +337,7 @@ export default function ShipmentCostAPSection() {
             <div>
               <label htmlFor="shipment-cost-payment-method" className="mb-1 block text-sm font-medium text-ink">ပေးချေမှုနည်းလမ်း</label>
               <select id="shipment-cost-payment-method" value={paymentMethod}
-                onChange={event => { setPaymentMethod(event.target.value as 'cash' | 'bank'); setBankAccountId('') }}
+                onChange={event => { setPaymentMethod(event.target.value as 'cash' | 'bank'); setBankAccountId('') }} disabled={requestLocked}
                 className="w-full rounded-lg border border-line bg-surface-1 p-3 text-sm text-ink">
                 <option value="cash">Cash</option>
                 <option value="bank">Bank</option>
@@ -338,7 +347,7 @@ export default function ShipmentCostAPSection() {
             {paymentMethod === 'bank' && (
               <div>
                 <label htmlFor="shipment-cost-bank-account" className="mb-1 block text-sm font-medium text-ink">Bank Account</label>
-                <select id="shipment-cost-bank-account" value={bankAccountId} onChange={event => setBankAccountId(event.target.value)}
+                <select id="shipment-cost-bank-account" value={bankAccountId} onChange={event => setBankAccountId(event.target.value)} disabled={requestLocked}
                   className="w-full rounded-lg border border-line bg-surface-1 p-3 text-sm text-ink">
                   <option value="">Bank Account ရွေးချယ်ပါ</option>
                   {bankAccounts.map(account => (
@@ -354,7 +363,7 @@ export default function ShipmentCostAPSection() {
             <div>
               <label htmlFor="shipment-cost-settlement-date" className="mb-1 block text-sm font-medium text-ink">ပေးချေသည့်နေ့စွဲ</label>
               <input id="shipment-cost-settlement-date" type="date" value={settlementDate}
-                onChange={event => setSettlementDate(event.target.value)}
+                onChange={event => setSettlementDate(event.target.value)} disabled={requestLocked}
                 className="w-full rounded-lg border border-line bg-surface-1 p-3 text-sm text-ink" />
             </div>
 
@@ -365,7 +374,7 @@ export default function ShipmentCostAPSection() {
               <button type="button" onClick={() => void handleSettle()}
                 disabled={saving || !selected.payment_enabled || maxAmount <= 0 || (paymentMethod === 'bank' && (!bankAccountId || !selectedBank))}
                 className="min-h-11 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
-                {saving ? 'သိမ်းဆည်းနေသည်…' : 'ပေးချေမှု အတည်ပြုမည်'}
+                {saving ? 'သိမ်းဆည်းနေသည်…' : requestLocked ? 'တူညီသော ပေးချေမှုကို ပြန်စမ်းမည်' : 'ပေးချေမှု အတည်ပြုမည်'}
               </button>
             </div>
           </div>
