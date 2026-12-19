@@ -53,7 +53,7 @@ BEGIN
   r:=public.rpc_create_transport_trip_v1('TRIP-RPC-001',NULL, 'two-stage test','trip-create-0001');
   trip_id:=(r->>'trip_id')::uuid;
   PERFORM set_config('test.created_trip_id',trip_id::text,false);
-  replay:public.rpc_create_transport_trip_v1('TRIP-RPC-001',NULL, 'two-stage test','trip-create-0001');
+  replay:=public.rpc_create_transport_trip_v1('TRIP-RPC-001',NULL, 'two-stage test','trip-create-0001');
   IF (replay->>'trip_id')::uuid<>trip_id OR (replay->>'idempotent_replay')::boolean IS NOT TRUE THEN
     RAISE EXCEPTION 'Trip create retry did not return the original result';
   END IF;
