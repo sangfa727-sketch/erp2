@@ -363,7 +363,7 @@ DECLARE
   v_company uuid; v_user uuid; v_payable public.shipment_cost_payables%ROWTYPE;
   v_supplier_balance numeric; v_supplier_name text; v_bank_balance numeric;
   v_date date; v_method text:=lower(trim(coalesce(p_payment_method,'')));
-  v_paid numeric; v_paid_ledger numeric; v_paid_cash_ledger numeric; v_outstanding numeric;
+  v_paid numeric; v_outstanding numeric;
   v_payload jsonb; v_replay jsonb; v_response jsonb;
   v_settlement_id uuid:=gen_random_uuid(); v_group_id uuid:=gen_random_uuid();
   v_before jsonb;
@@ -396,16 +396,24 @@ BEGIN
   SELECT coalesce(sum(s.amount),0) INTO v_paid
   FROM public.shipment_cost_settlements s
   WHERE s.company_id=v_company AND s.payable_id=p_payable_id;
-  SELECT coalesce(sum(l.debit-l.credit),0) INTO v_paid_ledger
-  FROM public.shipment_cost_settlements s
-  JOIN public.ledger l ON l.company_id=s.company_id AND l.ref_id=s.id AND l.account_code='2100'
-  WHERE s.company_id=v_company AND s.payable_id=p_payable_id;
-  SELECT coalesce(sum(l.credit-l.debit),0) INTO v_paid_cash_ledger
-  FROM public.shipment_cost_settlements s
-  JOIN public.ledger l ON l.company_id=s.company_id AND l.ref_id=s.id AND l.account_code='1001'
-  WHERE s.company_id=v_company AND s.payable_id=p_payable_id;
-  IF abs(v_paid-v_paid_ledger)>0.000001 OR abs(v_paid-v_paid_cash_ledger)>0.000001 THEN
-    RAISE EXCEPTION 'Shipment Cost settlement records do not reconcile to both AP and Cash/Bank ledger legs; settlement is blocked' USING ERRCODE='22023';
+  IF EXISTS (
+    SELECT 1
+    FROM public.shipment_cost_settlements s
+    LEFT JOIN LATERAL (
+      SELECT count(*)::integer AS line_count,
+        coalesce(sum(l.debit) FILTER (WHERE l.account_code='2100'),0) AS ap_debit,
+        coalesce(sum(l.credit) FILTER (WHERE l.account_code='2100'),0) AS ap_credit,
+        coalesce(sum(l.debit) FILTER (WHERE l.account_code='1001'),0) AS cash_debit,
+        coalesce(sum(l.credit) FILTER (WHERE l.account_code='1001'),0) AS cash_credit
+      FROM public.ledger l
+      WHERE l.company_id=s.company_id AND l.entry_group_id=s.ledger_entry_group_id
+        AND l.ref_id=s.id
+    ) j ON true
+    WHERE s.company_id=v_company AND s.payable_id=p_payable_id
+      AND (j.line_count<>2 OR j.ap_debit<>s.amount OR j.ap_credit<>0
+        OR j.cash_debit<>0 OR j.cash_credit<>s.amount)
+  ) THEN
+    RAISE EXCEPTION 'A Shipment Cost settlement journal group is missing or does not exactly match its immutable payment source; settlement is blocked' USING ERRCODE='22023';
   END IF;
   v_outstanding:=v_payable.recognized_amount-v_paid;
   IF v_outstanding<=0 OR p_amount>v_outstanding THEN
