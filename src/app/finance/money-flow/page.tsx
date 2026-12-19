@@ -542,6 +542,7 @@ export default function MoneyFlowLedgerPage() {
             <div><h2 className="font-bold text-[var(--color-text)]">Persistent Discrepancy Cases</h2><p className="text-xs text-[var(--color-text-secondary)]">Reconciliation issue များကို DB တွင်သိမ်းဆည်းပြီး စစ်ဆေးမှုမှတ်တမ်းနှင့် ချိတ်ဆက်ထားသည်။</p></div>
             <div className="flex items-center gap-2"><span className="text-xs font-semibold">{discrepancyCases.length} cases</span><button onClick={()=>void createManualCase()} className="min-h-11 px-3 rounded-lg border border-line text-xs font-semibold">New Case</button></div>
           </div>
+          {caseError && <p role="alert" className="text-xs text-danger mb-2">{caseError}</p>}
           <div className="grid grid-cols-2 gap-2 mb-3">
             <label className="text-xs">Status
               <select value={caseStatusFilter} onChange={e=>setCaseStatusFilter(e.target.value)} className="mt-1 w-full min-h-11 rounded-lg border border-line bg-canvas px-2 text-xs">
@@ -555,13 +556,7 @@ export default function MoneyFlowLedgerPage() {
             </label>
           </div>
           <div className="space-y-2">
-            {discrepancyCases.filter((c:any)=>(caseStatusFilter==='all'||c.status===caseStatusFilter)&&(caseSeverityFilter==='all'||c.severity===caseSeverityFilter)).map((c:any) => <button
-            <div><h2 className="font-bold text-[var(--color-text)]">Persistent Discrepancy Cases</h2><p className="text-xs text-[var(--color-text-secondary)]">Reconciliation issue များကို DB တွင်သိမ်းဆည်းပြီး စစ်ဆေးမှုမှတ်တမ်းနှင့် ချိတ်ဆက်ထားသည်။</p></div>
-            <span className="text-xs font-semibold">{discrepancyCases.length} cases</span>
-          </div>
-          {caseError && <p role="alert" className="text-xs text-danger mb-2">{caseError}</p>}
-          <div className="space-y-2">
-            {discrepancyCases.map((c:any) => <button key={c.id} onClick={()=>void loadCaseTimeline(c.id)} className={`w-full text-left rounded-xl p-3 border ${selectedCaseId===c.id?'border-[var(--color-primary)] bg-canvas':'border-line bg-canvas'}`}>
+            {discrepancyCases.filter((c:any)=>(caseStatusFilter==='all'||c.status===caseStatusFilter)&&(caseSeverityFilter==='all'||c.severity===caseSeverityFilter)).map((c:any) => <button key={c.id} onClick={()=>void loadCaseTimeline(c.id)} className={`w-full text-left rounded-xl p-3 border ${selectedCaseId===c.id?'border-[var(--color-primary)] bg-canvas':'border-line bg-canvas'}`}>
               <div className="flex flex-wrap items-center gap-2"><b className="text-xs">{c.severity.toUpperCase()}</b><span className="text-xs">{c.category}</span><span className="ml-auto text-xs font-semibold">{c.status.replaceAll('_',' ').toUpperCase()}</span></div>
               <p className="text-sm mt-1">{c.summary}</p><p className="text-[10px] mt-1 text-[var(--color-text-secondary)]">Case {c.id} · Source {c.source_refs?.source_table ? c.source_refs.source_table + ' · ' : ''}{c.source_refs?.source_reference || c.source_refs?.source_id || 'reference not identified'} · Updated {new Date(c.updated_at).toLocaleString()}</p>
             </button>)}
