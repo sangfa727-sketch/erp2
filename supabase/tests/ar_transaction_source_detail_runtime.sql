@@ -42,6 +42,8 @@ begin
      or v_data->'integrity'->>'status'<>'verified'
      or (v_data->'integrity'->>'expected_source_ar')::numeric<>80000
      or (v_data->'integrity'->>'verified_outstanding')::numeric<>55000
+     or (v_data->'customer_reconciliation'->>'verified_invoice_balance')::numeric<>55000
+     or (v_data->'customer_reconciliation'->>'balance_variance')::numeric<>25000
      or jsonb_array_length(v_data->'source_ledger')<>2
      or jsonb_array_length(v_data->'payments')<>1
      or jsonb_array_length(v_data->'payments'->0->'ledger')<>2
