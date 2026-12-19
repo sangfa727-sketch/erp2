@@ -90,7 +90,7 @@ CREATE TRIGGER fx_conversion_snapshot_events_immutable
   BEFORE UPDATE OR DELETE ON public.fx_conversion_snapshot_events
   FOR EACH ROW EXECUTE FUNCTION public.fn_fx_conversion_reject_mutation();
 
-CREATE OR REPLACE FUNCTION public.rpc_create_fx_conversion_snapshot_v1(
+CREATE OR REPLACE FUNCTION public.fn_create_fx_conversion_snapshot_internal(
   p_source_type text,
   p_source_id text,
   p_source_amount numeric,
@@ -265,10 +265,9 @@ BEGIN
 END
 $fn$;
 
-REVOKE ALL ON FUNCTION public.rpc_create_fx_conversion_snapshot_v1(text,text,numeric,text,date,uuid,text)
-  FROM PUBLIC,anon,service_role;
-GRANT EXECUTE ON FUNCTION public.rpc_create_fx_conversion_snapshot_v1(text,text,numeric,text,date,uuid,text)
-  TO authenticated;
+REVOKE ALL ON FUNCTION public.fn_create_fx_conversion_snapshot_internal(text,text,numeric,text,date,uuid,text) FROM PUBLIC,anon,authenticated,service_role;
+COMMENT ON FUNCTION public.fn_create_fx_conversion_snapshot_internal(text,text,numeric,text,date,uuid,text)
+  IS 'Internal accounting primitive; trusted source-specific backend wrappers must validate authoritative source rows before calling.';
 
 ALTER TABLE public.fx_conversion_snapshots ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.fx_conversion_snapshot_events ENABLE ROW LEVEL SECURITY;
