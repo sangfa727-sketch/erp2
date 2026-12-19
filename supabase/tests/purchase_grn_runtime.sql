@@ -157,35 +157,44 @@ INSERT INTO public.contacts(id,company_id,contact_type,current_balance) VALUES
  ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeef','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','supplier',0);
 INSERT INTO public.products(id,company_id,name,base_cost,landing_cost,selling_price,stock_qty) VALUES
  ('11111111-1111-4111-8111-111111111111','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Synthetic Goods',0,0,150,0),
+ ('33333333-3333-4333-8333-333333333333','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Free Sample',0,0,0,0),
  ('22222222-2222-4222-8222-222222222222','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','Tenant B Goods',0,0,150,0);
 
 SELECT set_config('test.user_id','dddddddd-dddd-4ddd-8ddd-dddddddddddd',false);
 
 DO $runtime$
 DECLARE
- v_po jsonb; v_purchase uuid; v_item uuid; v_result jsonb; v_grn uuid; v_group uuid;
+ v_po jsonb; v_purchase uuid; v_item uuid; v_free_item uuid; v_result jsonb; v_grn uuid; v_group uuid;
  v_before_stock numeric; v_before_balance numeric; v_before_ledger bigint;
  v_replay jsonb; v_tenant_denied boolean:=false; v_lock_denied boolean:=false;
 BEGIN
  v_po:=public.rpc_save_purchase_draft_v2(NULL,'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
-   jsonb_build_array(jsonb_build_object('product_id','11111111-1111-4111-8111-111111111111',
-      'qty',20,'unit_price',100)),500);
+   jsonb_build_array(
+     jsonb_build_object('product_id','11111111-1111-4111-8111-111111111111','qty',20,'unit_price',100),
+     jsonb_build_object('product_id','33333333-3333-4333-8333-333333333333','qty',5,'unit_price',0)
+   ),500);
  v_purchase:=(v_po->>'purchase_id')::uuid;
- SELECT id INTO v_item FROM public.purchase_items WHERE purchase_id=v_purchase;
+ SELECT id INTO v_item FROM public.purchase_items WHERE purchase_id=v_purchase AND product_id='11111111-1111-4111-8111-111111111111';
+ SELECT id INTO v_free_item FROM public.purchase_items WHERE purchase_id=v_purchase AND product_id='33333333-3333-4333-8333-333333333333';
  IF v_purchase IS NULL OR (v_po->>'items_total')::numeric<>2000
     OR (SELECT stock_qty FROM public.products WHERE id='11111111-1111-4111-8111-111111111111')<>0 THEN
    RAISE EXCEPTION 'Purchase draft did not persist commercial lines without moving stock';
  END IF;
  UPDATE public.purchases SET transport_fee=100 WHERE id=v_purchase;
+ INSERT INTO public.purchase_shipment_costs(company_id,purchase_id,amount)
+ VALUES('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',v_purchase,100);
  v_result:=public.rpc_create_grn_v2('GRN-RUNTIME-001','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
    DATE '2026-12-19',NULL,'Synthetic Carrier','partial receipt',
    jsonb_build_array(jsonb_build_object('purchase_item_id',v_item,'product_id','11111111-1111-4111-8111-111111111111',
-     'qty_received',10,'qty_good',8,'qty_damaged',2,'unit_cost',100)),v_purchase);
+     'qty_received',10,'qty_good',8,'qty_damaged',2,'unit_cost',100),
+     jsonb_build_object('purchase_item_id',v_free_item,'product_id','33333333-3333-4333-8333-333333333333',
+       'qty_received',5,'qty_good',5,'qty_damaged',0,'unit_cost',0)),v_purchase);
  v_grn:=(v_result->>'grn_id')::uuid;
  IF v_grn IS NULL OR (SELECT received_qty FROM public.purchase_items WHERE id=v_item)<>10
     OR (SELECT stock_qty FROM public.products WHERE id='11111111-1111-4111-8111-111111111111')<>8
     OR (SELECT count(*) FROM public.damaged_stock WHERE source_grn_id=v_grn AND qty=2 AND qty_remaining=2)<>1
-    OR (SELECT landing_cost FROM public.products WHERE id='11111111-1111-4111-8111-111111111111')<>105 THEN
+    OR (SELECT landing_cost FROM public.products WHERE id='11111111-1111-4111-8111-111111111111')<>110
+    OR (SELECT stock_qty FROM public.products WHERE id='33333333-3333-4333-8333-333333333333')<>5 THEN
    RAISE EXCEPTION 'Partial GRN did not correctly split good/damaged quantities or capitalize freight';
  END IF;
  SELECT ledger_entry_group_id INTO v_group FROM public.grn WHERE id=v_grn;
@@ -273,9 +282,9 @@ BEGIN
    RAISE EXCEPTION 'Final GRN did not reconcile Purchase, stock, AP and aggregate journal';
  END IF;
  IF (SELECT sum(qty_received) FROM public.grn_items gi JOIN public.grn g ON g.id=gi.grn_id WHERE g.purchase_id=v_purchase)<>20
-    OR (SELECT sum(accounting_total) FROM public.grn WHERE purchase_id=v_purchase)<>2100
+    OR (SELECT sum(accounting_total) FROM public.grn WHERE purchase_id=v_purchase)<>2200
     OR (SELECT sum(accounting_paid) FROM public.grn WHERE purchase_id=v_purchase)<>500
-    OR (SELECT sum(accounting_shipment_transport_fee) FROM public.grn WHERE purchase_id=v_purchase)<>0 THEN
+    OR (SELECT sum(accounting_shipment_transport_fee) FROM public.grn WHERE purchase_id=v_purchase)<>100 THEN
    RAISE EXCEPTION 'Cumulative GRN source accounting does not reconcile to the Purchase';
  END IF;
 END
