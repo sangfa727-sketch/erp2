@@ -82,7 +82,7 @@ export default function ARTransactionSourceDetailPage() {
               <div className="erp-record-section-header">
                 <div><h2 className="erp-record-section-title">{String(tx.trans_no || tr.sale_transaction)}</h2><p className="erp-record-section-desc">{tx.customer_name || tr.unknown_customer} · {tx.created_at ? new Date(tx.created_at).toLocaleString() : ''}</p></div>
                 <span className={status === 'verified' ? 'erp-record-pill erp-record-pill--success' : 'erp-record-pill erp-record-pill--danger'}>
-                  {status === 'verified' ? <ShieldCheck className="w-3.5 h-3.5" /> : <TriangleAlert className="w-3.5 h-3.5" />}{status}
+                  {status === 'verified' ? <ShieldCheck className="w-3.5 h-3.5" /> : <TriangleAlert className="w-3.5 h-3.5" />}{statusLabel}
                 </span>
               </div>
               <div className="erp-record-metrics">
