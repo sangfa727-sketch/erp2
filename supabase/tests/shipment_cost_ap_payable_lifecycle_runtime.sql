@@ -162,7 +162,18 @@ BEGIN
     OR (SELECT current_balance FROM public.contacts WHERE id=supplier_id)<>0
     OR (SELECT current_balance FROM public.bank_accounts WHERE id=bank_id)<>940
     OR (SELECT count(*) FROM public.shipment_cost_events WHERE cost_line_id=cost_id
-        AND event_type IN ('payable_recognized','payable_settled'))<>3 THEN
+        AND event_type IN ('payable_recognized','payable_settled'))<>3
+    OR EXISTS (
+      SELECT 1 FROM public.shipment_cost_settlements s
+      WHERE s.payable_id=payable_id AND (
+        (SELECT count(*) FROM public.ledger l WHERE l.company_id=s.company_id
+          AND l.entry_group_id=s.ledger_entry_group_id AND l.ref_id=s.id)<>2
+        OR (SELECT sum(l.debit) FROM public.ledger l WHERE l.company_id=s.company_id
+          AND l.entry_group_id=s.ledger_entry_group_id AND l.ref_id=s.id AND l.account_code='2100')<>s.amount
+        OR (SELECT sum(l.credit) FROM public.ledger l WHERE l.company_id=s.company_id
+          AND l.entry_group_id=s.ledger_entry_group_id AND l.ref_id=s.id AND l.account_code='1001')<>s.amount
+      )
+    ) THEN
   RAISE EXCEPTION 'Final Bank settlement did not close payable and update balances';
  END IF;
  bad:=false;
