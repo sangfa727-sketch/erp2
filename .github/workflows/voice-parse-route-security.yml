@@ -1,0 +1,29 @@
+name: Voice parse endpoint security contract
+
+on:
+  push:
+    branches:
+      - main
+      - 'security/**'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'src/app/api/voice/parse/route.ts'
+      - 'src/app/voice-pos/page.tsx'
+      - 'scripts/voice-parse-route-security-contract.mjs'
+      - '.github/workflows/voice-parse-route-security.yml'
+
+jobs:
+  voice-parse-route-security:
+    name: Voice parse route security contract
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify legacy endpoint fails closed
+        run: node scripts/voice-parse-route-security-contract.mjs
