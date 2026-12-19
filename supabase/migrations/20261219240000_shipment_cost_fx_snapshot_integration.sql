@@ -71,12 +71,12 @@ BEGIN
  SELECT a.company_id,a.user_id INTO co,actor FROM public.fn_transport_assert_access() a;
  IF auth.uid() IS NULL OR co IS NULL OR actor IS NULL THEN RAISE EXCEPTION 'Authenticated active company context required' USING ERRCODE='42501'; END IF;
  IF NOT public.fn_has_manual_permission(ARRAY['finance']) THEN RAISE EXCEPTION 'Finance permission required' USING ERRCODE='42501'; END IF;
- IF p_trip_id IS NULL OR p_cost_code NOT IN('freight','loading','unloading','handling','storage','insurance','customs','other')
+ IF p_trip_id IS NULL OR p_cost_code IS NULL OR p_cost_code NOT IN('freight','loading','unloading','handling','storage','insurance','customs','other')
   OR p_description IS NULL OR length(trim(p_description)) NOT BETWEEN 1 AND 500
   OR p_amount IS NULL OR p_amount<=0 OR p_amount::text IN('NaN','Infinity','-Infinity') OR abs(p_amount)>=10000000000000000
   OR currency !~ '^[A-Z]{3}$' OR p_incurred_at IS NULL
-  OR p_capitalization_class NOT IN('pending_policy','capitalizable','operating_expense')
-  OR length(trim(coalesce(p_idempotency_key,''))) NOT BETWEEN 8 AND 128
+  OR p_capitalization_class IS NULL OR p_capitalization_class NOT IN('pending_policy','capitalizable','operating_expense')
+  OR length(trim(coalesce(p_idempotency_key,''))) NOT BETWEEN 8 AND 114
  THEN RAISE EXCEPTION 'Invalid shipment cost request' USING ERRCODE='22023'; END IF;
  SELECT * INTO trip FROM public.transport_trips WHERE id=p_trip_id AND company_id=co FOR UPDATE;
  IF NOT FOUND OR trip.status='cancelled' THEN RAISE EXCEPTION 'Trip must exist in active company and not be cancelled' USING ERRCODE='42501'; END IF;
