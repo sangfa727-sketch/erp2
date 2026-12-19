@@ -50,9 +50,9 @@ DECLARE
   failed boolean;
   n integer;
 BEGIN
-  r:=public.rpc_create_transport_trip_v1('TRIP-RPC-001',now(), 'two-stage test','trip-create-0001');
+  r:=public.rpc_create_transport_trip_v1('TRIP-RPC-001',NULL, 'two-stage test','trip-create-0001');
   trip_id:=(r->>'trip_id')::uuid;
-  replay:=public.rpc_create_transport_trip_v1('TRIP-RPC-001',now(), 'two-stage test','trip-create-0001');
+  replay:=public.rpc_create_transport_trip_v1('TRIP-RPC-001',NULL, 'two-stage test','trip-create-0001');
   IF (replay->>'trip_id')::uuid<>trip_id OR (replay->>'idempotent_replay')::boolean IS NOT TRUE THEN
     RAISE EXCEPTION 'Trip create retry did not return the original result';
   END IF;
@@ -111,8 +111,8 @@ BEGIN
   -- Finish the remainder on Stage 1; both legs can now be closed in order.
   PERFORM public.rpc_record_stage_cargo_movement_v1(stage_cargo1_id,'unloaded',4,'move-unload-03');
 
-  SELECT count(*) INTO n FROM public.transport_trip_events
-  WHERE trip_id=trip_id AND company_id='11000000-0000-4000-8000-000000000001';
+  SELECT count(*) INTO n FROM public.transport_trip_events e
+  WHERE e.trip_id=trip_id AND e.company_id='11000000-0000-4000-8000-000000000001';
   IF n<10 THEN RAISE EXCEPTION 'Expected append-only operational audit events, found %',n; END IF;
 
   r:=public.rpc_transition_transport_trip_v1(trip_id,'completed',NULL,'trip-complete-01');
