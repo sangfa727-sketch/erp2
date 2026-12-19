@@ -20,8 +20,10 @@ DECLARE
   trip2 uuid:='70000000-0000-4000-8000-000000000002';
   stage1 uuid:='80000000-0000-4000-8000-000000000001';
   stage2 uuid:='80000000-0000-4000-8000-000000000002';
+  stage3 uuid:='80000000-0000-4000-8000-000000000003';
   cargo1 uuid:='90000000-0000-4000-8000-000000000001';
   stage_cargo1 uuid:='a0000000-0000-4000-8000-000000000001';
+  stage_cargo2 uuid:='a0000000-0000-4000-8000-000000000002';
   cost1 uuid:='b0000000-0000-4000-8000-000000000001';
   payable1 uuid:='c0000000-0000-4000-8000-000000000001';
   bank1 uuid:='d0000000-0000-4000-8000-000000000001';
@@ -96,7 +98,8 @@ BEGIN
   INSERT INTO public.transport_stages(id,company_id,trip_id,stage_no,origin,destination,
     carrier_profile_id,carrier_name_snapshot,created_by)
   VALUES(stage1,c1,trip1,1,'Origin','Hub',carrier1,'Carrier One',u1),
-        (stage2,c1,trip2,1,'Hub','Destination',carrier1,'Carrier One',u1);
+        (stage2,c1,trip2,1,'Hub','Destination',carrier1,'Carrier One',u1),
+        (stage3,c1,trip1,2,'Hub','Destination',carrier1,'Carrier One',u1);
 
   INSERT INTO public.stage_cargo(id,company_id,stage_id,trip_cargo_id,planned_qty,dispatched_qty,created_by)
   VALUES(stage_cargo1,c1,stage1,cargo1,10,10,u1);
@@ -125,6 +128,25 @@ BEGIN
   EXCEPTION WHEN SQLSTATE '22023' THEN failed:=true;
   END;
   IF NOT failed THEN RAISE EXCEPTION 'Stage Cargo quantity above Trip Cargo quantity was accepted'; END IF;
+
+  UPDATE public.stage_cargo SET received_qty=10,unloaded_qty=5 WHERE id=stage_cargo1;
+  failed:=false;
+  BEGIN
+    INSERT INTO public.stage_cargo(company_id,stage_id,trip_cargo_id,planned_qty,created_by)
+    VALUES(c1,stage3,cargo1,6,u1);
+  EXCEPTION WHEN SQLSTATE '22023' THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Later Stage exceeded previous verified unloaded quantity'; END IF;
+
+  INSERT INTO public.stage_cargo(id,company_id,stage_id,trip_cargo_id,planned_qty,created_by)
+  VALUES(stage_cargo2,c1,stage3,cargo1,5,u1);
+
+  failed:=false;
+  BEGIN
+    UPDATE public.stage_cargo SET unloaded_qty=4 WHERE id=stage_cargo1;
+  EXCEPTION WHEN SQLSTATE '22023' THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Stage Cargo movement quantity was allowed to move backwards'; END IF;
 
   INSERT INTO public.shipment_cost_lines(
     id,company_id,trip_id,stage_id,cost_code,description,amount,currency_code,
