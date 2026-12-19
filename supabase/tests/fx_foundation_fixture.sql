@@ -4,7 +4,8 @@ DO $r$ BEGIN
  IF NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname='service_role') THEN CREATE ROLE service_role NOLOGIN; END IF;
 END $r$;
-CREATE EXTENSION IF NOT EXISTS pgcrypto;
+CREATE SCHEMA IF NOT EXISTS extensions;
+CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
 CREATE SCHEMA IF NOT EXISTS auth;
 CREATE TABLE public.companies(id uuid PRIMARY KEY);
 CREATE TABLE public.profiles(id uuid PRIMARY KEY,company_id uuid NOT NULL,auth_user_id text NOT NULL,role text NOT NULL DEFAULT 'staff',is_active boolean NOT NULL DEFAULT true,is_deleted boolean NOT NULL DEFAULT false,created_at timestamptz NOT NULL DEFAULT now());
