@@ -191,12 +191,17 @@ CREATE TABLE IF NOT EXISTS public.shipment_cost_lines (
   CONSTRAINT shipment_cost_lines_amount_check CHECK (
     amount > 0 AND amount::text NOT IN ('NaN','Infinity','-Infinity')
   ),
-  CONSTRAINT shipment_cost_lines_currency_check CHECK (currency_code ~ '^[A-Z]{3}$'),
+  CONSTRAINT shipment_cost_lines_currency_check CHECK (length(currency_code)=3 AND currency_code=upper(currency_code) AND currency_code !~ '[^A-Z]'),
   CONSTRAINT shipment_cost_lines_fx_snapshot_check CHECK (
     (functional_currency_code IS NULL AND fx_rate IS NULL AND functional_amount IS NULL AND fx_rate_date IS NULL)
     OR
     (functional_currency_code IS NOT NULL AND fx_rate IS NOT NULL AND functional_amount IS NOT NULL
-      AND fx_rate_date IS NOT NULL AND functional_currency_code ~ '^[A-Z]{3}
+      AND fx_rate_date IS NOT NULL AND length(functional_currency_code)=3
+      AND functional_currency_code=upper(functional_currency_code)
+      AND functional_currency_code !~ '[^A-Z]'
+      AND fx_rate > 0 AND fx_rate::text NOT IN ('NaN','Infinity','-Infinity')
+      AND functional_amount > 0 AND functional_amount::text NOT IN ('NaN','Infinity','-Infinity'))
+  ),
   CONSTRAINT shipment_cost_lines_evidence_hash_check CHECK (
     evidence_sha256 IS NULL OR evidence_sha256 ~ '^[0-9a-f]{64}$'
   )
