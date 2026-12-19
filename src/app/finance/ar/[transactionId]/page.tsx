@@ -66,58 +66,58 @@ export default function ARTransactionSourceDetailPage() {
       <main className="erp-record-page px-3 py-4 md:p-6 max-w-5xl mx-auto">
         <div className="flex items-center justify-between gap-3 mb-5">
           <div className="min-w-0">
-            <h1 className="text-xl md:text-2xl font-bold text-ink">AR Transaction Source Detail</h1>
-            <p className="text-sm text-ink-muted">Sale → Payment → Ledger → Return lineage (read-only)</p>
+            <h1 className="text-xl md:text-2xl font-bold text-ink">{tr.title}</h1>
+            <p className="text-sm text-ink-muted">{tr.subtitle}</p>
           </div>
           <button type="button" onClick={() => router.push('/finance/ar')} className="erp-record-action shrink-0">
             <ArrowLeft className="w-4 h-4" /> Back to AR
           </button>
         </div>
-        {loading ? <div className="erp-record-empty" aria-busy="true">Loading source detail…</div> : error ? (
+        {loading ? <div className="erp-record-empty" aria-busy="true">{tr.loading}</div> : error ? (
           <div role="alert" className="erp-record-alert">{error}</div>
         ) : detail ? (
           <>
             <section className="erp-record-section mb-4">
               <div className="erp-record-section-header">
-                <div><h2 className="erp-record-section-title">{String(tx.trans_no || 'Sale transaction')}</h2><p className="erp-record-section-desc">{tx.customer_name || tr.unknown_customer} · {tx.created_at ? new Date(tx.created_at).toLocaleString() : ''}</p></div>
+                <div><h2 className="erp-record-section-title">{String(tx.trans_no || tr.sale_transaction)}</h2><p className="erp-record-section-desc">{tx.customer_name || tr.unknown_customer} · {tx.created_at ? new Date(tx.created_at).toLocaleString() : ''}</p></div>
                 <span className={status === 'verified' ? 'erp-record-pill erp-record-pill--success' : 'erp-record-pill erp-record-pill--danger'}>
                   {status === 'verified' ? <ShieldCheck className="w-3.5 h-3.5" /> : <TriangleAlert className="w-3.5 h-3.5" />}{status}
                 </span>
               </div>
               <div className="erp-record-metrics">
-                <div className="erp-record-metric"><p className="erp-record-metric-label">Sale total</p><p className="erp-record-metric-value">K {money(tx.total_amount)}</p></div>
-                <div className="erp-record-metric"><p className="erp-record-metric-label">Received at sale</p><p className="erp-record-metric-value">K {money(tx.amount_received)}</p></div>
-                <div className="erp-record-metric"><p className="erp-record-metric-label">Calculated outstanding (review status applies)</p><p className="erp-record-metric-value">K {money(integrity.verified_outstanding)}</p></div>
-                <div className="erp-record-metric"><p className="erp-record-metric-label">Customer current balance</p><p className="erp-record-metric-value">K {money(tx.customer_current_balance)}</p></div>
-                <div className="erp-record-metric"><p className="erp-record-metric-label">Unallocated customer payments</p><p className="erp-record-metric-value">K {money(integrity.unallocated_customer_payment)}</p></div>
-                <div className="erp-record-metric"><p className="erp-record-metric-label">Customer balance variance</p><p className="erp-record-metric-value">K {money(detail.customer_reconciliation?.balance_variance)}</p></div>
+                <div className="erp-record-metric"><p className="erp-record-metric-label">{tr.sale_total}</p><p className="erp-record-metric-value">K {money(tx.total_amount)}</p></div>
+                <div className="erp-record-metric"><p className="erp-record-metric-label">{tr.received_at_sale}</p><p className="erp-record-metric-value">K {money(tx.amount_received)}</p></div>
+                <div className="erp-record-metric"><p className="erp-record-metric-label">{tr.calculated_outstanding}</p><p className="erp-record-metric-value">K {money(integrity.verified_outstanding)}</p></div>
+                <div className="erp-record-metric"><p className="erp-record-metric-label">{tr.customer_balance}</p><p className="erp-record-metric-value">K {money(tx.customer_current_balance)}</p></div>
+                <div className="erp-record-metric"><p className="erp-record-metric-label">{tr.unallocated_payments}</p><p className="erp-record-metric-value">K {money(integrity.unallocated_customer_payment)}</p></div>
+                <div className="erp-record-metric"><p className="erp-record-metric-label">{tr.balance_variance}</p><p className="erp-record-metric-value">K {money(detail.customer_reconciliation?.balance_variance)}</p></div>
               </div>
             </section>
             <section className="erp-record-section mb-4">
-              <div className="erp-record-section-header"><h2 className="erp-record-section-title"><ReceiptText className="inline w-4 h-4 mr-2" />Sale Ledger</h2><span className="erp-record-count">{detail.source_ledger?.length || 0}</span></div>
+              <div className="erp-record-section-header"><h2 className="erp-record-section-title"><ReceiptText className="inline w-4 h-4 mr-2" />{tr.sale_ledger}</h2><span className="erp-record-count">{detail.source_ledger?.length || 0}</span></div>
               <LedgerRows rows={detail.source_ledger || []} />
             </section>
             <section className="erp-record-section mb-4">
-              <div className="erp-record-section-header"><h2 className="erp-record-section-title"><History className="inline w-4 h-4 mr-2" />Payment Allocations</h2><span className="erp-record-count">{detail.payments?.length || 0}</span></div>
-              {(detail.payments || []).length === 0 ? <p className="erp-record-empty">No transaction-linked payments.</p> : (detail.payments || []).map((payment: any) => (
+              <div className="erp-record-section-header"><h2 className="erp-record-section-title"><History className="inline w-4 h-4 mr-2" />{tr.payments}</h2><span className="erp-record-count">{detail.payments?.length || 0}</span></div>
+              {(detail.payments || []).length === 0 ? <p className="erp-record-empty">{tr.no_payments}</p> : (detail.payments || []).map((payment: any) => (
                 <article key={payment.id} className="erp-record-card mb-3">
                   <div className="erp-record-card-head"><div><p className="erp-record-name">{payment.payment_method || tr.payment} · {payment.payment_date || ''}</p><p className="erp-record-meta">{payment.notes || payment.id}</p></div><strong>K {money(payment.amount)}</strong></div>
-                  <p className="text-xs text-ink-muted mt-2">AR ledger total: K {money(payment.ledger_ar_total)}</p>
+                  <p className="text-xs text-ink-muted mt-2">{tr.ledger_ar_total}: K {money(payment.ledger_ar_total)}</p>
                   <LedgerRows rows={payment.ledger || []} />
                 </article>
               ))}
             </section>
             <section className="erp-record-section mb-4">
-              <div className="erp-record-section-header"><h2 className="erp-record-section-title"><RotateCcw className="inline w-4 h-4 mr-2" />Returns / Credit Notes</h2><span className="erp-record-count">{detail.returns?.length || 0}</span></div>
-              {(detail.returns || []).length === 0 ? <p className="erp-record-empty">No linked returns.</p> : (detail.returns || []).map((item: any) => (
+              <div className="erp-record-section-header"><h2 className="erp-record-section-title"><RotateCcw className="inline w-4 h-4 mr-2" />{tr.returns}</h2><span className="erp-record-count">{detail.returns?.length || 0}</span></div>
+              {(detail.returns || []).length === 0 ? <p className="erp-record-empty">{tr.no_returns}</p> : (detail.returns || []).map((item: any) => (
                 <article key={item.id} className="erp-record-card mb-3">
-                  <div className="erp-record-card-head"><div><p className="erp-record-name">{item.refund_method} return {item.is_voided ? '(voided)' : ''}</p><p className="erp-record-meta">{item.created_at ? new Date(item.created_at).toLocaleString() : item.id}</p></div><strong>K {money(item.total_amount)}</strong></div>
-                  <p className="text-xs text-ink-muted mt-2">AR ledger total: K {money(item.ledger_ar_total)}</p>
+                  <div className="erp-record-card-head"><div><p className="erp-record-name">{item.refund_method} return {item.is_voided ? tr.voided : ''}</p><p className="erp-record-meta">{item.created_at ? new Date(item.created_at).toLocaleString() : item.id}</p></div><strong>K {money(item.total_amount)}</strong></div>
+                  <p className="text-xs text-ink-muted mt-2">{tr.ledger_ar_total}: K {money(item.ledger_ar_total)}</p>
                   <LedgerRows rows={item.ledger || []} />
                 </article>
               ))}
             </section>
-            <p className="text-xs text-ink-muted">Immutable ledger data is displayed for review only. This page does not post, edit, reconcile, or repair accounting records.</p>
+            <p className="text-xs text-ink-muted">{tr.read_only_note}</p>
           </>
         ) : null}
       </main>
@@ -126,6 +126,6 @@ export default function ARTransactionSourceDetailPage() {
 }
 
 function LedgerRows({ rows }: { rows: Record<string, any>[] }) {
-  if (!rows.length) return <p className="text-xs text-ink-muted mt-2">No matching ledger rows found.</p>
-  return <div className="overflow-x-auto mt-2"><table className="erp-record-table min-w-[560px]"><thead><tr><th>Account</th><th>Description</th><th className="is-numeric">Debit</th><th className="is-numeric">Credit</th><th>Journal group</th></tr></thead><tbody>{rows.map((line: any) => <tr key={line.id}><td>{line.account_code}</td><td>{line.description || '-'}</td><td className="is-numeric">K {money(line.debit)}</td><td className="is-numeric">K {money(line.credit)}</td><td className="text-xs">{line.entry_group_id || '-'}</td></tr>)}</tbody></table></div>
+  if (!rows.length) return <p className="text-xs text-ink-muted mt-2">{tr.no_ledger}</p>
+  return <div className="overflow-x-auto mt-2"><table className="erp-record-table min-w-[560px]"><thead><tr><th>{tr.account}</th><th>{tr.description}</th><th className="is-numeric">{tr.debit}</th><th className="is-numeric">{tr.credit}</th><th>{tr.journal_group}</th></tr></thead><tbody>{rows.map((line: any) => <tr key={line.id}><td>{line.account_code}</td><td>{line.description || '-'}</td><td className="is-numeric">K {money(line.debit)}</td><td className="is-numeric">K {money(line.credit)}</td><td className="text-xs">{line.entry_group_id || '-'}</td></tr>)}</tbody></table></div>
 }
