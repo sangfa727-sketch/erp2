@@ -370,6 +370,8 @@ DECLARE
   v_previous_unloaded_qty numeric;
   v_previous_stage_no integer;
   v_previous_stage_exists boolean;
+  v_cost_line_amount numeric;
+  v_allocated_total numeric;
 BEGIN
   IF TG_TABLE_NAME='transport_trip_events' THEN
     IF NOT EXISTS (SELECT 1 FROM public.profiles p WHERE p.id=NEW.actor_profile_id AND p.company_id=v_company) THEN
@@ -493,22 +495,41 @@ BEGIN
     ) THEN
       RAISE EXCEPTION 'Shipment cost payee must be an active supplier in the same company' USING ERRCODE='42501';
     END IF;
+    IF TG_OP='UPDATE' AND NEW.amount < (
+      SELECT coalesce(sum(a.allocated_amount),0)
+      FROM public.shipment_cost_allocations a
+      WHERE a.company_id=v_company AND a.cost_line_id=NEW.id
+        AND a.allocation_status<>'reversed'
+    ) THEN
+      RAISE EXCEPTION 'Shipment cost amount cannot be reduced below its active allocations' USING ERRCODE='22023';
+    END IF;
   ELSIF TG_TABLE_NAME='shipment_cost_allocations' THEN
     SELECT c.purchase_id,c.trip_id INTO v_purchase_id,v_trip_id
     FROM public.trip_cargo c WHERE c.id=NEW.trip_cargo_id AND c.company_id=v_company;
     IF v_purchase_id IS NULL OR v_purchase_id IS DISTINCT FROM NEW.purchase_id THEN
       RAISE EXCEPTION 'Cost allocation Purchase must match its Trip Cargo' USING ERRCODE='42501';
     END IF;
-    IF NOT EXISTS (
-      SELECT 1 FROM public.shipment_cost_lines l
-      WHERE l.id=NEW.cost_line_id AND l.company_id=v_company AND l.trip_id=v_trip_id
-        AND l.approval_status='draft' AND l.posting_status='unposted'
-        AND (l.stage_id IS NULL OR EXISTS (
-          SELECT 1 FROM public.stage_cargo sc
-          WHERE sc.company_id=v_company AND sc.stage_id=l.stage_id AND sc.trip_cargo_id=NEW.trip_cargo_id
-        ))
-    ) THEN
+    -- Serialize allocations per source cost line so concurrent inserts cannot
+    -- over-allocate the source amount.
+    SELECT l.amount INTO v_cost_line_amount
+    FROM public.shipment_cost_lines l
+    WHERE l.id=NEW.cost_line_id AND l.company_id=v_company AND l.trip_id=v_trip_id
+      AND l.approval_status='draft' AND l.posting_status='unposted'
+      AND (l.stage_id IS NULL OR EXISTS (
+        SELECT 1 FROM public.stage_cargo sc
+        WHERE sc.company_id=v_company AND sc.stage_id=l.stage_id AND sc.trip_cargo_id=NEW.trip_cargo_id
+      ))
+    FOR UPDATE;
+    IF NOT FOUND THEN
       RAISE EXCEPTION 'Cost allocation Cargo and Cost Line must belong to the same Trip and company' USING ERRCODE='42501';
+    END IF;
+    SELECT coalesce(sum(a.allocated_amount),0) INTO v_allocated_total
+    FROM public.shipment_cost_allocations a
+    WHERE a.company_id=v_company AND a.cost_line_id=NEW.cost_line_id
+      AND a.allocation_status<>'reversed' AND a.id IS DISTINCT FROM NEW.id;
+    IF NEW.allocation_status<>'reversed'
+       AND v_allocated_total + NEW.allocated_amount > v_cost_line_amount THEN
+      RAISE EXCEPTION 'Total shipment cost allocations cannot exceed the source cost line amount' USING ERRCODE='22023';
     END IF;
   ELSIF TG_TABLE_NAME='shipment_cost_payables' THEN
     IF NOT EXISTS (
