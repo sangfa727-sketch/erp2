@@ -68,9 +68,18 @@ BEGIN
 
   failed:=false;
   BEGIN
+    INSERT INTO public.trip_cargo(company_id,trip_id,purchase_id,purchase_line_id,product_id,planned_qty,
+      purchase_unit_snapshot,stock_unit_snapshot,created_by)
+    VALUES(c1,trip2,purchase1,line1,product1,1,'box','box',u1);
+  EXCEPTION WHEN SQLSTATE '22023' THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Purchase line quantity was over-allocated across Trips'; END IF;
+
+  failed:=false;
+  BEGIN
     INSERT INTO public.trip_cargo(company_id,trip_id,purchase_id,product_id,planned_qty,
       purchase_unit_snapshot,stock_unit_snapshot,created_by)
-    VALUES(c1,trip1,purchase2,product1,1,'box','box',u1);
+    VALUES(c1,trip1,purchase2,line1,product1,1,'box','box',u1);
   EXCEPTION WHEN insufficient_privilege THEN failed:=true;
   END;
   IF NOT failed THEN RAISE EXCEPTION 'Cross-company Purchase was accepted into Trip Cargo'; END IF;
