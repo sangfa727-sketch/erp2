@@ -1019,12 +1019,12 @@ export default function ARPage() {
                       <th>{t.ar_col_payment}</th>
                       <th>{t.ar_notes}</th>
                       <th className="is-numeric">{t.col_amount}</th>
-                      <th className="is-center">Source</th>
+                      <th className="is-center">{t.ar_source_detail.source_detail}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {filteredPayments.length === 0 ? (
-                      <tr><td colSpan={4}><div className="erp-record-empty"><span className="erp-record-empty-icon"><History className="w-5 h-5" /></span>{t.no_data}</div></td></tr>
+                      <tr><td colSpan={5}><div className="erp-record-empty"><span className="erp-record-empty-icon"><History className="w-5 h-5" /></span>{t.no_data}</div></td></tr>
                     ) : filteredPayments.map(p => (
                       <tr key={p.id}>
                         <td className="whitespace-nowrap text-ink-muted">{p.payment_date}</td>
