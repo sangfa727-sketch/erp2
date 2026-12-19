@@ -300,7 +300,8 @@ export default function MoneyFlowLedgerPage() {
           source_reference: sourceRecord?.trans_no || sourceRecord?.id || ledgerGroupMatch?.[1] || null,
         }
         if (requestId !== loadSequence.current || await getCompanyId() !== companyId) return
-        const { error: createError } = await supabase.rpc('rpc_create_discrepancy_case', {          p_issue_key: 'money-flow:' + issueHash,
+        const { error: createError } = await supabase.rpc('rpc_create_discrepancy_case', {
+          p_issue_key: 'money-flow:' + issueHash,
           p_category: category,
           p_severity: severity,
           p_summary: issue.slice(0, 1000),
@@ -362,9 +363,8 @@ export default function MoneyFlowLedgerPage() {
     setCaseEvents([])
     setCaseLoading(true)
     setCaseError(null)
-    let companyId: string | null = null
     try {
-      companyId = await getCompanyId()
+      const companyId = await getCompanyId()
       if (!companyId || requestId !== caseTimelineSequence.current) return
       const [{ data: events, error: eventsError }, { data: evidence, error: evidenceError }] = await Promise.all([
         supabase.from('discrepancy_case_events').select('id,event_type,actor_id,from_status,to_status,reason,payload,created_at').eq('company_id', companyId).eq('case_id', caseId).order('created_at'),
@@ -685,3 +685,25 @@ export default function MoneyFlowLedgerPage() {
         </div>
 
         <div className="rounded-2xl overflow-hidden bg-surface-1 border border-line">
+          {loading ? <div className="p-12 text-center text-[var(--color-text-secondary)]">Loading ledger…</div> : filtered.length===0 ? <div className="p-12 text-center text-[var(--color-text-secondary)]"><Inbox className="w-8 h-8 mx-auto mb-2 text-ink-muted" />ဒီကာလအတွင်း Money Flow record မရှိပါ</div> : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm min-w-[600px]">
+                <thead className="bg-canvas"><tr>
+                  {['Date','Source','Flow','Amount','Account','Reference'].map(h=><th key={h} className="p-3 text-left text-xs font-semibold text-[var(--color-text-secondary)]">{h}</th>)}
+                </tr></thead>
+                <tbody>{filtered.map(x=><tr key={x.id} className="border-t border-line hover:bg-surface-2">
+                  <td className="p-3 whitespace-nowrap">{new Date(x.date).toLocaleString()}</td>
+                  <td className="p-3 font-semibold whitespace-nowrap">{x.source}<div className="text-xs font-normal text-[var(--color-text-secondary)]">{x.note}</div></td>
+                  <td className={`p-3 font-bold ${x.direction==='in'?'text-success':'text-warning'}`}>{x.direction==='in'?'IN':'OUT'}</td>
+                  <td className="p-3 text-right font-bold whitespace-nowrap">{money(x.amount)}</td>
+                  <td className="p-3 whitespace-nowrap">{x.account}</td>
+                  <td className="p-3 font-mono text-xs"><button onClick={()=>openEntry(x)} className="min-h-11 px-1 inline-flex items-center underline underline-offset-2 hover:opacity-70">{x.reference}</button></td>
+                </tr>)}</tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
+    </AppLayout>
+  )
+}
