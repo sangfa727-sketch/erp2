@@ -832,7 +832,7 @@ export default function ARPage() {
                   {loading ? (
                     <tr><td colSpan={4}><div className="erp-record-empty" aria-busy="true">{t.loading}</div></td></tr>
                   ) : customerList.length === 0 ? (
-                    <tr><td colSpan={5}><div className="erp-record-empty"><span className="erp-record-empty-icon"><CircleCheck className="w-5 h-5" /></span>{t.ar_no_debt}</div></td></tr>
+                    <tr><td colSpan={4}><div className="erp-record-empty"><span className="erp-record-empty-icon"><CircleCheck className="w-5 h-5" /></span>{t.ar_no_debt}</div></td></tr>
                   ) : customerList.map(c => (
                     <tr key={c.id} data-pressable className="cursor-pointer" onClick={() => setFilterCustomer(c.id)}>
                       <td>
