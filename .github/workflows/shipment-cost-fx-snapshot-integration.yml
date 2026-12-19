@@ -1,0 +1,45 @@
+name: Shipment Cost FX Snapshot Integration
+on:
+  push:
+    branches: [main, 'accounting/**']
+    paths:
+      - 'supabase/migrations/20261219180000_shipment_cost_payable_foundation.sql'
+      - 'supabase/migrations/20261219210000_multi_currency_fx_foundation.sql'
+      - 'supabase/migrations/20261219230000_fx_conversion_snapshot_engine.sql'
+      - 'supabase/migrations/20261219240000_shipment_cost_fx_snapshot_integration.sql'
+      - 'supabase/tests/shipment_cost_foundation_fixture.sql'
+      - 'supabase/tests/shipment_cost_fx_snapshot_fixture.sql'
+      - 'supabase/tests/shipment_cost_fx_snapshot_runtime.sql'
+      - '.github/workflows/shipment-cost-fx-snapshot-integration.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'supabase/migrations/20261219180000_shipment_cost_payable_foundation.sql'
+      - 'supabase/migrations/20261219210000_multi_currency_fx_foundation.sql'
+      - 'supabase/migrations/20261219230000_fx_conversion_snapshot_engine.sql'
+      - 'supabase/migrations/20261219240000_shipment_cost_fx_snapshot_integration.sql'
+      - 'supabase/tests/shipment_cost_foundation_fixture.sql'
+      - 'supabase/tests/shipment_cost_fx_snapshot_fixture.sql'
+      - 'supabase/tests/shipment_cost_fx_snapshot_runtime.sql'
+      - '.github/workflows/shipment-cost-fx-snapshot-integration.yml'
+jobs:
+  postgres17-runtime:
+    name: Shipment Cost FX Snapshot PostgreSQL 17 Runtime
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: shipment_cost_fx_test
+        ports: [5432:5432]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d shipment_cost_fx_test"
+          --health-interval 10s --health-timeout 5s --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply isolated fixture, migrations and runtime assertions
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/shipment_cost_fx_test
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/shipment_cost_fx_snapshot_runtime.sql
