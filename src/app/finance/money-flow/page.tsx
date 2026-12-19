@@ -65,6 +65,10 @@ export default function MoneyFlowLedgerPage() {
       setBankReconciliation([])
       setIntegritySummary(null)
       setAuditIssues(['Date range is invalid. Select a valid start and end date.'])
+      setDiscrepancyCases([])
+      setSelectedCaseId(null)
+      setCaseEvents([])
+      setCaseError(null)
       setLastRefreshed(null)
       setLoading(false)
       return
@@ -79,6 +83,10 @@ export default function MoneyFlowLedgerPage() {
       setBankReconciliation([])
       setIntegritySummary(null)
       setAuditIssues(['Company context could not be loaded. Money Flow data is hidden until access is restored.'])
+      setDiscrepancyCases([])
+      setSelectedCaseId(null)
+      setCaseEvents([])
+      setCaseError(null)
       setLastRefreshed(null)
       setLoading(false)
       return
@@ -90,6 +98,10 @@ export default function MoneyFlowLedgerPage() {
       setBankReconciliation([])
       setIntegritySummary(null)
       setAuditIssues(['Company context is unavailable. Money Flow data is hidden.'])
+      setDiscrepancyCases([])
+      setSelectedCaseId(null)
+      setCaseEvents([])
+      setCaseError(null)
       setLastRefreshed(null)
       setLoading(false)
       return
@@ -140,6 +152,10 @@ export default function MoneyFlowLedgerPage() {
       setBankReconciliation([])
       setIntegritySummary(null)
       setAuditIssues(failedQueries)
+      setDiscrepancyCases([])
+      setSelectedCaseId(null)
+      setCaseEvents([])
+      setCaseError(null)
       setLastRefreshed(null)
       setLoading(false)
       return
