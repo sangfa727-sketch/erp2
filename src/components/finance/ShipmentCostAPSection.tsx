@@ -369,7 +369,7 @@ export default function ShipmentCostAPSection() {
 
             {actionError && <p role="alert" className="rounded-lg bg-danger-bg p-3 text-sm text-danger">{actionError}</p>}
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <button type="button" onClick={closeSettlement} disabled={saving}
+              <button type="button" onClick={closeSettlement} disabled={saving || requestLocked}
                 className="min-h-11 rounded-lg border border-line px-4 py-2 text-sm text-ink disabled:opacity-50">မလုပ်တော့ပါ</button>
               <button type="button" onClick={() => void handleSettle()}
                 disabled={saving || !selected.payment_enabled || maxAmount <= 0 || (paymentMethod === 'bank' && (!bankAccountId || !selectedBank))}
