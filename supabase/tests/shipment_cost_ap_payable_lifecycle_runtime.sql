@@ -109,7 +109,7 @@ BEGIN
  PERFORM set_config('test.user_id',reviewer_id::text,false);
  PERFORM public.rpc_review_shipment_cost_line_v1(cost_id,'approved',NULL,'ap-review-0001');
  result:=public.rpc_post_shipment_cost_payable_v1(cost_id,current_date,'ap-recognize-0001');
- v_payable_id:=(result->>'v_payable_id')::uuid;
+ v_payable_id:=(result->>'payable_id')::uuid;
  group_id:=(result->>'ledger_entry_group_id')::uuid;
  IF result->>'recognition_status'<>'recognized_credit'
     OR (SELECT posting_status FROM public.shipment_cost_lines WHERE id=cost_id)<>'posted'
@@ -123,7 +123,7 @@ BEGIN
  END IF;
  replay:=public.rpc_post_shipment_cost_payable_v1(cost_id,current_date,'ap-recognize-0001');
  IF (replay->>'idempotent_replay')::boolean IS NOT TRUE
-    OR (replay->>'v_payable_id')::uuid IS DISTINCT FROM v_payable_id THEN
+    OR (replay->>'payable_id')::uuid IS DISTINCT FROM v_payable_id THEN
    RAISE EXCEPTION 'Credit recognition idempotent replay failed';
  END IF;
  bad:=false;
