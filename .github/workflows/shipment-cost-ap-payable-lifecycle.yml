@@ -1,0 +1,60 @@
+name: Shipment Cost AP Payable Lifecycle
+
+on:
+  push:
+    branches:
+      - main
+      - 'accounting/**'
+    paths:
+      - 'supabase/migrations/20261220200000_shipment_cost_ap_payable_lifecycle.sql'
+      - 'supabase/tests/shipment_cost_ap_payable_lifecycle_runtime.sql'
+      - 'supabase/tests/shipment_cost_fx_snapshot_fixture.sql'
+      - 'supabase/tests/shipment_cost_foundation_fixture.sql'
+      - 'supabase/migrations/20261219180000_shipment_cost_payable_foundation.sql'
+      - 'supabase/migrations/20261219210000_multi_currency_fx_foundation.sql'
+      - 'supabase/migrations/20261219230000_fx_conversion_snapshot_engine.sql'
+      - 'supabase/migrations/20261219240000_shipment_cost_fx_snapshot_integration.sql'
+      - 'supabase/migrations/20261219250000_shipment_cost_approval_lifecycle.sql'
+      - '.github/workflows/shipment-cost-ap-payable-lifecycle.yml'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'supabase/migrations/20261220200000_shipment_cost_ap_payable_lifecycle.sql'
+      - 'supabase/tests/shipment_cost_ap_payable_lifecycle_runtime.sql'
+      - 'supabase/tests/shipment_cost_fx_snapshot_fixture.sql'
+      - 'supabase/tests/shipment_cost_foundation_fixture.sql'
+      - 'supabase/migrations/20261219180000_shipment_cost_payable_foundation.sql'
+      - 'supabase/migrations/20261219210000_multi_currency_fx_foundation.sql'
+      - 'supabase/migrations/20261219230000_fx_conversion_snapshot_engine.sql'
+      - 'supabase/migrations/20261219240000_shipment_cost_fx_snapshot_integration.sql'
+      - 'supabase/migrations/20261219250000_shipment_cost_approval_lifecycle.sql'
+      - '.github/workflows/shipment-cost-ap-payable-lifecycle.yml'
+
+jobs:
+  postgres17-runtime:
+    name: Shipment Cost AP Payable PostgreSQL 17 Runtime
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: shipment_cost_ap_payable_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d shipment_cost_ap_payable_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Run isolated Shipment Cost AP Payable lifecycle
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/shipment_cost_ap_payable_test
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/shipment_cost_ap_payable_lifecycle_runtime.sql
