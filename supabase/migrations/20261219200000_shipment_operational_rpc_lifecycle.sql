@@ -315,7 +315,7 @@ DECLARE
   v_before jsonb; v_new_dispatched numeric; v_new_received numeric; v_new_unloaded numeric;
 BEGIN
   SELECT a.company_id,a.user_id INTO v_company,v_user FROM public.fn_transport_assert_access() a;
-  IF p_movement NOT IN ('dispatched','received','unloaded')
+  IF p_movement IS NULL OR p_movement NOT IN ('dispatched','received','unloaded')
      OR p_quantity IS NULL OR p_quantity<=0
      OR p_quantity::text IN ('NaN','Infinity','-Infinity') THEN
     RAISE EXCEPTION 'Invalid movement or quantity' USING ERRCODE='22023';
@@ -330,7 +330,7 @@ BEGIN
   WHERE s.id=v_sc.stage_id AND s.company_id=v_company FOR UPDATE;
   SELECT * INTO v_trip FROM public.transport_trips t
   WHERE t.id=v_stage.trip_id AND t.company_id=v_company FOR UPDATE;
-  IF v_stage.status IN ('delivered','cancelled') OR v_trip.status IN ('completed','cancelled') THEN
+  IF v_stage.status IN ('delivered','cancelled') OR v_trip.status NOT IN ('planned','in_transit') THEN
     RAISE EXCEPTION 'Movement is not allowed after Stage or Trip completion' USING ERRCODE='22023';
   END IF;
   v_before:=jsonb_build_object('dispatched_qty',v_sc.dispatched_qty,
@@ -401,7 +401,7 @@ DECLARE
   v_stage public.transport_stages%ROWTYPE; v_trip public.transport_trips%ROWTYPE; v_response jsonb;
 BEGIN
   SELECT a.company_id,a.user_id INTO v_company,v_user FROM public.fn_transport_assert_access() a;
-  IF p_target_status<>'cancelled' OR length(trim(coalesce(p_reason,''))) NOT BETWEEN 3 AND 1000 THEN
+  IF p_target_status IS DISTINCT FROM 'cancelled' OR length(trim(coalesce(p_reason,''))) NOT BETWEEN 3 AND 1000 THEN
     RAISE EXCEPTION 'Only a reasoned Stage cancellation is supported by this transition RPC'
       USING ERRCODE='22023';
   END IF;
@@ -446,7 +446,7 @@ DECLARE
   v_trip public.transport_trips%ROWTYPE; v_response jsonb; v_before jsonb;
 BEGIN
   SELECT a.company_id,a.user_id INTO v_company,v_user FROM public.fn_transport_assert_access() a;
-  IF p_target_status NOT IN ('planned','completed','cancelled') THEN
+  IF p_target_status IS NULL OR p_target_status NOT IN ('planned','completed','cancelled') THEN
     RAISE EXCEPTION 'Unsupported Trip transition' USING ERRCODE='22023';
   END IF;
   IF p_target_status='cancelled' AND length(trim(coalesce(p_reason,''))) NOT BETWEEN 3 AND 1000 THEN
