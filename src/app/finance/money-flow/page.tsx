@@ -40,6 +40,8 @@ export default function MoneyFlowLedgerPage() {
   const [from, setFrom] = useState(() => localDateISO().slice(0,7) + '-01')
   const [to, setTo] = useState(() => localDateISO())
   const loadSequence = useRef(0)
+  const caseTimelineSequence = useRef(0)
+  const caseActionSequence = useRef(0)
   const [openingBalances, setOpeningBalances] = useState<Record<string,number>>({})
   const [auditIssues, setAuditIssues] = useState<string[]>([])
   const [integritySummary, setIntegritySummary] = useState<any>(null)
@@ -62,6 +64,8 @@ export default function MoneyFlowLedgerPage() {
     setSelectedCaseId(null)
     setCaseEvents([])
     setCaseError(null)
+    caseTimelineSequence.current += 1
+    caseActionSequence.current += 1
     if (!from || !to || from > to) {
       setEntries([])
       setOpeningBalances({})
@@ -296,8 +300,7 @@ export default function MoneyFlowLedgerPage() {
           source_reference: sourceRecord?.trans_no || sourceRecord?.id || ledgerGroupMatch?.[1] || null,
         }
         if (requestId !== loadSequence.current || await getCompanyId() !== companyId) return
-        const { error: createError } = await supabase.rpc('rpc_create_discrepancy_case', {
-          p_issue_key: 'money-flow:' + issueHash,
+        const { error: createError } = await supabase.rpc('rpc_create_discrepancy_case', {          p_issue_key: 'money-flow:' + issueHash,
           p_category: category,
           p_severity: severity,
           p_summary: issue.slice(0, 1000),
@@ -332,7 +335,11 @@ export default function MoneyFlowLedgerPage() {
 
   useEffect(() => {
     void load()
-    return () => { loadSequence.current += 1 }
+    return () => {
+      loadSequence.current += 1
+      caseTimelineSequence.current += 1
+      caseActionSequence.current += 1
+    }
   }, [from, to])
 
   const filtered = useMemo(() => entries.filter(x => (filter === 'all' || x.direction === filter) && (source === 'all' || x.source === source) && (!issueFilter || auditIssues.some(i => i.toLowerCase().includes(x.source.toLowerCase()) || i.includes(x.reference) || i.includes(x.id.slice(0,8))))), [entries, filter, source, issueFilter, auditIssues])
@@ -349,20 +356,35 @@ export default function MoneyFlowLedgerPage() {
   const accountReconciliation = accountSummary.map(a => ({...a, net:a.in-a.out, expected:a.current === null ? null : a.current-a.in+a.out}))
 
   const loadCaseTimeline = async (caseId: string) => {
+    const requestId = ++caseTimelineSequence.current
+    caseActionSequence.current += 1
     setSelectedCaseId(caseId)
+    setCaseEvents([])
     setCaseLoading(true)
     setCaseError(null)
-    const [{ data: events, error: eventsError }, { data: evidence, error: evidenceError }] = await Promise.all([
-      supabase.from('discrepancy_case_events').select('id,event_type,actor_id,from_status,to_status,reason,payload,created_at').eq('case_id', caseId).order('created_at'),
-      supabase.from('discrepancy_evidence').select('id,evidence_type,storage_uri,content_sha256,caption,added_by,created_at').eq('case_id', caseId).order('created_at'),
-    ])
-    if (eventsError || evidenceError) {
-      setCaseError('Case Timeline / Evidence ကို ဖတ်မရပါ။')
-      setCaseEvents([])
-    } else {
-      setCaseEvents([...(events || []).filter((x:any) => x.event_type !== 'evidence_added').map((x:any) => ({...x, rowType:'event'})), ...(evidence || []).map((x:any) => ({...x, rowType:'evidence', event_type:'Evidence added', actor_id:x.added_by, reason:x.caption}))].sort((a:any,b:any)=>new Date(a.created_at).getTime()-new Date(b.created_at).getTime()))
+    let companyId: string | null = null
+    try {
+      companyId = await getCompanyId()
+      if (!companyId || requestId !== caseTimelineSequence.current) return
+      const [{ data: events, error: eventsError }, { data: evidence, error: evidenceError }] = await Promise.all([
+        supabase.from('discrepancy_case_events').select('id,event_type,actor_id,from_status,to_status,reason,payload,created_at').eq('company_id', companyId).eq('case_id', caseId).order('created_at'),
+        supabase.from('discrepancy_evidence').select('id,evidence_type,storage_uri,content_sha256,caption,added_by,created_at').eq('company_id', companyId).eq('case_id', caseId).order('created_at'),
+      ])
+      if (requestId !== caseTimelineSequence.current || await getCompanyId() !== companyId) return
+      if (eventsError || evidenceError) {
+        setCaseError('Case Timeline / Evidence ကို ဖတ်မရပါ။')
+        setCaseEvents([])
+      } else {
+        setCaseEvents([...(events || []).filter((x:any) => x.event_type !== 'evidence_added').map((x:any) => ({...x, rowType:'event'})), ...(evidence || []).map((x:any) => ({...x, rowType:'evidence', event_type:'Evidence added', actor_id:x.added_by, reason:x.caption}))].sort((a:any,b:any)=>new Date(a.created_at).getTime()-new Date(b.created_at).getTime()))
+      }
+    } catch {
+      if (requestId === caseTimelineSequence.current) {
+        setCaseEvents([])
+        setCaseError('Company context မရရှိသဖြင့် Case Timeline ကို ဖတ်မရပါ။')
+      }
+    } finally {
+      if (requestId === caseTimelineSequence.current) setCaseLoading(false)
     }
-    setCaseLoading(false)
   }
 
   const createManualCase = async () => {
@@ -397,47 +419,62 @@ export default function MoneyFlowLedgerPage() {
   }
 
   const addCaseNote = async () => {
-    if (!selectedCaseId) return
+    const caseId = selectedCaseId
+    if (!caseId) return
+    const contextId = ++caseActionSequence.current
+    const timelineId = caseTimelineSequence.current
+    const companyId = await getCompanyId()
+    if (!companyId || contextId !== caseActionSequence.current || timelineId !== caseTimelineSequence.current || selectedCaseId !== caseId || await getCompanyId() !== companyId) return
     const note = window.prompt('Case အတွက် စစ်ဆေးတွေ့ရှိချက် / Evidence note ရေးပါ')
-    if (!note?.trim()) return
+    if (!note?.trim() || contextId !== caseActionSequence.current || timelineId !== caseTimelineSequence.current) return
     const normalizedNote = note.trim().slice(0, 1000)
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(normalizedNote))
     const hash = Array.from(new Uint8Array(digest)).map(x => x.toString(16).padStart(2, '0')).join('')
+    if (contextId !== caseActionSequence.current || timelineId !== caseTimelineSequence.current || selectedCaseId !== caseId || await getCompanyId() !== companyId) return
     const { error } = await supabase.rpc('rpc_add_discrepancy_evidence', {
-      p_case_id: selectedCaseId,
+      p_case_id: caseId,
       p_evidence_type: 'note',
       p_storage_uri: null,
       p_content_sha256: hash,
       p_caption: normalizedNote,
     })
+    if (contextId !== caseActionSequence.current || timelineId !== caseTimelineSequence.current || selectedCaseId !== caseId || await getCompanyId() !== companyId) return
     if (error) {
       setCaseError('Evidence note မသိမ်းနိုင်ပါ။ ' + error.message)
       return
     }
-    await loadCaseTimeline(selectedCaseId)
+    await loadCaseTimeline(caseId)
   }
 
   const transitionCase = async (nextStatus: string) => {
-    if (!selectedCaseId) return
+    const caseId = selectedCaseId
+    if (!caseId) return
+    const contextId = ++caseActionSequence.current
+    const timelineId = caseTimelineSequence.current
+    const companyId = await getCompanyId()
+    if (!companyId || contextId !== caseActionSequence.current || timelineId !== caseTimelineSequence.current || selectedCaseId !== caseId || await getCompanyId() !== companyId) return
     const reason = window.prompt('ဤအခြေအနေပြောင်းလဲမှုအတွက် အကြောင်းပြချက်ရေးပါ')
-    if (!reason?.trim()) return
-    const selected = discrepancyCases.find(x => x.id === selectedCaseId)
+    if (!reason?.trim() || contextId !== caseActionSequence.current || timelineId !== caseTimelineSequence.current) return
+    const selected = discrepancyCases.find(x => x.id === caseId)
     const { error } = await supabase.rpc('rpc_transition_discrepancy_case', {
-      p_case_id: selectedCaseId,
+      p_case_id: caseId,
       p_to_status: nextStatus,
       p_reason: reason.trim(),
       p_root_cause: nextStatus === 'resolved' ? (selected?.root_cause || 'Unknown / Under Investigation') : null,
     })
+    if (contextId !== caseActionSequence.current || timelineId !== caseTimelineSequence.current || selectedCaseId !== caseId || await getCompanyId() !== companyId) return
     if (error) {
       setCaseError('Status ပြောင်းလဲမှု မအောင်မြင်ပါ။ ' + error.message)
       return
     }
-    const companyId = await getCompanyId()
-    if (companyId) {
-      const { data } = await supabase.from('discrepancy_cases').select('*').eq('company_id', companyId).order('updated_at', {ascending:false}).limit(100)
-      setDiscrepancyCases(data || [])
+    const { data, error: listError } = await supabase.from('discrepancy_cases').select('*').eq('company_id', companyId).order('updated_at', {ascending:false}).limit(100)
+    if (contextId !== caseActionSequence.current || timelineId !== caseTimelineSequence.current || selectedCaseId !== caseId || await getCompanyId() !== companyId) return
+    if (listError) {
+      setCaseError('Status ပြောင်းပြီးသော်လည်း Case စာရင်းပြန်ဖတ်မရပါ။ ' + listError.message)
+      return
     }
-    await loadCaseTimeline(selectedCaseId)
+    setDiscrepancyCases(data || [])
+    await loadCaseTimeline(caseId)
   }
 
   const issueMeta = (issue: string) => {
@@ -648,25 +685,3 @@ export default function MoneyFlowLedgerPage() {
         </div>
 
         <div className="rounded-2xl overflow-hidden bg-surface-1 border border-line">
-          {loading ? <div className="p-12 text-center text-[var(--color-text-secondary)]">Loading ledger…</div> : filtered.length===0 ? <div className="p-12 text-center text-[var(--color-text-secondary)]"><Inbox className="w-8 h-8 mx-auto mb-2 text-ink-muted" />ဒီကာလအတွင်း Money Flow record မရှိပါ</div> : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm min-w-[600px]">
-                <thead className="bg-canvas"><tr>
-                  {['Date','Source','Flow','Amount','Account','Reference'].map(h=><th key={h} className="p-3 text-left text-xs font-semibold text-[var(--color-text-secondary)]">{h}</th>)}
-                </tr></thead>
-                <tbody>{filtered.map(x=><tr key={x.id} className="border-t border-line hover:bg-surface-2">
-                  <td className="p-3 whitespace-nowrap">{new Date(x.date).toLocaleString()}</td>
-                  <td className="p-3 font-semibold whitespace-nowrap">{x.source}<div className="text-xs font-normal text-[var(--color-text-secondary)]">{x.note}</div></td>
-                  <td className={`p-3 font-bold ${x.direction==='in'?'text-success':'text-warning'}`}>{x.direction==='in'?'IN':'OUT'}</td>
-                  <td className="p-3 text-right font-bold whitespace-nowrap">{money(x.amount)}</td>
-                  <td className="p-3 whitespace-nowrap">{x.account}</td>
-                  <td className="p-3 font-mono text-xs"><button onClick={()=>openEntry(x)} className="min-h-11 px-1 inline-flex items-center underline underline-offset-2 hover:opacity-70">{x.reference}</button></td>
-                </tr>)}</tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      </div>
-    </AppLayout>
-  )
-}
