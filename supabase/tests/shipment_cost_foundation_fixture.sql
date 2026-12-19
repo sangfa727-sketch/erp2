@@ -40,3 +40,14 @@ SET search_path=pg_catalog,public,pg_temp AS $fn$
      )
    )
 $fn$;
+-- Mirror the production assertion boundary: the predicate decides access;
+-- the assertion converts denial into SQLSTATE 42501 for SECURITY DEFINER RPCs.
+CREATE OR REPLACE FUNCTION public.fn_assert_manual_permission(p_required_permissions text[])
+RETURNS void LANGUAGE plpgsql STABLE SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp AS $fn$
+BEGIN
+  IF NOT public.fn_has_manual_permission(p_required_permissions) THEN
+    RAISE EXCEPTION 'Permission denied' USING ERRCODE='42501';
+  END IF;
+END
+$fn$;
