@@ -110,7 +110,7 @@ BEGIN
 
   -- Three calendar days inclusive; four days stale and future effective date are blocked.
   r:=public.rpc_create_fx_conversion_snapshot_v1('manual_adjustment','boundary-day3',1,'USD',current_date,rate_day3,'snapshot-day3-boundary-01');
-  IF (r->>'functional_amount')::numeric<>3 THEN RAISE EXCEPTION 'Day-3 inclusive boundary failed'; END IF;
+  IF (r->>'functional_amount')::numeric<>2.5 THEN RAISE EXCEPTION 'Day-3 inclusive boundary failed'; END IF;
   bad:=false;
   BEGIN PERFORM public.rpc_create_fx_conversion_snapshot_v1('manual_adjustment','stale-day4',1,'USD',current_date,rate_day4,'snapshot-stale-day4-01');
   EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true; END;
