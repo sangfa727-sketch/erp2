@@ -521,6 +521,18 @@ BEGIN
     ) THEN
       RAISE EXCEPTION 'Shipment cost payee must be an active supplier in the same company' USING ERRCODE='42501';
     END IF;
+    IF TG_OP='UPDATE' AND (
+      NEW.trip_id IS DISTINCT FROM OLD.trip_id
+      OR NEW.stage_id IS DISTINCT FROM OLD.stage_id
+      OR NEW.payee_contact_id IS DISTINCT FROM OLD.payee_contact_id
+      OR NEW.currency_code IS DISTINCT FROM OLD.currency_code
+    ) THEN
+      IF EXISTS (SELECT 1 FROM public.shipment_cost_allocations a WHERE a.company_id=OLD.company_id AND a.cost_line_id=OLD.id)
+         OR EXISTS (SELECT 1 FROM public.shipment_cost_payables p WHERE p.company_id=OLD.company_id AND p.cost_line_id=OLD.id)
+         OR EXISTS (SELECT 1 FROM public.shipment_cost_events e WHERE e.company_id=OLD.company_id AND e.cost_line_id=OLD.id) THEN
+        RAISE EXCEPTION 'Shipment Cost Line with allocations, payable or audit history cannot change its source identity' USING ERRCODE='55000';
+      END IF;
+    END IF;
     IF TG_OP='UPDATE' AND NEW.amount < (
       SELECT coalesce(sum(a.allocated_amount),0)
       FROM public.shipment_cost_allocations a
