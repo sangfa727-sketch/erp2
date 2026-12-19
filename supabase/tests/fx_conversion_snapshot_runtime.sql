@@ -200,6 +200,7 @@ BEGIN
     VALUES('20000000-0000-4000-8000-000000000006',c2,'20000000-0000-4000-8000-000000000006','finance');
   PERFORM set_config('test.user_id','20000000-0000-4000-8000-000000000006',false);
   PERFORM public.rpc_review_fx_rate(rate_other_company,true,'Independent tenant-2 approval');
+  r:=public.fn_create_fx_conversion_snapshot_internal('cash_receipt','tenant2-only',5,'USD',current_date,NULL,'snapshot-tenant2-only-01');
 
   PERFORM set_config('test.company_id',c1::text,false);
   PERFORM set_config('test.user_id',fin1::text,false);
@@ -357,16 +358,19 @@ BEGIN
   IF n<>4 THEN RAISE EXCEPTION 'Tenant finance snapshot visibility expected 4, got %',n; END IF;
   SELECT count(*) INTO n FROM public.fx_conversion_snapshot_events;
   IF n<>4 THEN RAISE EXCEPTION 'Tenant finance event visibility expected 4, got %',n; END IF;
+  SELECT count(*) INTO n FROM public.fx_conversion_snapshots WHERE company_id='10000000-0000-4000-8000-000000000002';
+  IF n<>0 THEN RAISE EXCEPTION 'Company-1 actor can see company-2 snapshot'; END IF;
 END
 $rls$;
 SELECT set_config('test.company_id','10000000-0000-4000-8000-000000000002',false);
+SELECT set_config('test.user_id','20000000-0000-4000-8000-000000000005',false);
 DO $tenant$
 DECLARE n integer;
 BEGIN
   SELECT count(*) INTO n FROM public.fx_conversion_snapshots;
-  IF n<>0 THEN RAISE EXCEPTION 'Cross-tenant snapshot leak'; END IF;
+  IF n<>1 THEN RAISE EXCEPTION 'Tenant-2 finance snapshot visibility expected 1, got %',n; END IF;
   SELECT count(*) INTO n FROM public.fx_conversion_snapshot_events;
-  IF n<>0 THEN RAISE EXCEPTION 'Cross-tenant event leak'; END IF;
+  IF n<>1 THEN RAISE EXCEPTION 'Tenant-2 finance event visibility expected 1, got %',n; END IF;
 END
 $tenant$;
 RESET ROLE;
