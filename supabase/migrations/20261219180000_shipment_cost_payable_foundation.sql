@@ -648,9 +648,14 @@ BEGIN
         'CREATE POLICY %I ON public.%I FOR SELECT TO authenticated USING (company_id=public.current_company_id() AND public.fn_has_manual_permission(ARRAY[''ap'']))',
         v_table||'_company_read',v_table
       );
-    ELSE
+    ELSIF v_table IN ('shipment_cost_lines','shipment_cost_allocations','shipment_cost_events') THEN
       EXECUTE format(
         'CREATE POLICY %I ON public.%I FOR SELECT TO authenticated USING (company_id=public.current_company_id() AND (public.fn_has_manual_permission(ARRAY[''shipments'']) OR public.fn_has_manual_permission(ARRAY[''ap''])))',
+        v_table||'_company_read',v_table
+      );
+    ELSE
+      EXECUTE format(
+        'CREATE POLICY %I ON public.%I FOR SELECT TO authenticated USING (company_id=public.current_company_id() AND public.fn_has_manual_permission(ARRAY[''shipments'']))',
         v_table||'_company_read',v_table
       );
     END IF;
