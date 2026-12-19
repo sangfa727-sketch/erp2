@@ -42,6 +42,9 @@ BEGIN
 END;
 $preflight$;
 
+ALTER TABLE public.shipment_cost_payables
+  ADD COLUMN IF NOT EXISTS recognition_date date;
+
 ALTER TABLE public.shipment_cost_lines
   ADD COLUMN IF NOT EXISTS recognized_by uuid REFERENCES public.profiles(id) ON DELETE RESTRICT,
   ADD COLUMN IF NOT EXISTS recognized_at timestamptz,
@@ -307,10 +310,10 @@ BEGIN
 
   INSERT INTO public.shipment_cost_payables(
     id,company_id,cost_line_id,payee_contact_id,currency_code,recognized_amount,
-    ledger_entry_group_id,recognized_at,status,created_by
+    ledger_entry_group_id,recognized_at,recognition_date,status,created_by
   ) VALUES(
     v_payable_id,v_company,p_cost_line_id,v_line.payee_contact_id,
-    v_line.currency_code,v_line.amount,v_group_id,now(),'open',v_user
+    v_line.currency_code,v_line.amount,v_group_id,now(),v_date,'open',v_user
   );
 
   UPDATE public.contacts SET current_balance=coalesce(current_balance,0)+v_amount
@@ -352,6 +355,7 @@ DECLARE
   v_paid numeric; v_paid_ledger numeric; v_outstanding numeric;
   v_payload jsonb; v_replay jsonb; v_response jsonb;
   v_settlement_id uuid:=gen_random_uuid(); v_group_id uuid:=gen_random_uuid();
+  v_before jsonb;
 BEGIN
   SELECT a.company_id,a.user_id INTO v_company,v_user
   FROM public.fn_shipment_cost_assert_finance_access() a;
@@ -427,6 +431,8 @@ BEGIN
     END IF;
   END IF;
 
+  v_before:=jsonb_build_object('paid_to_date',v_paid,'outstanding_amount',v_outstanding);
+
   INSERT INTO public.shipment_cost_settlements(
     id,company_id,payable_id,settlement_date,amount,payment_method,bank_account_id,
     ledger_entry_group_id,idempotency_key,request_hash,created_by
@@ -447,6 +453,17 @@ BEGIN
   VALUES
     (v_company,'2100',p_amount,0,v_group_id,v_settlement_id,'Shipment Cost AP Settlement - '||v_supplier_name,now(),NULL),
     (v_company,'1001',0,p_amount,v_group_id,v_settlement_id,'Shipment Cost AP Settlement - '||v_supplier_name,now(),p_bank_account_id);
+
+  INSERT INTO public.shipment_cost_events(
+    company_id,cost_line_id,event_type,actor_profile_id,before_snapshot,after_snapshot
+  ) VALUES(
+    v_company,v_payable.cost_line_id,'payable_settled',v_user,v_before,
+    jsonb_build_object('settlement_id',v_settlement_id,'amount',p_amount,
+      'payment_method',v_method,'bank_account_id',p_bank_account_id,
+      'settlement_date',v_date,'ledger_entry_group_id',v_group_id,
+      'paid_to_date',v_paid+p_amount,
+      'outstanding_amount',v_payable.recognized_amount-v_paid-p_amount)
+  );
 
   v_response:=jsonb_build_object('success',true,'payable_id',p_payable_id,
     'settlement_id',v_settlement_id,'ledger_entry_group_id',v_group_id,
