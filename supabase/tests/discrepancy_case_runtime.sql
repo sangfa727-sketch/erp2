@@ -145,6 +145,28 @@ BEGIN
   EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
   END;
 
+  -- Evidence is append-only and cannot be reassigned or deleted.
+  BEGIN
+    UPDATE public.discrepancy_evidence SET caption='tampered' WHERE id=v_evidence;
+    RAISE EXCEPTION 'Evidence update unexpectedly succeeded';
+  EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
+  END;
+  BEGIN
+    DELETE FROM public.discrepancy_evidence WHERE id=v_evidence;
+    RAISE EXCEPTION 'Evidence delete unexpectedly succeeded';
+  EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO public.discrepancy_evidence(
+      company_id,case_id,evidence_type,content_sha256,caption,added_by
+    ) VALUES (
+      'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',v_case,'hash',repeat('b',64),
+      'Cross-company evidence link','33333333-3333-4333-8333-333333333333'
+    );
+    RAISE EXCEPTION 'Cross-company evidence link unexpectedly succeeded';
+  EXCEPTION WHEN foreign_key_violation THEN NULL;
+  END;
+
   -- Tenant B cannot transition Tenant A's case.
   PERFORM set_config('test.user_id','33333333-3333-4333-8333-333333333333',true);
   PERFORM set_config('test.company_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',true);
