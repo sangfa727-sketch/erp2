@@ -222,6 +222,7 @@ CREATE TABLE IF NOT EXISTS public.shipment_cost_lines (
     amount > 0 AND amount::text NOT IN ('NaN','Infinity','-Infinity')
   ),
   CONSTRAINT shipment_cost_lines_currency_check CHECK (length(currency_code)=3 AND currency_code=upper(currency_code) AND currency_code !~ '[^A-Z]'),
+  CONSTRAINT shipment_cost_lines_posting_fx_gate CHECK (posting_status<>'posted' OR functional_currency_code IS NOT NULL),
   CONSTRAINT shipment_cost_lines_fx_snapshot_check CHECK (
     (functional_currency_code IS NULL AND fx_rate IS NULL AND functional_amount IS NULL AND fx_rate_date IS NULL AND fx_source IS NULL)
     OR
@@ -492,6 +493,7 @@ BEGIN
         AND l.currency_code=NEW.currency_code
         AND l.amount=NEW.recognized_amount
         AND l.approval_status='approved' AND l.posting_status='posted'
+        AND l.functional_currency_code IS NOT NULL AND l.functional_amount IS NOT NULL
         AND l.capitalization_class<>'pending_policy'
         AND c.company_id=v_company AND lower(c.contact_type)='supplier'
         AND NOT coalesce(c.is_deleted,false)
