@@ -258,8 +258,8 @@ export default function MoneyFlowLedgerPage() {
           : /bank|cash|account mapping/i.test(issue) ? 'cash_bank'
           : /receivable|\bAR\b/i.test(issue) ? 'ar'
           : /payable|\bAP\b|purchase/i.test(issue) ? 'ap' : 'source_mapping'
-        const severity = /unbalanced|exceeds|non-positive|could not be loaded|negative/i.test(issue) ? 'critical'
-          : /missing|mismatch|without ledger/i.test(issue) ? 'high' : 'warning'
+        const severity = /unbalanced|exceeds|negative received amount|negative amount/i.test(issue) ? 'critical'
+          : /without ledger|non-positive|negative/i.test(issue) ? 'high' : 'warning'
         const sourceMatch = issue.match(/[0-9a-f]{8}-[0-9a-f-]{27,}/i)
         const ledgerGroupMatch = issue.match(/Ledger group ([0-9a-f-]{36})/i)
         const sourceRecord =
