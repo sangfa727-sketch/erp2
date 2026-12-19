@@ -183,7 +183,7 @@ BEGIN
   IF v_replay IS NOT NULL THEN RETURN v_replay; END IF;
   SELECT * INTO v_trip FROM public.transport_trips t
   WHERE t.id=p_trip_id AND t.company_id=v_company FOR UPDATE;
-  IF NOT FOUND OR v_trip.status NOT IN ('draft','planned') THEN
+  IF NOT FOUND OR v_trip.status<>'draft' THEN
     RAISE EXCEPTION 'Trip is unavailable or no longer accepts Cargo' USING ERRCODE='22023';
   END IF;
   INSERT INTO public.trip_cargo(
@@ -245,7 +245,7 @@ BEGIN
   IF v_replay IS NOT NULL THEN RETURN v_replay; END IF;
   SELECT * INTO v_trip FROM public.transport_trips t
   WHERE t.id=p_trip_id AND t.company_id=v_company FOR UPDATE;
-  IF NOT FOUND OR v_trip.status NOT IN ('draft','planned') THEN
+  IF NOT FOUND OR v_trip.status<>'draft' THEN
     RAISE EXCEPTION 'Trip is unavailable or no longer accepts new Stages' USING ERRCODE='22023';
   END IF;
   SELECT coalesce(max(s.stage_no),0)+1 INTO v_next
@@ -298,8 +298,9 @@ BEGIN
   END IF;
   SELECT * INTO v_trip FROM public.transport_trips t
   WHERE t.id=v_stage.trip_id AND t.company_id=v_company FOR UPDATE;
-  IF v_trip.status NOT IN ('draft','planned','in_transit') THEN
-    RAISE EXCEPTION 'Trip is no longer accepting Stage Cargo' USING ERRCODE='22023';
+  IF (v_stage.stage_no=1 AND v_trip.status<>'draft')
+     OR (v_stage.stage_no>1 AND v_trip.status<>'in_transit') THEN
+    RAISE EXCEPTION 'Stage Cargo must be assigned before planning on Stage 1 or after prior-stage unloading on later Stages' USING ERRCODE='22023';
   END IF;
   INSERT INTO public.stage_cargo(company_id,stage_id,trip_cargo_id,planned_qty,created_by)
   SELECT v_company,p_stage_id,c.id,p_planned_qty,v_user
@@ -433,6 +434,11 @@ BEGIN
   IF NOT FOUND OR v_stage.status<>'planned' THEN
     RAISE EXCEPTION 'Only a planned Stage can be cancelled' USING ERRCODE='22023';
   END IF;
+  SELECT * INTO v_trip FROM public.transport_trips t
+  WHERE t.id=v_stage.trip_id AND t.company_id=v_company FOR UPDATE;
+  IF v_trip.status IN ('completed','cancelled') THEN
+    RAISE EXCEPTION 'Stage cannot be changed after its Trip is completed or cancelled' USING ERRCODE='22023';
+  END IF;
   IF EXISTS (SELECT 1 FROM public.stage_cargo sc
     WHERE sc.company_id=v_company AND sc.stage_id=p_stage_id
       AND (sc.dispatched_qty>0 OR sc.received_qty>0 OR sc.unloaded_qty>0))
@@ -442,8 +448,6 @@ BEGIN
     RAISE EXCEPTION 'Stage with movement or finance history cannot be cancelled' USING ERRCODE='22023';
   END IF;
   UPDATE public.transport_stages SET status='cancelled' WHERE id=p_stage_id AND company_id=v_company;
-  SELECT * INTO v_trip FROM public.transport_trips t
-  WHERE t.id=v_stage.trip_id AND t.company_id=v_company FOR UPDATE;
   INSERT INTO public.transport_trip_events(company_id,trip_id,stage_id,event_type,actor_profile_id,reason,
     before_snapshot,after_snapshot)
   VALUES(v_company,v_trip.id,p_stage_id,'stage_cancelled',v_user,trim(p_reason),
@@ -482,8 +486,19 @@ BEGIN
   IF p_target_status='planned' THEN
     IF v_trip.status<>'draft'
        OR NOT EXISTS (SELECT 1 FROM public.trip_cargo c WHERE c.company_id=v_company AND c.trip_id=p_trip_id)
-       OR NOT EXISTS (SELECT 1 FROM public.transport_stages s WHERE s.company_id=v_company AND s.trip_id=p_trip_id) THEN
-      RAISE EXCEPTION 'A Draft Trip needs Cargo and at least one Stage before planning' USING ERRCODE='22023';
+       OR NOT EXISTS (SELECT 1 FROM public.transport_stages s WHERE s.company_id=v_company AND s.trip_id=p_trip_id)
+       OR EXISTS (
+         SELECT 1 FROM public.trip_cargo c
+         WHERE c.company_id=v_company AND c.trip_id=p_trip_id
+           AND NOT EXISTS (
+             SELECT 1 FROM public.stage_cargo sc
+             JOIN public.transport_stages s ON s.id=sc.stage_id AND s.company_id=sc.company_id
+             WHERE sc.company_id=v_company AND sc.trip_cargo_id=c.id
+               AND s.trip_id=p_trip_id AND s.stage_no=1
+               AND sc.planned_qty=c.planned_qty
+           )
+       ) THEN
+      RAISE EXCEPTION 'A Draft Trip needs every Cargo fully assigned to Stage 1 and at least one Stage before planning' USING ERRCODE='22023';
     END IF;
     UPDATE public.transport_trips SET status='planned',updated_at=now()
     WHERE id=p_trip_id AND company_id=v_company;
