@@ -1,0 +1,221 @@
+\set ON_ERROR_STOP on
+\ir supabase/tests/shipment_cost_foundation_fixture.sql
+\ir supabase/migrations/20261219180000_shipment_cost_payable_foundation.sql
+
+DO $test$
+DECLARE
+  c1 uuid:='10000000-0000-4000-8000-000000000001';
+  c2 uuid:='10000000-0000-4000-8000-000000000002';
+  u1 uuid:='20000000-0000-4000-8000-000000000001';
+  u2 uuid:='20000000-0000-4000-8000-000000000002';
+  supplier1 uuid:='30000000-0000-4000-8000-000000000001';
+  customer1 uuid:='30000000-0000-4000-8000-000000000002';
+  supplier2 uuid:='30000000-0000-4000-8000-000000000003';
+  purchase1 uuid:='40000000-0000-4000-8000-000000000001';
+  purchase2 uuid:='40000000-0000-4000-8000-000000000002';
+  product1 uuid:='50000000-0000-4000-8000-000000000001';
+  product2 uuid:='50000000-0000-4000-8000-000000000002';
+  line1 uuid:='60000000-0000-4000-8000-000000000001';
+  trip1 uuid:='70000000-0000-4000-8000-000000000001';
+  trip2 uuid:='70000000-0000-4000-8000-000000000002';
+  stage1 uuid:='80000000-0000-4000-8000-000000000001';
+  stage2 uuid:='80000000-0000-4000-8000-000000000002';
+  cargo1 uuid:='90000000-0000-4000-8000-000000000001';
+  stage_cargo1 uuid:='a0000000-0000-4000-8000-000000000001';
+  cost1 uuid:='b0000000-0000-4000-8000-000000000001';
+  payable1 uuid:='c0000000-0000-4000-8000-000000000001';
+  bank1 uuid:='d0000000-0000-4000-8000-000000000001';
+  carrier1 uuid:='e0000000-0000-4000-8000-000000000001';
+  failed boolean;
+BEGIN
+  INSERT INTO public.companies VALUES(c1),(c2);
+  INSERT INTO public.profiles VALUES(u1,c1),(u2,c2);
+  INSERT INTO public.contacts VALUES
+    (supplier1,c1,'supplier',false),(customer1,c1,'customer',false),(supplier2,c2,'supplier',false);
+  INSERT INTO public.purchases VALUES(purchase1,c1),(purchase2,c2);
+  INSERT INTO public.products VALUES(product1,c1,'box',false),(product2,c2,'box',false);
+  INSERT INTO public.purchase_items VALUES(line1,purchase1,product1,10);
+  INSERT INTO public.bank_accounts VALUES(bank1,c1,true,false);
+  PERFORM set_config('test.company_id',c1::text,false);
+  PERFORM set_config('test.permissions','shipments,ap',false);
+
+  INSERT INTO public.transport_carrier_profiles(id,company_id,contact_id,carrier_label,created_by)
+  VALUES(carrier1,c1,supplier1,'Carrier One',u1);
+
+  failed:=false;
+  BEGIN
+    INSERT INTO public.transport_carrier_profiles(company_id,contact_id,carrier_label,created_by)
+    VALUES(c1,customer1,'Not a carrier',u1);
+  EXCEPTION WHEN insufficient_privilege THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Customer contact was accepted as a carrier'; END IF;
+
+  failed:=false;
+  BEGIN
+    INSERT INTO public.transport_carrier_profiles(company_id,contact_id,carrier_label,created_by)
+    VALUES(c1,supplier2,'Cross-company carrier',u1);
+  EXCEPTION WHEN insufficient_privilege THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Cross-company carrier contact was accepted'; END IF;
+
+  INSERT INTO public.transport_trips(id,company_id,trip_reference,created_by)
+  VALUES(trip1,c1,'TRIP-001',u1),(trip2,c1,'TRIP-002',u1);
+
+  INSERT INTO public.trip_cargo(
+    id,company_id,trip_id,purchase_id,purchase_line_id,product_id,planned_qty,
+    purchase_unit_snapshot,stock_unit_snapshot,created_by
+  ) VALUES(cargo1,c1,trip1,purchase1,line1,product1,10,'box','box',u1);
+
+  failed:=false;
+  BEGIN
+    INSERT INTO public.trip_cargo(company_id,trip_id,purchase_id,product_id,planned_qty,
+      purchase_unit_snapshot,stock_unit_snapshot,created_by)
+    VALUES(c1,trip1,purchase2,product1,1,'box','box',u1);
+  EXCEPTION WHEN insufficient_privilege THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Cross-company Purchase was accepted into Trip Cargo'; END IF;
+
+  failed:=false;
+  BEGIN
+    INSERT INTO public.trip_cargo(company_id,trip_id,purchase_id,purchase_line_id,product_id,planned_qty,
+      purchase_unit_snapshot,stock_unit_snapshot,created_by)
+    VALUES(c1,trip1,purchase1,line1,product1,1,'piece','piece',u1);
+  EXCEPTION WHEN check_violation OR insufficient_privilege THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Mismatched Purchase/Stock unit was accepted'; END IF;
+
+  INSERT INTO public.transport_stages(id,company_id,trip_id,stage_no,origin,destination,
+    carrier_profile_id,carrier_name_snapshot,created_by)
+  VALUES(stage1,c1,trip1,1,'Origin','Hub',carrier1,'Carrier One',u1),
+        (stage2,c1,trip2,1,'Hub','Destination',carrier1,'Carrier One',u1);
+
+  INSERT INTO public.stage_cargo(id,company_id,stage_id,trip_cargo_id,planned_qty,dispatched_qty,created_by)
+  VALUES(stage_cargo1,c1,stage1,cargo1,10,10,u1);
+
+  failed:=false;
+  BEGIN
+    INSERT INTO public.stage_cargo(company_id,stage_id,trip_cargo_id,planned_qty,created_by)
+    VALUES(c1,stage2,cargo1,1,u1);
+  EXCEPTION WHEN foreign_key_violation OR insufficient_privilege THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Stage Cargo linked across Trips'; END IF;
+
+  failed:=false;
+  BEGIN
+    INSERT INTO public.stage_cargo(company_id,stage_id,trip_cargo_id,planned_qty,created_by)
+    VALUES(c1,stage1,cargo1,11,u1);
+  EXCEPTION WHEN check_violation THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Stage Cargo quantity above Trip Cargo quantity was accepted'; END IF;
+
+  INSERT INTO public.shipment_cost_lines(
+    id,company_id,trip_id,stage_id,cost_code,description,amount,currency_code,
+    payee_contact_id,incurred_at,capitalization_class,created_by
+  ) VALUES(cost1,c1,trip1,stage1,'freight','Freight charge',100,'MMK',
+    supplier1,now(),'capitalizable',u1);
+
+  failed:=false;
+  BEGIN
+    INSERT INTO public.shipment_cost_lines(company_id,trip_id,cost_code,description,amount,currency_code,incurred_at,created_by)
+    VALUES(c1,trip1,'freight','Bad currency',10,'MMKK',now(),u1);
+  EXCEPTION WHEN check_violation THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Invalid currency code was accepted'; END IF;
+
+  failed:=false;
+  BEGIN
+    INSERT INTO public.shipment_cost_lines(company_id,trip_id,stage_id,cost_code,description,amount,currency_code,incurred_at,created_by)
+    VALUES(c1,trip1,stage2,'freight','Wrong stage',10,'MMK',now(),u1);
+  EXCEPTION WHEN insufficient_privilege THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Cost Line linked to a different Trip Stage'; END IF;
+
+  INSERT INTO public.shipment_cost_allocations(
+    company_id,cost_line_id,trip_cargo_id,purchase_id,allocated_amount,allocation_basis,created_by
+  ) VALUES(c1,cost1,cargo1,purchase1,100,'direct',u1);
+
+  failed:=false;
+  BEGIN
+    INSERT INTO public.shipment_cost_allocations(company_id,cost_line_id,trip_cargo_id,purchase_id,allocated_amount,allocation_basis,created_by)
+    VALUES(c1,cost1,cargo1,purchase2,10,'direct',u1);
+  EXCEPTION WHEN insufficient_privilege THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Allocation to a different Purchase was accepted'; END IF;
+
+  INSERT INTO public.shipment_cost_payables(
+    id,company_id,cost_line_id,payee_contact_id,currency_code,recognized_amount,created_by
+  ) VALUES(payable1,c1,cost1,supplier1,'MMK',100,u1);
+
+  failed:=false;
+  BEGIN
+    INSERT INTO public.shipment_cost_payables(company_id,cost_line_id,payee_contact_id,currency_code,recognized_amount,created_by)
+    VALUES(c1,cost1,customer1,'MMK',100,u1);
+  EXCEPTION WHEN unique_violation OR insufficient_privilege THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Duplicate or invalid shipment payable was accepted'; END IF;
+
+  INSERT INTO public.shipment_cost_settlements(
+    company_id,payable_id,settlement_date,amount,payment_method,bank_account_id,
+    idempotency_key,request_hash,created_by
+  ) VALUES(c1,payable1,current_date,25,'bank',bank1,'shipment-pay-0001',repeat('a',64),u1);
+
+  failed:=false;
+  BEGIN
+    INSERT INTO public.shipment_cost_settlements(
+      company_id,payable_id,settlement_date,amount,payment_method,bank_account_id,
+      idempotency_key,request_hash,created_by
+    ) VALUES(c1,payable1,current_date,10,'bank',null,'shipment-pay-0002',repeat('b',64),u1);
+  EXCEPTION WHEN check_violation THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Bank settlement without bank account was accepted'; END IF;
+
+  INSERT INTO public.shipment_cost_events(company_id,cost_line_id,event_type,actor_profile_id,after_snapshot)
+  VALUES(c1,cost1,'created',u1,'{"status":"draft"}');
+
+  failed:=false;
+  BEGIN
+    UPDATE public.shipment_cost_events SET reason='tampered' WHERE cost_line_id=cost1;
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Shipment cost audit event was mutable'; END IF;
+
+  UPDATE public.shipment_cost_lines SET posting_status='posted' WHERE id=cost1;
+  failed:=false;
+  BEGIN
+    UPDATE public.shipment_cost_lines SET amount=200 WHERE id=cost1;
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Posted Shipment Cost Line was mutable'; END IF;
+
+  IF has_table_privilege('authenticated','public.transport_trips','INSERT')
+     OR has_table_privilege('authenticated','public.shipment_cost_payables','UPDATE')
+     OR has_table_privilege('authenticated','public.shipment_cost_settlements','DELETE') THEN
+    RAISE EXCEPTION 'Authenticated direct write privileges unexpectedly granted';
+  END IF;
+  IF NOT has_table_privilege('authenticated','public.transport_trips','SELECT') THEN
+    RAISE EXCEPTION 'Authenticated read privilege missing';
+  END IF;
+END
+$test$;
+
+SET ROLE authenticated;
+SELECT set_config('test.company_id','10000000-0000-4000-8000-000000000001',false);
+SELECT set_config('test.permissions','shipments,ap',false);
+DO $rls$
+DECLARE n integer;
+BEGIN
+  SELECT count(*) INTO n FROM public.transport_trips;
+  IF n<>2 THEN RAISE EXCEPTION 'Tenant A should see only its two Trips; got %',n; END IF;
+END
+$rls$;
+SELECT set_config('test.company_id','10000000-0000-4000-8000-000000000002',false);
+DO $rls$
+DECLARE n integer;
+BEGIN
+  SELECT count(*) INTO n FROM public.transport_trips;
+  IF n<>0 THEN RAISE EXCEPTION 'Tenant B leaked Tenant A Trip rows'; END IF;
+END
+$rls$;
+RESET ROLE;
+
+SELECT 'shipment cost foundation runtime: PASS' AS result;
