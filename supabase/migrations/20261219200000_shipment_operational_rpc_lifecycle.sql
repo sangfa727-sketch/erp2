@@ -2,6 +2,22 @@
 -- Logistics only: no expense, AP, ledger, bank, inventory or GRN side effects.
 BEGIN;
 
+DO $preflight$
+BEGIN
+  IF to_regclass('public.transport_trips') IS NULL
+     OR to_regclass('public.trip_cargo') IS NULL
+     OR to_regclass('public.transport_stages') IS NULL
+     OR to_regclass('public.stage_cargo') IS NULL
+     OR to_regclass('public.transport_trip_events') IS NULL
+     OR to_regclass('public.shipment_cost_lines') IS NULL
+     OR to_regprocedure('public.current_company_id()') IS NULL
+     OR to_regprocedure('public.fn_has_manual_permission(text[])') IS NULL
+     OR to_regprocedure('auth.uid()') IS NULL THEN
+    RAISE EXCEPTION 'Shipment operational RPC prerequisites are missing; apply the Trip / Cargo / Stage foundation first';
+  END IF;
+END;
+$preflight$;
+
 CREATE TABLE IF NOT EXISTS public.transport_trip_requests (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   company_id uuid NOT NULL REFERENCES public.companies(id) ON DELETE CASCADE,
