@@ -53,10 +53,8 @@ export default function ShipmentCostAPSection() {
   const load = async () => {
     setLoading(true)
     setError('')
-    let requestedCompanyId: string | null = null
     try {
       const companyId = await getCompanyId()
-      requestedCompanyId = companyId || null
       if (!companyId) {
         setRows([])
         return
@@ -77,12 +75,11 @@ export default function ShipmentCostAPSection() {
       }
       const verifiedCompanyId = await getCompanyId()
       if (verifiedCompanyId !== companyId) throw new Error('Active company changed during Shipment Cost AP refresh')
-      requestedCompanyId = companyId
       setRows(result)
     } catch (cause) {
       const diagnostic = cause as { code?: unknown }
       const code = typeof diagnostic?.code === 'string' ? diagnostic.code : 'UNKNOWN'
-      if (!requestedCompanyId) setRows([])
+      setRows([])
       setError(`Shipment Cost AP စာရင်း ရယူ၍မရပါ။ (Error Code: ${code})`)
     } finally {
       setLoading(false)
