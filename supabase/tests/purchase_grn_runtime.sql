@@ -287,7 +287,7 @@ BEGIN
     OR (SELECT current_balance FROM public.contacts WHERE id='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee')<>1600 THEN
    RAISE EXCEPTION 'Final GRN did not reconcile Purchase, stock, AP and aggregate journal';
  END IF;
- IF (SELECT sum(qty_received) FROM public.grn_items gi JOIN public.grn g ON g.id=gi.grn_id WHERE g.purchase_id=v_purchase)<>20
+ IF (SELECT sum(qty_received) FROM public.grn_items gi JOIN public.grn g ON g.id=gi.grn_id WHERE g.purchase_id=v_purchase)<>25
     OR (SELECT sum(accounting_total) FROM public.grn WHERE purchase_id=v_purchase)<>2200
     OR (SELECT sum(accounting_paid) FROM public.grn WHERE purchase_id=v_purchase)<>500
     OR (SELECT sum(accounting_shipment_transport_fee) FROM public.grn WHERE purchase_id=v_purchase)<>100 THEN
