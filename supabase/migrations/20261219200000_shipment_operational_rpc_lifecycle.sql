@@ -452,8 +452,8 @@ BEGIN
   END IF;
   SELECT * INTO v_trip FROM public.transport_trips t
   WHERE t.id=v_stage.trip_id AND t.company_id=v_company FOR UPDATE;
-  IF v_trip.status IN ('completed','cancelled') THEN
-    RAISE EXCEPTION 'Stage cannot be changed after its Trip is completed or cancelled' USING ERRCODE='22023';
+  IF v_trip.status NOT IN ('draft','in_transit') THEN
+    RAISE EXCEPTION 'Stage can only be cancelled before Trip planning or on a future leg while the Trip is in transit' USING ERRCODE='22023';
   END IF;
   IF EXISTS (SELECT 1 FROM public.stage_cargo sc
     WHERE sc.company_id=v_company AND sc.stage_id=p_stage_id
