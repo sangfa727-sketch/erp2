@@ -63,6 +63,10 @@ $fn$;
 INSERT INTO public.chart_of_accounts(code,name,account_type) VALUES
  ('5200','Freight Clearing','Expense'),('2100','Accounts Payable','Liability'),('1001','Cash and Bank','Asset');
 
+CREATE TABLE public.shipment_cost_ap_concurrency_fixture(
+  company_id uuid NOT NULL,cost_line_id uuid NOT NULL,user_id uuid NOT NULL
+);
+
 DO $lifecycle$
 DECLARE
  c uuid:='10000000-0000-4000-8000-000000000001';
@@ -73,7 +77,7 @@ DECLARE
  bank_id uuid:='60000000-0000-4000-8000-000000000001';
  trip_id uuid:='30000000-0000-4000-8000-000000000001';
  result jsonb; replay jsonb; cost_id uuid; payable_id uuid; settlement_id uuid;
- no_supplier_cost uuid; unapproved_cost uuid; locked_cost uuid;
+ no_supplier_cost uuid; unapproved_cost uuid; locked_cost uuid; concurrent_cost uuid;
  rate_id uuid; foreign_cost uuid; bad boolean; n integer; group_id uuid;
 BEGIN
  INSERT INTO public.companies(id,accounting_timezone) VALUES(c,'Asia/Yangon');
@@ -251,6 +255,18 @@ BEGIN
  IF NOT bad THEN RAISE EXCEPTION 'Locked period accepted Shipment Cost payable recognition'; END IF;
  DELETE FROM public.company_accounting_period_locks WHERE company_id=c;
 
+ -- Prepare an approved source for two-session idempotency/concurrency verification in CI.
+ PERFORM set_config('test.user_id',creator_id::text,false);
+ result:=public.rpc_create_shipment_cost_line_with_fx_v1(
+  trip_id,NULL,'freight','Concurrent freight',55,'MMK',supplier_id,now(),
+  'capitalizable',NULL,'ap-cost-create-concurrent');
+ concurrent_cost:=(result->>'cost_line_id')::uuid;
+ PERFORM public.rpc_submit_shipment_cost_line_v1(concurrent_cost,'ap-submit-concurrent');
+ PERFORM set_config('test.user_id',reviewer_id::text,false);
+ PERFORM public.rpc_review_shipment_cost_line_v1(concurrent_cost,'approved',NULL,'ap-review-concurrent');
+ INSERT INTO public.shipment_cost_ap_concurrency_fixture(company_id,cost_line_id,user_id)
+ VALUES(c,concurrent_cost,reviewer_id);
+
  -- Tenant B cannot recognize a Tenant A payable source.
  PERFORM set_config('test.company_id','10000000-0000-4000-8000-000000000002',false);
  bad:=false;
@@ -272,3 +288,17 @@ END
 $lifecycle$;
 
 SELECT 'Shipment Cost AP Payable Lifecycle PostgreSQL 17 Runtime: PASS' AS result;
+
+
+-- Test-only delay makes the first request hold the idempotency lock while the
+-- second CI session attempts the exact same request. Never deployed.
+CREATE OR REPLACE FUNCTION public.test_shipment_cost_finance_request_pause()
+RETURNS trigger LANGUAGE plpgsql AS $fn$
+BEGIN
+  PERFORM pg_sleep(1);
+  RETURN NEW;
+END
+$fn$;
+CREATE TRIGGER test_shipment_cost_finance_request_pause
+BEFORE INSERT ON public.shipment_cost_finance_requests
+FOR EACH ROW EXECUTE FUNCTION public.test_shipment_cost_finance_request_pause();
