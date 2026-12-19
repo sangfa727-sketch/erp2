@@ -73,7 +73,7 @@ BEGIN
  IF NOT public.fn_has_manual_permission(ARRAY['finance']) THEN RAISE EXCEPTION 'Finance permission required' USING ERRCODE='42501'; END IF;
  IF p_trip_id IS NULL OR p_cost_code IS NULL OR p_cost_code NOT IN('freight','loading','unloading','handling','storage','insurance','customs','other')
   OR p_description IS NULL OR length(trim(p_description)) NOT BETWEEN 1 AND 500
-  OR p_amount IS NULL OR p_amount<=0 OR p_amount::text IN('NaN','Infinity','-Infinity') OR abs(p_amount)>=10000000000000000
+  OR p_amount IS NULL OR p_amount<=0 OR p_amount::text IN('NaN','Infinity','-Infinity') OR p_amount>=100000000000000 OR p_amount<>round(p_amount,6)
   OR currency !~ '^[A-Z]{3}$' OR p_incurred_at IS NULL
   OR p_capitalization_class IS NULL OR p_capitalization_class NOT IN('pending_policy','capitalizable','operating_expense')
   OR length(trim(coalesce(p_idempotency_key,''))) NOT BETWEEN 8 AND 114
