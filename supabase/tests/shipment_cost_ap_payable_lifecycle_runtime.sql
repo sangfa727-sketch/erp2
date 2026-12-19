@@ -176,7 +176,7 @@ BEGIN
         AND event_type IN ('payable_recognized','payable_settled'))<>3
     OR EXISTS (
       SELECT 1 FROM public.shipment_cost_settlements s
-      WHERE s.payable_id=payable_id AND (
+      WHERE s.payable_id=lifecycle.payable_id AND (
         (SELECT count(*) FROM public.ledger l WHERE l.company_id=s.company_id
           AND l.entry_group_id=s.ledger_entry_group_id AND l.ref_id=s.id)<>2
         OR (SELECT sum(l.debit) FROM public.ledger l WHERE l.company_id=s.company_id
