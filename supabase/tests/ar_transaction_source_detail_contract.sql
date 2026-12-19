@@ -10,6 +10,7 @@ begin
      or v_def not like '%fn_assert_manual_permission(array[''ar''])%'
      or v_def not like '%current_company_id()%'
      or v_def not like '%p_transaction_id%'
+     or v_def not like '%rpc_ar_reconciliation_v1(1, 0)%'
   then raise exception 'AR DETAIL CONTRACT: RPC must be SECURITY DEFINER, pinned, tenant-scoped and AR-gated'; end if;
   if not has_function_privilege('authenticated',v_rpc,'EXECUTE')
      or has_function_privilege('anon',v_rpc,'EXECUTE')
