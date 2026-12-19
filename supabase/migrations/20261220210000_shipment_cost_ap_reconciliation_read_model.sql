@@ -35,6 +35,9 @@ BEGIN
       p.ledger_entry_group_id AS recognition_ledger_group_id,
       p.recognized_at,
       p.recognition_date,
+      c.id AS matched_payee_id,
+      c.contact_type AS payee_contact_type,
+      c.is_deleted AS payee_is_deleted,
       c.contact_name AS payee_name,
       c.current_balance AS supplier_current_balance,
       l.cost_code,
@@ -47,6 +50,7 @@ BEGIN
       l.trip_id,
       l.stage_id,
       t.trip_reference,
+      s.id AS matched_stage_id,
       s.stage_no,
       s.origin,
       s.destination,
@@ -84,7 +88,7 @@ BEGIN
       ON t.company_id=l.company_id AND t.id=l.trip_id
     LEFT JOIN public.transport_stages s
       ON s.company_id=l.company_id AND s.id=l.stage_id AND s.trip_id=l.trip_id
-    JOIN public.contacts c
+    LEFT JOIN public.contacts c
       ON c.company_id=p.company_id AND c.id=p.payee_contact_id
     LEFT JOIN LATERAL (
       SELECT
@@ -145,6 +149,10 @@ BEGIN
         WHEN sr.approval_status<>'approved' OR sr.posting_status<>'posted'
           OR sr.recognition_method<>'credit'
           OR sr.payee_contact_id IS NULL
+          OR sr.matched_payee_id IS NULL
+          OR sr.payee_contact_type IS DISTINCT FROM 'supplier'
+          OR coalesce(sr.payee_is_deleted,true)
+          OR (sr.stage_id IS NOT NULL AND sr.matched_stage_id IS NULL)
           OR sr.source_amount IS DISTINCT FROM sr.recognized_amount
           OR sr.source_currency_code IS DISTINCT FROM sr.currency_code
           OR sr.recognition_line_count<>2
