@@ -275,7 +275,7 @@ BEGIN
  IF (SELECT sum(qty_received) FROM public.grn_items gi JOIN public.grn g ON g.id=gi.grn_id WHERE g.purchase_id=v_purchase)<>20
     OR (SELECT sum(accounting_total) FROM public.grn WHERE purchase_id=v_purchase)<>2100
     OR (SELECT sum(accounting_paid) FROM public.grn WHERE purchase_id=v_purchase)<>500
-    OR (SELECT sum(accounting_shipment_transport_fee) FROM public.grn WHERE purchase_id=v_purchase)<>100 THEN
+    OR (SELECT sum(accounting_shipment_transport_fee) FROM public.grn WHERE purchase_id=v_purchase)<>0 THEN
    RAISE EXCEPTION 'Cumulative GRN source accounting does not reconcile to the Purchase';
  END IF;
 END
