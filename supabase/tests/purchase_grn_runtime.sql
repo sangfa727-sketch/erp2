@@ -206,8 +206,11 @@ BEGIN
  -- Exact retry is read-only and returns the original receipt identity.
  v_replay:=public.rpc_create_grn_v2('GRN-RUNTIME-001','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
    DATE '2026-12-19',NULL,'Synthetic Carrier','partial receipt',
-   jsonb_build_array(jsonb_build_object('purchase_item_id',v_item,'product_id','11111111-1111-4111-8111-111111111111',
-     'qty_received',10,'qty_good',8,'qty_damaged',2,'unit_cost',100)),v_purchase);
+   jsonb_build_array(
+     jsonb_build_object('purchase_item_id',v_item,'product_id','11111111-1111-4111-8111-111111111111',
+       'qty_received',10,'qty_good',8,'qty_damaged',2,'unit_cost',100),
+     jsonb_build_object('purchase_item_id',v_free_item,'product_id','33333333-3333-4333-8333-333333333333',
+       'qty_received',5,'qty_good',5,'qty_damaged',0,'unit_cost',0)),v_purchase);
  IF coalesce((v_replay->>'idempotent_replay')::boolean,false) IS NOT TRUE
     OR (SELECT count(*) FROM public.grn WHERE purchase_id=v_purchase)<>1
     OR (SELECT stock_qty FROM public.products WHERE id='11111111-1111-4111-8111-111111111111')<>8 THEN
@@ -261,8 +264,11 @@ BEGIN
  IF NOT v_lock_denied THEN RAISE EXCEPTION 'Locked accounting period unexpectedly accepted a new GRN'; END IF;
  v_replay:=public.rpc_create_grn_v2('GRN-RUNTIME-001','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
    DATE '2026-12-19',NULL,'Synthetic Carrier','partial receipt',
-   jsonb_build_array(jsonb_build_object('purchase_item_id',v_item,'product_id','11111111-1111-4111-8111-111111111111',
-     'qty_received',10,'qty_good',8,'qty_damaged',2,'unit_cost',100)),v_purchase);
+   jsonb_build_array(
+     jsonb_build_object('purchase_item_id',v_item,'product_id','11111111-1111-4111-8111-111111111111',
+       'qty_received',10,'qty_good',8,'qty_damaged',2,'unit_cost',100),
+     jsonb_build_object('purchase_item_id',v_free_item,'product_id','33333333-3333-4333-8333-333333333333',
+       'qty_received',5,'qty_good',5,'qty_damaged',0,'unit_cost',0)),v_purchase);
  IF coalesce((v_replay->>'idempotent_replay')::boolean,false) IS NOT TRUE THEN
    RAISE EXCEPTION 'Exact idempotent retry was blocked by the period lock';
  END IF;
