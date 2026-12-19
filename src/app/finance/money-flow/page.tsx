@@ -243,6 +243,7 @@ export default function MoneyFlowLedgerPage() {
     if (integrity?.posted_sales_without_ledger) issues.push('Legacy Sales: posted sales without ledger remain for manual review')
     if (integrity?.purchases_received_without_ledger) issues.push('Legacy Purchases: received purchases without ledger remain for manual review')
     const uniqueIssues = Array.from(new Set(issues))
+    setCaseError(null)
     setAuditIssues(uniqueIssues)
     // Persist each detected reconciliation issue using a deterministic SHA-256 identity.
     // Empty snapshots are intentional: this page does not invent accounting before/after values.
@@ -477,7 +478,7 @@ export default function MoneyFlowLedgerPage() {
           <div className="space-y-2">
             {discrepancyCases.map((c:any) => <button key={c.id} onClick={()=>void loadCaseTimeline(c.id)} className={`w-full text-left rounded-xl p-3 border ${selectedCaseId===c.id?'border-[var(--color-primary)] bg-canvas':'border-line bg-canvas'}`}>
               <div className="flex flex-wrap items-center gap-2"><b className="text-xs">{c.severity.toUpperCase()}</b><span className="text-xs">{c.category}</span><span className="ml-auto text-xs font-semibold">{c.status.replaceAll('_',' ').toUpperCase()}</span></div>
-              <p className="text-sm mt-1">{c.summary}</p><p className="text-[10px] mt-1 text-[var(--color-text-secondary)]">Case {c.id} · Updated {new Date(c.updated_at).toLocaleString()}</p>
+              <p className="text-sm mt-1">{c.summary}</p><p className="text-[10px] mt-1 text-[var(--color-text-secondary)]">Case {c.id} · Source {c.source_refs?.source_id || 'reference not identified'} · Updated {new Date(c.updated_at).toLocaleString()}</p>
             </button>)}
             {!discrepancyCases.length && !caseError && <p className="text-xs text-[var(--color-text-secondary)]">လက်ရှိကာလတွင် Persistent Case မရှိသေးပါ။</p>}
           </div>
