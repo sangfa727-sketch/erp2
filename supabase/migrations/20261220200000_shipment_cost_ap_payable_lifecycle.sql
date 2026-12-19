@@ -44,6 +44,8 @@ $preflight$;
 
 ALTER TABLE public.shipment_cost_payables
   ADD COLUMN IF NOT EXISTS recognition_date date;
+COMMENT ON COLUMN public.shipment_cost_payables.status IS
+  'Recognition-time state only; current settlement state must be derived from immutable settlement rows and their verified ledger groups.';
 
 DO $payable_constraints$
 BEGIN
@@ -361,7 +363,7 @@ DECLARE
   v_company uuid; v_user uuid; v_payable public.shipment_cost_payables%ROWTYPE;
   v_supplier_balance numeric; v_supplier_name text; v_bank_balance numeric;
   v_date date; v_method text:=lower(trim(coalesce(p_payment_method,'')));
-  v_paid numeric; v_paid_ledger numeric; v_outstanding numeric;
+  v_paid numeric; v_paid_ledger numeric; v_paid_cash_ledger numeric; v_outstanding numeric;
   v_payload jsonb; v_replay jsonb; v_response jsonb;
   v_settlement_id uuid:=gen_random_uuid(); v_group_id uuid:=gen_random_uuid();
   v_before jsonb;
@@ -398,8 +400,12 @@ BEGIN
   FROM public.shipment_cost_settlements s
   JOIN public.ledger l ON l.company_id=s.company_id AND l.ref_id=s.id AND l.account_code='2100'
   WHERE s.company_id=v_company AND s.payable_id=p_payable_id;
-  IF abs(v_paid-v_paid_ledger)>0.000001 THEN
-    RAISE EXCEPTION 'Shipment Cost settlement records do not reconcile to AP ledger; settlement is blocked' USING ERRCODE='22023';
+  SELECT coalesce(sum(l.credit-l.debit),0) INTO v_paid_cash_ledger
+  FROM public.shipment_cost_settlements s
+  JOIN public.ledger l ON l.company_id=s.company_id AND l.ref_id=s.id AND l.account_code='1001'
+  WHERE s.company_id=v_company AND s.payable_id=p_payable_id;
+  IF abs(v_paid-v_paid_ledger)>0.000001 OR abs(v_paid-v_paid_cash_ledger)>0.000001 THEN
+    RAISE EXCEPTION 'Shipment Cost settlement records do not reconcile to both AP and Cash/Bank ledger legs; settlement is blocked' USING ERRCODE='22023';
   END IF;
   v_outstanding:=v_payable.recognized_amount-v_paid;
   IF v_outstanding<=0 OR p_amount>v_outstanding THEN
