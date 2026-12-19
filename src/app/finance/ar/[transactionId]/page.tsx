@@ -59,7 +59,8 @@ export default function ARTransactionSourceDetailPage() {
 
   const tx = detail?.transaction || {}
   const integrity = detail?.integrity || {}
-  const status = String(integrity.status || 'Unknown / Under Investigation')
+  const status = String(integrity.status || 'unknown')
+  const statusLabel = status === 'verified' ? tr.verified : `${tr.review}: ${status.replace(/_/g, ' ')}`
 
   return (
     <AppLayout>
@@ -70,7 +71,7 @@ export default function ARTransactionSourceDetailPage() {
             <p className="text-sm text-ink-muted">{tr.subtitle}</p>
           </div>
           <button type="button" onClick={() => router.push('/finance/ar')} className="erp-record-action shrink-0">
-            <ArrowLeft className="w-4 h-4" /> Back to AR
+            <ArrowLeft className="w-4 h-4" /> {tr.back}
           </button>
         </div>
         {loading ? <div className="erp-record-empty" aria-busy="true">{tr.loading}</div> : error ? (
