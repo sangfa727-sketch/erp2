@@ -11,3 +11,19 @@ CREATE TABLE public.audit_events(id bigint GENERATED ALWAYS AS IDENTITY PRIMARY 
 CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $fn$
  SELECT nullif(current_setting('test.user_id',true),'')::uuid
 $fn$;
+
+CREATE OR REPLACE FUNCTION public.fn_transport_assert_access()
+RETURNS TABLE(company_id uuid,user_id uuid)
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp
+AS $fn$
+DECLARE v_company uuid:=public.current_company_id(); v_user uuid:=auth.uid();
+BEGIN
+ IF v_company IS NULL OR v_user IS NULL OR NOT EXISTS(
+  SELECT 1 FROM public.profiles p WHERE p.id=v_user AND p.company_id=v_company
+ ) OR NOT public.fn_has_manual_permission(ARRAY['shipments']) THEN
+  RAISE EXCEPTION 'Shipment permission denied' USING ERRCODE='42501';
+ END IF;
+ RETURN QUERY SELECT v_company,v_user;
+END
+$fn$;
