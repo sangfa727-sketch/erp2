@@ -1540,6 +1540,40 @@ button.erp-record-row:active { transform: scale(.997); }
 .erp-record-metric-value--danger { color: var(--color-danger); }
 .erp-record-card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .erp-record-card-actions > * { flex: 1 1 150px; }
+/* Compact side-by-side icon actions (e.g. bank card edit/delete) */
+.erp-record-card-actions--compact { flex-wrap: nowrap; justify-content: flex-end; gap: 8px; }
+.erp-record-card-actions--compact > * { flex: 0 0 auto; }
+/* Attention (noti) entry buttons above the main AP/AR list */
+.erp-record-attention { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 10px; margin-bottom: 14px; }
+.erp-record-attention-btn {
+  display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 10px 14px;
+  border-radius: 16px; border: 1px solid var(--color-border); background: var(--surface-1);
+  color: var(--color-text); text-align: left; box-shadow: var(--shadow-sm);
+  transition: background-color var(--motion-micro) var(--motion-ease), border-color var(--motion-micro) var(--motion-ease), transform var(--motion-micro) var(--motion-ease);
+}
+.erp-record-attention-btn:hover { background: var(--surface-2); }
+.erp-record-attention-btn:active { transform: scale(.99); }
+.erp-record-attention-btn--danger { border-color: var(--color-danger-border); background: var(--color-danger-bg); }
+.erp-record-attention-btn--warning { border-color: var(--color-warning-border); background: var(--color-warning-bg); }
+.erp-record-attention-btn--info { border-color: var(--color-info-border); background: var(--color-info-bg); }
+.erp-record-attention-icon {
+  display: flex; align-items: center; justify-content: center; flex: 0 0 auto;
+  width: 38px; height: 38px; border-radius: 12px;
+  background: var(--surface-1); border: 1px solid var(--color-border); color: var(--text-strong);
+}
+.erp-record-attention-btn--danger .erp-record-attention-icon { color: var(--color-danger); border-color: var(--color-danger-border); }
+.erp-record-attention-btn--warning .erp-record-attention-icon { color: var(--color-warning); border-color: var(--color-warning-border); }
+.erp-record-attention-btn--info .erp-record-attention-icon { color: var(--color-info); border-color: var(--color-info-border); }
+.erp-record-attention-text { flex: 1 1 auto; min-width: 0; font-size: 13px; font-weight: 750; line-height: 1.45; overflow-wrap: anywhere; }
+.erp-record-attention-badge {
+  flex: 0 0 auto; min-width: 26px; padding: 2px 8px; border-radius: 999px;
+  background: var(--color-danger); color: #fff; font-size: 12px; font-weight: 800;
+  line-height: 1.5; text-align: center; font-variant-numeric: tabular-nums;
+}
+.erp-record-attention-btn--warning .erp-record-attention-badge { background: var(--color-warning); }
+.erp-record-attention-btn--info .erp-record-attention-badge { background: var(--color-info); }
+.erp-record-attention-chevron { flex: 0 0 auto; color: var(--text-muted); }
+.erp-record-subview-bar { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
 .erp-record-pagination {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: 11px 14px; border-top: 1px solid var(--color-border); background: var(--surface-1);

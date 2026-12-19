@@ -303,6 +303,9 @@ export default function ARPage() {
   const [payDate, setPayDate] = useState(getLocalDateInput())
   const searchParams = useSearchParams()
   const [filterCustomer, setFilterCustomer] = useState(searchParams.get('customer') || '')
+  // Main list is primary; review / variance live in their own views,
+  // reached from noti buttons that only appear when there is something to see.
+  const [view, setView] = useState<'main' | 'review' | 'variance'>('main')
 
   const fetchTransactionDetails = async (companyId: string, transactionIds: string[]) => {
     const results: any[] = []
@@ -625,8 +628,8 @@ export default function ARPage() {
             </div>
           </div>
           <div className="erp-record-header-actions">
-            {filterCustomer && (
-              <button type="button" onClick={() => setFilterCustomer('')} className="erp-record-action">
+            {(filterCustomer || view !== 'main') && (
+              <button type="button" onClick={() => { setFilterCustomer(''); setView('main') }} className="erp-record-action">
                 <ArrowLeft className="w-4 h-4" aria-hidden="true" />{t.ar_show_all}
               </button>
             )}
@@ -641,6 +644,7 @@ export default function ARPage() {
 
         {loadError && <div role="alert" className="erp-record-alert">{loadError}</div>}
 
+        {!filterCustomer && view === 'main' && (<>
         <section className="erp-record-hero" aria-label={t.ar_total}>
           <div className="min-w-0">
             <p className="erp-record-hero-label"><Inbox className="w-4 h-4" aria-hidden="true" />{t.ar_total}</p>
@@ -675,13 +679,43 @@ export default function ARPage() {
             <p className="erp-record-summary-value text-danger">K {Number(reconciliationSummary.customer_balance_variance_total || 0).toLocaleString()}</p>
           </div>
         </div>
+        </>)}
 
-        {visibleCustomerReconciliation.length > 0 && (
+        {!filterCustomer && view === 'main' && (reviewRows.length > 0 || customerReconciliation.length > 0) && (
+          <div className="erp-record-attention">
+            {reviewRows.length > 0 && (
+              <button type="button" className="erp-record-attention-btn erp-record-attention-btn--danger" onClick={() => setView('review')}>
+                <span className="erp-record-attention-icon" aria-hidden="true"><TriangleAlert className="w-5 h-5" /></span>
+                <span className="erp-record-attention-text">{t.ar_review_list_title}</span>
+                <span className="erp-record-attention-badge">{reviewRows.length}</span>
+                <ChevronRight className="erp-record-attention-chevron w-5 h-5" aria-hidden="true" />
+              </button>
+            )}
+            {customerReconciliation.length > 0 && (
+              <button type="button" className="erp-record-attention-btn erp-record-attention-btn--warning" onClick={() => setView('variance')}>
+                <span className="erp-record-attention-icon" aria-hidden="true"><ShieldCheck className="w-5 h-5" /></span>
+                <span className="erp-record-attention-text">{t.ar_balance_mismatch_title}</span>
+                <span className="erp-record-attention-badge">{customerReconciliation.length}</span>
+                <ChevronRight className="erp-record-attention-chevron w-5 h-5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        )}
+
+        {!filterCustomer && view !== 'main' && (
+          <div className="erp-record-subview-bar">
+            <button type="button" onClick={() => setView('main')} className="erp-record-action">
+              <ArrowLeft className="w-4 h-4" aria-hidden="true" />{t.ar_customer_list}
+            </button>
+          </div>
+        )}
+
+        {((!filterCustomer && view === 'variance' && customerReconciliation.length > 0) || (filterCustomer && visibleCustomerReconciliation.length > 0)) && (
           <section className="erp-record-section erp-record-section--warning" aria-label={t.ar_balance_mismatch_title}>
             <div className="erp-record-section-header erp-record-section-header--warning">
               <div className="min-w-0">
                 <h2 className="erp-record-section-title">{t.ar_balance_mismatch_title}</h2>
-                <p className="erp-record-section-desc">{t.ar_balance_mismatch_desc}</p>
+                {!filterCustomer && <p className="erp-record-section-desc">{t.ar_balance_mismatch_desc}</p>}
               </div>
               <span className="erp-record-count">{visibleCustomerReconciliation.length}</span>
             </div>
@@ -713,12 +747,12 @@ export default function ARPage() {
           </section>
         )}
 
-        {visibleReviewRows.length > 0 && (
+        {((!filterCustomer && view === 'review' && reviewRows.length > 0) || (filterCustomer && visibleReviewRows.length > 0)) && (
           <section className="erp-record-section erp-record-section--danger" aria-label={t.ar_review_list_title}>
             <div className="erp-record-section-header erp-record-section-header--danger">
               <div className="min-w-0">
                 <h2 className="erp-record-section-title">{t.ar_review_list_title}</h2>
-                <p className="erp-record-section-desc">{t.ar_review_list_desc}</p>
+                {!filterCustomer && <p className="erp-record-section-desc">{t.ar_review_list_desc}</p>}
               </div>
               <span className="erp-record-count">{visibleReviewRows.length}</span>
             </div>
@@ -753,6 +787,7 @@ export default function ARPage() {
         )}
 
         {!filterCustomer ? (
+          view === 'main' && (
           <section className="erp-record-section" aria-label={t.ar_customer_list}>
             <div className="erp-record-section-header">
               <div className="min-w-0">
@@ -817,6 +852,7 @@ export default function ARPage() {
               </table>
             </div>
           </section>
+          )
         ) : (
           <div>
             <section className="erp-record-section" aria-label={selectedCustomerData?.name || t.ar_unknown_customer}>
