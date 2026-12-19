@@ -270,6 +270,17 @@ BEGIN
   IF n<>2 THEN RAISE EXCEPTION 'Tenant A should see only its two Trips; got %',n; END IF;
 END
 $rls$;
+SELECT set_config('test.permissions','ap',false);
+DO $ap_scope$
+DECLARE n integer;
+BEGIN
+  SELECT count(*) INTO n FROM public.transport_trips;
+  IF n<>0 THEN RAISE EXCEPTION 'AP-only staff must not read transport trip operational records'; END IF;
+  SELECT count(*) INTO n FROM public.shipment_cost_lines;
+  IF n<>1 THEN RAISE EXCEPTION 'AP-only staff must read their company shipment cost source'; END IF;
+END
+$ap_scope$;
+SELECT set_config('test.permissions','shipments,ap',false);
 SELECT set_config('test.company_id','10000000-0000-4000-8000-000000000002',false);
 DO $rls$
 DECLARE n integer;
