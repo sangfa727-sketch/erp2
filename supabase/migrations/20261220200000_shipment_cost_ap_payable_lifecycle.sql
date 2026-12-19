@@ -300,7 +300,7 @@ BEGIN
   SELECT c.contact_name INTO v_supplier_name
   FROM public.contacts c
   WHERE c.id=v_line.payee_contact_id AND c.company_id=v_company
-    AND lower(c.contact_type) IN ('supplier','both') AND NOT coalesce(c.is_deleted,false)
+    AND lower(c.contact_type)='supplier' AND NOT coalesce(c.is_deleted,false)
   FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Shipment Cost payee must be an active same-company supplier' USING ERRCODE='42501'; END IF;
 
@@ -388,7 +388,9 @@ BEGIN
 
   SELECT * INTO v_payable FROM public.shipment_cost_payables
   WHERE company_id=v_company AND id=p_payable_id FOR UPDATE;
-  IF NOT FOUND THEN RAISE EXCEPTION 'Shipment Cost payable not found in active company' USING ERRCODE='42501'; END IF;
+  IF NOT FOUND OR v_payable.status<>'open' THEN
+    RAISE EXCEPTION 'An open Shipment Cost payable was not found in the active company' USING ERRCODE='42501';
+  END IF;
 
   v_date:=coalesce(p_settlement_date,public.fn_company_accounting_date(v_company,now()));
   PERFORM public.fn_assert_accounting_period_open_date(v_company,v_date);
