@@ -1,0 +1,40 @@
+name: Damaged Stock Accounting Period Guard
+
+on:
+  push:
+    branches:
+      - main
+      - 'accounting/**'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'supabase/migrations/20261219030000_damaged_stock_accounting_period_guard.sql'
+      - 'supabase/tests/damaged_stock_period_runtime.sql'
+      - '.github/workflows/damaged-stock-period-lock.yml'
+
+jobs:
+  damaged-stock-period-lock:
+    name: Damaged Stock accounting-period PostgreSQL 17
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: damaged_stock_period_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d damaged_stock_period_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Run isolated PostgreSQL 17 runtime
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/damaged_stock_period_test
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/damaged_stock_period_runtime.sql
