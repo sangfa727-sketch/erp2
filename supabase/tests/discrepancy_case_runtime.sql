@@ -177,3 +177,31 @@ BEGIN
   END IF;
 END
 $runtime$;
+
+-- Exercise the actual authenticated RLS boundary, not only the SECURITY DEFINER RPC guard.
+SELECT set_config('test.company_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
+SELECT set_config('test.money_flow_permission','yes',false);
+SET ROLE authenticated;
+DO $tenant_a_read$
+BEGIN
+  IF (SELECT count(*) FROM public.discrepancy_cases) <> 1
+     OR (SELECT count(*) FROM public.discrepancy_case_events) <> 7
+     OR (SELECT count(*) FROM public.discrepancy_evidence) <> 1 THEN
+    RAISE EXCEPTION 'Tenant A cannot read its complete discrepancy case history';
+  END IF;
+END
+$tenant_a_read$;
+RESET ROLE;
+
+SELECT set_config('test.company_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false);
+SET ROLE authenticated;
+DO $tenant_b_read$
+BEGIN
+  IF (SELECT count(*) FROM public.discrepancy_cases) <> 0
+     OR (SELECT count(*) FROM public.discrepancy_case_events) <> 0
+     OR (SELECT count(*) FROM public.discrepancy_evidence) <> 0 THEN
+    RAISE EXCEPTION 'Tenant B can read Tenant A discrepancy data';
+  END IF;
+END
+$tenant_b_read$;
+RESET ROLE;
