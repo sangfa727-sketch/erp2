@@ -1,5 +1,5 @@
 \set ON_ERROR_STOP on
-\ir supabase/tests/shipment_cost_foundation_fixture.sql
+\i supabase/tests/shipment_cost_foundation_fixture.sql
 \ir supabase/migrations/20261219180000_shipment_cost_payable_foundation.sql
 
 DO $test$
