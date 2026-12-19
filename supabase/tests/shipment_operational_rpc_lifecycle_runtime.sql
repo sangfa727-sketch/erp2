@@ -99,17 +99,18 @@ BEGIN
   PERFORM public.rpc_record_stage_cargo_movement_v1(stage_cargo1_id,'received',10,'move-receive-01');
   PERFORM public.rpc_record_stage_cargo_movement_v1(stage_cargo1_id,'unloaded',6,'move-unload-01');
 
-  -- A later Stage may only receive the quantity verified as unloaded from the
-  -- immediately preceding Stage. This also proves Stage Cargo can be added
-  -- after the Trip has entered transit.
-  r:=public.rpc_add_stage_cargo_v1(stage2_id,cargo_id,6,'stage-cargo-0002');
-  stage_cargo2_id:=(r->>'stage_cargo_id')::uuid;
-  PERFORM public.rpc_record_stage_cargo_movement_v1(stage_cargo2_id,'dispatched',6,'move-dispatch-02');
-  PERFORM public.rpc_record_stage_cargo_movement_v1(stage_cargo2_id,'received',6,'move-receive-02');
-  PERFORM public.rpc_record_stage_cargo_movement_v1(stage_cargo2_id,'unloaded',6,'move-unload-02');
+  -- Finish the partial unloading on Stage 1 before handing the full cargo
+  -- quantity to Stage 2. This also proves movement is cumulative and bounded.
+  PERFORM public.rpc_record_stage_cargo_movement_v1(stage_cargo1_id,'unloaded',4,'move-unload-02');
 
-  -- Finish the remainder on Stage 1; both legs can now be closed in order.
-  PERFORM public.rpc_record_stage_cargo_movement_v1(stage_cargo1_id,'unloaded',4,'move-unload-03');
+  -- A later Stage may only receive the full quantity verified as unloaded
+  -- from the immediately preceding Stage, and can be populated while the
+  -- overall Trip is already in transit.
+  r:=public.rpc_add_stage_cargo_v1(stage2_id,cargo_id,10,'stage-cargo-0002');
+  stage_cargo2_id:=(r->>'stage_cargo_id')::uuid;
+  PERFORM public.rpc_record_stage_cargo_movement_v1(stage_cargo2_id,'dispatched',10,'move-dispatch-02');
+  PERFORM public.rpc_record_stage_cargo_movement_v1(stage_cargo2_id,'received',10,'move-receive-02');
+  PERFORM public.rpc_record_stage_cargo_movement_v1(stage_cargo2_id,'unloaded',10,'move-unload-03');
 
   SELECT count(*) INTO n FROM public.transport_trip_events e
   WHERE e.trip_id=(SELECT t.id FROM public.transport_trips t WHERE t.trip_reference='TRIP-RPC-001')
