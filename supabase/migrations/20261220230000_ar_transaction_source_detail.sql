@@ -157,7 +157,7 @@ begin
     'transaction',jsonb_build_object(
       'id',v_tx.id,'trans_no',v_tx.trans_no,'created_at',v_tx.created_at,
       'customer_id',v_tx.customer_id,'customer_name',v_customer.contact_name,
-      'total_amount',v_tx.total_amount,'amount_received',v_tx.amount_received,
+      'customer_current_balance',v_customer.current_balance,'total_amount',v_tx.total_amount,'amount_received',v_tx.amount_received,
       'ledger_entry_group_id',v_tx.ledger_entry_group_id
     ),
     'integrity',jsonb_build_object(
