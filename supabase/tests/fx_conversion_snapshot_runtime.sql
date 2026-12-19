@@ -310,9 +310,9 @@ BEGIN
   EXCEPTION WHEN SQLSTATE '55000' THEN bad:=true; END;
   IF NOT bad THEN RAISE EXCEPTION 'Snapshot event truncation accepted'; END IF;
   bad:=false;
-  BEGIN TRUNCATE public.fx_conversion_snapshots;
+  BEGIN TRUNCATE public.fx_conversion_snapshot_events,public.fx_conversion_snapshots;
   EXCEPTION WHEN SQLSTATE '55000' THEN bad:=true; END;
-  IF NOT bad THEN RAISE EXCEPTION 'Snapshot truncation accepted'; END IF;
+  IF NOT bad THEN RAISE EXCEPTION 'Snapshot/event truncation accepted'; END IF;
   IF NOT EXISTS (
     SELECT 1 FROM public.fx_conversion_snapshots s
     JOIN public.fx_rates r ON r.company_id=s.company_id AND r.id=s.fx_rate_id
