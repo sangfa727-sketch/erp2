@@ -366,6 +366,10 @@ DECLARE
   v_purchase_received_qty numeric;
   v_other_trip_cargo_qty numeric;
   v_trip_status text;
+  v_stage_no integer;
+  v_previous_unloaded_qty numeric;
+  v_previous_stage_no integer;
+  v_previous_stage_exists boolean;
 BEGIN
   IF TG_TABLE_NAME='transport_trip_events' THEN
     IF NOT EXISTS (SELECT 1 FROM public.profiles p WHERE p.id=NEW.actor_profile_id AND p.company_id=v_company) THEN
@@ -438,7 +442,7 @@ BEGIN
       RAISE EXCEPTION 'Trip cargo quantity exceeds the unreceived Purchase line quantity across active Trips' USING ERRCODE='22023';
     END IF;
   ELSIF TG_TABLE_NAME='stage_cargo' THEN
-    SELECT s.trip_id INTO v_trip_id FROM public.transport_stages s
+    SELECT s.trip_id,s.stage_no INTO v_trip_id,v_stage_no FROM public.transport_stages s
     WHERE s.id=NEW.stage_id AND s.company_id=v_company;
     SELECT c.trip_id INTO v_stage_trip_id FROM public.trip_cargo c
     WHERE c.id=NEW.trip_cargo_id AND c.company_id=v_company;
@@ -447,6 +451,28 @@ BEGIN
     END IF;
     IF NEW.planned_qty > (SELECT c.planned_qty FROM public.trip_cargo c WHERE c.id=NEW.trip_cargo_id AND c.company_id=v_company) THEN
       RAISE EXCEPTION 'Stage cargo quantity cannot exceed the Trip Cargo planned quantity' USING ERRCODE='22023';
+    END IF;
+    IF v_stage_no > 1 THEN
+      SELECT ps.stage_no,psc.unloaded_qty INTO v_previous_stage_no,v_previous_unloaded_qty
+      FROM public.transport_stages ps
+      JOIN public.stage_cargo psc ON psc.stage_id=ps.id AND psc.company_id=ps.company_id
+      WHERE ps.company_id=v_company AND ps.trip_id=v_trip_id
+        AND ps.stage_no < v_stage_no AND psc.trip_cargo_id=NEW.trip_cargo_id
+      ORDER BY ps.stage_no DESC LIMIT 1;
+      IF v_previous_stage_no IS DISTINCT FROM v_stage_no-1 THEN
+        RAISE EXCEPTION 'Cargo must have a verified record in the immediately preceding Stage' USING ERRCODE='22023';
+      END IF;
+      IF NEW.planned_qty > coalesce(v_previous_unloaded_qty,0) THEN
+        RAISE EXCEPTION 'Later Stage quantity cannot exceed the previous Stage verified unloaded quantity' USING ERRCODE='22023';
+      END IF;
+    END IF;
+    IF TG_OP='UPDATE' THEN
+      IF NEW.planned_qty IS DISTINCT FROM OLD.planned_qty
+         OR NEW.dispatched_qty < OLD.dispatched_qty
+         OR NEW.received_qty < OLD.received_qty
+         OR NEW.unloaded_qty < OLD.unloaded_qty THEN
+        RAISE EXCEPTION 'Stage Cargo plan is fixed and movement quantities cannot move backwards' USING ERRCODE='22023';
+      END IF;
     END IF;
   ELSIF TG_TABLE_NAME='shipment_cost_lines' THEN
     SELECT t.id INTO v_trip_id FROM public.transport_trips t
