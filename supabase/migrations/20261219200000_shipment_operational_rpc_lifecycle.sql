@@ -36,6 +36,26 @@ CREATE TRIGGER transport_trip_requests_immutable
 BEFORE UPDATE OR DELETE ON public.transport_trip_requests
 FOR EACH ROW EXECUTE FUNCTION public.fn_transport_trip_request_immutable();
 
+CREATE OR REPLACE FUNCTION public.fn_transport_validate_request_actor()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp
+AS $fn$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.profiles p
+    WHERE p.id=NEW.created_by AND p.company_id=NEW.company_id
+  ) THEN
+    RAISE EXCEPTION 'Transport request actor must belong to the same company'
+      USING ERRCODE='42501';
+  END IF;
+  RETURN NEW;
+END;
+$fn$;
+DROP TRIGGER IF EXISTS transport_trip_requests_actor_guard ON public.transport_trip_requests;
+CREATE TRIGGER transport_trip_requests_actor_guard
+BEFORE INSERT ON public.transport_trip_requests
+FOR EACH ROW EXECUTE FUNCTION public.fn_transport_validate_request_actor();
+
 CREATE OR REPLACE FUNCTION public.fn_transport_assert_access()
 RETURNS TABLE(company_id uuid, user_id uuid)
 LANGUAGE plpgsql SECURITY DEFINER
@@ -278,7 +298,7 @@ BEGIN
   END IF;
   SELECT * INTO v_trip FROM public.transport_trips t
   WHERE t.id=v_stage.trip_id AND t.company_id=v_company FOR UPDATE;
-  IF v_trip.status NOT IN ('draft','planned') THEN
+  IF v_trip.status NOT IN ('draft','planned','in_transit') THEN
     RAISE EXCEPTION 'Trip is no longer accepting Stage Cargo' USING ERRCODE='22023';
   END IF;
   INSERT INTO public.stage_cargo(company_id,stage_id,trip_cargo_id,planned_qty,created_by)
@@ -498,6 +518,7 @@ END;
 $fn$;
 
 REVOKE ALL ON FUNCTION public.fn_transport_trip_request_immutable() FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.fn_transport_validate_request_actor() FROM PUBLIC,anon,authenticated,service_role;
 REVOKE ALL ON FUNCTION public.fn_transport_assert_access() FROM PUBLIC,anon,authenticated,service_role;
 REVOKE ALL ON FUNCTION public.fn_transport_request_replay(uuid,text,text,jsonb) FROM PUBLIC,anon,authenticated,service_role;
 REVOKE ALL ON FUNCTION public.fn_transport_store_request(uuid,uuid,text,text,jsonb,jsonb) FROM PUBLIC,anon,authenticated,service_role;
