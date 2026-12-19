@@ -45,6 +45,15 @@ $preflight$;
 ALTER TABLE public.shipment_cost_payables
   ADD COLUMN IF NOT EXISTS recognition_date date;
 
+DO $payable_constraints$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='shipment_cost_payables_recognition_date_check') THEN
+    ALTER TABLE public.shipment_cost_payables
+      ADD CONSTRAINT shipment_cost_payables_recognition_date_check CHECK (recognition_date IS NOT NULL) NOT VALID;
+  END IF;
+END;
+$payable_constraints$;
+
 ALTER TABLE public.shipment_cost_lines
   ADD COLUMN IF NOT EXISTS recognized_by uuid REFERENCES public.profiles(id) ON DELETE RESTRICT,
   ADD COLUMN IF NOT EXISTS recognized_at timestamptz,
