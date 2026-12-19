@@ -491,8 +491,26 @@ BEGIN
     IF v_trip.status<>'in_transit'
        OR NOT EXISTS (SELECT 1 FROM public.transport_stages s WHERE s.company_id=v_company AND s.trip_id=p_trip_id)
        OR EXISTS (SELECT 1 FROM public.transport_stages s
-         WHERE s.company_id=v_company AND s.trip_id=p_trip_id AND s.status NOT IN ('delivered','cancelled')) THEN
-      RAISE EXCEPTION 'Every Trip Stage must be delivered or cancelled before completion' USING ERRCODE='22023';
+         WHERE s.company_id=v_company AND s.trip_id=p_trip_id AND s.status NOT IN ('delivered','cancelled'))
+       OR EXISTS (
+         SELECT 1 FROM public.trip_cargo c
+         WHERE c.company_id=v_company AND c.trip_id=p_trip_id
+           AND NOT EXISTS (
+             SELECT 1
+             FROM public.stage_cargo sc
+             JOIN public.transport_stages st ON st.id=sc.stage_id AND st.company_id=sc.company_id
+             WHERE sc.company_id=v_company AND sc.trip_cargo_id=c.id
+               AND st.stage_no=(
+                 SELECT max(st2.stage_no)
+                 FROM public.stage_cargo sc2
+                 JOIN public.transport_stages st2 ON st2.id=sc2.stage_id AND st2.company_id=sc2.company_id
+                 WHERE sc2.company_id=v_company AND sc2.trip_cargo_id=c.id
+               )
+               AND sc.planned_qty=c.planned_qty
+               AND sc.unloaded_qty=c.planned_qty
+           )
+       ) THEN
+      RAISE EXCEPTION 'Every Stage must be closed and all Trip Cargo must reach its final Stage in full' USING ERRCODE='22023';
     END IF;
     UPDATE public.transport_trips SET status='completed',completed_at=now(),updated_at=now()
     WHERE id=p_trip_id AND company_id=v_company;
@@ -510,7 +528,7 @@ BEGIN
   INSERT INTO public.transport_trip_events(company_id,trip_id,event_type,actor_profile_id,reason,
     before_snapshot,after_snapshot)
   VALUES(v_company,p_trip_id,'trip_'||p_target_status,v_user,
-    nullif(trim(coalesce(p_reason,'')),' '),v_before,jsonb_build_object('status',p_target_status));
+    nullif(trim(coalesce(p_reason,'')),''),v_before,jsonb_build_object('status',p_target_status));
   v_response:=jsonb_build_object('trip_id',p_trip_id,'status',p_target_status,'idempotent_replay',false);
   PERFORM public.fn_transport_store_request(v_company,v_user,'transition_trip',p_idempotency_key,v_payload,v_response);
   RETURN v_response;
