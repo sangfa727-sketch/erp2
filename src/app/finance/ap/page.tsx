@@ -12,6 +12,7 @@ import { Send, Banknote, Landmark, ArrowLeft, Building2, ChevronRight, CircleChe
 import { clearPendingRequest, discardUnsubmittedRequest, getPendingRequestKey, markPendingRequestAttempted } from '@/lib/idempotency'
 import { toEnglishNumber } from '@/lib/utils'
 import { MoneyFlowMethodPicker, MoneyFlowImpact } from '@/components/finance/MoneyFlowUX'
+import ShipmentCostAPSection from '@/components/finance/ShipmentCostAPSection'
 
 const getLocalDateInput = () => {
   const now = new Date()
@@ -383,6 +384,8 @@ export default function APPage() {
             </div>
           </section>
         )}
+
+        {!filterSupplier && view === 'main' && <ShipmentCostAPSection />}
 
         {!filterSupplier ? (
           view === 'main' && (
