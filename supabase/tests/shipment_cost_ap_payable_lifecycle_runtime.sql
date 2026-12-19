@@ -76,7 +76,7 @@ DECLARE
  supplier_id uuid:='50000000-0000-4000-8000-000000000001';
  bank_id uuid:='60000000-0000-4000-8000-000000000001';
  trip_id uuid:='30000000-0000-4000-8000-000000000001';
- result jsonb; replay jsonb; cost_id uuid; payable_id uuid; settlement_id uuid;
+ result jsonb; replay jsonb; cost_id uuid; v_payable_id uuid; settlement_id uuid;
  no_supplier_cost uuid; unapproved_cost uuid; locked_cost uuid; concurrent_cost uuid;
  rate_id uuid; foreign_cost uuid; bad boolean; n integer; group_id uuid;
 BEGIN
@@ -109,13 +109,13 @@ BEGIN
  PERFORM set_config('test.user_id',reviewer_id::text,false);
  PERFORM public.rpc_review_shipment_cost_line_v1(cost_id,'approved',NULL,'ap-review-0001');
  result:=public.rpc_post_shipment_cost_payable_v1(cost_id,current_date,'ap-recognize-0001');
- payable_id:=(result->>'payable_id')::uuid;
+ v_payable_id:=(result->>'v_payable_id')::uuid;
  group_id:=(result->>'ledger_entry_group_id')::uuid;
  IF result->>'recognition_status'<>'recognized_credit'
     OR (SELECT posting_status FROM public.shipment_cost_lines WHERE id=cost_id)<>'posted'
     OR (SELECT current_balance FROM public.contacts WHERE id=supplier_id)<>100
-    OR (SELECT recognized_amount FROM public.shipment_cost_payables WHERE id=payable_id)<>100
-    OR (SELECT recognition_date FROM public.shipment_cost_payables WHERE id=payable_id)<>current_date
+    OR (SELECT recognized_amount FROM public.shipment_cost_payables WHERE id=v_payable_id)<>100
+    OR (SELECT recognition_date FROM public.shipment_cost_payables WHERE id=v_payable_id)<>current_date
     OR (SELECT sum(debit-credit) FROM public.ledger WHERE entry_group_id=group_id)<>0
     OR (SELECT debit FROM public.ledger WHERE entry_group_id=group_id AND account_code='5200')<>100
     OR (SELECT credit FROM public.ledger WHERE entry_group_id=group_id AND account_code='2100')<>100 THEN
@@ -123,7 +123,7 @@ BEGIN
  END IF;
  replay:=public.rpc_post_shipment_cost_payable_v1(cost_id,current_date,'ap-recognize-0001');
  IF (replay->>'idempotent_replay')::boolean IS NOT TRUE
-    OR (replay->>'payable_id')::uuid IS DISTINCT FROM payable_id THEN
+    OR (replay->>'v_payable_id')::uuid IS DISTINCT FROM v_payable_id THEN
    RAISE EXCEPTION 'Credit recognition idempotent replay failed';
  END IF;
  bad:=false;
@@ -135,7 +135,7 @@ BEGIN
 
  -- Partial Cash settlement, then Bank settlement of the exact remainder.
  result:=public.rpc_settle_shipment_cost_payable_v1(
-  payable_id,40,'cash',NULL,current_date,'ap-settle-cash-0001');
+  v_payable_id,40,'cash',NULL,current_date,'ap-settle-cash-0001');
  settlement_id:=(result->>'settlement_id')::uuid;
  IF (result->>'outstanding_amount')::numeric<>60
     OR (result->>'settlement_status')<>'partially_paid'
@@ -143,7 +143,7 @@ BEGIN
   RAISE EXCEPTION 'Partial Cash settlement did not preserve the outstanding payable';
  END IF;
  replay:=public.rpc_settle_shipment_cost_payable_v1(
-  payable_id,40,'cash',NULL,current_date,'ap-settle-cash-0001');
+  v_payable_id,40,'cash',NULL,current_date,'ap-settle-cash-0001');
  IF (replay->>'idempotent_replay')::boolean IS NOT TRUE
     OR (replay->>'settlement_id')::uuid IS DISTINCT FROM settlement_id THEN
   RAISE EXCEPTION 'Cash settlement idempotent replay failed';
@@ -151,7 +151,7 @@ BEGIN
  bad:=false;
  BEGIN
   PERFORM public.rpc_settle_shipment_cost_payable_v1(
-   payable_id,41,'cash',NULL,current_date,'ap-settle-cash-0001');
+   v_payable_id,41,'cash',NULL,current_date,'ap-settle-cash-0001');
  EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true;
  END;
  IF NOT bad THEN RAISE EXCEPTION 'Settlement idempotency key accepted changed amount'; END IF;
@@ -160,14 +160,14 @@ BEGIN
  bad:=false;
  BEGIN
   PERFORM public.rpc_settle_shipment_cost_payable_v1(
-   payable_id,1,'cash',NULL,current_date,'ap-settle-locked-01');
+   v_payable_id,1,'cash',NULL,current_date,'ap-settle-locked-01');
  EXCEPTION WHEN SQLSTATE '55000' THEN bad:=true;
  END;
  IF NOT bad THEN RAISE EXCEPTION 'Locked period accepted Shipment Cost payable settlement'; END IF;
  DELETE FROM public.company_accounting_period_locks WHERE company_id=c;
 
  result:=public.rpc_settle_shipment_cost_payable_v1(
-  payable_id,60,'bank',bank_id,current_date,'ap-settle-bank-0001');
+  v_payable_id,60,'bank',bank_id,current_date,'ap-settle-bank-0001');
  IF (result->>'outstanding_amount')::numeric<>0
     OR (result->>'settlement_status')<>'paid'
     OR (SELECT current_balance FROM public.contacts WHERE id=supplier_id)<>0
@@ -176,7 +176,7 @@ BEGIN
         AND event_type IN ('payable_recognized','payable_settled'))<>3
     OR EXISTS (
       SELECT 1 FROM public.shipment_cost_settlements s
-      WHERE s.payable_id=lifecycle.payable_id AND (
+      WHERE s.payable_id=v_payable_id AND (
         (SELECT count(*) FROM public.ledger l WHERE l.company_id=s.company_id
           AND l.entry_group_id=s.ledger_entry_group_id AND l.ref_id=s.id)<>2
         OR (SELECT sum(l.debit) FROM public.ledger l WHERE l.company_id=s.company_id
@@ -190,7 +190,7 @@ BEGIN
  bad:=false;
  BEGIN
   PERFORM public.rpc_settle_shipment_cost_payable_v1(
-   payable_id,0.01,'cash',NULL,current_date,'ap-settle-overpay-01');
+   v_payable_id,0.01,'cash',NULL,current_date,'ap-settle-overpay-01');
  EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true;
  END;
  IF NOT bad THEN RAISE EXCEPTION 'Overpayment was accepted'; END IF;
