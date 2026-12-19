@@ -237,7 +237,7 @@ SET search_path=pg_catalog,extensions,public,pg_temp
 AS $fn$
 DECLARE
   v_company uuid; v_user uuid; v_line public.shipment_cost_lines%ROWTYPE;
-  v_supplier_balance numeric; v_supplier_name text; v_date date;
+  v_supplier_name text; v_date date;
   v_payload jsonb; v_replay jsonb; v_response jsonb;
   v_payable_id uuid:=gen_random_uuid(); v_group_id uuid:=gen_random_uuid();
   v_amount numeric; v_before jsonb;
@@ -297,7 +297,7 @@ BEGIN
     RAISE EXCEPTION 'Active company COA mappings for Freight Clearing (5200) and Accounts Payable (2100) are required' USING ERRCODE='22023';
   END IF;
 
-  SELECT c.current_balance,c.contact_name INTO v_supplier_balance,v_supplier_name
+  SELECT c.contact_name INTO v_supplier_name
   FROM public.contacts c
   WHERE c.id=v_line.payee_contact_id AND c.company_id=v_company
     AND lower(c.contact_type) IN ('supplier','both') AND NOT coalesce(c.is_deleted,false)
