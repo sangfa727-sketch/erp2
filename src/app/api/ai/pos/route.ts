@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 
-// This legacy endpoint accepted a caller-supplied company_id and used a
+// This legacy endpoint accepted a caller-supplied tenant ID and used a
 // service-role client to post POS transactions without authenticating the
 // caller. Keep it explicitly disabled until a server-verified identity and
 // tenant-bound posting flow replaces it.
