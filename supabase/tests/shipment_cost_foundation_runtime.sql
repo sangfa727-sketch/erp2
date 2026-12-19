@@ -148,6 +148,20 @@ BEGIN
 
   failed:=false;
   BEGIN
+    UPDATE public.transport_stages SET trip_id=trip2 WHERE id=stage1;
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Stage with operational history was reassigned to another Trip'; END IF;
+
+  failed:=false;
+  BEGIN
+    UPDATE public.trip_cargo SET trip_id=trip2 WHERE id=cargo1;
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Trip Cargo with Stage history was reassigned to another Trip'; END IF;
+
+  failed:=false;
+  BEGIN
     UPDATE public.stage_cargo SET unloaded_qty=4 WHERE id=stage_cargo1;
   EXCEPTION WHEN SQLSTATE '22023' THEN failed:=true;
   END;
