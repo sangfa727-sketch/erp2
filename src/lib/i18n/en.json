@@ -1044,6 +1044,9 @@
     "read_only_note": "Immutable ledger data is displayed for review only. This page does not post, edit, reconcile, or repair accounting records.",
     "unknown_customer": "Unknown customer",
     "payment": "Payment",
-    "source_detail": "Source detail"
+    "source_detail": "Source detail",
+    "sale_transaction": "Sale transaction",
+    "ledger_ar_total": "AR ledger total",
+    "voided": "voided"
   }
 }
