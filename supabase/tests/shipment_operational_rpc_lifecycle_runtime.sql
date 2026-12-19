@@ -126,6 +126,30 @@ BEGIN
   EXCEPTION WHEN SQLSTATE '22023' THEN failed:=true;
   END;
   IF NOT failed THEN RAISE EXCEPTION 'Movement after Trip completion was accepted'; END IF;
+
+  -- Cancellation is reasoned and audited. A cancelled Stage cannot be planned,
+  -- and a Trip can be cancelled only before physical movement begins.
+  r:=public.rpc_create_transport_trip_v1('TRIP-RPC-CANCEL',NULL,NULL,'trip-cancel-create');
+  trip_id:=(r->>'trip_id')::uuid;
+  r:=public.rpc_add_trip_cargo_v1(trip_id,
+    '44000000-0000-4000-8000-000000000001',
+    '66000000-0000-4000-8000-000000000001',5,'cargo-cancel-add');
+  cargo_id:=(r->>'trip_cargo_id')::uuid;
+  r:=public.rpc_add_transport_stage_v1(trip_id,1,'Warehouse A','Hub B','Carrier One',
+    NULL,NULL,NULL,NULL,'stage-cancel-add');
+  stage1_id:=(r->>'stage_id')::uuid;
+  PERFORM public.rpc_add_stage_cargo_v1(stage1_id,cargo_id,5,'stage-cargo-cancel-add');
+  PERFORM public.rpc_transition_transport_stage_v1(stage1_id,'cancelled',
+    'route cancelled before dispatch','stage-cancel-0001');
+  failed:=false;
+  BEGIN
+    PERFORM public.rpc_transition_transport_trip_v1(trip_id,'planned',NULL,'trip-plan-cancelled-stage');
+  EXCEPTION WHEN SQLSTATE '22023' THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Trip with a cancelled Stage was allowed to enter Planned'; END IF;
+  r:=public.rpc_transition_transport_trip_v1(trip_id,'cancelled',
+    'trip cancelled before movement','trip-cancel-final');
+  IF r->>'status'<>'cancelled' THEN RAISE EXCEPTION 'Trip cancellation did not complete'; END IF;
 END
 $lifecycle$;
 
