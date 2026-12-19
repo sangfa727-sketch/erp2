@@ -66,7 +66,7 @@ BEGIN
  IF NOT EXISTS(SELECT 1 FROM public.currency_master c WHERE c.currency_code=v_source_code AND c.is_active) THEN RAISE EXCEPTION 'Source currency unsupported or inactive' USING ERRCODE='22023'; END IF;
  IF p_effective_date IS NULL OR p_rate IS NULL OR p_rate<=0 OR p_rate::text IN('NaN','Infinity','-Infinity') OR v_source IS NULL OR length(v_source)>120 OR length(v_key) NOT BETWEEN 8 AND 128 THEN RAISE EXCEPTION 'Valid effective date, finite positive rate, source and idempotency key required' USING ERRCODE='22023'; END IF;
  IF v_ref IS NOT NULL AND length(v_ref)>240 THEN RAISE EXCEPTION 'Source reference too long' USING ERRCODE='22023'; END IF;
- v_hash:=encode(digest(jsonb_build_object('currency',v_source_code,'functional',v_functional,'date',p_effective_date,'rate',p_rate,'source',v_source,'reference',v_ref)::text,'sha256'),'hex');
+ v_hash:=encode(extensions.digest(jsonb_build_object('currency',v_source_code,'functional',v_functional,'date',p_effective_date,'rate',p_rate,'source',v_source,'reference',v_ref)::text,'sha256'),'hex');
  PERFORM pg_advisory_xact_lock(hashtextextended(v_company::text||':fx-rate:'||v_key,0));
  SELECT * INTO v_existing FROM public.fx_rates WHERE company_id=v_company AND idempotency_key=v_key FOR UPDATE;
  IF FOUND THEN IF v_existing.request_hash<>v_hash THEN RAISE EXCEPTION 'FX idempotency key reused with different payload' USING ERRCODE='22023'; END IF; RETURN jsonb_build_object('success',true,'fx_rate_id',v_existing.id,'status',v_existing.status,'idempotent_replay',true); END IF;
