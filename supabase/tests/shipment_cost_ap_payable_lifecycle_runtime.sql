@@ -144,6 +144,13 @@ BEGIN
     OR (replay->>'settlement_id')::uuid IS DISTINCT FROM settlement_id THEN
   RAISE EXCEPTION 'Cash settlement idempotent replay failed';
  END IF;
+ bad:=false;
+ BEGIN
+  PERFORM public.rpc_settle_shipment_cost_payable_v1(
+   payable_id,41,'cash',NULL,current_date,'ap-settle-cash-0001');
+ EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true;
+ END;
+ IF NOT bad THEN RAISE EXCEPTION 'Settlement idempotency key accepted changed amount'; END IF;
  INSERT INTO public.company_accounting_period_locks(company_id,period_start,period_end,reason)
  VALUES(c,current_date,current_date,'Settlement runtime lock');
  bad:=false;
