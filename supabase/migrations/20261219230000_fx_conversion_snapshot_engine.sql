@@ -90,6 +90,13 @@ CREATE TRIGGER fx_conversion_snapshot_events_immutable
   BEFORE UPDATE OR DELETE ON public.fx_conversion_snapshot_events
   FOR EACH ROW EXECUTE FUNCTION public.fn_fx_conversion_reject_mutation();
 
+CREATE TRIGGER fx_conversion_snapshots_no_truncate
+  BEFORE TRUNCATE ON public.fx_conversion_snapshots
+  FOR EACH STATEMENT EXECUTE FUNCTION public.fn_fx_conversion_reject_mutation();
+CREATE TRIGGER fx_conversion_snapshot_events_no_truncate
+  BEFORE TRUNCATE ON public.fx_conversion_snapshot_events
+  FOR EACH STATEMENT EXECUTE FUNCTION public.fn_fx_conversion_reject_mutation();
+
 CREATE OR REPLACE FUNCTION public.fn_create_fx_conversion_snapshot_internal(
   p_source_type text,
   p_source_id text,
