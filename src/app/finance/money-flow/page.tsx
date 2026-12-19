@@ -50,6 +50,8 @@ export default function MoneyFlowLedgerPage() {
   const [caseEvents, setCaseEvents] = useState<any[]>([])
   const [caseLoading, setCaseLoading] = useState(false)
   const [caseError, setCaseError] = useState<string | null>(null)
+  const [caseStatusFilter, setCaseStatusFilter] = useState('all')
+  const [caseSeverityFilter, setCaseSeverityFilter] = useState('all')
   const [ledgerDetails, setLedgerDetails] = useState<any[]>([])
   const [detailGroup, setDetailGroup] = useState<string | null>(null)
   const [bankReconciliation, setBankReconciliation] = useState<any[]>([])
@@ -335,6 +337,37 @@ export default function MoneyFlowLedgerPage() {
     setCaseLoading(false)
   }
 
+  const createManualCase = async () => {
+    const category = window.prompt('Category: ledger / stock / cash_bank / ar / ap / source_mapping / evidence / other', 'other')
+    if (!category || !['ledger','stock','cash_bank','ar','ap','source_mapping','evidence','other'].includes(category.trim())) return
+    const severity = window.prompt('Severity: critical / high / warning / info', 'warning')
+    if (!severity || !['critical','high','warning','info'].includes(severity.trim())) return
+    const summary = window.prompt('ကွာဟချက် / ပြဿနာအကျဉ်းချုပ် (အများဆုံး 1000 characters)')
+    if (!summary?.trim()) return
+    const sourceReference = window.prompt('Source reference (မသိပါက ဗလာထားနိုင်သည်)') || ''
+    const canonical = [category.trim(), severity.trim(), summary.trim(), sourceReference.trim()].join('|').toLowerCase()
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonical))
+    const hash = Array.from(new Uint8Array(digest)).map(x => x.toString(16).padStart(2, '0')).join('')
+    const { error } = await supabase.rpc('rpc_create_discrepancy_case', {
+      p_issue_key: 'manual:' + hash,
+      p_category: category.trim(),
+      p_severity: severity.trim(),
+      p_summary: summary.trim().slice(0, 1000),
+      p_source_refs: { origin: 'manual_money_flow_case', source_reference: sourceReference.trim() || null },
+      p_before_snapshot: {},
+      p_after_snapshot: {},
+    })
+    if (error) {
+      setCaseError('Manual Case ဖန်တီး၍မရပါ။ ' + error.message)
+      return
+    }
+    const companyId = await getCompanyId()
+    if (!companyId) return
+    const { data, error: listError } = await supabase.from('discrepancy_cases').select('id,issue_key,category,severity,status,summary,source_refs,before_snapshot,after_snapshot,root_cause,created_by,created_at,updated_at,assigned_to,investigation_submitted_by,resolved_by,verified_by,closed_by').eq('company_id', companyId).order('updated_at', {ascending:false}).limit(100)
+    if (listError) setCaseError('Case ဖန်တီးပြီးသော်လည်း စာရင်းပြန်ဖတ်မရပါ။ ' + listError.message)
+    else setDiscrepancyCases(data || [])
+  }
+
   const addCaseNote = async () => {
     if (!selectedCaseId) return
     const note = window.prompt('Case အတွက် စစ်ဆေးတွေ့ရှိချက် / Evidence note ရေးပါ')
@@ -507,6 +540,23 @@ export default function MoneyFlowLedgerPage() {
         <section className="rounded-2xl p-4 mb-4 bg-surface-1 border border-line">
           <div className="flex items-center justify-between gap-3 mb-3">
             <div><h2 className="font-bold text-[var(--color-text)]">Persistent Discrepancy Cases</h2><p className="text-xs text-[var(--color-text-secondary)]">Reconciliation issue များကို DB တွင်သိမ်းဆည်းပြီး စစ်ဆေးမှုမှတ်တမ်းနှင့် ချိတ်ဆက်ထားသည်။</p></div>
+            <div className="flex items-center gap-2"><span className="text-xs font-semibold">{discrepancyCases.length} cases</span><button onClick={()=>void createManualCase()} className="min-h-11 px-3 rounded-lg border border-line text-xs font-semibold">New Case</button></div>
+          </div>
+          <div className="grid grid-cols-2 gap-2 mb-3">
+            <label className="text-xs">Status
+              <select value={caseStatusFilter} onChange={e=>setCaseStatusFilter(e.target.value)} className="mt-1 w-full min-h-11 rounded-lg border border-line bg-canvas px-2 text-xs">
+                <option value="all">All statuses</option>{['open','investigating','awaiting_approval','resolved','verified','closed'].map(x=><option key={x} value={x}>{x.replaceAll('_',' ')}</option>)}
+              </select>
+            </label>
+            <label className="text-xs">Severity
+              <select value={caseSeverityFilter} onChange={e=>setCaseSeverityFilter(e.target.value)} className="mt-1 w-full min-h-11 rounded-lg border border-line bg-canvas px-2 text-xs">
+                <option value="all">All severities</option>{['critical','high','warning','info'].map(x=><option key={x} value={x}>{x}</option>)}
+              </select>
+            </label>
+          </div>
+          <div className="space-y-2">
+            {discrepancyCases.filter((c:any)=>(caseStatusFilter==='all'||c.status===caseStatusFilter)&&(caseSeverityFilter==='all'||c.severity===caseSeverityFilter)).map((c:any) => <button
+            <div><h2 className="font-bold text-[var(--color-text)]">Persistent Discrepancy Cases</h2><p className="text-xs text-[var(--color-text-secondary)]">Reconciliation issue များကို DB တွင်သိမ်းဆည်းပြီး စစ်ဆေးမှုမှတ်တမ်းနှင့် ချိတ်ဆက်ထားသည်။</p></div>
             <span className="text-xs font-semibold">{discrepancyCases.length} cases</span>
           </div>
           {caseError && <p role="alert" className="text-xs text-danger mb-2">{caseError}</p>}
@@ -515,7 +565,7 @@ export default function MoneyFlowLedgerPage() {
               <div className="flex flex-wrap items-center gap-2"><b className="text-xs">{c.severity.toUpperCase()}</b><span className="text-xs">{c.category}</span><span className="ml-auto text-xs font-semibold">{c.status.replaceAll('_',' ').toUpperCase()}</span></div>
               <p className="text-sm mt-1">{c.summary}</p><p className="text-[10px] mt-1 text-[var(--color-text-secondary)]">Case {c.id} · Source {c.source_refs?.source_table ? c.source_refs.source_table + ' · ' : ''}{c.source_refs?.source_reference || c.source_refs?.source_id || 'reference not identified'} · Updated {new Date(c.updated_at).toLocaleString()}</p>
             </button>)}
-            {!discrepancyCases.length && !caseError && <p className="text-xs text-[var(--color-text-secondary)]">လက်ရှိကာလတွင် Persistent Case မရှိသေးပါ။</p>}
+            {!discrepancyCases.filter((c:any)=>(caseStatusFilter==='all'||c.status===caseStatusFilter)&&(caseSeverityFilter==='all'||c.severity===caseSeverityFilter)).length && !caseError && <p className="text-xs text-[var(--color-text-secondary)]">ရွေးထားသော Filter နှင့် ကိုက်ညီသည့် Case မရှိပါ။</p>}
           </div>
           {selectedCaseId && <div className="mt-3 rounded-xl border border-line p-3">
             <div className="flex items-center justify-between gap-2"><b className="text-sm">Case Investigation Timeline</b><div className="flex gap-1"><button className="text-xs underline min-h-11 px-2" onClick={()=>void addCaseNote()}>Add evidence note</button><button className="text-xs underline min-h-11 px-2" onClick={()=>setSelectedCaseId(null)}>Close</button></div></div>
