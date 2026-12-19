@@ -16,7 +16,7 @@ begin
   insert into public.contacts(id,company_id,contact_name,contact_type,current_balance)
   values(v_customer,v_company,'Detail Customer','customer',80000);
   insert into public.transactions(id,company_id,customer_id,trans_no,total_amount,amount_received,is_posted,is_reversed,ledger_entry_group_id)
-  values(v_tx,v_company,v_customer,'DETAIL-001',100000,20000,true,false,'77777777-7777-4777-8777-777777777771');
+  values(v_tx,v_company,v_customer,'DETAIL-001',100000,40000,true,false,'77777777-7777-4777-8777-777777777771');
   insert into public.ledger(company_id,account_code,debit,credit,entry_group_id,ref_id,description)
   values
     (v_company,'1100',80000,0,'77777777-7777-4777-8777-777777777771',v_tx,'source AR'),
