@@ -77,7 +77,7 @@ BEGIN
 
   failed:=false;
   BEGIN
-    INSERT INTO public.trip_cargo(company_id,trip_id,purchase_id,product_id,planned_qty,
+    INSERT INTO public.trip_cargo(company_id,trip_id,purchase_id,purchase_line_id,product_id,planned_qty,
       purchase_unit_snapshot,stock_unit_snapshot,created_by)
     VALUES(c1,trip1,purchase2,line1,product1,1,'box','box',u1);
   EXCEPTION WHEN insufficient_privilege THEN failed:=true;
