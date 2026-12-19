@@ -863,3 +863,31 @@ jobs:
           grep -q "Opening stock can only be posted to a product with zero stock" /tmp/opening-stock-second.log
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF (SELECT stock_qty FROM public.products WHERE id='77777777-7777-4777-8777-777777777777') <> 4 OR (SELECT count(*) FROM public.opening_stock_entries WHERE product_id='77777777-7777-4777-8777-777777777777') <> 1 OR (SELECT count(*) FROM public.ledger WHERE ref_id=(SELECT id FROM public.opening_stock_entries WHERE product_id='77777777-7777-4777-8777-777777777777')) <> 2 THEN RAISE EXCEPTION 'Concurrent opening stock race produced duplicate or inconsistent postings'; END IF; END \$\$;"
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/opening_stock_runtime.sql
+
+
+  purchase-grn-postgres17:
+    name: Purchase to GRN PostgreSQL 17 runtime
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: purchase_grn_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d purchase_grn_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Execute isolated Purchase to GRN accounting runtime
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/purchase_grn_test
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/purchase_grn_runtime.sql
