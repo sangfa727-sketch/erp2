@@ -17,6 +17,9 @@ BEGIN
   END IF;
   IF NOT EXISTS (
     SELECT 1 FROM information_schema.columns
+    WHERE table_schema='public' AND table_name='purchases' AND column_name='supplier_id'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
     WHERE table_schema='public' AND table_name='contacts' AND column_name='contact_type'
   ) OR NOT EXISTS (
     SELECT 1 FROM information_schema.columns
@@ -331,6 +334,7 @@ DECLARE
   v_purchase_line_qty numeric;
   v_purchase_received_qty numeric;
   v_other_trip_cargo_qty numeric;
+  v_trip_status text;
 BEGIN
   IF TG_TABLE_NAME='shipment_cost_events' THEN
     IF NOT EXISTS (SELECT 1 FROM public.profiles p WHERE p.id=NEW.actor_profile_id AND p.company_id=v_company) THEN
@@ -353,18 +357,24 @@ BEGIN
     END IF;
   ELSIF TG_TABLE_NAME='trip_cargo' THEN
     SELECT p.company_id, pr.unit, pi.purchase_id, pi.product_id,
-           pi.qty, coalesce(pi.received_qty,0)
+           pi.qty, coalesce(pi.received_qty,0), t.status
       INTO v_purchase_id, v_product_unit, v_stage_trip_id, v_product_id,
-           v_purchase_line_qty, v_purchase_received_qty
+           v_purchase_line_qty, v_purchase_received_qty, v_trip_status
     FROM public.purchases p
+    JOIN public.contacts supplier ON supplier.id=p.supplier_id AND supplier.company_id=v_company
+      AND lower(supplier.contact_type)='supplier' AND NOT coalesce(supplier.is_deleted,false)
     JOIN public.products pr ON pr.id=NEW.product_id AND pr.company_id=v_company
     JOIN public.purchase_items pi ON pi.id=NEW.purchase_line_id
       AND pi.purchase_id=p.id AND pi.product_id=NEW.product_id
+    JOIN public.transport_trips t ON t.id=NEW.trip_id AND t.company_id=v_company
     WHERE p.id=NEW.purchase_id AND p.company_id=v_company
       AND NOT coalesce(pr.is_deleted,false)
     FOR UPDATE OF pi;
     IF NOT FOUND THEN
-      RAISE EXCEPTION 'Trip cargo Purchase, Purchase line and Product must belong to the same company and match' USING ERRCODE='42501';
+      RAISE EXCEPTION 'Trip cargo Purchase, Supplier, Purchase line and Product must belong to the same company and match' USING ERRCODE='42501';
+    END IF;
+    IF v_trip_status NOT IN ('draft','planned') THEN
+      RAISE EXCEPTION 'Cargo membership can only change while a Trip is Draft or Planned' USING ERRCODE='22023';
     END IF;
     IF NEW.purchase_unit_snapshot IS DISTINCT FROM v_product_unit
        OR NEW.stock_unit_snapshot IS DISTINCT FROM v_product_unit THEN
@@ -372,6 +382,8 @@ BEGIN
     END IF;
     SELECT coalesce(sum(c.planned_qty),0) INTO v_other_trip_cargo_qty
     FROM public.trip_cargo c
+    JOIN public.transport_trips t ON t.id=c.trip_id AND t.company_id=c.company_id
+      AND t.status<>'cancelled'
     WHERE c.company_id=v_company AND c.purchase_line_id=NEW.purchase_line_id
       AND c.id IS DISTINCT FROM NEW.id;
     IF NEW.planned_qty > greatest(0,v_purchase_line_qty-v_purchase_received_qty-v_other_trip_cargo_qty) THEN
