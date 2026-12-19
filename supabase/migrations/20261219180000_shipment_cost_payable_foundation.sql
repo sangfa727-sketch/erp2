@@ -401,6 +401,32 @@ BEGIN
       RAISE EXCEPTION 'Shipment workflow actor must belong to the same company' USING ERRCODE='42501';
     END IF;
   END IF;
+  -- Once operational children or audit evidence exist, a Stage cannot be
+  -- reassigned or renumbered: doing so would invalidate Stage/Cargo lineage.
+  IF TG_TABLE_NAME='transport_stages' AND TG_OP='UPDATE' THEN
+    IF NEW.trip_id IS DISTINCT FROM OLD.trip_id OR NEW.stage_no IS DISTINCT FROM OLD.stage_no THEN
+      IF EXISTS (SELECT 1 FROM public.stage_cargo sc WHERE sc.company_id=OLD.company_id AND sc.stage_id=OLD.id)
+         OR EXISTS (SELECT 1 FROM public.transport_trip_events e WHERE e.company_id=OLD.company_id AND e.stage_id=OLD.id)
+         OR EXISTS (SELECT 1 FROM public.shipment_cost_lines l WHERE l.company_id=OLD.company_id AND l.stage_id=OLD.id) THEN
+        RAISE EXCEPTION 'A Stage with cargo, cost or audit history cannot be reassigned or renumbered' USING ERRCODE='55000';
+      END IF;
+    END IF;
+  ELSIF TG_TABLE_NAME='trip_cargo' AND TG_OP='UPDATE' THEN
+    IF NEW.trip_id IS DISTINCT FROM OLD.trip_id
+       OR NEW.purchase_id IS DISTINCT FROM OLD.purchase_id
+       OR NEW.purchase_line_id IS DISTINCT FROM OLD.purchase_line_id
+       OR NEW.product_id IS DISTINCT FROM OLD.product_id
+       OR NEW.planned_qty IS DISTINCT FROM OLD.planned_qty
+       OR NEW.purchase_unit_snapshot IS DISTINCT FROM OLD.purchase_unit_snapshot
+       OR NEW.stock_unit_snapshot IS DISTINCT FROM OLD.stock_unit_snapshot THEN
+      IF EXISTS (SELECT 1 FROM public.stage_cargo sc WHERE sc.company_id=OLD.company_id AND sc.trip_cargo_id=OLD.id)
+         OR EXISTS (SELECT 1 FROM public.transport_trip_events e WHERE e.company_id=OLD.company_id AND e.trip_cargo_id=OLD.id)
+         OR EXISTS (SELECT 1 FROM public.shipment_cost_allocations a WHERE a.company_id=OLD.company_id AND a.trip_cargo_id=OLD.id) THEN
+        RAISE EXCEPTION 'Trip Cargo with Stage, cost allocation or audit history cannot change its source identity or quantity' USING ERRCODE='55000';
+      END IF;
+    END IF;
+  END IF;
+
   IF TG_TABLE_NAME='transport_carrier_profiles' THEN
     SELECT lower(c.contact_type) INTO v_contact_type
     FROM public.contacts c
