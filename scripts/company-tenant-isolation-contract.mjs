@@ -22,11 +22,14 @@ assert.match(currentCompany, /auth_user_id\s*=\s*auth\.uid\(\)::text/, 'Profile 
 assert.match(currentCompany, /is_active/, 'Inactive profiles must be excluded');
 assert.match(currentCompany, /is_deleted/, 'Deleted profiles must be excluded');
 
-const setter = migration.match(
-  /revoke all on function public\.set_staff_company\(uuid\)[\s\S]*?;/i,
+const setterRevoke = migration.match(
+  /revoke all on function public\.set_staff_company\(uuid\) from public, anon, authenticated;/i,
 )?.[0]?.toLowerCase() ?? '';
-assert.match(setter, /from public, anon, authenticated/, 'Browser roles must not execute tenant setter');
-assert.match(setter, /grant execute[\s\S]*to service_role/, 'Tenant setter must be service-role only');
+const setterGrant = migration.match(
+  /grant execute on function public\.set_staff_company\(uuid\) to service_role;/i,
+)?.[0]?.toLowerCase() ?? '';
+assert.ok(setterRevoke, 'Browser roles must not execute tenant setter');
+assert.ok(setterGrant, 'Tenant setter must be service-role only');
 
 for (const name of [
   'products_select',
