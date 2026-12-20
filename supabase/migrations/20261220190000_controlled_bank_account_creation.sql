@@ -4,6 +4,38 @@
 
 BEGIN;
 
+DO $preflight$
+DECLARE
+  v_account_columns integer;
+  v_type_columns integer;
+BEGIN
+  IF to_regclass('public.companies') IS NULL
+     OR to_regclass('public.bank_accounts') IS NULL
+     OR to_regclass('public.bank_account_types') IS NULL
+     OR to_regprocedure('public.current_company_id()') IS NULL
+     OR to_regprocedure('public.fn_assert_manual_permission(text[])') IS NULL THEN
+    RAISE EXCEPTION 'Controlled bank-account creation prerequisites are missing';
+  END IF;
+
+  SELECT count(*) INTO v_account_columns
+  FROM information_schema.columns
+  WHERE table_schema='public' AND table_name='bank_accounts'
+    AND column_name IN ('id','company_id','account_type_id','account_name','account_number',
+                        'opening_balance','current_balance','is_active','is_deleted');
+  IF v_account_columns <> 9 THEN
+    RAISE EXCEPTION 'Bank-account table does not match the controlled creation contract';
+  END IF;
+
+  SELECT count(*) INTO v_type_columns
+  FROM information_schema.columns
+  WHERE table_schema='public' AND table_name='bank_account_types'
+    AND column_name IN ('id','company_id','is_active');
+  IF v_type_columns <> 3 THEN
+    RAISE EXCEPTION 'Bank-account type table does not match the controlled creation contract';
+  END IF;
+END;
+$preflight$;
+
 CREATE TABLE IF NOT EXISTS public.bank_account_creation_requests (
   company_id uuid NOT NULL REFERENCES public.companies(id) ON DELETE CASCADE,
   idempotency_key text NOT NULL,
@@ -145,7 +177,7 @@ END;
 $function$;
 
 REVOKE ALL ON FUNCTION public.rpc_create_bank_account_v1(text, text, uuid, text, boolean)
-  FROM PUBLIC, anon;
+  FROM PUBLIC, anon, service_role;
 GRANT EXECUTE ON FUNCTION public.rpc_create_bank_account_v1(text, text, uuid, text, boolean)
   TO authenticated;
 
