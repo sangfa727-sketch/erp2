@@ -207,7 +207,7 @@ BEGIN
         'payee_name',payee_name,
         'currency_code',currency_code,
         'recognized_amount',recognized_amount,
-        'functional_amount',functional_amount,
+        'functional_amount',functional_amount::text,
         'functional_currency_code',functional_currency_code,
         'fx_rate',fx_rate,
         'fx_rate_id',fx_rate_id,
