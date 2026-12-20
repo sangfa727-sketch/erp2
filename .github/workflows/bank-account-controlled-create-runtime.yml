@@ -38,7 +38,7 @@ jobs:
         run: |
           set -euo pipefail
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/bank_account_creation_runtime_fixture.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261220190000_controlled_bank_account_creation.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261221010000_controlled_bank_account_creation.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/bank_account_creation_runtime.sql
       - name: Verify concurrent duplicate creation is serialized
         env:
