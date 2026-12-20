@@ -1,0 +1,43 @@
+name: Bank Reconciliation Server Aggregate Runtime
+
+on:
+  push:
+    branches:
+      - main
+      - 'finance/**'
+      - 'accounting/**'
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  bank-reconciliation-postgres17:
+    name: Bank reconciliation aggregate PostgreSQL 17
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: bank_reconciliation_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d bank_reconciliation_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Run bank reconciliation aggregate runtime contract
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/bank_reconciliation_test
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/bank_account_creation_runtime_fixture.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261221010000_controlled_bank_account_creation.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/bank_reconciliation_runtime_setup.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261221020000_bank_reconciliation_server_aggregate.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/bank_reconciliation_runtime.sql
