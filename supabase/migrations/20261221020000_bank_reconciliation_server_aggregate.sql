@@ -6,7 +6,7 @@ BEGIN
   IF to_regclass('public.bank_accounts') IS NULL
      OR to_regclass('public.ledger') IS NULL
      OR to_regprocedure('public.current_company_id()') IS NULL
-     OR to_regprocedure('public.current_user_role()') IS NULL THEN
+     OR to_regprocedure('public.fn_assert_manual_permission(text[])') IS NULL THEN
     RAISE EXCEPTION 'Bank reconciliation snapshot prerequisites are missing';
   END IF;
 END;
@@ -31,9 +31,7 @@ BEGIN
     RAISE EXCEPTION 'Active company context required' USING ERRCODE = '42501';
   END IF;
 
-  IF lower(coalesce(public.current_user_role(), '')) NOT IN ('admin', 'owner') THEN
-    RAISE EXCEPTION 'Only a company admin can reconcile financial data' USING ERRCODE = '42501';
-  END IF;
+  PERFORM public.fn_assert_manual_permission(ARRAY['bank_accounts']::text[]);
 
   SELECT jsonb_build_object(
     'accounts',
