@@ -9,8 +9,8 @@ const pinMigration = readFileSync(
   'utf8',
 )
 
-assert.match(login, /ERP2_TRUSTED_PROXY_HEADERS !== 'true'/,
-  'IP forwarding headers must be disabled unless a trusted proxy is explicitly configured')
+assert.match(login, /process\.env\.VERCEL === '1' \|\| process\.env\.ERP2_TRUSTED_PROXY_HEADERS === 'true'/,
+  'IP forwarding headers must be trusted only behind Vercel or an explicitly configured reverse proxy')
 assert.match(login, /isIP\(candidate\)/,
   'Trusted proxy IP must be validated as an IP address')
 assert.doesNotMatch(login, /x-forwarded-for/,
