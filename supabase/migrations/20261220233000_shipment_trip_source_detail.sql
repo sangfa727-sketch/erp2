@@ -49,7 +49,7 @@ BEGIN
         ),'[]'::jsonb)
       ) ORDER BY c.created_at,c.id)
       FROM public.trip_cargo c
-      JOIN public.purchases p ON p.id=c.purchase_id
+      JOIN public.purchases p ON p.id=c.purchase_id AND p.company_id=c.company_id
       JOIN public.products pr ON pr.id=c.product_id AND pr.company_id=c.company_id
       WHERE c.company_id=v_company AND c.trip_id=t.id
     ),'[]'::jsonb),
@@ -84,7 +84,7 @@ BEGIN
             'product_name',pr.name
           ) ORDER BY a.created_at)
           FROM public.shipment_cost_allocations a
-          JOIN public.purchases p ON p.id=a.purchase_id
+          JOIN public.purchases p ON p.id=a.purchase_id AND p.company_id=a.company_id
           JOIN public.trip_cargo c ON c.id=a.trip_cargo_id AND c.company_id=a.company_id
           JOIN public.products pr ON pr.id=c.product_id AND pr.company_id=c.company_id
           WHERE a.company_id=l.company_id AND a.cost_line_id=l.id
