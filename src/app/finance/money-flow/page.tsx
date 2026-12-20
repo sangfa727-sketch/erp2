@@ -462,9 +462,16 @@ export default function MoneyFlowLedgerPage() {
     if (!caption?.trim() || caption.trim().length > 1000) return
     const actionId = ++caseActionSequence.current
     const timelineId = caseTimelineSequence.current
-    const companyId = await getCompanyId()
+    let companyId: string | null = null
+    try {
+      companyId = await getCompanyId()
+    } catch {
+      setCaseError('Company context မရနိုင်ပါ။ Evidence Upload ကို မလုပ်ဆောင်နိုင်ပါ။')
+      return
+    }
     if (!companyId || selectedCaseId !== caseId || actionId !== caseActionSequence.current || timelineId !== caseTimelineSequence.current) return
     const objectPath = companyId + '/' + caseId + '/' + crypto.randomUUID() + '.' + extension
+    let objectUploaded = false
     setCaseEvidenceUploading(true)
     setCaseError(null)
     try {
@@ -475,6 +482,7 @@ export default function MoneyFlowLedgerPage() {
         setCaseError('Evidence ဖိုင် Upload မအောင်မြင်ပါ။ ' + uploadError.message)
         return
       }
+      objectUploaded = true
       const stillCurrent = actionId === caseActionSequence.current && timelineId === caseTimelineSequence.current
         && selectedCaseId === caseId && await getCompanyId() === companyId
       if (!stillCurrent) {
@@ -492,6 +500,9 @@ export default function MoneyFlowLedgerPage() {
         await loadCaseTimeline(caseId)
       }
     } catch (error) {
+      if (objectUploaded) {
+        await supabase.storage.from('discrepancy-evidence').remove([objectPath]).catch(() => undefined)
+      }
       setCaseError('Evidence Upload မအောင်မြင်ပါ။ ' + (error instanceof Error ? error.message : 'Unknown error'))
     } finally {
       setCaseEvidenceUploading(false)
