@@ -80,7 +80,7 @@ export default function GRNPage() {
       if (confirmedCompanyId !== initialCompanyId) throw new Error('Active company changed during GRN refresh')
       requestedCompanyId = initialCompanyId
       setGrns((grnData as any) || [])
-      setPurchases(((purchaseData as any[]) || []).filter(p => !p.is_received && (p.purchase_currency_code == null || p.purchase_currency_code === 'MMK') && !!p.supplier_id && (p.items || []).some((item:any) => Number(item.received_qty || 0) < Number(item.qty))))
+      setPurchases(((purchaseData as any[]) || []).filter(p => !p.is_received && p.purchase_currency_code === 'MMK' && !!p.supplier_id && (p.items || []).some((item:any) => Number(item.received_qty || 0) < Number(item.qty))))
       setLoadedCompanyId(cid)
     } catch (error) {
       console.error('[GRN] load failed:', error)
