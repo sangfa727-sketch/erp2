@@ -155,6 +155,7 @@ export async function POST(req: NextRequest) {
     // The database RPC re-checks the credential under a row lock and is service-role only.
     const { data: pinUpgrade, error: pinUpgradeError } = await admin.rpc('rpc_upgrade_staff_pin_hash', {
       p_profile_id: verified.id,
+      p_company_id: verified.company_id,
       p_pin: pin,
     })
     if (pinUpgradeError) {
