@@ -29,7 +29,7 @@ const checks = [
   ['Product UI uses safe opening stock reversal RPC', page.includes("rpc('rpc_reverse_opening_stock'") && page.includes('openReverseOpeningStock')],
   ['Product UI does not insert products directly', !page.includes("from('products').insert")],
   ['Product UI uses canonical integer categories table', page.includes("from('categories').select('id,name')") && page.includes("from('categories').insert")],
-  ['Production migration preflight requires opening-stock PostgreSQL 17', workflow.includes('successful("Opening stock PostgreSQL 17 runtime")')],
+  ['Production migration preflight requires opening-stock PostgreSQL 17', workflow.includes('"Opening stock PostgreSQL 17 runtime"') && workflow.includes('def successful($runs; $sha; $name)')],
   ['PostgreSQL 17 opening-stock CI job executes runtime tests', ci.includes('name: Opening stock PostgreSQL 17 runtime') && ci.includes('supabase/tests/opening_stock_runtime.sql')],
   ['Concurrent posting test uses exact manual permission context', ci.includes("set_config('test.permissions','products,inventory,grn,settings',false)")],
   ['inventory adjustment source is tenant-readable and API-write-protected', adjustment.includes('ALTER TABLE public.inventory_adjustment_entries ENABLE ROW LEVEL SECURITY') && adjustment.includes('REVOKE ALL ON TABLE public.inventory_adjustment_entries FROM PUBLIC,anon,authenticated,service_role') && adjustment.includes('company_id=public.current_company_id()') && adjustment.includes("fn_has_manual_permission(ARRAY['products','inventory','grn'])")],
