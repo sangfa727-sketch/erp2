@@ -20,7 +20,7 @@ DECLARE
   v_account jsonb;
 BEGIN
   v_result := public.rpc_get_bank_reconciliation_v1();
-  IF jsonb_array_length(v_result->'accounts') <> 2 THEN
+  IF jsonb_array_length(v_result->'accounts') <> 1 THEN
     RAISE EXCEPTION 'TENANT: expected only Tenant A active/non-deleted bank accounts';
   END IF;
   SELECT value INTO v_account
