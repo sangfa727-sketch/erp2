@@ -1,6 +1,9 @@
 -- Additional isolated fixture setup for bank reconciliation snapshot tests.
 ALTER TABLE public.profiles ADD COLUMN role text NOT NULL DEFAULT 'admin';
 UPDATE public.profiles SET role='staff' WHERE auth_user_id='33333333-3333-4333-8333-333333333333';
+INSERT INTO public.profiles(auth_user_id,company_id,can_manage_bank_accounts)
+VALUES ('44444444-4444-4444-8444-444444444444','aaaaaaaa-0000-4000-8000-000000000001',true);
+UPDATE public.profiles SET role='staff' WHERE auth_user_id='44444444-4444-4444-8444-444444444444';
 CREATE OR REPLACE FUNCTION public.current_user_role()
 RETURNS text LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path = pg_catalog, public, pg_temp
