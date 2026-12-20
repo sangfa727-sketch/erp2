@@ -19,7 +19,8 @@ BEGIN
        SELECT 1 FROM public.profiles p
        WHERE p.id=v_user AND p.company_id=v_company
      )
-     OR NOT public.fn_has_manual_permission(ARRAY['shipments']) THEN
+     OR NOT public.fn_has_manual_permission(ARRAY['shipments'])
+     OR NOT public.fn_has_manual_permission(ARRAY['ap']) THEN
     RAISE EXCEPTION 'Shipment source detail permission denied' USING ERRCODE='42501';
   END IF;
 
