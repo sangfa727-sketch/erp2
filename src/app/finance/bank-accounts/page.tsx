@@ -366,7 +366,7 @@ export default function BankAccountsPage() {
           <div className="erp-mobile-form-sheet erp-record-page bg-surface-1 rounded-t-2xl sm:rounded-2xl p-6 w-full sm:max-w-md shadow-2xl max-h-[90vh] overflow-y-auto border border-line">
             <div className="flex items-center justify-between mb-5">
               <h2 className="text-lg font-bold">{modal.mode === 'add' ? t.bank_modal_add : t.bank_modal_edit}</h2>
-              <button onClick={closeModal} className="erp-record-icon-button" aria-label="Close"><X className="w-5 h-5" aria-hidden="true" /></button>
+              <button onClick={closeModal} disabled={saving} className="erp-record-icon-button disabled:opacity-50" aria-label="Close"><X className="w-5 h-5" aria-hidden="true" /></button>
             </div>
             <div className="space-y-3">
               <div>
