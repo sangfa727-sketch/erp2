@@ -97,6 +97,9 @@ with check (id = public.get_my_company_id() and lower(coalesce(public.current_us
 create view public.v_ap_outstanding with (security_invoker = true)
 as select company_id, reference from public.ledger;
 grant select on public.companies, public.v_ap_outstanding to authenticated;
+-- Table privileges are separate from RLS policies; grant UPDATE so the test
+-- reaches the tenant/role policy instead of failing at the SQL privilege layer.
+grant update on public.companies to authenticated;
 
 
 grant usage on schema public, auth to authenticated;
