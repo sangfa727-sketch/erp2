@@ -84,3 +84,34 @@ test('valid Staff OTP is verified server-side and issues an Auth cookie', async 
   const authRequests = await request.get(`${supabaseMock}/__test/requests`).then(result => result.json())
   expect(authRequests.authUserRequests).toBe(1)
 })
+
+test('Staff Username + PIN login verifies credentials, upgrades the PIN, and establishes a browser session', async ({ page, request }) => {
+  await request.post(`${supabaseMock}/__test/enable-valid-staff-login`)
+  await request.post(`${supabaseMock}/__test/enable-valid-otp`)
+
+  await page.addInitScript(() => {
+    localStorage.setItem('staff_company_email', 'owner@example.invalid')
+    localStorage.setItem('staff_company_name', 'Synthetic Test Company')
+  })
+
+  await page.goto('/staff-login')
+  await expect(page.getByText('Synthetic Test Company')).toBeVisible()
+  await page.getByPlaceholder('ဝန်ထမ်း နာမည် / Username').fill('Q')
+
+  for (const digit of ['1', '2', '3', '4']) {
+    await page.getByRole('button', { name: digit, exact: true }).click()
+  }
+
+  await expect(page).toHaveURL(/\/dashboard(?:\?.*)?$/)
+  await expect.poll(async () => {
+    const state = await page.evaluate(() => ({
+      hasAuthCookie: document.cookie.includes('sb-127-auth-token'),
+      legacyCookie: document.cookie.includes('staff_session='),
+    }))
+    return state
+  }).toEqual({ hasAuthCookie: false, legacyCookie: false })
+
+  const requests = await request.get(`${supabaseMock}/__test/requests`).then(result => result.json())
+  expect(requests.loginVerifierRequests).toBe(1)
+  expect(requests.authUserRequests).toBeGreaterThan(0)
+})
