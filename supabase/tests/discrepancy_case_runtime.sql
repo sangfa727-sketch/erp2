@@ -66,7 +66,7 @@ INSERT INTO public.profiles(id,auth_user_id,company_id,role) VALUES
  ('22222222-2222-4222-8222-222222222222','22222222-2222-4222-8222-222222222222','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','admin'),
  ('33333333-3333-4333-8333-333333333333','33333333-3333-4333-8333-333333333333','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','owner');
 
-\ir ../migrations/20261219100000_persistent_discrepancy_case_foundation.sql
+\ir ../migrations/20261219134658_persistent_discrepancy_case_foundation.sql
 \ir ../migrations/20261220233001_discrepancy_evidence_private_upload.sql
 
 DO $runtime$
