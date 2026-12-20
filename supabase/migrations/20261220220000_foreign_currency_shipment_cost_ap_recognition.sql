@@ -45,7 +45,7 @@ BEGIN
    functional_amount IS NOT NULL AND functional_amount>0
    AND functional_amount::text NOT IN ('NaN','Infinity','-Infinity')
    AND functional_currency_code IS NOT NULL
-   AND functional_currency_code ~ '^[A-Z]{3}
+   AND functional_currency_code ~ '^[A-Z]{3}$'
    AND fx_rate IS NOT NULL AND fx_rate>0
    AND fx_rate::text NOT IN ('NaN','Infinity','-Infinity')
    AND fx_conversion_snapshot_id IS NOT NULL
