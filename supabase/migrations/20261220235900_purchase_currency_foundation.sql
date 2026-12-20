@@ -102,7 +102,8 @@ BEGIN
     END IF;
     v_previous_currency:=v_existing.purchase_currency_code;
     IF EXISTS(SELECT 1 FROM public.grn g WHERE g.purchase_id=p_purchase_id AND g.company_id=v_company)
-       OR EXISTS(SELECT 1 FROM public.ap_payments ap WHERE ap.purchase_id=p_purchase_id AND ap.company_id=v_company) THEN
+       OR EXISTS(SELECT 1 FROM public.ap_payments ap WHERE ap.purchase_id=p_purchase_id AND ap.company_id=v_company)
+       OR EXISTS(SELECT 1 FROM public.purchase_shipment_costs sc WHERE sc.purchase_id=p_purchase_id AND sc.company_id=v_company) THEN
       RAISE EXCEPTION 'Purchase currency and commercial terms are immutable after any receipt or payment activity'
         USING ERRCODE='55000';
     END IF;
@@ -216,6 +217,10 @@ BEGIN
       RAISE EXCEPTION 'Foreign-currency Purchase cannot carry a legacy scalar prepayment'
         USING ERRCODE='55000';
     END IF;
+    IF coalesce(NEW.transport_fee,0)<>0 THEN
+      RAISE EXCEPTION 'Foreign-currency Purchase transport fee is disabled until transport-cost currency support is available'
+        USING ERRCODE='55000';
+    END IF;
     IF NOT EXISTS(SELECT 1 FROM public.company_currency_settings s WHERE s.company_id=NEW.company_id) THEN
       RAISE EXCEPTION 'Company functional currency must be configured before a foreign-currency Purchase can be saved'
         USING ERRCODE='55000';
@@ -254,6 +259,11 @@ BEGIN
         USING ERRCODE='55000';
     END IF;
     IF NEW.purchase_currency_code IS NOT NULL AND NEW.purchase_currency_code<>'MMK'
+       AND coalesce(NEW.transport_fee,0)<>0 THEN
+      RAISE EXCEPTION 'Foreign-currency Purchase transport fee is disabled until transport-cost currency support is available'
+        USING ERRCODE='55000';
+    END IF;
+    IF NEW.purchase_currency_code IS NOT NULL AND NEW.purchase_currency_code<>'MMK'
        AND NOT EXISTS(SELECT 1 FROM public.company_currency_settings s WHERE s.company_id=NEW.company_id) THEN
       RAISE EXCEPTION 'Company functional currency must be configured before a foreign-currency Purchase can be saved'
         USING ERRCODE='55000';
@@ -264,12 +274,35 @@ END
 $guard$;
 DROP TRIGGER IF EXISTS purchase_currency_update_guard ON public.purchases;
 CREATE TRIGGER purchase_currency_update_guard
-  BEFORE UPDATE OF purchase_currency_code,amount_paid ON public.purchases
+  BEFORE UPDATE OF purchase_currency_code,amount_paid,transport_fee ON public.purchases
   FOR EACH ROW EXECUTE FUNCTION public.fn_guard_purchase_currency_update();
+
+CREATE OR REPLACE FUNCTION public.fn_guard_purchase_currency_shipment_cost()
+RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp
+AS $guard$
+DECLARE v_currency text;
+BEGIN
+  SELECT p.purchase_currency_code INTO v_currency
+  FROM public.purchases p
+  WHERE p.id=NEW.purchase_id AND p.company_id=NEW.company_id;
+  IF v_currency IS NOT NULL AND v_currency<>'MMK' THEN
+    RAISE EXCEPTION 'Foreign-currency Purchase shipment costs are disabled until transport-cost currency support is available'
+      USING ERRCODE='55000';
+  END IF;
+  RETURN NEW;
+END
+$guard$;
+DROP TRIGGER IF EXISTS purchase_currency_shipment_cost_guard ON public.purchase_shipment_costs;
+CREATE TRIGGER purchase_currency_shipment_cost_guard
+  BEFORE INSERT OR UPDATE OF purchase_id,company_id,amount ON public.purchase_shipment_costs
+  FOR EACH ROW EXECUTE FUNCTION public.fn_guard_purchase_currency_shipment_cost();
 
 REVOKE ALL ON FUNCTION public.fn_guard_purchase_currency_grn() FROM PUBLIC,anon,authenticated,service_role;
 REVOKE ALL ON FUNCTION public.fn_guard_purchase_currency_ap_payment() FROM PUBLIC,anon,authenticated,service_role;
 REVOKE ALL ON FUNCTION public.fn_guard_purchase_currency_update() FROM PUBLIC,anon,authenticated,service_role;
 REVOKE ALL ON FUNCTION public.fn_guard_purchase_currency_insert() FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.fn_guard_purchase_currency_shipment_cost() FROM PUBLIC,anon,authenticated,service_role;
 
 COMMIT;
