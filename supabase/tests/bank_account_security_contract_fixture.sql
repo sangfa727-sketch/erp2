@@ -44,6 +44,8 @@ CREATE TABLE public.bank_security_accounts (
   id uuid PRIMARY KEY,
   company_id uuid NOT NULL,
   account_name text NOT NULL,
+  account_number text,
+  account_type_id uuid,
   opening_balance numeric(18,2) NOT NULL DEFAULT 0,
   current_balance numeric(18,2) NOT NULL DEFAULT 0,
   is_active boolean NOT NULL DEFAULT true,
@@ -63,7 +65,7 @@ CREATE POLICY bank_security_update ON public.bank_security_accounts
 
 REVOKE ALL ON public.bank_security_accounts FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON public.bank_security_accounts TO authenticated;
-GRANT UPDATE (account_name, is_active, is_deleted)
+GRANT UPDATE (account_name, account_number, account_type_id, is_active, is_deleted)
   ON public.bank_security_accounts TO authenticated;
 GRANT ALL ON public.bank_security_accounts TO service_role;
 GRANT EXECUTE ON FUNCTION public.bank_security_company_id() TO authenticated;
