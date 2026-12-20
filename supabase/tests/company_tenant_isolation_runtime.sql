@@ -66,6 +66,9 @@ create table public.transaction_items (
 create table public.company_chart_of_accounts (
   id uuid primary key, company_id uuid not null, account_code text not null
 );
+create table public.ledger (
+  id uuid primary key, company_id uuid not null, reference text not null
+);
 
 grant usage on schema public, auth to authenticated;
 grant execute on function auth.uid() to authenticated;
@@ -96,12 +99,16 @@ insert into public.transaction_items values
 insert into public.company_chart_of_accounts values
  ('a6000000-0000-4000-8000-000000000001','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','A-100'),
  ('b6000000-0000-4000-8000-000000000001','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','B-100');
+insert into public.ledger values
+ ('a7000000-0000-4000-8000-000000000001','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','A ledger entry'),
+ ('b7000000-0000-4000-8000-000000000001','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','B ledger entry');
 
 alter table public.products enable row level security;
 alter table public.contacts enable row level security;
 alter table public.transactions enable row level security;
 alter table public.transaction_items enable row level security;
 alter table public.company_chart_of_accounts enable row level security;
+alter table public.ledger enable row level security;
 
 create policy products_tenant on public.products for all to authenticated
 using (company_id=public.get_my_company_id())
@@ -118,8 +125,11 @@ with check (exists(select 1 from public.transactions t where t.id=transaction_id
 create policy company_chart_tenant on public.company_chart_of_accounts for all to authenticated
 using (company_id=public.get_my_company_id())
 with check (company_id=public.get_my_company_id());
+create policy ledger_tenant on public.ledger for all to authenticated
+using (company_id=public.get_my_company_id())
+with check (company_id=public.get_my_company_id());
 
-grant select,insert,update,delete on public.products,public.contacts,public.transactions,public.transaction_items,public.company_chart_of_accounts to authenticated;
+grant select,insert,update,delete on public.products,public.contacts,public.transactions,public.transaction_items,public.company_chart_of_accounts,public.ledger to authenticated;
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',true);
@@ -143,6 +153,8 @@ begin
   if v_count <> 1 then raise exception 'TENANT: Company A transaction item read returned % rows',v_count; end if;
   select count(*) into v_count from public.company_chart_of_accounts;
   if v_count <> 1 then raise exception 'TENANT: Company A company chart read returned % rows',v_count; end if;
+  select count(*) into v_count from public.ledger;
+  if v_count <> 1 then raise exception 'TENANT: Company A financial report source read returned % rows',v_count; end if;
 
   update public.products set name='A updated' where id='a2000000-0000-4000-8000-000000000001';
   get diagnostics v_rows=row_count;
