@@ -139,21 +139,15 @@ export default function MoneyFlowLedgerPage() {
       : { data: [] as any[], error: null }
 
     if (requestId !== loadSequence.current) return
-    const bankLedgerResult = await supabase.from('ledger').select('bank_account_id,debit,credit').eq('company_id', companyId).not('bank_account_id','is',null)
+    const bankReconciliationResult = await supabase.rpc('rpc_get_bank_reconciliation_v1')
     if (requestId !== loadSequence.current) return
-    const bankLedger = bankLedgerResult.data
-    const bankFlow = new Map<string, number>()
-    ;(bankLedger || []).forEach((x:any) => bankFlow.set(x.bank_account_id, (bankFlow.get(x.bank_account_id) || 0) + Number(x.debit || 0) - Number(x.credit || 0)))
-    setBankReconciliation((banks.data || []).map((b:any) => {
-      const opening = Number(b.opening_balance || 0)
-      const current = Number(b.current_balance || 0)
-      const ledgerNet = Number(bankFlow.get(b.id) || 0)
-      const expected = opening + ledgerNet
-      return { id:b.id, name:b.account_name, opening, current, ledgerNet, expected, difference:current-expected, status:Math.abs(current-expected) <= 0.005 ? 'reconciled' : 'legacy' }
-    }))
-    const queryResults = [sales, reversedSales, ar, ap, expenses, returns, banks, ledger, bankLedgerResult]
-    const queryNames = ['POS Sales','Reversed POS Sales','AR Payments','AP Payments','Expenses','Sales Returns','Bank Accounts','Ledger','Bank Ledger Reconciliation']
+    const reconciliationAccounts = (bankReconciliationResult.data as any)?.accounts
+    const queryResults = [sales, reversedSales, ar, ap, expenses, returns, banks, ledger, bankReconciliationResult]
+    const queryNames = ['POS Sales','Reversed POS Sales','AR Payments','AP Payments','Expenses','Sales Returns','Bank Accounts','Ledger','Bank Reconciliation Snapshot']
     const failedQueries = queryResults.flatMap((result:any, i:number) => result.error ? [queryNames[i] + ' data could not be loaded: ' + (result.error.message || 'query error')] : [])
+    if (!bankReconciliationResult.error && !Array.isArray(reconciliationAccounts)) {
+      failedQueries.push('Bank Reconciliation Snapshot returned an invalid response.')
+    }
     if (failedQueries.length) {
       setEntries([])
       setOpeningBalances({})
@@ -168,6 +162,7 @@ export default function MoneyFlowLedgerPage() {
       setLoading(false)
       return
     }
+    setBankReconciliation(reconciliationAccounts)
     const issues: string[] = []
     const bankMap = new Map((banks.data || []).map((b:any) => [b.id, b.account_name]))
     const reversalDateByOriginalGroup = new Map<string,string>()
