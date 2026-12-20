@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'crypto'
+import { isIP } from 'net'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { readBoundedRequestBody } from '@/lib/read-bounded-request-body'
@@ -28,11 +29,14 @@ function isDuplicateAuthIdentityError(error: any) {
     || /already (?:been )?registered|already exists/i.test(String(error?.message || ''))
 }
 
-function getClientIp(req: NextRequest) {
-  // Vercel overwrites these forwarding headers at the trusted edge.
-  return req.headers.get('x-real-ip')
-    || req.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
-    || 'unknown'
+function getClientIp(req: NextRequest): string | null {
+  // Forwarding headers are attacker-controlled unless the deployment explicitly
+  // confirms that a trusted reverse proxy overwrites them.
+  const trustedProxy =
+    process.env.VERCEL === '1' || process.env.ERP2_TRUSTED_PROXY_HEADERS === 'true'
+  if (!trustedProxy) return null
+  const candidate = req.headers.get('x-real-ip')?.trim() || ''
+  return isIP(candidate) ? candidate : null
 }
 
 function json(data: unknown, status = 200) {
@@ -89,9 +93,10 @@ export async function POST(req: NextRequest) {
     const ip = getClientIp(req)
 
     if (action === 'lookup') {
-      const ipKey = hashKey('staff-company-lookup:' + ip)
+      const lookupRateKeys = [hashKey('staff-company-lookup-email:' + adminEmail)]
+      if (ip) lookupRateKeys.push(hashKey('staff-company-lookup-ip:' + ip))
       const { data: limit, error: limitError } = await admin.rpc('rpc_staff_login_rate_limit', {
-        p_keys: [ipKey], p_max_attempts: 30, p_window_seconds: 900,
+        p_keys: lookupRateKeys, p_max_attempts: 30, p_window_seconds: 900,
       })
       if (limitError) return json({ error: 'Login service မရရှိနိုင်ပါ' }, 503)
       if (limit?.allowed === false) {
@@ -116,9 +121,9 @@ export async function POST(req: NextRequest) {
       return json({ error: 'Username သို့မဟုတ် PIN မှားနေသည်' }, 400)
     }
 
-    const ipKey = hashKey('staff-login-ip:' + ip)
     const identityKey = hashKey('staff-login-identity:' + adminEmail + ':' + username.toLowerCase())
-    const rateKeys = [ipKey, identityKey]
+    const rateKeys = [identityKey]
+    if (ip) rateKeys.push(hashKey('staff-login-ip:' + ip))
     const { data: limit, error: limitError } = await admin.rpc('rpc_staff_login_rate_limit', {
       p_keys: rateKeys, p_max_attempts: 10, p_window_seconds: 900,
     })
@@ -145,6 +150,21 @@ export async function POST(req: NextRequest) {
           retryAfter: verified.retry_after || 900,
         }, 429)
       }
+      return json({ error: 'Username သို့မဟုတ် PIN မှားနေသည်' }, 401)
+    }
+
+    // Upgrade a legacy plaintext PIN immediately after successful verification.
+    // The database RPC re-checks the credential under a row lock and is service-role only.
+    const { data: pinUpgrade, error: pinUpgradeError } = await admin.rpc('rpc_upgrade_staff_pin_hash', {
+      p_profile_id: verified.id,
+      p_company_id: verified.company_id,
+      p_pin: pin,
+    })
+    if (pinUpgradeError) {
+      console.error('[staff-login] PIN hash upgrade unavailable:', pinUpgradeError.code || 'unknown')
+      return json({ error: 'PIN လုံခြုံရေးကို အတည်ပြု၍မရပါ။ ပြန်ကြိုးစားပါ' }, 503)
+    }
+    if (!pinUpgrade?.success) {
       return json({ error: 'Username သို့မဟုတ် PIN မှားနေသည်' }, 401)
     }
 
