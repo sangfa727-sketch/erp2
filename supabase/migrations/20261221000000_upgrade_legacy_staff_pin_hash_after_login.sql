@@ -4,6 +4,7 @@
 
 create or replace function public.rpc_upgrade_staff_pin_hash(
   p_profile_id uuid,
+  p_company_id uuid,
   p_pin text
 )
 returns jsonb
@@ -14,7 +15,7 @@ as $function$
 declare
   v_stored_pin text;
 begin
-  if p_profile_id is null or p_pin is null or p_pin !~ '^[0-9]{4}$' then
+  if p_profile_id is null or p_company_id is null or p_pin is null or p_pin !~ '^[0-9]{4}$' then
     return jsonb_build_object('success', false);
   end if;
 
@@ -22,6 +23,7 @@ begin
     into v_stored_pin
   from public.profiles p
   where p.id = p_profile_id
+    and p.company_id = p_company_id
     and coalesce(p.is_active, true) = true
     and coalesce(p.is_deleted, false) = false
   for update;
@@ -47,6 +49,7 @@ begin
   update public.profiles
      set login_pin = extensions.crypt(p_pin, extensions.gen_salt('bf'))
    where id = p_profile_id
+     and company_id = p_company_id
      and login_pin = v_stored_pin;
 
   if not found then
@@ -58,7 +61,7 @@ begin
 end;
 $function$;
 
-revoke all on function public.rpc_upgrade_staff_pin_hash(uuid, text)
+revoke all on function public.rpc_upgrade_staff_pin_hash(uuid, uuid, text)
   from public, anon, authenticated;
 grant execute on function public.rpc_upgrade_staff_pin_hash(uuid, text)
   to service_role;
