@@ -32,7 +32,9 @@ function isDuplicateAuthIdentityError(error: any) {
 function getClientIp(req: NextRequest): string | null {
   // Forwarding headers are attacker-controlled unless the deployment explicitly
   // confirms that a trusted reverse proxy overwrites them.
-  if (process.env.ERP2_TRUSTED_PROXY_HEADERS !== 'true') return null
+  const trustedProxy =
+    process.env.VERCEL === '1' || process.env.ERP2_TRUSTED_PROXY_HEADERS === 'true'
+  if (!trustedProxy) return null
   const candidate = req.headers.get('x-real-ip')?.trim() || ''
   return isIP(candidate) ? candidate : null
 }
