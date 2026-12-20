@@ -118,9 +118,26 @@ test('Staff Username + PIN login verifies credentials, calls PIN upgrade, and es
   })
   await expect(page.getByText('Username သို့မဟုတ် PIN မှားနေသည်')).toBeVisible()
 
+  const validLoginResponsePromise = page.waitForResponse(response => {
+    if (response.url() !== 'http://localhost:3000/api/staff-login' || response.request().method() !== 'POST') return false
+    try {
+      const body = response.request().postDataJSON()
+      return body?.action === 'login' && body?.pin === '1234'
+    } catch {
+      return false
+    }
+  })
   for (const digit of ['1', '2', '3', '4']) {
     await page.getByRole('button', { name: digit, exact: true }).click()
   }
+  const validLoginResponse = await validLoginResponsePromise
+  expect(validLoginResponse.status(), await validLoginResponse.text()).toBe(200)
+  const sessionResponsePromise = page.waitForResponse(response =>
+    response.url() === 'http://localhost:3000/api/staff-login/session' &&
+    response.request().method() === 'POST'
+  )
+  const sessionResponse = await sessionResponsePromise
+  expect(sessionResponse.status(), await sessionResponse.text()).toBe(200)
 
   await expect(page).toHaveURL('http://localhost:3000/dashboard')
   const cookies = await page.context().cookies('http://localhost:3000')
