@@ -12,6 +12,7 @@ const checks = [
   ['creation idempotency is company-scoped, payload-hashed, and serialized', bankCreation.includes('request_hash') && bankCreation.includes('pg_advisory_xact_lock') && bankCreation.includes('idempotent_replay')],
   ['authenticated direct INSERT and hard DELETE are revoked', bankCreation.includes('REVOKE INSERT, DELETE, UPDATE ON TABLE public.bank_accounts')],
   ['authenticated balance updates remain denied while metadata allowlist remains granted', bankCreation.includes('GRANT UPDATE (account_name, account_number, account_type_id, is_active, is_deleted)') && bankCreation.includes('REVOKE UPDATE (id, company_id, account_type_id, account_name, account_number,')],
+  ['account type metadata updates enforce active and same-tenant ownership', bankCreation.includes('fn_guard_bank_account_type_tenant') && bankCreation.includes('NEW.account_type_id IS DISTINCT FROM OLD.account_type_id') && bankCreation.includes('t.company_id = NEW.company_id')],
   ['bank account soft-delete remains on the existing UI path and emits a dedicated archive event', bank.includes("update({ is_deleted: true })") && migration.includes("'manual_bank_account_archived'")],
   ['bank account snapshots redact full account numbers', migration.includes("v_before - 'account_number'") && migration.includes("v_after - 'account_number'")],
   ['expense create remains idempotent through the guarded posting RPC', expenses.includes("supabase.rpc('rpc_record_expense_v2'")],
