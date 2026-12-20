@@ -268,10 +268,10 @@ export default function ShipmentCostAPSection() {
                     <div><p className="text-xs text-ink-muted">Functional Carrying Value</p><strong>{money(row.functional_amount,row.functional_currency_code)}</strong></div>
                   </div>
 
-                  {row.currency_code !== row.functional_currency_code && (
+                  {(row.currency_code !== 'MMK' || row.functional_currency_code !== 'MMK') && (
                     <p className="flex items-start gap-2 text-xs text-amber-700">
                       <AlertTriangle className="w-4 h-4 shrink-0" />
-                      Foreign-currency payable ကို မှတ်တမ်းတင်ထားပြီးဖြစ်သည်။ Cash/Bank currency-aware subledger မပြီးမချင်း Settlement ကို ပိတ်ထားသည်။
+                      Non-MMK payable ကို မှတ်တမ်းတင်ထားပြီးဖြစ်သည်။ Supplier နှင့် Cash/Bank currency-aware subledger မပြီးမချင်း Settlement ကို ပိတ်ထားသည်။
                     </p>
                   )}
                   {!verified && (
