@@ -383,6 +383,25 @@ BEGIN
 
  v_denied:=false;
  BEGIN
+   INSERT INTO public.purchase_shipment_costs(company_id,purchase_id,amount)
+   VALUES('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',v_purchase,1);
+ EXCEPTION WHEN SQLSTATE '55000' THEN v_denied:=true;
+ END;
+ IF NOT v_denied OR EXISTS(SELECT 1 FROM public.purchase_shipment_costs WHERE purchase_id=v_purchase) THEN
+   RAISE EXCEPTION 'Foreign-currency Purchase shipment cost was not blocked';
+ END IF;
+
+ v_denied:=false;
+ BEGIN
+   UPDATE public.purchases SET transport_fee=1 WHERE id=v_purchase;
+ EXCEPTION WHEN SQLSTATE '55000' THEN v_denied:=true;
+ END;
+ IF NOT v_denied OR (SELECT transport_fee FROM public.purchases WHERE id=v_purchase)<>0 THEN
+   RAISE EXCEPTION 'Foreign-currency Purchase transport fee was not blocked';
+ END IF;
+
+ v_denied:=false;
+ BEGIN
    PERFORM public.rpc_save_purchase_draft_currency_v1(
      NULL,'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
      jsonb_build_array(jsonb_build_object(
