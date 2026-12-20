@@ -66,7 +66,11 @@ jobs:
           checks="$(gh api "repos/$GITHUB_REPOSITORY/commits/$EXPECTED_MAIN_SHA/check-runs?per_page=100" --jq '.check_runs')"
           jq -e --arg sha "$EXPECTED_MAIN_SHA" '
             def successful($runs; $sha; $name):
-              any($runs[]; .name == $name and .head_sha == $sha and .status == "completed" and .conclusion == "success");
+              [$runs[] | select(.name == $name and .head_sha == $sha)]
+              | if length == 0 then false
+                else (sort_by(.completed_at // .started_at // .created_at) | last
+                  | .status == "completed" and .conclusion == "success")
+                end;
             . as $runs |
             [
               "build",
