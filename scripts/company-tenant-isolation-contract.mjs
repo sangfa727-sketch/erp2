@@ -31,6 +31,15 @@ const setterGrant = migration.match(
 assert.ok(setterRevoke, 'Browser roles must not execute tenant setter');
 assert.ok(setterGrant, 'Tenant setter must be service-role only');
 
+const postingRevoke = migration.match(
+  /revoke all on table public\\.transactions, public\\.transaction_items, public\\.ledger,[\\s\\S]*?from public, anon, authenticated;/i,
+)?.[0] ?? '';
+const postingReadGrant = migration.match(
+  /grant select on table public\\.transactions, public\\.transaction_items, public\\.ledger,[\\s\\S]*?to authenticated;/i,
+)?.[0] ?? '';
+assert.ok(postingRevoke, 'Posting tables must revoke direct client writes');
+assert.ok(postingReadGrant, 'Posting tables must grant authenticated read-only access');
+
 for (const name of [
   'products_select',
   'contacts_select',
