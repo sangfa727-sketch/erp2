@@ -16,6 +16,7 @@ const checks = [
   ['direct Purchase updates enforce currency and prepayment invariants', migration.includes('CREATE TRIGGER purchase_currency_update_guard') && migration.includes('Foreign-currency Purchase cannot carry a legacy scalar prepayment')],
   ['foreign GRN posting fails closed at the database boundary', /CREATE TRIGGER purchase_currency_grn_guard[\s\S]*?fn_guard_purchase_currency_grn/.test(migration) && /Foreign-currency Purchase GRN is disabled/.test(migration)],
   ['foreign AP settlement fails closed at the database boundary', /CREATE TRIGGER purchase_currency_ap_payment_guard[\s\S]*?fn_guard_purchase_currency_ap_payment/.test(migration) && /Foreign-currency Purchase settlement is disabled/.test(migration)],
+  ['foreign Purchase freight costs are blocked from scalar fields', migration.includes('CREATE TRIGGER purchase_currency_shipment_cost_guard') && migration.includes('Foreign-currency Purchase transport fee is disabled') && runtime.includes('Foreign-currency Purchase shipment cost was not blocked')],
   ['Purchase UI sends explicit transaction currency to the new RPC', page.includes("rpc_save_purchase_draft_currency_v1") && page.includes('p_currency_code:purchaseCurrencyCode')),
   ['foreign currency UI disables prepayment and GRN', page.includes("disabled={purchaseCurrencyCode!=='MMK'}") && page.includes('Foreign Currency GRN ပိတ်ထားသည်')],
   ['legacy GRN page excludes foreign-currency Purchase rows', grnPage.includes("p.purchase_currency_code === 'MMK'")],
