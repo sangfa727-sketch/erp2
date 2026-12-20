@@ -50,6 +50,9 @@ jobs:
       - name: Dependency security audit
         run: npm audit --audit-level=low
 
+      - name: Staff session security source contract
+        run: node scripts/staff-session-security-contract.mjs
+
       - name: PostgreSQL migration, contract, and runtime tests
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/stailla_test
