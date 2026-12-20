@@ -2,6 +2,7 @@
 import ERPModal from '@/components/ui/ERPModal'
 import ERPDatePicker from '@/components/ui/ERPDatePicker'
 import ERPSelect from '@/components/ui/ERPSelect'
+import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
@@ -764,6 +765,7 @@ export default function ARPage() {
                       <p className="erp-record-name">{row.customer_name || t.ar_unknown_customer}</p>
                       <p className="erp-record-meta">{row.trans_no}</p>
                       <span className="erp-record-pill erp-record-pill--danger mt-2"><TriangleAlert className="w-3.5 h-3.5" aria-hidden="true" />{getARReviewLabel(row.status, t)}</span>
+                      <Link href={`/finance/ar/${row.transaction_id}`} className="erp-record-action erp-record-action--tone mt-2 inline-flex">{t.ar_source_detail.source_detail} <ChevronRight className="w-4 h-4" aria-hidden="true" /></Link>
                     </div>
                     <div className="erp-record-amount">
                       <p className="erp-record-amount-value !text-[var(--color-danger)]">K {Number(row.review_balance || 0).toLocaleString()}</p>
@@ -910,11 +912,14 @@ export default function ARPage() {
                         <div className="erp-record-metric"><p className="erp-record-metric-label">{t.ar_paid}</p><p className="erp-record-metric-value erp-record-metric-value--success">K {Number(s.amount_received).toLocaleString()}</p></div>
                         <div className="erp-record-metric"><p className="erp-record-metric-label">{t.ar_col_debt}</p><p className="erp-record-metric-value erp-record-metric-value--warning">K {debt.toLocaleString()}</p></div>
                       </div>
-                      {debt > 0 && s.payment_enabled && (
+                      {debt > 0 && (
                         <div className="erp-record-card-actions">
-                          <button type="button" onClick={(e) => { e.stopPropagation(); openReceive(s); }} className="erp-record-action erp-record-action--success">
-                            <Banknote className="w-4 h-4" aria-hidden="true" />{t.ar_receive_btn}
-                          </button>
+                          <Link href={`/finance/ar/${s.id}`} onClick={e => e.stopPropagation()} className="erp-record-action erp-record-action--tone">{t.ar_source_detail.source_detail} <ChevronRight className="w-4 h-4" aria-hidden="true" /></Link>
+                          {s.payment_enabled && (
+                            <button type="button" onClick={(e) => { e.stopPropagation(); openReceive(s); }} className="erp-record-action erp-record-action--success">
+                              <Banknote className="w-4 h-4" aria-hidden="true" />{t.ar_receive_btn}
+                            </button>
+                          )}
                         </div>
                       )}
                     </article>
@@ -970,6 +975,7 @@ export default function ARPage() {
                           <td className="is-numeric text-success">K {Number(s.amount_received).toLocaleString()}</td>
                           <td className="is-numeric font-bold text-warning">K {debt.toLocaleString()}</td>
                           <td className="is-center">
+                            <Link href={`/finance/ar/${s.id}`} onClick={e => e.stopPropagation()} className="erp-record-action erp-record-action--tone mb-1">{t.ar_source_detail.source_detail}</Link>
                             {debt > 0 && s.payment_enabled && (
                               <button type="button" onClick={(e) => { e.stopPropagation(); openReceive(s); }} className="erp-record-action erp-record-action--success">
                                 <Banknote className="w-4 h-4" aria-hidden="true" />{t.ar_receive_btn}
@@ -1003,6 +1009,7 @@ export default function ARPage() {
                       <span className="erp-record-meta block">{p.payment_date}{p.notes ? ` · ${p.notes}` : ''}</span>
                     </span>
                     <span className="erp-record-amount"><span className="erp-record-amount-value block !text-[var(--color-success)]">K {Number(p.amount).toLocaleString()}</span></span>
+                    {p.transaction_id && <Link href={`/finance/ar/${p.transaction_id}`} className="erp-record-action erp-record-action--tone">{t.ar_source_detail.source_detail}</Link>}
                   </article>
                 ))}
               </div>
@@ -1014,11 +1021,12 @@ export default function ARPage() {
                       <th>{t.ar_col_payment}</th>
                       <th>{t.ar_notes}</th>
                       <th className="is-numeric">{t.col_amount}</th>
+                      <th className="is-center">{t.ar_source_detail.source_detail}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {filteredPayments.length === 0 ? (
-                      <tr><td colSpan={4}><div className="erp-record-empty"><span className="erp-record-empty-icon"><History className="w-5 h-5" /></span>{t.no_data}</div></td></tr>
+                      <tr><td colSpan={5}><div className="erp-record-empty"><span className="erp-record-empty-icon"><History className="w-5 h-5" /></span>{t.no_data}</div></td></tr>
                     ) : filteredPayments.map(p => (
                       <tr key={p.id}>
                         <td className="whitespace-nowrap text-ink-muted">{p.payment_date}</td>
@@ -1030,6 +1038,7 @@ export default function ARPage() {
                         </td>
                         <td className="text-ink-muted">{p.notes||'-'}</td>
                         <td className="is-numeric font-bold text-success">K {Number(p.amount).toLocaleString()}</td>
+                        <td className="is-center">{p.transaction_id ? <Link href={`/finance/ar/${p.transaction_id}`} className="erp-record-action erp-record-action--tone">{t.ar_source_detail.source_detail}</Link> : '-'}</td>
                       </tr>
                     ))}
                   </tbody>
