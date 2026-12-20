@@ -74,7 +74,7 @@ BEGIN
       WHERE e.company_id=v_company AND e.trip_id=t.id
     ),'[]'::jsonb),
     'cost_lines',coalesce((
-      SELECT jsonb_agg(to_jsonb(l) || jsonb_build_object(
+      SELECT jsonb_agg((to_jsonb(l) - 'evidence_uri') || jsonb_build_object(
         'stage_no',s.stage_no,
         'payee_name',coalesce(payee.contact_name,''),
         'allocations',coalesce((
@@ -90,8 +90,21 @@ BEGIN
         ),'[]'::jsonb),
         'payable',(
           SELECT to_jsonb(ap) || jsonb_build_object(
+            'recognition_ledger_valid',(
+              SELECT count(*)=2
+                AND count(*) FILTER (WHERE j.ref_id=ap.cost_line_id AND j.account_code='5200' AND j.debit=ap.recognized_amount AND j.credit=0)=1
+                AND count(*) FILTER (WHERE j.ref_id=ap.cost_line_id AND j.account_code='2100' AND j.debit=0 AND j.credit=ap.recognized_amount)=1
+              FROM public.ledger j
+              WHERE j.company_id=ap.company_id AND j.entry_group_id=ap.ledger_entry_group_id
+            ),
             'settlements',coalesce((
-              SELECT jsonb_agg(to_jsonb(st) ORDER BY st.settlement_date,st.created_at)
+              SELECT jsonb_agg(to_jsonb(st) || jsonb_build_object('journal_valid',(
+                SELECT count(*)=2
+                  AND count(*) FILTER (WHERE j.ref_id=st.id AND j.account_code='2100' AND j.debit=st.amount AND j.credit=0 AND j.bank_account_id IS NULL)=1
+                  AND count(*) FILTER (WHERE j.ref_id=st.id AND j.account_code='1001' AND j.debit=0 AND j.credit=st.amount AND j.bank_account_id IS NOT DISTINCT FROM st.bank_account_id)=1
+                FROM public.ledger j
+                WHERE j.company_id=st.company_id AND j.entry_group_id=st.ledger_entry_group_id
+              )) ORDER BY st.settlement_date,st.created_at)
               FROM public.shipment_cost_settlements st
               WHERE st.company_id=ap.company_id AND st.payable_id=ap.id
             ),'[]'::jsonb)
