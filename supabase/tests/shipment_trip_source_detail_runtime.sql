@@ -7,6 +7,8 @@ DECLARE
   v_trip uuid;
   v_cost uuid;
   v_user uuid;
+  v_other_company uuid := '99999999-9999-4999-8999-999999999998';
+  v_other_user uuid := '99999999-9999-4999-8999-999999999997';
   v_result jsonb;
   v_failed boolean := false;
 BEGIN
@@ -19,6 +21,11 @@ BEGIN
   IF v_company IS NULL OR v_trip IS NULL OR v_user IS NULL THEN
     RAISE EXCEPTION 'Shipment Trip source-detail fixture is incomplete';
   END IF;
+
+  INSERT INTO public.companies(id,accounting_timezone)
+  VALUES(v_other_company,'Asia/Yangon');
+  INSERT INTO public.profiles(id,company_id,auth_user_id,role)
+  VALUES(v_other_user,v_other_company,v_other_user::text,'owner');
 
   PERFORM set_config('test.company_id',v_company::text,false);
   PERFORM set_config('test.user_id',v_user::text,false);
@@ -60,8 +67,9 @@ BEGIN
     RAISE EXCEPTION 'Shipment-only permission bypassed AP financial permission';
   END IF;
 
-  -- Cross-tenant lookup must fail closed.
-  PERFORM set_config('test.company_id','99999999-9999-4999-8999-999999999999',false);
+  -- A valid user in another tenant must not read this Trip by guessing its UUID.
+  PERFORM set_config('test.company_id',v_other_company::text,false);
+  PERFORM set_config('test.user_id',v_other_user::text,false);
   PERFORM set_config('test.permissions','shipments,ap,finance',false);
   v_failed:=false;
   BEGIN
