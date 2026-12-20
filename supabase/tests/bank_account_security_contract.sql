@@ -24,7 +24,7 @@ DO $tenant$
 DECLARE v_count integer; v_failed boolean;
 BEGIN
   SELECT count(*) INTO v_count FROM public.bank_security_accounts;
-  IF v_count <> 1 THEN RAISE EXCEPTION 'TENANT: authenticated user must see only its own bank account'; END IF;
+  IF v_count <> 1 THEN RAISE EXCEPTION 'TENANT: authenticated user must see only its own permitted bank account'; END IF;
 
   UPDATE public.bank_security_accounts
     SET account_name='Tenant A Bank Renamed'
@@ -42,8 +42,7 @@ BEGIN
   BEGIN
     UPDATE public.bank_security_accounts SET opening_balance=999
     WHERE id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-  EXCEPTION WHEN insufficient_privilege THEN
-    v_failed := true;
+  EXCEPTION WHEN insufficient_privilege THEN v_failed := true;
   END;
   IF NOT v_failed THEN RAISE EXCEPTION 'SECURITY: direct opening_balance UPDATE unexpectedly succeeded'; END IF;
 
@@ -51,8 +50,7 @@ BEGIN
   BEGIN
     UPDATE public.bank_security_accounts SET current_balance=999
     WHERE id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-  EXCEPTION WHEN insufficient_privilege THEN
-    v_failed := true;
+  EXCEPTION WHEN insufficient_privilege THEN v_failed := true;
   END;
   IF NOT v_failed THEN RAISE EXCEPTION 'SECURITY: direct current_balance UPDATE unexpectedly succeeded'; END IF;
 
@@ -61,8 +59,7 @@ BEGIN
     INSERT INTO public.bank_security_accounts(id,company_id,account_name,opening_balance,current_balance)
     VALUES ('cccccccc-cccc-4ccc-8ccc-cccccccccccc',
       'aaaaaaaa-0000-4000-8000-000000000001','Client Insert',500,500);
-  EXCEPTION WHEN insufficient_privilege THEN
-    v_failed := true;
+  EXCEPTION WHEN insufficient_privilege THEN v_failed := true;
   END;
   IF NOT v_failed THEN RAISE EXCEPTION 'SECURITY: direct bank-account INSERT unexpectedly succeeded'; END IF;
 
@@ -70,12 +67,25 @@ BEGIN
   BEGIN
     DELETE FROM public.bank_security_accounts
     WHERE id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-  EXCEPTION WHEN insufficient_privilege THEN
-    v_failed := true;
+  EXCEPTION WHEN insufficient_privilege THEN v_failed := true;
   END;
   IF NOT v_failed THEN RAISE EXCEPTION 'SECURITY: direct bank-account DELETE unexpectedly succeeded'; END IF;
 END
 $tenant$;
+
+-- A same-company user without the feature permission must see no rows and cannot update.
+SELECT set_config('request.jwt.claim.sub','33333333-3333-4333-8333-333333333333',false);
+DO $permission$
+DECLARE v_count integer;
+BEGIN
+  SELECT count(*) INTO v_count FROM public.bank_security_accounts;
+  IF v_count <> 0 THEN RAISE EXCEPTION 'PERMISSION: user without bank_accounts permission can read bank rows'; END IF;
+  UPDATE public.bank_security_accounts SET account_name='Permission Bypass'
+  WHERE id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  GET DIAGNOSTICS v_count = ROW_COUNT;
+  IF v_count <> 0 THEN RAISE EXCEPTION 'PERMISSION: user without bank_accounts permission changed a bank row'; END IF;
+END
+$permission$;
 RESET ROLE;
 
 DO $immutability$
