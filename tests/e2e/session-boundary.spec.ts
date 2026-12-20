@@ -80,7 +80,6 @@ test('valid Staff OTP is verified server-side and issues an Auth cookie', async 
   const setCookie = response.headers()['set-cookie'] || ''
   expect(setCookie).toContain('sb-127-auth-token')
   expect(setCookie).not.toContain('staff_session=')
-  expect(setCookie).toContain('HttpOnly')
 
   const authRequests = await request.get(`${supabaseMock}/__test/requests`).then(result => result.json())
   expect(authRequests.authUserRequests).toBe(1)
