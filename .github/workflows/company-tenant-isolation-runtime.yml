@@ -29,6 +29,11 @@ jobs:
           --health-retries 5
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify production tenant policy source contract
+        run: node scripts/company-tenant-isolation-contract.mjs
       - name: Run Company A/B tenant isolation runtime test
         env:
           PGPASSWORD: postgres
