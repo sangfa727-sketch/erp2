@@ -389,6 +389,46 @@ BEGIN
  END;
  IF NOT v_denied THEN RAISE EXCEPTION 'Foreign-currency prepayment unexpectedly succeeded'; END IF;
 
+ -- A pre-existing MMK prepayment cannot be silently reclassified as foreign.
+ v_result:=public.rpc_save_purchase_draft_currency_v1(
+   NULL,'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+   jsonb_build_array(jsonb_build_object(
+     'product_id','11111111-1111-4111-8111-111111111111','qty',1,'unit_price',25
+   )),5,'MMK'
+ );
+ v_purchase:=(v_result->>'purchase_id')::uuid;
+ v_denied:=false;
+ BEGIN
+   PERFORM public.rpc_save_purchase_draft_currency_v1(
+     v_purchase,'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+     jsonb_build_array(jsonb_build_object(
+       'product_id','11111111-1111-4111-8111-111111111111','qty',1,'unit_price',25
+     )),0,'USD'
+   );
+ EXCEPTION WHEN SQLSTATE '55000' THEN v_denied:=true;
+ END;
+ IF NOT v_denied
+    OR (SELECT amount_paid FROM public.purchases WHERE id=v_purchase)<>5
+    OR (SELECT purchase_currency_code FROM public.purchases WHERE id=v_purchase)<>'MMK' THEN
+   RAISE EXCEPTION 'Existing MMK prepayment was lost during currency reclassification';
+ END IF;
+
+ -- Direct table updates cannot bypass the receipt/prepayment currency guards.
+ v_denied:=false;
+ BEGIN
+   UPDATE public.purchases SET purchase_currency_code='USD' WHERE id=v_purchase;
+ EXCEPTION WHEN SQLSTATE '55000' THEN v_denied:=true;
+ END;
+ IF NOT v_denied THEN RAISE EXCEPTION 'Direct Purchase currency update bypassed prepayment guard'; END IF;
+
+ v_denied:=false;
+ BEGIN
+   UPDATE public.purchases SET purchase_currency_code='USD'
+   WHERE is_received=true AND company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+ EXCEPTION WHEN SQLSTATE '55000' THEN v_denied:=true;
+ END;
+ IF NOT v_denied THEN RAISE EXCEPTION 'Purchase currency update after GRN was not blocked'; END IF;
+
  -- A new MMK draft still uses the established Purchase workflow.
  v_result:=public.rpc_save_purchase_draft_currency_v1(
    NULL,'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
