@@ -100,14 +100,6 @@ BEGIN
   EXCEPTION WHEN OTHERS THEN v_failed := true;
   END;
   IF NOT v_failed THEN RAISE EXCEPTION 'ROLLBACK: synthetic insert failure did not surface'; END IF;
-  IF EXISTS (SELECT 1 FROM public.bank_account_creation_requests
-    WHERE company_id='aaaaaaaa-0000-4000-8000-000000000001'
-      AND idempotency_key='bank-create-key-rollback') THEN
-    RAISE EXCEPTION 'ROLLBACK: failed create left an idempotency record';
-  END IF;
-  IF EXISTS (SELECT 1 FROM public.bank_accounts WHERE account_name='TRIGGER_FAIL') THEN
-    RAISE EXCEPTION 'ROLLBACK: failed create left a bank account';
-  END IF;
 
   -- Direct client writes remain blocked while the metadata allowlist works.
   UPDATE public.bank_accounts SET account_name='Main Bank Renamed'
@@ -156,6 +148,20 @@ BEGIN
 END
 $permission$;
 RESET ROLE;
+
+-- Check the private idempotency table as the fixture owner, not as the API role.
+DO $rollback_assert$
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.bank_account_creation_requests
+    WHERE company_id='aaaaaaaa-0000-4000-8000-000000000001'
+      AND idempotency_key='bank-create-key-rollback') THEN
+    RAISE EXCEPTION 'ROLLBACK: failed create left an idempotency record';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.bank_accounts WHERE account_name='TRIGGER_FAIL') THEN
+    RAISE EXCEPTION 'ROLLBACK: failed create left a bank account';
+  END IF;
+END
+$rollback_assert$;
 
 -- A separate tenant may use the same idempotency key without colliding with Tenant A.
 SET ROLE authenticated;
