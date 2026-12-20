@@ -100,6 +100,9 @@ BEGIN
   IF NEW.account_name = 'TRIGGER_FAIL' THEN
     RAISE EXCEPTION 'Synthetic insert failure';
   END IF;
+  IF NEW.account_name = 'RACE_BANK' THEN
+    PERFORM pg_sleep(3);
+  END IF;
   RETURN NEW;
 END
 $fn$;
