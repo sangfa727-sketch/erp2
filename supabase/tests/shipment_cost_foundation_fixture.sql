@@ -15,7 +15,7 @@ CREATE TABLE public.contacts(
 );
 CREATE TABLE public.purchases(id uuid PRIMARY KEY,company_id uuid NOT NULL,supplier_id uuid NOT NULL,po_no text NOT NULL DEFAULT '');
 CREATE TABLE public.products(
- id uuid PRIMARY KEY,company_id uuid NOT NULL,unit text NOT NULL,is_deleted boolean NOT NULL DEFAULT false,name text NOT NULL DEFAULT ''
+ id uuid PRIMARY KEY,company_id uuid NOT NULL,unit text NOT NULL,is_deleted boolean NOT NULL DEFAULT false
 );
 CREATE TABLE public.purchase_items(
  id uuid PRIMARY KEY,purchase_id uuid NOT NULL,product_id uuid NOT NULL,qty numeric NOT NULL,received_qty numeric NOT NULL DEFAULT 0
