@@ -2,8 +2,9 @@
 \i supabase/tests/shipment_cost_fx_snapshot_fixture.sql
 
 ALTER TABLE public.contacts
-  ADD COLUMN contact_name text NOT NULL DEFAULT 'Supplier',
+  ADD COLUMN IF NOT EXISTS contact_name text NOT NULL DEFAULT 'Supplier',
   ADD COLUMN current_balance numeric NOT NULL DEFAULT 0;
+ALTER TABLE public.products ADD COLUMN IF NOT EXISTS name text NOT NULL DEFAULT 'Product';
 ALTER TABLE public.bank_accounts
   ADD COLUMN current_balance numeric NOT NULL DEFAULT 0,
   ADD COLUMN opening_balance numeric NOT NULL DEFAULT 0;
