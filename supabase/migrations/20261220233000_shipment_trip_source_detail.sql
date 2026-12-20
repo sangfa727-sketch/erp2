@@ -49,7 +49,7 @@ BEGIN
         ),'[]'::jsonb)
       ) ORDER BY c.created_at,c.id)
       FROM public.trip_cargo c
-      JOIN public.purchases p ON p.id=c.purchase_id AND p.company_id=c.company_id AND p.company_id=c.company_id
+      JOIN public.purchases p ON p.id=c.purchase_id AND p.company_id=c.company_id
       JOIN public.products pr ON pr.id=c.product_id AND pr.company_id=c.company_id
       WHERE c.company_id=v_company AND c.trip_id=t.id
     ),'[]'::jsonb),
@@ -62,7 +62,7 @@ BEGIN
           FROM public.stage_cargo sc
           JOIN public.trip_cargo c ON c.id=sc.trip_cargo_id AND c.company_id=sc.company_id
           JOIN public.products pr ON pr.id=c.product_id AND pr.company_id=c.company_id
-          JOIN public.purchases p ON p.id=c.purchase_id
+          JOIN public.purchases p ON p.id=c.purchase_id AND p.company_id=c.company_id
           WHERE sc.company_id=s.company_id AND sc.stage_id=s.id
         ),'[]'::jsonb)
       ) ORDER BY s.stage_no)
