@@ -205,6 +205,12 @@ LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp
 AS $guard$
 BEGIN
+  IF NEW.purchase_currency_code IS NOT NULL AND NOT EXISTS(
+    SELECT 1 FROM public.currency_master c
+    WHERE c.currency_code=NEW.purchase_currency_code AND c.is_active
+  ) THEN
+    RAISE EXCEPTION 'Purchase currency is unsupported or inactive' USING ERRCODE='22023';
+  END IF;
   IF NEW.purchase_currency_code IS NOT NULL AND NEW.purchase_currency_code<>'MMK' THEN
     IF coalesce(NEW.amount_paid,0)<>0 THEN
       RAISE EXCEPTION 'Foreign-currency Purchase cannot carry a legacy scalar prepayment'
@@ -231,6 +237,12 @@ AS $guard$
 BEGIN
   IF NEW.purchase_currency_code IS DISTINCT FROM OLD.purchase_currency_code
      OR NEW.amount_paid IS DISTINCT FROM OLD.amount_paid THEN
+    IF NEW.purchase_currency_code IS DISTINCT FROM OLD.purchase_currency_code
+       AND NEW.purchase_currency_code IS NOT NULL
+       AND NOT EXISTS(SELECT 1 FROM public.currency_master c
+         WHERE c.currency_code=NEW.purchase_currency_code AND c.is_active) THEN
+      RAISE EXCEPTION 'Purchase currency is unsupported or inactive' USING ERRCODE='22023';
+    END IF;
     IF EXISTS(SELECT 1 FROM public.grn g WHERE g.purchase_id=NEW.id AND g.company_id=NEW.company_id)
        OR EXISTS(SELECT 1 FROM public.ap_payments ap WHERE ap.purchase_id=NEW.id AND ap.company_id=NEW.company_id) THEN
       RAISE EXCEPTION 'Purchase currency and prepayment are immutable after receipt or payment activity'
