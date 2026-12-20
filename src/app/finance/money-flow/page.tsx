@@ -271,13 +271,10 @@ export default function MoneyFlowLedgerPage() {
     const uniqueIssues = Array.from(new Set(issues))
     setCaseError(null)
     setAuditIssues(uniqueIssues)
-    // Persist each detected reconciliation issue using a deterministic SHA-256 identity.
-    // Empty snapshots are intentional: this page does not invent accounting before/after values.
+    // Persist findings with explicit provenance. Historical pre-issue state is never fabricated.
     try {
       for (const issue of uniqueIssues) {
         if (requestId !== loadSequence.current || await getCompanyId() !== companyId) return
-        const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(issue.trim().toLowerCase()))
-        const issueHash = Array.from(new Uint8Array(digest)).map(x => x.toString(16).padStart(2, '0')).join('')
         const category = /ledger|journal|debit|credit/i.test(issue) ? 'ledger'
           : /stock|inventory|quantity|cost/i.test(issue) ? 'stock'
           : /bank|cash|account mapping/i.test(issue) ? 'cash_bank'
@@ -287,19 +284,85 @@ export default function MoneyFlowLedgerPage() {
           : /without ledger|non-positive|negative/i.test(issue) ? 'high' : 'warning'
         const sourceMatch = issue.match(/[0-9a-f]{8}-[0-9a-f-]{27,}/i)
         const ledgerGroupMatch = issue.match(/Ledger group ([0-9a-f-]{36})/i)
-        const sourceRecord =
-          (issue.startsWith('POS Sale') ? salesRows.find((x:any) => issue.includes(x.trans_no || '___') || issue.includes(x.id.slice(0,8))) : null) ||
-          (issue.startsWith('AR Payment') ? (ar.data || []).find((x:any) => issue.includes(x.id.slice(0,8))) : null) ||
-          (issue.startsWith('AP Payment') ? (ap.data || []).find((x:any) => issue.includes(x.id.slice(0,8))) : null) ||
-          (issue.startsWith('Expense') ? (expenses.data || []).find((x:any) => issue.includes(x.id.slice(0,8))) : null) ||
-          (issue.startsWith('Sales Return') ? (returns.data || []).find((x:any) => issue.includes(x.id.slice(0,8))) : null)
+        const saleCandidates = issue.startsWith('POS Sale ')
+          ? salesRows.filter((x:any) => (x.trans_no && issue.startsWith('POS Sale ' + x.trans_no + ' '))
+            || issue.includes(x.id.slice(0,8))) : []
+        const arCandidates = issue.startsWith('AR Payment ')
+          ? (ar.data || []).filter((x:any) => issue.includes(x.id.slice(0,8))) : []
+        const apCandidates = issue.startsWith('AP Payment ')
+          ? (ap.data || []).filter((x:any) => issue.includes(x.id.slice(0,8))) : []
+        const expenseCandidates = issue.startsWith('Expense ')
+          ? (expenses.data || []).filter((x:any) => issue.includes(x.id.slice(0,8))) : []
+        const returnCandidates = issue.startsWith('Sales Return ')
+          ? (returns.data || []).filter((x:any) => issue.includes(x.id.slice(0,8))) : []
+        const sourceCandidates = [...saleCandidates, ...arCandidates, ...apCandidates, ...expenseCandidates, ...returnCandidates]
+        const sourceRecord = sourceCandidates.length === 1 ? sourceCandidates[0] : null
+        const sourceTable = ledgerGroupMatch ? 'ledger'
+          : issue.startsWith('POS Sale') ? 'transactions'
+            : issue.startsWith('AR Payment') ? 'ar_payments'
+              : issue.startsWith('AP Payment') ? 'ap_payments'
+                : issue.startsWith('Expense') ? 'expenses'
+                  : issue.startsWith('Sales Return') ? 'sales_returns' : null
+        const sourceLookupStatus = sourceRecord ? 'captured' : sourceCandidates.length > 1 ? 'ambiguous' : 'unavailable'
+        const sourceId = sourceRecord?.id || ledgerGroupMatch?.[1] || sourceMatch?.[0] || null
+        const sourceLedgerGroup = ledgerGroupMatch?.[1] || sourceRecord?.ledger_entry_group_id || null
+        const sourceFields = sourceRecord ? Object.fromEntries(
+          Object.entries(sourceRecord).filter(([key,value]) =>
+            ['id','total_amount','amount_received','amount','created_at','payment_date','expense_date',
+              'return_date','trans_no','is_posted','is_reversed','ledger_entry_group_id','payment_type',
+              'payment_method','refund_method','paid_by','bank_account_id','transaction_id','purchase_id',
+              'ref_id','category','reason'].includes(key)
+            && (value === null || ['string','number','boolean'].includes(typeof value))
+          )
+        ) : null
+        const linkedLedgerRows = sourceLedgerGroup
+          ? (ledger.data || []).filter((x:any) => x.entry_group_id === sourceLedgerGroup).map((x:any) => ({
+              id:x.id, entry_group_id:x.entry_group_id, debit:x.debit ?? null,
+              credit:x.credit ?? null, ref_id:x.ref_id || null, description:x.description || null,
+              created_at:x.created_at, reversal_of_entry_group_id:x.reversal_of_entry_group_id || null,
+              bank_account_id:x.bank_account_id || null,
+            }))
+          : []
+        const beforeSnapshot = {
+          schema_version: 1,
+          capture_status: 'unavailable',
+          reason: 'No authoritative historical pre-issue snapshot was recorded; prior state is unknown.',
+        }
+        const afterSnapshot = {
+          schema_version: 1,
+          capture_status: sourceRecord || linkedLedgerRows.length ? 'captured' : 'partial',
+          reconciliation_window: { from, to },
+          source: sourceRecord ? { table:sourceTable, id:sourceRecord.id, capture_status:'captured', fields:sourceFields } : {
+            table:sourceTable, id:sourceId, capture_status:sourceLookupStatus,
+            reason:sourceLookupStatus === 'ambiguous'
+              ? 'Multiple source rows matched the abbreviated reference; no row was selected.'
+              : 'No exact source row was available in the reconciliation query.',
+          },
+          bank_mapping: sourceRecord && 'bank_account_id' in sourceRecord ? {
+            bank_account_id:sourceRecord.bank_account_id || null,
+            status:!sourceRecord.bank_account_id ? 'not_selected'
+              : bankMap.has(sourceRecord.bank_account_id) ? 'mapped' : 'missing',
+            account_name:sourceRecord.bank_account_id ? bankMap.get(sourceRecord.bank_account_id) || null : null,
+          } : { status:'not_applicable' },
+          ledger: sourceLedgerGroup ? {
+            capture_status: linkedLedgerRows.length ? 'captured' : 'not_found_in_selected_period',
+            entry_group_id:sourceLedgerGroup, rows:linkedLedgerRows,
+          } : { capture_status:'not_linked', reason:'No authoritative ledger group link was available.' },
+          finding: { category, severity, summary:issue },
+        }
         const sourceRefs = {
           origin: 'money_flow_reconciliation',
           issue_text: issue,
-          source_table: ledgerGroupMatch ? 'ledger' : sourceRecord ? (issue.startsWith('POS Sale') ? 'transactions' : issue.startsWith('AR Payment') ? 'ar_payments' : issue.startsWith('AP Payment') ? 'ap_payments' : issue.startsWith('Expense') ? 'expenses' : 'sales_returns') : null,
-          source_id: ledgerGroupMatch?.[1] || sourceRecord?.id || sourceMatch?.[0] || null,
-          source_reference: sourceRecord?.trans_no || sourceRecord?.id || ledgerGroupMatch?.[1] || null,
+          source_table: sourceTable,
+          source_id: sourceId,
+          source_reference: sourceRecord?.trans_no || sourceRecord?.id || sourceLedgerGroup || null,
+          ledger_entry_group_id: sourceLedgerGroup,
         }
+        // Snapshot content participates in identity: unchanged findings replay safely;
+        // changed source evidence creates a new immutable case rather than overwriting history.
+        const identity = JSON.stringify({ issue:issue.trim().toLowerCase(), sourceRefs, beforeSnapshot, afterSnapshot })
+        const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(identity))
+        const issueHash = Array.from(new Uint8Array(digest)).map(x => x.toString(16).padStart(2, '0')).join('')
         if (requestId !== loadSequence.current || await getCompanyId() !== companyId) return
         const { error: createError } = await supabase.rpc('rpc_create_discrepancy_case', {
           p_issue_key: 'money-flow:' + issueHash,
@@ -307,8 +370,8 @@ export default function MoneyFlowLedgerPage() {
           p_severity: severity,
           p_summary: issue.slice(0, 1000),
           p_source_refs: sourceRefs,
-          p_before_snapshot: {},
-          p_after_snapshot: {},
+          p_before_snapshot: beforeSnapshot,
+          p_after_snapshot: afterSnapshot,
         })
         if (requestId !== loadSequence.current) return
         if (createError) throw createError
