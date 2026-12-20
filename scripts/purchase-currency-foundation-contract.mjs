@@ -9,6 +9,7 @@ const checks = [
   ['legacy currency remains nullable and is not backfilled', /ADD COLUMN IF NOT EXISTS purchase_currency_code text;[\s\S]*ALTER COLUMN purchase_currency_code SET DEFAULT 'MMK'/.test(migration) && !/UPDATE public\.purchases[\s\S]{0,300}purchase_currency_code\s*=\s*'MMK'/i.test(migration)],
   ['currency RPC is security definer with fixed search path', /rpc_save_purchase_draft_currency_v1[\s\S]*?LANGUAGE plpgsql SECURITY DEFINER[\s\S]*?SET search_path=pg_catalog,extensions,public,pg_temp/i.test(migration)],
   ['currency RPC derives tenant and requires Purchase permission', /current_company_id\(\)/.test(migration) && /fn_assert_manual_permission\(ARRAY\['purchases'\]\)/.test(migration)],
+  ['currency assignment is audit logged', migration.includes("'purchase_currency_saved'") && runtime.includes('Purchase currency assignment audit event is missing')],
   ['only active supported currencies are accepted', /currency_master c[\s\S]*?c\.currency_code=v_currency AND c\.is_active/.test(migration)],
   ['foreign prepayments are rejected', /Foreign-currency Purchase prepayment is disabled/.test(migration)],
   ['Purchase currency cannot change after receipt/payment activity', /Purchase currency and commercial terms are immutable after any receipt or payment activity/.test(migration)],
