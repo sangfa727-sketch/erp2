@@ -26,7 +26,8 @@ BEGIN
   INSERT INTO public.profiles VALUES(u1,c1),(u2,c2);
   INSERT INTO public.contacts VALUES
     (s1,c1,'supplier',false),(s2,c2,'supplier',false);
-  INSERT INTO public.purchases VALUES(p1,c1,s1),(p2,c2,s2);
+  INSERT INTO public.purchases(id,company_id,supplier_id,po_no) VALUES
+    (p1,c1,s1,'PO-OPS-001'),(p2,c2,s2,'PO-OPS-002');
   INSERT INTO public.products VALUES(pr1,c1,'box',false),(pr2,c2,'box',false);
   INSERT INTO public.purchase_items VALUES(li1,p1,pr1,20),(li2,p2,pr2,20);
 END
