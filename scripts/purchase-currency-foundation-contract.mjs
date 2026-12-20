@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 
 const migration = readFileSync('supabase/migrations/20261221010000_purchase_currency_foundation.sql', 'utf8')
 const page = readFileSync('src/app/purchases/page.tsx', 'utf8')
+const grnPage = readFileSync('src/app/grn/page.tsx', 'utf8')
 const runtime = readFileSync('supabase/tests/purchase_grn_runtime.sql', 'utf8')
 
 const checks = [
@@ -11,11 +12,13 @@ const checks = [
   ['only active supported currencies are accepted', /currency_master c[\s\S]*?c\.currency_code=v_currency AND c\.is_active/.test(migration)],
   ['foreign prepayments are rejected', /Foreign-currency Purchase prepayment is disabled/.test(migration)],
   ['Purchase currency cannot change after receipt/payment activity', /Purchase currency and commercial terms are immutable after any receipt or payment activity/.test(migration)],
+  ['direct Purchase updates enforce currency and prepayment invariants', migration.includes('CREATE TRIGGER purchase_currency_update_guard') && migration.includes('Foreign-currency Purchase cannot carry a legacy scalar prepayment')],
   ['foreign GRN posting fails closed at the database boundary', /CREATE TRIGGER purchase_currency_grn_guard[\s\S]*?fn_guard_purchase_currency_grn/.test(migration) && /Foreign-currency Purchase GRN is disabled/.test(migration)],
   ['foreign AP settlement fails closed at the database boundary', /CREATE TRIGGER purchase_currency_ap_payment_guard[\s\S]*?fn_guard_purchase_currency_ap_payment/.test(migration) && /Foreign-currency Purchase settlement is disabled/.test(migration)],
   ['Purchase UI sends explicit transaction currency to the new RPC', page.includes("rpc_save_purchase_draft_currency_v1") && page.includes('p_currency_code:purchaseCurrencyCode')),
-  ['foreign currency UI disables prepayment and GRN', page.includes("disabled={purchaseCurrencyCode!=='MMK'}") && page.includes('Foreign Currency GRN ပိတ်ထားသည်')),
-  ['runtime verifies unknown legacy currency and foreign fail-closed paths', runtime.includes('Unknown legacy Purchase currency was silently classified') && runtime.includes('Foreign-currency GRN was not blocked atomically') && runtime.includes('Foreign-currency AP settlement was not blocked')),
+  ['foreign currency UI disables prepayment and GRN', page.includes("disabled={purchaseCurrencyCode!=='MMK'}") && page.includes('Foreign Currency GRN ပိတ်ထားသည်')],
+  ['legacy GRN page excludes foreign-currency Purchase rows', grnPage.includes("p.purchase_currency_code === 'MMK'")],
+  ['runtime verifies unknown legacy currency and foreign fail-closed paths', runtime.includes('Unknown legacy Purchase currency was silently classified') && runtime.includes('Foreign-currency GRN was not blocked atomically') && runtime.includes('Foreign-currency AP settlement was not blocked') && runtime.includes('Existing MMK prepayment was lost during currency reclassification')],
 ]
 
 let failed = 0
