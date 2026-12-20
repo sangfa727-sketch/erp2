@@ -21,7 +21,6 @@ const money = (amount: unknown, currency: unknown) =>
 
 export default function ShipmentTripSourceDetailPage() {
   const params = useParams<{ tripId: string }>()
-  const supabase = createClient()
   const [detail, setDetail] = useState<Detail | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -30,6 +29,7 @@ export default function ShipmentTripSourceDetailPage() {
     setLoading(true)
     setError('')
     try {
+      const supabase = createClient()
       const companyBefore = await getCompanyId()
       if (!companyBefore) throw new Error('Active company is unavailable')
       const { data, error: rpcError } = await supabase.rpc('rpc_transport_trip_source_detail_v1', {
@@ -47,7 +47,7 @@ export default function ShipmentTripSourceDetailPage() {
     } finally {
       setLoading(false)
     }
-  }, [params.tripId, supabase])
+  }, [params.tripId])
 
   useEffect(() => { void load() }, [load])
 
