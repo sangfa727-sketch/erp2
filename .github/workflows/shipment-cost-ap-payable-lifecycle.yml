@@ -10,6 +10,8 @@ on:
       - 'supabase/migrations/20261220210000_shipment_cost_ap_reconciliation_read_model.sql'
       - 'supabase/tests/shipment_cost_ap_reconciliation_read_model_runtime.sql'
       - 'supabase/tests/shipment_cost_ap_payable_lifecycle_runtime.sql'
+      - 'supabase/migrations/20261220233000_shipment_trip_source_detail.sql'
+      - 'supabase/tests/shipment_trip_source_detail_runtime.sql'
       - 'supabase/tests/shipment_cost_fx_snapshot_fixture.sql'
       - 'supabase/tests/shipment_cost_foundation_fixture.sql'
       - 'supabase/migrations/20261219180000_shipment_cost_payable_foundation.sql'
@@ -84,3 +86,4 @@ jobs:
           fi
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "DO \$\$ DECLARE n integer; BEGIN SELECT count(*) INTO n FROM public.shipment_cost_payables WHERE cost_line_id='$cost_id'; IF n<>1 THEN RAISE EXCEPTION 'Concurrent duplicate recognition created % payables',n; END IF; SELECT count(*) INTO n FROM public.shipment_cost_finance_requests WHERE company_id='$company_id' AND request_type='recognize_credit' AND idempotency_key='ap-concurrent-recognize-001'; IF n<>1 THEN RAISE EXCEPTION 'Concurrent request idempotency record count is %',n; END IF; END \$\$;"
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/shipment_cost_ap_reconciliation_read_model_runtime.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/shipment_trip_source_detail_runtime.sql
