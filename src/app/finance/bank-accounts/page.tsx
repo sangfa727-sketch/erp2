@@ -25,6 +25,12 @@ const EMPTY_TYPE = { id: '', name: '', icon: '🏦' }
 
 const ICON_OPTIONS = ['🏦','💵','💳','📱','🌊','🏧','💰','🏪']
 
+function createBankAccountRequestKey(): string {
+  const bytes = new Uint8Array(16)
+  window.crypto.getRandomValues(bytes)
+  return Array.from(bytes, value => value.toString(16).padStart(2, '0')).join('')
+}
+
 export default function BankAccountsPage() {
   const { t } = useI18n()
   const supabase = createClient() // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS
@@ -80,7 +86,7 @@ export default function BankAccountsPage() {
 
   const totalBalance = accounts.reduce((s, a) => s + Number(a.current_balance || 0), 0)
 
-  const openAdd = () => setModal({ open: true, mode: 'add', data: { ...EMPTY, account_type_id: types[0]?.id || '' } })
+  const openAdd = () => setModal({ open: true, mode: 'add', data: { ...EMPTY, account_type_id: types[0]?.id || '', request_key: createBankAccountRequestKey() } })
   const openEdit = (a: BankAccount) => setModal({ open: true, mode: 'edit', data: { ...a, opening_balance: String(a.opening_balance) } })
   const closeModal = () => { setModal({ open: false, mode: 'add', data: EMPTY }); setMsg('') }
 
@@ -94,18 +100,21 @@ export default function BankAccountsPage() {
       const companyId = await getCompanyId()
       if (!companyId) throw new Error('Missing company context')
       const result = modal.mode === 'add'
-        ? await supabase.from('bank_accounts').insert({
-            company_id: companyId, account_name: String(d.account_name).trim(),
-            account_number: d.account_number || null,
-            opening_balance: parseFloat(toEnglishNumber(d.opening_balance)) || 0,
-            current_balance: parseFloat(toEnglishNumber(d.opening_balance)) || 0,
-            account_type_id: d.account_type_id, is_active: d.is_active,
+        ? await supabase.rpc('rpc_create_bank_account_v1', {
+            p_idempotency_key: d.request_key,
+            p_account_name: String(d.account_name).trim(),
+            p_account_type_id: d.account_type_id,
+            p_account_number: d.account_number || null,
+            p_is_active: Boolean(d.is_active),
           })
         : await supabase.from('bank_accounts').update({
             account_name: String(d.account_name).trim(), account_number: d.account_number || null,
             account_type_id: d.account_type_id, is_active: d.is_active,
           }).eq('id', d.id).eq('company_id', companyId)
       if (result.error) throw result.error
+      if (modal.mode === 'add' && (result.data as any)?.success !== true) {
+        throw new Error('Controlled bank-account creation was not confirmed')
+      }
       await fetchAll()
       closeModal()
     } catch (error) {
@@ -380,10 +389,12 @@ export default function BankAccountsPage() {
                   className="pos-search w-full p-2 rounded-xl text-sm" placeholder={(t as any).bank_number_placeholder}/>
               </div>
               {modal.mode === 'add' && (
-                <div>
-                  <label className="block text-xs font-medium text-ink-secondary mb-1">{(t as any).bank_opening}</label>
-                  <input type="text" value={d.opening_balance} onChange={e => setModal(m => ({ ...m, data: { ...m.data, opening_balance: toEnglishNumber(e.target.value) } }))}
-                    className="pos-search w-full p-2 rounded-xl text-sm" placeholder="0"/>
+                <div className="rounded-xl border border-line bg-surface-2 p-3">
+                  <p className="text-sm font-medium text-ink">Opening Balance: 0 Ks</p>
+                  <p className="mt-1 text-xs text-ink-muted">
+                    လက်ရှိအဆင့်တွင် Bank Account ကို လက်ကျန် သုညဖြင့်သာ ဖန်တီးနိုင်ပါသည်။
+                    Company-wide Opening Balance Policy အတည်ပြုပြီးမှ စတင်လက်ကျန်စာရင်းသွင်းခြင်းကို ဖွင့်ပါမည်။
+                  </p>
                 </div>
               )}
               <div className="flex items-center justify-between gap-3 p-3 bg-surface-2 border border-line rounded-xl">
