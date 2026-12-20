@@ -48,6 +48,18 @@ BEGIN
     RAISE EXCEPTION 'AP-only permission bypassed Shipment operational permission';
   END IF;
 
+  -- Shipment-only users must not receive AP payable or settlement financial details.
+  PERFORM set_config('test.permissions','shipments',false);
+  v_failed:=false;
+  BEGIN
+    PERFORM public.rpc_transport_trip_source_detail_v1(v_trip);
+  EXCEPTION WHEN insufficient_privilege THEN
+    v_failed:=true;
+  END;
+  IF NOT v_failed THEN
+    RAISE EXCEPTION 'Shipment-only permission bypassed AP financial permission';
+  END IF;
+
   -- Cross-tenant lookup must fail closed.
   PERFORM set_config('test.company_id','99999999-9999-4999-8999-999999999999',false);
   PERFORM set_config('test.permissions','shipments,ap,finance',false);
