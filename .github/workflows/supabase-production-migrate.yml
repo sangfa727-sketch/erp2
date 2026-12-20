@@ -65,8 +65,9 @@ jobs:
           set -euo pipefail
           checks="$(gh api "repos/$GITHUB_REPOSITORY/commits/$EXPECTED_MAIN_SHA/check-runs?per_page=100" --jq '.check_runs')"
           jq -e --arg sha "$EXPECTED_MAIN_SHA" '
-            def successful($name):
-              any(.[]; .name == $name and .head_sha == $sha and .status == "completed" and .conclusion == "success");
+            def successful($runs; $sha; $name):
+              any($runs[]; .name == $name and .head_sha == $sha and .status == "completed" and .conclusion == "success");
+            . as $runs |
             [
               "build",
               "POS total mismatch forward-migration contract",
@@ -88,7 +89,7 @@ jobs:
               "Company A/B tenant isolation PostgreSQL 17 runtime",
               "Voice parse route security contract",
               "AI POS route security contract"
-            ] | all(.[]; successful(.))
+            ] | all(.[]; successful($runs; $sha; .))
           ' <<< "$checks" >/dev/null
 
       - name: Install pinned Supabase CLI
