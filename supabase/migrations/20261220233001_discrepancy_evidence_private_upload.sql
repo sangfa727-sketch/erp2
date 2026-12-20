@@ -71,6 +71,9 @@ BEGIN
  IF NEW.storage_uri IS NOT NULL AND (auth.jwt()->>'role') IS DISTINCT FROM 'service_role' THEN
   RAISE EXCEPTION 'File evidence must be finalized by the trusted verifier' USING ERRCODE='42501';
  END IF;
+ IF NEW.storage_uri IS NULL AND NEW.evidence_type <> 'note' THEN
+  RAISE EXCEPTION 'Non-note evidence requires verified private storage' USING ERRCODE='42501';
+ END IF;
  RETURN NEW;
 END;
 $guard$;
@@ -109,7 +112,9 @@ BEGIN
  SELECT * INTO v_existing FROM public.discrepancy_evidence WHERE storage_uri=p_storage_uri;
  IF FOUND THEN
   IF v_existing.company_id=p_company_id AND v_existing.case_id=p_case_id AND v_existing.added_by=p_added_by
-   AND v_existing.content_sha256=p_content_sha256 AND v_existing.file_size_bytes=p_file_size_bytes THEN RETURN v_existing.id; END IF;
+   AND v_existing.content_sha256=p_content_sha256 AND v_existing.file_size_bytes=p_file_size_bytes
+   AND v_existing.evidence_type=p_evidence_type AND v_existing.file_name=p_file_name
+   AND v_existing.mime_type=p_mime_type AND v_existing.caption=btrim(p_caption) THEN RETURN v_existing.id; END IF;
   RAISE EXCEPTION 'Evidence object already finalized with different metadata' USING ERRCODE='23505';
  END IF;
  INSERT INTO public.discrepancy_evidence(company_id,case_id,evidence_type,storage_uri,content_sha256,caption,added_by,file_name,mime_type,file_size_bytes)
