@@ -15,15 +15,15 @@ CREATE POLICY discrepancy_evidence_storage_tenant_guard ON storage.objects
 AS RESTRICTIVE FOR ALL TO anon,authenticated
 USING (bucket_id <> 'discrepancy-evidence' OR (
  name ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.](pdf|jpg|jpeg|png)$'
- AND split_part(name,'/',1)=public.current_company_id()::text
+ AND split_part(name,'/',1)=public.get_my_company_id()::text
  AND public.fn_has_manual_permission(ARRAY['money_flow']::text[])
- AND EXISTS (SELECT 1 FROM public.discrepancy_cases c WHERE c.id::text=split_part(name,'/',2) AND c.company_id=public.current_company_id())
+ AND EXISTS (SELECT 1 FROM public.discrepancy_cases c WHERE c.id::text=split_part(name,'/',2) AND c.company_id=public.get_my_company_id())
 ))
 WITH CHECK (bucket_id <> 'discrepancy-evidence' OR (
  name ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.](pdf|jpg|jpeg|png)$'
- AND split_part(name,'/',1)=public.current_company_id()::text
+ AND split_part(name,'/',1)=public.get_my_company_id()::text
  AND public.fn_has_manual_permission(ARRAY['money_flow']::text[])
- AND EXISTS (SELECT 1 FROM public.discrepancy_cases c WHERE c.id::text=split_part(name,'/',2) AND c.company_id=public.current_company_id())
+ AND EXISTS (SELECT 1 FROM public.discrepancy_cases c WHERE c.id::text=split_part(name,'/',2) AND c.company_id=public.get_my_company_id())
 ));
 DROP POLICY IF EXISTS discrepancy_evidence_storage_no_update ON storage.objects;
 CREATE POLICY discrepancy_evidence_storage_no_update ON storage.objects
@@ -35,7 +35,7 @@ CREATE POLICY discrepancy_evidence_storage_delete_guard ON storage.objects
 AS RESTRICTIVE FOR DELETE TO authenticated
 USING (bucket_id <> 'discrepancy-evidence' OR (
  owner_id=auth.uid()::text
- AND split_part(name,'/',1)=public.current_company_id()::text
+ AND split_part(name,'/',1)=public.get_my_company_id()::text
  AND public.fn_has_manual_permission(ARRAY['money_flow']::text[])
  AND NOT EXISTS (SELECT 1 FROM public.discrepancy_evidence e WHERE e.storage_uri='storage://discrepancy-evidence/'||name)
 ));
@@ -44,21 +44,21 @@ DROP POLICY IF EXISTS discrepancy_evidence_storage_upload ON storage.objects;
 CREATE POLICY discrepancy_evidence_storage_upload ON storage.objects FOR INSERT TO authenticated
 WITH CHECK (bucket_id='discrepancy-evidence'
  AND name ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.](pdf|jpg|jpeg|png)$'
- AND split_part(name,'/',1)=public.current_company_id()::text
+ AND split_part(name,'/',1)=public.get_my_company_id()::text
  AND public.fn_has_manual_permission(ARRAY['money_flow']::text[])
- AND EXISTS (SELECT 1 FROM public.discrepancy_cases c WHERE c.id::text=split_part(name,'/',2) AND c.company_id=public.current_company_id()));
+ AND EXISTS (SELECT 1 FROM public.discrepancy_cases c WHERE c.id::text=split_part(name,'/',2) AND c.company_id=public.get_my_company_id()));
 DROP POLICY IF EXISTS discrepancy_evidence_storage_read ON storage.objects;
 CREATE POLICY discrepancy_evidence_storage_read ON storage.objects FOR SELECT TO authenticated
 USING (bucket_id='discrepancy-evidence'
  AND name ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.](pdf|jpg|jpeg|png)$'
- AND split_part(name,'/',1)=public.current_company_id()::text
+ AND split_part(name,'/',1)=public.get_my_company_id()::text
  AND public.fn_has_manual_permission(ARRAY['money_flow']::text[])
- AND EXISTS (SELECT 1 FROM public.discrepancy_cases c WHERE c.id::text=split_part(name,'/',2) AND c.company_id=public.current_company_id()));
+ AND EXISTS (SELECT 1 FROM public.discrepancy_cases c WHERE c.id::text=split_part(name,'/',2) AND c.company_id=public.get_my_company_id()));
 DROP POLICY IF EXISTS discrepancy_evidence_storage_cleanup ON storage.objects;
 CREATE POLICY discrepancy_evidence_storage_cleanup ON storage.objects FOR DELETE TO authenticated
 USING (bucket_id='discrepancy-evidence'
  AND owner_id=auth.uid()::text
- AND split_part(name,'/',1)=public.current_company_id()::text
+ AND split_part(name,'/',1)=public.get_my_company_id()::text
  AND public.fn_has_manual_permission(ARRAY['money_flow']::text[])
  AND NOT EXISTS (SELECT 1 FROM public.discrepancy_evidence e
    WHERE e.storage_uri='storage://discrepancy-evidence/'||name));
