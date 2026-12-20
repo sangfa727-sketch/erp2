@@ -350,6 +350,10 @@ BEGIN
     OR (SELECT purchase_currency_code FROM public.purchases WHERE id=v_purchase)<>'USD' THEN
    RAISE EXCEPTION 'Foreign Purchase currency was not persisted';
  END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.audit_events WHERE event_name='purchase_currency_saved'
+   AND payload_json->>'purchase_id'=v_purchase::text AND payload_json->>'purchase_currency_code'='USD') THEN
+   RAISE EXCEPTION 'Purchase currency assignment audit event is missing';
+ END IF;
 
  SELECT id INTO v_item FROM public.purchase_items WHERE purchase_id=v_purchase LIMIT 1;
  v_denied:=false;
