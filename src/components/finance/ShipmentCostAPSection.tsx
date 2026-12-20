@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import Link from 'next/link'
 import { createClient } from '@/lib/supabase'
 import { getCompanyId } from '@/lib/getCompanyId'
 import { getPendingRequestKey, markPendingRequestAttempted, clearPendingRequest } from '@/lib/idempotency'
