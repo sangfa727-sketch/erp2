@@ -9,6 +9,12 @@ DECLARE
   v_user uuid;
   v_other_company uuid := '99999999-9999-4999-8999-999999999998';
   v_other_user uuid := '99999999-9999-4999-8999-999999999997';
+  v_distinct_profile uuid := '99999999-9999-4999-8999-999999999996';
+  v_distinct_auth uuid := '99999999-9999-4999-8999-999999999995';
+  v_inactive_profile uuid := '99999999-9999-4999-8999-999999999994';
+  v_inactive_auth uuid := '99999999-9999-4999-8999-999999999993';
+  v_deleted_profile uuid := '99999999-9999-4999-8999-999999999992';
+  v_deleted_auth uuid := '99999999-9999-4999-8999-999999999991';
   v_result jsonb;
   v_failed boolean := false;
 BEGIN
@@ -27,6 +33,13 @@ BEGIN
   INSERT INTO public.profiles(id,company_id,auth_user_id,role)
   VALUES(v_other_user,v_other_company,v_other_user::text,'owner');
 
+  -- Profile UUID and Auth UID are deliberately different: identity must bind via auth_user_id.
+  INSERT INTO public.profiles(id,company_id,auth_user_id,role,is_active,is_deleted)
+  VALUES
+    (v_distinct_profile,v_company,v_distinct_auth::text,'finance',true,false),
+    (v_inactive_profile,v_company,v_inactive_auth::text,'finance',false,false),
+    (v_deleted_profile,v_company,v_deleted_auth::text,'finance',true,true);
+
   PERFORM set_config('test.company_id',v_company::text,false);
   PERFORM set_config('test.user_id',v_user::text,false);
   PERFORM set_config('test.permissions','shipments,ap,finance',false);
@@ -42,6 +55,32 @@ BEGIN
      ) THEN
     RAISE EXCEPTION 'Trip source detail did not return expected tenant-scoped lineage';
   END IF;
+
+  -- A valid profile whose UUID differs from auth.uid() must still authenticate correctly.
+  PERFORM set_config('test.user_id',v_distinct_auth::text,false);
+  v_result:=public.rpc_transport_trip_source_detail_v1(v_trip);
+  IF v_result->'trip'->>'id'<>v_trip::text THEN
+    RAISE EXCEPTION 'Distinct Auth UID/Profile UUID mapping was rejected';
+  END IF;
+
+  -- Inactive and deleted profiles must not use the RPC.
+  PERFORM set_config('test.user_id',v_inactive_auth::text,false);
+  v_failed:=false;
+  BEGIN
+    PERFORM public.rpc_transport_trip_source_detail_v1(v_trip);
+  EXCEPTION WHEN insufficient_privilege THEN v_failed:=true;
+  END;
+  IF NOT v_failed THEN RAISE EXCEPTION 'Inactive profile accessed Trip source detail'; END IF;
+
+  PERFORM set_config('test.user_id',v_deleted_auth::text,false);
+  v_failed:=false;
+  BEGIN
+    PERFORM public.rpc_transport_trip_source_detail_v1(v_trip);
+  EXCEPTION WHEN insufficient_privilege THEN v_failed:=true;
+  END;
+  IF NOT v_failed THEN RAISE EXCEPTION 'Deleted profile accessed Trip source detail'; END IF;
+
+  PERFORM set_config('test.user_id',v_distinct_auth::text,false);
 
   -- AP-only users must not gain operational Trip/Cargo/Stage access through this RPC.
   PERFORM set_config('test.permissions','ap,finance',false);
