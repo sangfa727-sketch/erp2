@@ -23,7 +23,7 @@ const crudModalSources = crudModalPaths.map(path => readFileSync(path, 'utf8'))
 
 const checks = [
   ['edit mode captures the existing purchase id', page.includes("const purchaseId = saveMode === 'edit' ? editingPurchaseId : null") && page.includes("setEditingPurchaseId(p.id)")],
-  ['edit with missing id is blocked before RPC', page.includes("saveMode === 'edit' && !purchaseId") && page.indexOf("saveMode === 'edit' && !purchaseId") < page.indexOf("supabase.rpc('rpc_save_purchase_draft_v2'")],
+  ['edit with missing id is blocked before RPC', page.includes("saveMode === 'edit' && !purchaseId") && page.indexOf("saveMode === 'edit' && !purchaseId") < page.indexOf("supabase.rpc('rpc_save_purchase_draft_currency_v1'")],
   ['RPC receives captured id rather than modal fallback', page.includes('p_purchase_id:purchaseId')],
   ['edit response must preserve original purchase id', page.includes("saveMode === 'edit' && data.purchase_id !== purchaseId")],
   ['add flow clears stale edit identity', page.includes('setEditingPurchaseId(null)')],
