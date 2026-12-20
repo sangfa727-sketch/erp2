@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import { createClient } from '@/lib/supabase'
 import { getCompanyId } from '@/lib/getCompanyId'
 import { getPendingRequestKey, markPendingRequestAttempted, clearPendingRequest } from '@/lib/idempotency'
@@ -248,6 +249,7 @@ export default function ShipmentCostAPSection() {
                         {row.origin && row.destination ? `${row.origin} → ${row.destination}` : 'Trip-wide cost'}
                         {row.carrier_name ? ` · ${row.carrier_name}` : ''}
                       </p>
+                      <Link href={`/shipments/trips/${row.trip_id}`} className="mt-2 inline-flex min-h-10 items-center rounded-lg border border-line px-3 text-xs font-semibold text-primary hover:bg-surface-2">Trip Source Detail ကြည့်ရန်</Link>
                       <p className="text-sm text-ink mt-1">{row.payee_name} · {row.cost_code}</p>
                       <p className="text-xs text-ink-muted">{row.description}</p>
                     </div>
