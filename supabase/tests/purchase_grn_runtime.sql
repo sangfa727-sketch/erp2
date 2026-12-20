@@ -153,7 +153,7 @@ SET search_path=pg_catalog,extensions,public,pg_temp AS $stub$ SELECT '{}'::json
 \ir ../migrations/20261208144531_allow_purchase_permission_for_inline_products.sql
 \ir ../migrations/20261218193000_grn_accounting_period_enforcement.sql
 \ir ../migrations/20261218200000_company_accounting_timezone.sql
-\ir ../migrations/20261221010000_purchase_currency_foundation.sql
+\ir ../migrations/20261220235900_purchase_currency_foundation.sql
 REVOKE ALL ON FUNCTION public.rpc_save_purchase_draft_v2(uuid,uuid,jsonb,numeric) FROM PUBLIC, anon, service_role;
 GRANT EXECUTE ON FUNCTION public.rpc_save_purchase_draft_v2(uuid,uuid,jsonb,numeric) TO authenticated;
 REVOKE ALL ON FUNCTION public.rpc_create_grn_v2(text,uuid,date,text,text,text,jsonb,uuid) FROM PUBLIC, anon, service_role;
