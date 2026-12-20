@@ -9,6 +9,7 @@ on:
       - 'supabase/migrations/20261220200000_shipment_cost_ap_payable_lifecycle.sql'
       - 'supabase/migrations/20261220210000_shipment_cost_ap_reconciliation_read_model.sql'
       - 'supabase/migrations/20261220220000_foreign_currency_shipment_cost_ap_recognition.sql'
+      - 'supabase/migrations/20261220220000_foreign_currency_shipment_cost_ap_recognition.sql'
       - 'supabase/tests/shipment_cost_ap_reconciliation_read_model_runtime.sql'
       - 'supabase/tests/shipment_cost_ap_payable_lifecycle_runtime.sql'
       - 'supabase/migrations/20261220233000_shipment_trip_source_detail.sql'
