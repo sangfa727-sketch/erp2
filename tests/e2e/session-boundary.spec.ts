@@ -98,9 +98,24 @@ test('Staff Username + PIN login verifies credentials, calls PIN upgrade, and es
   await expect(page.getByRole('heading', { name: 'Synthetic Test Company' })).toBeVisible()
   await page.getByPlaceholder('ဝန်ထမ်း နာမည် / Username').fill('Q')
 
-  for (const digit of ['9', '9', '9', '9']) {
+  for (const digit of ['9', '9', '9']) {
     await page.getByRole('button', { name: digit, exact: true }).click()
   }
+  const invalidLoginResponsePromise = page.waitForResponse(response => {
+    if (response.url() !== 'http://127.0.0.1:3000/api/staff-login' || response.request().method() !== 'POST') return false
+    try {
+      const body = response.request().postDataJSON()
+      return body?.action === 'login' && body?.pin === '9999'
+    } catch {
+      return false
+    }
+  })
+  await page.getByRole('button', { name: '9', exact: true }).click()
+  const invalidLoginResponse = await invalidLoginResponsePromise
+  expect(invalidLoginResponse.status()).toBe(401)
+  await expect(invalidLoginResponse.json()).resolves.toMatchObject({
+    error: 'Username သို့မဟုတ် PIN မှားနေသည်',
+  })
   await expect(page.getByText('Username သို့မဟုတ် PIN မှားနေသည်')).toBeVisible()
 
   for (const digit of ['1', '2', '3', '4']) {
