@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 
-const migration = readFileSync('supabase/migrations/20261221010000_purchase_currency_foundation.sql', 'utf8')
+const migration = readFileSync('supabase/migrations/20261220235900_purchase_currency_foundation.sql', 'utf8')
 const page = readFileSync('src/app/purchases/page.tsx', 'utf8')
 const grnPage = readFileSync('src/app/grn/page.tsx', 'utf8')
 const runtime = readFileSync('supabase/tests/purchase_grn_runtime.sql', 'utf8')
