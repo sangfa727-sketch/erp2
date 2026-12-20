@@ -60,6 +60,8 @@ $fn$;
 \i supabase/migrations/20261219240000_shipment_cost_fx_snapshot_integration.sql
 \i supabase/migrations/20261219250000_shipment_cost_approval_lifecycle.sql
 \i supabase/migrations/20261220200000_shipment_cost_ap_payable_lifecycle.sql
+\i supabase/migrations/20261220210000_shipment_cost_ap_reconciliation_read_model.sql
+\i supabase/migrations/20261220220000_foreign_currency_shipment_cost_ap_recognition.sql
 
 INSERT INTO public.chart_of_accounts(code,name,account_type) VALUES
  ('5200','Freight Clearing','Expense'),('2100','Accounts Payable','Liability'),('1001','Cash and Bank','Asset');
@@ -234,7 +236,8 @@ BEGIN
  EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true; END;
  IF NOT bad THEN RAISE EXCEPTION 'Capitalizable Shipment Cost was incorrectly recognized directly as expense'; END IF;
 
- -- Foreign-currency snapshot is valid for capture but blocked from AP posting until FX AP policy exists.
+ -- Foreign-currency recognition posts functional carrying value but never mutates
+ -- the legacy scalar supplier balance; settlement remains database-blocked.
  PERFORM set_config('test.user_id',creator_id::text,false);
  result:=public.rpc_submit_fx_rate('USD',current_date,2100,'FX AP test','USD-MMK','ap-fx-rate-01');
  rate_id:=(result->>'fx_rate_id')::uuid;
@@ -248,10 +251,26 @@ BEGIN
  PERFORM public.rpc_submit_shipment_cost_line_v1(foreign_cost,'ap-submit-0004');
  PERFORM set_config('test.user_id',reviewer_id::text,false);
  PERFORM public.rpc_review_shipment_cost_line_v1(foreign_cost,'approved',NULL,'ap-review-0004');
+ result:=public.rpc_post_shipment_cost_payable_v1(foreign_cost,current_date,'ap-recognize-fx-foreign');
+ v_payable_id:=(result->>'payable_id')::uuid;
+ group_id:=(result->>'ledger_entry_group_id')::uuid;
+ IF result->>'currency_code'<>'USD'
+    OR (result->>'recognized_amount')::numeric<>1
+    OR (result->>'functional_amount')::numeric<>2100
+    OR (SELECT functional_currency_code FROM public.shipment_cost_payables WHERE id=v_payable_id)<>'MMK'
+    OR (SELECT functional_amount FROM public.shipment_cost_payables WHERE id=v_payable_id)<>2100
+    OR (SELECT debit FROM public.ledger WHERE entry_group_id=group_id AND account_code='5200')<>2100
+    OR (SELECT credit FROM public.ledger WHERE entry_group_id=group_id AND account_code='2100')<>2100
+    OR (SELECT current_balance FROM public.contacts WHERE id=supplier_id)<>0 THEN
+  RAISE EXCEPTION 'Foreign AP recognition did not preserve USD obligation, MMK carrying value and scalar supplier balance';
+ END IF;
  bad:=false;
- BEGIN PERFORM public.rpc_post_shipment_cost_payable_v1(foreign_cost,current_date,'ap-recognize-fx-foreign');
- EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true; END;
- IF NOT bad THEN RAISE EXCEPTION 'Foreign-currency AP recognition was enabled without FX subledger policy'; END IF;
+ BEGIN
+  PERFORM public.rpc_settle_shipment_cost_payable_v1(v_payable_id,1,'cash',NULL,current_date,'ap-fx-settle-block');
+ EXCEPTION WHEN SQLSTATE '55000' THEN bad:=true; END;
+ IF NOT bad OR EXISTS(SELECT 1 FROM public.shipment_cost_settlements WHERE payable_id=v_payable_id) THEN
+  RAISE EXCEPTION 'Foreign-currency settlement was not blocked before any settlement write';
+ END IF;
 
  -- Locked accounting period blocks new recognition, while an exact prior replay remains read-only.
  PERFORM set_config('test.user_id',creator_id::text,false);
