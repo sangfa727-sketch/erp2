@@ -19,6 +19,20 @@ ALTER TABLE public.shipment_cost_payables
  ADD COLUMN IF NOT EXISTS fx_rate_id uuid,
  ADD COLUMN IF NOT EXISTS fx_conversion_snapshot_id uuid;
 
+-- Backfill existing same-currency payables from their immutable source snapshots.
+UPDATE public.shipment_cost_payables p
+SET functional_amount=l.functional_amount,
+    functional_currency_code=l.functional_currency_code,
+    fx_rate=l.fx_rate,
+    fx_rate_id=l.fx_rate_id,
+    fx_conversion_snapshot_id=l.fx_conversion_snapshot_id
+FROM public.shipment_cost_lines l
+WHERE l.company_id=p.company_id AND l.id=p.cost_line_id
+  AND p.functional_amount IS NULL
+  AND l.fx_conversion_snapshot_id IS NOT NULL
+  AND l.functional_amount IS NOT NULL
+  AND l.functional_currency_code IS NOT NULL;
+
 DO $constraints$
 BEGIN
  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='shipment_cost_payables_fx_snapshot_fk') THEN
