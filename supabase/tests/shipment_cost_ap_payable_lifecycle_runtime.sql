@@ -268,10 +268,21 @@ BEGIN
  bad:=false;
  BEGIN
   PERFORM public.rpc_settle_shipment_cost_payable_v1(v_payable_id,1,'cash',NULL,current_date,'ap-fx-settle-block');
- EXCEPTION WHEN SQLSTATE '55000' THEN bad:=true; END;
+ EXCEPTION WHEN SQLSTATE '22023' OR SQLSTATE '55000' THEN bad:=true; END;
  IF NOT bad OR EXISTS(SELECT 1 FROM public.shipment_cost_settlements WHERE payable_id=v_payable_id)
     OR (SELECT current_balance FROM public.contacts WHERE id=supplier_id)<>1000 THEN
-  RAISE EXCEPTION 'Foreign-currency settlement was not blocked before any settlement write';
+  RAISE EXCEPTION 'Foreign-currency settlement RPC was not rejected before any settlement write';
+ END IF;
+ bad:=false;
+ BEGIN
+  INSERT INTO public.shipment_cost_settlements(
+   company_id,payable_id,settlement_date,amount,payment_method,ledger_entry_group_id,
+   idempotency_key,request_hash,created_by
+  ) VALUES(c,v_payable_id,current_date,1,'cash',gen_random_uuid(),
+   'ap-fx-trigger-01',repeat('a',64),creator_id);
+ EXCEPTION WHEN SQLSTATE '55000' THEN bad:=true; END;
+ IF NOT bad OR EXISTS(SELECT 1 FROM public.shipment_cost_settlements WHERE payable_id=v_payable_id) THEN
+  RAISE EXCEPTION 'Foreign-currency settlement insert trigger did not fail closed';
  END IF;
  UPDATE public.contacts SET current_balance=0 WHERE id=supplier_id;
 
