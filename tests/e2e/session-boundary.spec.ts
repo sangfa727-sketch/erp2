@@ -127,17 +127,19 @@ test('Staff Username + PIN login verifies credentials, calls PIN upgrade, and es
       return false
     }
   })
-  for (const digit of ['1', '2', '3', '4']) {
-    await page.getByRole('button', { name: digit, exact: true }).click()
-  }
-  const validLoginResponse = await validLoginResponsePromise
-  expect(validLoginResponse.status(), await validLoginResponse.text()).toBe(200)
+  // Register both response waiters before the final PIN action: the login
+  // handler can immediately exchange the OTP and navigate after the session response.
   const sessionResponsePromise = page.waitForResponse(response =>
     response.url() === 'http://localhost:3000/api/staff-login/session' &&
     response.request().method() === 'POST'
   )
+  for (const digit of ['1', '2', '3', '4']) {
+    await page.getByRole('button', { name: digit, exact: true }).click()
+  }
+  const validLoginResponse = await validLoginResponsePromise
+  expect(validLoginResponse.status()).toBe(200)
   const sessionResponse = await sessionResponsePromise
-  expect(sessionResponse.status(), await sessionResponse.text()).toBe(200)
+  expect(sessionResponse.status()).toBe(200)
 
   await expect(page).toHaveURL('http://localhost:3000/dashboard')
   const cookies = await page.context().cookies('http://localhost:3000')
