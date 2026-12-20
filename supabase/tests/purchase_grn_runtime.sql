@@ -74,6 +74,16 @@ CREATE TABLE public.purchases(
  is_received boolean NOT NULL DEFAULT false, received_at timestamptz, received_by text,
  ledger_entry_group_id uuid, recorded_by uuid
 );
+CREATE TABLE public.currency_master(
+ currency_code text PRIMARY KEY, currency_name text NOT NULL, minor_unit smallint NOT NULL,
+ is_active boolean NOT NULL DEFAULT true
+);
+INSERT INTO public.currency_master(currency_code,currency_name,minor_unit)
+VALUES('MMK','Myanmar Kyat',2),('USD','US Dollar',2),('THB','Thai Baht',2),('CNY','Chinese Yuan',2);
+CREATE TABLE public.company_currency_settings(
+ company_id uuid PRIMARY KEY, functional_currency_code text NOT NULL
+);
+CREATE TABLE public.fx_rates(id uuid,company_id uuid);
 CREATE TABLE public.purchase_items(
  id uuid PRIMARY KEY DEFAULT extensions.uuid_generate_v4(), purchase_id uuid NOT NULL REFERENCES public.purchases(id),
  product_id uuid NOT NULL REFERENCES public.products(id), qty numeric(18,2) NOT NULL,
@@ -143,6 +153,7 @@ SET search_path=pg_catalog,extensions,public,pg_temp AS $stub$ SELECT '{}'::json
 \ir ../migrations/20261208144531_allow_purchase_permission_for_inline_products.sql
 \ir ../migrations/20261218193000_grn_accounting_period_enforcement.sql
 \ir ../migrations/20261218200000_company_accounting_timezone.sql
+\ir ../migrations/20261221010000_purchase_currency_foundation.sql
 REVOKE ALL ON FUNCTION public.rpc_save_purchase_draft_v2(uuid,uuid,jsonb,numeric) FROM PUBLIC, anon, service_role;
 GRANT EXECUTE ON FUNCTION public.rpc_save_purchase_draft_v2(uuid,uuid,jsonb,numeric) TO authenticated;
 REVOKE ALL ON FUNCTION public.rpc_create_grn_v2(text,uuid,date,text,text,text,jsonb,uuid) FROM PUBLIC, anon, service_role;
@@ -301,6 +312,95 @@ BEGIN
  END IF;
 END
 $runtime$;
+
+-- Purchase currency foundation: legacy currency stays unknown; new MMK remains
+-- backward compatible; foreign GRN and AP settlement fail closed.
+INSERT INTO public.company_currency_settings(company_id,functional_currency_code)
+VALUES('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','MMK');
+
+DO $purchase_currency$
+DECLARE
+ v_result jsonb;
+ v_purchase uuid;
+ v_item uuid;
+ v_denied boolean:=false;
+BEGIN
+ PERFORM set_config('test.user_id','dddddddd-dddd-4ddd-8ddd-dddddddddddd',false);
+
+ -- A historical row with no authoritative currency remains NULL after migration.
+ INSERT INTO public.purchases(id,company_id,supplier_id,items_total,amount_paid,prepaid_amount,transport_fee,is_received,purchase_currency_code)
+ VALUES('77777777-7777-4777-8777-777777777777',
+        'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',10,0,0,0,false,NULL);
+ IF (SELECT purchase_currency_code FROM public.purchases
+     WHERE id='77777777-7777-4777-8777-777777777777') IS NOT NULL THEN
+   RAISE EXCEPTION 'Unknown legacy Purchase currency was silently classified';
+ END IF;
+
+ -- Foreign Purchase is recorded in its source currency, but scalar prepayment
+ -- remains disabled until currency-aware Supplier and Cash/Bank ledgers exist.
+ v_result:=public.rpc_save_purchase_draft_currency_v1(
+   NULL,'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+   jsonb_build_array(jsonb_build_object(
+     'product_id','11111111-1111-4111-8111-111111111111','qty',1,'unit_price',25
+   )),0,'USD'
+ );
+ v_purchase:=(v_result->>'purchase_id')::uuid;
+ IF v_purchase IS NULL OR v_result->>'purchase_currency_code'<>'USD'
+    OR (SELECT purchase_currency_code FROM public.purchases WHERE id=v_purchase)<>'USD' THEN
+   RAISE EXCEPTION 'Foreign Purchase currency was not persisted';
+ END IF;
+
+ SELECT id INTO v_item FROM public.purchase_items WHERE purchase_id=v_purchase LIMIT 1;
+ v_denied:=false;
+ BEGIN
+   PERFORM public.rpc_create_grn_v2(
+     'GRN-FOREIGN-BLOCK','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',DATE '2026-12-19',
+     NULL,'Synthetic Carrier','foreign currency must fail closed',
+     jsonb_build_array(jsonb_build_object('purchase_item_id',v_item,
+       'product_id','11111111-1111-4111-8111-111111111111',
+       'qty_received',1,'qty_good',1,'qty_damaged',0,'unit_cost',25)),v_purchase
+   );
+ EXCEPTION WHEN SQLSTATE '55000' THEN v_denied:=true;
+ END;
+ IF NOT v_denied OR EXISTS(SELECT 1 FROM public.grn WHERE grn_no='GRN-FOREIGN-BLOCK') THEN
+   RAISE EXCEPTION 'Foreign-currency GRN was not blocked atomically';
+ END IF;
+
+ v_denied:=false;
+ BEGIN
+   INSERT INTO public.ap_payments(company_id,purchase_id,amount)
+   VALUES('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',v_purchase,1);
+ EXCEPTION WHEN SQLSTATE '55000' THEN v_denied:=true;
+ END;
+ IF NOT v_denied OR EXISTS(SELECT 1 FROM public.ap_payments WHERE purchase_id=v_purchase) THEN
+   RAISE EXCEPTION 'Foreign-currency AP settlement was not blocked';
+ END IF;
+
+ v_denied:=false;
+ BEGIN
+   PERFORM public.rpc_save_purchase_draft_currency_v1(
+     NULL,'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+     jsonb_build_array(jsonb_build_object(
+       'product_id','11111111-1111-4111-8111-111111111111','qty',1,'unit_price',25
+     )),5,'USD'
+   );
+ EXCEPTION WHEN SQLSTATE '55000' THEN v_denied:=true;
+ END;
+ IF NOT v_denied THEN RAISE EXCEPTION 'Foreign-currency prepayment unexpectedly succeeded'; END IF;
+
+ -- A new MMK draft still uses the established Purchase workflow.
+ v_result:=public.rpc_save_purchase_draft_currency_v1(
+   NULL,'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+   jsonb_build_array(jsonb_build_object(
+     'product_id','11111111-1111-4111-8111-111111111111','qty',1,'unit_price',25
+   )),0,'MMK'
+ );
+ IF v_result->>'purchase_currency_code'<>'MMK' THEN
+   RAISE EXCEPTION 'MMK Purchase compatibility regression';
+ END IF;
+END
+$purchase_currency$;
 
 
 -- Pause the first concurrent receipt inside its journal transaction so the
