@@ -63,5 +63,5 @@ $function$;
 
 revoke all on function public.rpc_upgrade_staff_pin_hash(uuid, uuid, text)
   from public, anon, authenticated;
-grant execute on function public.rpc_upgrade_staff_pin_hash(uuid, text)
+grant execute on function public.rpc_upgrade_staff_pin_hash(uuid, uuid, text)
   to service_role;
