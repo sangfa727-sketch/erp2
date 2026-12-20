@@ -173,7 +173,7 @@ BEGIN
 
  -- contacts.current_balance has no currency dimension. Preserve legacy same-currency
  -- behavior only; never contaminate the scalar with a foreign-currency or functional amount.
- IF v_line.currency_code=v_functional_currency THEN
+ IF v_line.currency_code='MMK' AND v_functional_currency='MMK' THEN
   UPDATE public.contacts SET current_balance=coalesce(current_balance,0)+v_line.amount
   WHERE id=v_line.payee_contact_id AND company_id=v_company;
  END IF;
@@ -198,7 +198,7 @@ BEGIN
 END;
 $fn$;
 
--- Database-level defence: no foreign-currency payable can mutate legacy Cash/Bank
+-- Database-level defence: no non-MMK payable can mutate legacy Cash/Bank
 -- balances or be settled until a currency-aware cash/bank subledger is delivered.
 CREATE OR REPLACE FUNCTION public.fn_guard_foreign_shipment_cost_settlement()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
@@ -209,7 +209,8 @@ BEGIN
  FROM public.company_currency_settings s WHERE s.company_id=NEW.company_id;
  SELECT p.currency_code INTO v_currency FROM public.shipment_cost_payables p
  WHERE p.company_id=NEW.company_id AND p.id=NEW.payable_id;
- IF v_currency IS NULL OR v_functional IS NULL OR v_currency<>v_functional THEN
+ IF v_currency IS NULL OR v_functional IS NULL
+    OR v_currency<>'MMK' OR v_functional<>'MMK' THEN
   RAISE EXCEPTION 'Foreign-currency Shipment Cost settlement is disabled until currency-aware Cash/Bank subledger support is implemented' USING ERRCODE='55000';
  END IF;
  RETURN NEW;
