@@ -96,6 +96,18 @@ BEGIN
       USING ERRCODE='55000';
   END IF;
 
+  -- The legacy Purchase RPC initializes a newly-created Product's base_cost and
+  -- selling_price from unit_price. Those fields are functional-currency values,
+  -- so a foreign transaction price must never flow into that path.
+  IF v_currency<>'MMK' AND EXISTS (
+    SELECT 1 FROM jsonb_array_elements(coalesce(p_items,'[]'::jsonb)) item
+    WHERE nullif(btrim(coalesce(item->>'product_id','')),'') IS NULL
+      AND nullif(btrim(coalesce(item->>'new_name',item->>'newName','')),'') IS NOT NULL
+  ) THEN
+    RAISE EXCEPTION 'Inline Product creation is disabled for foreign-currency Purchase until functional-currency product cost recognition is available'
+      USING ERRCODE='55000';
+  END IF;
+
   IF p_purchase_id IS NOT NULL THEN
     SELECT * INTO v_existing
     FROM public.purchases p
