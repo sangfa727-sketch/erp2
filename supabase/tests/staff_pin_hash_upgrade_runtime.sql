@@ -9,6 +9,8 @@ values
   ('10000000-0000-4000-8000-000000000002', extensions.crypt('5678', extensions.gen_salt('bf')), true, false),
   ('10000000-0000-4000-8000-000000000003', '9999', false, false);
 
+set local role service_role;
+
 do $test$
 declare
   v_result jsonb;
