@@ -33,7 +33,7 @@ BEGIN
   END IF;
 
   v_data:=public.rpc_ap_shipment_cost_payables_v1(1000,0);
-  IF jsonb_array_length(v_data->'payables')<>2
+  IF jsonb_array_length(v_data->'payables')<>3
      OR (v_data->>'has_more')::boolean IS NOT FALSE THEN
     RAISE EXCEPTION 'Shipment AP read model must return the two recognized obligations';
   END IF;
@@ -62,6 +62,19 @@ BEGIN
      OR (v_row->>'payee_name')<>'Carrier One'
      OR (v_row->>'payment_enabled')::boolean IS NOT TRUE THEN
     RAISE EXCEPTION 'Open Shipment Cost payable source lineage or outstanding balance is incorrect';
+  END IF;
+
+  SELECT value INTO v_row
+  FROM jsonb_array_elements(v_data->'payables') value
+  WHERE value->>'currency_code'='USD';
+  IF v_row IS NULL
+     OR v_row->>'source_status'<>'verified'
+     OR (v_row->>'recognized_amount')::numeric<>1
+     OR (v_row->>'functional_amount')::numeric<>2100
+     OR v_row->>'functional_currency_code'<>'MMK'
+     OR (v_row->>'outstanding_amount')::numeric<>1
+     OR (v_row->>'payment_enabled')::boolean IS NOT FALSE THEN
+    RAISE EXCEPTION 'Foreign-currency AP read model did not preserve source/functional currency or settlement gate';
   END IF;
 
   SELECT id INTO v_payable_id
