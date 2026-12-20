@@ -144,7 +144,7 @@ BEGIN
   PERFORM 1
   FROM public.bank_account_types t
   WHERE t.id = p_account_type_id
-    AND coalesce(t.is_active, true) = true
+    AND t.is_active IS TRUE
     AND (t.company_id IS NULL OR t.company_id = v_company_id)
   FOR SHARE;
   IF NOT FOUND THEN
@@ -197,7 +197,7 @@ BEGIN
     PERFORM 1
     FROM public.bank_account_types t
     WHERE t.id = NEW.account_type_id
-      AND coalesce(t.is_active, true) = true
+      AND t.is_active IS TRUE
       AND (t.company_id IS NULL OR t.company_id = NEW.company_id)
     FOR SHARE;
     IF NOT FOUND THEN
