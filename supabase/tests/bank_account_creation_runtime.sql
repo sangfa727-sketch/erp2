@@ -5,6 +5,23 @@ BEGIN
      OR has_table_privilege('authenticated','public.bank_accounts','DELETE') THEN
     RAISE EXCEPTION 'SECURITY: authenticated must not directly INSERT or hard-DELETE bank accounts';
   END IF;
+  IF has_column_privilege('authenticated','public.bank_accounts','id','INSERT')
+     OR has_column_privilege('authenticated','public.bank_accounts','company_id','INSERT')
+     OR has_column_privilege('authenticated','public.bank_accounts','account_type_id','INSERT')
+     OR has_column_privilege('authenticated','public.bank_accounts','account_name','INSERT')
+     OR has_column_privilege('authenticated','public.bank_accounts','account_number','INSERT')
+     OR has_column_privilege('authenticated','public.bank_accounts','opening_balance','INSERT')
+     OR has_column_privilege('authenticated','public.bank_accounts','current_balance','INSERT')
+     OR has_column_privilege('authenticated','public.bank_accounts','is_active','INSERT')
+     OR has_column_privilege('authenticated','public.bank_accounts','is_deleted','INSERT')
+     OR has_column_privilege('authenticated','public.bank_accounts','created_at','INSERT') THEN
+    RAISE EXCEPTION 'SECURITY: authenticated retains an unexpected column-level INSERT privilege';
+  END IF;
+  IF has_column_privilege('authenticated','public.bank_accounts','id','UPDATE')
+     OR has_column_privilege('authenticated','public.bank_accounts','company_id','UPDATE')
+     OR has_column_privilege('authenticated','public.bank_accounts','created_at','UPDATE') THEN
+    RAISE EXCEPTION 'SECURITY: immutable identity/company/timestamp columns remain directly updateable';
+  END IF;
   IF has_column_privilege('authenticated','public.bank_accounts','opening_balance','UPDATE')
      OR has_column_privilege('authenticated','public.bank_accounts','current_balance','UPDATE') THEN
     RAISE EXCEPTION 'SECURITY: authenticated must not update balance columns';
@@ -19,6 +36,12 @@ BEGIN
   IF NOT has_function_privilege('authenticated',
     'public.rpc_create_bank_account_v1(text,text,uuid,text,boolean)','EXECUTE') THEN
     RAISE EXCEPTION 'SECURITY: authenticated cannot execute the controlled creation RPC';
+  END IF;
+  IF has_function_privilege('anon',
+       'public.rpc_create_bank_account_v1(text,text,uuid,text,boolean)','EXECUTE')
+     OR has_function_privilege('service_role',
+       'public.rpc_create_bank_account_v1(text,text,uuid,text,boolean)','EXECUTE') THEN
+    RAISE EXCEPTION 'SECURITY: untrusted/privileged API roles must not execute the browser creation RPC';
   END IF;
   IF has_table_privilege('authenticated','public.bank_account_creation_requests','SELECT')
      OR has_table_privilege('authenticated','public.bank_account_creation_requests','INSERT') THEN
