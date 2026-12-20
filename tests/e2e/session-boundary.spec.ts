@@ -107,7 +107,7 @@ test('Staff Username + PIN login verifies credentials, upgrades the PIN, and est
     await page.getByRole('button', { name: digit, exact: true }).click()
   }
 
-  await expect(page).toHaveURL(/\\/dashboard(?:\\?.*)?$/)
+  await expect(page).toHaveURL('http://127.0.0.1:3000/dashboard')
   const cookies = await page.context().cookies('http://127.0.0.1:3000')
   expect(cookies.some(cookie => cookie.name === 'sb-127-auth-token')).toBe(true)
   expect(cookies.some(cookie => cookie.name === 'staff_session')).toBe(false)
