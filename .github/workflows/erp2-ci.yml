@@ -521,6 +521,9 @@ jobs:
       - name: Purchase receiving breakdown source contract
         run: node scripts/purchase-receiving-breakdown-contract.mjs
 
+      - name: Purchase currency foundation source contract
+        run: node scripts/purchase-currency-foundation-contract.mjs
+
 
   product-stock-insert-guard:
     name: Product stock insert ACL regression contract
