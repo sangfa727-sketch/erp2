@@ -4,9 +4,14 @@ const read = (path) => readFileSync(path, 'utf8')
 const bank = read('src/app/finance/bank-accounts/page.tsx')
 const expenses = read('src/app/expenses/page.tsx')
 const migration = read('supabase/migrations/20261217110000_manual_bank_expense_audit.sql')
+const bankCreation = read('supabase/migrations/20261220190000_controlled_bank_account_creation.sql')
 
 const checks = [
-  ['bank account creation remains on the existing UI path and is covered by the database trigger', bank.includes("supabase.from('bank_accounts').insert(") && migration.includes('AFTER INSERT OR UPDATE OR DELETE ON public.bank_accounts')],
+  ['bank account creation uses the controlled RPC and does not expose direct browser INSERT', bank.includes("supabase.rpc('rpc_create_bank_account_v1'") && !bank.includes("supabase.from('bank_accounts').insert(") && bankCreation.includes('rpc_create_bank_account_v1')],
+  ['controlled creation forces both balances to zero and exposes no opening-balance input', bankCreation.includes('opening_balance, current_balance') && bankCreation.includes('0, 0, p_is_active, false') && !bank.includes('value={d.opening_balance}')],
+  ['creation idempotency is company-scoped, payload-hashed, and serialized', bankCreation.includes('request_hash') && bankCreation.includes('pg_advisory_xact_lock') && bankCreation.includes('idempotent_replay')],
+  ['authenticated direct INSERT and hard DELETE are revoked', bankCreation.includes('REVOKE INSERT, DELETE, UPDATE ON TABLE public.bank_accounts')],
+  ['authenticated balance updates remain denied while metadata allowlist remains granted', bankCreation.includes('GRANT UPDATE (account_name, account_number, account_type_id, is_active, is_deleted)') && bankCreation.includes('REVOKE UPDATE (id, company_id, account_type_id, account_name, account_number,')],
   ['bank account soft-delete remains on the existing UI path and emits a dedicated archive event', bank.includes("update({ is_deleted: true })") && migration.includes("'manual_bank_account_archived'")],
   ['bank account snapshots redact full account numbers', migration.includes("v_before - 'account_number'") && migration.includes("v_after - 'account_number'")],
   ['expense create remains idempotent through the guarded posting RPC', expenses.includes("supabase.rpc('rpc_record_expense_v2'")],
