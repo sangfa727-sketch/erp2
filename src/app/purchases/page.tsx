@@ -323,7 +323,7 @@ export default function PurchasesPage() {
                     <div>
                       <p className="font-bold text-ink">{p.supplier?.contact_name||'Supplier မရှိ'}</p>
                       <p className="text-xs text-ink-muted">{new Date(p.created_at).toLocaleDateString()}</p>
-                      <p className="text-xs text-ink-muted mt-1">PO: {p.po_no || '—'}</p>
+                      <p className="text-xs text-ink-muted mt-1">PO: {p.po_no || '—'} · Currency: {p.purchase_currency_code || 'Unclassified (Legacy)'}</p>
                     </div>
                     <div className="text-right">
                       <p className="font-bold text-ink">{p.purchase_currency_code || '—'} {Number(p.grand_total).toLocaleString()}</p>
@@ -356,7 +356,7 @@ export default function PurchasesPage() {
                         <div key={it.id || i} className="rounded-lg border border-line bg-surface-1 p-3">
                           <div className="flex justify-between gap-2 text-sm">
                             <strong className="text-ink">{it.product?.name||'?'}</strong>
-                            <span className="text-xs text-ink-muted">K {Number(it.unit_price).toLocaleString()} / {it.product?.unit||'ခု'}</span>
+                            <span className="text-xs text-ink-muted">{p.purchase_currency_code || '—'} {Number(it.unit_price).toLocaleString()} / {it.product?.unit||'ခု'}</span>
                           </div>
                           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-2 text-xs">
                             <div><span className="text-ink-muted">မှာယူ</span><div className="font-semibold">{qtyText(detail.ordered)}</div></div>
@@ -371,7 +371,7 @@ export default function PurchasesPage() {
                       )
                     })}
                     <div className="flex justify-between text-xs font-bold">
-                      <span>{t.pur_col_paid}</span><span className="text-success">K {Number(p.amount_paid).toLocaleString()}</span>
+                      <span>{t.pur_col_paid}</span><span className="text-success">{p.purchase_currency_code || '—'} {Number(p.amount_paid).toLocaleString()}</span>
                     </div>
                   </div>
                 )}
@@ -420,7 +420,7 @@ export default function PurchasesPage() {
                         const detail=getReceiptBreakdown(it)
                         return (
                           <div key={it.id || i} className="py-2 border-b last:border-0 border-line">
-                            <div className="font-medium text-ink">{it.product?.name||'?'} · K {Number(it.unit_price).toLocaleString()} / {it.product?.unit||'ခု'}</div>
+                            <div className="font-medium text-ink">{it.product?.name||'?'} · {p.purchase_currency_code || '—'} {Number(it.unit_price).toLocaleString()} / {it.product?.unit||'ခု'}</div>
                             <div className="grid grid-cols-5 gap-2 mt-1">
                               <span>မှာယူ {qtyText(detail.ordered)}</span>
                               <span>လက်ခံ {qtyText(detail.received)}</span>
@@ -545,7 +545,7 @@ export default function PurchasesPage() {
                       </div>
                     </div>
                     <p className="text-xs text-right text-ink-muted mt-1">
-                      ပေါင်း: K {(Number(l.qty||0)*Number(l.unit_price||0)).toLocaleString()}
+                      ပေါင်း: {purchaseCurrencyCode || '—'} {(Number(l.qty||0)*Number(l.unit_price||0)).toLocaleString()}
                     </p>
                   </div>
                 ))}
@@ -585,7 +585,7 @@ export default function PurchasesPage() {
                 </div>
               )}
               {payType==='credit'&&(
-                <p className="text-xs text-warning">အကုန်လုံး ကြွေးအဖြစ် မှတ်မည် — K {itemsTotal.toLocaleString()}</p>
+                <p className="text-xs text-warning">အကုန်လုံး ကြွေးအဖြစ် မှတ်မည် — {purchaseCurrencyCode} {itemsTotal.toLocaleString()}</p>
               )}
             </div>
 
