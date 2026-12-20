@@ -117,6 +117,16 @@ BEGIN
     END IF;
   END IF;
 
+  IF p_purchase_id IS NOT NULL THEN
+    UPDATE public.purchases p
+    SET purchase_currency_code=v_currency
+    WHERE p.id=p_purchase_id AND p.company_id=v_company;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'Purchase currency could not be classified in the active company'
+        USING ERRCODE='42501';
+    END IF;
+  END IF;
+
   v_result:=public.rpc_save_purchase_draft_v2(
     p_purchase_id,p_supplier_id,p_items,coalesce(p_amount_paid,0)
   );
@@ -125,15 +135,18 @@ BEGIN
     RAISE EXCEPTION 'Purchase draft save was not confirmed' USING ERRCODE='55000';
   END IF;
 
-  UPDATE public.purchases p
-  SET purchase_currency_code=v_currency
-  WHERE p.id=v_purchase_id AND p.company_id=v_company
-    AND NOT coalesce(p.is_received,false)
-    AND NOT EXISTS(SELECT 1 FROM public.grn g WHERE g.purchase_id=p.id AND g.company_id=v_company)
-    AND NOT EXISTS(SELECT 1 FROM public.ap_payments ap WHERE ap.purchase_id=p.id AND ap.company_id=v_company);
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'Purchase currency cannot be changed after receiving or payment activity'
-      USING ERRCODE='55000';
+  IF p_purchase_id IS NULL THEN
+    UPDATE public.purchases p
+    SET purchase_currency_code=v_currency
+    WHERE p.id=v_purchase_id AND p.company_id=v_company
+      AND NOT coalesce(p.is_received,false)
+      AND NOT EXISTS(SELECT 1 FROM public.grn g WHERE g.purchase_id=p.id AND g.company_id=v_company)
+      AND NOT EXISTS(SELECT 1 FROM public.ap_payments ap WHERE ap.purchase_id=p.id AND ap.company_id=v_company)
+      AND NOT EXISTS(SELECT 1 FROM public.purchase_shipment_costs sc WHERE sc.purchase_id=p.id AND sc.company_id=v_company);
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'Purchase currency cannot be changed after receiving or payment activity'
+        USING ERRCODE='55000';
+    END IF;
   END IF;
 
   INSERT INTO public.audit_events(company_id,user_id,event_name,payload_json)
@@ -167,7 +180,11 @@ BEGIN
   SELECT p.purchase_currency_code INTO v_currency
   FROM public.purchases p
   WHERE p.id=NEW.purchase_id AND p.company_id=NEW.company_id;
-  IF v_currency IS NOT NULL AND v_currency<>'MMK' THEN
+  IF v_currency IS NULL THEN
+    RAISE EXCEPTION 'Legacy Purchase currency is unclassified; confirm its source currency before GRN'
+      USING ERRCODE='55000';
+  END IF;
+  IF v_currency<>'MMK' THEN
     RAISE EXCEPTION 'Foreign-currency Purchase GRN is disabled until functional-currency inventory/AP recognition is available'
       USING ERRCODE='55000';
   END IF;
@@ -192,7 +209,11 @@ BEGIN
   SELECT p.purchase_currency_code INTO v_currency
   FROM public.purchases p
   WHERE p.id=NEW.purchase_id AND p.company_id=NEW.company_id;
-  IF v_currency IS NOT NULL AND v_currency<>'MMK' THEN
+  IF v_currency IS NULL THEN
+    RAISE EXCEPTION 'Legacy Purchase currency is unclassified; AP settlement is blocked pending explicit review'
+      USING ERRCODE='55000';
+  END IF;
+  IF v_currency<>'MMK' THEN
     RAISE EXCEPTION 'Foreign-currency Purchase settlement is disabled until currency-aware Supplier and Cash/Bank subledgers are available'
       USING ERRCODE='55000';
   END IF;
@@ -210,13 +231,17 @@ LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp
 AS $guard$
 BEGIN
-  IF NEW.purchase_currency_code IS NOT NULL AND NOT EXISTS(
+  IF NEW.purchase_currency_code IS NULL THEN
+    RAISE EXCEPTION 'New Purchase rows require an explicit transaction currency'
+      USING ERRCODE='22023';
+  END IF;
+  IF NOT EXISTS(
     SELECT 1 FROM public.currency_master c
     WHERE c.currency_code=NEW.purchase_currency_code AND c.is_active
   ) THEN
     RAISE EXCEPTION 'Purchase currency is unsupported or inactive' USING ERRCODE='22023';
   END IF;
-  IF NEW.purchase_currency_code IS NOT NULL AND NEW.purchase_currency_code<>'MMK' THEN
+  IF NEW.purchase_currency_code<>'MMK' THEN
     IF coalesce(NEW.amount_paid,0)<>0 THEN
       RAISE EXCEPTION 'Foreign-currency Purchase cannot carry a legacy scalar prepayment'
         USING ERRCODE='55000';
@@ -244,8 +269,13 @@ LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp
 AS $guard$
 BEGIN
+  IF NEW.purchase_currency_code IS NULL THEN
+    RAISE EXCEPTION 'Purchase currency cannot be cleared; legacy currency requires explicit classification'
+      USING ERRCODE='22023';
+  END IF;
   IF NEW.purchase_currency_code IS DISTINCT FROM OLD.purchase_currency_code
-     OR NEW.amount_paid IS DISTINCT FROM OLD.amount_paid THEN
+     OR NEW.amount_paid IS DISTINCT FROM OLD.amount_paid
+     OR NEW.transport_fee IS DISTINCT FROM OLD.transport_fee THEN
     IF NEW.purchase_currency_code IS DISTINCT FROM OLD.purchase_currency_code
        AND NEW.purchase_currency_code IS NOT NULL
        AND NOT EXISTS(SELECT 1 FROM public.currency_master c
@@ -292,7 +322,11 @@ BEGIN
   SELECT p.purchase_currency_code INTO v_currency
   FROM public.purchases p
   WHERE p.id=NEW.purchase_id AND p.company_id=NEW.company_id;
-  IF v_currency IS NOT NULL AND v_currency<>'MMK' THEN
+  IF v_currency IS NULL THEN
+    RAISE EXCEPTION 'Legacy Purchase currency is unclassified; shipment costs are blocked pending explicit review'
+      USING ERRCODE='55000';
+  END IF;
+  IF v_currency<>'MMK' THEN
     RAISE EXCEPTION 'Foreign-currency Purchase shipment costs are disabled until transport-cost currency support is available'
       USING ERRCODE='55000';
   END IF;
