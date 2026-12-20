@@ -180,7 +180,40 @@ CREATE TRIGGER purchase_currency_ap_payment_guard
   BEFORE INSERT OR UPDATE OF purchase_id,company_id ON public.ap_payments
   FOR EACH ROW EXECUTE FUNCTION public.fn_guard_purchase_currency_ap_payment();
 
+CREATE OR REPLACE FUNCTION public.fn_guard_purchase_currency_update()
+RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp
+AS $guard$
+BEGIN
+  IF NEW.purchase_currency_code IS DISTINCT FROM OLD.purchase_currency_code
+     OR NEW.amount_paid IS DISTINCT FROM OLD.amount_paid THEN
+    IF EXISTS(SELECT 1 FROM public.grn g WHERE g.purchase_id=NEW.id AND g.company_id=NEW.company_id)
+       OR EXISTS(SELECT 1 FROM public.ap_payments ap WHERE ap.purchase_id=NEW.id AND ap.company_id=NEW.company_id) THEN
+      RAISE EXCEPTION 'Purchase currency and prepayment are immutable after receipt or payment activity'
+        USING ERRCODE='55000';
+    END IF;
+    IF NEW.purchase_currency_code IS NOT NULL AND NEW.purchase_currency_code<>'MMK'
+       AND coalesce(NEW.amount_paid,0)<>0 THEN
+      RAISE EXCEPTION 'Foreign-currency Purchase cannot carry a legacy scalar prepayment'
+        USING ERRCODE='55000';
+    END IF;
+    IF NEW.purchase_currency_code IS NOT NULL AND NEW.purchase_currency_code<>'MMK'
+       AND NOT EXISTS(SELECT 1 FROM public.company_currency_settings s WHERE s.company_id=NEW.company_id) THEN
+      RAISE EXCEPTION 'Company functional currency must be configured before a foreign-currency Purchase can be saved'
+        USING ERRCODE='55000';
+    END IF;
+  END IF;
+  RETURN NEW;
+END
+$guard$;
+DROP TRIGGER IF EXISTS purchase_currency_update_guard ON public.purchases;
+CREATE TRIGGER purchase_currency_update_guard
+  BEFORE UPDATE OF purchase_currency_code,amount_paid ON public.purchases
+  FOR EACH ROW EXECUTE FUNCTION public.fn_guard_purchase_currency_update();
+
 REVOKE ALL ON FUNCTION public.fn_guard_purchase_currency_grn() FROM PUBLIC,anon,authenticated,service_role;
 REVOKE ALL ON FUNCTION public.fn_guard_purchase_currency_ap_payment() FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.fn_guard_purchase_currency_update() FROM PUBLIC,anon,authenticated,service_role;
 
 COMMIT;
