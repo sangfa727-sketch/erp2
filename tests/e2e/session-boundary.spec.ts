@@ -32,8 +32,8 @@ test('legacy staff cookie and localStorage cannot establish a tenant session', a
   const forgedAuth = 'base64-' + sessionPayload
 
   await context.addCookies([
-    { name: 'staff_session', value: legacyContext, url: 'http://127.0.0.1:3000' },
-    { name: 'sb-127-auth-token', value: forgedAuth, url: 'http://127.0.0.1:3000' },
+    { name: 'staff_session', value: legacyContext, url: 'http://localhost:3000' },
+    { name: 'sb-127-auth-token', value: forgedAuth, url: 'http://localhost:3000' },
   ])
 
   await page.goto('/dashboard')
@@ -44,7 +44,7 @@ test('legacy staff cookie and localStorage cannot establish a tenant session', a
 })
 
 test('cross-origin Admin session creation is rejected before authentication', async ({ request }) => {
-  const response = await request.post('http://127.0.0.1:3000/api/auth/session', {
+  const response = await request.post('http://localhost:3000/api/auth/session', {
     headers: {
       origin: 'https://attacker.invalid',
       'content-type': 'application/json',
@@ -58,7 +58,7 @@ test('cross-origin Admin session creation is rejected before authentication', as
 
 test('malformed Staff OTP token cannot establish a session', async ({ request }) => {
   const malformedToken = 'bad' + String.fromCharCode(10) + 'forged-token'
-  const response = await request.post('http://127.0.0.1:3000/api/staff-login/session', {
+  const response = await request.post('http://localhost:3000/api/staff-login/session', {
     headers: { 'content-type': 'application/json' },
     data: { tokenHash: malformedToken },
   })
@@ -70,7 +70,7 @@ test('malformed Staff OTP token cannot establish a session', async ({ request })
 test('valid Staff OTP is verified server-side and issues an Auth cookie', async ({ request }) => {
   await request.post(`${supabaseMock}/__test/enable-valid-otp`)
 
-  const response = await request.post('http://127.0.0.1:3000/api/staff-login/session', {
+  const response = await request.post('http://localhost:3000/api/staff-login/session', {
     headers: { 'content-type': 'application/json' },
     data: { tokenHash: 'ci-valid-staff-otp' },
   })
@@ -102,7 +102,7 @@ test('Staff Username + PIN login verifies credentials, calls PIN upgrade, and es
     await page.getByRole('button', { name: digit, exact: true }).click()
   }
   const invalidLoginResponsePromise = page.waitForResponse(response => {
-    if (response.url() !== 'http://127.0.0.1:3000/api/staff-login' || response.request().method() !== 'POST') return false
+    if (response.url() !== 'http://localhost:3000/api/staff-login' || response.request().method() !== 'POST') return false
     try {
       const body = response.request().postDataJSON()
       return body?.action === 'login' && body?.pin === '9999'
@@ -122,8 +122,8 @@ test('Staff Username + PIN login verifies credentials, calls PIN upgrade, and es
     await page.getByRole('button', { name: digit, exact: true }).click()
   }
 
-  await expect(page).toHaveURL('http://127.0.0.1:3000/dashboard')
-  const cookies = await page.context().cookies('http://127.0.0.1:3000')
+  await expect(page).toHaveURL('http://localhost:3000/dashboard')
+  const cookies = await page.context().cookies('http://localhost:3000')
   expect(cookies.some(cookie => cookie.name === 'sb-127-auth-token')).toBe(true)
   expect(cookies.some(cookie => cookie.name === 'staff_session')).toBe(false)
 
