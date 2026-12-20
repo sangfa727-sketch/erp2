@@ -87,7 +87,7 @@ CREATE OR REPLACE FUNCTION public.rpc_finalize_discrepancy_evidence(
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,extensions,public,pg_temp
 AS $function$
-DECLARE v_id uuid; v_existing public.discrepancy_evidence%rowtype; v_object_path text;
+DECLARE v_id uuid; v_existing public.discrepancy_evidence%rowtype; v_object_path text; v_object_owner text;
 BEGIN
  IF (auth.jwt()->>'role') IS DISTINCT FROM 'service_role' OR p_company_id IS NULL OR p_case_id IS NULL OR p_added_by IS NULL THEN
   RAISE EXCEPTION 'Trusted evidence finalization required' USING ERRCODE='42501';
@@ -106,11 +106,13 @@ BEGIN
   RAISE EXCEPTION 'Discrepancy case not found in tenant' USING ERRCODE='42501';
  END IF;
  v_object_path := substring(p_storage_uri from length('storage://discrepancy-evidence/')+1);
- IF NOT EXISTS (SELECT 1 FROM storage.objects o WHERE o.bucket_id='discrepancy-evidence'
-   AND o.name=v_object_path AND o.owner_id=p_added_by::text) THEN
+ PERFORM pg_advisory_xact_lock(hashtextextended(p_storage_uri,0));
+ SELECT o.owner_id INTO v_object_owner FROM storage.objects o
+ WHERE o.bucket_id='discrepancy-evidence' AND o.name=v_object_path
+ FOR UPDATE;
+ IF NOT FOUND OR v_object_owner IS DISTINCT FROM p_added_by::text THEN
   RAISE EXCEPTION 'Uploaded object must exist and belong to the finalizing user' USING ERRCODE='42501';
  END IF;
- PERFORM pg_advisory_xact_lock(hashtextextended(p_storage_uri,0));
  SELECT * INTO v_existing FROM public.discrepancy_evidence WHERE storage_uri=p_storage_uri;
  IF FOUND THEN
   IF v_existing.company_id=p_company_id AND v_existing.case_id=p_case_id AND v_existing.added_by=p_added_by
