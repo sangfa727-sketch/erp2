@@ -17,7 +17,8 @@ BEGIN
   IF v_company IS NULL OR v_user IS NULL
      OR NOT EXISTS (
        SELECT 1 FROM public.profiles p
-       WHERE p.id=v_user AND p.company_id=v_company
+       WHERE p.auth_user_id=v_user::text AND p.company_id=v_company
+         AND coalesce(p.is_active,true) AND NOT coalesce(p.is_deleted,false)
      )
      OR NOT public.fn_has_manual_permission(ARRAY['shipments'])
      OR NOT public.fn_has_manual_permission(ARRAY['ap']) THEN
