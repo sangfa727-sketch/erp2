@@ -40,6 +40,10 @@ BEGIN
    FOREIGN KEY(company_id,fx_conversion_snapshot_id)
    REFERENCES public.fx_conversion_snapshots(company_id,id) ON DELETE RESTRICT;
  END IF;
+ IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='shipment_cost_payables_fx_rate_fk') THEN
+  ALTER TABLE public.shipment_cost_payables ADD CONSTRAINT shipment_cost_payables_fx_rate_fk
+   FOREIGN KEY(company_id,fx_rate_id) REFERENCES public.fx_rates(company_id,id) ON DELETE RESTRICT;
+ END IF;
  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='shipment_cost_payables_functional_check') THEN
   ALTER TABLE public.shipment_cost_payables ADD CONSTRAINT shipment_cost_payables_functional_check CHECK (
    functional_amount IS NOT NULL AND functional_amount>0
