@@ -49,8 +49,23 @@ WITH CHECK (bucket_id='discrepancy-evidence'
  AND EXISTS (SELECT 1 FROM public.discrepancy_cases c WHERE c.id::text=split_part(name,'/',2) AND c.company_id=public.get_my_company_id()));
 DROP POLICY IF EXISTS discrepancy_evidence_storage_read ON storage.objects;
 CREATE POLICY discrepancy_evidence_storage_read ON storage.objects FOR SELECT TO authenticated
-USING (bucket_id='discrepancy-evidence'
- AND name ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.](pdf|jpg|jpeg|png)
+USING (
+ bucket_id='discrepancy-evidence'
+ AND name ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.](pdf|jpg|jpeg|png)$'
+ AND split_part(name,'/',1)=public.get_my_company_id()::text
+ AND public.fn_has_manual_permission(ARRAY['money_flow']::text[])
+ AND EXISTS (
+   SELECT 1 FROM public.discrepancy_cases c
+   WHERE c.id::text=split_part(name,'/',2) AND c.company_id=public.get_my_company_id()
+ )
+ AND (
+   owner_id=auth.uid()::text
+   OR EXISTS (
+     SELECT 1 FROM public.discrepancy_evidence e
+     WHERE e.storage_uri='storage://discrepancy-evidence/'||name
+   )
+ )
+);
 DROP POLICY IF EXISTS discrepancy_evidence_storage_cleanup ON storage.objects;
 CREATE POLICY discrepancy_evidence_storage_cleanup ON storage.objects FOR DELETE TO authenticated
 USING (bucket_id='discrepancy-evidence'
