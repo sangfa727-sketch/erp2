@@ -31,7 +31,7 @@ interface ShipmentCostPayable {
   payee_name: string
   currency_code: string
   recognized_amount: number
-  functional_amount: number
+  functional_amount: string
   functional_currency_code: string
   fx_rate: number
   fx_rate_id: string | null
@@ -55,6 +55,16 @@ interface BankAccount {
 
 const money = (value: number, currency: string) =>
   `${Number(value || 0).toLocaleString(undefined, { maximumFractionDigits: 6 })} ${currency}`
+
+const moneyExact = (value: string, currency: string) => {
+  const [wholeRaw, fractionRaw = ''] = String(value || '0').split('.')
+  const negative = wholeRaw.startsWith('-')
+  const whole = wholeRaw.replace('-', '') || '0'
+  const grouped = new Intl.NumberFormat().format(BigInt(whole))
+  const decimal = new Intl.NumberFormat().formatToParts(1.1).find(part => part.type === 'decimal')?.value || '.'
+  const fraction = fractionRaw.replace(/0+$/, '')
+  return `${negative ? '-' : ''}${grouped}${fraction ? decimal + fraction : ''} ${currency}`
+}
 
 const getLocalDateInput = () => {
   const now = new Date()
@@ -265,7 +275,7 @@ export default function ShipmentCostAPSection() {
                     <div><p className="text-xs text-ink-muted">Recognized</p><strong>{money(row.recognized_amount,row.currency_code)}</strong></div>
                     <div><p className="text-xs text-ink-muted">Paid to date</p><strong>{money(row.paid_to_date,row.currency_code)}</strong></div>
                     <div><p className="text-xs text-ink-muted">Outstanding</p><strong className={row.outstanding_amount > 0 ? 'text-danger' : 'text-success'}>{money(row.outstanding_amount,row.currency_code)}</strong></div>
-                    <div><p className="text-xs text-ink-muted">Functional Carrying Value</p><strong>{money(row.functional_amount,row.functional_currency_code)}</strong></div>
+                    <div><p className="text-xs text-ink-muted">Functional Carrying Value</p><strong>{moneyExact(row.functional_amount,row.functional_currency_code)}</strong></div>
                   </div>
 
                   {(row.currency_code !== 'MMK' || row.functional_currency_code !== 'MMK') && (
