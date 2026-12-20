@@ -116,20 +116,21 @@ with check (company_id=public.get_my_company_id());
 create policy contacts_tenant on public.contacts for all to authenticated
 using (company_id=public.get_my_company_id())
 with check (company_id=public.get_my_company_id());
-create policy transactions_tenant on public.transactions for all to authenticated
+create policy transactions_tenant on public.transactions for select to authenticated
 using (company_id=public.get_my_company_id())
 with check (company_id=public.get_my_company_id());
-create policy transaction_items_tenant on public.transaction_items for all to authenticated
+create policy transaction_items_tenant on public.transaction_items for select to authenticated
 using (exists(select 1 from public.transactions t where t.id=transaction_id and t.company_id=public.get_my_company_id()))
 with check (exists(select 1 from public.transactions t where t.id=transaction_id and t.company_id=public.get_my_company_id()));
-create policy company_chart_tenant on public.company_chart_of_accounts for all to authenticated
+create policy company_chart_tenant on public.company_chart_of_accounts for select to authenticated
 using (company_id=public.get_my_company_id())
 with check (company_id=public.get_my_company_id());
-create policy ledger_tenant on public.ledger for all to authenticated
+create policy ledger_tenant on public.ledger for select to authenticated
 using (company_id=public.get_my_company_id())
 with check (company_id=public.get_my_company_id());
 
-grant select,insert,update,delete on public.products,public.contacts,public.transactions,public.transaction_items,public.company_chart_of_accounts,public.ledger to authenticated;
+grant select,insert,update,delete on public.products,public.contacts to authenticated;
+grant select on public.transactions,public.transaction_items,public.company_chart_of_accounts,public.ledger to authenticated;
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',true);
@@ -170,21 +171,30 @@ begin
   exception when insufficient_privilege then null;
   end;
 
-  update public.transactions set reference='tampered' where id='b4000000-0000-4000-8000-000000000001';
-  get diagnostics v_rows=row_count;
-  if v_rows <> 0 then raise exception 'TENANT: Company A modified Company B transaction'; end if;
+  begin
+    update public.transactions set reference='tampered' where id='b4000000-0000-4000-8000-000000000001';
+    raise exception 'SECURITY: authenticated client directly updated a transaction';
+  exception when insufficient_privilege then null;
+  end;
 
   begin
     insert into public.transaction_items(id,transaction_id,description)
     values('a5000000-0000-4000-8000-000000000099','b4000000-0000-4000-8000-000000000001','forged B line');
-    raise exception 'TENANT: Company A attached a transaction item to Company B transaction';
+    raise exception 'SECURITY: authenticated client directly inserted a transaction item';
   exception when insufficient_privilege then null;
   end;
 
   begin
     insert into public.company_chart_of_accounts(id,company_id,account_code)
     values('a6000000-0000-4000-8000-000000000099','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','B-999');
-    raise exception 'TENANT: Company A inserted Company B chart record';
+    raise exception 'SECURITY: authenticated client directly inserted a company chart record';
+  exception when insufficient_privilege then null;
+  end;
+
+  begin
+    insert into public.ledger(id,company_id,reference)
+    values('a7000000-0000-4000-8000-000000000099','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','forged ledger');
+    raise exception 'SECURITY: authenticated client directly inserted a ledger row';
   exception when insufficient_privilege then null;
   end;
 end;
