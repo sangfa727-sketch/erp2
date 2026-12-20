@@ -173,7 +173,7 @@ BEGIN
     INSERT INTO public.discrepancy_evidence(
       company_id,case_id,evidence_type,content_sha256,caption,added_by
     ) VALUES (
-      'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',v_case,'hash',repeat('b',64),
+      'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',v_case,'note',repeat('b',64),
       'Cross-company evidence link','33333333-3333-4333-8333-333333333333'
     );
     RAISE EXCEPTION 'Cross-company evidence link unexpectedly succeeded';
@@ -240,6 +240,11 @@ BEGIN
    'storage://discrepancy-evidence/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/'||v_case::text||'/77777777-7777-4777-8777-777777777777.pdf',
    repeat('a',64),'Forged client file hash');
   RAISE EXCEPTION 'Authenticated caller forged a file evidence record';
+ EXCEPTION WHEN insufficient_privilege THEN NULL;
+ END;
+ BEGIN
+  PERFORM public.rpc_add_discrepancy_evidence(v_case,'document',NULL,repeat('c',64),'Forged document metadata');
+  RAISE EXCEPTION 'Authenticated caller forged a document without private storage';
  EXCEPTION WHEN insufficient_privilege THEN NULL;
  END;
  BEGIN
