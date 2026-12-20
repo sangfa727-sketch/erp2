@@ -109,6 +109,15 @@ BEGIN
 
   v_failed := false;
   BEGIN
+    UPDATE public.bank_accounts
+    SET account_type_id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1'
+    WHERE id=v_id;
+  EXCEPTION WHEN insufficient_privilege THEN v_failed := true;
+  END;
+  IF NOT v_failed THEN RAISE EXCEPTION 'TENANT: metadata update attached a cross-company account type'; END IF;
+
+  v_failed := false;
+  BEGIN
     UPDATE public.bank_accounts SET opening_balance=500 WHERE id=v_id;
   EXCEPTION WHEN insufficient_privilege THEN v_failed := true;
   END;
