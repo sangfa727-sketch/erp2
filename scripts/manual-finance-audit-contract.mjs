@@ -4,7 +4,7 @@ const read = (path) => readFileSync(path, 'utf8')
 const bank = read('src/app/finance/bank-accounts/page.tsx')
 const expenses = read('src/app/expenses/page.tsx')
 const migration = read('supabase/migrations/20261217110000_manual_bank_expense_audit.sql')
-const bankCreation = read('supabase/migrations/20261220190000_controlled_bank_account_creation.sql')
+const bankCreation = read('supabase/migrations/20261221010000_controlled_bank_account_creation.sql')
 
 const checks = [
   ['bank account creation uses the controlled RPC and does not expose direct browser INSERT', bank.includes("supabase.rpc('rpc_create_bank_account_v1'") && !bank.includes("supabase.from('bank_accounts').insert(") && bankCreation.includes('rpc_create_bank_account_v1')],
