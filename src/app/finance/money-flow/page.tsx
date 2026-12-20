@@ -278,8 +278,8 @@ export default function MoneyFlowLedgerPage() {
         const category = /ledger|journal|debit|credit/i.test(issue) ? 'ledger'
           : /stock|inventory|quantity|cost/i.test(issue) ? 'stock'
           : /bank|cash|account mapping/i.test(issue) ? 'cash_bank'
-          : /receivable|\\bAR\\b/i.test(issue) ? 'ar'
-          : /payable|\\bAP\\b|purchase/i.test(issue) ? 'ap' : 'source_mapping'
+          : /receivable|\bAR\b/i.test(issue) ? 'ar'
+          : /payable|\bAP\b|purchase/i.test(issue) ? 'ap' : 'source_mapping'
         const severity = /unbalanced|exceeds|negative received amount|negative amount/i.test(issue) ? 'critical'
           : /without ledger|non-positive|negative/i.test(issue) ? 'high' : 'warning'
         const sourceMatch = issue.match(/[0-9a-f]{8}-[0-9a-f-]{27,}/i)
@@ -327,6 +327,12 @@ export default function MoneyFlowLedgerPage() {
             table:sourceTable, id:sourceId, capture_status:'unavailable',
             reason:'No exact source row was available in the reconciliation query.',
           },
+          bank_mapping: sourceRecord && 'bank_account_id' in sourceRecord ? {
+            bank_account_id:sourceRecord.bank_account_id || null,
+            status:!sourceRecord.bank_account_id ? 'not_selected'
+              : bankMap.has(sourceRecord.bank_account_id) ? 'mapped' : 'missing',
+            account_name:sourceRecord.bank_account_id ? bankMap.get(sourceRecord.bank_account_id) || null : null,
+          } : { status:'not_applicable' },
           ledger: sourceLedgerGroup ? {
             capture_status: linkedLedgerRows.length ? 'captured' : 'no_rows_found',
             entry_group_id:sourceLedgerGroup, rows:linkedLedgerRows,
