@@ -39,8 +39,7 @@ BEGIN
     (supplier1,c1,'supplier',false,'Supplier One'),(customer1,c1,'customer',false,'Customer One'),(supplier2,c2,'supplier',false,'Supplier Two');
   INSERT INTO public.purchases(id,company_id,supplier_id,po_no) VALUES
     (purchase1,c1,supplier1,'PO-TRIP-001'),(purchase2,c2,supplier2,'PO-TRIP-002');
-  INSERT INTO public.products(id,company_id,unit,is_deleted,name) VALUES
-    (product1,c1,'box',false,'Product One'),(product2,c2,'box',false,'Product Two');
+  INSERT INTO public.products VALUES(product1,c1,'box',false),(product2,c2,'box',false);
   INSERT INTO public.purchase_items VALUES(line1,purchase1,product1,10),(line2,purchase1,product1,2);
   INSERT INTO public.bank_accounts VALUES(bank1,c1,true,false);
   PERFORM set_config('test.company_id',c1::text,false);
