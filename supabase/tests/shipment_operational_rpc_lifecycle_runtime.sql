@@ -1,6 +1,7 @@
 \set ON_ERROR_STOP on
 \i supabase/tests/shipment_cost_foundation_fixture.sql
 CREATE SCHEMA IF NOT EXISTS auth;
+ALTER TABLE public.products ADD COLUMN IF NOT EXISTS name text NOT NULL DEFAULT 'Product';
 CREATE OR REPLACE FUNCTION auth.uid()
 RETURNS uuid LANGUAGE sql STABLE
 AS $fn$ SELECT nullif(current_setting('test.user_id',true),'')::uuid $fn$;
