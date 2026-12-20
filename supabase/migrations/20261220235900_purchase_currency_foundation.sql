@@ -249,7 +249,8 @@ BEGIN
       RAISE EXCEPTION 'Purchase currency is unsupported or inactive' USING ERRCODE='22023';
     END IF;
     IF EXISTS(SELECT 1 FROM public.grn g WHERE g.purchase_id=NEW.id AND g.company_id=NEW.company_id)
-       OR EXISTS(SELECT 1 FROM public.ap_payments ap WHERE ap.purchase_id=NEW.id AND ap.company_id=NEW.company_id) THEN
+       OR EXISTS(SELECT 1 FROM public.ap_payments ap WHERE ap.purchase_id=NEW.id AND ap.company_id=NEW.company_id)
+       OR EXISTS(SELECT 1 FROM public.purchase_shipment_costs sc WHERE sc.purchase_id=NEW.id AND sc.company_id=NEW.company_id) THEN
       RAISE EXCEPTION 'Purchase currency and prepayment are immutable after receipt or payment activity'
         USING ERRCODE='55000';
     END IF;
