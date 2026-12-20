@@ -117,17 +117,13 @@ create policy contacts_tenant on public.contacts for all to authenticated
 using (company_id=public.get_my_company_id())
 with check (company_id=public.get_my_company_id());
 create policy transactions_tenant on public.transactions for select to authenticated
-using (company_id=public.get_my_company_id())
-with check (company_id=public.get_my_company_id());
+using (company_id=public.get_my_company_id());
 create policy transaction_items_tenant on public.transaction_items for select to authenticated
-using (exists(select 1 from public.transactions t where t.id=transaction_id and t.company_id=public.get_my_company_id()))
-with check (exists(select 1 from public.transactions t where t.id=transaction_id and t.company_id=public.get_my_company_id()));
+using (exists(select 1 from public.transactions t where t.id=transaction_id and t.company_id=public.get_my_company_id()));
 create policy company_chart_tenant on public.company_chart_of_accounts for select to authenticated
-using (company_id=public.get_my_company_id())
-with check (company_id=public.get_my_company_id());
+using (company_id=public.get_my_company_id());
 create policy ledger_tenant on public.ledger for select to authenticated
-using (company_id=public.get_my_company_id())
-with check (company_id=public.get_my_company_id());
+using (company_id=public.get_my_company_id());
 
 grant select,insert,update,delete on public.products,public.contacts to authenticated;
 grant select on public.transactions,public.transaction_items,public.company_chart_of_accounts,public.ledger to authenticated;
