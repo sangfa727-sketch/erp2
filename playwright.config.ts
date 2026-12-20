@@ -8,7 +8,7 @@ export default defineConfig({
   timeout: 30_000,
   expect: { timeout: 5_000 },
   use: {
-    baseURL: 'http://127.0.0.1:3000',
+    baseURL: 'http://localhost:3000',
     browserName: 'chromium',
     headless: true,
     trace: 'retain-on-failure',
@@ -28,7 +28,7 @@ export default defineConfig({
     },
     {
       command: 'npm run dev -- --hostname 127.0.0.1',
-      url: 'http://127.0.0.1:3000/login',
+      url: 'http://localhost:3000/login',
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
       env: {
