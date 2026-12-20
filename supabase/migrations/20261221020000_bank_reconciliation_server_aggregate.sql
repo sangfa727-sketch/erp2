@@ -33,6 +33,16 @@ BEGIN
 
   PERFORM public.fn_assert_manual_permission(ARRAY['bank_accounts']::text[]);
 
+  -- Aggregate the tenant's ledger exactly once, then join the compact result.
+  -- A correlated LATERAL aggregate can rescan ledger once per bank account.
+  WITH bank_ledger AS (
+    SELECT l.bank_account_id,
+      sum(coalesce(l.debit, 0) - coalesce(l.credit, 0)) AS ledger_net
+    FROM public.ledger l
+    WHERE l.company_id = v_company_id
+      AND l.bank_account_id IS NOT NULL
+    GROUP BY l.bank_account_id
+  )
   SELECT jsonb_build_object(
     'accounts',
     coalesce(
@@ -57,12 +67,7 @@ BEGIN
   )
   INTO v_result
   FROM public.bank_accounts b
-  LEFT JOIN LATERAL (
-    SELECT sum(coalesce(l.debit, 0) - coalesce(l.credit, 0)) AS ledger_net
-    FROM public.ledger l
-    WHERE l.company_id = v_company_id
-      AND l.bank_account_id = b.id
-  ) m ON true
+  LEFT JOIN bank_ledger m ON m.bank_account_id = b.id
   WHERE b.company_id = v_company_id
     AND coalesce(b.is_deleted, false) = false;
 
