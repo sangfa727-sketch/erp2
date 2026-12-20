@@ -317,8 +317,8 @@ export default function MoneyFlowLedgerPage() {
         ) : null
         const linkedLedgerRows = sourceLedgerGroup
           ? (ledger.data || []).filter((x:any) => x.entry_group_id === sourceLedgerGroup).map((x:any) => ({
-              id:x.id, entry_group_id:x.entry_group_id, debit:Number(x.debit || 0),
-              credit:Number(x.credit || 0), ref_id:x.ref_id || null, description:x.description || null,
+              id:x.id, entry_group_id:x.entry_group_id, debit:x.debit ?? null,
+              credit:x.credit ?? null, ref_id:x.ref_id || null, description:x.description || null,
               created_at:x.created_at, reversal_of_entry_group_id:x.reversal_of_entry_group_id || null,
               bank_account_id:x.bank_account_id || null,
             }))
