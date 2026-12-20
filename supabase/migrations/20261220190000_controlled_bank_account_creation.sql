@@ -100,17 +100,6 @@ BEGIN
     RAISE EXCEPTION 'Account type and active status are required' USING ERRCODE = '22023';
   END IF;
 
-  IF NOT EXISTS (
-    SELECT 1
-    FROM public.bank_account_types t
-    WHERE t.id = p_account_type_id
-      AND coalesce(t.is_active, true) = true
-      AND (t.company_id IS NULL OR t.company_id = v_company_id)
-  ) THEN
-    RAISE EXCEPTION 'Account type is inactive or does not belong to the active company'
-      USING ERRCODE = '42501';
-  END IF;
-
   v_request_hash := encode(digest(convert_to(jsonb_build_object(
     'account_name', v_account_name,
     'account_number', v_account_number,
@@ -149,6 +138,18 @@ BEGIN
       'bank_account_id', v_existing_account_id,
       'idempotent_replay', true
     );
+  END IF;
+
+  -- Serialize against concurrent account-type deactivation or tenant reassignment.
+  PERFORM 1
+  FROM public.bank_account_types t
+  WHERE t.id = p_account_type_id
+    AND coalesce(t.is_active, true) = true
+    AND (t.company_id IS NULL OR t.company_id = v_company_id)
+  FOR SHARE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Account type is inactive or does not belong to the active company'
+      USING ERRCODE = '42501';
   END IF;
 
   -- Creation is metadata-only. No opening journal, GL contra account, or balance
