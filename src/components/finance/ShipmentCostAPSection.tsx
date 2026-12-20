@@ -31,6 +31,11 @@ interface ShipmentCostPayable {
   payee_name: string
   currency_code: string
   recognized_amount: number
+  functional_amount: number
+  functional_currency_code: string
+  fx_rate: number
+  fx_rate_id: string | null
+  fx_conversion_snapshot_id: string
   paid_to_date: number
   outstanding_amount: number
   recognition_date: string
@@ -260,8 +265,15 @@ export default function ShipmentCostAPSection() {
                     <div><p className="text-xs text-ink-muted">Recognized</p><strong>{money(row.recognized_amount,row.currency_code)}</strong></div>
                     <div><p className="text-xs text-ink-muted">Paid to date</p><strong>{money(row.paid_to_date,row.currency_code)}</strong></div>
                     <div><p className="text-xs text-ink-muted">Outstanding</p><strong className={row.outstanding_amount > 0 ? 'text-danger' : 'text-success'}>{money(row.outstanding_amount,row.currency_code)}</strong></div>
+                    <div><p className="text-xs text-ink-muted">Functional Carrying Value</p><strong>{money(row.functional_amount,row.functional_currency_code)}</strong></div>
                   </div>
 
+                  {row.currency_code !== row.functional_currency_code && (
+                    <p className="flex items-start gap-2 text-xs text-amber-700">
+                      <AlertTriangle className="w-4 h-4 shrink-0" />
+                      Foreign-currency payable ကို မှတ်တမ်းတင်ထားပြီးဖြစ်သည်။ Cash/Bank currency-aware subledger မပြီးမချင်း Settlement ကို ပိတ်ထားသည်။
+                    </p>
+                  )}
                   {!verified && (
                     <p className="flex items-start gap-2 text-xs text-danger">
                       <AlertTriangle className="w-4 h-4 shrink-0" />
