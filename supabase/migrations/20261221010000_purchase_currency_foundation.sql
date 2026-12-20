@@ -54,6 +54,7 @@ DECLARE
   v_functional text;
   v_result jsonb;
   v_purchase_id uuid;
+  v_existing public.purchases%rowtype;
 BEGIN
   IF auth.uid() IS NULL OR v_company IS NULL THEN
     RAISE EXCEPTION 'Authenticated active company context required' USING ERRCODE='42501';
@@ -79,6 +80,25 @@ BEGIN
   IF v_currency<>'MMK' AND v_functional IS NULL THEN
     RAISE EXCEPTION 'Company functional currency must be configured before a foreign-currency Purchase can be saved'
       USING ERRCODE='55000';
+  END IF;
+
+  IF p_purchase_id IS NOT NULL THEN
+    SELECT * INTO v_existing
+    FROM public.purchases p
+    WHERE p.id=p_purchase_id AND p.company_id=v_company
+    FOR UPDATE;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'Purchase not found in active company' USING ERRCODE='42501';
+    END IF;
+    IF EXISTS(SELECT 1 FROM public.grn g WHERE g.purchase_id=p_purchase_id AND g.company_id=v_company)
+       OR EXISTS(SELECT 1 FROM public.ap_payments ap WHERE ap.purchase_id=p_purchase_id AND ap.company_id=v_company) THEN
+      RAISE EXCEPTION 'Purchase currency and commercial terms are immutable after any receipt or payment activity'
+        USING ERRCODE='55000';
+    END IF;
+    IF v_currency<>'MMK' AND coalesce(v_existing.amount_paid,0)<>0 THEN
+      RAISE EXCEPTION 'A Purchase with an existing prepayment cannot be reclassified as foreign currency'
+        USING ERRCODE='55000';
+    END IF;
   END IF;
 
   v_result:=public.rpc_save_purchase_draft_v2(
