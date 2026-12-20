@@ -259,6 +259,8 @@ BEGIN
     OR (result->>'functional_amount')::numeric<>2100
     OR (SELECT functional_currency_code FROM public.shipment_cost_payables WHERE id=v_payable_id)<>'MMK'
     OR (SELECT functional_amount FROM public.shipment_cost_payables WHERE id=v_payable_id)<>2100
+    OR (SELECT fx_rate_id FROM public.shipment_cost_payables WHERE id=v_payable_id) IS NULL
+    OR (SELECT fx_conversion_snapshot_id FROM public.shipment_cost_payables WHERE id=v_payable_id) IS NULL
     OR (SELECT debit FROM public.ledger WHERE entry_group_id=group_id AND account_code='5200')<>2100
     OR (SELECT credit FROM public.ledger WHERE entry_group_id=group_id AND account_code='2100')<>2100
     OR (SELECT current_balance FROM public.contacts WHERE id=supplier_id)<>0 THEN
