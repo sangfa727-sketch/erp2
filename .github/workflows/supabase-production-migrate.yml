@@ -20,7 +20,7 @@ on:
         description: "Exact comma-separated local-only migration versions expected; use none when no migrations are pending"
         required: true
         type: string
-        default: "20261219030000"
+        # Intentionally no default: the operator must supply the exact reviewed pending set.
 
 permissions:
   contents: read
@@ -57,29 +57,38 @@ jobs:
           test "$EXPECTED_MAIN_SHA" = "$ACTUAL_SHA"
           test "$EXPECTED_MAIN_SHA" = "$REMOTE_SHA"
 
-      - name: Require exact-main CI checks to be green
+      - name: Require all exact-main CI checks to be green
         env:
           GH_TOKEN: ${{ github.token }}
           EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
         run: |
           set -euo pipefail
-          checks="$(gh api "repos/$GITHUB_REPOSITORY/commits/$EXPECTED_MAIN_SHA/check-runs" --jq '.check_runs')"
-          jq -e '
+          checks="$(gh api "repos/$GITHUB_REPOSITORY/commits/$EXPECTED_MAIN_SHA/check-runs?per_page=100" --jq '.check_runs')"
+          jq -e --arg sha "$EXPECTED_MAIN_SHA" '
             def successful($name):
-              any(.[]; .name == $name and .status == "completed" and .conclusion == "success");
-            successful("build") and
-            successful("POS total mismatch forward-migration contract") and
-            successful("Product stock insert ACL regression contract") and
-            successful("GRN forward-migration regression contract") and
-            successful("Shipment and Expense PostgreSQL 17 runtime") and
-            successful("API role privilege hardening PostgreSQL 17") and
-            successful("Ledger insert guard PostgreSQL 17") and
-            successful("COA seed PostgreSQL 17") and
-            successful("Opening stock PostgreSQL 17 runtime") and
-            successful("AR payment accounting-period PostgreSQL 17") and
-            successful("AP payment accounting-period PostgreSQL 17") and
-            successful("Expense accounting-period PostgreSQL 17") and
-            successful("Damaged Stock accounting-period PostgreSQL 17")
+              any(.[]; .name == $name and .head_sha == $sha and .status == "completed" and .conclusion == "success");
+            [
+              "build",
+              "POS total mismatch forward-migration contract",
+              "Product stock insert ACL regression contract",
+              "GRN forward-migration regression contract",
+              "Shipment and Expense PostgreSQL 17 runtime",
+              "API role privilege hardening PostgreSQL 17",
+              "Ledger insert guard PostgreSQL 17",
+              "COA seed PostgreSQL 17",
+              "Opening stock PostgreSQL 17 runtime",
+              "AR payment accounting-period PostgreSQL 17",
+              "AP payment accounting-period PostgreSQL 17",
+              "Expense accounting-period PostgreSQL 17",
+              "Damaged Stock accounting-period PostgreSQL 17",
+              "Sales accounting-period PostgreSQL 17",
+              "Shipment accounting-period PostgreSQL 17",
+              "Purchase to GRN PostgreSQL 17 runtime",
+              "Staff PIN hash upgrade PostgreSQL 17 runtime",
+              "Company A/B tenant isolation PostgreSQL 17 runtime",
+              "Voice parse route security contract",
+              "AI POS route security contract"
+            ] | all(.[]; successful(.))
           ' <<< "$checks" >/dev/null
 
       - name: Install pinned Supabase CLI
