@@ -12,6 +12,7 @@ const checks = [
   ['currency assignment is audit logged', migration.includes("'purchase_currency_saved'") && runtime.includes('Purchase currency assignment audit event is missing')],
   ['only active supported currencies are accepted', /currency_master c[\s\S]*?c\.currency_code=v_currency AND c\.is_active/.test(migration)],
   ['foreign prepayments are rejected', /Foreign-currency Purchase prepayment is disabled/.test(migration)],
+  ['foreign Purchase cannot create Products with transaction-currency base cost', migration.includes('Inline Product creation is disabled for foreign-currency Purchase') && runtime.includes('Foreign-currency inline Product creation contaminated functional-currency cost fields')],
   ['Purchase currency cannot change after receipt/payment activity', /Purchase currency and commercial terms are immutable after any receipt or payment activity/.test(migration)],
   ['direct Purchase updates enforce currency and prepayment invariants', migration.includes('CREATE TRIGGER purchase_currency_update_guard') && migration.includes('Foreign-currency Purchase cannot carry a legacy scalar prepayment')],
   ['foreign GRN posting fails closed at the database boundary', /CREATE TRIGGER purchase_currency_grn_guard[\s\S]*?fn_guard_purchase_currency_grn/.test(migration) && /Foreign-currency Purchase GRN is disabled/.test(migration)],
