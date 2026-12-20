@@ -34,9 +34,9 @@ BEGIN
     RAISE EXCEPTION 'ACCOUNTING: server aggregate omitted ledger rows or calculated an incorrect reconciliation: %', v_account;
   END IF;
   IF EXISTS (
-    SELECT 1 FROM jsonb_array_elements(v_result->'accounts') a
-    WHERE a->>'id'='bbbbbbbb-aaaa-4bbb-8bbb-bbbbbbbbb101'
-       OR a->>'name'='Deleted Bank'
+    SELECT 1 FROM jsonb_array_elements(v_result->'accounts') AS x(value)
+    WHERE value->>'id'='bbbbbbbb-aaaa-4bbb-8bbb-bbbbbbbbb101'
+       OR value->>'name'='Deleted Bank'
   ) THEN
     RAISE EXCEPTION 'TENANT/STATUS: cross-tenant or deleted bank account leaked';
   END IF;
