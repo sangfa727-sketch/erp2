@@ -12,7 +12,7 @@ Close the bank-account creation and balance-integrity gap without changing histo
 - Authenticated clients must not INSERT bank accounts directly.
 - Authenticated clients must not UPDATE `opening_balance` or `current_balance` directly.
 - Authenticated clients must not hard-DELETE bank accounts. Existing UI archive behavior is a tenant-scoped soft-delete/status update and must remain permission-checked.
-- Metadata updates may remain available only for explicitly granted columns and must be protected by tenant and `bank_accounts` permission checks.
+- Metadata updates may remain available only for the existing explicit allowlist: `account_name`, `account_number`, `account_type_id`, `is_active`, and `is_deleted`; they must be protected by tenant and `bank_accounts` permission checks.
 - Service operations and future SECURITY DEFINER RPCs must have explicit grants, fixed `search_path`, validated caller identity/tenant/permission, and no unintended API-role EXECUTE access.
 - RLS is not a substitute for SQL privileges; both layers must be tested independently.
 - Audit triggers record evidence but do not authorize, validate, or post an opening balance.
@@ -58,7 +58,7 @@ If any gate is unresolved, keep non-zero opening-balance posting disabled. Do no
 
 ### PR #1 — Security & Contract Foundation
 - Add isolated PostgreSQL 17 contract tests for target bank-account table privileges and RLS behavior.
-- Cover direct INSERT denial, direct DELETE denial, balance-column UPDATE denial, allowed metadata-only update, tenant isolation, and trusted service-role setup.
+- Cover direct INSERT denial, direct DELETE denial, balance-column UPDATE denial, the exact existing metadata/status update allowlist, tenant isolation, and trusted service-role setup.
 - Keep existing audit fixture behavior intact until the UI/RPC cutover.
 - Document the CoA `3000` exclusion and the PR compatibility boundary.
 - No Production DB writes, no deployed migration, and no historical data repair.
@@ -66,7 +66,7 @@ If any gate is unresolved, keep non-zero opening-balance posting disabled. Do no
 ### PR #2 — Controlled RPC & Atomic Cutover
 - Add a controlled bank-account creation RPC and, separately, an opening-balance posting RPC.
 - Switch the UI from direct INSERT to the controlled RPC.
-- In the same PR/cutover, revoke authenticated direct INSERT and hard DELETE; retain only explicitly allowed metadata/status column updates.
+- In the same PR/cutover, revoke authenticated direct INSERT and hard DELETE; retain only the explicitly allowed metadata/status column updates.
 - Apply company, permission, period, currency, finite precision, active-account, idempotency, payload-hash, row-lock, and rollback validations.
 - Implement reconciliation protection and PostgreSQL 17 runtime tests for opening journal, subsequent movements, no double count, tenant denial, duplicate requests, and failure rollback.
 - Non-zero posting remains blocked until the Accounting Policy Gate is satisfied.
