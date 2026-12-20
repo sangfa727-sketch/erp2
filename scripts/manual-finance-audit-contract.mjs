@@ -5,6 +5,8 @@ const bank = read('src/app/finance/bank-accounts/page.tsx')
 const expenses = read('src/app/expenses/page.tsx')
 const migration = read('supabase/migrations/20261217110000_manual_bank_expense_audit.sql')
 const bankCreation = read('supabase/migrations/20261221010000_controlled_bank_account_creation.sql')
+const bankReconciliation = read('supabase/migrations/20261221020000_bank_reconciliation_server_aggregate.sql')
+const moneyFlow = read('src/app/finance/money-flow/page.tsx')
 
 const checks = [
   ['bank account creation uses the controlled RPC and does not expose direct browser INSERT', bank.includes("supabase.rpc('rpc_create_bank_account_v1'") && !bank.includes("supabase.from('bank_accounts').insert(") && bankCreation.includes('rpc_create_bank_account_v1')],
@@ -23,6 +25,9 @@ const checks = [
   ['company deletion does not append orphan child-row events', migration.includes("current_setting('app.audit_archive_reason', true) = 'company_deletion'")],
   ['legacy unscoped bank accounts remain maintainable without fabricated tenant audit events', migration.includes('Legacy bank-account rows with NULL company_id') && migration.includes("TG_OP = 'INSERT' OR (TG_OP = 'UPDATE' AND OLD.company_id IS NOT NULL)")],
   ['trigger function is SECURITY DEFINER with fixed search_path and revoked API execution', migration.includes('SECURITY DEFINER') && migration.includes('SET search_path = pg_catalog, public, pg_temp') && migration.includes('FROM PUBLIC, anon, authenticated, service_role')],
+  ['bank reconciliation uses a server-side aggregate instead of a row-limited client ledger scan', moneyFlow.includes("supabase.rpc('rpc_get_bank_reconciliation_v1')") && !moneyFlow.includes("select('bank_account_id,debit,credit')")],
+  ['bank reconciliation snapshot is tenant-scoped, admin-only, non-deleted, and aggregates all ledger rows', bankReconciliation.includes('current_company_id()') && bankReconciliation.includes("NOT IN ('admin', 'owner')") && bankReconciliation.includes("coalesce(b.is_deleted, false) = false") && bankReconciliation.includes('sum(coalesce(l.debit, 0) - coalesce(l.credit, 0))')],
+  ['bank reconciliation snapshot RPC execution is restricted to authenticated users', bankReconciliation.includes('FROM PUBLIC, anon, service_role') && bankReconciliation.includes('TO authenticated')],
 ]
 
 let failed = false
