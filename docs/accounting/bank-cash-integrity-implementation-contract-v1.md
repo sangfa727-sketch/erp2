@@ -63,13 +63,16 @@ If any gate is unresolved, keep non-zero opening-balance posting disabled. Do no
 - Document the CoA `3000` exclusion and the PR compatibility boundary.
 - No Production DB writes, no deployed migration, and no historical data repair.
 
-### PR #2 — Controlled RPC & Atomic Cutover
-- Add a controlled bank-account creation RPC and, separately, an opening-balance posting RPC.
-- Switch the UI from direct INSERT to the controlled RPC.
-- In the same PR/cutover, revoke authenticated direct INSERT and hard DELETE; retain only the explicitly allowed metadata/status column updates.
-- Apply company, permission, period, currency, finite precision, active-account, idempotency, payload-hash, row-lock, and rollback validations.
-- Implement reconciliation protection and PostgreSQL 17 runtime tests for opening journal, subsequent movements, no double count, tenant denial, duplicate requests, and failure rollback.
-- Non-zero posting remains blocked until the Accounting Policy Gate is satisfied.
+### PR #2 — Controlled Zero-Balance Creation & Atomic Cutover
+- Add a SECURITY DEFINER bank-account creation RPC that derives company context from the authenticated identity and requires the bank_accounts manual permission.
+- The creation RPC accepts metadata only and always writes opening_balance = 0 and current_balance = 0. It has no opening-balance input parameter and creates no GL journal.
+- Use a dedicated company-scoped idempotency table with canonical payload hash, advisory transaction lock, replay response, and changed-payload rejection. Do not reuse the legacy idempotency_keys table, which has no request-hash column.
+- Validate account name/number bounds, active account type, and global-or-same-company account-type ownership.
+- Switch the UI from direct INSERT to the controlled RPC. Keep one generated idempotency key for the modal submission/retry lifecycle.
+- In the same PR/cutover, revoke authenticated direct INSERT and hard DELETE, remove balance-column UPDATE, and retain only the explicit metadata/status update allowlist.
+- Keep the existing tenant-scoped soft-archive UI behavior.
+- Add isolated PostgreSQL 17 runtime tests for permissions, tenant isolation, account-type ownership, zero-balance invariants, duplicate replay, changed-payload rejection, direct-write denial, and atomic rollback.
+- Do not add or enable an opening-balance posting RPC in this PR. A separate posting RPC and its reconciliation tests require the Accounting Policy Gate and a separately reviewed design. Non-zero posting remains blocked.
 
 ### Future Phase — Company-wide Opening Balance Setup
 Build the reusable company-wide workflow for assets, liabilities, equity, bank, cash, and inventory. Bank-account creation must not create an isolated equity balance. The workflow must reconcile opening subledgers to the opening trial balance before normal posting is enabled.
