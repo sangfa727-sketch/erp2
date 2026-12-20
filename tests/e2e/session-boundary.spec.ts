@@ -95,7 +95,7 @@ test('Staff Username + PIN login verifies credentials, calls PIN upgrade, and es
   })
 
   await page.goto('/staff-login')
-  await expect(page.getByText('Synthetic Test Company')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Synthetic Test Company' })).toBeVisible()
   await page.getByPlaceholder('ဝန်ထမ်း နာမည် / Username').fill('Q')
 
   for (const digit of ['9', '9', '9', '9']) {
