@@ -4,6 +4,7 @@ let authUserRequests = 0
 let allowValidOtp = false
 let allowValidStaffLogin = false
 let loginVerifierRequests = 0
+let pinUpgradeRequests = 0
 
 const staffProfileId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
 const staffCompanyId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
@@ -59,7 +60,7 @@ const server = createServer(async (request, response) => {
   }
 
   if (url.pathname === '/__test/requests') {
-    sendJson(response, 200, { authUserRequests, loginVerifierRequests })
+    sendJson(response, 200, { authUserRequests, loginVerifierRequests, pinUpgradeRequests })
     return
   }
 
@@ -68,6 +69,7 @@ const server = createServer(async (request, response) => {
     allowValidOtp = false
     allowValidStaffLogin = false
     loginVerifierRequests = 0
+    pinUpgradeRequests = 0
     response.writeHead(204).end()
     return
   }
@@ -106,6 +108,7 @@ const server = createServer(async (request, response) => {
   }
 
   if (url.pathname === '/rest/v1/rpc/rpc_upgrade_staff_pin_hash' && request.method === 'POST') {
+    pinUpgradeRequests += 1
     const payload = await readJson(request)
     if (
       payload?.p_profile_id !== staffProfileId ||
