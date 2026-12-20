@@ -52,6 +52,7 @@ export default function MoneyFlowLedgerPage() {
   const [caseEvents, setCaseEvents] = useState<any[]>([])
   const [caseLoading, setCaseLoading] = useState(false)
   const [caseError, setCaseError] = useState<string | null>(null)
+  const [caseEvidenceUploading, setCaseEvidenceUploading] = useState(false)
   const [caseStatusFilter, setCaseStatusFilter] = useState('all')
   const [caseSeverityFilter, setCaseSeverityFilter] = useState('all')
   const [ledgerDetails, setLedgerDetails] = useState<any[]>([])
@@ -368,7 +369,7 @@ export default function MoneyFlowLedgerPage() {
       if (!companyId || requestId !== caseTimelineSequence.current) return
       const [{ data: events, error: eventsError }, { data: evidence, error: evidenceError }] = await Promise.all([
         supabase.from('discrepancy_case_events').select('id,event_type,actor_id,from_status,to_status,reason,payload,created_at').eq('company_id', companyId).eq('case_id', caseId).order('created_at'),
-        supabase.from('discrepancy_evidence').select('id,evidence_type,storage_uri,content_sha256,caption,added_by,created_at').eq('company_id', companyId).eq('case_id', caseId).order('created_at'),
+        supabase.from('discrepancy_evidence').select('id,evidence_type,storage_uri,content_sha256,caption,added_by,created_at,file_name,mime_type,file_size_bytes').eq('company_id', companyId).eq('case_id', caseId).order('created_at'),
       ])
       if (requestId !== caseTimelineSequence.current || await getCompanyId() !== companyId) return
       if (eventsError || evidenceError) {
@@ -444,6 +445,80 @@ export default function MoneyFlowLedgerPage() {
       return
     }
     await loadCaseTimeline(caseId)
+  }
+
+
+  const uploadCaseFile = async (file: File) => {
+    const caseId = selectedCaseId
+    if (!caseId || caseEvidenceUploading) return
+    const allowed: Record<string,string> = { 'application/pdf':'pdf', 'image/jpeg':'jpg', 'image/png':'png' }
+    const extension = file.name.split('.').pop()?.toLowerCase() || ''
+    if (file.size < 1 || file.size > 10 * 1024 * 1024 || !allowed[file.type]
+      || !(file.type === 'image/jpeg' ? ['jpg','jpeg'].includes(extension) : extension === allowed[file.type])) {
+      setCaseError('PDF, JPG သို့ PNG ဖိုင်သာ ခွင့်ပြုသည်။ အများဆုံး 10 MB ဖြစ်ရမည်။')
+      return
+    }
+    const caption = window.prompt('Evidence အတွက် ရှင်းလင်းချက် ရေးပါ', file.name)
+    if (!caption?.trim() || caption.trim().length > 1000) return
+    const actionId = ++caseActionSequence.current
+    const timelineId = caseTimelineSequence.current
+    let companyId: string | null = null
+    try {
+      companyId = await getCompanyId()
+    } catch {
+      setCaseError('Company context မရနိုင်ပါ။ Evidence Upload ကို မလုပ်ဆောင်နိုင်ပါ။')
+      return
+    }
+    if (!companyId || selectedCaseId !== caseId || actionId !== caseActionSequence.current || timelineId !== caseTimelineSequence.current) return
+    const objectPath = companyId + '/' + caseId + '/' + crypto.randomUUID() + '.' + extension
+    let objectUploaded = false
+    setCaseEvidenceUploading(true)
+    setCaseError(null)
+    try {
+      const { error: uploadError } = await supabase.storage.from('discrepancy-evidence').upload(objectPath, file, {
+        contentType: file.type, upsert: false, cacheControl: '0',
+      })
+      if (uploadError) {
+        setCaseError('Evidence ဖိုင် Upload မအောင်မြင်ပါ။ ' + uploadError.message)
+        return
+      }
+      objectUploaded = true
+      const stillCurrent = actionId === caseActionSequence.current && timelineId === caseTimelineSequence.current
+        && selectedCaseId === caseId && await getCompanyId() === companyId
+      if (!stillCurrent) {
+        await supabase.storage.from('discrepancy-evidence').remove([objectPath])
+        return
+      }
+      const { error: finalizeError } = await supabase.functions.invoke('discrepancy-evidence-finalize', {
+        body: { caseId, objectPath, caption: caption.trim(), fileName: file.name },
+      })
+      if (finalizeError) {
+        await supabase.storage.from('discrepancy-evidence').remove([objectPath])
+        setCaseError('Evidence hash စစ်ဆေး/သိမ်းဆည်းမှု မအောင်မြင်ပါ။ ' + finalizeError.message)
+      } else if (actionId === caseActionSequence.current && timelineId === caseTimelineSequence.current
+        && selectedCaseId === caseId && await getCompanyId() === companyId) {
+        await loadCaseTimeline(caseId)
+      }
+    } catch (error) {
+      if (objectUploaded) {
+        await supabase.storage.from('discrepancy-evidence').remove([objectPath]).catch(() => undefined)
+      }
+      setCaseError('Evidence Upload မအောင်မြင်ပါ။ ' + (error instanceof Error ? error.message : 'Unknown error'))
+    } finally {
+      setCaseEvidenceUploading(false)
+    }
+  }
+
+  const downloadCaseEvidence = async (storageUri: string) => {
+    const prefix = 'storage://discrepancy-evidence/'
+    if (!storageUri.startsWith(prefix)) return
+    const path = storageUri.slice(prefix.length)
+    const { data, error } = await supabase.storage.from('discrepancy-evidence').createSignedUrl(path, 60, { download: true })
+    if (error || !data?.signedUrl) {
+      setCaseError('Private Evidence ဖိုင်ကို ဖွင့်ခွင့်မရပါ။')
+      return
+    }
+    window.location.assign(data.signedUrl)
   }
 
   const transitionCase = async (nextStatus: string) => {
@@ -628,11 +703,11 @@ export default function MoneyFlowLedgerPage() {
             {!discrepancyCases.filter((c:any)=>(caseStatusFilter==='all'||c.status===caseStatusFilter)&&(caseSeverityFilter==='all'||c.severity===caseSeverityFilter)).length && !caseError && <p className="text-xs text-[var(--color-text-secondary)]">ရွေးထားသော Filter နှင့် ကိုက်ညီသည့် Case မရှိပါ။</p>}
           </div>
           {selectedCaseId && <div className="mt-3 rounded-xl border border-line p-3">
-            <div className="flex items-center justify-between gap-2"><b className="text-sm">Case Investigation Timeline</b><div className="flex gap-1"><button className="text-xs underline min-h-11 px-2" onClick={()=>void addCaseNote()}>Add evidence note</button><button className="text-xs underline min-h-11 px-2" onClick={()=>{caseTimelineSequence.current+=1;caseActionSequence.current+=1;setSelectedCaseId(null);setCaseEvents([]);setCaseLoading(false);setCaseError(null)}}>Close</button></div></div>
+            <div className="flex flex-wrap items-center justify-between gap-2"><b className="text-sm">Case Investigation Timeline</b><div className="flex flex-wrap items-center gap-1"><button className="text-xs underline min-h-11 px-2" onClick={()=>void addCaseNote()}>Add evidence note</button><label className={"text-xs underline min-h-11 px-2 flex items-center cursor-pointer "+(caseEvidenceUploading?"opacity-50 pointer-events-none":"")}><input type="file" className="hidden" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" disabled={caseEvidenceUploading} onChange={e=>{const f=e.target.files?.[0];if(f)void uploadCaseFile(f);e.target.value="";}}/>Upload evidence file</label><button className="text-xs underline min-h-11 px-2" onClick={()=>{caseTimelineSequence.current+=1;caseActionSequence.current+=1;setSelectedCaseId(null);setCaseEvents([]);setCaseLoading(false);setCaseError(null)}}>Close</button></div></div>{caseEvidenceUploading && <p className="text-xs text-[var(--color-text-secondary)]">Uploading and verifying evidence…</p>}
             {caseLoading ? <p className="text-xs py-3">Loading timeline…</p> : <div className="mt-2 space-y-2">{caseEvents.map((e:any)=><div key={e.rowType+'-'+e.id} className="border-l-2 border-line pl-3 py-1">
               <p className="text-xs font-semibold">{e.event_type?.replaceAll('_',' ')} · {new Date(e.created_at).toLocaleString()}</p><p className="text-xs text-[var(--color-text-secondary)]">Actor: {e.actor_id}</p>{e.reason && <p className="text-xs">{e.reason}</p>}
               {e.payload?.root_cause && <p className="text-xs">Root cause: {e.payload.root_cause}</p>}
-              {e.rowType==='evidence' && <p className="text-xs break-all">SHA-256: {e.content_sha256 || 'Not supplied'} · {e.storage_uri || ''}</p>}
+              {e.rowType==='evidence' && <><p className="text-xs break-all">{e.file_name || e.evidence_type} · {e.mime_type || 'Note'} · {e.file_size_bytes ? (e.file_size_bytes/1024/1024).toFixed(2)+' MB' : '—'}</p><p className="text-xs break-all">SHA-256: {e.content_sha256 || 'Not supplied'}</p>{e.storage_uri?.startsWith('storage://discrepancy-evidence/') && <button className="text-xs underline min-h-9" onClick={()=>void downloadCaseEvidence(e.storage_uri)}>Download private evidence</button>}</>}
             </div>)}</div>}
             {(() => { const c=discrepancyCases.find((x:any)=>x.id===selectedCaseId); if(!c) return null; const next:Record<string,string>={open:'investigating',investigating:'awaiting_approval',awaiting_approval:'resolved',resolved:'verified',verified:'closed'}; const n=next[c.status]; return n ? <button onClick={()=>void transitionCase(n)} className="mt-3 min-h-11 px-3 rounded-lg bg-[var(--color-primary)] text-white text-xs font-semibold">Move to {n.replaceAll('_',' ')}</button> : <p className="mt-3 text-xs">Case closed.</p> })()}
           </div>}

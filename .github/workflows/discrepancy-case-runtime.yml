@@ -4,12 +4,16 @@ on:
   pull_request:
     paths:
       - 'supabase/migrations/*discrepancy_case*'
+      - 'supabase/migrations/*discrepancy_evidence*'
+      - 'supabase/functions/discrepancy-evidence-finalize/**'
       - 'supabase/tests/discrepancy_case_runtime.sql'
       - '.github/workflows/discrepancy-case-runtime.yml'
   push:
     branches: [main]
     paths:
       - 'supabase/migrations/*discrepancy_case*'
+      - 'supabase/migrations/*discrepancy_evidence*'
+      - 'supabase/functions/discrepancy-evidence-finalize/**'
       - 'supabase/tests/discrepancy_case_runtime.sql'
       - '.github/workflows/discrepancy-case-runtime.yml'
 

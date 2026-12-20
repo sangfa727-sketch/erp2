@@ -9,7 +9,20 @@ BEGIN
 END
 $roles$;
 
+GRANT USAGE ON SCHEMA public TO anon,authenticated,service_role;
+
 CREATE SCHEMA IF NOT EXISTS auth;
+CREATE SCHEMA IF NOT EXISTS storage;
+GRANT USAGE ON SCHEMA auth TO anon,authenticated,service_role;
+GRANT USAGE ON SCHEMA storage TO anon,authenticated,service_role;
+CREATE TABLE storage.buckets(id text PRIMARY KEY,name text NOT NULL,public boolean NOT NULL,file_size_limit bigint,allowed_mime_types text[]);
+CREATE TABLE storage.objects(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),bucket_id text NOT NULL,name text NOT NULL,owner_id text);
+ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
+GRANT SELECT,INSERT,DELETE ON storage.objects TO authenticated;
+CREATE OR REPLACE FUNCTION auth.jwt()
+RETURNS jsonb LANGUAGE sql STABLE AS $jwt$
+ SELECT coalesce(nullif(current_setting('test.jwt',true),'')::jsonb,jsonb_build_object('role',current_user))
+$jwt$;
 CREATE OR REPLACE FUNCTION auth.uid()
 RETURNS uuid LANGUAGE sql STABLE AS $uid$
   SELECT nullif(current_setting('test.user_id',true),'')::uuid
@@ -27,6 +40,10 @@ CREATE TABLE public.profiles(
 CREATE OR REPLACE FUNCTION public.current_company_id()
 RETURNS uuid LANGUAGE sql STABLE AS $company$
   SELECT nullif(current_setting('test.company_id',true),'')::uuid
+$company$;
+CREATE OR REPLACE FUNCTION public.get_my_company_id()
+RETURNS uuid LANGUAGE sql STABLE AS $company$
+  SELECT public.current_company_id()
 $company$;
 CREATE OR REPLACE FUNCTION public.fn_has_manual_permission(p_required text[])
 RETURNS boolean LANGUAGE sql STABLE AS $permission$
@@ -50,7 +67,7 @@ INSERT INTO public.profiles(id,auth_user_id,company_id,role) VALUES
  ('33333333-3333-4333-8333-333333333333','33333333-3333-4333-8333-333333333333','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','owner');
 
 \ir ../migrations/20261219100000_persistent_discrepancy_case_foundation.sql
-\ir ../migrations/20261219100000_persistent_discrepancy_case_foundation.sql
+\ir ../migrations/20261220233001_discrepancy_evidence_private_upload.sql
 
 DO $runtime$
 DECLARE
@@ -102,7 +119,7 @@ BEGIN
 
   -- Evidence requires a valid digest and is recorded in the event stream atomically.
   v_evidence := public.rpc_add_discrepancy_evidence(
-    v_case,'document','storage://synthetic/evidence-1',
+    v_case,'note',NULL,
     repeat('a',64),'Synthetic supplier statement'
   );
   IF NOT EXISTS (SELECT 1 FROM public.discrepancy_evidence WHERE id=v_evidence AND case_id=v_case)
@@ -160,7 +177,7 @@ BEGIN
     INSERT INTO public.discrepancy_evidence(
       company_id,case_id,evidence_type,content_sha256,caption,added_by
     ) VALUES (
-      'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',v_case,'hash',repeat('b',64),
+      'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',v_case,'note',repeat('b',64),
       'Cross-company evidence link','33333333-3333-4333-8333-333333333333'
     );
     RAISE EXCEPTION 'Cross-company evidence link unexpectedly succeeded';
@@ -206,6 +223,130 @@ BEGIN
 END
 $runtime$;
 
+-- Private evidence upload and trusted finalization checks.
+SELECT set_config('test.company_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
+SELECT set_config('test.user_id','11111111-1111-4111-8111-111111111111',false);
+SELECT set_config('test.money_flow_permission','yes',false);
+SELECT set_config('test.jwt','{"role":"authenticated"}',false);
+SELECT set_config('test.case_id',(SELECT id::text FROM public.discrepancy_cases WHERE company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' LIMIT 1),false);
+SET ROLE authenticated;
+DO $storage_upload$
+DECLARE v_case uuid;
+BEGIN
+ v_case := current_setting('test.case_id')::uuid;
+ INSERT INTO storage.objects(bucket_id,name,owner_id)
+ VALUES('discrepancy-evidence','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/'||v_case::text||'/44444444-4444-4444-8444-444444444444.pdf',auth.uid()::text);
+ IF (SELECT count(*) FROM storage.objects WHERE bucket_id='discrepancy-evidence')<>1 THEN RAISE EXCEPTION 'Tenant A cannot read its own evidence'; END IF;
+ INSERT INTO storage.objects(bucket_id,name,owner_id)
+ VALUES('discrepancy-evidence','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/'||v_case::text||'/66666666-6666-4666-8666-666666666666.pdf',auth.uid()::text);
+ INSERT INTO storage.objects(bucket_id,name,owner_id)
+ VALUES('discrepancy-evidence','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/'||v_case::text||'/88888888-8888-4888-8888-888888888888.pdf','33333333-3333-4333-8333-333333333333');
+ IF (SELECT count(*) FROM storage.objects WHERE bucket_id='discrepancy-evidence')<>2 THEN
+  RAISE EXCEPTION 'A user can read another user’s unfinalized upload';
+ END IF;
+ BEGIN
+  PERFORM public.rpc_add_discrepancy_evidence(v_case,'document',
+   'storage://discrepancy-evidence/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/'||v_case::text||'/77777777-7777-4777-8777-777777777777.pdf',
+   repeat('a',64),'Forged client file hash');
+  RAISE EXCEPTION 'Authenticated caller forged a file evidence record';
+ EXCEPTION WHEN insufficient_privilege THEN NULL;
+ END;
+ BEGIN
+  PERFORM public.rpc_add_discrepancy_evidence(v_case,'document',NULL,repeat('c',64),'Forged document metadata');
+  RAISE EXCEPTION 'Authenticated caller forged a document without private storage';
+ EXCEPTION WHEN insufficient_privilege THEN NULL;
+ END;
+ BEGIN
+  INSERT INTO storage.objects(bucket_id,name,owner_id)
+  VALUES('discrepancy-evidence','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/'||v_case::text||'/55555555-5555-4555-8555-555555555555.pdf',auth.uid()::text);
+  RAISE EXCEPTION 'Cross-tenant evidence upload unexpectedly succeeded';
+ EXCEPTION WHEN insufficient_privilege OR check_violation THEN NULL;
+ END;
+ DELETE FROM storage.objects WHERE name='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/'||v_case::text||'/44444444-4444-4444-8444-444444444444.pdf';
+ IF EXISTS(SELECT 1 FROM storage.objects WHERE name='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/'||v_case::text||'/44444444-4444-4444-8444-444444444444.pdf') THEN
+  RAISE EXCEPTION 'Owner could not clean up an unfinalized upload';
+ END IF;
+END
+$storage_upload$;
+RESET ROLE;
+
+DO $finalize_acl$
+BEGIN
+ IF has_function_privilege('authenticated','public.rpc_finalize_discrepancy_evidence(uuid,uuid,uuid,text,text,text,text,text,text,bigint)','EXECUTE')
+  OR NOT has_function_privilege('service_role','public.rpc_finalize_discrepancy_evidence(uuid,uuid,uuid,text,text,text,text,text,text,bigint)','EXECUTE') THEN
+  RAISE EXCEPTION 'Evidence finalizer RPC is not service-role-only';
+ END IF;
+END
+$finalize_acl$;
+
+SELECT set_config('test.jwt','{"role":"service_role"}',false);
+SET ROLE service_role;
+DO $finalize_runtime$
+DECLARE v_case uuid; v_id uuid; v_replay uuid; v_uri text;
+BEGIN
+ v_case := current_setting('test.case_id')::uuid;
+ v_uri := 'storage://discrepancy-evidence/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/'||v_case::text||'/66666666-6666-4666-8666-666666666666.pdf';
+ v_id := public.rpc_finalize_discrepancy_evidence('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',v_case,
+  '11111111-1111-4111-8111-111111111111',v_uri,repeat('b',64),'Synthetic invoice','document','invoice.pdf','application/pdf',128);
+ v_replay := public.rpc_finalize_discrepancy_evidence('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',v_case,
+  '11111111-1111-4111-8111-111111111111',v_uri,repeat('b',64),'Synthetic invoice','document','invoice.pdf','application/pdf',128);
+ IF v_replay IS DISTINCT FROM v_id THEN RAISE EXCEPTION 'Evidence replay was not idempotent'; END IF;
+ PERFORM set_config('test.finalized_evidence_id',v_id::text,false);
+END
+$finalize_runtime$;
+RESET ROLE;
+DO $finalize_assert$
+DECLARE v_id uuid := current_setting('test.finalized_evidence_id')::uuid;
+BEGIN
+ IF NOT EXISTS(SELECT 1 FROM public.discrepancy_evidence WHERE id=v_id AND file_size_bytes=128 AND mime_type='application/pdf')
+  OR NOT EXISTS(SELECT 1 FROM public.discrepancy_case_events WHERE payload->>'hash_verified_server_side'='true') THEN
+  RAISE EXCEPTION 'Finalizer did not record metadata and event atomically';
+ END IF;
+END
+$finalize_assert$;
+
+SELECT set_config('test.company_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
+SELECT set_config('test.user_id','11111111-1111-4111-8111-111111111111',false);
+SELECT set_config('test.money_flow_permission','yes',false);
+SELECT set_config('test.jwt','{"role":"authenticated"}',false);
+SET ROLE authenticated;
+DO $finalized_object_immutable$
+DECLARE v_case uuid := current_setting('test.case_id')::uuid;
+BEGIN
+ DELETE FROM storage.objects WHERE name='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/'||v_case::text||'/66666666-6666-4666-8666-666666666666.pdf';
+ IF NOT EXISTS(SELECT 1 FROM storage.objects WHERE name='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/'||v_case::text||'/66666666-6666-4666-8666-666666666666.pdf') THEN
+  RAISE EXCEPTION 'Finalized evidence object was deletable';
+ END IF;
+END
+$finalized_object_immutable$;
+RESET ROLE;
+
+SELECT set_config('test.company_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
+SELECT set_config('test.user_id','11111111-1111-4111-8111-111111111111',false);
+SELECT set_config('test.money_flow_permission','yes',false);
+SELECT set_config('test.jwt','{"role":"authenticated"}',false);
+SET ROLE authenticated;
+DO $finalized_object_immutable$
+DECLARE v_case uuid := current_setting('test.case_id')::uuid;
+BEGIN
+ DELETE FROM storage.objects WHERE name='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/'||v_case::text||'/66666666-6666-4666-8666-666666666666.pdf';
+ IF NOT EXISTS(SELECT 1 FROM storage.objects WHERE name='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/'||v_case::text||'/66666666-6666-4666-8666-666666666666.pdf') THEN
+  RAISE EXCEPTION 'Finalized evidence object was deletable';
+ END IF;
+END
+$finalized_object_immutable$;
+RESET ROLE;
+SELECT set_config('test.user_id','22222222-2222-4222-8222-222222222222',false);
+SET ROLE authenticated;
+DO $finalized_object_shared_read$
+BEGIN
+ IF (SELECT count(*) FROM storage.objects WHERE bucket_id='discrepancy-evidence')<>1 THEN
+  RAISE EXCEPTION 'Authorized company user cannot read finalized evidence or can read another user’s pending upload';
+ END IF;
+END
+$finalized_object_shared_read$;
+RESET ROLE;
+
 -- Exercise the actual authenticated RLS boundary, not only the SECURITY DEFINER RPC guard.
 SELECT set_config('test.company_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
 SELECT set_config('test.money_flow_permission','yes',false);
@@ -213,8 +354,8 @@ SET ROLE authenticated;
 DO $tenant_a_read$
 BEGIN
   IF (SELECT count(*) FROM public.discrepancy_cases) <> 1
-     OR (SELECT count(*) FROM public.discrepancy_case_events) <> 7
-     OR (SELECT count(*) FROM public.discrepancy_evidence) <> 1 THEN
+     OR (SELECT count(*) FROM public.discrepancy_case_events) <> 8
+     OR (SELECT count(*) FROM public.discrepancy_evidence) <> 2 THEN
     RAISE EXCEPTION 'Tenant A cannot read its complete discrepancy case history';
   END IF;
 END
@@ -227,7 +368,8 @@ DO $tenant_b_read$
 BEGIN
   IF (SELECT count(*) FROM public.discrepancy_cases) <> 0
      OR (SELECT count(*) FROM public.discrepancy_case_events) <> 0
-     OR (SELECT count(*) FROM public.discrepancy_evidence) <> 0 THEN
+     OR (SELECT count(*) FROM public.discrepancy_evidence) <> 0
+     OR (SELECT count(*) FROM storage.objects WHERE bucket_id='discrepancy-evidence') <> 0 THEN
     RAISE EXCEPTION 'Tenant B can read Tenant A discrepancy data';
   END IF;
 END
