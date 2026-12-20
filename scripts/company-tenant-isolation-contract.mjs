@@ -65,4 +65,32 @@ for (const name of [
   assert.match(policy(name), /with check/, name + ' must validate resulting row tenant');
 }
 
+
+const companyPolicyMigration = fs.readFileSync(
+  'supabase/migrations/20261213081926_20261210100000_owner_admin_permission_ceiling.sql',
+  'utf8',
+);
+const companySelect = migration.match(
+  /create\s+policy\s+companies_select[\s\S]*?;/i,
+)?.[0]?.toLowerCase() ?? '';
+assert.match(companySelect, /for select\s+to authenticated/, 'Company Registry must not be anonymously readable');
+assert.match(companySelect, /id\s*=\s*public\.get_my_company_id\(\)/, 'Company Registry reads must be tenant-scoped');
+
+const companyUpdate = companyPolicyMigration.match(
+  /create\s+policy\s+companies_update[\s\S]*?;/i,
+)?.[0]?.toLowerCase() ?? '';
+assert.match(companyUpdate, /for update to authenticated/, 'Company Registry updates must be authenticated');
+assert.match(companyUpdate, /id\s*=\s*public\.get_my_company_id\(\)/, 'Company Registry updates must be tenant-scoped');
+assert.match(companyUpdate, /current_user_role\(\)/, 'Company Registry updates must check caller role');
+assert.match(companyUpdate, /owner/, 'Company Registry updates must allow Owner');
+assert.match(companyUpdate, /admin/, 'Company Registry updates must allow Admin');
+assert.match(companyUpdate, /with check/, 'Company Registry updates must validate resulting row');
+
+for (const view of ['v_ap_outstanding', 'v_ar_outstanding', 'v_best_sellers', 'v_monthly_revenue', 'view_account_balances']) {
+  assert.ok(
+    migration.toLowerCase().includes('alter view public.' + view + ' set (security_invoker = true)'),
+    view + ' must use security_invoker=true',
+  );
+}
+
 console.log('Company tenant-isolation source contract: production policy assertions passed');
