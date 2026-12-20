@@ -24,7 +24,7 @@ interface GRN {
   supplier_id: string | null; vehicle_no: string | null; carrier_name: string | null
   notes: string | null; purchase_id?: string | null; supplier?: { contact_name: string }; purchase?: { po_no: string; is_received: boolean }; items?: any[]
 }
-interface Purchase { id: string; po_no: string; supplier_id: string | null; is_received: boolean; supplier?: { contact_name: string }; items: any[] }
+interface Purchase { id: string; po_no: string; supplier_id: string | null; purchase_currency_code?: string | null; is_received: boolean; supplier?: { contact_name: string }; items: any[] }
 interface LineItem {
   product_id: string; product_name: string; qty_received: any; qty_good: any; qty_damaged: any; unit_cost: any
   batch_no: string; unit: string
@@ -70,7 +70,7 @@ export default function GRNPage() {
       }
       const [{ data: grnData, error: grnError }, { data: purchaseData, error: purchaseError }] = await Promise.all([
         supabase.from('grn').select('*, supplier:supplier_id(contact_name), purchase:purchase_id(po_no,is_received), items:grn_items(id,qty_received,qty_good,qty_damaged,unit_cost,batch_no,product:product_id(name,unit))').eq('company_id', cid).order('received_date', { ascending: false }),
-        supabase.from('purchases').select('id,po_no,supplier_id,is_received,supplier:supplier_id(contact_name),items:purchase_items(id,product_id,qty,unit_price,received_qty,product:product_id(name,unit))').eq('company_id', cid).eq('is_received', false).order('created_at', { ascending: false }),
+        supabase.from('purchases').select('id,po_no,supplier_id,purchase_currency_code,is_received,supplier:supplier_id(contact_name),items:purchase_items(id,product_id,qty,unit_price,received_qty,product:product_id(name,unit))').eq('company_id', cid).eq('is_received', false).order('created_at', { ascending: false }),
       ])
       if (grnError) throw grnError
       if (purchaseError) throw purchaseError
@@ -80,7 +80,7 @@ export default function GRNPage() {
       if (confirmedCompanyId !== initialCompanyId) throw new Error('Active company changed during GRN refresh')
       requestedCompanyId = initialCompanyId
       setGrns((grnData as any) || [])
-      setPurchases(((purchaseData as any[]) || []).filter(p => !p.is_received && !!p.supplier_id && (p.items || []).some((item:any) => Number(item.received_qty || 0) < Number(item.qty))))
+      setPurchases(((purchaseData as any[]) || []).filter(p => !p.is_received && p.purchase_currency_code === 'MMK' && !!p.supplier_id && (p.items || []).some((item:any) => Number(item.received_qty || 0) < Number(item.qty))))
       setLoadedCompanyId(cid)
     } catch (error) {
       console.error('[GRN] load failed:', error)

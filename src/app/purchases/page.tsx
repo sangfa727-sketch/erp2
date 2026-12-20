@@ -31,6 +31,7 @@ export default function PurchasesPage() {
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState('')
   const [supplierId, setSupplierId] = useState('')
+  const [purchaseCurrencyCode, setPurchaseCurrencyCode] = useState('MMK')
   const [payType, setPayType] = useState<'cash'|'credit'>('cash')
   const [amountPaid, setAmountPaid] = useState('')
   const [amountPaidTouched, setAmountPaidTouched] = useState(false)
@@ -140,7 +141,7 @@ export default function PurchasesPage() {
   const qtyText = (value: number) => Number(value || 0).toLocaleString()
 
   const itemsTotal = lines.reduce((s,l)=>s+(Number(l.qty)*Number(l.unit_price)),0)
-  const paidAmt = payType==='cash' ? (amountPaidEditing || amountPaidTouched ? Number(amountPaid||0) : itemsTotal) : 0
+  const paidAmt = purchaseCurrencyCode !== 'MMK' ? 0 : payType==='cash' ? (amountPaidEditing || amountPaidTouched ? Number(amountPaid||0) : itemsTotal) : 0
   const balance = itemsTotal - paidAmt
 
   // Commit only when the user deliberately leaves the payment field. On mobile,
@@ -175,7 +176,7 @@ export default function PurchasesPage() {
 
   const openAdd = ()=>{
     setEditingPurchaseId(null)
-    setSupplierId('');setPayType('cash');setAmountPaid('');setAmountPaidTouched(false);setAmountPaidEditing(false)
+    setSupplierId('');setPurchaseCurrencyCode('MMK');setPayType('cash');setAmountPaid('');setAmountPaidTouched(false);setAmountPaidEditing(false)
     setLines([{product_id:'',product_name:'',qty:'',unit_price:'',unit:'ခု'}])
     setMsg('');setModal({mode:'add'})
   }
@@ -186,6 +187,7 @@ export default function PurchasesPage() {
       return
     }
     setEditingPurchaseId(p.id)
+    setPurchaseCurrencyCode(p.purchase_currency_code || '')
     setSupplierId(p.supplier_id||'')
     setPayType(Number(p.amount_paid)>0?'cash':'credit')
     setAmountPaid(String(p.amount_paid||''));setAmountPaidTouched(Number(p.amount_paid||0)>0);setAmountPaidEditing(false)
@@ -234,6 +236,7 @@ export default function PurchasesPage() {
       return
     }
     if (saveInFlightRef.current) return
+    if(!purchaseCurrencyCode){setMsg('ဤ Purchase ၏ Currency ကို အတည်ပြုပြီး ရွေးချယ်ပါ။ Legacy Currency ကို အလိုအလျောက် မသတ်မှတ်ပါ။');return}
     if(lines.length === 0){setMsg(t.pur_product_select);return}
     if(lines.some(l=>!l.product_id&&!(l.isNew&&l.newName?.trim()))){setMsg(t.pur_product_select);return}
     if(lines.some(l=>!l.qty||!Number.isFinite(Number(l.qty))||Number(l.qty)<=0)){setMsg(t.pur_err_qty);return}
@@ -255,11 +258,12 @@ export default function PurchasesPage() {
         unit_price:Number(l.unit_price),
       }))
 
-      const {data,error} = await supabase.rpc('rpc_save_purchase_draft_v2', {
+      const {data,error} = await supabase.rpc('rpc_save_purchase_draft_currency_v1', {
         p_purchase_id:purchaseId,
         p_supplier_id:supplierId||null,
         p_items:purchaseItems,
         p_amount_paid:paidAmt,
+        p_currency_code:purchaseCurrencyCode,
       })
       if(error) throw error
       if(!data?.success || !data?.purchase_id) throw new Error('Purchase save was not confirmed')
@@ -319,11 +323,11 @@ export default function PurchasesPage() {
                     <div>
                       <p className="font-bold text-ink">{p.supplier?.contact_name||'Supplier မရှိ'}</p>
                       <p className="text-xs text-ink-muted">{new Date(p.created_at).toLocaleDateString()}</p>
-                      <p className="text-xs text-ink-muted mt-1">PO: {p.po_no || '—'}</p>
+                      <p className="text-xs text-ink-muted mt-1">PO: {p.po_no || '—'} · Currency: {p.purchase_currency_code || 'Unclassified (Legacy)'}</p>
                     </div>
                     <div className="text-right">
-                      <p className="font-bold text-ink">K {Number(p.grand_total).toLocaleString()}</p>
-                      {bal > 0 && <p className="text-xs text-danger">ကြွေး K {bal.toLocaleString()}</p>}
+                      <p className="font-bold text-ink">{p.purchase_currency_code || '—'} {Number(p.grand_total).toLocaleString()}</p>
+                      {bal > 0 && <p className="text-xs text-danger">ကြွေး {p.purchase_currency_code || '—'} {bal.toLocaleString()}</p>}
                     </div>
                   </div>
                   <div className="flex flex-wrap justify-between items-center gap-2 mt-3">
@@ -332,7 +336,9 @@ export default function PurchasesPage() {
                     </span>
                     <span className="text-xs text-ink-muted">{(p.items||[]).length} မျိုး {expanded?'▲':'▼'}</span>
                     <div className="flex gap-2">
-                      {!p.is_received && <a href="/grn" onClick={e=>e.stopPropagation()} className="material-control inline-flex items-center justify-center min-h-11 px-3 py-1 bg-green-600 text-white rounded-lg text-xs font-medium transition-transform active:scale-95">GRN ဖြင့်လက်ခံ</a>}
+                      {!p.is_received && !p.purchase_currency_code && <span className="text-xs text-warning">Legacy Currency မသတ်မှတ်ရသေး</span>}
+                      {!p.is_received && p.purchase_currency_code && p.purchase_currency_code!=='MMK' && <span className="text-xs text-warning">Foreign Currency GRN ပိတ်ထားသည်</span>}
+                      {!p.is_received && p.purchase_currency_code==='MMK' && <a href="/grn" onClick={e=>e.stopPropagation()} className="material-control inline-flex items-center justify-center min-h-11 px-3 py-1 bg-green-600 text-white rounded-lg text-xs font-medium transition-transform active:scale-95">GRN ဖြင့်လက်ခံ</a>}
                       {!p.is_received && !hasReceipt && <button onClick={e=>{e.stopPropagation();openEdit(p)}} className="px-3 py-1 bg-yellow-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110">ပြင်</button>}
                       {!p.is_received && !hasReceipt && <button onClick={e=>{e.stopPropagation();handleDelete(p.id)}} className="px-3 py-1 bg-red-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110">ဖျက်</button>}
                     </div>
@@ -351,7 +357,7 @@ export default function PurchasesPage() {
                         <div key={it.id || i} className="rounded-lg border border-line bg-surface-1 p-3">
                           <div className="flex justify-between gap-2 text-sm">
                             <strong className="text-ink">{it.product?.name||'?'}</strong>
-                            <span className="text-xs text-ink-muted">K {Number(it.unit_price).toLocaleString()} / {it.product?.unit||'ခု'}</span>
+                            <span className="text-xs text-ink-muted">{p.purchase_currency_code || '—'} {Number(it.unit_price).toLocaleString()} / {it.product?.unit||'ခု'}</span>
                           </div>
                           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-2 text-xs">
                             <div><span className="text-ink-muted">မှာယူ</span><div className="font-semibold">{qtyText(detail.ordered)}</div></div>
@@ -366,7 +372,7 @@ export default function PurchasesPage() {
                       )
                     })}
                     <div className="flex justify-between text-xs font-bold">
-                      <span>{t.pur_col_paid}</span><span className="text-success">K {Number(p.amount_paid).toLocaleString()}</span>
+                      <span>{t.pur_col_paid}</span><span className="text-success">{p.purchase_currency_code || '—'} {Number(p.amount_paid).toLocaleString()}</span>
                     </div>
                   </div>
                 )}
@@ -415,7 +421,7 @@ export default function PurchasesPage() {
                         const detail=getReceiptBreakdown(it)
                         return (
                           <div key={it.id || i} className="py-2 border-b last:border-0 border-line">
-                            <div className="font-medium text-ink">{it.product?.name||'?'} · K {Number(it.unit_price).toLocaleString()} / {it.product?.unit||'ခု'}</div>
+                            <div className="font-medium text-ink">{it.product?.name||'?'} · {p.purchase_currency_code || '—'} {Number(it.unit_price).toLocaleString()} / {it.product?.unit||'ခု'}</div>
                             <div className="grid grid-cols-5 gap-2 mt-1">
                               <span>မှာယူ {qtyText(detail.ordered)}</span>
                               <span>လက်ခံ {qtyText(detail.received)}</span>
@@ -427,14 +433,16 @@ export default function PurchasesPage() {
                         )
                       })}
                     </td>
-                    <td className="p-3 text-right font-bold whitespace-nowrap">K {Number(p.grand_total).toLocaleString()}</td>
-                    <td className="p-3 text-right text-success whitespace-nowrap">K {Number(p.amount_paid).toLocaleString()}</td>
-                    <td className="p-3 text-right font-bold text-danger whitespace-nowrap">K {bal.toLocaleString()}</td>
+                    <td className="p-3 text-right font-bold whitespace-nowrap">{p.purchase_currency_code || '—'} {Number(p.grand_total).toLocaleString()}</td>
+                    <td className="p-3 text-right text-success whitespace-nowrap">{p.purchase_currency_code || '—'} {Number(p.amount_paid).toLocaleString()}</td>
+                    <td className="p-3 text-right font-bold text-danger whitespace-nowrap">{p.purchase_currency_code || '—'} {bal.toLocaleString()}</td>
                     <td className="p-3 text-center">
                       <div className="flex gap-1 justify-center">
                         {!p.is_received && !(p.items||[]).some((it:any)=>Number(it.received_qty||0)>0) && <button onClick={()=>openEdit(p)} className="px-2 py-1 bg-yellow-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110">ပြင်</button>}
                         {!p.is_received && !(p.items||[]).some((it:any)=>Number(it.received_qty||0)>0) && <button onClick={()=>handleDelete(p.id)} className="px-2 py-1 bg-red-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110">ဖျက်</button>}
-                        {!p.is_received && <a href="/grn" className="material-control inline-flex items-center justify-center min-h-8 px-3 py-1 bg-green-600 text-white rounded-lg text-xs font-medium transition-transform active:scale-95">GRN လက်ခံ</a>}
+                        {!p.is_received && !p.purchase_currency_code && <span className="text-xs text-warning">Legacy Currency မသတ်မှတ်ရသေး</span>}
+                        {!p.is_received && p.purchase_currency_code && p.purchase_currency_code!=='MMK' && <span className="text-xs text-warning">Foreign GRN ပိတ်ထားသည်</span>}
+                        {!p.is_received && p.purchase_currency_code==='MMK' && <a href="/grn" className="material-control inline-flex items-center justify-center min-h-8 px-3 py-1 bg-green-600 text-white rounded-lg text-xs font-medium transition-transform active:scale-95">GRN လက်ခံ</a>}
                       </div>
                     </td>
                   </tr>
@@ -451,6 +459,26 @@ export default function PurchasesPage() {
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-end md:items-center justify-center z-50" onPointerDownCapture={e=>{if(e.target!==amountPaidInputRef.current)commitCashAmountEdit()}}>
           <div className="payment-task erp-mobile-form-sheet rounded-t-2xl md:rounded-xl p-4 md:p-5 w-full md:max-w-2xl shadow-xl max-h-[95vh] overflow-y-auto">
             <h2 className="text-lg font-bold mb-4">{modal.mode==='add'?t.pur_modal_add:t.pur_modal_edit}</h2>
+
+            {/* Purchase transaction currency */}
+            <div className="mb-3">
+              <label className="block text-xs font-medium text-ink-secondary mb-1">ဝယ်ယူသည့် ငွေကြေး (Purchase Currency)</label>
+              <ERPSelect value={purchaseCurrencyCode} onChange={e=>{
+                const next=e.target.value
+                setPurchaseCurrencyCode(next)
+                if(next!=='MMK'){
+                  setPayType('credit');setAmountPaid('');setAmountPaidTouched(false);setAmountPaidEditing(false)
+                }
+              }} className="material-control min-h-[48px] w-full p-2.5 rounded-xl text-sm">
+                <option value="">Currency မသတ်မှတ်ရသေး</option>
+                <option value="MMK">MMK — Myanmar Kyat</option>
+                <option value="USD">USD — US Dollar</option>
+                <option value="THB">THB — Thai Baht</option>
+                <option value="CNY">CNY — Chinese Yuan</option>
+              </ERPSelect>
+              {purchaseCurrencyCode && purchaseCurrencyCode!=='MMK' && <p className="mt-2 text-xs text-warning">Foreign Currency Purchase ကို သိမ်းဆည်းနိုင်သော်လည်း GRN Posting နှင့် Settlement ကို Functional Currency Recognition / Currency-aware Subledger မပြီးမချင်း ပိတ်ထားမည်။ ကြိုတင်ငွေကိုလည်း မလက်ခံပါ။</p>}
+              {!purchaseCurrencyCode && <p className="mt-2 text-xs text-danger">Legacy Currency မသိရှိပါ။ အတည်ပြုပြီးမှ ရွေးချယ်ပါ။</p>}
+            </div>
 
             {/* Supplier */}
             <div className="mb-3">
@@ -519,7 +547,7 @@ export default function PurchasesPage() {
                       </div>
                     </div>
                     <p className="text-xs text-right text-ink-muted mt-1">
-                      ပေါင်း: K {(Number(l.qty||0)*Number(l.unit_price||0)).toLocaleString()}
+                      ပေါင်း: {purchaseCurrencyCode || '—'} {(Number(l.qty||0)*Number(l.unit_price||0)).toLocaleString()}
                     </p>
                   </div>
                 ))}
@@ -532,10 +560,10 @@ export default function PurchasesPage() {
 
             {/* Payment */}
             <div className="border rounded-lg p-3 bg-info-bg mb-3">
-              <p className="font-bold text-sm mb-2"><Wallet className="inline w-4 h-4 mr-1" />{t.pur_payment_section} — {t.pur_total_label}: K {itemsTotal.toLocaleString()}</p>
+              <p className="font-bold text-sm mb-2"><Wallet className="inline w-4 h-4 mr-1" />{t.pur_payment_section} — {t.pur_total_label}: {purchaseCurrencyCode || '—'} {itemsTotal.toLocaleString()}</p>
               <div className="flex gap-2 mb-2">
-                <button onClick={()=>setPayType('cash')} aria-pressed={payType==='cash'}
-                  className={`flex-1 py-2 min-h-11 rounded-lg text-sm font-medium ${payType==='cash'?'bg-green-500 text-white':'bg-surface-1 border'}`}>
+                <button onClick={()=>setPayType('cash')} disabled={purchaseCurrencyCode!=='MMK'} aria-pressed={payType==='cash'}
+                  className={`flex-1 py-2 min-h-11 rounded-lg text-sm font-medium ${payType==='cash'?'bg-green-500 text-white':'bg-surface-1 border'} disabled:opacity-40`}>
                   {t.pur_cash}
                 </button>
                 <button onClick={()=>setPayType('credit')} aria-pressed={payType==='credit'}
@@ -545,21 +573,21 @@ export default function PurchasesPage() {
               </div>
               {payType==='cash'&&(
                 <div>
-                  <label className="text-xs text-ink-muted">ပေးချေသောငွေ (K)</label>
+                  <label className="text-xs text-ink-muted">ပေးချေသောငွေ ({purchaseCurrencyCode})</label>
                   <input ref={amountPaidInputRef} data-purchase-amount="true" type="text" inputMode="decimal" value={amountPaidEditing || amountPaidTouched ? amountPaid : (itemsTotal > 0 ? String(itemsTotal) : '')}
                     onFocus={()=>{setAmountPaidEditing(true);if(!amountPaidTouched)setAmountPaid(String(itemsTotal||''))}}
                     onChange={e=>{const v=toEnglishNumber(e.target.value);if(/^\d*\.?\d*$/.test(v))setAmountPaid(v)}}
                     onBlur={e=>{if(e.relatedTarget)commitCashAmountEdit()}}
                     className="w-full p-2 border rounded-lg text-sm mt-1" placeholder={t.pur_amount_ph} />
                   <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
-                    <p className="text-success">လက်ငင်းပေးချေမည့်ငွေ: <strong>K {paidAmt.toLocaleString()}</strong></p>
-                    <p className="text-warning">{t.pur_balance_label}: <strong>K {balance.toLocaleString()}</strong></p>
+                    <p className="text-success">လက်ငင်းပေးချေမည့်ငွေ: <strong>{purchaseCurrencyCode} {paidAmt.toLocaleString()}</strong></p>
+                    <p className="text-warning">{t.pur_balance_label}: <strong>{purchaseCurrencyCode} {balance.toLocaleString()}</strong></p>
                   </div>
                   {balance < 0 && <p role="alert" className="text-xs text-danger mt-1">ပေးချေငွေသည် စုစုပေါင်းထက် မပိုရပါ။</p>}
                 </div>
               )}
               {payType==='credit'&&(
-                <p className="text-xs text-warning">အကုန်လုံး ကြွေးအဖြစ် မှတ်မည် — K {itemsTotal.toLocaleString()}</p>
+                <p className="text-xs text-warning">အကုန်လုံး ကြွေးအဖြစ် မှတ်မည် — {purchaseCurrencyCode} {itemsTotal.toLocaleString()}</p>
               )}
             </div>
 
