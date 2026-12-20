@@ -71,17 +71,17 @@ const companyPolicyMigration = fs.readFileSync(
   'utf8',
 );
 const companySelect = migration.match(
-  /create\\s+policy\\s+companies_select[\\s\\S]*?;/i,
+  /create\s+policy\s+companies_select[\s\S]*?;/i,
 )?.[0]?.toLowerCase() ?? '';
-assert.match(companySelect, /for select\\s+to authenticated/, 'Company Registry must not be anonymously readable');
-assert.match(companySelect, /id\\s*=\\s*public\\.get_my_company_id\\(\\)/, 'Company Registry reads must be tenant-scoped');
+assert.match(companySelect, /for select\s+to authenticated/, 'Company Registry must not be anonymously readable');
+assert.match(companySelect, /id\s*=\s*public\.get_my_company_id\(\)/, 'Company Registry reads must be tenant-scoped');
 
 const companyUpdate = companyPolicyMigration.match(
-  /create\\s+policy\\s+companies_update[\\s\\S]*?;/i,
+  /create\s+policy\s+companies_update[\s\S]*?;/i,
 )?.[0]?.toLowerCase() ?? '';
 assert.match(companyUpdate, /for update to authenticated/, 'Company Registry updates must be authenticated');
-assert.match(companyUpdate, /id\\s*=\\s*public\\.get_my_company_id\\(\\)/, 'Company Registry updates must be tenant-scoped');
-assert.match(companyUpdate, /current_user_role\\(\\)/, 'Company Registry updates must check caller role');
+assert.match(companyUpdate, /id\s*=\s*public\.get_my_company_id\(\)/, 'Company Registry updates must be tenant-scoped');
+assert.match(companyUpdate, /current_user_role\(\)/, 'Company Registry updates must check caller role');
 assert.match(companyUpdate, /owner/, 'Company Registry updates must allow Owner');
 assert.match(companyUpdate, /admin/, 'Company Registry updates must allow Admin');
 assert.match(companyUpdate, /with check/, 'Company Registry updates must validate resulting row');
