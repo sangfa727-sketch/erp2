@@ -13,7 +13,7 @@ CREATE TABLE public.contacts(
  id uuid PRIMARY KEY,company_id uuid NOT NULL,contact_type text NOT NULL,
  is_deleted boolean NOT NULL DEFAULT false
 );
-CREATE TABLE public.purchases(id uuid PRIMARY KEY,company_id uuid NOT NULL,supplier_id uuid NOT NULL);
+CREATE TABLE public.purchases(id uuid PRIMARY KEY,company_id uuid NOT NULL,supplier_id uuid NOT NULL,po_no text NOT NULL DEFAULT '');
 CREATE TABLE public.products(
  id uuid PRIMARY KEY,company_id uuid NOT NULL,unit text NOT NULL,is_deleted boolean NOT NULL DEFAULT false
 );
