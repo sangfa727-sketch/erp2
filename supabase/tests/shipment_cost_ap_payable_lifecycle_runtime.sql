@@ -264,13 +264,16 @@ BEGIN
     OR (SELECT current_balance FROM public.contacts WHERE id=supplier_id)<>0 THEN
   RAISE EXCEPTION 'Foreign AP recognition did not preserve USD obligation, MMK carrying value and scalar supplier balance';
  END IF;
+ UPDATE public.contacts SET current_balance=1000 WHERE id=supplier_id;
  bad:=false;
  BEGIN
   PERFORM public.rpc_settle_shipment_cost_payable_v1(v_payable_id,1,'cash',NULL,current_date,'ap-fx-settle-block');
  EXCEPTION WHEN SQLSTATE '55000' THEN bad:=true; END;
- IF NOT bad OR EXISTS(SELECT 1 FROM public.shipment_cost_settlements WHERE payable_id=v_payable_id) THEN
+ IF NOT bad OR EXISTS(SELECT 1 FROM public.shipment_cost_settlements WHERE payable_id=v_payable_id)
+    OR (SELECT current_balance FROM public.contacts WHERE id=supplier_id)<>1000 THEN
   RAISE EXCEPTION 'Foreign-currency settlement was not blocked before any settlement write';
  END IF;
+ UPDATE public.contacts SET current_balance=0 WHERE id=supplier_id;
 
  -- Locked accounting period blocks new recognition, while an exact prior replay remains read-only.
  PERFORM set_config('test.user_id',creator_id::text,false);
