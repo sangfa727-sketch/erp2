@@ -41,6 +41,10 @@ CREATE OR REPLACE FUNCTION public.current_company_id()
 RETURNS uuid LANGUAGE sql STABLE AS $company$
   SELECT nullif(current_setting('test.company_id',true),'')::uuid
 $company$;
+CREATE OR REPLACE FUNCTION public.get_my_company_id()
+RETURNS uuid LANGUAGE sql STABLE AS $company$
+  SELECT public.current_company_id()
+$company$;
 CREATE OR REPLACE FUNCTION public.fn_has_manual_permission(p_required text[])
 RETURNS boolean LANGUAGE sql STABLE AS $permission$
   SELECT current_setting('test.money_flow_permission',true)='yes'
