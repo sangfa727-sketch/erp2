@@ -10,7 +10,6 @@ import { useI18n } from '@/lib/i18n'
 import { Landmark, Settings, Pencil, Trash2, Plus, WalletCards, X } from 'lucide-react'
 import Button from '@/components/ui/Button'
 import ConfirmModal from '@/components/ui/ConfirmModal'
-import { toEnglishNumber } from '@/lib/utils'
 import { MoneyFlowOverview } from '@/components/finance/MoneyFlowUX'
 
 interface BankAccountType { id: string; name: string; icon: string; company_id?: string | null }
