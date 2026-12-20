@@ -81,12 +81,12 @@ insert into public.companies(id,name) values
 create or replace function public.current_user_role()
 returns text language sql stable security definer
 set search_path = pg_catalog, public, pg_temp
-as $
+as $$
   select p.role from public.profiles p
   where p.auth_user_id=auth.uid()::text
     and coalesce(p.is_deleted,false)=false and coalesce(p.is_active,true)=true
   order by p.created_at nulls last,p.id limit 1;
-$;
+$$;
 alter table public.companies enable row level security;
 create policy companies_select on public.companies
 for select to authenticated using (id = public.get_my_company_id());
