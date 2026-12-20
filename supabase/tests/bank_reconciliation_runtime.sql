@@ -43,6 +43,17 @@ BEGIN
 END
 $tenant_a$;
 
+SELECT set_config('request.jwt.claim.sub','44444444-4444-4444-8444-444444444444',false);
+DO $authorized_staff$
+DECLARE v_result jsonb;
+BEGIN
+  v_result := public.rpc_get_bank_reconciliation_v1();
+  IF jsonb_array_length(v_result->'accounts') <> 1 THEN
+    RAISE EXCEPTION 'PERMISSION: staff with bank_accounts permission must reconcile their tenant';
+  END IF;
+END
+$authorized_staff$;
+
 SELECT set_config('request.jwt.claim.sub','33333333-3333-4333-8333-333333333333',false);
 DO $permission$
 DECLARE v_failed boolean := false;
