@@ -144,9 +144,15 @@ const server = createServer(async (request, response) => {
       sendJson(response, 400, { message: 'Invalid magic link request' })
       return
     }
+    // GoTrue's raw generate_link response is flat; auth-js transforms these
+    // fields into data.properties and treats the remaining fields as data.user.
     sendJson(response, 200, {
-      properties: { hashed_token: 'ci-valid-staff-otp' },
-      user: staffUser,
+      action_link: 'http://127.0.0.1:54321/auth/v1/verify?token=ci-valid-staff-otp',
+      email_otp: '123456',
+      hashed_token: 'ci-valid-staff-otp',
+      redirect_to: '',
+      verification_type: 'magiclink',
+      ...staffUser,
     })
     return
   }
