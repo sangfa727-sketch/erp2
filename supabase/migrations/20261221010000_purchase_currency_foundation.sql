@@ -55,11 +55,21 @@ DECLARE
   v_result jsonb;
   v_purchase_id uuid;
   v_existing public.purchases%rowtype;
+  v_actor uuid;
+  v_previous_currency text;
 BEGIN
   IF auth.uid() IS NULL OR v_company IS NULL THEN
     RAISE EXCEPTION 'Authenticated active company context required' USING ERRCODE='42501';
   END IF;
   PERFORM public.fn_assert_manual_permission(ARRAY['purchases']);
+  SELECT p.id INTO v_actor
+  FROM public.profiles p
+  WHERE p.auth_user_id=auth.uid()::text AND p.company_id=v_company
+    AND coalesce(p.is_active,true) AND NOT coalesce(p.is_deleted,false)
+  ORDER BY p.created_at NULLS LAST,p.id LIMIT 1;
+  IF v_actor IS NULL THEN
+    RAISE EXCEPTION 'Active staff profile not found' USING ERRCODE='42501';
+  END IF;
 
   IF v_currency !~ '^[A-Z]{3}$'
      OR NOT EXISTS(SELECT 1 FROM public.currency_master c
@@ -90,6 +100,7 @@ BEGIN
     IF NOT FOUND THEN
       RAISE EXCEPTION 'Purchase not found in active company' USING ERRCODE='42501';
     END IF;
+    v_previous_currency:=v_existing.purchase_currency_code;
     IF EXISTS(SELECT 1 FROM public.grn g WHERE g.purchase_id=p_purchase_id AND g.company_id=v_company)
        OR EXISTS(SELECT 1 FROM public.ap_payments ap WHERE ap.purchase_id=p_purchase_id AND ap.company_id=v_company) THEN
       RAISE EXCEPTION 'Purchase currency and commercial terms are immutable after any receipt or payment activity'
@@ -119,6 +130,14 @@ BEGIN
     RAISE EXCEPTION 'Purchase currency cannot be changed after receiving or payment activity'
       USING ERRCODE='55000';
   END IF;
+
+  INSERT INTO public.audit_events(company_id,user_id,event_name,payload_json)
+  VALUES(v_company,v_actor,'purchase_currency_saved',jsonb_build_object(
+    'purchase_id',v_purchase_id,
+    'previous_currency_code',v_previous_currency,
+    'purchase_currency_code',v_currency,
+    'functional_currency_code',v_functional
+  ));
 
   RETURN v_result || jsonb_build_object('purchase_currency_code',v_currency);
 END
