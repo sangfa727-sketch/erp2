@@ -32,6 +32,11 @@ BEGIN
       p.payee_contact_id,
       p.currency_code,
       p.recognized_amount,
+      p.functional_amount,
+      p.functional_currency_code,
+      p.fx_rate,
+      p.fx_rate_id,
+      p.fx_conversion_snapshot_id,
       p.ledger_entry_group_id AS recognition_ledger_group_id,
       p.recognized_at,
       p.recognition_date,
@@ -69,7 +74,7 @@ BEGIN
         WHERE j.company_id=p.company_id
           AND j.entry_group_id=p.ledger_entry_group_id
           AND j.ref_id=p.cost_line_id
-          AND j.account_code='5200' AND j.debit=p.recognized_amount AND j.credit=0
+          AND j.account_code='5200' AND j.debit=p.functional_amount AND j.credit=0
       ) AS recognition_expense_lines,
       (
         SELECT count(*)::integer
@@ -77,7 +82,7 @@ BEGIN
         WHERE j.company_id=p.company_id
           AND j.entry_group_id=p.ledger_entry_group_id
           AND j.ref_id=p.cost_line_id
-          AND j.account_code='2100' AND j.debit=0 AND j.credit=p.recognized_amount
+          AND j.account_code='2100' AND j.debit=0 AND j.credit=p.functional_amount
       ) AS recognition_ap_lines,
       coalesce(st.paid_total,0) AS paid_total,
       coalesce(st.settlement_count,0) AS settlement_count,
@@ -158,6 +163,17 @@ BEGIN
           OR coalesce(sr.payee_is_deleted,true)
           OR (sr.stage_id IS NOT NULL AND sr.matched_stage_id IS NULL)
           OR sr.source_amount IS DISTINCT FROM sr.recognized_amount
+          OR sr.functional_amount IS NULL OR sr.functional_amount<=0
+          OR sr.functional_currency_code IS NULL OR sr.fx_conversion_snapshot_id IS NULL
+          OR NOT EXISTS (
+            SELECT 1 FROM public.fx_conversion_snapshots fx
+            WHERE fx.company_id=sr.company_id AND fx.id=sr.fx_conversion_snapshot_id
+              AND fx.source_type='shipment_cost_line' AND fx.source_id=sr.cost_line_id::text
+              AND fx.source_amount=sr.recognized_amount AND fx.source_currency_code=sr.currency_code
+              AND fx.functional_amount=sr.functional_amount
+              AND fx.functional_currency_code=sr.functional_currency_code
+              AND fx.fx_rate=sr.fx_rate AND fx.fx_rate_id IS NOT DISTINCT FROM sr.fx_rate_id
+          )
           OR sr.source_currency_code IS DISTINCT FROM sr.currency_code
           OR sr.recognition_line_count<>2
           OR sr.recognition_expense_lines<>1
@@ -191,6 +207,11 @@ BEGIN
         'payee_name',payee_name,
         'currency_code',currency_code,
         'recognized_amount',recognized_amount,
+        'functional_amount',functional_amount::text,
+        'functional_currency_code',functional_currency_code,
+        'fx_rate',fx_rate,
+        'fx_rate_id',fx_rate_id,
+        'fx_conversion_snapshot_id',fx_conversion_snapshot_id,
         'paid_to_date',round(paid_total,6),
         'outstanding_amount',round(greatest(0,recognized_amount-paid_total),6),
         'recognition_date',recognition_date,
@@ -200,6 +221,7 @@ BEGIN
         'supplier_current_balance',supplier_current_balance,
         'source_status',source_status,
         'payment_enabled',source_status='verified'
+          AND currency_code='MMK' AND functional_currency_code='MMK'
           AND greatest(0,recognized_amount-paid_total)>0.000001
           AND coalesce(supplier_current_balance,0)>0
       ) AS payable_row
