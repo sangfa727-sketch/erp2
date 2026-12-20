@@ -54,4 +54,4 @@ for (const name of [
   assert.match(policy(name), /with check/, `${name} must validate resulting row tenant`);
 }
 
-console.log('Company tenant-isolation source contract: 20 assertions passed');
+console.log('Company tenant-isolation source contract: production policy assertions passed');
