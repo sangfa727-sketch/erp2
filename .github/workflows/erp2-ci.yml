@@ -917,3 +917,56 @@ jobs:
           wait "$first_pid"
           grep -q '"idempotent_replay": true' /tmp/grn-idempotency-second.log
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "DO \$\$ DECLARE v_grn uuid; BEGIN SELECT id INTO v_grn FROM public.grn WHERE company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' AND grn_no='GRN-RACE-001'; IF v_grn IS NULL OR (SELECT count(*) FROM public.grn WHERE grn_no='GRN-RACE-001')<>1 OR (SELECT stock_qty FROM public.products WHERE id='44444444-4444-4444-8444-444444444444')<>1 OR (SELECT received_qty FROM public.purchase_items WHERE id='66666666-6666-4666-8666-666666666666')<>1 OR (SELECT count(*) FROM public.ledger WHERE ref_id=v_grn)<>2 OR (SELECT round(sum(debit-credit),2) FROM public.ledger WHERE ref_id=v_grn)<>0 THEN RAISE EXCEPTION 'Concurrent duplicate GRN requests created duplicate or inconsistent stock/accounting'; END IF; END \$\$;"
+
+  staff-pin-hash-upgrade-postgres17:
+    name: Staff PIN hash upgrade PostgreSQL 17 runtime
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: staff_pin_hash_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d staff_pin_hash_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Run isolated staff PIN hash upgrade migration and runtime tests
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/staff_pin_hash_test
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $roles$
+          BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+              CREATE ROLE anon NOLOGIN;
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+              CREATE ROLE authenticated NOLOGIN;
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
+              CREATE ROLE service_role NOLOGIN;
+            END IF;
+          END
+          $roles$;
+          CREATE SCHEMA extensions;
+          CREATE EXTENSION pgcrypto WITH SCHEMA extensions;
+          CREATE TABLE public.profiles (
+            id uuid PRIMARY KEY,
+            login_pin text,
+            is_active boolean DEFAULT true,
+            is_deleted boolean DEFAULT false
+          );
+          GRANT USAGE ON SCHEMA public, extensions TO service_role;
+          GRANT SELECT, UPDATE ON public.profiles TO service_role;
+          SQL
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261221000000_upgrade_legacy_staff_pin_hash_after_login.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/staff_pin_hash_upgrade_runtime.sql
