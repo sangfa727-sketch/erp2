@@ -70,6 +70,35 @@ create table public.ledger (
   id uuid primary key, company_id uuid not null, reference text not null
 );
 
+-- Company Registry and reporting view runtime coverage.
+alter table public.profiles add column role text not null default 'staff';
+update public.profiles set role='owner'
+where auth_user_id in ('11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222');
+create table public.companies (id uuid primary key, name text not null, allow_price_edit boolean not null default false);
+insert into public.companies(id,name) values
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Company A'),
+ ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','Company B');
+create or replace function public.current_user_role()
+returns text language sql stable security definer
+set search_path = pg_catalog, public, pg_temp
+as $
+  select p.role from public.profiles p
+  where p.auth_user_id=auth.uid()::text
+    and coalesce(p.is_deleted,false)=false and coalesce(p.is_active,true)=true
+  order by p.created_at nulls last,p.id limit 1;
+$;
+alter table public.companies enable row level security;
+create policy companies_select on public.companies
+for select to authenticated using (id = public.get_my_company_id());
+create policy companies_update on public.companies
+for update to authenticated
+using (id = public.get_my_company_id() and lower(coalesce(public.current_user_role(),'')) in ('admin','owner'))
+with check (id = public.get_my_company_id() and lower(coalesce(public.current_user_role(),'')) in ('admin','owner'));
+create view public.v_ap_outstanding with (security_invoker = true)
+as select company_id, reference from public.ledger;
+grant select on public.companies, public.v_ap_outstanding to authenticated;
+
+
 grant usage on schema public, auth to authenticated;
 grant execute on function auth.uid() to authenticated;
 grant execute on function auth.jwt() to authenticated;
@@ -152,6 +181,21 @@ begin
   if v_count <> 1 then raise exception 'TENANT: Company A company chart read returned % rows',v_count; end if;
   select count(*) into v_count from public.ledger;
   if v_count <> 1 then raise exception 'TENANT: Company A financial report source read returned % rows',v_count; end if;
+
+  select count(*) into v_count from public.companies;
+  if v_count <> 1 then raise exception 'TENANT: Company Registry returned % rows for Company A',v_count; end if;
+  if (select name from public.companies where id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa') <> 'Company A' then
+    raise exception 'FUNCTIONAL: Company A Registry row missing';
+  end if;
+  select count(*) into v_count from public.v_ap_outstanding;
+  if v_count <> 1 then raise exception 'TENANT: security-invoker AP report returned % rows for Company A',v_count; end if;
+  update public.companies set name='Company A updated' where id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  get diagnostics v_rows=row_count;
+  if v_rows <> 1 then raise exception 'FUNCTIONAL: Company A could not update own Registry row'; end if;
+  update public.companies set name='tampered B' where id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  get diagnostics v_rows=row_count;
+  if v_rows <> 0 then raise exception 'TENANT: Company A updated Company B Registry row'; end if;
+
 
   update public.products set name='A updated' where id='a2000000-0000-4000-8000-000000000001';
   get diagnostics v_rows=row_count;
