@@ -85,7 +85,7 @@ test('valid Staff OTP is verified server-side and issues an Auth cookie', async 
   expect(authRequests.authUserRequests).toBe(1)
 })
 
-test('Staff Username + PIN login verifies credentials, upgrades the PIN, and establishes a browser session', async ({ page, request }) => {
+test('Staff Username + PIN login verifies credentials, calls PIN upgrade, and establishes a browser session', async ({ page, request }) => {
   await request.post(`${supabaseMock}/__test/enable-valid-staff-login`)
   await request.post(`${supabaseMock}/__test/enable-valid-otp`)
 
@@ -114,5 +114,6 @@ test('Staff Username + PIN login verifies credentials, upgrades the PIN, and est
 
   const requests = await request.get(`${supabaseMock}/__test/requests`).then(result => result.json())
   expect(requests.loginVerifierRequests).toBe(2)
+  expect(requests.pinUpgradeRequests).toBe(1)
   expect(requests.authUserRequests).toBeGreaterThan(0)
 })
