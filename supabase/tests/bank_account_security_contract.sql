@@ -10,9 +10,11 @@ BEGIN
     RAISE EXCEPTION 'SECURITY: authenticated must not update bank balance columns';
   END IF;
   IF NOT has_column_privilege('authenticated','public.bank_security_accounts','account_name','UPDATE')
+     OR NOT has_column_privilege('authenticated','public.bank_security_accounts','account_number','UPDATE')
+     OR NOT has_column_privilege('authenticated','public.bank_security_accounts','account_type_id','UPDATE')
      OR NOT has_column_privilege('authenticated','public.bank_security_accounts','is_active','UPDATE')
      OR NOT has_column_privilege('authenticated','public.bank_security_accounts','is_deleted','UPDATE') THEN
-    RAISE EXCEPTION 'SECURITY: explicitly allowed metadata/status updates are missing';
+    RAISE EXCEPTION 'SECURITY: existing metadata/status update allowlist is incomplete';
   END IF;
 END
 $privileges$;
@@ -27,7 +29,10 @@ BEGIN
   IF v_count <> 1 THEN RAISE EXCEPTION 'TENANT: authenticated user must see only its own permitted bank account'; END IF;
 
   UPDATE public.bank_security_accounts
-    SET account_name='Tenant A Bank Renamed'
+    SET account_name='Tenant A Bank Renamed',
+        account_number='A-UPDATED',
+        account_type_id='aaaaaaaa-0000-4000-8000-000000000010',
+        is_active=false
     WHERE id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   GET DIAGNOSTICS v_count = ROW_COUNT;
   IF v_count <> 1 THEN RAISE EXCEPTION 'SECURITY: own-company metadata update should be allowed'; END IF;
