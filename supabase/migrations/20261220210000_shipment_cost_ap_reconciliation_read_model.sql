@@ -221,7 +221,7 @@ BEGIN
         'supplier_current_balance',supplier_current_balance,
         'source_status',source_status,
         'payment_enabled',source_status='verified'
-          AND currency_code=functional_currency_code
+          AND currency_code='MMK' AND functional_currency_code='MMK'
           AND greatest(0,recognized_amount-paid_total)>0.000001
           AND coalesce(supplier_current_balance,0)>0
       ) AS payable_row
