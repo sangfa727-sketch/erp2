@@ -21,7 +21,7 @@ BEGIN
   FROM information_schema.columns
   WHERE table_schema='public' AND table_name='bank_accounts'
     AND column_name IN ('id','company_id','account_type_id','account_name','account_number',
-                        'opening_balance','current_balance','is_active','is_deleted');
+                        'opening_balance','current_balance','is_active','is_deleted','created_at');
   IF v_account_columns <> 10 THEN
     RAISE EXCEPTION 'Bank-account table does not match the controlled creation contract';
   END IF;
