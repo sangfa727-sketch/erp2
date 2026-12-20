@@ -17,19 +17,19 @@ declare
   v_pin text;
 begin
   if has_function_privilege('anon', 'public.rpc_upgrade_staff_pin_hash(uuid,uuid,text)', 'EXECUTE')
-     or has_function_privilege('authenticated', 'public.rpc_upgrade_staff_pin_hash(uuid,text)', 'EXECUTE')
-     or not has_function_privilege('service_role', 'public.rpc_upgrade_staff_pin_hash(uuid,text)', 'EXECUTE') then
+     or has_function_privilege('authenticated', 'public.rpc_upgrade_staff_pin_hash(uuid,uuid,text)', 'EXECUTE')
+     or not has_function_privilege('service_role', 'public.rpc_upgrade_staff_pin_hash(uuid,uuid,text)', 'EXECUTE') then
     raise exception 'SECURITY: PIN hash upgrade RPC grants must be service_role only';
   end if;
 
   if position('FOR UPDATE' in upper(pg_get_functiondef(
-       'public.rpc_upgrade_staff_pin_hash(uuid,text)'::regprocedure
+       'public.rpc_upgrade_staff_pin_hash(uuid,uuid,text)'::regprocedure
      ))) = 0
      or position('extensions.crypt' in pg_get_functiondef(
-       'public.rpc_upgrade_staff_pin_hash(uuid,text)'::regprocedure
+       'public.rpc_upgrade_staff_pin_hash(uuid,uuid,text)'::regprocedure
      )) = 0
      or position('extensions.gen_salt' in pg_get_functiondef(
-       'public.rpc_upgrade_staff_pin_hash(uuid,text)'::regprocedure
+       'public.rpc_upgrade_staff_pin_hash(uuid,uuid,text)'::regprocedure
      )) = 0 then
     raise exception 'SECURITY: PIN upgrade must lock the profile and hash with bcrypt';
   end if;
