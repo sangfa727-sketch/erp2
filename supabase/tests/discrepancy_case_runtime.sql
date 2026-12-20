@@ -239,6 +239,11 @@ BEGIN
  IF (SELECT count(*) FROM storage.objects WHERE bucket_id='discrepancy-evidence')<>1 THEN RAISE EXCEPTION 'Tenant A cannot read its own evidence'; END IF;
  INSERT INTO storage.objects(bucket_id,name,owner_id)
  VALUES('discrepancy-evidence','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/'||v_case::text||'/66666666-6666-4666-8666-666666666666.pdf',auth.uid()::text);
+ INSERT INTO storage.objects(bucket_id,name,owner_id)
+ VALUES('discrepancy-evidence','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/'||v_case::text||'/88888888-8888-4888-8888-888888888888.pdf','33333333-3333-4333-8333-333333333333');
+ IF (SELECT count(*) FROM storage.objects WHERE bucket_id='discrepancy-evidence')<>2 THEN
+  RAISE EXCEPTION 'A user can read another user’s unfinalized upload';
+ END IF;
  BEGIN
   PERFORM public.rpc_add_discrepancy_evidence(v_case,'document',
    'storage://discrepancy-evidence/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/'||v_case::text||'/77777777-7777-4777-8777-777777777777.pdf',
@@ -314,6 +319,32 @@ BEGIN
  END IF;
 END
 $finalized_object_immutable$;
+RESET ROLE;
+
+SELECT set_config('test.company_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
+SELECT set_config('test.user_id','11111111-1111-4111-8111-111111111111',false);
+SELECT set_config('test.money_flow_permission','yes',false);
+SELECT set_config('test.jwt','{"role":"authenticated"}',false);
+SET ROLE authenticated;
+DO $finalized_object_immutable$
+DECLARE v_case uuid := current_setting('test.case_id')::uuid;
+BEGIN
+ DELETE FROM storage.objects WHERE name='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/'||v_case::text||'/66666666-6666-4666-8666-666666666666.pdf';
+ IF NOT EXISTS(SELECT 1 FROM storage.objects WHERE name='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/'||v_case::text||'/66666666-6666-4666-8666-666666666666.pdf') THEN
+  RAISE EXCEPTION 'Finalized evidence object was deletable';
+ END IF;
+END
+$finalized_object_immutable$;
+RESET ROLE;
+SELECT set_config('test.user_id','22222222-2222-4222-8222-222222222222',false);
+SET ROLE authenticated;
+DO $finalized_object_shared_read$
+BEGIN
+ IF (SELECT count(*) FROM storage.objects WHERE bucket_id='discrepancy-evidence')<>1 THEN
+  RAISE EXCEPTION 'Authorized company user cannot read finalized evidence or can read another user’s pending upload';
+ END IF;
+END
+$finalized_object_shared_read$;
 RESET ROLE;
 
 -- Exercise the actual authenticated RLS boundary, not only the SECURITY DEFINER RPC guard.
