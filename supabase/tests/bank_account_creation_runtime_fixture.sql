@@ -66,13 +66,36 @@ CREATE TABLE public.bank_accounts (
   created_at timestamptz DEFAULT now()
 );
 ALTER TABLE public.bank_accounts ENABLE ROW LEVEL SECURITY;
+-- Mirror the Production manual-permission boundary in the isolated fixture.
+CREATE OR REPLACE FUNCTION public.fn_has_manual_permission(p_permissions text[])
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $fn$
+  SELECT auth.uid() IS NOT NULL AND EXISTS (
+    SELECT 1 FROM public.profiles p
+    WHERE p.auth_user_id = auth.uid()
+      AND p.can_manage_bank_accounts IS TRUE
+      AND 'bank_accounts' = ANY(p_permissions)
+  )
+$fn$;
+
 CREATE POLICY bank_accounts_select ON public.bank_accounts
   FOR SELECT TO authenticated
-  USING (company_id = public.current_company_id());
+  USING (
+    company_id = public.current_company_id()
+    AND is_deleted IS FALSE
+    AND public.fn_has_manual_permission(ARRAY['bank_accounts']::text[])
+  );
 CREATE POLICY bank_accounts_update ON public.bank_accounts
   FOR UPDATE TO authenticated
-  USING (company_id = public.current_company_id())
-  WITH CHECK (company_id = public.current_company_id());
+  USING (
+    company_id = public.current_company_id()
+    AND public.fn_has_manual_permission(ARRAY['bank_accounts']::text[])
+  )
+  WITH CHECK (
+    company_id = public.current_company_id()
+    AND public.fn_has_manual_permission(ARRAY['bank_accounts']::text[])
+  );
 
 GRANT ALL ON TABLE public.bank_accounts TO authenticated;
 GRANT SELECT ON TABLE public.bank_account_types TO authenticated;
