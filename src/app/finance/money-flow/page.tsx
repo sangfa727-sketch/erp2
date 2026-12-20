@@ -284,18 +284,26 @@ export default function MoneyFlowLedgerPage() {
           : /without ledger|non-positive|negative/i.test(issue) ? 'high' : 'warning'
         const sourceMatch = issue.match(/[0-9a-f]{8}-[0-9a-f-]{27,}/i)
         const ledgerGroupMatch = issue.match(/Ledger group ([0-9a-f-]{36})/i)
-        const sourceRecord =
-          (issue.startsWith('POS Sale') ? salesRows.find((x:any) => (x.trans_no && issue.includes(x.trans_no)) || issue.includes(x.id.slice(0,8))) : null) ||
-          (issue.startsWith('AR Payment') ? (ar.data || []).find((x:any) => issue.includes(x.id.slice(0,8))) : null) ||
-          (issue.startsWith('AP Payment') ? (ap.data || []).find((x:any) => issue.includes(x.id.slice(0,8))) : null) ||
-          (issue.startsWith('Expense') ? (expenses.data || []).find((x:any) => issue.includes(x.id.slice(0,8))) : null) ||
-          (issue.startsWith('Sales Return') ? (returns.data || []).find((x:any) => issue.includes(x.id.slice(0,8))) : null)
-        const sourceTable = ledgerGroupMatch ? 'ledger' : sourceRecord
-          ? issue.startsWith('POS Sale') ? 'transactions'
+        const saleCandidates = issue.startsWith('POS Sale ')
+          ? salesRows.filter((x:any) => (x.trans_no && issue.startsWith('POS Sale ' + x.trans_no + ' '))
+            || issue.includes(x.id.slice(0,8))) : []
+        const arCandidates = issue.startsWith('AR Payment ')
+          ? (ar.data || []).filter((x:any) => issue.includes(x.id.slice(0,8))) : []
+        const apCandidates = issue.startsWith('AP Payment ')
+          ? (ap.data || []).filter((x:any) => issue.includes(x.id.slice(0,8))) : []
+        const expenseCandidates = issue.startsWith('Expense ')
+          ? (expenses.data || []).filter((x:any) => issue.includes(x.id.slice(0,8))) : []
+        const returnCandidates = issue.startsWith('Sales Return ')
+          ? (returns.data || []).filter((x:any) => issue.includes(x.id.slice(0,8))) : []
+        const sourceCandidates = [...saleCandidates, ...arCandidates, ...apCandidates, ...expenseCandidates, ...returnCandidates]
+        const sourceRecord = sourceCandidates.length === 1 ? sourceCandidates[0] : null
+        const sourceTable = ledgerGroupMatch ? 'ledger'
+          : issue.startsWith('POS Sale') ? 'transactions'
             : issue.startsWith('AR Payment') ? 'ar_payments'
               : issue.startsWith('AP Payment') ? 'ap_payments'
-                : issue.startsWith('Expense') ? 'expenses' : 'sales_returns'
-          : null
+                : issue.startsWith('Expense') ? 'expenses'
+                  : issue.startsWith('Sales Return') ? 'sales_returns' : null
+        const sourceLookupStatus = sourceRecord ? 'captured' : sourceCandidates.length > 1 ? 'ambiguous' : 'unavailable'
         const sourceId = sourceRecord?.id || ledgerGroupMatch?.[1] || sourceMatch?.[0] || null
         const sourceLedgerGroup = ledgerGroupMatch?.[1] || sourceRecord?.ledger_entry_group_id || null
         const sourceFields = sourceRecord ? Object.fromEntries(
@@ -324,9 +332,11 @@ export default function MoneyFlowLedgerPage() {
           schema_version: 1,
           capture_status: sourceRecord || linkedLedgerRows.length ? 'captured' : 'partial',
           reconciliation_window: { from, to },
-          source: sourceRecord ? { table:sourceTable, id:sourceRecord.id, fields:sourceFields } : {
-            table:sourceTable, id:sourceId, capture_status:'unavailable',
-            reason:'No exact source row was available in the reconciliation query.',
+          source: sourceRecord ? { table:sourceTable, id:sourceRecord.id, capture_status:'captured', fields:sourceFields } : {
+            table:sourceTable, id:sourceId, capture_status:sourceLookupStatus,
+            reason:sourceLookupStatus === 'ambiguous'
+              ? 'Multiple source rows matched the abbreviated reference; no row was selected.'
+              : 'No exact source row was available in the reconciliation query.',
           },
           bank_mapping: sourceRecord && 'bank_account_id' in sourceRecord ? {
             bank_account_id:sourceRecord.bank_account_id || null,
