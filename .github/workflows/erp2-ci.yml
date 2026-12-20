@@ -964,6 +964,7 @@ jobs:
           CREATE EXTENSION pgcrypto WITH SCHEMA extensions;
           CREATE TABLE public.profiles (
             id uuid PRIMARY KEY,
+            company_id uuid NOT NULL,
             login_pin text,
             is_active boolean DEFAULT true,
             is_deleted boolean DEFAULT false
