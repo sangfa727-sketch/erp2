@@ -323,6 +323,7 @@ export default function MoneyFlowLedgerPage() {
         const afterSnapshot = {
           schema_version: 1,
           capture_status: sourceRecord || linkedLedgerRows.length ? 'captured' : 'partial',
+          reconciliation_window: { from, to },
           source: sourceRecord ? { table:sourceTable, id:sourceRecord.id, fields:sourceFields } : {
             table:sourceTable, id:sourceId, capture_status:'unavailable',
             reason:'No exact source row was available in the reconciliation query.',
@@ -334,7 +335,7 @@ export default function MoneyFlowLedgerPage() {
             account_name:sourceRecord.bank_account_id ? bankMap.get(sourceRecord.bank_account_id) || null : null,
           } : { status:'not_applicable' },
           ledger: sourceLedgerGroup ? {
-            capture_status: linkedLedgerRows.length ? 'captured' : 'no_rows_found',
+            capture_status: linkedLedgerRows.length ? 'captured' : 'not_found_in_selected_period',
             entry_group_id:sourceLedgerGroup, rows:linkedLedgerRows,
           } : { capture_status:'not_linked', reason:'No authoritative ledger group link was available.' },
           finding: { category, severity, summary:issue },
@@ -365,6 +366,7 @@ export default function MoneyFlowLedgerPage() {
         if (requestId !== loadSequence.current) return
         if (createError) throw createError
       }
+      if (requestId !== loadSequence.current || await getCompanyId() !== companyId) return
       const { data: cases, error: casesError } = await supabase
         .from('discrepancy_cases')
         .select('id,issue_key,category,severity,status,summary,source_refs,before_snapshot,after_snapshot,root_cause,created_by,created_at,updated_at,assigned_to,investigation_submitted_by,resolved_by,verified_by,closed_by')
