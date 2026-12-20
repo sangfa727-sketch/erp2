@@ -1026,7 +1026,7 @@ jobs:
       - name: Install application dependencies
         run: npm ci
       - name: Install pinned browser test runner without changing application lockfile
-        run: npm install --no-save --package-lock=false --ignore-scripts @playwright/test@1.66.1
+        run: npm install --no-save --ignore-scripts --package-lock=true @playwright/test@1.66.1
       - name: Install Chromium and system dependencies
         run: npx playwright install --with-deps chromium
       - name: Run isolated session boundary browser tests
