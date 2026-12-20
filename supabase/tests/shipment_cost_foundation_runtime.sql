@@ -35,9 +35,10 @@ DECLARE
 BEGIN
   INSERT INTO public.companies VALUES(c1),(c2);
   INSERT INTO public.profiles VALUES(u1,c1),(u2,c2);
-  INSERT INTO public.contacts VALUES
-    (supplier1,c1,'supplier',false),(customer1,c1,'customer',false),(supplier2,c2,'supplier',false);
-  INSERT INTO public.purchases VALUES(purchase1,c1,supplier1),(purchase2,c2,supplier2);
+  INSERT INTO public.contacts(id,company_id,contact_type,is_deleted,contact_name) VALUES
+    (supplier1,c1,'supplier',false,'Supplier One'),(customer1,c1,'customer',false,'Customer One'),(supplier2,c2,'supplier',false,'Supplier Two');
+  INSERT INTO public.purchases(id,company_id,supplier_id,po_no) VALUES
+    (purchase1,c1,supplier1,'PO-TRIP-001'),(purchase2,c2,supplier2,'PO-TRIP-002');
   INSERT INTO public.products VALUES(product1,c1,'box',false),(product2,c2,'box',false);
   INSERT INTO public.purchase_items VALUES(line1,purchase1,product1,10),(line2,purchase1,product1,2);
   INSERT INTO public.bank_accounts VALUES(bank1,c1,true,false);

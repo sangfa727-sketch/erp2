@@ -1,6 +1,7 @@
 \set ON_ERROR_STOP on
 \i supabase/tests/shipment_cost_foundation_fixture.sql
 CREATE SCHEMA IF NOT EXISTS auth;
+ALTER TABLE public.products ADD COLUMN IF NOT EXISTS name text NOT NULL DEFAULT 'Product';
 CREATE OR REPLACE FUNCTION auth.uid()
 RETURNS uuid LANGUAGE sql STABLE
 AS $fn$ SELECT nullif(current_setting('test.user_id',true),'')::uuid $fn$;
@@ -24,9 +25,10 @@ DECLARE
 BEGIN
   INSERT INTO public.companies VALUES(c1),(c2);
   INSERT INTO public.profiles VALUES(u1,c1),(u2,c2);
-  INSERT INTO public.contacts VALUES
-    (s1,c1,'supplier',false),(s2,c2,'supplier',false);
-  INSERT INTO public.purchases VALUES(p1,c1,s1),(p2,c2,s2);
+  INSERT INTO public.contacts(id,company_id,contact_type,is_deleted,contact_name) VALUES
+    (s1,c1,'supplier',false,'Supplier One'),(s2,c2,'supplier',false,'Supplier Two');
+  INSERT INTO public.purchases(id,company_id,supplier_id,po_no) VALUES
+    (p1,c1,s1,'PO-OPS-001'),(p2,c2,s2,'PO-OPS-002');
   INSERT INTO public.products VALUES(pr1,c1,'box',false),(pr2,c2,'box',false);
   INSERT INTO public.purchase_items VALUES(li1,p1,pr1,20),(li2,p2,pr2,20);
 END
