@@ -329,6 +329,7 @@ DECLARE
  v_purchase uuid;
  v_item uuid;
  v_denied boolean:=false;
+ v_product_count integer;
 BEGIN
  PERFORM set_config('test.user_id','dddddddd-dddd-4ddd-8ddd-dddddddddddd',false);
 
@@ -401,6 +402,23 @@ BEGIN
  IF v_purchase IS NULL OR v_result->>'purchase_currency_code'<>'USD'
     OR (SELECT purchase_currency_code FROM public.purchases WHERE id=v_purchase)<>'USD' THEN
    RAISE EXCEPTION 'Foreign Purchase currency was not persisted';
+ END IF;
+
+ -- Foreign unit prices must not initialize functional-currency Product costs.
+ SELECT count(*) INTO v_product_count FROM public.products WHERE name='Foreign Cost Trap';
+ v_denied:=false;
+ BEGIN
+   PERFORM public.rpc_save_purchase_draft_currency_v1(
+     NULL,'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+     jsonb_build_array(jsonb_build_object(
+       'new_name','Foreign Cost Trap','qty',1,'unit_price',250,'unit','ခု'
+     )),0,'USD'
+   );
+ EXCEPTION WHEN SQLSTATE '55000' THEN v_denied:=true;
+ END;
+ IF NOT v_denied
+    OR (SELECT count(*) FROM public.products WHERE name='Foreign Cost Trap')<>v_product_count THEN
+   RAISE EXCEPTION 'Foreign-currency inline Product creation contaminated functional-currency cost fields';
  END IF;
  IF NOT EXISTS(SELECT 1 FROM public.audit_events WHERE event_name='purchase_currency_saved'
    AND payload_json->>'purchase_id'=v_purchase::text AND payload_json->>'purchase_currency_code'='USD') THEN
