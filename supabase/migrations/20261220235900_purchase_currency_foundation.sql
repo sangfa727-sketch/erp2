@@ -3,6 +3,10 @@ BEGIN;
 DO $preflight$
 BEGIN
   IF to_regclass('public.purchases') IS NULL
+     OR to_regclass('public.grn') IS NULL
+     OR to_regclass('public.ap_payments') IS NULL
+     OR to_regclass('public.purchase_shipment_costs') IS NULL
+     OR to_regclass('public.audit_events') IS NULL
      OR to_regclass('public.currency_master') IS NULL
      OR to_regclass('public.company_currency_settings') IS NULL
      OR to_regclass('public.fx_rates') IS NULL
