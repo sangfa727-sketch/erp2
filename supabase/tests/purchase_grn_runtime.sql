@@ -74,6 +74,11 @@ CREATE TABLE public.purchases(
  is_received boolean NOT NULL DEFAULT false, received_at timestamptz, received_by text,
  ledger_entry_group_id uuid, recorded_by uuid
 );
+-- Synthetic legacy Purchase inserted before the currency migration; its currency must remain NULL.
+INSERT INTO public.purchases(id,company_id,supplier_id,items_total,amount_paid,prepaid_amount,transport_fee,is_received)
+VALUES('77777777-7777-4777-8777-777777777777',
+       'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+       'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',10,0,0,0,false);
 CREATE TABLE public.currency_master(
  currency_code text PRIMARY KEY, currency_name text NOT NULL, minor_unit smallint NOT NULL,
  is_active boolean NOT NULL DEFAULT true
@@ -327,14 +332,61 @@ DECLARE
 BEGIN
  PERFORM set_config('test.user_id','dddddddd-dddd-4ddd-8ddd-dddddddddddd',false);
 
- -- A historical row with no authoritative currency remains NULL after migration.
- INSERT INTO public.purchases(id,company_id,supplier_id,items_total,amount_paid,prepaid_amount,transport_fee,is_received,purchase_currency_code)
- VALUES('77777777-7777-4777-8777-777777777777',
-        'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-        'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',10,0,0,0,false,NULL);
+ -- A historical row created before migration remains unclassified.
  IF (SELECT purchase_currency_code FROM public.purchases
      WHERE id='77777777-7777-4777-8777-777777777777') IS NOT NULL THEN
    RAISE EXCEPTION 'Unknown legacy Purchase currency was silently classified';
+ END IF;
+
+ INSERT INTO public.purchase_items(id,purchase_id,product_id,qty,unit_price,received_qty)
+ VALUES('88888888-8888-4888-8888-888888888888',
+        '77777777-7777-4777-8777-777777777777',
+        '11111111-1111-4111-8111-111111111111',1,10,0);
+ v_denied:=false;
+ BEGIN
+   PERFORM public.rpc_create_grn_v2(
+     'GRN-LEGACY-UNKNOWN','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',DATE '2026-12-19',
+     NULL,'Synthetic Carrier','legacy currency must be classified',
+     jsonb_build_array(jsonb_build_object('purchase_item_id','88888888-8888-4888-8888-888888888888',
+       'product_id','11111111-1111-4111-8111-111111111111',
+       'qty_received',1,'qty_good',1,'qty_damaged',0,'unit_cost',10)),
+     '77777777-7777-4777-8777-777777777777'
+   );
+ EXCEPTION WHEN SQLSTATE '55000' THEN v_denied:=true;
+ END;
+ IF NOT v_denied OR EXISTS(SELECT 1 FROM public.grn WHERE grn_no='GRN-LEGACY-UNKNOWN') THEN
+   RAISE EXCEPTION 'Unclassified legacy Purchase was allowed to enter GRN';
+ END IF;
+
+ v_denied:=false;
+ BEGIN
+   INSERT INTO public.ap_payments(company_id,purchase_id,amount)
+   VALUES('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','77777777-7777-4777-8777-777777777777',1);
+ EXCEPTION WHEN SQLSTATE '55000' THEN v_denied:=true;
+ END;
+ IF NOT v_denied THEN RAISE EXCEPTION 'Unclassified legacy Purchase accepted AP payment'; END IF;
+
+ v_denied:=false;
+ BEGIN
+   INSERT INTO public.purchase_shipment_costs(company_id,purchase_id,amount)
+   VALUES('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','77777777-7777-4777-8777-777777777777',1);
+ EXCEPTION WHEN SQLSTATE '55000' THEN v_denied:=true;
+ END;
+ IF NOT v_denied THEN RAISE EXCEPTION 'Unclassified legacy Purchase accepted shipment cost'; END IF;
+
+ -- Explicit user-selected MMK classification is permitted only while no
+ -- receipt/payment/freight activity exists; it does not infer a historical value.
+ v_result:=public.rpc_save_purchase_draft_currency_v1(
+   '77777777-7777-4777-8777-777777777777',
+   'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+   jsonb_build_array(jsonb_build_object(
+     'product_id','11111111-1111-4111-8111-111111111111','qty',1,'unit_price',10
+   )),0,'MMK'
+ );
+ IF v_result->>'purchase_currency_code'<>'MMK'
+    OR (SELECT purchase_currency_code FROM public.purchases
+        WHERE id='77777777-7777-4777-8777-777777777777')<>'MMK' THEN
+   RAISE EXCEPTION 'Explicit legacy Purchase currency classification failed';
  END IF;
 
  -- Foreign Purchase is recorded in its source currency, but scalar prepayment
