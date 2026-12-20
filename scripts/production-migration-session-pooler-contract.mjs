@@ -16,12 +16,33 @@ if (!workflow.includes('- PREFLIGHT')) throw new Error('The workflow must expose
 if (!workflow.includes("if: github.ref == 'refs/heads/main' && (inputs.confirm_production == 'PREFLIGHT' || inputs.confirm_production == 'APPLY')")) throw new Error('Preflight must run for PREFLIGHT and APPLY selections.');
 if (!workflow.includes("if: github.ref == 'refs/heads/main' && inputs.confirm_production == 'APPLY'")) throw new Error('The apply job must run only after an explicit APPLY selection.');
 if (!workflow.includes('  apply:\n    needs: preflight')) throw new Error('Apply must remain dependent on successful preflight.');
-if (!workflow.includes('default: "20261219030000"')) throw new Error('The expected pending list must include the reviewed Damaged Stock accounting-period migration.');
-if (!workflow.includes('successful("Ledger insert guard PostgreSQL 17")')) throw new Error('Production preflight must require the Ledger insert and reversal integrity PostgreSQL 17 check to be green.');
+if (workflow.includes('default: "20261219030000"')) throw new Error('The stale expected-pending default must not silently select an outdated migration set.');
+if (!workflow.includes('expected_pending_migrations:') || !workflow.includes('required: true')) throw new Error('The exact expected-pending migration set must be explicitly required.');
 if (!ledgerWorkflow.includes('  push:\n    branches: [main]\n')) throw new Error('Ledger guard PostgreSQL 17 must run on every main revision so preflight can verify the exact migration SHA.');
-if (!workflow.includes('successful("API role privilege hardening PostgreSQL 17")')) throw new Error('Production preflight must require the API role privilege hardening PostgreSQL 17 check to be green.');
-if (!workflow.includes('successful("COA seed PostgreSQL 17")')) throw new Error('Production preflight must require the COA seed PostgreSQL 17 check to be green.');
-if (!workflow.includes('successful("Opening stock PostgreSQL 17 runtime")')) throw new Error('Production preflight must require the opening stock PostgreSQL 17 runtime to be green.');
-if (!workflow.includes('successful("Expense accounting-period PostgreSQL 17")')) throw new Error('Production preflight must require the Expense accounting-period PostgreSQL 17 runtime to be green.');
-if (!workflow.includes('successful("Damaged Stock accounting-period PostgreSQL 17")')) throw new Error('Production preflight must require the Damaged Stock accounting-period PostgreSQL 17 runtime to be green.');
+if (!workflow.includes('def successful($runs; $sha; $name)')) throw new Error('Production preflight must validate the latest exact-SHA attempt for every required check.');
+const requiredChecks = [
+  'build',
+  'POS total mismatch forward-migration contract',
+  'Product stock insert ACL regression contract',
+  'GRN forward-migration regression contract',
+  'Shipment and Expense PostgreSQL 17 runtime',
+  'API role privilege hardening PostgreSQL 17',
+  'Ledger insert guard PostgreSQL 17',
+  'COA seed PostgreSQL 17',
+  'Opening stock PostgreSQL 17 runtime',
+  'AR payment accounting-period PostgreSQL 17',
+  'AP payment accounting-period PostgreSQL 17',
+  'Expense accounting-period PostgreSQL 17',
+  'Damaged Stock accounting-period PostgreSQL 17',
+  'Sales accounting-period PostgreSQL 17',
+  'Shipment accounting-period PostgreSQL 17',
+  'Purchase to GRN PostgreSQL 17 runtime',
+  'Staff PIN hash upgrade PostgreSQL 17 runtime',
+  'Company A/B tenant isolation PostgreSQL 17 runtime',
+  'Voice parse route security contract',
+  'AI POS route security contract',
+];
+for (const name of requiredChecks) {
+  if (!workflow.includes('"'+name+'"')) throw new Error('Production preflight is missing required exact-main CI check: '+name);
+}
 process.stdout.write('Production migration workflow Session Pooler contract passed.\n');
