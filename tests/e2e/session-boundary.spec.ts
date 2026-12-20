@@ -98,20 +98,21 @@ test('Staff Username + PIN login verifies credentials, upgrades the PIN, and est
   await expect(page.getByText('Synthetic Test Company')).toBeVisible()
   await page.getByPlaceholder('ဝန်ထမ်း နာမည် / Username').fill('Q')
 
+  for (const digit of ['9', '9', '9', '9']) {
+    await page.getByRole('button', { name: digit, exact: true }).click()
+  }
+  await expect(page.getByText('Username သို့မဟုတ် PIN မှားနေသည်')).toBeVisible()
+
   for (const digit of ['1', '2', '3', '4']) {
     await page.getByRole('button', { name: digit, exact: true }).click()
   }
 
-  await expect(page).toHaveURL(/\/dashboard(?:\?.*)?$/)
-  await expect.poll(async () => {
-    const state = await page.evaluate(() => ({
-      hasAuthCookie: document.cookie.includes('sb-127-auth-token'),
-      legacyCookie: document.cookie.includes('staff_session='),
-    }))
-    return state
-  }).toEqual({ hasAuthCookie: false, legacyCookie: false })
+  await expect(page).toHaveURL(/\\/dashboard(?:\\?.*)?$/)
+  const cookies = await page.context().cookies('http://127.0.0.1:3000')
+  expect(cookies.some(cookie => cookie.name === 'sb-127-auth-token')).toBe(true)
+  expect(cookies.some(cookie => cookie.name === 'staff_session')).toBe(false)
 
   const requests = await request.get(`${supabaseMock}/__test/requests`).then(result => result.json())
-  expect(requests.loginVerifierRequests).toBe(1)
+  expect(requests.loginVerifierRequests).toBe(2)
   expect(requests.authUserRequests).toBeGreaterThan(0)
 })
