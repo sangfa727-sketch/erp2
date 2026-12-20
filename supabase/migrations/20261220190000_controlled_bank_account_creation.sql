@@ -182,6 +182,40 @@ REVOKE ALL ON FUNCTION public.rpc_create_bank_account_v1(text, text, uuid, text,
 GRANT EXECUTE ON FUNCTION public.rpc_create_bank_account_v1(text, text, uuid, text, boolean)
   TO authenticated;
 
+-- The metadata update allowlist includes account_type_id. Guard that reference at
+-- the database boundary so a direct UPDATE cannot attach another tenant's type.
+CREATE OR REPLACE FUNCTION public.fn_guard_bank_account_type_tenant()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $function$
+BEGIN
+  IF TG_OP = 'INSERT'
+     OR NEW.account_type_id IS DISTINCT FROM OLD.account_type_id
+     OR NEW.company_id IS DISTINCT FROM OLD.company_id THEN
+    PERFORM 1
+    FROM public.bank_account_types t
+    WHERE t.id = NEW.account_type_id
+      AND coalesce(t.is_active, true) = true
+      AND (t.company_id IS NULL OR t.company_id = NEW.company_id)
+    FOR SHARE;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'Account type must be active and global or owned by the bank account company'
+        USING ERRCODE = '42501';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.fn_guard_bank_account_type_tenant()
+  FROM PUBLIC, anon, authenticated, service_role;
+DROP TRIGGER IF EXISTS trg_guard_bank_account_type_tenant ON public.bank_accounts;
+CREATE TRIGGER trg_guard_bank_account_type_tenant
+BEFORE INSERT OR UPDATE OF account_type_id, company_id ON public.bank_accounts
+FOR EACH ROW EXECUTE FUNCTION public.fn_guard_bank_account_type_tenant();
+
 -- Remove direct client writes, including any column-level INSERT grants.
 REVOKE INSERT, DELETE, UPDATE ON TABLE public.bank_accounts
   FROM PUBLIC, anon, authenticated;
