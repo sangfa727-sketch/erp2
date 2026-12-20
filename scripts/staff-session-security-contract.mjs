@@ -19,6 +19,10 @@ assert.match(login, /staff-company-lookup-email:/,
   'Company lookup must have a durable identity-based rate-limit key')
 assert.match(login, /const rateKeys = \[identityKey\]/,
   'Staff login must always rate-limit the company+username identity')
+assert.match(login, /p_company_id: verified\.company_id/,
+  'PIN hash upgrade must remain bound to the company returned by credential verification')
+assert.match(pinMigration, /p\.company_id = p_company_id/,
+  'PIN hash upgrade must verify the exact company as well as profile identity')
 assert.match(login, /rpc_upgrade_staff_pin_hash/,
   'Successful staff login must upgrade legacy plaintext PINs')
 assert.ok(
