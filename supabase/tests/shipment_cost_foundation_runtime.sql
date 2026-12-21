@@ -446,6 +446,8 @@ DECLARE n integer;
 BEGIN
   SELECT count(*) INTO n FROM public.transport_trips;
   IF n<>0 THEN RAISE EXCEPTION 'Tenant B leaked Tenant A Trip rows'; END IF;
+  SELECT count(*) INTO n FROM public.shipment_cost_lines;
+  IF n<>0 THEN RAISE EXCEPTION 'Tenant B leaked Tenant A Trip or Legacy Shipment cost rows'; END IF;
 END
 $rls$;
 RESET ROLE;
