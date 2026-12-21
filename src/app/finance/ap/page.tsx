@@ -13,6 +13,7 @@ import { clearPendingRequest, discardUnsubmittedRequest, getPendingRequestKey, m
 import { toEnglishNumber } from '@/lib/utils'
 import { MoneyFlowMethodPicker, MoneyFlowImpact } from '@/components/finance/MoneyFlowUX'
 import ShipmentCostAPSection from '@/components/finance/ShipmentCostAPSection'
+import LegacyShipmentFinanceQueue from '@/components/finance/LegacyShipmentFinanceQueue'
 
 const getLocalDateInput = () => {
   const now = new Date()
@@ -385,7 +386,10 @@ export default function APPage() {
           </section>
         )}
 
-        {!filterSupplier && view === 'main' && <ShipmentCostAPSection />}
+        {!filterSupplier && view === 'main' && <>
+          <LegacyShipmentFinanceQueue />
+          <ShipmentCostAPSection />
+        </>}
 
         {!filterSupplier ? (
           view === 'main' && (

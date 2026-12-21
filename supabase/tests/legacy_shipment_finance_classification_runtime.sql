@@ -7,6 +7,7 @@
 \i supabase/migrations/20261219250000_shipment_cost_approval_lifecycle.sql
 \i supabase/migrations/20261221120000_shipment_cost_legacy_source_foundation.sql
 \i supabase/migrations/20261221200000_legacy_shipment_finance_classification.sql
+\i supabase/migrations/20261221210000_legacy_shipment_finance_queue_read_model.sql
 
 DO $test$
 DECLARE
@@ -145,6 +146,323 @@ BEGIN
 END
 $test$;
 
+
+-- Queue read model must expose only active-company Legacy Shipment sources and
+-- must validate the immutable FX snapshot before presenting a configured state.
+DO $queue$
+DECLARE
+ result jsonb;
+ lookup_result jsonb;
+ first_lookup jsonb;
+ first_fx_last_id uuid;
+ plan_line text;
+ plan_text text;
+ n integer;
+ bad boolean;
+BEGIN
+ PERFORM set_config('test.company_id','10000000-0000-4000-8000-000000000001',false);
+ PERFORM set_config('test.user_id','20000000-0000-4000-8000-000000000002',false);
+ PERFORM set_config('test.permissions','finance',false);
+ result:=public.rpc_legacy_shipment_finance_queue_v1(100,NULL,NULL);
+ IF jsonb_array_length(result->'items')<>2
+    OR result->>'functional_currency_code'<>'MMK'
+    OR jsonb_array_length(result->'suppliers')<>0
+    OR jsonb_array_length(result->'fx_rates')<>0 THEN
+   RAISE EXCEPTION 'Finance Queue response did not keep page payload separate from supplier/FX metadata: %',result;
+ END IF;
+ lookup_result:=public.rpc_legacy_shipment_finance_suppliers_v1(NULL,50,NULL,NULL);
+ IF jsonb_array_length(lookup_result->'items')<>1
+    OR lookup_result->'items'->0->>'id'<>'50000000-0000-4000-8000-000000000001'
+    OR (lookup_result->>'has_more')::boolean IS NOT FALSE THEN
+   RAISE EXCEPTION 'Tenant-scoped bounded supplier lookup failed: %',lookup_result;
+ END IF;
+ lookup_result:=public.rpc_legacy_shipment_finance_fx_rates_v1('USD',(now() AT TIME ZONE 'Asia/Yangon')::date,50,NULL,NULL);
+ IF jsonb_array_length(lookup_result->'items')<>1
+    OR lookup_result->'items'->0->>'id' IS NULL
+    OR lookup_result->'items'->0->>'source_currency_code'<>'USD'
+    OR lookup_result->'items'->0->>'functional_currency_code'<>'MMK'
+    OR (lookup_result->>'has_more')::boolean IS NOT FALSE THEN
+   RAISE EXCEPTION 'Currency/date-specific approved FX lookup failed: %',lookup_result;
+ END IF;
+ -- Synthetic metadata scale fixtures: supplier and FX choices must be page-bounded.
+ INSERT INTO public.contacts(id,company_id,contact_type,is_deleted,contact_name)
+ SELECT gen_random_uuid(),'10000000-0000-4000-8000-000000000001','supplier',false,
+   'Scale Supplier '||lpad(g::text,3,'0')
+ FROM generate_series(1,1001) g;
+ ANALYZE public.contacts;
+ CREATE TEMP TABLE queue_supplier_explain(plan text) ON COMMIT DROP;
+ FOR plan_line IN EXECUTE $explain$
+   EXPLAIN (ANALYZE,BUFFERS)
+   SELECT c.id,c.contact_name FROM public.contacts c
+   WHERE c.company_id='10000000-0000-4000-8000-000000000001'
+     AND lower(c.contact_type)='supplier' AND NOT coalesce(c.is_deleted,false)
+     AND lower(c.contact_name) LIKE 'scale%'
+   ORDER BY lower(c.contact_name),c.id LIMIT 51
+ $explain$ LOOP
+   INSERT INTO queue_supplier_explain(plan) VALUES(plan_line);
+ END LOOP;
+ SELECT string_agg(plan,E'\n') INTO plan_text FROM queue_supplier_explain;
+ RAISE NOTICE 'Synthetic supplier lookup EXPLAIN (ANALYZE, BUFFERS): %',plan_text;
+ IF plan_text NOT LIKE '%contacts_active_supplier_name_lookup_idx%' THEN
+   RAISE EXCEPTION 'Supplier lookup did not use the measured active-supplier index: %',plan_text;
+ END IF;
+ lookup_result:=public.rpc_legacy_shipment_finance_suppliers_v1('Scale',50,NULL,NULL);
+ first_lookup:=lookup_result;
+ IF jsonb_array_length(lookup_result->'items')<>50
+    OR (lookup_result->>'has_more')::boolean IS NOT TRUE
+    OR lookup_result->'next_cursor' IS NULL THEN
+   RAISE EXCEPTION 'Supplier lookup did not bound the first 50 synthetic options: %',lookup_result;
+ END IF;
+ lookup_result:=public.rpc_legacy_shipment_finance_suppliers_v1(
+   'Scale',50,lookup_result->'next_cursor'->>'name',
+   (lookup_result->'next_cursor'->>'id')::uuid
+ );
+ IF jsonb_array_length(lookup_result->'items')<>50
+    OR (lookup_result->>'has_more')::boolean IS NOT TRUE
+    OR lookup_result->'items'->0->>'id'=first_lookup->'items'->49->>'id' THEN
+   RAISE EXCEPTION 'Supplier keyset continuation skipped or duplicated synthetic options: %',lookup_result;
+ END IF;
+ INSERT INTO public.fx_rates(
+   company_id,source_currency_code,functional_currency_code,effective_date,rate,rate_source,
+   status,submitted_by,reviewed_by,reviewed_at,review_reason,idempotency_key,request_hash
+ )
+ SELECT '10000000-0000-4000-8000-000000000001','USD','MMK',current_date-g,
+   2100+g,'Synthetic scale fixture','approved',
+   '20000000-0000-4000-8000-000000000002',
+   '20000000-0000-4000-8000-000000000003',now(),'Synthetic pagination test',
+   'scale-fx-rate-'||g,repeat('b',64)
+ FROM generate_series(1,1001) g;
+ ANALYZE public.fx_rates;
+ TRUNCATE queue_supplier_explain;
+ FOR plan_line IN EXECUTE $fx_explain$
+   EXPLAIN (ANALYZE,BUFFERS)
+   SELECT r.id,r.effective_date,r.rate FROM public.fx_rates r
+   WHERE r.company_id='10000000-0000-4000-8000-000000000001'
+     AND r.status='approved' AND r.source_currency_code='USD'
+     AND r.functional_currency_code='MMK'
+     AND r.effective_date<=(now() AT TIME ZONE 'Asia/Yangon')::date
+   ORDER BY r.effective_date DESC,r.id DESC LIMIT 51
+ $fx_explain$ LOOP
+   INSERT INTO queue_supplier_explain(plan) VALUES(plan_line);
+ END LOOP;
+ SELECT string_agg(plan,E'\\n') INTO plan_text FROM queue_supplier_explain;
+ RAISE NOTICE 'Synthetic FX lookup EXPLAIN (ANALYZE, BUFFERS): %',plan_text;
+ IF plan_text NOT LIKE '%fx_rates_lookup_idx%' THEN
+   RAISE EXCEPTION 'Approved FX lookup did not use the measured FX lookup index: %',plan_text;
+ END IF;
+ lookup_result:=public.rpc_legacy_shipment_finance_fx_rates_v1(
+   'USD',(now() AT TIME ZONE 'Asia/Yangon')::date,50,NULL,NULL
+ );
+ IF jsonb_array_length(lookup_result->'items')<>50
+    OR (lookup_result->>'has_more')::boolean IS NOT TRUE
+    OR lookup_result->'next_cursor' IS NULL THEN
+   RAISE EXCEPTION 'FX lookup did not bound the first 50 synthetic rates: %',lookup_result;
+ END IF;
+ first_fx_last_id:=(lookup_result->'items'->49->>'id')::uuid;
+ lookup_result:=public.rpc_legacy_shipment_finance_fx_rates_v1(
+   'USD',(now() AT TIME ZONE 'Asia/Yangon')::date,50,
+   (lookup_result->'next_cursor'->>'effective_date')::date,
+   (lookup_result->'next_cursor'->>'id')::uuid
+ );
+ IF jsonb_array_length(lookup_result->'items')<>50
+    OR (lookup_result->>'has_more')::boolean IS NOT TRUE
+    OR lookup_result->'items'->0->>'id' IS NULL
+    OR (lookup_result->'items'->0->>'id')::uuid=first_fx_last_id THEN
+   RAISE EXCEPTION 'FX keyset continuation skipped or duplicated synthetic rates: %',lookup_result;
+ END IF;
+ IF NOT EXISTS (
+   SELECT 1 FROM jsonb_array_elements(result->'items') x
+   WHERE x->>'cost_line_id'='80000000-0000-4000-8000-000000000001'
+     AND x->>'integrity_status'='configured'
+     AND x->>'transaction_date'=(now() AT TIME ZONE 'Asia/Yangon')::date::text
+ ) THEN
+   RAISE EXCEPTION 'Configured Legacy Shipment with matching immutable FX snapshot was not verified: %',result;
+ END IF;
+ IF NOT EXISTS (
+   SELECT 1 FROM jsonb_array_elements(result->'items') x
+   WHERE x->>'cost_line_id'='80000000-0000-4000-8000-000000000002'
+     AND x->>'integrity_status'='configured'
+ ) THEN
+   RAISE EXCEPTION 'Same-currency identity snapshot was not verified by Finance Queue';
+ END IF;
+ result:=public.rpc_legacy_shipment_finance_queue_v1(1,NULL,NULL);
+ IF jsonb_array_length(result->'items')<>1
+    OR result->'items'->0->>'cost_line_id'<>'80000000-0000-4000-8000-000000000002'
+    OR (result->>'has_more')::boolean IS NOT TRUE
+    OR result->'next_cursor' IS NULL THEN
+   RAISE EXCEPTION 'Finance Queue keyset first-page contract failed: %',result;
+ END IF;
+ PERFORM set_config('test.permissions','finance',false);
+ -- Simulate a concurrent insert with a newer key after page one was read.
+ -- It must not shift the existing cursor window; refresh page one to see it.
+ INSERT INTO public.shipments(id,company_id,ref_type,ref_id,status,total_charge,currency_code)
+ VALUES('70000000-0000-4000-8000-000000000004','10000000-0000-4000-8000-000000000001','standalone',NULL,'delivered',25,'MMK');
+ INSERT INTO public.shipment_cost_lines(
+  id,company_id,source_kind,legacy_shipment_id,trip_id,stage_id,cost_code,description,
+  amount,currency_code,payee_contact_id,incurred_at,capitalization_class,approval_status,
+  posting_status,created_by
+ ) VALUES (
+  '80000000-0000-4000-8000-000000000004','10000000-0000-4000-8000-000000000001',
+  'legacy_shipment','70000000-0000-4000-8000-000000000004',NULL,NULL,'freight',
+  'Concurrent insert after first page',25,'MMK',NULL,now(),'pending_policy','draft','unposted',
+  '20000000-0000-4000-8000-000000000001'
+ );
+ INSERT INTO public.shipment_cost_events(company_id,cost_line_id,event_type,actor_profile_id,after_snapshot)
+ VALUES('10000000-0000-4000-8000-000000000001','80000000-0000-4000-8000-000000000004',
+   'legacy_shipment_cost_captured','20000000-0000-4000-8000-000000000001',
+   jsonb_build_object('shipment_id','70000000-0000-4000-8000-000000000004'));
+ result:=public.rpc_legacy_shipment_finance_queue_v1(
+   1,(result->'next_cursor'->>'incurred_at')::timestamptz,
+   (result->'next_cursor'->>'cost_line_id')::uuid
+ );
+ IF jsonb_array_length(result->'items')<>1
+    OR result->'items'->0->>'cost_line_id'<>'80000000-0000-4000-8000-000000000001'
+    OR (result->>'has_more')::boolean IS NOT FALSE
+    OR jsonb_array_length(result->'suppliers')<>0
+    OR jsonb_array_length(result->'fx_rates')<>0 THEN
+   RAISE EXCEPTION 'Finance Queue keyset continuation / metadata suppression failed: %',result;
+ END IF;
+ result:=public.rpc_legacy_shipment_finance_queue_v1(1,NULL,NULL);
+ IF result->'items'->0->>'cost_line_id'<>'80000000-0000-4000-8000-000000000004'
+    OR (result->>'has_more')::boolean IS NOT TRUE THEN
+   RAISE EXCEPTION 'Finance Queue first-page refresh did not expose the concurrent insert: %',result;
+ END IF;
+ -- Large synthetic source set to measure the keyset read path on PostgreSQL 17.
+ INSERT INTO public.shipments(id,company_id,ref_type,ref_id,status,total_charge,currency_code)
+ SELECT md5('legacy-queue-scale-shipment-'||g)::uuid,
+   '10000000-0000-4000-8000-000000000001','standalone',NULL,'delivered',1,'MMK'
+ FROM generate_series(1,5001) g;
+ INSERT INTO public.shipment_cost_lines(
+   id,company_id,source_kind,legacy_shipment_id,trip_id,stage_id,cost_code,
+   description,amount,currency_code,incurred_at,capitalization_class,
+   approval_status,posting_status,created_by
+ )
+ SELECT md5('legacy-queue-scale-cost-'||g)::uuid,
+   '10000000-0000-4000-8000-000000000001','legacy_shipment',
+   md5('legacy-queue-scale-shipment-'||g)::uuid,NULL,NULL,'freight',
+   'Synthetic queue scale row '||g,1,'MMK',now()-g*interval '1 second',
+   'pending_policy','draft','unposted','20000000-0000-4000-8000-000000000001'
+ FROM generate_series(1,5001) g;
+ INSERT INTO public.shipment_cost_events(
+   company_id,cost_line_id,event_type,actor_profile_id,after_snapshot
+ )
+ SELECT '10000000-0000-4000-8000-000000000001',
+   md5('legacy-queue-scale-cost-'||g)::uuid,
+   'legacy_shipment_cost_captured',
+   '20000000-0000-4000-8000-000000000001',
+   jsonb_build_object('synthetic_scale_fixture',true)
+ FROM generate_series(1,5001) g;
+ ANALYZE public.shipment_cost_lines;
+ ANALYZE public.shipment_cost_events;
+ TRUNCATE queue_supplier_explain;
+ FOR plan_line IN EXECUTE $queue_explain$
+   EXPLAIN (ANALYZE,BUFFERS)
+   SELECT l.id,l.incurred_at FROM public.shipment_cost_lines l
+   WHERE l.company_id='10000000-0000-4000-8000-000000000001'
+     AND l.source_kind='legacy_shipment' AND l.trip_id IS NULL AND l.stage_id IS NULL
+     AND (l.incurred_at,l.id)<('infinity'::timestamptz,'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid)
+   ORDER BY l.incurred_at DESC,l.id DESC LIMIT 251
+ $queue_explain$ LOOP
+   INSERT INTO queue_supplier_explain(plan) VALUES(plan_line);
+ END LOOP;
+ SELECT string_agg(plan,E'\\n') INTO plan_text FROM queue_supplier_explain;
+ RAISE NOTICE 'Synthetic queue keyset EXPLAIN (ANALYZE, BUFFERS): %',plan_text;
+ IF plan_text NOT LIKE '%shipment_cost_lines_legacy_finance_queue_idx%' THEN
+   RAISE EXCEPTION 'Legacy Shipment keyset read did not use the measured queue index: %',plan_text;
+ END IF;
+ TRUNCATE queue_supplier_explain;
+ FOR plan_line IN EXECUTE $event_explain$
+   EXPLAIN (ANALYZE,BUFFERS)
+   SELECT count(*)::integer,max(e.created_at),
+     (array_agg(e.event_type ORDER BY e.created_at DESC,e.id DESC))[1],
+     bool_or(e.event_type='legacy_shipment_finance_configured')
+   FROM public.shipment_cost_events e
+   WHERE e.company_id='10000000-0000-4000-8000-000000000001'
+     AND e.cost_line_id=md5('legacy-queue-scale-cost-2500')::uuid
+ $event_explain$ LOOP
+   INSERT INTO queue_supplier_explain(plan) VALUES(plan_line);
+ END LOOP;
+ SELECT string_agg(plan,E'\\n') INTO plan_text FROM queue_supplier_explain;
+ RAISE NOTICE 'Synthetic queue event aggregation EXPLAIN (ANALYZE, BUFFERS): %',plan_text;
+ IF plan_text NOT LIKE '%shipment_cost_events_queue_lookup_idx%' THEN
+   RAISE EXCEPTION 'Queue event aggregation did not use the measured event lookup index: %',plan_text;
+ END IF;
+
+ PERFORM set_config('test.company_id','10000000-0000-4000-8000-000000000002',false);
+ PERFORM set_config('test.user_id','20000000-0000-4000-8000-000000000004',false);
+ PERFORM set_config('test.permissions','finance',false);
+ result:=public.rpc_legacy_shipment_finance_queue_v1(100,NULL,NULL);
+ IF jsonb_array_length(result->'items')<>1
+    OR result->'items'->0->>'cost_line_id'<>'80000000-0000-4000-8000-000000000003'
+    OR result->'items'->0->>'integrity_status'<>'pending_configuration' THEN
+   RAISE EXCEPTION 'Company B Finance Queue exposed wrong-company source: %',result;
+ END IF;
+ lookup_result:=public.rpc_legacy_shipment_finance_suppliers_v1(NULL,50,NULL,NULL);
+ IF jsonb_array_length(lookup_result->'items')<>1
+    OR lookup_result->'items'->0->>'id'<>'50000000-0000-4000-8000-000000000002' THEN
+   RAISE EXCEPTION 'Company B supplier lookup leaked or missed tenant data: %',lookup_result;
+ END IF;
+ lookup_result:=public.rpc_legacy_shipment_finance_fx_rates_v1(
+   'USD',(now() AT TIME ZONE 'Asia/Yangon')::date,50,NULL,NULL
+ );
+ IF jsonb_array_length(lookup_result->'items')<>0 THEN
+   RAISE EXCEPTION 'Company B FX lookup leaked Company A approved rates: %',lookup_result;
+ END IF;
+
+ PERFORM set_config('test.company_id','10000000-0000-4000-8000-000000000001',false);
+ PERFORM set_config('test.user_id','20000000-0000-4000-8000-000000000002',false);
+ PERFORM set_config('test.permissions','shipments',false);
+ bad:=false;
+ BEGIN
+   PERFORM public.rpc_legacy_shipment_finance_queue_v1(100,NULL,NULL);
+ EXCEPTION WHEN SQLSTATE '42501' THEN bad:=true;
+ END;
+ IF NOT bad THEN RAISE EXCEPTION 'Non-Finance user was allowed to read Legacy Shipment Finance Queue'; END IF;
+ bad:=false;
+ BEGIN
+   PERFORM public.rpc_legacy_shipment_finance_suppliers_v1(NULL,50,NULL,NULL);
+ EXCEPTION WHEN SQLSTATE '42501' THEN bad:=true;
+ END;
+ IF NOT bad THEN RAISE EXCEPTION 'Non-Finance user was allowed to search suppliers for Finance Queue'; END IF;
+ bad:=false;
+ BEGIN
+   PERFORM public.rpc_legacy_shipment_finance_fx_rates_v1(
+     'USD',(now() AT TIME ZONE 'Asia/Yangon')::date,50,NULL,NULL
+   );
+ EXCEPTION WHEN SQLSTATE '42501' THEN bad:=true;
+ END;
+ IF NOT bad THEN RAISE EXCEPTION 'Non-Finance user was allowed to search approved FX rates for Finance Queue'; END IF;
+
+ IF to_regclass('public.shipment_cost_lines_legacy_finance_queue_idx') IS NULL
+    OR to_regclass('public.shipment_cost_events_queue_lookup_idx') IS NULL
+    OR to_regclass('public.contacts_active_supplier_name_lookup_idx') IS NULL THEN
+   RAISE EXCEPTION 'Legacy Finance Queue cursor/event/supplier lookup indexes are missing';
+ END IF;
+
+ IF has_function_privilege('anon','public.rpc_legacy_shipment_finance_queue_v1(integer,timestamptz,uuid)','EXECUTE')
+    OR has_function_privilege('service_role','public.rpc_legacy_shipment_finance_queue_v1(integer,timestamptz,uuid)','EXECUTE')
+    OR NOT has_function_privilege('authenticated','public.rpc_legacy_shipment_finance_queue_v1(integer,timestamptz,uuid)','EXECUTE') THEN
+   RAISE EXCEPTION 'Legacy Shipment Finance Queue RPC ACL is unsafe';
+ END IF;
+ IF has_function_privilege('anon','public.rpc_legacy_shipment_finance_suppliers_v1(text,integer,text,uuid)','EXECUTE')
+    OR has_function_privilege('service_role','public.rpc_legacy_shipment_finance_suppliers_v1(text,integer,text,uuid)','EXECUTE')
+    OR NOT has_function_privilege('authenticated','public.rpc_legacy_shipment_finance_suppliers_v1(text,integer,text,uuid)','EXECUTE')
+    OR has_function_privilege('anon','public.rpc_legacy_shipment_finance_fx_rates_v1(text,date,integer,date,uuid)','EXECUTE')
+    OR has_function_privilege('service_role','public.rpc_legacy_shipment_finance_fx_rates_v1(text,date,integer,date,uuid)','EXECUTE')
+    OR NOT has_function_privilege('authenticated','public.rpc_legacy_shipment_finance_fx_rates_v1(text,date,integer,date,uuid)','EXECUTE') THEN
+   RAISE EXCEPTION 'Supplier / FX lookup RPC ACL is unsafe';
+ END IF;
+ -- The isolated finance fixture intentionally does not install the full GL/AP
+ -- schema. Assert no payable side effect only when that table exists.
+ IF to_regclass('public.shipment_cost_payables') IS NOT NULL THEN
+   EXECUTE 'SELECT EXISTS(SELECT 1 FROM public.shipment_cost_payables)' INTO bad;
+   IF bad THEN
+     RAISE EXCEPTION 'Finance Queue configuration unexpectedly created an AP payable';
+   END IF;
+ END IF;
+END
+$queue$;
+
 SET ROLE authenticated;
 SELECT set_config('test.company_id','10000000-0000-4000-8000-000000000001',false);
 SELECT set_config('test.user_id','20000000-0000-4000-8000-000000000002',false);
@@ -153,7 +471,7 @@ DO $tenant$
 DECLARE n integer;
 BEGIN
  SELECT count(*) INTO n FROM public.shipment_cost_lines WHERE source_kind='legacy_shipment';
- IF n<>2 THEN RAISE EXCEPTION 'Finance tenant visibility expected 2 Legacy Shipment costs, got %',n; END IF;
+ IF n<>5004 THEN RAISE EXCEPTION 'Finance tenant visibility expected 5004 Legacy Shipment costs including synthetic scale fixtures, got %',n; END IF;
  SELECT count(*) INTO n FROM public.fx_conversion_snapshots;
  IF n<>2 THEN RAISE EXCEPTION 'Finance tenant visibility expected 2 FX snapshots, got %',n; END IF;
 END
