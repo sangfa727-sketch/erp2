@@ -43,6 +43,7 @@ DECLARE
   legacy_shipment_bad_purchase uuid:='b1000000-0000-4000-8000-000000000004';
   grn1 uuid:='b2000000-0000-4000-8000-000000000001';
   grn2 uuid:='b2000000-0000-4000-8000-000000000002';
+  grn3 uuid:='b2000000-0000-4000-8000-000000000003';
   allocation_event uuid;
   journal_group uuid:='b3000000-0000-4000-8000-000000000001';
   payable1 uuid:='c0000000-0000-4000-8000-000000000001';
@@ -57,7 +58,7 @@ BEGIN
   INSERT INTO public.purchases(id,company_id,supplier_id,po_no) VALUES
     (purchase1,c1,supplier1,'PO-TRIP-001'),(purchase2,c2,supplier2,'PO-TRIP-002');
   INSERT INTO public.grn(id,company_id,purchase_id,received_date) VALUES
-    (grn1,c1,purchase1,current_date),(grn2,c2,purchase2,current_date);
+    (grn1,c1,purchase1,current_date),(grn2,c2,purchase2,current_date),(grn3,c1,purchase1,current_date);
   INSERT INTO public.products VALUES(product1,c1,'box',false),(product2,c2,'box',false);
   INSERT INTO public.shipments(id,company_id,ref_type,ref_id,status,total_charge,currency_code) VALUES
     (legacy_shipment1,c1,'purchase',purchase1,'delivered',50,'MMK'),
@@ -256,6 +257,28 @@ BEGIN
   END;
   IF NOT failed THEN RAISE EXCEPTION 'GRN allocations above recognized functional cost were accepted'; END IF;
 
+  UPDATE public.purchase_items SET received_qty=10 WHERE id=line1;
+  UPDATE public.purchase_items SET received_qty=2 WHERE id=line2;
+  INSERT INTO public.shipment_cost_events(
+    company_id,cost_line_id,event_type,actor_profile_id,after_snapshot
+  ) VALUES(c1,legacy_cost1,'legacy_grn_allocation_created',u1,
+    '{"grn_id":"b2000000-0000-4000-8000-000000000003","allocated_amount":33.333333}')
+  RETURNING id INTO allocation_event;
+  INSERT INTO public.ledger(company_id,account_code,debit,credit,entry_group_id,ref_id,description)
+  VALUES(c1,'1200',33.333333,0,'b3000000-0000-4000-8000-000000000002',grn3,'Inventory inbound — final legacy freight'),
+        (c1,'5200',0,33.333333,'b3000000-0000-4000-8000-000000000002',grn3,'Capitalized final legacy shipment freight');
+  INSERT INTO public.legacy_shipment_cost_grn_allocations(
+    company_id,cost_line_id,purchase_id,grn_id,source_event_id,ledger_entry_group_id,
+    allocated_amount,functional_currency_code,allocation_basis,purchase_total_value_snapshot,
+    cumulative_received_value_before,cumulative_received_value_after,actor_profile_id,idempotency_key,request_hash
+  ) VALUES(c1,legacy_cost1,purchase1,grn3,allocation_event,
+    'b3000000-0000-4000-8000-000000000002',33.333333,'MMK','purchase_value',12,4,12,u1,
+    'legacy-grn-final-0001',repeat('f',64));
+  IF (SELECT sum(allocated_amount) FROM public.legacy_shipment_cost_grn_allocations
+      WHERE company_id=c1 AND cost_line_id=legacy_cost1)<>50 THEN
+    RAISE EXCEPTION 'Partial plus final GRN allocation did not reconcile to the exact recognized cost amount';
+  END IF;
+
   failed:=false;
   BEGIN
     INSERT INTO public.legacy_shipment_cost_grn_allocations(
@@ -264,7 +287,7 @@ BEGIN
       cumulative_received_value_after,actor_profile_id,idempotency_key,request_hash
     ) VALUES(c1,legacy_cost1,purchase1,grn2,allocation_event,journal_group,1,'MMK','purchase_value',12,4,5,u1,
       'legacy-grn-0003',repeat('e',64));
-  EXCEPTION WHEN insufficient_privilege OR foreign_key_violation THEN failed:=true;
+  EXCEPTION WHEN insufficient_privilege OR foreign_key_violation OR SQLSTATE '42501' THEN failed:=true;
   END;
   IF NOT failed THEN RAISE EXCEPTION 'Cross-company GRN allocation was accepted'; END IF;
 
