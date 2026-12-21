@@ -1,0 +1,179 @@
+-- Tenant-scoped read model for Finance to classify captured Legacy Shipment costs.
+-- This endpoint is read-only: it never recognizes AP, posts GL, settles cash/bank, or allocates GRN.
+BEGIN;
+
+DO $preflight$
+BEGIN
+  IF to_regclass('public.shipment_cost_lines') IS NULL
+     OR to_regclass('public.shipment_cost_events') IS NULL
+     OR to_regclass('public.shipments') IS NULL
+     OR to_regclass('public.contacts') IS NULL
+     OR to_regclass('public.fx_rates') IS NULL
+     OR to_regclass('public.company_currency_settings') IS NULL
+     OR to_regprocedure('public.fn_shipment_cost_assert_finance_access()') IS NULL THEN
+    RAISE EXCEPTION 'Legacy Shipment Finance Queue prerequisites are missing';
+  END IF;
+END;
+$preflight$;
+
+CREATE OR REPLACE FUNCTION public.rpc_legacy_shipment_finance_queue_v1(
+  p_limit integer DEFAULT 100,
+  p_offset integer DEFAULT 0
+) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp
+AS $fn$
+DECLARE
+  v_company uuid;
+  v_result jsonb;
+BEGIN
+  SELECT a.company_id INTO v_company
+  FROM public.fn_shipment_cost_assert_finance_access() a;
+
+  IF p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 250
+     OR p_offset IS NULL OR p_offset<0 THEN
+    RAISE EXCEPTION 'Invalid Legacy Shipment Finance Queue pagination' USING ERRCODE='22023';
+  END IF;
+
+  WITH source_rows AS (
+    SELECT
+      l.id AS cost_line_id,
+      l.legacy_shipment_id,
+      l.cost_code,
+      l.description,
+      l.amount,
+      l.currency_code,
+      l.incurred_at,
+      l.capitalization_class,
+      l.approval_status,
+      l.posting_status,
+      l.payee_contact_id,
+      l.functional_amount,
+      l.functional_currency_code,
+      l.fx_rate,
+      l.fx_rate_id,
+      l.fx_conversion_snapshot_id,
+      l.submitted_at,
+      l.reviewed_at,
+      l.rejection_reason,
+      sh.ref_type,
+      sh.ref_id,
+      sh.status AS shipment_status,
+      sh.total_charge,
+      sh.currency_code AS shipment_currency_code,
+      payee.contact_name AS payee_name,
+      payee.contact_type AS payee_contact_type,
+      payee.is_deleted AS payee_is_deleted,
+      (SELECT count(*)::integer FROM public.shipment_cost_events e
+       WHERE e.company_id=l.company_id AND e.cost_line_id=l.id) AS event_count,
+      (SELECT max(e.created_at) FROM public.shipment_cost_events e
+       WHERE e.company_id=l.company_id AND e.cost_line_id=l.id) AS last_event_at,
+      (SELECT e.event_type FROM public.shipment_cost_events e
+       WHERE e.company_id=l.company_id AND e.cost_line_id=l.id
+       ORDER BY e.created_at DESC,e.id DESC LIMIT 1) AS last_event_type
+    FROM public.shipment_cost_lines l
+    JOIN public.shipments sh
+      ON sh.company_id=l.company_id AND sh.id=l.legacy_shipment_id
+    LEFT JOIN public.contacts payee
+      ON payee.company_id=l.company_id AND payee.id=l.payee_contact_id
+    WHERE l.company_id=v_company
+      AND l.source_kind='legacy_shipment'
+      AND l.trip_id IS NULL AND l.stage_id IS NULL
+  ),
+  rows_json AS (
+    SELECT
+      row_number() OVER(ORDER BY incurred_at DESC,cost_line_id DESC) AS rn,
+      jsonb_build_object(
+        'cost_line_id',cost_line_id,
+        'legacy_shipment_id',legacy_shipment_id,
+        'cost_code',cost_code,
+        'description',description,
+        'amount',amount,
+        'currency_code',currency_code,
+        'incurred_at',incurred_at,
+        'capitalization_class',capitalization_class,
+        'approval_status',approval_status,
+        'posting_status',posting_status,
+        'payee_contact_id',payee_contact_id,
+        'payee_name',payee_name,
+        'functional_amount',functional_amount,
+        'functional_currency_code',functional_currency_code,
+        'fx_rate',fx_rate,
+        'fx_rate_id',fx_rate_id,
+        'fx_conversion_snapshot_id',fx_conversion_snapshot_id,
+        'submitted_at',submitted_at,
+        'reviewed_at',reviewed_at,
+        'rejection_reason',rejection_reason,
+        'shipment_ref_type',ref_type,
+        'purchase_id',CASE WHEN ref_type='purchase' THEN ref_id ELSE NULL END,
+        'shipment_status',shipment_status,
+        'shipment_total_charge',total_charge,
+        'shipment_currency_code',shipment_currency_code,
+        'last_event_type',last_event_type,
+        'last_event_at',last_event_at,
+        'integrity_status',CASE
+          WHEN shipment_status IS DISTINCT FROM 'delivered'
+            OR total_charge IS DISTINCT FROM amount
+            OR shipment_currency_code IS DISTINCT FROM currency_code
+            OR event_count=0 THEN 'source_integrity_review'
+          WHEN capitalization_class='pending_policy' AND approval_status='draft'
+            AND posting_status='unposted' AND payee_contact_id IS NULL
+            AND fx_conversion_snapshot_id IS NULL THEN 'pending_configuration'
+          WHEN payee_contact_id IS NULL OR payee_contact_type IS DISTINCT FROM 'supplier'
+            OR coalesce(payee_is_deleted,true) THEN 'configuration_integrity_review'
+          WHEN fx_conversion_snapshot_id IS NULL OR functional_amount IS NULL
+            OR functional_currency_code IS NULL THEN 'fx_integrity_review'
+          ELSE 'configured'
+        END
+      ) AS item
+    FROM source_rows
+  ),
+  functional AS (
+    SELECT s.functional_currency_code
+    FROM public.company_currency_settings s
+    WHERE s.company_id=v_company
+  )
+  SELECT jsonb_build_object(
+    'items',coalesce((
+      SELECT jsonb_agg(r.item ORDER BY r.rn)
+      FROM rows_json r
+      WHERE r.rn>p_offset AND r.rn<=p_offset::bigint+p_limit::bigint
+    ),'[]'::jsonb),
+    'has_more',(SELECT count(*)>p_offset::bigint+p_limit::bigint FROM rows_json),
+    'suppliers',coalesce((
+      SELECT jsonb_agg(jsonb_build_object('id',c.id,'name',c.contact_name) ORDER BY c.contact_name,c.id)
+      FROM public.contacts c
+      WHERE c.company_id=v_company AND lower(c.contact_type)='supplier'
+        AND NOT coalesce(c.is_deleted,false)
+    ),'[]'::jsonb),
+    'functional_currency_code',(SELECT f.functional_currency_code FROM functional f LIMIT 1),
+    'fx_rates',coalesce((
+      SELECT jsonb_agg(jsonb_build_object(
+        'id',r.id,'source_currency_code',r.source_currency_code,
+        'functional_currency_code',r.functional_currency_code,
+        'effective_date',r.effective_date,'rate',r.rate,'rate_source',r.rate_source
+      ) ORDER BY r.effective_date DESC,r.id)
+      FROM public.fx_rates r
+      WHERE r.company_id=v_company AND r.status='approved'
+        AND r.effective_date<=current_date
+        AND r.functional_currency_code=(SELECT f.functional_currency_code FROM functional f LIMIT 1)
+    ),'[]'::jsonb)
+  ) INTO v_result;
+
+  RETURN coalesce(v_result,jsonb_build_object(
+    'items','[]'::jsonb,'has_more',false,'suppliers','[]'::jsonb,'fx_rates','[]'::jsonb
+  ));
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION public.rpc_legacy_shipment_finance_queue_v1(integer,integer)
+  FROM PUBLIC,anon,service_role;
+GRANT EXECUTE ON FUNCTION public.rpc_legacy_shipment_finance_queue_v1(integer,integer)
+  TO authenticated;
+
+CREATE INDEX IF NOT EXISTS shipment_cost_lines_legacy_finance_queue_idx
+  ON public.shipment_cost_lines(company_id,incurred_at DESC,id DESC)
+  WHERE source_kind='legacy_shipment';
+
+NOTIFY pgrst,'reload schema';
+COMMIT;
