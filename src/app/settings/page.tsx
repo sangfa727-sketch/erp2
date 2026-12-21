@@ -3,7 +3,7 @@ import ERPModal from '@/components/ui/ERPModal'
 import Button from '@/components/ui/Button'
 import Image from 'next/image'
 import ERPSelect from '@/components/ui/ERPSelect'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { getDb } from '@/lib/db'
 import { toEnglishNumber } from '@/lib/utils'
@@ -112,6 +112,8 @@ export default function SettingsPage() {
   // refetches (after saving a user, UOM, role, ...) must not flip the grid
   // back to skeletons — the revealed cards stay put for a smooth transition.
   const [cardsRevealed, setCardsRevealed] = useState(false)
+  const settingsLoadRequestRef = useRef(0)
+  const actorContextLoadedRef = useRef(false)
   const [confirmState, setConfirmState] = useState<{open:boolean;msg:string;cb:()=>void}>({open:false,msg:'',cb:()=>{}})
   const showConfirm = (msg: string, cb: ()=>void) => setConfirmState({open:true,msg,cb})
   const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
@@ -194,59 +196,123 @@ export default function SettingsPage() {
     setPrinterSaving(false); setTimeout(() => setPrinterMsg(''), 3000)
   }
 
-  const fetchAll = async () => {
+  const fetchAll = async (requestedTab: string | null = tab) => {
+    const requestId = ++settingsLoadRequestRef.current
     setSettingsLoading(true)
     try {
-    setFetchError('')
-    const cid = await getCompanyId()
-    if (!cid) { console.warn('No company_id found'); return }
-    const actorContext = await getAuthProfileContext(true)
-    setActorIsOwner(actorContext?.isOwner === true)
-    setActorIsAdmin(actorContext?.isAdmin === true)
-    setActorPermissions(Array.isArray(actorContext?.permissions) ? actorContext.permissions : [])
-    setActorAssignedPermissions(Array.isArray(actorContext?.assignedPermissions) ? actorContext.assignedPermissions : [])
-    setActorPermissionCeiling(Array.isArray(actorContext?.permissionCeiling) ? actorContext.permissionCeiling : [])
-    const supabaseClient = createClient()
-    const [compRes, usrsRes, uomRes, rolesRes, printerRes, rcptRes, templateRes] = await Promise.all([
-      supabaseClient.from('companies').select('*').eq('id', cid).maybeSingle(),
-      supabaseClient.from('profiles').select('id,full_name,username,role,role_id,permissions,auth_user_id,is_active,company_id').eq('company_id', cid).eq('is_deleted', false).order('full_name'),
-      supabaseClient.from('uom').select('*').or(`company_id.is.null,company_id.eq.${cid}`).order('name'),
-      supabaseClient.from('roles').select('*').eq('company_id', cid).order('name'),
-      supabaseClient.from('printer_settings').select('*').eq('company_id', cid).maybeSingle(),
-      supabaseClient.from('receipt_settings').select('*').eq('company_id', cid).maybeSingle(),
-      supabaseClient.from('profiles').select('id,admin_permission_template').eq('company_id', cid).eq('is_deleted', false),
-    ])
-    setCompany(compRes.data)
-    let profileRows = usrsRes.data || []
-    // Keep the existing Staff list usable on Preview environments where the
-    // new migration has not been applied yet; saved templates load when present.
-    if (!templateRes?.error && Array.isArray(templateRes?.data)) {
-      const templateById = new Map(templateRes.data.map((row: any) => [row.id, row.admin_permission_template]))
-      profileRows = profileRows.map((row: any) => ({ ...row, admin_permission_template: templateById.get(row.id) || 'custom' }))
-    } else {
-      profileRows = profileRows.map((row: any) => ({ ...row, admin_permission_template: 'custom' }))
+      setFetchError('')
+      const cid = await getCompanyId()
+      if (requestId !== settingsLoadRequestRef.current) return
+      if (!cid) throw new Error('Company context is unavailable')
+
+      if (!actorContextLoadedRef.current) {
+        const actorContext = await getAuthProfileContext(true)
+        if (requestId !== settingsLoadRequestRef.current) return
+        setActorIsOwner(actorContext?.isOwner === true)
+        setActorIsAdmin(actorContext?.isAdmin === true)
+        setActorPermissions(Array.isArray(actorContext?.permissions) ? actorContext.permissions : [])
+        setActorAssignedPermissions(Array.isArray(actorContext?.assignedPermissions) ? actorContext.assignedPermissions : [])
+        setActorPermissionCeiling(Array.isArray(actorContext?.permissionCeiling) ? actorContext.permissionCeiling : [])
+        actorContextLoadedRef.current = true
+      }
+
+      const supabaseClient = createClient()
+      const companyQuery = supabaseClient.from('companies').select('*').eq('id', cid).maybeSingle()
+
+      // Load only the data needed by the opened Settings tab. Fetch the
+      // company record in parallel with tab-specific data to avoid serial waits.
+      if (requestedTab && ['users', 'pin', 'roles'].includes(requestedTab)) {
+        const [companyRes, usrsRes, rolesRes, templateRes] = await Promise.all([
+          companyQuery,
+          supabaseClient.from('profiles').select('id,full_name,username,role,role_id,permissions,auth_user_id,is_active,company_id').eq('company_id', cid).eq('is_deleted', false).order('full_name'),
+          supabaseClient.from('roles').select('*').eq('company_id', cid).order('name'),
+          supabaseClient.from('profiles').select('id,admin_permission_template').eq('company_id', cid).eq('is_deleted', false),
+        ])
+        if (companyRes.error) throw companyRes.error
+        if (usrsRes.error) throw usrsRes.error
+        if (rolesRes.error) throw rolesRes.error
+        if (requestId !== settingsLoadRequestRef.current) return
+        setCompany(companyRes.data)
+        let profileRows = usrsRes.data || []
+        // Keep the existing Staff list usable on Preview environments where the
+        // optional permission-template migration has not been applied yet.
+        if (!templateRes?.error && Array.isArray(templateRes?.data)) {
+          const templateById = new Map(templateRes.data.map((row: any) => [row.id, row.admin_permission_template]))
+          profileRows = profileRows.map((row: any) => ({ ...row, admin_permission_template: templateById.get(row.id) || 'custom' }))
+        } else {
+          profileRows = profileRows.map((row: any) => ({ ...row, admin_permission_template: 'custom' }))
+        }
+        setUsers(profileRows)
+        setRoles(rolesRes.data || [])
+      } else if (requestedTab === 'uom') {
+        const [companyRes, uomRes] = await Promise.all([
+          companyQuery,
+          supabaseClient.from('uom').select('*').or(`company_id.is.null,company_id.eq.${cid}`).order('name'),
+        ])
+        if (companyRes.error) throw companyRes.error
+        if (uomRes.error) throw uomRes.error
+        if (requestId !== settingsLoadRequestRef.current) return
+        setCompany(companyRes.data)
+        setUoms(uomRes.data || [])
+      } else if (requestedTab === 'printer') {
+        const [companyRes, printerRes] = await Promise.all([
+          companyQuery,
+          supabaseClient.from('printer_settings').select('*').eq('company_id', cid).maybeSingle(),
+        ])
+        if (companyRes.error) throw companyRes.error
+        if (printerRes.error) throw printerRes.error
+        if (requestId !== settingsLoadRequestRef.current) return
+        setCompany(companyRes.data)
+        if (printerRes.data) setPrinter(printerRes.data)
+      } else if (requestedTab === 'receipt') {
+        const [companyRes, receiptRes] = await Promise.all([
+          companyQuery,
+          supabaseClient.from('receipt_settings').select('*').eq('company_id', cid).maybeSingle(),
+        ])
+        if (companyRes.error) throw companyRes.error
+        if (receiptRes.error) throw receiptRes.error
+        if (requestId !== settingsLoadRequestRef.current) return
+        setCompany(companyRes.data)
+        const receiptData = receiptRes.data
+        if (receiptData) {
+          setReceipt(prev => ({
+            ...prev,
+            ...(receiptData.header !== undefined && { header: receiptData.header }),
+            ...(receiptData.footer !== undefined && { footer: receiptData.footer }),
+            ...(receiptData.show_logo !== undefined && { show_logo: receiptData.show_logo }),
+            ...(receiptData.shop_name !== undefined && { shop_name: receiptData.shop_name }),
+            ...(receiptData.shop_address !== undefined && { shop_address: receiptData.shop_address }),
+            ...(receiptData.shop_phone !== undefined && { shop_phone: receiptData.shop_phone }),
+            ...(receiptData.footer_text !== undefined && { footer_text: receiptData.footer_text }),
+          } as any))
+        }
+      } else {
+        const { data, error } = await companyQuery
+        if (error) throw error
+        if (requestId !== settingsLoadRequestRef.current) return
+        setCompany(data)
+      }
+    } catch (e) {
+      if (requestId !== settingsLoadRequestRef.current) return
+      console.error('Settings load failed', e)
+      setFetchError('Settings ကို load လုပ်၍မရပါ။ ပြန်ကြိုးစားပါ။')
+    } finally {
+      if (requestId === settingsLoadRequestRef.current) {
+        setSettingsLoading(false)
+        setCardsRevealed(true)
+      }
     }
-    setUsers(profileRows)
-    setUoms(uomRes.data || [])
-    setRoles(rolesRes.data || [])
-    if (printerRes.data) setPrinter(printerRes.data)
-    if (rcptRes.data) {
-      const r = rcptRes.data
-      setReceipt(prev => ({
-        ...prev,
-        ...(r.header !== undefined && { header: r.header }),
-        ...(r.footer !== undefined && { footer: r.footer }),
-        ...(r.show_logo !== undefined && { show_logo: r.show_logo }),
-        ...(r.shop_name !== undefined && { shop_name: r.shop_name }),
-        ...(r.shop_address !== undefined && { shop_address: r.shop_address }),
-        ...(r.shop_phone !== undefined && { shop_phone: r.shop_phone }),
-        ...(r.footer_text !== undefined && { footer_text: r.footer_text }),
-      } as any))
-    }
-    } catch (e) { console.error('Settings load failed', e); setFetchError('Settings ကို load လုပ်၍မရပါ။ ပြန်ကြိုးစားပါ။') }
-    finally { setSettingsLoading(false); setCardsRevealed(true) }
   }
-  useEffect(() => { fetchAll() }, [])
+
+  const openTab = (nextTab: string) => {
+    setTab(nextTab)
+    void fetchAll(nextTab)
+  }
+
+  useEffect(() => {
+    void fetchAll(null)
+    return () => { settingsLoadRequestRef.current += 1 }
+  }, [])
   useEffect(() => {
     if (!tab) return
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setTab(null) }
@@ -282,6 +348,7 @@ export default function SettingsPage() {
       if (error || !data) throw error || new Error('Permission Ceiling သိမ်းဆည်းမှုကို အတည်မပြုနိုင်ပါ')
       setCompany((current: any) => ({ ...current, admin_permission_ceiling: data.admin_permission_ceiling }))
       invalidateAuthProfileContext()
+      actorContextLoadedRef.current = false
       window.dispatchEvent(new Event('permissions-updated'))
       setMsg('✓ Admin Permission Ceiling သိမ်းဆည်းပြီးပါပြီ')
     } catch (error) {
@@ -451,6 +518,7 @@ export default function SettingsPage() {
         }
       }
       invalidateAuthProfileContext()
+      actorContextLoadedRef.current = false
       window.dispatchEvent(new Event('permissions-updated'))
       // Update the visible Staff list locally. A full Settings refetch previously
       // reloaded seven unrelated datasets after every save and made account
@@ -506,6 +574,7 @@ export default function SettingsPage() {
         // The database lifecycle trigger recomputes the Admin ceiling in the
         // same transaction as the profile deletion; refresh the displayed value.
         invalidateAuthProfileContext()
+        actorContextLoadedRef.current = false
         window.dispatchEvent(new Event('permissions-updated'))
         await fetchAll()
         setMsg('✓ Staff/Admin profile ကို ဖျက်ပြီး Permission များ ပြန်လည်စစ်ဆေးပြီးပါပြီ။')
@@ -557,6 +626,7 @@ export default function SettingsPage() {
         }
       }
       invalidateAuthProfileContext()
+      actorContextLoadedRef.current = false
       window.dispatchEvent(new Event('permissions-updated'))
       setRoleModal(null)
       await fetchAll()
@@ -591,6 +661,7 @@ export default function SettingsPage() {
         }
 
         invalidateAuthProfileContext()
+        actorContextLoadedRef.current = false
         window.dispatchEvent(new Event('permissions-updated'))
         await fetchAll()
         setMsg('✓ Role ကို ဖျက်ပြီးပါပြီ။')
@@ -792,7 +863,7 @@ export default function SettingsPage() {
             {visibleTabs.map(tab_ => {
               const TabIcon = tab_.icon
               return (
-                <button key={tab_.id} onClick={() => setTab(tab_.id)} aria-label={tab_.label}
+                <button key={tab_.id} onClick={() => openTab(tab_.id)} aria-label={tab_.label}
                   className="flex flex-col items-center gap-3 p-5 rounded-2xl border-2 border-line bg-surface-1 hover:border-blue-400 hover:bg-info-bg hover:shadow-lg transition-all duration-150 active:scale-95 group">
                   <TabIcon className="w-8 h-8 text-ink-muted group-hover:text-info group-hover:scale-110 transition-all" />
                   <span className="text-xs font-semibold text-ink-muted group-hover:text-info text-center">{tab_.label}</span>
@@ -813,6 +884,8 @@ export default function SettingsPage() {
               <button onClick={() => setTab(null)} aria-label="Close" className="min-h-11 min-w-11 rounded-full bg-surface-3 hover:bg-surface-2 flex items-center justify-center text-ink-muted text-lg">✕</button>
             </div>
             <div className="flex-1 overflow-y-auto p-6 space-y-4">
+              {fetchError && <p role="alert" className="rounded-lg border border-danger-border bg-danger-bg px-3 py-2 text-sm text-danger">{fetchError}</p>}
+              {settingsLoading && <p role="status" className="text-xs text-ink-muted text-center">Settings အချက်အလက်များ ဖတ်နေသည်...</p>}
 
               {tab === 'company' && company && (
                 <div className="space-y-4">
