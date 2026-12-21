@@ -24,7 +24,7 @@ const EMPTY = {
   carrier_name: '', vehicle_number: '', tracking_number: '',
   origin: '', destination: '', charge_type: 'fixed',
   charge_rate: 0, quantity: 0, weight_kg: 0,
-  total_charge: 0, notes: '', status: 'pending',
+  total_charge: 0, currency_code: '', notes: '', status: 'pending',
   shipment_date: getLocalDateInput()
 }
 const STATUS_COLORS: Record<string,string> = {
@@ -53,6 +53,7 @@ export default function ShipmentsPage() {
   const STATUS_LABELS = getStatusLabels(t)
   const [shipments, setShipments] = useState<any[]>([])
   const [purchaseOrders, setPurchaseOrders] = useState<any[]>([])
+  const [currencies, setCurrencies] = useState<any[]>([])
   const [sales, setSales] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -74,27 +75,32 @@ export default function ShipmentsPage() {
       if (!cid) {
         setShipments([])
         setPurchaseOrders([])
+        setCurrencies([])
         setSales([])
         setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
         return
       }
       let q = supabase.from('shipments').select('*').eq('company_id', cid).order('shipment_date',{ascending:false})
       if (filterStatus) q = q.eq('status', filterStatus)
-      const [{ data, error }, { data: poData, error: poError }, { data: salesData, error: salesError }] = await Promise.all([
+      const [{ data, error }, { data: poData, error: poError }, { data: salesData, error: salesError }, { data: currencyData, error: currencyError }] = await Promise.all([
         q,
         supabase.from('purchases').select('id,po_no').eq('company_id',cid).eq('is_received',false).order('created_at',{ascending:false}).limit(200),
         supabase.from('transactions').select('id,trans_no').eq('company_id',cid).eq('is_posted',true).order('created_at',{ascending:false}).limit(200),
+        supabase.from('currency_master').select('currency_code,currency_name,minor_unit').eq('is_active',true).order('currency_code'),
       ])
       if (error) throw error
       if (poError) throw poError
       if (salesError) throw salesError
+      if (currencyError) throw currencyError
       setShipments(data || [])
       setPurchaseOrders(poData || [])
+      setCurrencies(currencyData || [])
       setSales(salesData || [])
     } catch (error) {
       console.error('[Shipments] load failed:', error)
       setShipments([])
       setPurchaseOrders([])
+      setCurrencies([])
       setSales([])
       setLoadError('ပို့ဆောင်မှုစာရင်း ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
     } finally {
@@ -116,6 +122,7 @@ export default function ShipmentsPage() {
     if (!d.carrier_name?.trim()) { setMsg(t.ship_err_carrier); return }
     if (!d.destination?.trim()) { setMsg(t.ship_err_destination); return }
     if (d.ref_type !== 'standalone' && !d.ref_id) { setMsg('Reference ကို ရွေးချယ်ပါ'); return }
+    if (!d.id && !d.currency_code) { setMsg('သယ်ယူခ၏ Transaction Currency ကို ရွေးချယ်ပါ'); return }
     setSaving(true); setMsg('')
 
     const payload = {
@@ -131,6 +138,7 @@ export default function ShipmentsPage() {
       destination: d.destination.trim(),
       charge_type: d.charge_type,
       charge_rate: Number(d.charge_rate || 0),
+      currency_code: d.currency_code || null,
       quantity: d.charge_type === 'per_unit' ? Number(d.quantity || 0) : null,
       weight_kg: d.charge_type === 'per_weight' ? Number(d.weight_kg || 0) : null,
       notes: d.notes || null,
@@ -158,6 +166,7 @@ export default function ShipmentsPage() {
         p_weight_kg: payload.weight_kg,
         p_notes: payload.notes,
         p_status: payload.status,
+        p_currency_code: payload.currency_code,
       })
       if (error) throw error
       clearPendingRequest('erp2:shipment:v2', key)
@@ -189,7 +198,7 @@ export default function ShipmentsPage() {
     (s.destination||'').toLowerCase().includes(search.toLowerCase()) ||
     (s.tracking_number||'').toLowerCase().includes(search.toLowerCase())
   )
-  const totalCharge = filtered.reduce((s,x)=>s+Number(x.total_charge||0),0)
+  const totalsByCurrency = filtered.reduce<Record<string,number>>((acc,x)=>{const code=x.currency_code||'Unclassified';acc[code]=(acc[code]||0)+Number(x.total_charge||0);return acc},{})
 
   return (
     <AppLayout>
@@ -221,7 +230,7 @@ export default function ShipmentsPage() {
 
         {filtered.length>0 && (
           <p className="text-sm text-ink-muted mb-3">
-            စုစုပေါင်း {filtered.length} ခု — ကုန်ကျ <span className="font-bold text-info">K {totalCharge.toLocaleString()}</span>
+            စုစုပေါင်း {filtered.length} ခု — ကုန်ကျ {Object.entries(totalsByCurrency).map(([code,amount])=><span key={code} className="font-bold text-info ml-2">{code} {amount.toLocaleString()}</span>)}
           </p>
         )}
 
@@ -241,7 +250,7 @@ export default function ShipmentsPage() {
                     </div>
                     <div className="text-right">
                       <span className={`text-xs px-2 py-1 rounded-full ${STATUS_COLORS[s.status]}`}>{STATUS_LABELS[s.status as keyof typeof STATUS_LABELS]}</span>
-                      <p className="font-bold text-info mt-1">K {Number(s.total_charge).toLocaleString()}</p>
+                      <p className="font-bold text-info mt-1">{s.currency_code || 'Unclassified'} {Number(s.total_charge).toLocaleString()}</p>
                     </div>
                   </div>
                   <p className="text-xs text-ink-muted mt-1">
@@ -260,7 +269,7 @@ export default function ShipmentsPage() {
                     {s.vehicle_number && <p><Car className="inline w-3.5 h-3.5 mr-1" />{s.vehicle_number}</p>}
                     {s.tracking_number && <p><Package className="inline w-3.5 h-3.5 mr-1" />{s.tracking_number}</p>}
                     {s.notes && <p><StickyNote className="inline w-3.5 h-3.5 mr-1" />{s.notes}</p>}
-                    <p>ကုန်ကျ: {s.charge_type==='fixed'?'Fixed':s.charge_type==='per_unit'?'Per Unit':'Per Weight'} — K {Number(s.charge_rate).toLocaleString()}</p>
+                    <p>ကုန်ကျ: {s.charge_type==='fixed'?'Fixed':s.charge_type==='per_unit'?'Per Unit':'Per Weight'} — {s.currency_code || 'Unclassified'} {Number(s.charge_rate).toLocaleString()}</p>
                   </div>
                 )}
               </div>
@@ -297,7 +306,7 @@ export default function ShipmentsPage() {
                     {s.vehicle_number&&<div><Car className="inline w-3.5 h-3.5 mr-1" />{s.vehicle_number}</div>}
                     {s.tracking_number&&<div><Package className="inline w-3.5 h-3.5 mr-1" />{s.tracking_number}</div>}
                   </td>
-                  <td className="p-3 text-right font-bold text-info">K {Number(s.total_charge).toLocaleString()}</td>
+                  <td className="p-3 text-right font-bold text-info">{s.currency_code || "Unclassified"} {Number(s.total_charge).toLocaleString()}</td>
                   <td className="p-3 text-center">
                     <span className={`text-xs px-2 py-1 rounded-full ${STATUS_COLORS[s.status]}`}>{STATUS_LABELS[s.status as keyof typeof STATUS_LABELS]}</span>
                   </td>
@@ -362,6 +371,15 @@ export default function ShipmentsPage() {
                 </div>
               )}
               <div>
+                <label className="block text-xs font-medium text-ink-secondary mb-1">သယ်ယူခ Transaction Currency *</label>
+                <ERPSelect value={modal.currency_code || ''} disabled={Boolean(modal.id)} onChange={e=>setModal({...modal,currency_code:e.target.value})}
+                  className="pos-search w-full min-h-[48px] p-3 border rounded-xl text-sm">
+                  <option value="">{modal.id ? 'Historical — Unclassified' : 'Currency ရွေးချယ်ပါ'}</option>
+                  {currencies.map((currency:any)=><option key={currency.currency_code} value={currency.currency_code}>{currency.currency_code} — {currency.currency_name}</option>)}
+                </ERPSelect>
+                {modal.id && !modal.currency_code && <p className="text-xs text-warning mt-1">Historical Currency မသိရှိပါ။ အလိုအလျောက် မသတ်မှတ်ပါ။ Finance-controlled correction မရှိမချင်း Unclassified အဖြစ်ထားမည်။</p>}
+              </div>
+              <div>
                 <label className="block text-xs font-medium text-ink-secondary mb-1">{t.ship_carrier_name} *</label>
                 <input type="text" value={modal.carrier_name||''} onChange={e=>setModal({...modal,carrier_name:e.target.value})}
                   className="pos-search w-full min-h-[48px] p-3 border rounded-xl text-sm" />
@@ -425,7 +443,7 @@ export default function ShipmentsPage() {
                 )}
               </div>
               <div className="p-3 bg-info-bg rounded-lg text-sm font-bold text-info">
-                {t.ship_charge_total}: K {calcTotal(modal).toLocaleString()}
+                {t.ship_charge_total}: {modal.currency_code || '—'} {calcTotal(modal).toLocaleString()}
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -446,7 +464,7 @@ export default function ShipmentsPage() {
               </div>
               {modal.ref_type === 'purchase' && (
                 <div className="rounded-lg border border-info-border bg-info-bg p-3 text-xs text-info">
-                  Purchase သယ်ယူပို့ဆောင်ရေးအဆင့်အားလုံးကို GRN မတိုင်မီ Delivered သို့မဟုတ် Cancelled လုပ်ပါ။ Delivered ဖြစ်သော Freight ကို Landed Cost ထဲသို့ ထည့်သွင်းပြီး GRN တွင် Inventory သို့ Capitalize လုပ်မည်။
+                  လက်ရှိ Legacy workflow တွင် Delivered ဖြစ်သောအခါ Expense/Cash flow ဆက်လက်အသုံးပြုနေဆဲဖြစ်သည်။ Finance Recognition နှင့် GRN Bridge ပြီးစီးသည်အထိ ငွေကြေးစာရင်းသက်ရောက်မှုကို သေချာစစ်ဆေးပါ။
                 </div>
               )}
               <div>

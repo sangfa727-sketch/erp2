@@ -6,6 +6,7 @@ DO $roles$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='anon') THEN CREATE ROLE anon NOLOGIN; END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='service_role') THEN CREATE ROLE service_role NOLOGIN; END IF;
 END
 $roles$;
 CREATE SCHEMA IF NOT EXISTS auth;
@@ -55,6 +56,21 @@ BEGIN
 END
 $fn$;
 
+-- Minimal accounting-date helper required by the canonical Shipment RPC.
+CREATE OR REPLACE FUNCTION public.fn_company_accounting_date(p_company_id uuid, p_requested_date date)
+RETURNS date LANGUAGE sql STABLE AS $fn$
+ SELECT coalesce(p_requested_date,current_date)
+$fn$;
+
+CREATE TABLE public.currency_master(
+ currency_code text PRIMARY KEY,currency_name text NOT NULL,minor_unit smallint NOT NULL,is_active boolean NOT NULL DEFAULT true
+);
+INSERT INTO public.currency_master(currency_code,currency_name,minor_unit) VALUES
+ ('MMK','Myanmar Kyat',2),('USD','US Dollar',2),('JPY','Japanese Yen',0),('TND','Test Three Decimal',3);
+CREATE TABLE public.company_currency_settings(
+ company_id uuid PRIMARY KEY,functional_currency_code text NOT NULL REFERENCES public.currency_master(currency_code)
+);
+
 CREATE TABLE public.purchases(
  id uuid PRIMARY KEY, company_id uuid NOT NULL, is_received boolean NOT NULL DEFAULT false
 );
@@ -73,7 +89,7 @@ CREATE TABLE public.shipments(
      WHEN 'per_unit' THEN charge_rate*quantity
      WHEN 'per_weight' THEN charge_rate*weight_kg END
  ) STORED,
- notes text, status text DEFAULT 'pending', created_at timestamptz DEFAULT now(),
+ notes text, status text DEFAULT 'pending', currency_code text REFERENCES public.currency_master(currency_code), created_at timestamptz DEFAULT now(),
  CHECK (ref_type IN ('standalone','purchase','sale')),
  CHECK (charge_type IN ('fixed','per_unit','per_weight')),
  CHECK (status IN ('pending','in_transit','delivered','cancelled'))
@@ -335,6 +351,9 @@ VALUES
   'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','staff',ARRAY['shipments']),
  ('cccccccc-cccc-4ccc-8ccc-cccccccccccd','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbc',
   'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab','staff',ARRAY['shipments','expenses']);
+INSERT INTO public.company_currency_settings(company_id,functional_currency_code) VALUES
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','MMK'),
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab','MMK');
 INSERT INTO public.purchases(id,company_id,is_received) VALUES
  ('dddddddd-dddd-4ddd-8ddd-dddddddddddd','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false),
  ('dddddddd-dddd-4ddd-8ddd-ddddddddddde','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab',false);
