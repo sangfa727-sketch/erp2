@@ -13,7 +13,8 @@ BEGIN
   END IF;
   IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='grn' AND column_name='purchase_id')
      OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='grn' AND column_name='company_id')
-     OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='purchases' AND column_name='company_id') THEN
+     OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='purchases' AND column_name='company_id')
+     OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='purchase_items' AND column_name IN ('purchase_id','qty','received_qty','unit_price') GROUP BY table_schema,table_name HAVING count(*)=4) THEN
     RAISE EXCEPTION 'Legacy Shipment GRN allocation parent columns are missing';
   END IF;
 END;
