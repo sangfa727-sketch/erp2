@@ -20,12 +20,12 @@ END;
 $preflight$;
 
 DROP FUNCTION IF EXISTS public.rpc_legacy_shipment_finance_queue_v1(integer,integer);
+DROP FUNCTION IF EXISTS public.rpc_legacy_shipment_finance_queue_v1(integer,timestamptz,uuid);
 
 CREATE OR REPLACE FUNCTION public.rpc_legacy_shipment_finance_queue_v1(
   p_limit integer DEFAULT 100,
   p_after_incurred_at timestamptz DEFAULT NULL,
-  p_after_cost_line_id uuid DEFAULT NULL,
-  p_include_metadata boolean DEFAULT true
+  p_after_cost_line_id uuid DEFAULT NULL
 ) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp
@@ -38,8 +38,7 @@ BEGIN
   FROM public.fn_shipment_cost_assert_finance_access() a;
 
   IF p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 250
-     OR ((p_after_incurred_at IS NULL) <> (p_after_cost_line_id IS NULL))
-     OR p_include_metadata IS NULL THEN
+     OR ((p_after_incurred_at IS NULL) <> (p_after_cost_line_id IS NULL)) THEN
     RAISE EXCEPTION 'Invalid Legacy Shipment Finance Queue cursor' USING ERRCODE='22023';
   END IF;
 
