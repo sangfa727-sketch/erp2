@@ -26,7 +26,7 @@ assert.match(migration, /fn_guard_employee_salary_expense/, 'Employee-linked exp
 assert.match(migration, /new\.company_id[\s\S]*?new\.ref_id/, 'Employee-linked expenses must be checked against the active company');
 assert.match(migration, /create table public\.employee_salary_profiles/, 'Protected current salary table must be created');
 assert.match(migration, /create table public\.employee_salary_history/, 'Append-only salary history must be created');
-assert.match(migration, /fn_has_manual_permission\(array\['employees'\]::text\[\]\) and public\.fn_has_manual_permission\(array\['hr_salary'\]::text\[\]\)/, 'Database policies must require BOTH employee and HR Salary permissions');
+assert.match(migration, /for select to authenticated[\s\S]*?fn_has_manual_permission\(array\['hr_salary'\]::text\[\]\)/, 'Salary data must use its own HR Salary permission without requiring employee directory access');
 assert.match(migration, /revoke all on table public\.employees from public, anon, authenticated/, 'Legacy employee table-wide grants must be removed');
 assert.match(migration, /alter table public\.employees drop column base_salary/, 'Sensitive salary column must be removed from employee directory');
 assert.match(migration, /for select to authenticated[\s\S]*employee_salary_history/, 'Salary history must be protected by authenticated RLS');
