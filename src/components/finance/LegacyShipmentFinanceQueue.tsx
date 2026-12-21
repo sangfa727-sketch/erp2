@@ -419,7 +419,7 @@ export default function LegacyShipmentFinanceQueue() {
                   <div className="rounded-xl border border-line p-3 space-y-3">
                     <div>
                       <label className="block text-xs font-medium text-ink-secondary mb-1">Supplier</label>
-                      <input value={supplierSearch} onChange={e => { const value = e.target.value; setSupplierSearch(value); void loadSuppliers(value) }} placeholder="Supplier အမည်ဖြင့် ရှာရန်" className="pos-search min-h-[44px] w-full p-2 rounded-xl text-sm mb-2" />
+                      <input value={supplierSearch} onChange={e => { const value = e.target.value; setPayeeId(''); setSupplierSearch(value); void loadSuppliers(value) }} placeholder="Supplier အမည်ဖြင့် ရှာရန်" className="pos-search min-h-[44px] w-full p-2 rounded-xl text-sm mb-2" />
                       <select value={payeeId} onChange={e => setPayeeId(e.target.value)} className="pos-search min-h-[44px] w-full p-2 rounded-xl text-sm">
                         <option value="">Supplier ရွေးချယ်ပါ</option>
                         {suppliers.map(supplier => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
