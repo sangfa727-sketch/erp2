@@ -9,8 +9,11 @@ BEGIN
      OR to_regclass('public.shipments') IS NULL
      OR to_regclass('public.contacts') IS NULL
      OR to_regclass('public.fx_rates') IS NULL
+     OR to_regclass('public.fx_conversion_snapshots') IS NULL
      OR to_regclass('public.company_currency_settings') IS NULL
-     OR to_regprocedure('public.fn_shipment_cost_assert_finance_access()') IS NULL THEN
+     OR to_regprocedure('public.fn_shipment_cost_assert_finance_access()') IS NULL
+     OR NOT EXISTS (SELECT 1 FROM information_schema.columns
+       WHERE table_schema='public' AND table_name='companies' AND column_name='accounting_timezone') THEN
     RAISE EXCEPTION 'Legacy Shipment Finance Queue prerequisites are missing';
   END IF;
 END;
@@ -177,6 +180,10 @@ BEGIN
       WHERE r.company_id=v_company AND r.status='approved'
         AND r.effective_date<=coalesce((SELECT max(sr.transaction_date) FROM source_rows sr),current_date)
         AND r.functional_currency_code=(SELECT f.functional_currency_code FROM functional f LIMIT 1)
+        AND r.source_currency_code IN (
+          SELECT DISTINCT sr.currency_code FROM source_rows sr
+          WHERE sr.currency_code IS DISTINCT FROM (SELECT f.functional_currency_code FROM functional f LIMIT 1)
+        )
     ),'[]'::jsonb)
   ) INTO v_result;
 
