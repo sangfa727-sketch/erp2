@@ -199,11 +199,6 @@ BEGIN
     cost_code,description,amount,currency_code,incurred_at,created_by
   ) VALUES(legacy_cost1,c1,'legacy_shipment',legacy_shipment1,NULL,NULL,
     'freight','Legacy shipment freight',50,'MMK',now(),u1);
-  UPDATE public.shipment_cost_lines
-  SET capitalization_class='capitalizable',approval_status='approved',posting_status='posted',
-      functional_currency_code='MMK',fx_rate=1,functional_amount=50,
-      fx_rate_date=current_date,fx_source='isolated fixture: same-currency'
-  WHERE id=legacy_cost1;
   IF NOT EXISTS (
     SELECT 1 FROM public.shipment_cost_lines
     WHERE id=legacy_cost1 AND source_kind='legacy_shipment'
@@ -213,6 +208,12 @@ BEGIN
       AND approval_status='draft' AND posting_status='unposted'
       AND payee_contact_id IS NULL
   ) THEN RAISE EXCEPTION 'Legacy source must be captured as pending, unposted and without inferred payee'; END IF;
+
+  UPDATE public.shipment_cost_lines
+  SET capitalization_class='capitalizable',approval_status='approved',posting_status='posted',
+      functional_currency_code='MMK',fx_rate=1,functional_amount=50,
+      fx_rate_date=current_date,fx_source='isolated fixture: same-currency'
+  WHERE id=legacy_cost1;
 
   INSERT INTO public.legacy_shipment_cost_grn_allocations(
     company_id,cost_line_id,purchase_id,grn_id,allocated_amount,functional_currency_code,
@@ -245,7 +246,7 @@ BEGIN
       cumulative_received_value_after,actor_profile_id,idempotency_key,request_hash
     ) VALUES(c1,legacy_cost1,purchase1,grn2,1,'MMK','purchase_value',100,40,42,u1,
       'legacy-grn-0003',repeat('e',64));
-  EXCEPTION WHEN foreign_key_violation THEN failed:=true;
+  EXCEPTION WHEN insufficient_privilege OR foreign_key_violation THEN failed:=true;
   END;
   IF NOT failed THEN RAISE EXCEPTION 'Cross-company GRN allocation was accepted'; END IF;
 
