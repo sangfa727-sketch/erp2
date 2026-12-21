@@ -236,7 +236,7 @@ BEGIN
     WHERE c.company_id=v_company AND lower(c.contact_type)='supplier'
       AND NOT coalesce(c.is_deleted,false)
       AND (v_search IS NULL OR lower(c.contact_name) LIKE lower(v_search)||'%')
-      AND (p_after_name IS NULL OR (lower(c.contact_name),c.id)>(lower(p_after_name),p_after_id))
+      AND (lower(c.contact_name),c.id)>(coalesce(lower(p_after_name),''),coalesce(p_after_id,'00000000-0000-0000-0000-000000000000'::uuid))
     ORDER BY lower(c.contact_name),c.id
     LIMIT p_limit+1
   ), visible AS (
@@ -286,10 +286,11 @@ BEGIN
       AND r.source_currency_code=v_source
       AND r.functional_currency_code=v_functional
       AND r.effective_date<=p_transaction_date
-      AND (p_after_effective_date IS NULL
-        OR r.effective_date<p_after_effective_date
-        OR (r.effective_date=p_after_effective_date AND r.id>p_after_id))
-    ORDER BY r.effective_date DESC,r.id
+      AND (r.effective_date,r.id)<(
+        coalesce(p_after_effective_date,'infinity'::date),
+        coalesce(p_after_id,'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid)
+      )
+    ORDER BY r.effective_date DESC,r.id DESC
     LIMIT p_limit+1
   ), visible AS (
     SELECT * FROM candidates WHERE row_no<=p_limit
@@ -299,7 +300,7 @@ BEGIN
       'id',id,'source_currency_code',source_currency_code,
       'functional_currency_code',functional_currency_code,
       'effective_date',effective_date,'rate',rate,'rate_source',rate_source
-    ) ORDER BY effective_date DESC,id) FROM visible),'[]'::jsonb),
+    ) ORDER BY effective_date DESC,id DESC) FROM visible),'[]'::jsonb),
     'has_more',(SELECT count(*)>p_limit FROM candidates),
     'next_cursor',(SELECT jsonb_build_object('effective_date',effective_date,'id',id) FROM visible ORDER BY row_no DESC LIMIT 1)
   ) INTO v_result;
