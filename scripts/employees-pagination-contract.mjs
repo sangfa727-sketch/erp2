@@ -10,6 +10,7 @@ assert.match(page, /\.eq\('company_id', cid\)/, 'Employee page reads must be ten
 assert.match(page, /select\('id',\s*\{\s*count:\s*'exact',\s*head:\s*true\s*\}\)[\s\S]*?\.eq\('is_active', true\)/, 'Active employee count must be computed across the company without loading all rows');
 assert.match(page, /full_name\.ilike\.%\$\{safeSearch\}%/, 'Name search must be performed by the database');
 assert.match(page, /position\.ilike\.%\$\{safeSearch\}%/, 'Position search must be performed by the database');
+assert.match(page, /debouncedSearch\.trim\(\) && !safeSearch[\s\S]*?eq\('id', '00000000-0000-0000-0000-000000000000'\)/, 'Symbol-only searches must not fall back to an unfiltered list');
 assert.match(page, /requestSequenceRef/, 'Out-of-order employee reads must not overwrite newer state');
 assert.match(page, /setTimeout\(\(\) => \{[\s\S]*setDebouncedSearch/, 'Employee search must be debounced');
 assert.match(page, /\.order\('full_name'[\s\S]*\.order\('id'/, 'Employee pages must have deterministic ordering');
