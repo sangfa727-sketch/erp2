@@ -132,6 +132,17 @@ CREATE TABLE public.purchase_shipment_costs(
  expense_id uuid NOT NULL UNIQUE REFERENCES public.expenses(id) ON DELETE RESTRICT,
  amount numeric NOT NULL CHECK(amount>0), created_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE TABLE public.shipment_cost_lines(
+ id uuid PRIMARY KEY DEFAULT extensions.uuid_generate_v4(),company_id uuid NOT NULL,
+ source_kind text NOT NULL,trip_id uuid,stage_id uuid,legacy_shipment_id uuid,
+ cost_code text NOT NULL,description text NOT NULL,amount numeric(20,6) NOT NULL,
+ currency_code text NOT NULL,payee_contact_id uuid,incurred_at timestamptz NOT NULL,
+ capitalization_class text NOT NULL DEFAULT 'pending_policy',
+ approval_status text NOT NULL DEFAULT 'draft',posting_status text NOT NULL DEFAULT 'unposted',
+ created_by uuid NOT NULL,created_at timestamptz NOT NULL DEFAULT now(),
+ UNIQUE(company_id,legacy_shipment_id)
+);
+
 CREATE TABLE public.audit_events(
  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, company_id uuid NOT NULL,
  user_id uuid, event_name text NOT NULL, payload_json jsonb NOT NULL DEFAULT '{}',
