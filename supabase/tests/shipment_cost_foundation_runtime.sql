@@ -206,6 +206,20 @@ BEGIN
 
   failed:=false;
   BEGIN
+    UPDATE public.shipments SET total_charge=51 WHERE id=legacy_shipment1;
+  EXCEPTION WHEN SQLSTATE '55000' THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Captured Legacy Shipment accounting amount was mutable'; END IF;
+
+  failed:=false;
+  BEGIN
+    UPDATE public.shipments SET status='cancelled' WHERE id=legacy_shipment1;
+  EXCEPTION WHEN SQLSTATE '55000' THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Captured Legacy Shipment accounting status was mutable'; END IF;
+
+  failed:=false;
+  BEGIN
     INSERT INTO public.shipment_cost_lines(
       company_id,source_kind,legacy_shipment_id,trip_id,stage_id,
       cost_code,description,amount,currency_code,incurred_at,created_by
