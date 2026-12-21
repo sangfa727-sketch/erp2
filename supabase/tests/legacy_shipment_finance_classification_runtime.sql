@@ -287,7 +287,7 @@ BEGIN
  PERFORM set_config('test.company_id','10000000-0000-4000-8000-000000000002',false);
  PERFORM set_config('test.user_id','20000000-0000-4000-8000-000000000004',false);
  PERFORM set_config('test.permissions','finance',false);
- result:=public.rpc_legacy_shipment_finance_queue_v1(100,NULL,NULL,true);
+ result:=public.rpc_legacy_shipment_finance_queue_v1(100,NULL,NULL);
  IF jsonb_array_length(result->'items')<>1
     OR result->'items'->0->>'cost_line_id'<>'80000000-0000-4000-8000-000000000003'
     OR result->'items'->0->>'integrity_status'<>'pending_configuration' THEN
@@ -316,7 +316,7 @@ BEGIN
  END IF;
 
  IF has_function_privilege('anon','public.rpc_legacy_shipment_finance_queue_v1(integer,timestamptz,uuid)','EXECUTE')
-    OR has_function_privilege('service_role','public.rpc_legacy_shipment_finance_queue_v1(integer,timestamptz,uuid,boolean)','EXECUTE')
+    OR has_function_privilege('service_role','public.rpc_legacy_shipment_finance_queue_v1(integer,timestamptz,uuid)','EXECUTE')
     OR NOT has_function_privilege('authenticated','public.rpc_legacy_shipment_finance_queue_v1(integer,timestamptz,uuid,boolean)','EXECUTE') THEN
    RAISE EXCEPTION 'Legacy Shipment Finance Queue RPC ACL is unsafe';
  END IF;
