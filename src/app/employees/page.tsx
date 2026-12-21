@@ -11,6 +11,7 @@ import { Phone, Calendar, StickyNote, Banknote } from 'lucide-react'
 import Button from '@/components/ui/Button'
 import ConfirmModal from '@/components/ui/ConfirmModal'
 import { toEnglishNumber } from '@/lib/utils'
+import { getAuthProfileContext } from '@/lib/auth-profile-context'
 
 const getLocalDateInput = () => {
   const now = new Date()
@@ -33,6 +34,9 @@ export default function EmployeesPage() {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [companyId, setCompanyId] = useState('')
+  const [permissionsReady, setPermissionsReady] = useState(false)
+  const [canManageSalary, setCanManageSalary] = useState(false)
+  const [canPaySalary, setCanPaySalary] = useState(false)
   const [modal, setModal] = useState<any>(null)
   const [salaryModal, setSalaryModal] = useState<any>(null)
   const [saving, setSaving] = useState(false)
@@ -48,6 +52,7 @@ export default function EmployeesPage() {
   const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
 
   const fetchAll = async () => {
+    if (!permissionsReady) return
     const requestSequence = ++requestSequenceRef.current
     setLoading(true)
     setLoadError('')
@@ -70,7 +75,7 @@ export default function EmployeesPage() {
         .slice(0, 100)
       const start = page * EMPLOYEE_PAGE_SIZE
       let employeesQuery = supabase.from('employees')
-        .select('id,full_name,position,phone,join_date,base_salary,notes,is_active', { count: 'exact' })
+        .select('id,full_name,position,phone,join_date,notes,is_active', { count: 'exact' })
         .eq('company_id', cid)
         .order('full_name', { ascending: true })
         .order('id', { ascending: true })
@@ -90,12 +95,32 @@ export default function EmployeesPage() {
       if (error) throw error
       if (activeCountError) throw activeCountError
 
+      const salaryByEmployee = new Map<string, { base_salary: number; effective_from: string }>()
+      if (canManageSalary && (data || []).length > 0) {
+        const { data: salaryRows, error: salaryError } = await supabase
+          .from('employee_salary_profiles')
+          .select('employee_id,base_salary,effective_from')
+          .eq('company_id', cid)
+          .in('employee_id', (data || []).map((employee: any) => employee.id))
+        if (salaryError) throw salaryError
+        for (const salaryRow of salaryRows || []) {
+          salaryByEmployee.set(salaryRow.employee_id, {
+            base_salary: Number(salaryRow.base_salary || 0),
+            effective_from: salaryRow.effective_from || '',
+          })
+        }
+      }
+
       const confirmedCompanyId = await getCompanyId()
       if (requestSequence !== requestSequenceRef.current) return
       if (confirmedCompanyId !== cid) throw new Error('Active company changed during Employees refresh')
 
       setCompanyId(cid)
-      setEmployees(data || [])
+      setEmployees((data || []).map((employee: any) => {
+        if (!canManageSalary) return employee
+        const salary = salaryByEmployee.get(employee.id)
+        return { ...employee, base_salary: salary?.base_salary ?? 0, salary_effective_from: salary?.effective_from || '' }
+      }))
       setTotalCount(count || 0)
       setActiveCount(activeEmployeeCount || 0)
 
@@ -114,6 +139,20 @@ export default function EmployeesPage() {
   }
 
   useEffect(() => {
+    let active = true
+    void getAuthProfileContext().then(context => {
+      if (!active) return
+      const permissions = context?.permissions || []
+      const hasAll = context?.isOwner === true || permissions.includes('all')
+      const salaryAccess = hasAll || permissions.includes('hr_salary')
+      setCanManageSalary(salaryAccess)
+      setCanPaySalary(salaryAccess && (hasAll || permissions.includes('expenses')))
+      setPermissionsReady(true)
+    })
+    return () => { active = false }
+  }, [])
+
+  useEffect(() => {
     const timeout = setTimeout(() => {
       setPage(0)
       setDebouncedSearch(search.trim())
@@ -124,12 +163,12 @@ export default function EmployeesPage() {
   useEffect(() => {
     void fetchAll()
     return () => { requestSequenceRef.current += 1 }
-  }, [page, debouncedSearch])
+  }, [page, debouncedSearch, permissionsReady, canManageSalary])
 
   const handleSave = async () => {
     if (!String(modal?.full_name || '').trim()) { setMsg(tAny.emp_err_name); return }
     const salary = Number(modal.base_salary || 0)
-    if (!Number.isFinite(salary) || salary < 0) { setMsg('အခြေခံလစာကို မှန်ကန်စွာ ထည့်ပါ'); return }
+    if (canManageSalary && (!Number.isFinite(salary) || salary < 0)) { setMsg('အခြေခံလစာကို မှန်ကန်စွာ ထည့်ပါ'); return }
     setSaving(true)
     setMsg('')
     try {
@@ -141,14 +180,28 @@ export default function EmployeesPage() {
         position: modal.position||null,
         phone: modal.phone||null,
         join_date: modal.join_date||null,
-        base_salary: salary,
         notes: modal.notes||null,
         is_active: modal.is_active,
       }
       const result = modal.id
-        ? await supabase.from('employees').update(payload).eq('id', modal.id).eq('company_id', cid)
-        : await supabase.from('employees').insert(payload)
+        ? await supabase.from('employees').update(payload).eq('id', modal.id).eq('company_id', cid).select('id').maybeSingle()
+        : await supabase.from('employees').insert(payload).select('id').single()
       if (result.error) throw result.error
+      const savedEmployeeId = result.data?.id || modal.id
+      if (!savedEmployeeId) throw new Error('Employee record ID မရရှိပါ')
+      if (canManageSalary) {
+        const { error: salaryError } = await supabase.from('employee_salary_profiles').upsert({
+          company_id: cid,
+          employee_id: savedEmployeeId,
+          base_salary: salary,
+          effective_from: modal.salary_effective_from || getLocalDateInput(),
+          change_reason: 'Employee profile salary update',
+        }, { onConflict: 'employee_id' })
+        if (salaryError) {
+          setModal({ ...modal, id: savedEmployeeId })
+          throw new Error('ဝန်ထမ်းအချက်အလက် သိမ်းပြီးပါပြီ။ လစာအချက်အလက် မသိမ်းနိုင်သေးပါ။ ပြန်သိမ်းပါ။')
+        }
+      }
       setModal(null)
       setMsg('')
       void fetchAll()
@@ -176,7 +229,7 @@ export default function EmployeesPage() {
   }
 
   const handlePaySalary = async () => {
-    if (!salaryModal) return
+    if (!canPaySalary || !salaryModal) return
     const amt = Number(salaryModal.amount||0)
     if (!Number.isFinite(amt) || amt <= 0) { setMsg(tAny.emp_err_amount); return }
     setSaving(true)
@@ -249,9 +302,9 @@ export default function EmployeesPage() {
               {e.join_date&&<p className="text-xs text-ink-muted mb-2"><Calendar className="inline w-3.5 h-3.5 mr-1" />{e.join_date}</p>}
               {e.notes&&<p className="text-xs text-ink-muted mb-2"><StickyNote className="inline w-3.5 h-3.5 mr-1" />{e.notes}</p>}
               <div className="flex gap-2">
-                <button onClick={()=>setSalaryModal({emp_id:e.id,emp_name:e.full_name,amount:String(e.base_salary||''),type:'salary',date:getLocalDateInput(),paid_by:'cash',note:''})}
-                  className="flex-1 py-1.5 bg-green-500 text-white rounded-lg text-xs min-h-11 active:scale-95 hover:brightness-110">{tAny.emp_pay_btn}</button>
-                <button onClick={()=>setModal({...e,base_salary:String(e.base_salary||'')})}
+                {canPaySalary && <button onClick={()=>setSalaryModal({emp_id:e.id,emp_name:e.full_name,amount:String(e.base_salary||''),type:'salary',date:getLocalDateInput(),paid_by:'cash',note:''})}
+                  className="flex-1 py-1.5 bg-green-500 text-white rounded-lg text-xs min-h-11 active:scale-95 hover:brightness-110">{tAny.emp_pay_btn}</button>}
+                <button onClick={()=>setModal({...e,base_salary:String(e.base_salary||''),salary_effective_from:e.salary_effective_from||getLocalDateInput()})}
                   className="flex-1 py-1.5 bg-yellow-500 text-white rounded-lg text-xs min-h-11 active:scale-95 hover:brightness-110">{t.btn_edit}</button>
                 <button onClick={()=>handleDelete(e.id)}
                   className="px-3 py-1.5 bg-red-500 text-white rounded-lg text-xs min-h-11 active:scale-95 hover:brightness-110">{t.btn_delete}</button>
@@ -296,9 +349,9 @@ export default function EmployeesPage() {
                   </td>
                   <td className="p-3 text-center">
                     <div className="flex gap-1 justify-center">
-                      <button onClick={()=>setSalaryModal({emp_id:e.id,emp_name:e.full_name,amount:String(e.base_salary||''),type:'salary',date:getLocalDateInput(),paid_by:'cash',note:''})}
-                        className="px-2 py-1 bg-green-500 text-white rounded text-xs min-h-11 min-w-11 active:scale-95 hover:brightness-110" aria-label={tAny.emp_pay_btn}><Banknote className="w-4 h-4 mx-auto" /></button>
-                      <button onClick={()=>setModal({...e,base_salary:String(e.base_salary||'')})}
+                      {canPaySalary && <button onClick={()=>setSalaryModal({emp_id:e.id,emp_name:e.full_name,amount:String(e.base_salary||''),type:'salary',date:getLocalDateInput(),paid_by:'cash',note:''})}
+                        className="px-2 py-1 bg-green-500 text-white rounded text-xs min-h-11 min-w-11 active:scale-95 hover:brightness-110" aria-label={tAny.emp_pay_btn}><Banknote className="w-4 h-4 mx-auto" /></button>}
+                      <button onClick={()=>setModal({...e,base_salary:String(e.base_salary||''),salary_effective_from:e.salary_effective_from||getLocalDateInput()})}
                         className="px-2 py-1 bg-yellow-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110">{t.btn_edit}</button>
                       <button onClick={()=>handleDelete(e.id)}
                         className="px-2 py-1 bg-red-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110">{t.btn_delete}</button>
@@ -358,12 +411,17 @@ export default function EmployeesPage() {
                   <ERPDatePicker value={modal.join_date||''} onChange={e=>setModal({...modal,join_date:e.target.value})}
                     className="w-full p-2.5 border rounded-lg text-sm" />
                 </div>
-                <div>
+                {canManageSalary && <div>
                   <label className="block text-xs font-medium text-ink-secondary mb-1">{tAny.emp_salary} (K)</label>
                   <input type="text" value={modal.base_salary||''} onChange={e=>{const v=toEnglishNumber(e.target.value);if(/^\d*$/.test(v))setModal({...modal,base_salary:v})}}
                     className="w-full p-2.5 border rounded-lg text-sm" placeholder="0" />
-                </div>
+                </div>}
               </div>
+              {canManageSalary && <div>
+                <label className="block text-xs font-medium text-ink-secondary mb-1">လစာ စတင်သက်ရောက်မည့်ရက်</label>
+                <ERPDatePicker value={modal.salary_effective_from||getLocalDateInput()} onChange={e=>setModal({...modal,salary_effective_from:e.target.value})}
+                  className="w-full p-2.5 border rounded-lg text-sm" />
+              </div>}
               <div>
                 <label className="block text-xs font-medium text-ink-secondary mb-1">{tAny.emp_notes}</label>
                 <textarea value={modal.notes||''} onChange={e=>setModal({...modal,notes:e.target.value})}
