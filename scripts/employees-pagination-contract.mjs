@@ -5,7 +5,7 @@ const page = fs.readFileSync('src/app/employees/page.tsx', 'utf8');
 
 assert.match(page, /EMPLOYEE_PAGE_SIZE = 50/, 'Employee reads must use a bounded page size');
 assert.match(page, /select\('id,full_name,position,phone,join_date,notes,is_active',\s*\{\s*count:\s*'exact'\s*\}\)/, 'Employee directory reads must exclude confidential salary fields');
-assert.match(page, /from\('employee_salary_profiles'\)[\s\S]*?select\('employee_id,base_salary,effective_from'/, 'Salary data must be fetched from the separately protected HR Salary table');
+assert.match(page, /from\('employee_salary_profiles'\)[\s\S]*?select\('employee_id,base_salary,effective_from,change_reason'/, 'Salary data must be fetched from the separately protected HR Salary table');
 assert.match(page, /\.range\(start, start \+ EMPLOYEE_PAGE_SIZE - 1\)/, 'Employee rows must be paginated at the database');
 assert.match(page, /\.eq\('company_id', cid\)/, 'Employee page reads must be tenant-scoped');
 assert.match(page, /select\('id',\s*\{\s*count:\s*'exact',\s*head:\s*true\s*\}\)[\s\S]*?\.eq\('is_active', true\)/, 'Active employee count must be computed across the company without loading all rows');
