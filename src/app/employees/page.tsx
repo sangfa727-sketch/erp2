@@ -183,10 +183,19 @@ export default function EmployeesPage() {
         notes: modal.notes||null,
         is_active: modal.is_active,
       }
+      const updatePayload = {
+        full_name: payload.full_name,
+        position: payload.position,
+        phone: payload.phone,
+        join_date: payload.join_date,
+        notes: payload.notes,
+        is_active: payload.is_active,
+      }
       const result = modal.id
-        ? await supabase.from('employees').update(payload).eq('id', modal.id).eq('company_id', cid).select('id').maybeSingle()
+        ? await supabase.from('employees').update(updatePayload).eq('id', modal.id).eq('company_id', cid).select('id').maybeSingle()
         : await supabase.from('employees').insert(payload).select('id').single()
       if (result.error) throw result.error
+      if (modal.id && !result.data?.id) throw new Error('Employee record မတွေ့ပါ သို့မဟုတ် ပြင်ဆင်ခွင့်မရှိပါ')
       const savedEmployeeId = result.data?.id || modal.id
       if (!savedEmployeeId) throw new Error('Employee record ID မရရှိပါ')
       if (canManageSalary) {
