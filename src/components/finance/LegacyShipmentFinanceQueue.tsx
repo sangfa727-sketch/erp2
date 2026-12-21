@@ -37,6 +37,7 @@ type QueueItem = {
   integrity_status: string
 }
 
+type QueueCursor = { incurred_at: string; cost_line_id: string }
 type Supplier = { id: string; name: string }
 type FxRate = {
   id: string
@@ -68,7 +69,7 @@ export default function LegacyShipmentFinanceQueue() {
   const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
   const [hasMore, setHasMore] = useState(false)
-  const [nextOffset, setNextOffset] = useState(0)
+  const [nextCursor, setNextCursor] = useState<QueueCursor | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -84,20 +85,22 @@ export default function LegacyShipmentFinanceQueue() {
         setRates([])
         setFunctionalCurrency('')
         setHasMore(false)
-        setNextOffset(0)
+        setNextCursor(null)
         setSelectedId('')
         return
       }
       const { data, error: rpcError } = await supabase.rpc('rpc_legacy_shipment_finance_queue_v1', {
         p_limit: 250,
-        p_offset: 0,
+        p_after_incurred_at: null,
+        p_after_cost_line_id: null,
+        p_include_metadata: true,
       })
       if (rpcError) throw rpcError
       const companyAfter = await getCompanyId()
       if (companyAfter !== companyBefore) throw new Error('Active company changed during Finance Queue refresh')
       const firstPage = ((data as any)?.items || []) as QueueItem[]
       setItems(firstPage)
-      setNextOffset(firstPage.length)
+      setNextCursor(((data as any)?.next_cursor || null) as QueueCursor | null)
       setHasMore(Boolean((data as any)?.has_more))
       setSuppliers(((data as any)?.suppliers || []) as Supplier[])
       setRates(((data as any)?.fx_rates || []) as FxRate[])
@@ -109,7 +112,7 @@ export default function LegacyShipmentFinanceQueue() {
       setRates([])
       setFunctionalCurrency('')
       setHasMore(false)
-      setNextOffset(0)
+      setNextCursor(null)
       setSelectedId('')
       setError(`Legacy Shipment Finance Queue ကို ရယူ၍မရပါ။ (Error Code: ${code})`)
     } finally {
@@ -128,17 +131,17 @@ export default function LegacyShipmentFinanceQueue() {
       if (!companyBefore) throw new Error('No active company')
       const { data, error: rpcError } = await supabase.rpc('rpc_legacy_shipment_finance_queue_v1', {
         p_limit: 250,
-        p_offset: nextOffset,
+        p_after_incurred_at: nextCursor?.incurred_at || null,
+        p_after_cost_line_id: nextCursor?.cost_line_id || null,
+        p_include_metadata: false,
       })
       if (rpcError) throw rpcError
       const companyAfter = await getCompanyId()
       if (companyAfter !== companyBefore) throw new Error('Active company changed during Finance Queue pagination')
       const batch = ((data as any)?.items || []) as QueueItem[]
-      setItems(current => {
-        const existing = new Set(current.map(item => item.cost_line_id))
-        return [...current, ...batch.filter(item => !existing.has(item.cost_line_id))]
-      })
-      setNextOffset(current => current + batch.length)
+      setItems(batch)
+      setSelectedId('')
+      setNextCursor(((data as any)?.next_cursor || null) as QueueCursor | null)
       setHasMore(Boolean((data as any)?.has_more) && batch.length > 0)
     } catch (cause) {
       const code = typeof (cause as any)?.code === 'string' ? (cause as any).code : 'UNKNOWN'
