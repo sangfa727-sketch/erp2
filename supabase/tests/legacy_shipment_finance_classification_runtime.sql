@@ -273,7 +273,7 @@ DO $tenant$
 DECLARE n integer;
 BEGIN
  SELECT count(*) INTO n FROM public.shipment_cost_lines WHERE source_kind='legacy_shipment';
- IF n<>2 THEN RAISE EXCEPTION 'Finance tenant visibility expected 2 Legacy Shipment costs, got %',n; END IF;
+ IF n<>3 THEN RAISE EXCEPTION 'Finance tenant visibility expected 3 Legacy Shipment costs including the concurrent insert fixture, got %',n; END IF;
  SELECT count(*) INTO n FROM public.fx_conversion_snapshots;
  IF n<>2 THEN RAISE EXCEPTION 'Finance tenant visibility expected 2 FX snapshots, got %',n; END IF;
 END
