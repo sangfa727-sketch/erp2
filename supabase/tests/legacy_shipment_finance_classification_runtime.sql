@@ -64,9 +64,7 @@ BEGIN
 
  PERFORM set_config('test.company_id',c1::text,false);
  PERFORM set_config('test.permissions','finance,shipments',false);
- PERFORM set_config('test.user_id',owner1::text,false);
- PERFORM public.rpc_owner_set_functional_currency('MMK');
-
+ -- Functional currency settings are seeded above with their immutable owner actor.
  PERFORM set_config('test.user_id',fin1::text,false);
  result:=public.rpc_submit_fx_rate('USD',current_date,2100,'PG17 legacy shipment test','USD-MMK','legacy-fx-rate-01');
  rate_id:=(result->>'fx_rate_id')::uuid;
