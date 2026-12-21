@@ -327,6 +327,7 @@ BEGIN
       AND s.ref_type='purchase' AND s.ref_id=NEW.purchase_id
       AND s.status='delivered' AND s.total_charge>0
       AND l.approval_status<>'rejected'
+      AND l.posting_status<>'reversed'
       AND (
         l.capitalization_class IN ('pending_policy','capitalizable')
         OR l.approval_status IN ('draft','submitted')
