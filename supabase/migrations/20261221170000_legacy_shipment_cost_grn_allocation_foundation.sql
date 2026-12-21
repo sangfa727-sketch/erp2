@@ -121,7 +121,7 @@ DECLARE
   v_freight_credit numeric(20,6);
 BEGIN
   IF TG_OP<>'INSERT' THEN
-    RAISE EXCEPTION 'Legacy Shipment GRN allocations are immutable; use a controlled reversal workflow'
+    RAISE EXCEPTION 'Legacy Shipment GRN allocations are immutable; update/delete is blocked until atomic GRN reversal support is available'
       USING ERRCODE='55000';
   END IF;
 
@@ -179,6 +179,11 @@ BEGIN
     RAISE EXCEPTION 'GRN must belong to the same company and selected Purchase' USING ERRCODE='42501';
   END IF;
 
+  PERFORM pi.id
+  FROM public.purchase_items pi
+  WHERE pi.purchase_id=NEW.purchase_id
+  ORDER BY pi.id
+  FOR UPDATE;
   SELECT coalesce(sum(pi.qty*pi.unit_price),0),
          coalesce(sum(pi.received_qty*pi.unit_price),0)
     INTO v_purchase_total_value,v_cumulative_received_value
