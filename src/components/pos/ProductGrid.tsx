@@ -1,5 +1,5 @@
 'use client'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { useI18n } from '@/lib/i18n'
 import { Camera, Package } from 'lucide-react'
@@ -25,7 +25,7 @@ export default function ProductGrid({ onAddToCart }: { onAddToCart: (p: any) => 
   const [showScanner, setShowScanner] = useState(false)
   const [scanMessage, setScanMessage] = useState('')
   const requestSequence = useRef(0)
-  const supabase = createClient()
+  const supabase = useMemo(() => createClient(), [])
 
   const fetchProducts = useCallback(async (term: string, page: number, append: boolean, exactMatch = false) => {
     const request = ++requestSequence.current
