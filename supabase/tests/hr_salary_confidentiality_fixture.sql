@@ -162,7 +162,8 @@ END
 $assert$;
 COMMIT;
 
--- Salary permission without employee directory permission is insufficient.
+-- HR Salary is a separate grant: salary-only roles can see salary data
+-- without gaining access to the employee directory.
 BEGIN;
 SET LOCAL ROLE authenticated;
 SELECT set_config('test.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
@@ -170,8 +171,15 @@ SELECT set_config('test.company_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true)
 SELECT set_config('test.permissions','hr_salary',true);
 DO $assert$
 BEGIN
-  IF (SELECT count(*) FROM public.employee_salary_profiles) <> 0 THEN
-    RAISE EXCEPTION 'HR Salary: salary-only user bypassed employee directory permission';
+  IF (SELECT count(*) FROM public.employees) <> 0 THEN
+    RAISE EXCEPTION 'HR Salary: salary-only user unexpectedly accessed employee directory';
+  END IF;
+  IF (SELECT count(*) FROM public.employee_salary_profiles) <> 1
+     OR EXISTS (
+       SELECT 1 FROM public.employee_salary_profiles
+       WHERE employee_id='20000000-0000-4000-8000-000000000002'
+     ) THEN
+    RAISE EXCEPTION 'HR Salary: salary-only access missing or crossed tenant boundary';
   END IF;
 END
 $assert$;
