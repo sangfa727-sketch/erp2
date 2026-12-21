@@ -650,7 +650,7 @@ export default function SettingsPage() {
         }
 
         invalidateAuthProfileContext()
-      actorContextLoadedRef.current = false
+        actorContextLoadedRef.current = false
         window.dispatchEvent(new Event('permissions-updated'))
         await fetchAll()
         setMsg('✓ Role ကို ဖျက်ပြီးပါပြီ။')
