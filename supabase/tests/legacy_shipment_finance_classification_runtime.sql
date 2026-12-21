@@ -154,6 +154,7 @@ DECLARE
  result jsonb;
  lookup_result jsonb;
  first_lookup jsonb;
+ first_fx_last_id uuid;
  plan_line text;
  plan_text text;
  n integer;
@@ -257,6 +258,7 @@ BEGIN
     OR lookup_result->'next_cursor' IS NULL THEN
    RAISE EXCEPTION 'FX lookup did not bound the first 50 synthetic rates: %',lookup_result;
  END IF;
+ first_fx_last_id:=(lookup_result->'items'->49->>'id')::uuid;
  lookup_result:=public.rpc_legacy_shipment_finance_fx_rates_v1(
    'USD',(now() AT TIME ZONE 'Asia/Yangon')::date,50,
    (lookup_result->'next_cursor'->>'effective_date')::date,
@@ -264,7 +266,8 @@ BEGIN
  );
  IF jsonb_array_length(lookup_result->'items')<>50
     OR (lookup_result->>'has_more')::boolean IS NOT TRUE
-    OR lookup_result->'items'->0->>'id'=first_lookup->'items'->49->>'id' THEN
+    OR lookup_result->'items'->0->>'id' IS NULL
+    OR (lookup_result->'items'->0->>'id')::uuid=first_fx_last_id THEN
    RAISE EXCEPTION 'FX keyset continuation skipped or duplicated synthetic rates: %',lookup_result;
  END IF;
  IF NOT EXISTS (
