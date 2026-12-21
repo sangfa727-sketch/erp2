@@ -100,11 +100,11 @@ export default function EmployeesPage() {
       if (error) throw error
       if (activeCountError) throw activeCountError
 
-      const salaryByEmployee = new Map<string, { base_salary: number; effective_from: string }>()
+      const salaryByEmployee = new Map<string, { base_salary: number; effective_from: string; change_reason: string }>()
       if (canManageSalary && (data || []).length > 0) {
         const { data: salaryRows, error: salaryError } = await supabase
           .from('employee_salary_profiles')
-          .select('employee_id,base_salary,effective_from')
+          .select('employee_id,base_salary,effective_from,change_reason')
           .eq('company_id', cid)
           .in('employee_id', (data || []).map((employee: any) => employee.id))
         if (salaryError) throw salaryError
@@ -112,6 +112,7 @@ export default function EmployeesPage() {
           salaryByEmployee.set(salaryRow.employee_id, {
             base_salary: Number(salaryRow.base_salary || 0),
             effective_from: salaryRow.effective_from || '',
+            change_reason: salaryRow.change_reason || '',
           })
         }
       }
@@ -124,7 +125,7 @@ export default function EmployeesPage() {
       setEmployees((data || []).map((employee: any) => {
         if (!canManageSalary) return employee
         const salary = salaryByEmployee.get(employee.id)
-        return { ...employee, base_salary: salary?.base_salary ?? 0, salary_effective_from: salary?.effective_from || '' }
+        return { ...employee, base_salary: salary?.base_salary ?? 0, salary_effective_from: salary?.effective_from || '', salary_change_reason: salary?.change_reason || '' }
       }))
       setTotalCount(count || 0)
       setActiveCount(activeEmployeeCount || 0)
@@ -210,7 +211,7 @@ export default function EmployeesPage() {
           employee_id: savedEmployeeId,
           base_salary: salary,
           effective_from: modal.salary_effective_from || getLocalDateInput(),
-          change_reason: 'Employee profile salary update',
+          change_reason: String(modal.salary_change_reason || '').trim() || 'Salary update',
         }, { onConflict: 'employee_id' })
         if (salaryError) {
           setModal({ ...modal, id: savedEmployeeId })
@@ -344,7 +345,7 @@ export default function EmployeesPage() {
               <div className="flex gap-2">
                 {canPaySalary && <button onClick={()=>setSalaryModal({emp_id:e.id,emp_name:e.full_name,amount:String(e.base_salary||''),type:'salary',date:getLocalDateInput(),paid_by:'cash',bank_account_id:'',note:''})}
                   className="flex-1 py-1.5 bg-green-500 text-white rounded-lg text-xs min-h-11 active:scale-95 hover:brightness-110">{tAny.emp_pay_btn}</button>}
-                <button onClick={()=>setModal({...e,base_salary:String(e.base_salary||''),salary_effective_from:e.salary_effective_from||getLocalDateInput()})}
+                <button onClick={()=>setModal({...e,base_salary:String(e.base_salary||''),salary_effective_from:e.salary_effective_from||getLocalDateInput(),salary_change_reason:e.salary_change_reason||'',salary_change_reason:e.salary_change_reason||''})}
                   className="flex-1 py-1.5 bg-yellow-500 text-white rounded-lg text-xs min-h-11 active:scale-95 hover:brightness-110">{t.btn_edit}</button>
                 <button onClick={()=>handleDelete(e.id)}
                   className="px-3 py-1.5 bg-red-500 text-white rounded-lg text-xs min-h-11 active:scale-95 hover:brightness-110">{t.btn_delete}</button>
@@ -461,6 +462,9 @@ export default function EmployeesPage() {
                 <label className="block text-xs font-medium text-ink-secondary mb-1">လစာ စတင်သက်ရောက်မည့်ရက်</label>
                 <ERPDatePicker value={modal.salary_effective_from||getLocalDateInput()} onChange={e=>setModal({...modal,salary_effective_from:e.target.value})}
                   className="w-full p-2.5 border rounded-lg text-sm" />
+                <label className="block text-xs font-medium text-ink-secondary mb-1 mt-3">လစာပြောင်းလဲရသည့်အကြောင်းရင်း</label>
+                <input type="text" maxLength={500} value={modal.salary_change_reason||''} onChange={e=>setModal({...modal,salary_change_reason:e.target.value})}
+                  className="w-full p-2.5 border rounded-lg text-sm" placeholder="Initial salary / Annual review / Promotion" />
               </div>}
               <div>
                 <label className="block text-xs font-medium text-ink-secondary mb-1">{tAny.emp_notes}</label>
