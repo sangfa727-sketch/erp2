@@ -72,6 +72,7 @@ export default function LegacyShipmentFinanceQueue() {
   const [fxCursor, setFxCursor] = useState<FxCursor | null>(null)
   const [fxHasMore, setFxHasMore] = useState(false)
   const [loadingRates, setLoadingRates] = useState(false)
+  const fxRequestSeq = useRef(0)
   const [functionalCurrency, setFunctionalCurrency] = useState('')
   const [selectedId, setSelectedId] = useState('')
   const [payeeId, setPayeeId] = useState('')
@@ -231,6 +232,7 @@ export default function LegacyShipmentFinanceQueue() {
   }, [supabase])
 
   const loadFxRates = useCallback(async (item: QueueItem, cursor: FxCursor | null = null, append = false) => {
+    const requestSeq = ++fxRequestSeq.current
     setLoadingRates(true)
     try {
       const companyBefore = await getCompanyId()
@@ -244,22 +246,27 @@ export default function LegacyShipmentFinanceQueue() {
       })
       if (rpcError) throw rpcError
       const companyAfter = await getCompanyId()
+      if (requestSeq !== fxRequestSeq.current) return
       if (companyAfter !== companyBefore) throw new Error('Active company changed')
       const page = ((data as any)?.items || []) as FxRate[]
       setRates(current => append ? [...current, ...page] : page)
       setFxCursor(((data as any)?.next_cursor || null) as FxCursor | null)
       setFxHasMore(Boolean((data as any)?.has_more))
     } catch {
-      setRates([])
-      setFxCursor(null)
-      setFxHasMore(false)
-      setError('Transaction Date နှင့်ကိုက်ညီသော Approved FX Rate ကို ရယူ၍မရပါ။')
+      if (requestSeq === fxRequestSeq.current) {
+        setRates([])
+        setFxCursor(null)
+        setFxHasMore(false)
+        setError('Transaction Date နှင့်ကိုက်ညီသော Approved FX Rate ကို ရယူ၍မရပါ။')
+      }
     } finally {
-      setLoadingRates(false)
+      if (requestSeq === fxRequestSeq.current) setLoadingRates(false)
     }
   }, [supabase])
 
   const openConfigure = (item: QueueItem) => {
+    supplierRequestSeq.current += 1
+    fxRequestSeq.current += 1
     setSelectedId(item.cost_line_id)
     setPayeeId('')
     setSupplierSearch('')
@@ -279,6 +286,10 @@ export default function LegacyShipmentFinanceQueue() {
 
   const closeConfigure = () => {
     if (saving) return
+    supplierRequestSeq.current += 1
+    fxRequestSeq.current += 1
+    setLoadingSuppliers(false)
+    setLoadingRates(false)
     setSelectedId('')
     setPayeeId('')
     setRateId('')
