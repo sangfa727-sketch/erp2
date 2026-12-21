@@ -178,6 +178,29 @@ DECLARE v_result jsonb; v_purchase uuid:='dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 BEGIN
  -- Freeform GRNs remain supported when no Purchase is attached.
  INSERT INTO public.grn(purchase_id,company_id) VALUES(NULL,'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+
+ -- An already-delivered Purchase Shipment with no historical Expense link and
+ -- no captured source line is not silently allowed to omit freight either.
+ INSERT INTO public.purchases(id,company_id,is_received)
+ VALUES('dddddddd-dddd-4ddd-8ddd-dddddddddddf','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
+ INSERT INTO public.shipments(
+   id,company_id,ref_type,ref_id,shipment_date,carrier_type,carrier_name,destination,
+   charge_type,charge_rate,status,currency_code
+ ) VALUES(
+   'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeef','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+   'purchase','dddddddd-dddd-4ddd-8ddd-dddddddddddf','2026-12-20','road','Historical carrier',
+   'Destination','fixed',40,'delivered','MMK'
+ );
+ BEGIN
+   INSERT INTO public.grn(purchase_id,company_id)
+   VALUES('dddddddd-dddd-4ddd-8ddd-dddddddddddf','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+   RAISE EXCEPTION 'GRN accepted an unreconciled historical delivered Shipment without cost capture';
+ EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
+ END;
+ IF (SELECT count(*) FROM public.grn WHERE purchase_id='dddddddd-dddd-4ddd-8ddd-dddddddddddf')<>0 THEN
+   RAISE EXCEPTION 'Unreconciled historical freight block left a receipt row';
+ END IF;
+
  v_result:=public.rpc_save_shipment_v2(
    NULL,'shipment-purchase-pending-01','purchase',v_purchase,'2026-12-21','road','Purchase Carrier',
    NULL,NULL,'Origin','Destination','fixed',75,NULL,NULL,'Pending freight','delivered','MMK');
