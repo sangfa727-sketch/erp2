@@ -160,10 +160,24 @@ BEGIN
  PERFORM set_config('test.permissions','finance',false);
  result:=public.rpc_legacy_shipment_finance_queue_v1(100,NULL,NULL,true);
  IF jsonb_array_length(result->'items')<>2
-    OR jsonb_array_length(result->'suppliers')<>1
     OR result->>'functional_currency_code'<>'MMK'
-    OR jsonb_array_length(result->'fx_rates')<>1 THEN
-   RAISE EXCEPTION 'Finance Queue response did not include the expected tenant-scoped rows, supplier and FX rate: %',result;
+    OR jsonb_array_length(result->'suppliers')<>0
+    OR jsonb_array_length(result->'fx_rates')<>0 THEN
+   RAISE EXCEPTION 'Finance Queue response did not keep page payload separate from supplier/FX metadata: %',result;
+ END IF;
+ result:=public.rpc_legacy_shipment_finance_suppliers_v1(NULL,50,NULL,NULL);
+ IF jsonb_array_length(result->'items')<>1
+    OR result->'items'->0->>'id'<>'50000000-0000-4000-8000-000000000001'
+    OR (result->>'has_more')::boolean IS NOT FALSE THEN
+   RAISE EXCEPTION 'Tenant-scoped bounded supplier lookup failed: %',result;
+ END IF;
+ result:=public.rpc_legacy_shipment_finance_fx_rates_v1('USD',(now() AT TIME ZONE 'Asia/Yangon')::date,50,NULL,NULL);
+ IF jsonb_array_length(result->'items')<>1
+    OR result->'items'->0->>'id' IS NULL
+    OR result->'items'->0->>'source_currency_code'<>'USD'
+    OR result->'items'->0->>'functional_currency_code'<>'MMK'
+    OR (result->>'has_more')::boolean IS NOT FALSE THEN
+   RAISE EXCEPTION 'Currency/date-specific approved FX lookup failed: %',result;
  END IF;
  IF NOT EXISTS (
    SELECT 1 FROM jsonb_array_elements(result->'items') x
@@ -228,10 +242,14 @@ BEGIN
  PERFORM set_config('test.permissions','finance',false);
  result:=public.rpc_legacy_shipment_finance_queue_v1(100,NULL,NULL,true);
  IF jsonb_array_length(result->'items')<>1
-    OR jsonb_array_length(result->'suppliers')<>1
     OR result->'items'->0->>'cost_line_id'<>'80000000-0000-4000-8000-000000000003'
     OR result->'items'->0->>'integrity_status'<>'pending_configuration' THEN
-   RAISE EXCEPTION 'Company B Finance Queue exposed wrong-company source or supplier: %',result;
+   RAISE EXCEPTION 'Company B Finance Queue exposed wrong-company source: %',result;
+ END IF;
+ result:=public.rpc_legacy_shipment_finance_suppliers_v1(NULL,50,NULL,NULL);
+ IF jsonb_array_length(result->'items')<>1
+    OR result->'items'->0->>'id'<>'50000000-0000-4000-8000-000000000002' THEN
+   RAISE EXCEPTION 'Company B supplier lookup leaked or missed tenant data: %',result;
  END IF;
 
  PERFORM set_config('test.company_id','10000000-0000-4000-8000-000000000001',false);
@@ -245,14 +263,23 @@ BEGIN
  IF NOT bad THEN RAISE EXCEPTION 'Non-Finance user was allowed to read Legacy Shipment Finance Queue'; END IF;
 
  IF to_regclass('public.shipment_cost_lines_legacy_finance_queue_idx') IS NULL
-    OR to_regclass('public.shipment_cost_events_queue_lookup_idx') IS NULL THEN
-   RAISE EXCEPTION 'Legacy Finance Queue cursor/event lookup indexes are missing';
+    OR to_regclass('public.shipment_cost_events_queue_lookup_idx') IS NULL
+    OR to_regclass('public.contacts_active_supplier_name_lookup_idx') IS NULL THEN
+   RAISE EXCEPTION 'Legacy Finance Queue cursor/event/supplier lookup indexes are missing';
  END IF;
 
  IF has_function_privilege('anon','public.rpc_legacy_shipment_finance_queue_v1(integer,timestamptz,uuid,boolean)','EXECUTE')
     OR has_function_privilege('service_role','public.rpc_legacy_shipment_finance_queue_v1(integer,timestamptz,uuid,boolean)','EXECUTE')
     OR NOT has_function_privilege('authenticated','public.rpc_legacy_shipment_finance_queue_v1(integer,timestamptz,uuid,boolean)','EXECUTE') THEN
    RAISE EXCEPTION 'Legacy Shipment Finance Queue RPC ACL is unsafe';
+ END IF;
+ IF has_function_privilege('anon','public.rpc_legacy_shipment_finance_suppliers_v1(text,integer,text,uuid)','EXECUTE')
+    OR has_function_privilege('service_role','public.rpc_legacy_shipment_finance_suppliers_v1(text,integer,text,uuid)','EXECUTE')
+    OR NOT has_function_privilege('authenticated','public.rpc_legacy_shipment_finance_suppliers_v1(text,integer,text,uuid)','EXECUTE')
+    OR has_function_privilege('anon','public.rpc_legacy_shipment_finance_fx_rates_v1(text,date,integer,date,uuid)','EXECUTE')
+    OR has_function_privilege('service_role','public.rpc_legacy_shipment_finance_fx_rates_v1(text,date,integer,date,uuid)','EXECUTE')
+    OR NOT has_function_privilege('authenticated','public.rpc_legacy_shipment_finance_fx_rates_v1(text,date,integer,date,uuid)','EXECUTE') THEN
+   RAISE EXCEPTION 'Supplier / FX lookup RPC ACL is unsafe';
  END IF;
  -- The isolated finance fixture intentionally does not install the full GL/AP
  -- schema. Assert no payable side effect only when that table exists.
