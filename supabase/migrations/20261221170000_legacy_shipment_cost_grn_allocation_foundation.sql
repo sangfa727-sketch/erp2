@@ -1,0 +1,184 @@
+-- Immutable allocation ledger foundation for approved Legacy Shipment freight consumed by GRNs.
+-- Additive only: no existing GRN, stock, Expense, AP, or ledger rows are rewritten.
+BEGIN;
+
+DO $preflight$
+BEGIN
+  IF to_regclass('public.shipment_cost_lines') IS NULL
+     OR to_regclass('public.shipments') IS NULL
+     OR to_regclass('public.purchases') IS NULL
+     OR to_regclass('public.grn') IS NULL
+     OR to_regprocedure('public.current_company_id()') IS NULL THEN
+    RAISE EXCEPTION 'Legacy Shipment GRN allocation prerequisites are missing';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='grn' AND column_name='purchase_id')
+     OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='grn' AND column_name='company_id')
+     OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='purchases' AND column_name='company_id') THEN
+    RAISE EXCEPTION 'Legacy Shipment GRN allocation parent columns are missing';
+  END IF;
+END;
+$preflight$;
+
+-- Parent composite keys make tenant ownership enforceable by PostgreSQL FKs.
+CREATE UNIQUE INDEX IF NOT EXISTS purchases_company_id_id_key
+  ON public.purchases(company_id,id);
+CREATE UNIQUE INDEX IF NOT EXISTS grn_company_id_id_key
+  ON public.grn(company_id,id);
+
+CREATE TABLE IF NOT EXISTS public.legacy_shipment_cost_grn_allocations (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  company_id uuid NOT NULL REFERENCES public.companies(id) ON DELETE CASCADE,
+  cost_line_id uuid NOT NULL,
+  purchase_id uuid NOT NULL,
+  grn_id uuid NOT NULL,
+  allocated_amount numeric(20,6) NOT NULL,
+  functional_currency_code text NOT NULL,
+  allocation_basis text NOT NULL DEFAULT 'purchase_value'
+    CHECK (allocation_basis='purchase_value'),
+  purchase_total_value_snapshot numeric(20,6) NOT NULL,
+  cumulative_received_value_before numeric(20,6) NOT NULL,
+  cumulative_received_value_after numeric(20,6) NOT NULL,
+  rounding_adjustment numeric(20,6) NOT NULL DEFAULT 0,
+  actor_profile_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
+  idempotency_key text NOT NULL,
+  request_hash text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT legacy_shipment_cost_grn_allocations_company_id_id_key UNIQUE(company_id,id),
+  CONSTRAINT legacy_shipment_cost_grn_allocations_source_grn_key UNIQUE(company_id,cost_line_id,grn_id),
+  CONSTRAINT legacy_shipment_cost_grn_allocations_request_key UNIQUE(company_id,idempotency_key),
+  CONSTRAINT legacy_shipment_cost_grn_allocations_cost_fk
+    FOREIGN KEY(company_id,cost_line_id)
+    REFERENCES public.shipment_cost_lines(company_id,id) ON DELETE RESTRICT,
+  CONSTRAINT legacy_shipment_cost_grn_allocations_purchase_fk
+    FOREIGN KEY(company_id,purchase_id)
+    REFERENCES public.purchases(company_id,id) ON DELETE RESTRICT,
+  CONSTRAINT legacy_shipment_cost_grn_allocations_grn_fk
+    FOREIGN KEY(company_id,grn_id)
+    REFERENCES public.grn(company_id,id) ON DELETE RESTRICT,
+  CONSTRAINT legacy_shipment_cost_grn_allocations_amount_check CHECK (
+    allocated_amount>0 AND allocated_amount::text NOT IN ('NaN','Infinity','-Infinity')
+    AND rounding_adjustment::text NOT IN ('NaN','Infinity','-Infinity')
+  ),
+  CONSTRAINT legacy_shipment_cost_grn_allocations_currency_check CHECK (
+    functional_currency_code ~ '^[A-Z]{3}$'
+  ),
+  CONSTRAINT legacy_shipment_cost_grn_allocations_basis_check CHECK (
+    purchase_total_value_snapshot>0
+    AND cumulative_received_value_before>=0
+    AND cumulative_received_value_after>cumulative_received_value_before
+    AND cumulative_received_value_after<=purchase_total_value_snapshot
+    AND purchase_total_value_snapshot::text NOT IN ('NaN','Infinity','-Infinity')
+    AND cumulative_received_value_before::text NOT IN ('NaN','Infinity','-Infinity')
+    AND cumulative_received_value_after::text NOT IN ('NaN','Infinity','-Infinity')
+  ),
+  CONSTRAINT legacy_shipment_cost_grn_allocations_request_check CHECK (
+    length(trim(idempotency_key)) BETWEEN 8 AND 128
+    AND request_hash ~ '^[0-9a-f]{64}$'
+  )
+);
+
+CREATE INDEX IF NOT EXISTS legacy_shipment_cost_grn_allocations_purchase_idx
+  ON public.legacy_shipment_cost_grn_allocations(company_id,purchase_id,created_at);
+CREATE INDEX IF NOT EXISTS legacy_shipment_cost_grn_allocations_grn_idx
+  ON public.legacy_shipment_cost_grn_allocations(company_id,grn_id);
+
+CREATE OR REPLACE FUNCTION public.fn_guard_legacy_shipment_cost_grn_allocation()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp
+AS $guard$
+DECLARE
+  v_cost public.shipment_cost_lines%rowtype;
+  v_shipment public.shipments%rowtype;
+  v_grn_purchase uuid;
+  v_actor_company uuid;
+  v_allocated numeric(20,6);
+BEGIN
+  IF TG_OP<>'INSERT' THEN
+    RAISE EXCEPTION 'Legacy Shipment GRN allocations are immutable; use a controlled reversal workflow'
+      USING ERRCODE='55000';
+  END IF;
+
+  -- Match the GRN RPC's Purchase -> source-cost lock order.
+  PERFORM 1 FROM public.purchases p
+  WHERE p.id=NEW.purchase_id AND p.company_id=NEW.company_id
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Allocation Purchase must belong to the same company' USING ERRCODE='42501';
+  END IF;
+
+  PERFORM pg_advisory_xact_lock(hashtextextended(
+    NEW.company_id::text||':legacy-grn-cost:'||NEW.cost_line_id::text,0
+  ));
+  SELECT * INTO v_cost
+  FROM public.shipment_cost_lines l
+  WHERE l.id=NEW.cost_line_id AND l.company_id=NEW.company_id
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Allocation cost line must belong to the same company' USING ERRCODE='42501';
+  END IF;
+
+  SELECT * INTO v_shipment
+  FROM public.shipments s
+  WHERE s.id=v_cost.legacy_shipment_id AND s.company_id=NEW.company_id
+  FOR SHARE;
+  IF NOT FOUND
+     OR v_cost.source_kind IS DISTINCT FROM 'legacy_shipment'
+     OR v_cost.trip_id IS NOT NULL OR v_cost.stage_id IS NOT NULL
+     OR v_shipment.status IS DISTINCT FROM 'delivered'
+     OR v_shipment.ref_type IS DISTINCT FROM 'purchase'
+     OR v_shipment.ref_id IS DISTINCT FROM NEW.purchase_id
+     OR v_shipment.currency_code IS NULL
+     OR v_cost.currency_code IS DISTINCT FROM v_shipment.currency_code THEN
+    RAISE EXCEPTION 'GRN allocation must reference a delivered, same-company Purchase Shipment with matching transaction currency'
+      USING ERRCODE='42501';
+  END IF;
+
+  IF v_cost.capitalization_class IS DISTINCT FROM 'capitalizable'
+     OR v_cost.approval_status IS DISTINCT FROM 'approved'
+     OR v_cost.posting_status IS DISTINCT FROM 'posted'
+     OR v_cost.functional_amount IS NULL OR v_cost.functional_amount<=0
+     OR v_cost.functional_currency_code IS NULL
+     OR NEW.functional_currency_code IS DISTINCT FROM v_cost.functional_currency_code THEN
+    RAISE EXCEPTION 'Only approved, posted, FX-verified capitalizable Legacy Shipment costs can be allocated to GRN'
+      USING ERRCODE='55000';
+  END IF;
+
+  SELECT g.purchase_id INTO v_grn_purchase
+  FROM public.grn g
+  WHERE g.id=NEW.grn_id AND g.company_id=NEW.company_id
+  FOR UPDATE;
+  IF NOT FOUND OR v_grn_purchase IS DISTINCT FROM NEW.purchase_id THEN
+    RAISE EXCEPTION 'GRN must belong to the same company and selected Purchase' USING ERRCODE='42501';
+  END IF;
+
+  SELECT p.company_id INTO v_actor_company
+  FROM public.profiles p
+  WHERE p.id=NEW.actor_profile_id;
+  IF v_actor_company IS DISTINCT FROM NEW.company_id THEN
+    RAISE EXCEPTION 'Allocation actor must belong to the same company' USING ERRCODE='42501';
+  END IF;
+
+  SELECT coalesce(sum(a.allocated_amount),0) INTO v_allocated
+  FROM public.legacy_shipment_cost_grn_allocations a
+  WHERE a.company_id=NEW.company_id AND a.cost_line_id=NEW.cost_line_id;
+  IF v_allocated+NEW.allocated_amount>v_cost.functional_amount THEN
+    RAISE EXCEPTION 'Total GRN allocations cannot exceed the recognized functional cost amount'
+      USING ERRCODE='22023';
+  END IF;
+
+  RETURN NEW;
+END
+$guard$;
+
+CREATE TRIGGER legacy_shipment_cost_grn_allocation_guard
+BEFORE INSERT OR UPDATE OR DELETE ON public.legacy_shipment_cost_grn_allocations
+FOR EACH ROW EXECUTE FUNCTION public.fn_guard_legacy_shipment_cost_grn_allocation();
+
+ALTER TABLE public.legacy_shipment_cost_grn_allocations ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.legacy_shipment_cost_grn_allocations FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.fn_guard_legacy_shipment_cost_grn_allocation()
+  FROM PUBLIC,anon,authenticated,service_role;
+
+COMMIT;
