@@ -154,6 +154,8 @@ DECLARE
  result jsonb;
  lookup_result jsonb;
  first_lookup jsonb;
+ plan_line text;
+ plan_text text;
  n integer;
  bad boolean;
 BEGIN
@@ -187,12 +189,22 @@ BEGIN
    'Scale Supplier '||lpad(g::text,3,'0')
  FROM generate_series(1,1001) g;
  ANALYZE public.contacts;
- EXPLAIN (ANALYZE,BUFFERS)
- SELECT c.id,c.contact_name FROM public.contacts c
- WHERE c.company_id='10000000-0000-4000-8000-000000000001'
-   AND lower(c.contact_type)='supplier' AND NOT coalesce(c.is_deleted,false)
-   AND lower(c.contact_name) LIKE 'scale%'
- ORDER BY lower(c.contact_name),c.id LIMIT 51;
+ CREATE TEMP TABLE queue_supplier_explain(plan text) ON COMMIT DROP;
+ FOR plan_line IN EXECUTE $explain$
+   EXPLAIN (ANALYZE,BUFFERS)
+   SELECT c.id,c.contact_name FROM public.contacts c
+   WHERE c.company_id='10000000-0000-4000-8000-000000000001'
+     AND lower(c.contact_type)='supplier' AND NOT coalesce(c.is_deleted,false)
+     AND lower(c.contact_name) LIKE 'scale%'
+   ORDER BY lower(c.contact_name),c.id LIMIT 51
+ $explain$ LOOP
+   INSERT INTO queue_supplier_explain(plan) VALUES(plan_line);
+ END LOOP;
+ SELECT string_agg(plan,E'\n') INTO plan_text FROM queue_supplier_explain;
+ RAISE NOTICE 'Synthetic supplier lookup EXPLAIN (ANALYZE, BUFFERS): %',plan_text;
+ IF plan_text NOT LIKE '%contacts_active_supplier_name_lookup_idx%' THEN
+   RAISE EXCEPTION 'Supplier lookup did not use the measured active-supplier index: %',plan_text;
+ END IF;
  lookup_result:=public.rpc_legacy_shipment_finance_suppliers_v1('Scale',50,NULL,NULL);
  first_lookup:=lookup_result;
  IF jsonb_array_length(lookup_result->'items')<>50
