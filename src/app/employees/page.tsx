@@ -24,7 +24,7 @@ const EMPLOYEE_PAGE_SIZE = 50
 const EMPTY = {
   id: '', full_name: '', position: '', phone: '',
   join_date: getLocalDateInput(),
-  base_salary: '', notes: '', is_active: true
+  base_salary: '', salary_change_reason: 'Initial salary', notes: '', is_active: true
 }
 
 export default function EmployeesPage() {
