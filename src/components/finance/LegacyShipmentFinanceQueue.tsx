@@ -38,6 +38,8 @@ type QueueItem = {
 }
 
 type QueueCursor = { incurred_at: string; cost_line_id: string }
+type SupplierCursor = { name: string; id: string }
+type FxCursor = { effective_date: string; id: string }
 type Supplier = { id: string; name: string }
 type FxRate = {
   id: string
@@ -61,7 +63,15 @@ export default function LegacyShipmentFinanceQueue() {
   const loadedCompanyId = useRef<string | null>(null)
   const [items, setItems] = useState<QueueItem[]>([])
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
+  const [supplierSearch, setSupplierSearch] = useState('')
+  const [supplierCursor, setSupplierCursor] = useState<SupplierCursor | null>(null)
+  const [supplierHasMore, setSupplierHasMore] = useState(false)
+  const [loadingSuppliers, setLoadingSuppliers] = useState(false)
+  const supplierRequestSeq = useRef(0)
   const [rates, setRates] = useState<FxRate[]>([])
+  const [fxCursor, setFxCursor] = useState<FxCursor | null>(null)
+  const [fxHasMore, setFxHasMore] = useState(false)
+  const [loadingRates, setLoadingRates] = useState(false)
   const [functionalCurrency, setFunctionalCurrency] = useState('')
   const [selectedId, setSelectedId] = useState('')
   const [payeeId, setPayeeId] = useState('')
@@ -95,7 +105,7 @@ export default function LegacyShipmentFinanceQueue() {
         p_limit: 250,
         p_after_incurred_at: null,
         p_after_cost_line_id: null,
-        p_include_metadata: true,
+        p_include_metadata: false,
       })
       if (rpcError) throw rpcError
       const companyAfter = await getCompanyId()
@@ -106,8 +116,12 @@ export default function LegacyShipmentFinanceQueue() {
       setItems(firstPage)
       setNextCursor(((data as any)?.next_cursor || null) as QueueCursor | null)
       setHasMore(Boolean((data as any)?.has_more))
-      setSuppliers(((data as any)?.suppliers || []) as Supplier[])
-      setRates(((data as any)?.fx_rates || []) as FxRate[])
+      setSuppliers([])
+      setRates([])
+      setSupplierCursor(null)
+      setSupplierHasMore(false)
+      setFxCursor(null)
+      setFxHasMore(false)
       setFunctionalCurrency(String((data as any)?.functional_currency_code || ''))
     } catch (cause) {
       loadedCompanyId.current = null
@@ -115,6 +129,10 @@ export default function LegacyShipmentFinanceQueue() {
       setItems([])
       setSuppliers([])
       setRates([])
+      setSupplierCursor(null)
+      setSupplierHasMore(false)
+      setFxCursor(null)
+      setFxHasMore(false)
       setFunctionalCurrency('')
       setHasMore(false)
       setNextCursor(null)
@@ -179,23 +197,84 @@ export default function LegacyShipmentFinanceQueue() {
   }
 
   const selectedItem = items.find(item => item.cost_line_id === selectedId) || null
-  const eligibleRates = useMemo(() => {
-    if (!selectedItem || !functionalCurrency) return []
-    const transactionDate = selectedItem.transaction_date || localDate(selectedItem.incurred_at)
-    return rates.filter(rate =>
-      rate.source_currency_code === selectedItem.currency_code &&
-      rate.functional_currency_code === functionalCurrency &&
-      rate.effective_date <= transactionDate
-    )
-  }, [selectedItem, rates, functionalCurrency])
+
+  const loadSuppliers = useCallback(async (search: string, cursor: SupplierCursor | null = null, append = false) => {
+    const requestSeq = ++supplierRequestSeq.current
+    setLoadingSuppliers(true)
+    try {
+      const companyBefore = await getCompanyId()
+      if (!companyBefore || loadedCompanyId.current !== companyBefore) throw new Error('Active company changed')
+      const { data, error: rpcError } = await supabase.rpc('rpc_legacy_shipment_finance_suppliers_v1', {
+        p_search: search.trim() || null,
+        p_limit: 50,
+        p_after_name: cursor?.name || null,
+        p_after_id: cursor?.id || null,
+      })
+      if (rpcError) throw rpcError
+      const companyAfter = await getCompanyId()
+      if (requestSeq !== supplierRequestSeq.current) return
+      if (companyAfter !== companyBefore) throw new Error('Active company changed')
+      const page = ((data as any)?.items || []) as Supplier[]
+      setSuppliers(current => append ? [...current, ...page] : page)
+      setSupplierCursor(((data as any)?.next_cursor || null) as SupplierCursor | null)
+      setSupplierHasMore(Boolean((data as any)?.has_more))
+    } catch {
+      if (requestSeq === supplierRequestSeq.current) {
+        setSuppliers([])
+        setSupplierCursor(null)
+        setSupplierHasMore(false)
+        setError('Supplier စာရင်းကို လုံခြုံစွာရယူ၍မရပါ။ ပြန်လည်ရှာဖွေပါ။')
+      }
+    } finally {
+      if (requestSeq === supplierRequestSeq.current) setLoadingSuppliers(false)
+    }
+  }, [supabase])
+
+  const loadFxRates = useCallback(async (item: QueueItem, cursor: FxCursor | null = null, append = false) => {
+    setLoadingRates(true)
+    try {
+      const companyBefore = await getCompanyId()
+      if (!companyBefore || loadedCompanyId.current !== companyBefore) throw new Error('Active company changed')
+      const { data, error: rpcError } = await supabase.rpc('rpc_legacy_shipment_finance_fx_rates_v1', {
+        p_source_currency_code: item.currency_code,
+        p_transaction_date: item.transaction_date || localDate(item.incurred_at),
+        p_limit: 50,
+        p_after_effective_date: cursor?.effective_date || null,
+        p_after_id: cursor?.id || null,
+      })
+      if (rpcError) throw rpcError
+      const companyAfter = await getCompanyId()
+      if (companyAfter !== companyBefore) throw new Error('Active company changed')
+      const page = ((data as any)?.items || []) as FxRate[]
+      setRates(current => append ? [...current, ...page] : page)
+      setFxCursor(((data as any)?.next_cursor || null) as FxCursor | null)
+      setFxHasMore(Boolean((data as any)?.has_more))
+    } catch {
+      setRates([])
+      setFxCursor(null)
+      setFxHasMore(false)
+      setError('Transaction Date နှင့်ကိုက်ညီသော Approved FX Rate ကို ရယူ၍မရပါ။')
+    } finally {
+      setLoadingRates(false)
+    }
+  }, [supabase])
 
   const openConfigure = (item: QueueItem) => {
     setSelectedId(item.cost_line_id)
     setPayeeId('')
+    setSupplierSearch('')
+    setSuppliers([])
+    setSupplierCursor(null)
+    setSupplierHasMore(false)
+    setRates([])
+    setFxCursor(null)
+    setFxHasMore(false)
     setClassification(item.purchase_id ? 'capitalizable' : 'operating_expense')
     setRateId('')
     setNotice('')
     setError('')
+    void loadSuppliers('')
+    if (item.currency_code !== functionalCurrency) void loadFxRates(item)
   }
 
   const closeConfigure = () => {
@@ -203,6 +282,9 @@ export default function LegacyShipmentFinanceQueue() {
     setSelectedId('')
     setPayeeId('')
     setRateId('')
+    setSupplierSearch('')
+    setSuppliers([])
+    setRates([])
   }
 
   const configure = async () => {
@@ -328,10 +410,14 @@ export default function LegacyShipmentFinanceQueue() {
                   <div className="rounded-xl border border-line p-3 space-y-3">
                     <div>
                       <label className="block text-xs font-medium text-ink-secondary mb-1">Supplier</label>
+                      <input value={supplierSearch} onChange={e => { const value = e.target.value; setSupplierSearch(value); void loadSuppliers(value) }} placeholder="Supplier အမည်ဖြင့် ရှာရန်" className="pos-search min-h-[44px] w-full p-2 rounded-xl text-sm mb-2" />
                       <select value={payeeId} onChange={e => setPayeeId(e.target.value)} className="pos-search min-h-[44px] w-full p-2 rounded-xl text-sm">
                         <option value="">Supplier ရွေးချယ်ပါ</option>
                         {suppliers.map(supplier => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
                       </select>
+                      {loadingSuppliers && <p className="text-xs text-ink-muted mt-1">Supplier ရှာဖွေနေသည်…</p>}
+                      {!loadingSuppliers && suppliers.length === 0 && <p className="text-xs text-ink-muted mt-1">ကိုက်ညီသော Active Supplier မတွေ့ပါ။</p>}
+                      {supplierHasMore && <button type="button" onClick={() => supplierCursor && void loadSuppliers(supplierSearch,supplierCursor,true)} disabled={loadingSuppliers} className="erp-record-action mt-2">နောက်ထပ် Supplier များ</button>}
                     </div>
                     <div>
                       <label className="block text-xs font-medium text-ink-secondary mb-1">Cost Classification</label>
@@ -345,14 +431,16 @@ export default function LegacyShipmentFinanceQueue() {
                         <label className="block text-xs font-medium text-ink-secondary mb-1">Approved FX Rate · {item.currency_code} → {functionalCurrency || 'Functional Currency'}</label>
                         <select value={rateId} onChange={e => setRateId(e.target.value)} className="pos-search min-h-[44px] w-full p-2 rounded-xl text-sm">
                           <option value="">Transaction Date နှင့်ကိုက်ညီသော FX Rate ရွေးပါ</option>
-                          {eligibleRates.map(rate => <option key={rate.id} value={rate.id}>{rate.effective_date} · {Number(rate.rate).toLocaleString()} · {rate.rate_source}</option>)}
+                          {rates.map(rate => <option key={rate.id} value={rate.id}>{rate.effective_date} · {Number(rate.rate).toLocaleString()} · {rate.rate_source}</option>)}
                         </select>
-                        {eligibleRates.length === 0 && <p className="text-xs text-danger mt-1">Transaction Date မတိုင်မီ Effective Date ရှိသော Approved FX Rate မတွေ့ပါ။</p>}
+                        {loadingRates && <p className="text-xs text-ink-muted mt-1">Approved FX Rate များရယူနေသည်…</p>}
+                        {!loadingRates && rates.length === 0 && <p className="text-xs text-danger mt-1">Transaction Date မတိုင်မီ Effective Date ရှိသော Approved FX Rate မတွေ့ပါ။</p>}
+                        {fxHasMore && <button type="button" onClick={() => fxCursor && void loadFxRates(item,fxCursor,true)} disabled={loadingRates} className="erp-record-action mt-2">နောက်ထပ် FX Rate များ</button>}
                       </div>
                     )}
                     <div className="flex flex-wrap gap-2 justify-end">
                       <button type="button" onClick={closeConfigure} disabled={saving} className="erp-record-action">မလုပ်တော့ပါ</button>
-                      <button type="button" onClick={() => void configure()} disabled={saving || !suppliers.length || (item.currency_code !== functionalCurrency && eligibleRates.length === 0)} className="erp-record-action erp-record-action--primary">
+                      <button type="button" onClick={() => void configure()} disabled={saving || loadingSuppliers || loadingRates || !payeeId || (item.currency_code !== functionalCurrency && !rateId)} className="erp-record-action erp-record-action--primary">
                         {saving ? 'သိမ်းဆည်းနေသည်…' : 'Finance Configuration သိမ်းမည်'}
                       </button>
                     </div>
