@@ -32,6 +32,12 @@ CREATE TABLE public.grn(
  id uuid PRIMARY KEY,company_id uuid NOT NULL,purchase_id uuid NOT NULL,received_date date,
  UNIQUE(company_id,id)
 );
+CREATE TABLE public.ledger(
+ id bigserial PRIMARY KEY,company_id uuid NOT NULL,account_code text NOT NULL,
+ debit numeric NOT NULL DEFAULT 0,credit numeric NOT NULL DEFAULT 0,
+ entry_group_id uuid NOT NULL,ref_id uuid NOT NULL,description text,
+ created_at timestamptz NOT NULL DEFAULT now()
+);
 CREATE OR REPLACE FUNCTION public.current_company_id()
 RETURNS uuid LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp AS $fn$
