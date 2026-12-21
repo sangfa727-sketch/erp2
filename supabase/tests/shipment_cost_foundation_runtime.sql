@@ -1,6 +1,7 @@
 \set ON_ERROR_STOP on
 \i supabase/tests/shipment_cost_foundation_fixture.sql
-\i supabase/migrations/20261219180000_shipment_cost_payable_foundation.sql\n\i supabase/migrations/20261221120000_shipment_cost_legacy_source_foundation.sql
+\i supabase/migrations/20261219180000_shipment_cost_payable_foundation.sql
+\i supabase/migrations/20261221120000_shipment_cost_legacy_source_foundation.sql
 
 DO $test$
 DECLARE
