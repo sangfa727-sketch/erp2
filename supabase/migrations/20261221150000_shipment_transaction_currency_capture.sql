@@ -146,6 +146,7 @@ begin
     select minor_unit into v_minor_unit from public.currency_master
     where currency_code=v_currency_code and is_active=true;
     if not found then raise exception 'Shipment currency is unsupported or inactive' using errcode='22023'; end if;
+    if v_minor_unit>2 then raise exception 'Shipment amount storage currently supports at most two minor-unit decimals' using errcode='22023'; end if;
     if v_total<>round(v_total,v_minor_unit) then
       raise exception 'Shipment amount exceeds the currency minor-unit precision' using errcode='22023';
     end if;
@@ -180,6 +181,7 @@ begin
       select minor_unit into v_minor_unit from public.currency_master
       where currency_code=v_old.currency_code and is_active=true;
       if not found then raise exception 'Shipment currency is unsupported or inactive' using errcode='22023'; end if;
+      if v_minor_unit>2 then raise exception 'Shipment amount storage currently supports at most two minor-unit decimals' using errcode='22023'; end if;
       if v_total<>round(v_total,v_minor_unit) then
         raise exception 'Shipment amount exceeds the currency minor-unit precision' using errcode='22023';
       end if;
