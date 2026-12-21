@@ -37,6 +37,8 @@ DECLARE
   legacy_shipment_bad_purchase uuid:='b1000000-0000-4000-8000-000000000004';
   grn1 uuid:='b2000000-0000-4000-8000-000000000001';
   grn2 uuid:='b2000000-0000-4000-8000-000000000002';
+  allocation_event uuid;
+  journal_group uuid:='b3000000-0000-4000-8000-000000000001';
   payable1 uuid:='c0000000-0000-4000-8000-000000000001';
   bank1 uuid:='d0000000-0000-4000-8000-000000000001';
   carrier1 uuid:='e0000000-0000-4000-8000-000000000001';
@@ -216,11 +218,20 @@ BEGIN
   WHERE id=legacy_cost1;
 
   UPDATE public.purchase_items SET received_qty=4 WHERE id=line1;
+  INSERT INTO public.shipment_cost_events(
+    company_id,cost_line_id,event_type,actor_profile_id,after_snapshot
+  ) VALUES(c1,legacy_cost1,'legacy_grn_allocation_created',u1,
+    '{"grn_id":"b2000000-0000-4000-8000-000000000001","allocated_amount":16.666667}')
+  RETURNING id INTO allocation_event;
+  INSERT INTO public.ledger(company_id,account_code,debit,credit,entry_group_id,ref_id,description)
+  VALUES(c1,'1200',16.666667,0,journal_group,grn1,'Inventory inbound — legacy freight'),
+        (c1,'5200',0,16.666667,journal_group,grn1,'Capitalized legacy shipment freight');
   INSERT INTO public.legacy_shipment_cost_grn_allocations(
-    company_id,cost_line_id,purchase_id,grn_id,allocated_amount,functional_currency_code,
+    company_id,cost_line_id,purchase_id,grn_id,source_event_id,ledger_entry_group_id,
+    allocated_amount,functional_currency_code,
     allocation_basis,purchase_total_value_snapshot,cumulative_received_value_before,
     cumulative_received_value_after,actor_profile_id,idempotency_key,request_hash
-  ) VALUES(c1,legacy_cost1,purchase1,grn1,16.666667,'MMK','purchase_value',12,0,4,u1,
+  ) VALUES(c1,legacy_cost1,purchase1,grn1,allocation_event,journal_group,16.666667,'MMK','purchase_value',12,0,4,u1,
     'legacy-grn-0001',repeat('c',64));
   IF (SELECT coalesce(sum(allocated_amount),0) FROM public.legacy_shipment_cost_grn_allocations
       WHERE company_id=c1 AND cost_line_id=legacy_cost1)<>20 THEN
@@ -230,10 +241,10 @@ BEGIN
   failed:=false;
   BEGIN
     INSERT INTO public.legacy_shipment_cost_grn_allocations(
-      company_id,cost_line_id,purchase_id,grn_id,allocated_amount,functional_currency_code,
+      company_id,cost_line_id,purchase_id,grn_id,source_event_id,ledger_entry_group_id,allocated_amount,functional_currency_code,
       allocation_basis,purchase_total_value_snapshot,cumulative_received_value_before,
       cumulative_received_value_after,actor_profile_id,idempotency_key,request_hash
-    ) VALUES(c1,legacy_cost1,purchase1,grn1,33.333334,'MMK','purchase_value',12,4,12,u1,
+    ) VALUES(c1,legacy_cost1,purchase1,grn1,allocation_event,journal_group,33.333334,'MMK','purchase_value',12,4,12,u1,
       'legacy-grn-0002',repeat('d',64));
   EXCEPTION WHEN SQLSTATE '22023' THEN failed:=true;
   END;
@@ -245,7 +256,7 @@ BEGIN
       company_id,cost_line_id,purchase_id,grn_id,allocated_amount,functional_currency_code,
       allocation_basis,purchase_total_value_snapshot,cumulative_received_value_before,
       cumulative_received_value_after,actor_profile_id,idempotency_key,request_hash
-    ) VALUES(c1,legacy_cost1,purchase1,grn2,1,'MMK','purchase_value',12,4,5,u1,
+    ) VALUES(c1,legacy_cost1,purchase1,grn2,allocation_event,journal_group,1,'MMK','purchase_value',12,4,5,u1,
       'legacy-grn-0003',repeat('e',64));
   EXCEPTION WHEN insufficient_privilege OR foreign_key_violation THEN failed:=true;
   END;
