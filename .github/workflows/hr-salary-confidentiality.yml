@@ -1,0 +1,38 @@
+name: HR Salary Confidentiality PostgreSQL 17
+
+on:
+  push:
+    branches:
+      - main
+      - 'feature/hr-salary-confidentiality-phase1'
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  hr-salary-confidentiality-postgres17:
+    name: HR Salary permission, tenant isolation and immutable history PostgreSQL 17
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: hr_salary_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d hr_salary_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Run HR Salary migration and PostgreSQL runtime tests
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/hr_salary_test
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/hr_salary_confidentiality_runtime.sql
