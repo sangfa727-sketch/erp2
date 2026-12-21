@@ -16,7 +16,10 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='grn' AND column_name='purchase_id')
      OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='grn' AND column_name='company_id')
      OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='purchases' AND column_name='company_id')
-     OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='purchase_items' AND column_name IN ('purchase_id','qty','received_qty','unit_price') GROUP BY table_schema,table_name HAVING count(*)=4) THEN
+     OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='purchase_items' AND column_name IN ('purchase_id','qty','received_qty','unit_price') GROUP BY table_schema,table_name HAVING count(*)=4)
+     OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='shipments' AND column_name='currency_code')
+     OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='shipment_cost_events' AND column_name IN ('company_id','id','cost_line_id','actor_profile_id','event_type','after_snapshot') GROUP BY table_schema,table_name HAVING count(*)=6)
+     OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='ledger' AND column_name IN ('company_id','ref_id','entry_group_id','debit','credit','account_code') GROUP BY table_schema,table_name HAVING count(*)=6) THEN
     RAISE EXCEPTION 'Legacy Shipment GRN allocation parent columns are missing';
   END IF;
 END;
@@ -111,8 +114,11 @@ DECLARE
   v_event_cost_line uuid;
   v_event_actor uuid;
   v_event_type text;
+  v_event_snapshot jsonb;
   v_journal_debits numeric(20,6);
   v_journal_credits numeric(20,6);
+  v_inventory_debit numeric(20,6);
+  v_freight_credit numeric(20,6);
 BEGIN
   IF TG_OP<>'INSERT' THEN
     RAISE EXCEPTION 'Legacy Shipment GRN allocations are immutable; use a controlled reversal workflow'
@@ -192,23 +198,28 @@ BEGIN
     RAISE EXCEPTION 'Allocation actor must belong to the same company' USING ERRCODE='42501';
   END IF;
 
-  SELECT e.cost_line_id,e.actor_profile_id,e.event_type
-    INTO v_event_cost_line,v_event_actor,v_event_type
+  SELECT e.cost_line_id,e.actor_profile_id,e.event_type,e.after_snapshot
+    INTO v_event_cost_line,v_event_actor,v_event_type,v_event_snapshot
   FROM public.shipment_cost_events e
   WHERE e.id=NEW.source_event_id AND e.company_id=NEW.company_id;
   IF NOT FOUND OR v_event_cost_line IS DISTINCT FROM NEW.cost_line_id
      OR v_event_actor IS DISTINCT FROM NEW.actor_profile_id
-     OR v_event_type IS DISTINCT FROM 'legacy_grn_allocation_created' THEN
+     OR v_event_type IS DISTINCT FROM 'legacy_grn_allocation_created'
+     OR nullif(v_event_snapshot->>'grn_id','')::uuid IS DISTINCT FROM NEW.grn_id
+     OR nullif(v_event_snapshot->>'allocated_amount','')::numeric IS DISTINCT FROM NEW.allocated_amount THEN
     RAISE EXCEPTION 'Allocation must reference its immutable same-company source event' USING ERRCODE='42501';
   END IF;
 
-  SELECT coalesce(sum(l.debit),0),coalesce(sum(l.credit),0)
-    INTO v_journal_debits,v_journal_credits
+  SELECT coalesce(sum(l.debit),0),coalesce(sum(l.credit),0),
+         coalesce(sum(l.debit) FILTER (WHERE l.account_code='1200'),0),
+         coalesce(sum(l.credit) FILTER (WHERE l.account_code='5200'),0)
+    INTO v_journal_debits,v_journal_credits,v_inventory_debit,v_freight_credit
   FROM public.ledger l
   WHERE l.company_id=NEW.company_id
     AND l.ref_id=NEW.grn_id
     AND l.entry_group_id=NEW.ledger_entry_group_id;
   IF v_journal_debits<=0 OR v_journal_debits IS DISTINCT FROM v_journal_credits
+     OR v_inventory_debit<NEW.allocated_amount OR v_freight_credit<NEW.allocated_amount
      OR NOT EXISTS (
        SELECT 1 FROM public.ledger l
        WHERE l.company_id=NEW.company_id AND l.ref_id=NEW.grn_id
