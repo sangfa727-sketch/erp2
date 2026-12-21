@@ -44,6 +44,7 @@ BEGIN
       l.amount,
       l.currency_code,
       l.incurred_at,
+      (l.incurred_at AT TIME ZONE co.accounting_timezone)::date AS transaction_date,
       l.capitalization_class,
       l.approval_status,
       l.posting_status,
@@ -76,6 +77,7 @@ BEGIN
       ON sh.company_id=l.company_id AND sh.id=l.legacy_shipment_id
     LEFT JOIN public.contacts payee
       ON payee.company_id=l.company_id AND payee.id=l.payee_contact_id
+    JOIN public.companies co ON co.id=l.company_id
     WHERE l.company_id=v_company
       AND l.source_kind='legacy_shipment'
       AND l.trip_id IS NULL AND l.stage_id IS NULL
@@ -91,6 +93,7 @@ BEGIN
         'amount',amount,
         'currency_code',currency_code,
         'incurred_at',incurred_at,
+        'transaction_date',transaction_date,
         'capitalization_class',capitalization_class,
         'approval_status',approval_status,
         'posting_status',posting_status,
@@ -122,7 +125,17 @@ BEGIN
           WHEN payee_contact_id IS NULL OR payee_contact_type IS DISTINCT FROM 'supplier'
             OR coalesce(payee_is_deleted,true) THEN 'configuration_integrity_review'
           WHEN fx_conversion_snapshot_id IS NULL OR functional_amount IS NULL
-            OR functional_currency_code IS NULL THEN 'fx_integrity_review'
+            OR functional_currency_code IS NULL
+            OR NOT EXISTS (
+              SELECT 1 FROM public.fx_conversion_snapshots fx
+              WHERE fx.company_id=v_company AND fx.id=fx_conversion_snapshot_id
+                AND fx.source_type='shipment_cost_line' AND fx.source_id=cost_line_id::text
+                AND fx.source_amount=amount AND fx.source_currency_code=currency_code
+                AND fx.functional_amount=functional_amount
+                AND fx.functional_currency_code=functional_currency_code
+                AND fx.fx_rate=fx_rate AND fx.fx_rate_id IS NOT DISTINCT FROM fx_rate_id
+                AND fx.transaction_date=transaction_date
+            ) THEN 'fx_integrity_review'
           ELSE 'configured'
         END
       ) AS item
