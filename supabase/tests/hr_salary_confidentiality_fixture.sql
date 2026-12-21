@@ -240,11 +240,11 @@ SET LOCAL ROLE authenticated;
 SELECT set_config('test.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
 SELECT set_config('test.company_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
 SELECT set_config('test.permissions','employees,hr_salary,expenses',true);
-INSERT INTO public.expenses(id,company_id,expense_date,category,amount,ref_type,ref_id)
+INSERT INTO public.expenses(id,company_id,expense_date,category,amount,paid_by,ref_type,ref_id)
 VALUES (
   '40000000-0000-4000-8000-000000000004',
   'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-  current_date,'Salary',1000,'employee',
+  current_date,'Salary',1000,'cash','employee',
   '10000000-0000-4000-8000-000000000001'
 );
 COMMIT;
@@ -291,6 +291,25 @@ BEGIN
       '10000000-0000-4000-8000-000000000001'
     );
     RAISE EXCEPTION 'HR Salary: bank payment bypassed Bank Accounts permission';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END
+$assert$;
+COMMIT;
+
+-- Updating an employee expense from cash to bank must re-check Bank Accounts permission.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT set_config('test.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+SELECT set_config('test.company_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+SELECT set_config('test.permissions','hr_salary,expenses',true);
+DO $assert$
+BEGIN
+  BEGIN
+    UPDATE public.expenses SET paid_by='bank'
+    WHERE id='40000000-0000-4000-8000-000000000004';
+    RAISE EXCEPTION 'HR Salary: cash-to-bank update bypassed Bank Accounts permission';
   EXCEPTION WHEN insufficient_privilege THEN
     NULL;
   END;
