@@ -273,4 +273,49 @@ END
 $assert$;
 COMMIT;
 
+-- Salary-only + Expenses is enough for cash payroll disbursement, but bank
+-- disbursement additionally requires Bank Accounts permission.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT set_config('test.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+SELECT set_config('test.company_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+SELECT set_config('test.permissions','hr_salary,expenses',true);
+DO $assert$
+BEGIN
+  BEGIN
+    INSERT INTO public.expenses(id,company_id,expense_date,category,amount,paid_by,ref_type,ref_id)
+    VALUES (
+      '60000000-0000-4000-8000-000000000006',
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      current_date,'Salary',1000,'bank','employee',
+      '10000000-0000-4000-8000-000000000001'
+    );
+    RAISE EXCEPTION 'HR Salary: bank payment bypassed Bank Accounts permission';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END
+$assert$;
+COMMIT;
+
+-- Employee identity and tenant ownership cannot be changed through salary upsert.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT set_config('test.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+SELECT set_config('test.company_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+SELECT set_config('test.permissions','employees,hr_salary',true);
+DO $assert$
+BEGIN
+  BEGIN
+    UPDATE public.employee_salary_profiles
+    SET employee_id='20000000-0000-4000-8000-000000000002'
+    WHERE employee_id='10000000-0000-4000-8000-000000000001';
+    RAISE EXCEPTION 'HR Salary: salary profile ownership was mutable';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END
+$assert$;
+COMMIT;
+
 \echo 'HR salary confidentiality runtime: passed'
