@@ -32,6 +32,13 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'Legacy Shipment cost-line schema does not match the audited source contract';
   END IF;
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema='public' AND table_name='shipment_cost_lines'
+      AND column_name='trip_id' AND is_nullable<>'YES'
+  ) THEN
+    RAISE EXCEPTION 'Legacy Shipment cost capture requires the nullable Trip source discriminator';
+  END IF;
 END;
 $preflight$;
 
