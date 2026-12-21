@@ -169,7 +169,7 @@ BEGIN
    SELECT 1 FROM jsonb_array_elements(result->'items') x
    WHERE x->>'cost_line_id'='80000000-0000-4000-8000-000000000001'
      AND x->>'integrity_status'='configured'
-     AND x->>'transaction_date'=current_date::text
+     AND x->>'transaction_date'=(now() AT TIME ZONE 'Asia/Yangon')::date::text
  ) THEN
    RAISE EXCEPTION 'Configured Legacy Shipment with matching immutable FX snapshot was not verified: %',result;
  END IF;
