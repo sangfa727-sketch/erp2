@@ -19,9 +19,13 @@ BEGIN
 END;
 $preflight$;
 
+DROP FUNCTION IF EXISTS public.rpc_legacy_shipment_finance_queue_v1(integer,timestamptz,uuid,boolean);
+
 CREATE OR REPLACE FUNCTION public.rpc_legacy_shipment_finance_queue_v1(
   p_limit integer DEFAULT 100,
-  p_offset integer DEFAULT 0
+  p_after_incurred_at timestamptz DEFAULT NULL,
+  p_after_cost_line_id uuid DEFAULT NULL,
+  p_include_metadata boolean DEFAULT true
 ) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp
@@ -34,8 +38,9 @@ BEGIN
   FROM public.fn_shipment_cost_assert_finance_access() a;
 
   IF p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 250
-     OR p_offset IS NULL OR p_offset<0 THEN
-    RAISE EXCEPTION 'Invalid Legacy Shipment Finance Queue pagination' USING ERRCODE='22023';
+     OR ((p_after_incurred_at IS NULL) <> (p_after_cost_line_id IS NULL))
+     OR p_include_metadata IS NULL THEN
+    RAISE EXCEPTION 'Invalid Legacy Shipment Finance Queue cursor' USING ERRCODE='22023';
   END IF;
 
   WITH source_rows AS (
@@ -87,6 +92,15 @@ BEGIN
     WHERE l.company_id=v_company
       AND l.source_kind='legacy_shipment'
       AND l.trip_id IS NULL AND l.stage_id IS NULL
+      AND (p_after_incurred_at IS NULL
+        OR (l.incurred_at,l.id) < (p_after_incurred_at,p_after_cost_line_id))
+  ),
+  page_source_rows AS (
+    SELECT source_rows.*,
+      row_number() OVER (ORDER BY incurred_at DESC,cost_line_id DESC) AS page_row_number
+    FROM source_rows
+    ORDER BY incurred_at DESC,cost_line_id DESC
+    LIMIT p_limit + 1
   ),
   rows_json AS (
     SELECT
@@ -148,10 +162,9 @@ BEGIN
           ELSE 'configured'
         END
       ) AS item
-    FROM source_rows
+    FROM page_source_rows
+    WHERE page_row_number <= p_limit
     ORDER BY incurred_at DESC,cost_line_id DESC
-    OFFSET p_offset
-    LIMIT p_limit
   ),
   functional AS (
     SELECT s.functional_currency_code
@@ -163,20 +176,21 @@ BEGIN
       SELECT jsonb_agg(r.item ORDER BY r.item->>'incurred_at' DESC,r.item->>'cost_line_id' DESC)
       FROM rows_json r
     ),'[]'::jsonb),
-    'has_more',EXISTS (
-      SELECT 1 FROM source_rows
-      ORDER BY incurred_at DESC,cost_line_id DESC
-      OFFSET p_offset::bigint+p_limit::bigint
-      LIMIT 1
+    'has_more',(SELECT count(*) > p_limit FROM page_source_rows),
+    'next_cursor',(
+      SELECT jsonb_build_object('incurred_at',p.incurred_at,'cost_line_id',p.cost_line_id)
+      FROM page_source_rows p
+      WHERE p.page_row_number <= p_limit
+      ORDER BY p.page_row_number DESC LIMIT 1
     ),
-    'suppliers',coalesce((
+    'suppliers',CASE WHEN p_include_metadata THEN coalesce((
       SELECT jsonb_agg(jsonb_build_object('id',c.id,'name',c.contact_name) ORDER BY c.contact_name,c.id)
       FROM public.contacts c
       WHERE c.company_id=v_company AND lower(c.contact_type)='supplier'
         AND NOT coalesce(c.is_deleted,false)
-    ),'[]'::jsonb),
+    ),'[]'::jsonb) ELSE '[]'::jsonb END,
     'functional_currency_code',(SELECT f.functional_currency_code FROM functional f LIMIT 1),
-    'fx_rates',coalesce((
+    'fx_rates',CASE WHEN p_include_metadata THEN coalesce((
       SELECT jsonb_agg(jsonb_build_object(
         'id',r.id,'source_currency_code',r.source_currency_code,
         'functional_currency_code',r.functional_currency_code,
@@ -184,13 +198,14 @@ BEGIN
       ) ORDER BY r.effective_date DESC,r.id)
       FROM public.fx_rates r
       WHERE r.company_id=v_company AND r.status='approved'
-        AND r.effective_date<=coalesce((SELECT max(sr.transaction_date) FROM source_rows sr),current_date)
+        AND r.effective_date<=coalesce((SELECT max(sr.transaction_date) FROM page_source_rows sr WHERE sr.page_row_number<=p_limit),current_date)
         AND r.functional_currency_code=(SELECT f.functional_currency_code FROM functional f LIMIT 1)
         AND r.source_currency_code IN (
-          SELECT DISTINCT sr.currency_code FROM source_rows sr
-          WHERE sr.currency_code IS DISTINCT FROM (SELECT f.functional_currency_code FROM functional f LIMIT 1)
+          SELECT DISTINCT sr.currency_code FROM page_source_rows sr
+          WHERE sr.page_row_number<=p_limit
+            AND sr.currency_code IS DISTINCT FROM (SELECT f.functional_currency_code FROM functional f LIMIT 1)
         )
-    ),'[]'::jsonb)
+    ),'[]'::jsonb) ELSE '[]'::jsonb END
   ) INTO v_result;
 
   RETURN coalesce(v_result,jsonb_build_object(
@@ -199,9 +214,9 @@ BEGIN
 END;
 $fn$;
 
-REVOKE ALL ON FUNCTION public.rpc_legacy_shipment_finance_queue_v1(integer,integer)
+REVOKE ALL ON FUNCTION public.rpc_legacy_shipment_finance_queue_v1(integer,timestamptz,uuid,boolean)
   FROM PUBLIC,anon,service_role;
-GRANT EXECUTE ON FUNCTION public.rpc_legacy_shipment_finance_queue_v1(integer,integer)
+GRANT EXECUTE ON FUNCTION public.rpc_legacy_shipment_finance_queue_v1(integer,timestamptz,uuid,boolean)
   TO authenticated;
 
 CREATE INDEX IF NOT EXISTS shipment_cost_lines_legacy_finance_queue_idx
