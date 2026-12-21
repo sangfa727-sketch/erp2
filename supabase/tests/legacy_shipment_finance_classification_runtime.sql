@@ -340,7 +340,17 @@ BEGIN
    'Synthetic queue scale row '||g,1,'MMK',now()-g*interval '1 second',
    'pending_policy','draft','unposted','20000000-0000-4000-8000-000000000001'
  FROM generate_series(1,5001) g;
+ INSERT INTO public.shipment_cost_events(
+   company_id,cost_line_id,event_type,actor_profile_id,after_snapshot
+ )
+ SELECT '10000000-0000-4000-8000-000000000001',
+   md5('legacy-queue-scale-cost-'||g)::uuid,
+   'legacy_shipment_cost_captured',
+   '20000000-0000-4000-8000-000000000001',
+   jsonb_build_object('synthetic_scale_fixture',true)
+ FROM generate_series(1,5001) g;
  ANALYZE public.shipment_cost_lines;
+ ANALYZE public.shipment_cost_events;
  TRUNCATE queue_supplier_explain;
  FOR plan_line IN EXECUTE $queue_explain$
    EXPLAIN (ANALYZE,BUFFERS)
@@ -356,6 +366,23 @@ BEGIN
  RAISE NOTICE 'Synthetic queue keyset EXPLAIN (ANALYZE, BUFFERS): %',plan_text;
  IF plan_text NOT LIKE '%shipment_cost_lines_legacy_finance_queue_idx%' THEN
    RAISE EXCEPTION 'Legacy Shipment keyset read did not use the measured queue index: %',plan_text;
+ END IF;
+ TRUNCATE queue_supplier_explain;
+ FOR plan_line IN EXECUTE $event_explain$
+   EXPLAIN (ANALYZE,BUFFERS)
+   SELECT count(*)::integer,max(e.created_at),
+     (array_agg(e.event_type ORDER BY e.created_at DESC,e.id DESC))[1],
+     bool_or(e.event_type='legacy_shipment_finance_configured')
+   FROM public.shipment_cost_events e
+   WHERE e.company_id='10000000-0000-4000-8000-000000000001'
+     AND e.cost_line_id=md5('legacy-queue-scale-cost-2500')::uuid
+ $event_explain$ LOOP
+   INSERT INTO queue_supplier_explain(plan) VALUES(plan_line);
+ END LOOP;
+ SELECT string_agg(plan,E'\\n') INTO plan_text FROM queue_supplier_explain;
+ RAISE NOTICE 'Synthetic queue event aggregation EXPLAIN (ANALYZE, BUFFERS): %',plan_text;
+ IF plan_text NOT LIKE '%shipment_cost_events_queue_lookup_idx%' THEN
+   RAISE EXCEPTION 'Queue event aggregation did not use the measured event lookup index: %',plan_text;
  END IF;
 
  PERFORM set_config('test.company_id','10000000-0000-4000-8000-000000000002',false);
