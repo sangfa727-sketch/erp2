@@ -18,7 +18,7 @@ CREATE TABLE public.products(
  id uuid PRIMARY KEY,company_id uuid NOT NULL,unit text NOT NULL,is_deleted boolean NOT NULL DEFAULT false
 );
 CREATE TABLE public.purchase_items(
- id uuid PRIMARY KEY,purchase_id uuid NOT NULL,product_id uuid NOT NULL,qty numeric NOT NULL,received_qty numeric NOT NULL DEFAULT 0
+ id uuid PRIMARY KEY,purchase_id uuid NOT NULL,product_id uuid NOT NULL,qty numeric NOT NULL,received_qty numeric NOT NULL DEFAULT 0,unit_price numeric NOT NULL DEFAULT 1
 );
 CREATE TABLE public.bank_accounts(
  id uuid PRIMARY KEY,company_id uuid NOT NULL,is_active boolean NOT NULL DEFAULT true,
@@ -26,7 +26,11 @@ CREATE TABLE public.bank_accounts(
 );
 CREATE TABLE public.shipments(
  id uuid PRIMARY KEY,company_id uuid NOT NULL,ref_type text,ref_id uuid,
- status text NOT NULL,total_charge numeric(18,2) NOT NULL
+ status text NOT NULL,total_charge numeric(18,2) NOT NULL,currency_code text
+);
+CREATE TABLE public.grn(
+ id uuid PRIMARY KEY,company_id uuid NOT NULL,purchase_id uuid NOT NULL,received_date date,
+ UNIQUE(company_id,id)
 );
 CREATE OR REPLACE FUNCTION public.current_company_id()
 RETURNS uuid LANGUAGE sql STABLE SECURITY DEFINER
