@@ -1,7 +1,7 @@
 'use client'
 import ERPModal from '@/components/ui/ERPModal'
 import ERPDatePicker from '@/components/ui/ERPDatePicker'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { getCompanyId } from '@/lib/getCompanyId'
 import { createClient } from '@/lib/supabase'
 import { getDb } from '@/lib/db'
@@ -16,6 +16,8 @@ const getLocalDateInput = () => {
   const now = new Date()
   return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
 }
+
+const EMPLOYEE_PAGE_SIZE = 50
 
 const EMPTY = {
   id: '', full_name: '', position: '', phone: '',
@@ -36,35 +38,93 @@ export default function EmployeesPage() {
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState('')
   const [search, setSearch] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
+  const [totalCount, setTotalCount] = useState(0)
+  const [activeCount, setActiveCount] = useState(0)
+  const [page, setPage] = useState(0)
+  const requestSequenceRef = useRef(0)
   const [confirmState, setConfirmState] = useState<{open:boolean;msg:string;cb:()=>void}>({open:false,msg:'',cb:()=>{}})
   const showConfirm = (m:string,cb:()=>void) => setConfirmState({open:true,msg:m,cb})
   const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
 
   const fetchAll = async () => {
+    const requestSequence = ++requestSequenceRef.current
     setLoading(true)
     setLoadError('')
     try {
       const cid = await getCompanyId()
       if (!cid) {
+        if (requestSequence !== requestSequenceRef.current) return
         setCompanyId('')
         setEmployees([])
+        setTotalCount(0)
+        setActiveCount(0)
         setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
         return
       }
-      setCompanyId(cid)
-      const { data, error } = await supabase.from('employees').select('*')
-        .eq('company_id', cid).order('full_name')
+
+      const safeSearch = debouncedSearch
+        .replace(/[,().%_*\\"]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 100)
+      const start = page * EMPLOYEE_PAGE_SIZE
+      let employeesQuery = supabase.from('employees')
+        .select('id,full_name,position,phone,join_date,base_salary,notes,is_active', { count: 'exact' })
+        .eq('company_id', cid)
+        .order('full_name', { ascending: true })
+        .order('id', { ascending: true })
+        .range(start, start + EMPLOYEE_PAGE_SIZE - 1)
+      if (debouncedSearch.trim() && !safeSearch) {
+        employeesQuery = employeesQuery.eq('id', '00000000-0000-0000-0000-000000000000')
+      } else if (safeSearch) {
+        employeesQuery = employeesQuery.or(`full_name.ilike.%${safeSearch}%,position.ilike.%${safeSearch}%`)
+      }
+
+      const [{ data, error, count }, { count: activeEmployeeCount, error: activeCountError }] = await Promise.all([
+        employeesQuery,
+        supabase.from('employees').select('id', { count: 'exact', head: true })
+          .eq('company_id', cid).eq('is_active', true),
+      ])
+      if (requestSequence !== requestSequenceRef.current) return
       if (error) throw error
+      if (activeCountError) throw activeCountError
+
+      const confirmedCompanyId = await getCompanyId()
+      if (requestSequence !== requestSequenceRef.current) return
+      if (confirmedCompanyId !== cid) throw new Error('Active company changed during Employees refresh')
+
+      setCompanyId(cid)
       setEmployees(data || [])
+      setTotalCount(count || 0)
+      setActiveCount(activeEmployeeCount || 0)
+
+      const lastPage = Math.max(0, Math.ceil((count || 0) / EMPLOYEE_PAGE_SIZE) - 1)
+      if (page > lastPage) setPage(lastPage)
     } catch (error) {
+      if (requestSequence !== requestSequenceRef.current) return
       console.error('[Employees] load failed:', error)
       setEmployees([])
+      setTotalCount(0)
+      setActiveCount(0)
       setLoadError('ဝန်ထမ်းစာရင်း ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
     } finally {
-      setLoading(false)
+      if (requestSequence === requestSequenceRef.current) setLoading(false)
     }
   }
-  useEffect(()=>{fetchAll()},[])
+
+  useEffect(() => {
+    const timeout = setTimeout(() => {
+      setPage(0)
+      setDebouncedSearch(search.trim())
+    }, 250)
+    return () => clearTimeout(timeout)
+  }, [search])
+
+  useEffect(() => {
+    void fetchAll()
+    return () => { requestSequenceRef.current += 1 }
+  }, [page, debouncedSearch])
 
   const handleSave = async () => {
     if (!String(modal?.full_name || '').trim()) { setMsg(tAny.emp_err_name); return }
@@ -146,11 +206,8 @@ export default function EmployeesPage() {
     }
   }
 
-  const filtered = employees.filter(e =>
-    (e.full_name || '').toLowerCase().includes(search.toLowerCase()) ||
-    (e.position||'').toLowerCase().includes(search.toLowerCase())
-  )
-  const activeCount = employees.filter(e=>e.is_active).length
+  const filtered = employees
+  const totalPages = Math.max(1, Math.ceil(totalCount / EMPLOYEE_PAGE_SIZE))
 
   return (
     <AppLayout>
@@ -251,6 +308,24 @@ export default function EmployeesPage() {
               ))}
             </tbody>
           </table>
+        </div>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface-1 px-3 py-3">
+          <p className="text-xs text-ink-secondary">
+            {totalCount.toLocaleString()} ဦးထဲမှ {(totalCount === 0 ? 0 : page * EMPLOYEE_PAGE_SIZE + 1).toLocaleString()}–{Math.min((page + 1) * EMPLOYEE_PAGE_SIZE, totalCount).toLocaleString()} ဦး
+            {' · '}စာမျက်နှာ {page + 1} / {totalPages}
+          </p>
+          <div className="flex gap-2">
+            <button type="button" onClick={() => setPage(current => Math.max(0, current - 1))}
+              disabled={loading || page === 0}
+              className="min-h-10 rounded-lg border border-line px-3 text-sm disabled:opacity-40">
+              နောက်သို့
+            </button>
+            <button type="button" onClick={() => setPage(current => Math.min(totalPages - 1, current + 1))}
+              disabled={loading || page >= totalPages - 1}
+              className="min-h-10 rounded-lg border border-line px-3 text-sm disabled:opacity-40">
+              ရှေ့သို့
+            </button>
+          </div>
         </div>
       </div>
 

@@ -56,6 +56,9 @@ jobs:
       - name: Company tenant isolation source contract
         run: node scripts/company-tenant-isolation-contract.mjs
 
+      - name: Employees server-side pagination source contract
+        run: node scripts/employees-pagination-contract.mjs
+
       - name: PostgreSQL migration, contract, and runtime tests
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/stailla_test
