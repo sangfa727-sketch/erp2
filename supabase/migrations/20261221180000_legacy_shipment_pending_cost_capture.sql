@@ -8,10 +8,19 @@ BEGIN
      OR to_regclass('public.shipments') IS NULL
      OR to_regclass('public.shipment_requests') IS NULL
      OR to_regclass('public.shipment_cost_lines') IS NULL
+     OR to_regclass('public.shipment_cost_events') IS NULL
      OR to_regclass('public.grn') IS NULL
      OR to_regprocedure('public.current_company_id()') IS NULL
      OR to_regprocedure('public.fn_assert_manual_permission(text[])') IS NULL THEN
     RAISE EXCEPTION 'Legacy Shipment pending-cost capture prerequisites are missing';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema='public' AND table_name='shipment_cost_events'
+      AND column_name IN ('company_id','cost_line_id','event_type','actor_profile_id','after_snapshot')
+    GROUP BY table_schema,table_name HAVING count(*)=5
+  ) THEN
+    RAISE EXCEPTION 'Shipment Cost event schema does not match the audited source contract';
   END IF;
   IF NOT EXISTS (
     SELECT 1 FROM information_schema.columns
