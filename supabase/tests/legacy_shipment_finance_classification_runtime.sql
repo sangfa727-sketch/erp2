@@ -116,7 +116,7 @@ BEGIN
  BEGIN
   PERFORM public.rpc_configure_legacy_shipment_cost_v1(
    cost3,'operating_expense',supplier1,NULL,'legacy-config-req-0003');
- EXCEPTION WHEN insufficient_privilege THEN bad:=true;
+ EXCEPTION WHEN SQLSTATE '55000' THEN bad:=true;
  END;
  IF NOT bad THEN RAISE EXCEPTION 'Cross-company Legacy Shipment/payee was accepted'; END IF;
 
