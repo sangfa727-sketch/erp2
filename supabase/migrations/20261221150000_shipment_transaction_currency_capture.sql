@@ -45,6 +45,25 @@ CREATE TRIGGER shipments_currency_guard BEFORE INSERT OR UPDATE OF currency_code
  ON public.shipments FOR EACH ROW EXECUTE FUNCTION public.fn_guard_shipment_currency();
 REVOKE ALL ON FUNCTION public.fn_guard_shipment_currency() FROM PUBLIC,anon,authenticated,service_role;
 
+-- Currency precision is reference data: freeze code/minor-unit once used by a Shipment.
+CREATE OR REPLACE FUNCTION public.fn_guard_currency_master_shipment_precision()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp AS $currency_guard$
+BEGIN
+ IF (NEW.currency_code IS DISTINCT FROM OLD.currency_code
+     OR NEW.minor_unit IS DISTINCT FROM OLD.minor_unit)
+    AND EXISTS(SELECT 1 FROM public.shipments sh WHERE sh.currency_code=OLD.currency_code) THEN
+   RAISE EXCEPTION 'Currency code and minor-unit precision are immutable after Shipment use' USING ERRCODE='55000';
+ END IF;
+ RETURN NEW;
+END
+$currency_guard$;
+DROP TRIGGER IF EXISTS currency_master_shipment_precision_guard ON public.currency_master;
+CREATE TRIGGER currency_master_shipment_precision_guard
+ BEFORE UPDATE OF currency_code,minor_unit ON public.currency_master
+ FOR EACH ROW EXECUTE FUNCTION public.fn_guard_currency_master_shipment_precision();
+REVOKE ALL ON FUNCTION public.fn_guard_currency_master_shipment_precision() FROM PUBLIC,anon,authenticated,service_role;
+
 DROP FUNCTION public.rpc_save_shipment_v2(uuid,text,text,uuid,date,text,text,text,text,text,text,text,numeric,numeric,numeric,text,text);
 CREATE FUNCTION public.rpc_save_shipment_v2(p_id uuid, p_idempotency_key text, p_ref_type text, p_ref_id uuid, p_shipment_date date, p_carrier_type text, p_carrier_name text, p_vehicle_number text, p_tracking_number text, p_origin text, p_destination text, p_charge_type text, p_charge_rate numeric, p_quantity numeric, p_weight_kg numeric, p_notes text, p_status text, p_currency_code text)
  RETURNS jsonb
@@ -179,7 +198,7 @@ begin
         raise exception 'Shipment transaction currency is immutable; create a controlled correction' using errcode='55000';
       end if;
       select minor_unit into v_minor_unit from public.currency_master
-      where currency_code=v_old.currency_code and is_active=true;
+      where currency_code=v_old.currency_code;
       if not found then raise exception 'Shipment currency is unsupported or inactive' using errcode='22023'; end if;
       if v_minor_unit>2 then raise exception 'Shipment amount storage currently supports at most two minor-unit decimals' using errcode='22023'; end if;
       if v_total<>round(v_total,v_minor_unit) then
@@ -274,7 +293,7 @@ begin
       and coalesce(is_active,true) and not coalesce(is_deleted,false)
     order by created_at nulls last,id limit 1
   ),case when p_id is null then 'shipment_created' else 'shipment_updated' end,
-  jsonb_build_object('shipment_id',v_shipment_id,'status',p_status,'total_charge',v_total,'expense_posted',v_expense is not null));
+  jsonb_build_object('shipment_id',v_shipment_id,'status',p_status,'total_charge',v_total,'currency_code',v_new.currency_code,'expense_posted',v_expense is not null));
 
   return jsonb_build_object('success',true,'shipment_id',v_shipment_id,'total_charge',v_total,'expense',v_expense);
 end;
