@@ -43,7 +43,7 @@ BEGIN
     RAISE EXCEPTION 'Invalid Legacy Shipment Finance Queue cursor' USING ERRCODE='22023';
   END IF;
 
-  WITH source_rows AS (
+  WITH page_candidates AS MATERIALIZED (
     SELECT
       l.id AS cost_line_id,
       l.legacy_shipment_id,
@@ -72,17 +72,7 @@ BEGIN
       sh.currency_code AS shipment_currency_code,
       payee.contact_name AS payee_name,
       payee.contact_type AS payee_contact_type,
-      payee.is_deleted AS payee_is_deleted,
-      (SELECT count(*)::integer FROM public.shipment_cost_events e
-       WHERE e.company_id=l.company_id AND e.cost_line_id=l.id) AS event_count,
-      (SELECT max(e.created_at) FROM public.shipment_cost_events e
-       WHERE e.company_id=l.company_id AND e.cost_line_id=l.id) AS last_event_at,
-      (SELECT e.event_type FROM public.shipment_cost_events e
-       WHERE e.company_id=l.company_id AND e.cost_line_id=l.id
-       ORDER BY e.created_at DESC,e.id DESC LIMIT 1) AS last_event_type,
-      EXISTS (SELECT 1 FROM public.shipment_cost_events e
-       WHERE e.company_id=l.company_id AND e.cost_line_id=l.id
-         AND e.event_type='legacy_shipment_finance_configured') AS has_configuration_event
+      payee.is_deleted AS payee_is_deleted
     FROM public.shipment_cost_lines l
     JOIN public.shipments sh
       ON sh.company_id=l.company_id AND sh.id=l.legacy_shipment_id
@@ -94,13 +84,27 @@ BEGIN
       AND l.trip_id IS NULL AND l.stage_id IS NULL
       AND (p_after_incurred_at IS NULL
         OR (l.incurred_at,l.id) < (p_after_incurred_at,p_after_cost_line_id))
+    ORDER BY l.incurred_at DESC,l.id DESC
+    LIMIT p_limit + 1
   ),
   page_source_rows AS (
-    SELECT source_rows.*,
+    SELECT page_candidates.*,
       row_number() OVER (ORDER BY incurred_at DESC,cost_line_id DESC) AS page_row_number
-    FROM source_rows
-    ORDER BY incurred_at DESC,cost_line_id DESC
-    LIMIT p_limit + 1
+    FROM page_candidates
+  ),
+  page_rows_with_events AS (
+    SELECT p.*,
+      (SELECT count(*)::integer FROM public.shipment_cost_events e
+       WHERE e.company_id=v_company AND e.cost_line_id=p.cost_line_id) AS event_count,
+      (SELECT max(e.created_at) FROM public.shipment_cost_events e
+       WHERE e.company_id=v_company AND e.cost_line_id=p.cost_line_id) AS last_event_at,
+      (SELECT e.event_type FROM public.shipment_cost_events e
+       WHERE e.company_id=v_company AND e.cost_line_id=p.cost_line_id
+       ORDER BY e.created_at DESC,e.id DESC LIMIT 1) AS last_event_type,
+      EXISTS (SELECT 1 FROM public.shipment_cost_events e
+       WHERE e.company_id=v_company AND e.cost_line_id=p.cost_line_id
+         AND e.event_type='legacy_shipment_finance_configured') AS has_configuration_event
+    FROM page_source_rows p
   ),
   rows_json AS (
     SELECT
@@ -153,16 +157,16 @@ BEGIN
               WHERE fx.company_id=v_company AND fx.id=fx_conversion_snapshot_id
                 AND fx.source_type='shipment_cost_line' AND fx.source_id=cost_line_id::text
                 AND fx.source_amount=amount AND fx.source_currency_code=currency_code
-                AND fx.functional_amount=page_source_rows.functional_amount
-                AND fx.functional_currency_code=page_source_rows.functional_currency_code
-                AND fx.fx_rate=page_source_rows.fx_rate
-                AND fx.fx_rate_id IS NOT DISTINCT FROM page_source_rows.fx_rate_id
-                AND fx.transaction_date=page_source_rows.transaction_date
+                AND fx.functional_amount=page_rows_with_events.functional_amount
+                AND fx.functional_currency_code=page_rows_with_events.functional_currency_code
+                AND fx.fx_rate=page_rows_with_events.fx_rate
+                AND fx.fx_rate_id IS NOT DISTINCT FROM page_rows_with_events.fx_rate_id
+                AND fx.transaction_date=page_rows_with_events.transaction_date
             ) THEN 'fx_integrity_review'
           ELSE 'configured'
         END
       ) AS item
-    FROM page_source_rows
+    FROM page_rows_with_events
     WHERE page_row_number <= p_limit
     ORDER BY incurred_at DESC,cost_line_id DESC
   ),
@@ -198,11 +202,13 @@ BEGIN
       ) ORDER BY r.effective_date DESC,r.id)
       FROM public.fx_rates r
       WHERE r.company_id=v_company AND r.status='approved'
-        AND r.effective_date<=coalesce((SELECT max(sr.transaction_date) FROM source_rows sr),current_date)
+        AND r.effective_date<=coalesce((SELECT max((l.incurred_at AT TIME ZONE co.accounting_timezone)::date) FROM public.shipment_cost_lines l JOIN public.companies co ON co.id=l.company_id WHERE l.company_id=v_company AND l.source_kind='legacy_shipment' AND l.trip_id IS NULL AND l.stage_id IS NULL),current_date)
         AND r.functional_currency_code=(SELECT f.functional_currency_code FROM functional f LIMIT 1)
         AND r.source_currency_code IN (
-          SELECT DISTINCT sr.currency_code FROM source_rows sr
-          WHERE sr.currency_code IS DISTINCT FROM (SELECT f.functional_currency_code FROM functional f LIMIT 1)
+          SELECT DISTINCT l.currency_code FROM public.shipment_cost_lines l
+          WHERE l.company_id=v_company AND l.source_kind='legacy_shipment'
+            AND l.trip_id IS NULL AND l.stage_id IS NULL
+            AND l.currency_code IS DISTINCT FROM (SELECT f.functional_currency_code FROM functional f LIMIT 1)
         )
     ),'[]'::jsonb) ELSE '[]'::jsonb END
   ) INTO v_result;
