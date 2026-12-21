@@ -162,7 +162,12 @@ BEGIN
      OR v_line.approval_status<>'draft' OR v_line.posting_status<>'unposted'
      OR v_line.payee_contact_id IS NOT NULL
      OR v_line.fx_conversion_snapshot_id IS NOT NULL
-     OR v_line.functional_currency_code IS NOT NULL OR v_line.functional_amount IS NOT NULL THEN
+     OR v_line.functional_currency_code IS NOT NULL OR v_line.functional_amount IS NOT NULL
+     OR (SELECT count(*) FROM public.shipment_cost_events e
+         WHERE e.company_id=v_company AND e.cost_line_id=v_line.id)<>1
+     OR NOT EXISTS (SELECT 1 FROM public.shipment_cost_events e
+         WHERE e.company_id=v_company AND e.cost_line_id=v_line.id
+           AND e.event_type='legacy_shipment_cost_captured') THEN
     RAISE EXCEPTION 'Only an untouched pending Legacy Shipment capture can be configured'
       USING ERRCODE='55000';
   END IF;
