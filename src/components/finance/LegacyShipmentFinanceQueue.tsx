@@ -145,6 +145,7 @@ export default function LegacyShipmentFinanceQueue() {
         await load()
         return
       }
+      if (!nextCursor) throw new Error('Finance Queue pagination cursor is missing')
       const { data, error: rpcError } = await supabase.rpc('rpc_legacy_shipment_finance_queue_v1', {
         p_limit: 250,
         p_after_incurred_at: nextCursor?.incurred_at || null,
@@ -153,7 +154,17 @@ export default function LegacyShipmentFinanceQueue() {
       })
       if (rpcError) throw rpcError
       const companyAfter = await getCompanyId()
-      if (companyAfter !== companyBefore) throw new Error('Active company changed during Finance Queue pagination')
+      if (companyAfter !== companyBefore) {
+        loadedCompanyId.current = null
+        setItems([])
+        setSuppliers([])
+        setRates([])
+        setFunctionalCurrency('')
+        setSelectedId('')
+        setNextCursor(null)
+        setHasMore(false)
+        throw new Error('Active company changed during Finance Queue pagination')
+      }
       const batch = ((data as any)?.items || []) as QueueItem[]
       setItems(batch)
       setSelectedId('')
