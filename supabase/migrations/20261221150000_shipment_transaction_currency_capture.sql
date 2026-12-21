@@ -57,6 +57,7 @@ declare
   v_shipment_id uuid := coalesce(p_id, uuid_generate_v4());
   v_total numeric(18,2);
   v_hash text;
+  v_legacy_hash text;
   v_existing_hash text;
   v_existing_shipment uuid;
   v_old public.shipments%rowtype;
@@ -118,11 +119,23 @@ begin
     'charge_rate',p_charge_rate,'quantity',p_quantity,'weight_kg',p_weight_kg,
     'notes',p_notes,'status',p_status,'currency_code',v_currency_code
   )::text,'sha256'),'hex');
+  -- Preserve safe retries for requests committed before currency capture existed.
+  v_legacy_hash := encode(digest(jsonb_build_object(
+    'id',p_id,'ref_type',p_ref_type,'ref_id',p_ref_id,'shipment_date',p_shipment_date,
+    'carrier_type',p_carrier_type,'carrier_name',trim(p_carrier_name),
+    'vehicle_number',p_vehicle_number,'tracking_number',p_tracking_number,
+    'origin',p_origin,'destination',trim(p_destination),'charge_type',p_charge_type,
+    'charge_rate',p_charge_rate,'quantity',p_quantity,'weight_kg',p_weight_kg,
+    'notes',p_notes,'status',p_status
+  )::text,'sha256'),'hex');
   perform pg_advisory_xact_lock(hashtextextended(v_company_id::text||':shipment:'||p_idempotency_key,0));
   select request_hash, shipment_id into v_existing_hash,v_existing_shipment
   from public.shipment_requests where company_id=v_company_id and idempotency_key=p_idempotency_key;
   if found then
-    if v_existing_hash is distinct from v_hash then raise exception 'Shipment idempotency key reused with different data' using errcode='22023'; end if;
+    if v_existing_hash is distinct from v_hash
+       and not (v_currency_code is null and v_existing_hash=v_legacy_hash) then
+      raise exception 'Shipment idempotency key reused with different data' using errcode='22023';
+    end if;
     return jsonb_build_object('success',true,'shipment_id',v_existing_shipment,'idempotent_replay',true);
   end if;
 
