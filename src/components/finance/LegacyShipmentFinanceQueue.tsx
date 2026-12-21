@@ -106,7 +106,6 @@ export default function LegacyShipmentFinanceQueue() {
         p_limit: 250,
         p_after_incurred_at: null,
         p_after_cost_line_id: null,
-        p_include_metadata: false,
       })
       if (rpcError) throw rpcError
       const companyAfter = await getCompanyId()
@@ -169,7 +168,6 @@ export default function LegacyShipmentFinanceQueue() {
         p_limit: 250,
         p_after_incurred_at: nextCursor?.incurred_at || null,
         p_after_cost_line_id: nextCursor?.cost_line_id || null,
-        p_include_metadata: false,
       })
       if (rpcError) throw rpcError
       const companyAfter = await getCompanyId()
