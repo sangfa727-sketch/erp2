@@ -104,38 +104,55 @@ BEGIN
  EXCEPTION WHEN SQLSTATE '22023' THEN NULL;
  END;
 
- -- The legacy expense path is not FX-aware: foreign-currency delivery must fail atomically.
- BEGIN
-   PERFORM public.rpc_save_shipment_v2(
-     v_id,'shipment-usd-delivery-01','standalone',NULL,'2026-12-21','road','Foreign Carrier',
-     NULL,NULL,'Origin','Destination','fixed',125,NULL,NULL,'USD pending capture','delivered','USD');
-   RAISE EXCEPTION 'Foreign-currency delivery unexpectedly posted through legacy MMK expense path';
- EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
- END;
- IF (SELECT status FROM public.shipments WHERE id=v_id)<>'pending'
+ -- Delivery captures transaction currency as a pending source cost; it does not post FX or cash.
+ v_result:=public.rpc_save_shipment_v2(
+   v_id,'shipment-usd-delivery-01','standalone',NULL,'2026-12-21','road','Foreign Carrier',
+   NULL,NULL,'Origin','Destination','fixed',125,NULL,NULL,'USD pending capture','delivered','USD');
+ IF (SELECT status FROM public.shipments WHERE id=v_id)<>'delivered'
     OR (SELECT count(*) FROM public.expenses WHERE ref_id=v_id)<>0
-    OR (SELECT count(*) FROM public.ledger l JOIN public.expenses e ON e.id=l.ref_id WHERE e.ref_id=v_id)<>0 THEN
-   RAISE EXCEPTION 'Blocked foreign-currency delivery left partial state';
+    OR (SELECT count(*) FROM public.ledger l JOIN public.expenses e ON e.id=l.ref_id WHERE e.ref_id=v_id)<>0
+    OR (SELECT count(*) FROM public.shipment_cost_lines WHERE legacy_shipment_id=v_id
+        AND source_kind='legacy_shipment' AND amount=125 AND currency_code='USD'
+        AND capitalization_class='pending_policy' AND approval_status='draft' AND posting_status='unposted')<>1 THEN
+   RAISE EXCEPTION 'Foreign-currency delivery did not create exactly one pending, unposted source cost without Expense/ledger';
  END IF;
 END
 $foreign_currency$;
 
 DO $functional_currency$
-DECLARE v_result jsonb; v_id uuid; v_expense uuid;
+DECLARE v_result jsonb; v_id uuid; v_cost_line uuid;
 BEGIN
  v_result:=public.rpc_save_shipment_v2(
    NULL,'shipment-mmk-delivered-01','standalone',NULL,'2026-12-21','road','Local Carrier',
    NULL,NULL,'Origin','Destination','fixed',250,NULL,NULL,'MMK delivery','delivered','MMK');
  v_id:=(v_result->>'shipment_id')::uuid;
- v_expense:=nullif(v_result->'expense'->>'expense_id','')::uuid;
- IF v_id IS NULL OR v_expense IS NULL THEN
-   RAISE EXCEPTION 'Functional-currency delivery did not preserve the existing Expense workflow';
+ v_cost_line:=nullif(v_result->>'cost_line_id','')::uuid;
+ IF v_id IS NULL OR v_cost_line IS NULL OR v_result->'expense'<>'null'::jsonb THEN
+   RAISE EXCEPTION 'Functional-currency delivery did not return a pending source cost without an Expense';
  END IF;
  IF (SELECT currency_code FROM public.shipments WHERE id=v_id)<>'MMK'
-    OR (SELECT amount FROM public.expenses WHERE id=v_expense)<>250 THEN
-   RAISE EXCEPTION 'Functional-currency shipment amount/currency mismatch';
+    OR (SELECT amount FROM public.shipment_cost_lines WHERE id=v_cost_line)<>250
+    OR (SELECT count(*) FROM public.expenses WHERE ref_id=v_id)<>0 THEN
+   RAISE EXCEPTION 'Functional-currency shipment cost capture mismatch or Expense was posted';
  END IF;
 END
 $functional_currency$;
+
+DO $purchase_grn_guard$
+DECLARE v_result jsonb; v_purchase uuid:='dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+BEGIN
+ v_result:=public.rpc_save_shipment_v2(
+   NULL,'shipment-purchase-pending-01','purchase',v_purchase,'2026-12-21','road','Purchase Carrier',
+   NULL,NULL,'Origin','Destination','fixed',75,NULL,NULL,'Pending freight','delivered','MMK');
+ BEGIN
+   INSERT INTO public.grn(purchase_id,company_id) VALUES(v_purchase,'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+   RAISE EXCEPTION 'GRN accepted a Purchase with unintegrated Legacy Shipment freight';
+ EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
+ END;
+ IF (SELECT count(*) FROM public.grn WHERE purchase_id=v_purchase)<>0 THEN
+   RAISE EXCEPTION 'Blocked GRN left a receipt row';
+ END IF;
+END
+$purchase_grn_guard$;
 
 SELECT 'shipment transaction currency capture runtime: PASS' AS result;
