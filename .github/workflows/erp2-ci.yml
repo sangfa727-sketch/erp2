@@ -656,12 +656,14 @@ jobs:
         run: |
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/shipment_expense_runtime.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261217180000_fix_shipment_generated_total_charge.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261221150000_shipment_transaction_currency_capture.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/shipment_currency_capture_runtime.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
           DO $assert_migration$
           DECLARE v_definition text;
           BEGIN
             v_definition := pg_get_functiondef(
-              'public.rpc_save_shipment_v2(uuid,text,text,uuid,date,text,text,text,text,text,text,text,numeric,numeric,numeric,text,text)'::regprocedure
+              'public.rpc_save_shipment_v2(uuid,text,text,uuid,date,text,text,text,text,text,text,text,numeric,numeric,numeric,text,text,text)'::regprocedure
             );
             IF position('total_charge=v_total' in lower(v_definition)) > 0
                OR position('weight_kg,total_charge,notes' in lower(v_definition)) > 0 THEN
