@@ -223,7 +223,7 @@ BEGIN
     VALUES (
       '30000000-0000-4000-8000-000000000003',
       'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-      current_date,'Salary',1000,'employee',
+      current_date,'Salary',1000,' employee ',
       '10000000-0000-4000-8000-000000000001'
     );
     RAISE EXCEPTION 'HR Salary: expenses-only user created an employee-linked expense';
@@ -287,7 +287,7 @@ BEGIN
     VALUES (
       '60000000-0000-4000-8000-000000000006',
       'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-      current_date,'Salary',1000,'bank','employee',
+      current_date,'Salary',1000,' bank ','employee',
       '10000000-0000-4000-8000-000000000001'
     );
     RAISE EXCEPTION 'HR Salary: bank payment bypassed Bank Accounts permission';
