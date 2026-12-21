@@ -49,6 +49,30 @@ CREATE POLICY employees_select ON public.employees
 FOR SELECT TO authenticated
 USING (company_id = public.get_my_company_id());
 
+-- Preserve the existing write-policy contract in this isolated fixture.
+CREATE POLICY employees_insert ON public.employees
+FOR INSERT TO authenticated
+WITH CHECK (
+  company_id = public.get_my_company_id()
+  AND public.fn_has_manual_permission(array['employees']::text[])
+);
+CREATE POLICY employees_update ON public.employees
+FOR UPDATE TO authenticated
+USING (
+  company_id = public.get_my_company_id()
+  AND public.fn_has_manual_permission(array['employees']::text[])
+)
+WITH CHECK (
+  company_id = public.get_my_company_id()
+  AND public.fn_has_manual_permission(array['employees']::text[])
+);
+CREATE POLICY employees_delete ON public.employees
+FOR DELETE TO authenticated
+USING (
+  company_id = public.get_my_company_id()
+  AND public.fn_has_manual_permission(array['employees']::text[])
+);
+
 \i supabase/migrations/20261222090000_enforce_employee_directory_permission.sql
 \i supabase/tests/employee_directory_rls_contract.sql
 
