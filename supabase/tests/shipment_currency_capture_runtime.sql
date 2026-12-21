@@ -4,7 +4,7 @@
 SELECT set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false);
 
 DO $historical$
-DECLARE v_id uuid;
+DECLARE v_id uuid; v_replay jsonb;
 BEGIN
  SELECT shipment_id INTO v_id FROM public.shipment_requests
  WHERE company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
@@ -14,17 +14,13 @@ BEGIN
    RAISE EXCEPTION 'Historical shipment currency was inferred or backfilled';
  END IF;
  -- A retry from the pre-currency client must still replay the original committed result.
- DECLARE
-   v_replay jsonb;
- BEGIN
-   v_replay:=public.rpc_save_shipment_v2(
+ v_replay:=public.rpc_save_shipment_v2(
      NULL,'shipment-success-0001','purchase',
      'dddddddd-dddd-4ddd-8ddd-dddddddddddd','2026-12-17','road','Synthetic Carrier',
      NULL,NULL,'Origin','Destination','fixed',125,NULL,NULL,'synthetic shipment','delivered',NULL);
-   IF coalesce((v_replay->>'idempotent_replay')::boolean,false) IS NOT TRUE THEN
-     RAISE EXCEPTION 'Legacy idempotency retry was not preserved after currency rollout';
-   END IF;
- END;
+ IF coalesce((v_replay->>'idempotent_replay')::boolean,false) IS NOT TRUE THEN
+   RAISE EXCEPTION 'Legacy idempotency retry was not preserved after currency rollout';
+ END IF;
  BEGIN
    PERFORM public.rpc_save_shipment_v2(
      v_id,'historical-currency-relabel-01','purchase',
