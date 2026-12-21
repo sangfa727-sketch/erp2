@@ -307,7 +307,7 @@ SELECT set_config('test.permissions','hr_salary,expenses',true);
 DO $assert$
 BEGIN
   BEGIN
-    UPDATE public.expenses SET paid_by='bank'
+    UPDATE public.expenses SET paid_by=' bank '
     WHERE id='40000000-0000-4000-8000-000000000004';
     RAISE EXCEPTION 'HR Salary: cash-to-bank update bypassed Bank Accounts permission';
   EXCEPTION WHEN insufficient_privilege THEN
