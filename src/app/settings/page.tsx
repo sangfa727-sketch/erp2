@@ -17,7 +17,7 @@ import { getAuthProfileContext, invalidateAuthProfileContext } from '@/lib/auth-
 
 const ADMIN_PERMISSION_TEMPLATES: Record<string, { label: string; permissions: string[] }> = {
   operations: { label: 'Operations Admin', permissions: ['pos','products','inventory','customers','suppliers','purchases','grn','shipments','sales_return','damaged_stock','employees'] },
-  hr: { label: 'HR Admin', permissions: ['employees'] },
+  hr: { label: 'HR Admin', permissions: ['employees','hr_salary'] },
   finance: { label: 'Finance Admin', permissions: ['expenses','reports','ar','ap','bank_accounts','money_flow'] },
   support: { label: 'Support Admin', permissions: ['support_chat','support_tickets','support_orders','support_contacts'] },
   custom: { label: 'Custom', permissions: [] },
@@ -41,6 +41,7 @@ const ALL_PAGES = [
   { key: 'bank_accounts', icon: Landmark, label: 'Bank Accounts' },
   { key: 'money_flow', icon: Banknote, label: 'Money Flow' },
   { key: 'employees', icon: Users, label: 'Employees' },
+  { key: 'hr_salary', icon: Banknote, label: 'HR Salary & Payroll' },
   { key: 'settings', icon: Settings, label: 'Settings' },
   { key: 'support_chat', icon: MessageCircle, label: 'Support Chat' },
   { key: 'support_tickets', icon: Ticket, label: 'Support Tickets' },
