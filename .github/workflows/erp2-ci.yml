@@ -657,6 +657,7 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/shipment_expense_runtime.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261217180000_fix_shipment_generated_total_charge.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261221150000_shipment_transaction_currency_capture.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261221180000_legacy_shipment_pending_cost_capture.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/shipment_currency_capture_runtime.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
           DO $assert_migration$
