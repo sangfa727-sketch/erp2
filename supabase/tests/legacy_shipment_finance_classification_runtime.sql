@@ -188,6 +188,24 @@ BEGIN
    RAISE EXCEPTION 'Finance Queue keyset first-page contract failed: %',result;
  END IF;
  PERFORM set_config('test.permissions','finance',false);
+ -- Simulate a concurrent insert with a newer key after page one was read.
+ -- It must not shift the existing cursor window; refresh page one to see it.
+ INSERT INTO public.shipments(id,company_id,ref_type,ref_id,status,total_charge,currency_code)
+ VALUES('70000000-0000-4000-8000-000000000004','10000000-0000-4000-8000-000000000001','standalone',NULL,'delivered',25,'MMK');
+ INSERT INTO public.shipment_cost_lines(
+  id,company_id,source_kind,legacy_shipment_id,trip_id,stage_id,cost_code,description,
+  amount,currency_code,payee_contact_id,incurred_at,capitalization_class,approval_status,
+  posting_status,created_by
+ ) VALUES (
+  '80000000-0000-4000-8000-000000000004','10000000-0000-4000-8000-000000000001',
+  'legacy_shipment','70000000-0000-4000-8000-000000000004',NULL,NULL,'freight',
+  'Concurrent insert after first page',25,'MMK',NULL,now(),'pending_policy','draft','unposted',
+  '20000000-0000-4000-8000-000000000001'
+ );
+ INSERT INTO public.shipment_cost_events(company_id,cost_line_id,event_type,actor_profile_id,after_snapshot)
+ VALUES('10000000-0000-4000-8000-000000000001','80000000-0000-4000-8000-000000000004',
+   'legacy_shipment_cost_captured','20000000-0000-4000-8000-000000000001',
+   jsonb_build_object('shipment_id','70000000-0000-4000-8000-000000000004'));
  result:=public.rpc_legacy_shipment_finance_queue_v1(
    1,(result->'next_cursor'->>'incurred_at')::timestamptz,
    (result->'next_cursor'->>'cost_line_id')::uuid,false
@@ -198,6 +216,11 @@ BEGIN
     OR jsonb_array_length(result->'suppliers')<>0
     OR jsonb_array_length(result->'fx_rates')<>0 THEN
    RAISE EXCEPTION 'Finance Queue keyset continuation / metadata suppression failed: %',result;
+ END IF;
+ result:=public.rpc_legacy_shipment_finance_queue_v1(1,NULL,NULL,false);
+ IF result->'items'->0->>'cost_line_id'<>'80000000-0000-4000-8000-000000000004'
+    OR (result->>'has_more')::boolean IS NOT TRUE THEN
+   RAISE EXCEPTION 'Finance Queue first-page refresh did not expose the concurrent insert: %',result;
  END IF;
 
  PERFORM set_config('test.company_id','10000000-0000-4000-8000-000000000002',false);
