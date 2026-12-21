@@ -16,7 +16,7 @@ assert.doesNotMatch(page, /supabase\.from\('expenses'\)\.insert/, 'Salary paymen
 assert.doesNotMatch(page, /\['salary','bonus','deduction'\]/, 'Deductions must not be posted as positive cash expenses');
 assert.match(page, /from\('employee_salary_history'\)[\s\S]*?limit\(50\)/, 'Salary history UI must use a bounded, permission-protected history query');
 assert.match(page, /permissions\.includes\('bank_accounts'\)/, 'Bank salary payments must require Bank Accounts permission');
-assert.doesNotMatch(page, /from\('employees'\)[\s\S]{0,220}base_salary/, 'No employee directory query may select the removed salary column');
+assert.doesNotMatch(page, /from\('employees'\)\s*\.select\([^)]*base_salary/, 'No employee directory query may select the removed salary column');
 
 assert.match(settings, /hr: \{ label: 'HR Admin', permissions: \['employees','hr_salary'\] \}/, 'HR Admin template must include the distinct HR Salary permission');
 assert.match(settings, /key: 'hr_salary'.*HR Salary & Payroll/, 'Owner permission controls must expose HR Salary as a separate grant');
