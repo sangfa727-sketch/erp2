@@ -154,10 +154,10 @@ BEGIN
                 AND fx.source_type='shipment_cost_line' AND fx.source_id=cost_line_id::text
                 AND fx.source_amount=amount AND fx.source_currency_code=currency_code
                 AND fx.functional_amount=page_source_rows.functional_amount
-                AND fx.functional_currency_code=source_rows.functional_currency_code
-                AND fx.fx_rate=source_rows.fx_rate
-                AND fx.fx_rate_id IS NOT DISTINCT FROM source_rows.fx_rate_id
-                AND fx.transaction_date=source_rows.transaction_date
+                AND fx.functional_currency_code=page_source_rows.functional_currency_code
+                AND fx.fx_rate=page_source_rows.fx_rate
+                AND fx.fx_rate_id IS NOT DISTINCT FROM page_source_rows.fx_rate_id
+                AND fx.transaction_date=page_source_rows.transaction_date
             ) THEN 'fx_integrity_review'
           ELSE 'configured'
         END
@@ -202,7 +202,7 @@ BEGIN
         AND r.functional_currency_code=(SELECT f.functional_currency_code FROM functional f LIMIT 1)
         AND r.source_currency_code IN (
           SELECT DISTINCT sr.currency_code FROM source_rows sr
-            AND sr.currency_code IS DISTINCT FROM (SELECT f.functional_currency_code FROM functional f LIMIT 1)
+          WHERE sr.currency_code IS DISTINCT FROM (SELECT f.functional_currency_code FROM functional f LIMIT 1)
         )
     ),'[]'::jsonb) ELSE '[]'::jsonb END
   ) INTO v_result;
