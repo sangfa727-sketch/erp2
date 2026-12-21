@@ -256,6 +256,7 @@ export default function InventoryPage() {
             autoComplete="off" inputMode="search"
             className="pos-search w-full p-3 rounded-xl text-sm outline-none bg-surface-1 border border-line text-ink"
             />
+          <p className="mt-1.5 text-xs text-ink-secondary">ပစ္စည်းအမည် သို့မဟုတ် SKU အတွင်းရှိ စာသားဖြင့် ရှာနိုင်သည်။</p>
         </div>
 
         {loading ? (
