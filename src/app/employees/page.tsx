@@ -155,6 +155,8 @@ export default function EmployeesPage() {
       setCanManageSalary(false)
       setCanPaySalary(false)
       setCanUseSalaryBank(false)
+      setSalaryBankAccounts([])
+      setSalaryBankAccountsLoading(false)
       setEmployees(current => current.map(employee => {
         const safeEmployee = { ...employee }
         delete safeEmployee.base_salary
