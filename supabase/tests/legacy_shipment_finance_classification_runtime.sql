@@ -158,7 +158,7 @@ BEGIN
  PERFORM set_config('test.company_id','10000000-0000-4000-8000-000000000001',false);
  PERFORM set_config('test.user_id','20000000-0000-4000-8000-000000000002',false);
  PERFORM set_config('test.permissions','finance',false);
- result:=public.rpc_legacy_shipment_finance_queue_v1(100,0);
+ result:=public.rpc_legacy_shipment_finance_queue_v1(100,NULL,NULL,true);
  IF jsonb_array_length(result->'items')<>2
     OR jsonb_array_length(result->'suppliers')<>1
     OR result->>'functional_currency_code'<>'MMK'
@@ -180,15 +180,28 @@ BEGIN
  ) THEN
    RAISE EXCEPTION 'Same-currency identity snapshot was not verified by Finance Queue';
  END IF;
- result:=public.rpc_legacy_shipment_finance_queue_v1(1,0);
- IF jsonb_array_length(result->'items')<>1 OR (result->>'has_more')::boolean IS NOT TRUE THEN
-   RAISE EXCEPTION 'Finance Queue pagination limit/has_more contract failed: %',result;
+ result:=public.rpc_legacy_shipment_finance_queue_v1(1,NULL,NULL,true);
+ IF jsonb_array_length(result->'items')<>1 OR (result->>'has_more')::boolean IS NOT TRUE
+    OR result->'next_cursor' IS NULL THEN
+   RAISE EXCEPTION 'Finance Queue keyset first-page contract failed: %',result;
+ END IF;
+ PERFORM set_config('test.permissions','finance',false);
+ result:=public.rpc_legacy_shipment_finance_queue_v1(
+   1,(result->'next_cursor'->>'incurred_at')::timestamptz,
+   (result->'next_cursor'->>'cost_line_id')::uuid,false
+ );
+ IF jsonb_array_length(result->'items')<>1
+    OR result->'items'->0->>'cost_line_id'<>'80000000-0000-4000-8000-000000000001'
+    OR (result->>'has_more')::boolean IS NOT FALSE
+    OR jsonb_array_length(result->'suppliers')<>0
+    OR jsonb_array_length(result->'fx_rates')<>0 THEN
+   RAISE EXCEPTION 'Finance Queue keyset continuation / metadata suppression failed: %',result;
  END IF;
 
  PERFORM set_config('test.company_id','10000000-0000-4000-8000-000000000002',false);
  PERFORM set_config('test.user_id','20000000-0000-4000-8000-000000000004',false);
  PERFORM set_config('test.permissions','finance',false);
- result:=public.rpc_legacy_shipment_finance_queue_v1(100,0);
+ result:=public.rpc_legacy_shipment_finance_queue_v1(100,NULL,NULL,true);
  IF jsonb_array_length(result->'items')<>1
     OR jsonb_array_length(result->'suppliers')<>1
     OR result->'items'->0->>'cost_line_id'<>'80000000-0000-4000-8000-000000000003'
@@ -201,14 +214,14 @@ BEGIN
  PERFORM set_config('test.permissions','shipments',false);
  bad:=false;
  BEGIN
-   PERFORM public.rpc_legacy_shipment_finance_queue_v1(100,0);
+   PERFORM public.rpc_legacy_shipment_finance_queue_v1(100,NULL,NULL,true);
  EXCEPTION WHEN SQLSTATE '42501' THEN bad:=true;
  END;
  IF NOT bad THEN RAISE EXCEPTION 'Non-Finance user was allowed to read Legacy Shipment Finance Queue'; END IF;
 
- IF has_function_privilege('anon','public.rpc_legacy_shipment_finance_queue_v1(integer,integer)','EXECUTE')
-    OR has_function_privilege('service_role','public.rpc_legacy_shipment_finance_queue_v1(integer,integer)','EXECUTE')
-    OR NOT has_function_privilege('authenticated','public.rpc_legacy_shipment_finance_queue_v1(integer,integer)','EXECUTE') THEN
+ IF has_function_privilege('anon','public.rpc_legacy_shipment_finance_queue_v1(integer,timestamptz,uuid,boolean)','EXECUTE')
+    OR has_function_privilege('service_role','public.rpc_legacy_shipment_finance_queue_v1(integer,timestamptz,uuid,boolean)','EXECUTE')
+    OR NOT has_function_privilege('authenticated','public.rpc_legacy_shipment_finance_queue_v1(integer,timestamptz,uuid,boolean)','EXECUTE') THEN
    RAISE EXCEPTION 'Legacy Shipment Finance Queue RPC ACL is unsafe';
  END IF;
  -- The isolated finance fixture intentionally does not install the full GL/AP
