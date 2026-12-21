@@ -69,7 +69,11 @@ DECLARE
   v_previous_stage_no integer;
   v_previous_stage_exists boolean;
   v_cost_line_amount numeric;
-  v_allocated_total numeric;\n  v_legacy_status text;\n  v_legacy_total numeric;\n  v_legacy_ref_type text;\n  v_legacy_ref_id uuid;
+  v_allocated_total numeric;
+  v_legacy_status text;
+  v_legacy_total numeric;
+  v_legacy_ref_type text;
+  v_legacy_ref_id uuid;
 BEGIN
   IF TG_TABLE_NAME='transport_trip_events' THEN
     IF NOT EXISTS (SELECT 1 FROM public.profiles p WHERE p.id=NEW.actor_profile_id AND p.company_id=v_company) THEN
