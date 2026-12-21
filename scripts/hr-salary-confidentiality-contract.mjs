@@ -21,6 +21,9 @@ assert.doesNotMatch(page, /from\('employees'\)[\s\S]{0,220}base_salary/, 'No emp
 assert.match(settings, /hr: \{ label: 'HR Admin', permissions: \['employees','hr_salary'\] \}/, 'HR Admin template must include the distinct HR Salary permission');
 assert.match(settings, /key: 'hr_salary'.*HR Salary & Payroll/, 'Owner permission controls must expose HR Salary as a separate grant');
 
+assert.match(page, /permissions\.includes\('employees'\) && permissions\.includes\('hr_salary'\)/, 'UI salary access must require both employee and HR Salary grants');
+assert.match(migration, /fn_guard_employee_salary_expense/, 'Employee-linked expenses must have a database-level HR permission guard');
+assert.match(migration, /new\.company_id[\s\S]*?new\.ref_id/, 'Employee-linked expenses must be checked against the active company');
 assert.match(migration, /create table public\.employee_salary_profiles/, 'Protected current salary table must be created');
 assert.match(migration, /create table public\.employee_salary_history/, 'Append-only salary history must be created');
 assert.match(migration, /fn_has_manual_permission\(array\['employees'\]::text\[\]\) and public\.fn_has_manual_permission\(array\['hr_salary'\]::text\[\]\)/, 'Database policies must require BOTH employee and HR Salary permissions');
