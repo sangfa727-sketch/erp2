@@ -1032,3 +1032,30 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Run isolated session boundary browser tests
         run: npx playwright test
+
+  shipment-cost-source-foundation:
+    name: Shipment Cost Source Foundation PostgreSQL 17 runtime
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: shipment_cost_source_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d shipment_cost_source_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Run isolated dual-source identity and tenant-boundary tests
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/shipment_cost_source_test
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/shipment_cost_foundation_runtime.sql
