@@ -109,6 +109,8 @@ DECLARE
   v_grn_purchase uuid;
   v_actor_company uuid;
   v_allocated numeric(20,6);
+  v_previous_received_value numeric(20,6);
+  v_expected_amount numeric(20,6);
   v_purchase_total_value numeric(20,6);
   v_cumulative_received_value numeric(20,6);
   v_event_cost_line uuid;
@@ -240,9 +242,28 @@ BEGIN
     RAISE EXCEPTION 'GRN allocation requires a balanced Inventory/Freight journal group' USING ERRCODE='55000';
   END IF;
 
-  SELECT coalesce(sum(a.allocated_amount),0) INTO v_allocated
+  SELECT coalesce(sum(a.allocated_amount),0),
+         coalesce(max(a.cumulative_received_value_after),0)
+    INTO v_allocated,v_previous_received_value
   FROM public.legacy_shipment_cost_grn_allocations a
   WHERE a.company_id=NEW.company_id AND a.cost_line_id=NEW.cost_line_id;
+  IF NEW.cumulative_received_value_before IS DISTINCT FROM v_previous_received_value THEN
+    RAISE EXCEPTION 'GRN allocation must continue from the prior immutable receipt snapshot'
+      USING ERRCODE='22023';
+  END IF;
+  IF NEW.cumulative_received_value_after=v_purchase_total_value THEN
+    v_expected_amount:=v_cost.functional_amount-v_allocated;
+  ELSE
+    v_expected_amount:=round(
+      v_cost.functional_amount
+      *(NEW.cumulative_received_value_after-NEW.cumulative_received_value_before)
+      /v_purchase_total_value,6
+    );
+  END IF;
+  IF NEW.allocated_amount IS DISTINCT FROM v_expected_amount THEN
+    RAISE EXCEPTION 'GRN allocation amount does not match proportional Purchase-value allocation and final remainder'
+      USING ERRCODE='22023';
+  END IF;
   IF v_allocated+NEW.allocated_amount>v_cost.functional_amount THEN
     RAISE EXCEPTION 'Total GRN allocations cannot exceed the recognized functional cost amount'
       USING ERRCODE='22023';
