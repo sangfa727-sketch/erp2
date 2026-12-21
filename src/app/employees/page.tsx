@@ -65,7 +65,7 @@ export default function EmployeesPage() {
 
       const safeSearch = debouncedSearch
         .replace(/[,().%_*\\"]/g, ' ')
-        .replace(/\\s+/g, ' ')
+        .replace(/\s+/g, ' ')
         .trim()
         .slice(0, 100)
       const start = page * EMPLOYEE_PAGE_SIZE
