@@ -94,6 +94,8 @@ DECLARE
   v_grn_purchase uuid;
   v_actor_company uuid;
   v_allocated numeric(20,6);
+  v_purchase_total_value numeric(20,6);
+  v_cumulative_received_value numeric(20,6);
 BEGIN
   IF TG_OP<>'INSERT' THEN
     RAISE EXCEPTION 'Legacy Shipment GRN allocations are immutable; use a controlled reversal workflow'
@@ -126,6 +128,7 @@ BEGIN
   IF NOT FOUND
      OR v_cost.source_kind IS DISTINCT FROM 'legacy_shipment'
      OR v_cost.trip_id IS NOT NULL OR v_cost.stage_id IS NOT NULL
+     OR v_cost.amount IS DISTINCT FROM v_shipment.total_charge
      OR v_shipment.status IS DISTINCT FROM 'delivered'
      OR v_shipment.ref_type IS DISTINCT FROM 'purchase'
      OR v_shipment.ref_id IS DISTINCT FROM NEW.purchase_id
@@ -151,6 +154,18 @@ BEGIN
   FOR UPDATE;
   IF NOT FOUND OR v_grn_purchase IS DISTINCT FROM NEW.purchase_id THEN
     RAISE EXCEPTION 'GRN must belong to the same company and selected Purchase' USING ERRCODE='42501';
+  END IF;
+
+  SELECT coalesce(sum(pi.qty*pi.unit_price),0),
+         coalesce(sum(pi.received_qty*pi.unit_price),0)
+    INTO v_purchase_total_value,v_cumulative_received_value
+  FROM public.purchase_items pi
+  WHERE pi.purchase_id=NEW.purchase_id;
+  IF v_purchase_total_value<=0
+     OR NEW.purchase_total_value_snapshot IS DISTINCT FROM v_purchase_total_value
+     OR NEW.cumulative_received_value_after IS DISTINCT FROM v_cumulative_received_value THEN
+    RAISE EXCEPTION 'GRN allocation basis must match the locked Purchase item value and cumulative received value'
+      USING ERRCODE='22023';
   END IF;
 
   SELECT p.company_id INTO v_actor_company
