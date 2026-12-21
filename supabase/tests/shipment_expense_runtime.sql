@@ -19,6 +19,7 @@ RETURNS uuid LANGUAGE sql STABLE AS $fn$
   SELECT nullif(current_setting('test.user_id',true),'')::uuid
 $fn$;
 
+CREATE TABLE public.companies(id uuid PRIMARY KEY,accounting_timezone text NOT NULL DEFAULT 'UTC');
 CREATE TABLE public.profiles(
  id uuid PRIMARY KEY, auth_user_id text NOT NULL, company_id uuid NOT NULL,
  role text NOT NULL DEFAULT 'staff', permissions text[] DEFAULT '{}',
@@ -132,6 +133,24 @@ CREATE TABLE public.purchase_shipment_costs(
  expense_id uuid NOT NULL UNIQUE REFERENCES public.expenses(id) ON DELETE RESTRICT,
  amount numeric NOT NULL CHECK(amount>0), created_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE TABLE public.shipment_cost_lines(
+ id uuid PRIMARY KEY DEFAULT extensions.uuid_generate_v4(),company_id uuid NOT NULL,
+ source_kind text NOT NULL,trip_id uuid,stage_id uuid,legacy_shipment_id uuid,
+ cost_code text NOT NULL,description text NOT NULL,amount numeric(20,6) NOT NULL,
+ currency_code text NOT NULL,payee_contact_id uuid,incurred_at timestamptz NOT NULL,
+ capitalization_class text NOT NULL DEFAULT 'pending_policy',
+ approval_status text NOT NULL DEFAULT 'draft',posting_status text NOT NULL DEFAULT 'unposted',
+ created_by uuid NOT NULL,created_at timestamptz NOT NULL DEFAULT now(),
+ UNIQUE(company_id,legacy_shipment_id)
+);
+
+CREATE TABLE public.shipment_cost_events(
+ id uuid PRIMARY KEY DEFAULT extensions.uuid_generate_v4(),company_id uuid NOT NULL,cost_line_id uuid NOT NULL,
+ event_type text NOT NULL,actor_profile_id uuid NOT NULL,reason text,
+ before_snapshot jsonb NOT NULL DEFAULT '{}'::jsonb,after_snapshot jsonb NOT NULL DEFAULT '{}'::jsonb,
+ evidence_sha256 text,created_at timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE TABLE public.audit_events(
  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, company_id uuid NOT NULL,
  user_id uuid, event_name text NOT NULL, payload_json jsonb NOT NULL DEFAULT '{}',
@@ -351,6 +370,9 @@ VALUES
   'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','staff',ARRAY['shipments']),
  ('cccccccc-cccc-4ccc-8ccc-cccccccccccd','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbc',
   'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab','staff',ARRAY['shipments','expenses']);
+INSERT INTO public.companies(id,accounting_timezone) VALUES
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Asia/Yangon'),
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab','Asia/Yangon');
 INSERT INTO public.company_currency_settings(company_id,functional_currency_code) VALUES
  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','MMK'),
  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab','MMK');

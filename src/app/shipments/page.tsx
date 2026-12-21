@@ -464,7 +464,7 @@ export default function ShipmentsPage() {
               </div>
               {modal.ref_type === 'purchase' && (
                 <div className="rounded-lg border border-info-border bg-info-bg p-3 text-xs text-info">
-                  လက်ရှိ Legacy workflow တွင် Delivered ဖြစ်သောအခါ Expense/Cash flow ဆက်လက်အသုံးပြုနေဆဲဖြစ်သည်။ Finance Recognition နှင့် GRN Bridge ပြီးစီးသည်အထိ ငွေကြေးစာရင်းသက်ရောက်မှုကို သေချာစစ်ဆေးပါ။
+                  Delivered ဖြစ်သောအခါ ကုန်ကျစရိတ်ကို Pending Policy အဖြစ်သာ ဖမ်းယူမည်။ Cash Expense သို့မဟုတ် Journal အလိုအလျောက် မဖန်တီးပါ။ Purchase GRN ကို Freight အမျိုးအစားသတ်မှတ်ခြင်းနှင့် သက်ဆိုင်ရာ landed-cost စာရင်းချိတ်ဆက်မှု မပြီးမချင်း ပိတ်ထားမည်။
                 </div>
               )}
               <div>
