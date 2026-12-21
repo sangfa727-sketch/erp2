@@ -20,7 +20,7 @@ END;
 $preflight$;
 
 DROP FUNCTION IF EXISTS public.rpc_legacy_shipment_finance_queue_v1(integer,integer);
-DROP FUNCTION IF EXISTS public.rpc_legacy_shipment_finance_queue_v1(integer,timestamptz,uuid);
+DROP FUNCTION IF EXISTS public.rpc_legacy_shipment_finance_queue_v1(integer,timestamptz,uuid,boolean);
 
 CREATE OR REPLACE FUNCTION public.rpc_legacy_shipment_finance_queue_v1(
   p_limit integer DEFAULT 100,
@@ -311,9 +311,9 @@ CREATE INDEX IF NOT EXISTS contacts_active_supplier_name_lookup_idx
   ON public.contacts(company_id,lower(contact_name),id)
   WHERE lower(contact_type)='supplier' AND NOT coalesce(is_deleted,false);
 
-REVOKE ALL ON FUNCTION public.rpc_legacy_shipment_finance_queue_v1(integer,timestamptz,uuid,boolean)
+REVOKE ALL ON FUNCTION public.rpc_legacy_shipment_finance_queue_v1(integer,timestamptz,uuid)
   FROM PUBLIC,anon,service_role;
-GRANT EXECUTE ON FUNCTION public.rpc_legacy_shipment_finance_queue_v1(integer,timestamptz,uuid,boolean)
+GRANT EXECUTE ON FUNCTION public.rpc_legacy_shipment_finance_queue_v1(integer,timestamptz,uuid)
   TO authenticated;
 
 CREATE INDEX IF NOT EXISTS shipment_cost_lines_legacy_finance_queue_idx
