@@ -81,6 +81,11 @@ BEGIN
    RAISE EXCEPTION 'Shipment currency changed after capture';
  EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
  END;
+ BEGIN
+   UPDATE public.currency_master SET minor_unit=0 WHERE currency_code='USD';
+   RAISE EXCEPTION 'Currency precision changed after Shipment use';
+ EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
+ END;
  SELECT count(*) INTO v_expense_count FROM public.expenses WHERE ref_id=v_id;
  IF v_expense_count<>0 THEN RAISE EXCEPTION 'Pending foreign-currency shipment created an Expense'; END IF;
 
