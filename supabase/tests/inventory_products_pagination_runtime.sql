@@ -41,14 +41,14 @@ begin
   );
   if (v->>'total_count')::integer <> 1
      or v->'products'->0->>'sku' <> 'SKU-0005' then
-    raise exception 'Case-insensitive SKU prefix search failed';
+    raise exception 'Case-insensitive SKU substring search failed';
   end if;
 
   v := public.rpc_inventory_products_page(
     'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'duct 0006', 1, 50
   );
   if (v->>'total_count')::integer <> 1 then
-    raise exception 'Product name prefix search failed';
+    raise exception 'Product name substring search failed';
   end if;
 
   begin
