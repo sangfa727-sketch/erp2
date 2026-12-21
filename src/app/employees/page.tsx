@@ -75,7 +75,9 @@ export default function EmployeesPage() {
         .order('full_name', { ascending: true })
         .order('id', { ascending: true })
         .range(start, start + EMPLOYEE_PAGE_SIZE - 1)
-      if (safeSearch) {
+      if (debouncedSearch.trim() && !safeSearch) {
+        employeesQuery = employeesQuery.eq('id', '00000000-0000-0000-0000-000000000000')
+      } else if (safeSearch) {
         employeesQuery = employeesQuery.or(`full_name.ilike.%${safeSearch}%,position.ilike.%${safeSearch}%`)
       }
 
