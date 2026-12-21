@@ -35,6 +35,11 @@ export default function CustomersPage() {
   const [loadError, setLoadError] = useState('')
   const [search, setSearch] = useState('')
   const [showBlacklist, setShowBlacklist] = useState(false)
+  const [totalCount, setTotalCount] = useState(0)
+  const [totalBalance, setTotalBalance] = useState(0)
+  const [totalWithDebt, setTotalWithDebt] = useState(0)
+  const [page, setPage] = useState(1)
+  const [hasMore, setHasMore] = useState(false)
   const [modal, setModal] = useState<any>(null)
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState('')
@@ -43,7 +48,7 @@ export default function CustomersPage() {
   const showConfirm = (msg: string, cb: ()=>void) => setConfirmState({open:true,msg,cb})
   const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
 
-  const fetchAll = async () => {
+  const fetchAll = async (requestedPage = 1, append = false, searchTerm = search, blacklistOnly = showBlacklist) => {
     const requestId = ++fetchRequestRef.current
     setLoadError('')
     setLoading(true)
@@ -53,15 +58,28 @@ export default function CustomersPage() {
       if (!cid) {
         setCompanyId('')
         setContacts([])
+        setTotalCount(0)
+        setTotalBalance(0)
+        setTotalWithDebt(0)
+        setHasMore(false)
         setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
         return
       }
       setCompanyId(cid)
-      const { data, error } = await supabase.from('contacts').select('*')
-        .eq('company_id', cid).eq('contact_type','Customer').eq('is_deleted',false).order('contact_name')
+      const { data, error } = await supabase.rpc('rpc_contacts_page_v1', {
+        p_company_id: cid, p_contact_type: 'Customer', p_search: searchTerm,
+        p_blacklist_only: blacklistOnly, p_page: requestedPage, p_page_size: 50,
+      })
       if (error) throw error
-      if (requestId !== fetchRequestRef.current) return
-      setContacts(data || [])
+      const activeCompanyId = await getCompanyId()
+      if (requestId !== fetchRequestRef.current || activeCompanyId !== cid) return
+      const rows = Array.isArray(data?.contacts) ? data.contacts : []
+      setContacts(previous => append ? [...previous.filter(row => !rows.some((item:any) => item.id === row.id)), ...rows] : rows)
+      setTotalCount(Number(data?.total_count || 0))
+      setTotalBalance(Number(data?.total_balance || 0))
+      setTotalWithDebt(Number(data?.total_with_debt || 0))
+      setPage(requestedPage)
+      setHasMore(requestedPage * 50 < Number(data?.total_count || 0))
     } catch (error) {
       if (requestId !== fetchRequestRef.current) return
       console.error('[Customers] load failed:', error)
@@ -71,9 +89,9 @@ export default function CustomersPage() {
     }
   }
   useEffect(() => {
-    void fetchAll()
-    return () => { fetchRequestRef.current += 1 }
-  }, [])
+    const timer = setTimeout(() => { void fetchAll(1, false, search, showBlacklist) }, 250)
+    return () => { clearTimeout(timer); fetchRequestRef.current += 1 }
+  }, [search, showBlacklist])
 
   const handleSave = async () => {
     if (!String(modal?.contact_name || '').trim()) { setMsg('နာမည် ထည့်ပါ'); return }
@@ -139,12 +157,6 @@ export default function CustomersPage() {
   }
 
   const filtered = contacts
-    .filter(c => showBlacklist ? c.is_blacklisted : true)
-    .filter(c => c.contact_name.toLowerCase().includes(search.toLowerCase()) || (c.phone||'').includes(search))
-
-  // Calculate totals
-  const totalBalance = filtered.reduce((sum, c) => sum + Number(c.current_balance || 0), 0)
-  const totalWithDebt = filtered.filter(c => Number(c.current_balance) > 0).length
 
   return (
     <AppLayout>
@@ -162,7 +174,7 @@ export default function CustomersPage() {
           <div className="flex items-center justify-between gap-4">
             <div className="min-w-0">
               <div className="text-xs font-medium mb-1 text-ink-secondary">{(t as any).cust_total_title || 'Total Customers'}</div>
-              <div className="text-2xl font-semibold tabular-nums text-ink">{filtered.length}</div>
+              <div className="text-2xl font-semibold tabular-nums text-ink">{totalCount}</div>
             </div>
             <div className="text-right min-w-0">
               <div className="text-xs text-ink-secondary">{totalWithDebt > 0 ? ((t as any).cust_debt_count || 'With debt') : ((t as any).cust_no_debt || 'No debt')}</div>
@@ -190,7 +202,7 @@ export default function CustomersPage() {
 
         {/* Mobile Card View - Floating Style */}
         <div className="md:hidden space-y-3">
-          {loading ? (
+          {loading && contacts.length === 0 ? (
             <div className="rounded-2xl p-8 text-center bg-surface-1 border border-line shadow-md">
               <p className="text-ink-secondary">{t.loading}</p>
             </div>
@@ -267,7 +279,7 @@ export default function CustomersPage() {
                 </tr>
               </thead>
               <tbody>
-                {loading ? (
+                {loading && contacts.length === 0 ? (
                   <tr><td colSpan={6} className="text-center p-8 text-ink-secondary">{t.loading}</td></tr>
                 ) : filtered.length === 0 ? (
                   <tr><td colSpan={6} className="text-center p-8 text-ink-secondary">{t.no_data}</td></tr>
@@ -318,6 +330,14 @@ export default function CustomersPage() {
             </table>
           </div>
         </div>
+        {hasMore && (
+          <div className="flex justify-center mt-4">
+            <button onClick={() => void fetchAll(page + 1, true)} disabled={loading}
+              className="min-h-11 px-5 rounded-xl border border-line text-sm text-ink disabled:opacity-50">
+              {loading ? t.loading : 'နောက်ထပ် 50 ခု ကြည့်ရန်'}
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Modal - Enhanced Style */}
