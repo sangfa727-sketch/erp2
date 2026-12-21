@@ -283,6 +283,14 @@ SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp
 AS $guard$
 BEGIN
+  -- Serialize against concurrent Shipment delivery using the same Purchase-first lock order.
+  PERFORM 1 FROM public.purchases
+  WHERE id=NEW.purchase_id AND company_id=NEW.company_id
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'GRN Purchase must belong to the same company' USING ERRCODE='42501';
+  END IF;
+
   IF EXISTS (
     SELECT 1
     FROM public.shipment_cost_lines l
