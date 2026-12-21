@@ -71,7 +71,10 @@ BEGIN
        WHERE e.company_id=l.company_id AND e.cost_line_id=l.id) AS last_event_at,
       (SELECT e.event_type FROM public.shipment_cost_events e
        WHERE e.company_id=l.company_id AND e.cost_line_id=l.id
-       ORDER BY e.created_at DESC,e.id DESC LIMIT 1) AS last_event_type
+       ORDER BY e.created_at DESC,e.id DESC LIMIT 1) AS last_event_type,
+      EXISTS (SELECT 1 FROM public.shipment_cost_events e
+       WHERE e.company_id=l.company_id AND e.cost_line_id=l.id
+         AND e.event_type='legacy_shipment_finance_configured') AS has_configuration_event
     FROM public.shipment_cost_lines l
     JOIN public.shipments sh
       ON sh.company_id=l.company_id AND sh.id=l.legacy_shipment_id
@@ -121,9 +124,12 @@ BEGIN
             OR event_count=0 THEN 'source_integrity_review'
           WHEN capitalization_class='pending_policy' AND approval_status='draft'
             AND posting_status='unposted' AND payee_contact_id IS NULL
-            AND fx_conversion_snapshot_id IS NULL THEN 'pending_configuration'
+            AND fx_conversion_snapshot_id IS NULL AND event_count=1
+            AND last_event_type='legacy_shipment_cost_captured' THEN 'pending_configuration'
           WHEN payee_contact_id IS NULL OR payee_contact_type IS DISTINCT FROM 'supplier'
-            OR coalesce(payee_is_deleted,true) THEN 'configuration_integrity_review'
+            OR coalesce(payee_is_deleted,true)
+            OR (capitalization_class='capitalizable' AND (ref_type IS DISTINCT FROM 'purchase' OR ref_id IS NULL))
+            OR NOT has_configuration_event THEN 'configuration_integrity_review'
           WHEN fx_conversion_snapshot_id IS NULL OR functional_amount IS NULL
             OR functional_currency_code IS NULL
             OR NOT EXISTS (
