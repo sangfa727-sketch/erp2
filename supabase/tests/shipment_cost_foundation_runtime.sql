@@ -226,6 +226,25 @@ BEGIN
     INSERT INTO public.shipment_cost_lines(
       company_id,source_kind,legacy_shipment_id,trip_id,stage_id,
       cost_code,description,amount,currency_code,incurred_at,created_by
+    ) VALUES(c1,'legacy_shipment',legacy_shipment1,NULL,NULL,
+      'freight','Duplicate source identity',50,'MMK',now(),u1);
+  EXCEPTION WHEN unique_violation THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Duplicate Legacy Shipment source line was accepted'; END IF;
+
+  failed:=false;
+  BEGIN
+    UPDATE public.shipment_cost_lines SET legacy_shipment_id=legacy_shipment2
+    WHERE id=legacy_cost1;
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Legacy Shipment source identity was mutable'; END IF;
+
+  failed:=false;
+  BEGIN
+    INSERT INTO public.shipment_cost_lines(
+      company_id,source_kind,legacy_shipment_id,trip_id,stage_id,
+      cost_code,description,amount,currency_code,incurred_at,created_by
     ) VALUES(c1,'legacy_shipment',legacy_shipment_pending,NULL,NULL,
       'freight','Undelivered source',25,'MMK',now(),u1);
   EXCEPTION WHEN SQLSTATE '22023' THEN failed:=true;
