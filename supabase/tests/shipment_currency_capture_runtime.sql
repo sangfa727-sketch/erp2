@@ -152,6 +152,35 @@ BEGIN
  IF (SELECT count(*) FROM public.grn WHERE purchase_id=v_purchase)<>0 THEN
    RAISE EXCEPTION 'Blocked GRN left a receipt row';
  END IF;
+
+ -- Even an approved/posted capitalizable line must wait until GRN allocation
+ -- actually consumes it into Inventory and clears the freight component.
+ UPDATE public.shipment_cost_lines
+ SET capitalization_class='capitalizable',approval_status='approved',posting_status='posted'
+ WHERE legacy_shipment_id=(
+   SELECT id FROM public.shipments WHERE ref_type='purchase' AND ref_id=v_purchase
+   ORDER BY created_at DESC LIMIT 1
+ );
+ BEGIN
+   INSERT INTO public.grn(purchase_id,company_id) VALUES(v_purchase,'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+   RAISE EXCEPTION 'GRN accepted capitalizable freight before landed-cost integration';
+ EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
+ END;
+ IF (SELECT count(*) FROM public.grn WHERE purchase_id=v_purchase)<>0 THEN
+   RAISE EXCEPTION 'Capitalizable freight block left a receipt row';
+ END IF;
+
+ -- An approved Operating Expense is not inventory freight and may proceed.
+ UPDATE public.shipment_cost_lines
+ SET capitalization_class='operating_expense',approval_status='approved',posting_status='posted'
+ WHERE legacy_shipment_id=(
+   SELECT id FROM public.shipments WHERE ref_type='purchase' AND ref_id=v_purchase
+   ORDER BY created_at DESC LIMIT 1
+ );
+ INSERT INTO public.grn(purchase_id,company_id) VALUES(v_purchase,'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+ IF (SELECT count(*) FROM public.grn WHERE purchase_id=v_purchase)<>1 THEN
+   RAISE EXCEPTION 'Approved Operating Expense incorrectly blocked GRN';
+ END IF;
 END
 $purchase_grn_guard$;
 
