@@ -52,7 +52,7 @@ $new$;
   v_count integer;
 BEGIN
   v_def := pg_get_functiondef('public.fn_validate_shipment_cost_foundation_links()'::regprocedure);
-  v_count := length(v_def)-length(replace(v_def,v_old,''));
+  v_count := (length(v_def)-length(replace(v_def,v_old,''))) / length(v_old);
   IF v_count<>1 THEN
     RAISE EXCEPTION 'Expected exactly one immutable source-history guard clause; found %',v_count;
   END IF;
