@@ -59,7 +59,7 @@ CREATE TABLE public.currency_master(
  currency_code text PRIMARY KEY,currency_name text NOT NULL,minor_unit smallint NOT NULL,is_active boolean NOT NULL DEFAULT true
 );
 INSERT INTO public.currency_master(currency_code,currency_name,minor_unit) VALUES
- ('MMK','Myanmar Kyat',2),('USD','US Dollar',2),('JPY','Japanese Yen',0);
+ ('MMK','Myanmar Kyat',2),('USD','US Dollar',2),('JPY','Japanese Yen',0),('TND','Test Three Decimal',3);
 CREATE TABLE public.company_currency_settings(
  company_id uuid PRIMARY KEY,functional_currency_code text NOT NULL REFERENCES public.currency_master(currency_code)
 );
