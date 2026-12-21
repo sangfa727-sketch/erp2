@@ -160,6 +160,45 @@ create trigger trg_employee_salary_history
 before insert or update on public.employee_salary_profiles
 for each row execute function public.fn_log_employee_salary_history();
 
+-- Employee-linked expense entries are salary/bonus disbursements. Enforce HR
+-- Salary permission at the database boundary even when callers invoke the
+-- generic expense RPC directly instead of the Employees UI.
+create or replace function public.fn_guard_employee_salary_expense()
+returns trigger
+language plpgsql
+security definer
+set search_path = pg_catalog, public, pg_temp
+as $function$
+begin
+  if lower(coalesce(new.ref_type, '')) = 'employee' then
+    if not public.fn_has_manual_permission(array['employees']::text[])
+       or not public.fn_has_manual_permission(array['hr_salary']::text[]) then
+      raise exception 'HR Salary permission is required for employee-linked expenses'
+        using errcode = '42501';
+    end if;
+
+    if new.ref_id is null or not exists (
+      select 1
+      from public.employees e
+      where e.id = new.ref_id
+        and e.company_id = new.company_id
+    ) then
+      raise exception 'Employee-linked expense must reference an employee in the same company'
+        using errcode = '23503';
+    end if;
+  end if;
+
+  return new;
+end;
+$function$;
+
+revoke all on function public.fn_guard_employee_salary_expense() from public, anon, authenticated;
+
+drop trigger if exists trg_guard_employee_salary_expense on public.expenses;
+create trigger trg_guard_employee_salary_expense
+before insert or update of company_id, ref_type, ref_id on public.expenses
+for each row execute function public.fn_guard_employee_salary_expense();
+
 -- Preserve existing salary values before removing the sensitive directory column.
 insert into public.employee_salary_profiles (
   company_id, employee_id, base_salary, effective_from, change_reason
