@@ -54,6 +54,7 @@ export default function EmployeesPage() {
   const [activeCount, setActiveCount] = useState(0)
   const [page, setPage] = useState(0)
   const requestSequenceRef = useRef(0)
+  const permissionRequestRef = useRef(0)
   const [confirmState, setConfirmState] = useState<{open:boolean;msg:string;cb:()=>void}>({open:false,msg:'',cb:()=>{}})
   const showConfirm = (m:string,cb:()=>void) => setConfirmState({open:true,msg:m,cb})
   const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
@@ -148,8 +149,18 @@ export default function EmployeesPage() {
 
   useEffect(() => {
     let active = true
-    void getAuthProfileContext().then(context => {
-      if (!active) return
+    const refreshPermissions = async () => {
+      const requestId = ++permissionRequestRef.current
+      setPermissionsReady(false)
+      setCanManageSalary(false)
+      setCanPaySalary(false)
+      setCanUseSalaryBank(false)
+      setEmployees(current => current.map(({ base_salary, salary_effective_from, salary_change_reason, ...employee }) => employee))
+      setSalaryHistoryModal(null)
+      setSalaryModal(null)
+
+      const context = await getAuthProfileContext(true)
+      if (!active || requestId !== permissionRequestRef.current) return
       const permissions = context?.permissions || []
       const hasAll = context?.isOwner === true || permissions.includes('all')
       const salaryAccess = hasAll || (permissions.includes('employees') && permissions.includes('hr_salary'))
@@ -157,8 +168,16 @@ export default function EmployeesPage() {
       setCanPaySalary(salaryAccess && (hasAll || permissions.includes('expenses')))
       setCanUseSalaryBank(salaryAccess && (hasAll || permissions.includes('bank_accounts')))
       setPermissionsReady(true)
-    })
-    return () => { active = false }
+    }
+
+    const handlePermissionsUpdated = () => { void refreshPermissions() }
+    void refreshPermissions()
+    window.addEventListener('permissions-updated', handlePermissionsUpdated)
+    return () => {
+      active = false
+      permissionRequestRef.current += 1
+      window.removeEventListener('permissions-updated', handlePermissionsUpdated)
+    }
   }, [])
 
   useEffect(() => {
