@@ -51,12 +51,7 @@ create policy employee_salary_profiles_select on public.employee_salary_profiles
 for select to authenticated
 using (
   company_id = public.get_my_company_id()
-  and (public.fn_has_manual_permission(array['employees']::text[]) and public.fn_has_manual_permission(array['hr_salary']::text[]))
-  and exists (
-    select 1 from public.employees e
-    where e.id = employee_salary_profiles.employee_id
-      and e.company_id = employee_salary_profiles.company_id
-  )
+  and public.fn_has_manual_permission(array['hr_salary']::text[])
 );
 
 drop policy if exists employee_salary_profiles_insert on public.employee_salary_profiles;
@@ -64,12 +59,7 @@ create policy employee_salary_profiles_insert on public.employee_salary_profiles
 for insert to authenticated
 with check (
   company_id = public.get_my_company_id()
-  and (public.fn_has_manual_permission(array['employees']::text[]) and public.fn_has_manual_permission(array['hr_salary']::text[]))
-  and exists (
-    select 1 from public.employees e
-    where e.id = employee_salary_profiles.employee_id
-      and e.company_id = employee_salary_profiles.company_id
-  )
+  and public.fn_has_manual_permission(array['hr_salary']::text[])
 );
 
 drop policy if exists employee_salary_profiles_update on public.employee_salary_profiles;
@@ -77,16 +67,11 @@ create policy employee_salary_profiles_update on public.employee_salary_profiles
 for update to authenticated
 using (
   company_id = public.get_my_company_id()
-  and (public.fn_has_manual_permission(array['employees']::text[]) and public.fn_has_manual_permission(array['hr_salary']::text[]))
+  and public.fn_has_manual_permission(array['hr_salary']::text[])
 )
 with check (
   company_id = public.get_my_company_id()
-  and (public.fn_has_manual_permission(array['employees']::text[]) and public.fn_has_manual_permission(array['hr_salary']::text[]))
-  and exists (
-    select 1 from public.employees e
-    where e.id = employee_salary_profiles.employee_id
-      and e.company_id = employee_salary_profiles.company_id
-  )
+  and public.fn_has_manual_permission(array['hr_salary']::text[])
 );
 
 drop policy if exists employee_salary_history_select on public.employee_salary_history;
@@ -94,14 +79,14 @@ create policy employee_salary_history_select on public.employee_salary_history
 for select to authenticated
 using (
   company_id = public.get_my_company_id()
-  and (public.fn_has_manual_permission(array['employees']::text[]) and public.fn_has_manual_permission(array['hr_salary']::text[]))
+  and public.fn_has_manual_permission(array['hr_salary']::text[])
 );
 
 revoke all on public.employee_salary_profiles, public.employee_salary_history from public, anon, authenticated;
 grant select on public.employee_salary_profiles to authenticated;
 grant insert (company_id, employee_id, base_salary, effective_from, change_reason)
   on public.employee_salary_profiles to authenticated;
-grant update (base_salary, effective_from, change_reason)
+grant update (company_id, employee_id, base_salary, effective_from, change_reason)
   on public.employee_salary_profiles to authenticated;
 grant select on public.employee_salary_history to authenticated;
 revoke all on sequence public.employee_salary_history_id_seq from public, anon, authenticated;
@@ -171,9 +156,15 @@ set search_path = pg_catalog, public, pg_temp
 as $function$
 begin
   if lower(coalesce(new.ref_type, '')) = 'employee' then
-    if not public.fn_has_manual_permission(array['employees']::text[])
-       or not public.fn_has_manual_permission(array['hr_salary']::text[]) then
+    if not public.fn_has_manual_permission(array['hr_salary']::text[])
+       or not public.fn_has_manual_permission(array['expenses']::text[]) then
       raise exception 'HR Salary permission is required for employee-linked expenses'
+        using errcode = '42501';
+    end if;
+
+    if lower(coalesce(new.paid_by, 'cash')) = 'bank'
+       and not public.fn_has_manual_permission(array['bank_accounts']::text[]) then
+      raise exception 'Bank Accounts permission is required for bank-paid employee expenses'
         using errcode = '42501';
     end if;
 
