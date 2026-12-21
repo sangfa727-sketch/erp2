@@ -9,6 +9,7 @@ BEGIN
      OR to_regclass('public.shipment_requests') IS NULL
      OR to_regclass('public.shipment_cost_lines') IS NULL
      OR to_regclass('public.shipment_cost_events') IS NULL
+     OR to_regclass('public.purchase_shipment_costs') IS NULL
      OR to_regclass('public.grn') IS NULL
      OR to_regprocedure('public.current_company_id()') IS NULL
      OR to_regprocedure('public.fn_assert_manual_permission(text[])') IS NULL THEN
@@ -337,18 +338,26 @@ BEGIN
 
   IF EXISTS (
     SELECT 1
-    FROM public.shipment_cost_lines l
-    JOIN public.shipments s
-      ON s.id=l.legacy_shipment_id AND s.company_id=l.company_id
-    WHERE l.company_id=NEW.company_id
-      AND l.source_kind='legacy_shipment'
+    FROM public.shipments s
+    LEFT JOIN public.purchase_shipment_costs historical
+      ON historical.company_id=s.company_id AND historical.shipment_id=s.id
+    LEFT JOIN public.shipment_cost_lines l
+      ON l.company_id=s.company_id AND l.legacy_shipment_id=s.id
+        AND l.source_kind='legacy_shipment'
+    WHERE s.company_id=NEW.company_id
       AND s.ref_type='purchase' AND s.ref_id=NEW.purchase_id
       AND s.status='delivered' AND s.total_charge>0
-      AND l.approval_status<>'rejected'
-      AND l.posting_status<>'reversed'
+      AND historical.id IS NULL
       AND (
-        l.capitalization_class IN ('pending_policy','capitalizable')
-        OR l.approval_status IN ('draft','submitted')
+        l.id IS NULL
+        OR (
+          l.approval_status<>'rejected'
+          AND l.posting_status<>'reversed'
+          AND (
+            l.capitalization_class IN ('pending_policy','capitalizable')
+            OR l.approval_status IN ('draft','submitted')
+          )
+        )
       )
   ) THEN
     RAISE EXCEPTION 'GRN blocked: Legacy Shipment freight must be classified, recognized and integrated into Inventory landed cost before receipt' USING ERRCODE='55000';
