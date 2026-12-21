@@ -29,7 +29,7 @@ begin
     raise exception 'Contacts company scope mismatch' using errcode = '42501';
   end if;
 
-  if p_contact_type not in ('Supplier', 'Customer') then
+  if p_contact_type is null or p_contact_type not in ('Supplier', 'Customer') then
     raise exception 'Unsupported contact type' using errcode = '22023';
   end if;
 
@@ -59,7 +59,7 @@ begin
         where c.company_id = p_company_id
           and c.contact_type = p_contact_type
           and not coalesce(c.is_deleted, false)
-          and (not p_blacklist_only or coalesce(c.is_blacklisted, false))
+          and (not coalesce(p_blacklist_only, false) or coalesce(c.is_blacklisted, false))
           and (
             v_search = ''
             or position(v_search in lower(c.contact_name)) > 0
@@ -77,7 +77,7 @@ begin
       where c.company_id = p_company_id
         and c.contact_type = p_contact_type
         and not coalesce(c.is_deleted, false)
-        and (not p_blacklist_only or coalesce(c.is_blacklisted, false))
+        and (not coalesce(p_blacklist_only, false) or coalesce(c.is_blacklisted, false))
         and (
           v_search = ''
           or position(v_search in lower(c.contact_name)) > 0
@@ -91,7 +91,7 @@ begin
       where c.company_id = p_company_id
         and c.contact_type = p_contact_type
         and not coalesce(c.is_deleted, false)
-        and (not p_blacklist_only or coalesce(c.is_blacklisted, false))
+        and (not coalesce(p_blacklist_only, false) or coalesce(c.is_blacklisted, false))
         and (
           v_search = ''
           or position(v_search in lower(c.contact_name)) > 0
@@ -105,7 +105,7 @@ begin
       where c.company_id = p_company_id
         and c.contact_type = p_contact_type
         and not coalesce(c.is_deleted, false)
-        and (not p_blacklist_only or coalesce(c.is_blacklisted, false))
+        and (not coalesce(p_blacklist_only, false) or coalesce(c.is_blacklisted, false))
         and coalesce(c.current_balance, 0) > 0
         and (
           v_search = ''
