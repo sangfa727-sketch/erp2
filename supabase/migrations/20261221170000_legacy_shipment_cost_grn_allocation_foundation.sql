@@ -213,7 +213,8 @@ BEGIN
      OR v_event_actor IS DISTINCT FROM NEW.actor_profile_id
      OR v_event_type IS DISTINCT FROM 'legacy_grn_allocation_created'
      OR nullif(v_event_snapshot->>'grn_id','')::uuid IS DISTINCT FROM NEW.grn_id
-     OR nullif(v_event_snapshot->>'allocated_amount','')::numeric IS DISTINCT FROM NEW.allocated_amount THEN
+     OR nullif(v_event_snapshot->>'allocated_amount','')::numeric IS DISTINCT FROM NEW.allocated_amount
+     OR v_event_snapshot->>'ledger_entry_group_id' IS DISTINCT FROM NEW.ledger_entry_group_id::text THEN
     RAISE EXCEPTION 'Allocation must reference its immutable same-company source event' USING ERRCODE='42501';
   END IF;
 
