@@ -244,7 +244,7 @@ BEGIN
         INTO v_legacy_status,v_legacy_total,v_legacy_ref_type,v_legacy_ref_id
       FROM public.shipments sh
       WHERE sh.id=NEW.legacy_shipment_id AND sh.company_id=v_company
-      FOR KEY SHARE;
+      FOR UPDATE;
       IF NOT FOUND THEN
         RAISE EXCEPTION 'Legacy Shipment source is not in the active company' USING ERRCODE='42501';
       END IF;
@@ -353,6 +353,36 @@ BEGIN
 END;
 $function$;
 
+
+CREATE OR REPLACE FUNCTION public.fn_guard_legacy_shipment_cost_source_immutable()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $function$
+BEGIN
+  IF NEW.company_id IS DISTINCT FROM OLD.company_id
+     OR NEW.ref_type IS DISTINCT FROM OLD.ref_type
+     OR NEW.ref_id IS DISTINCT FROM OLD.ref_id
+     OR NEW.status IS DISTINCT FROM OLD.status
+     OR NEW.total_charge IS DISTINCT FROM OLD.total_charge THEN
+    IF EXISTS (
+      SELECT 1 FROM public.shipment_cost_lines l
+      WHERE l.company_id=OLD.company_id
+        AND l.legacy_shipment_id=OLD.id
+        AND l.source_kind='legacy_shipment'
+    ) THEN
+      RAISE EXCEPTION 'Legacy Shipment accounting source fields are immutable after cost capture; use a controlled reversal/replacement' USING ERRCODE='55000';
+    END IF;
+  END IF;
+  RETURN NEW;
+END
+$function$;
+REVOKE ALL ON FUNCTION public.fn_guard_legacy_shipment_cost_source_immutable() FROM PUBLIC,anon,authenticated,service_role;
+DROP TRIGGER IF EXISTS shipments_legacy_cost_source_immutable ON public.shipments;
+CREATE TRIGGER shipments_legacy_cost_source_immutable
+BEFORE UPDATE OF company_id,ref_type,ref_id,status,total_charge ON public.shipments
+FOR EACH ROW EXECUTE FUNCTION public.fn_guard_legacy_shipment_cost_source_immutable();
 
 REVOKE ALL ON FUNCTION public.fn_validate_shipment_cost_foundation_links() FROM PUBLIC,anon,authenticated,service_role;
 NOTIFY pgrst,'reload schema';
