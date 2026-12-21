@@ -44,8 +44,8 @@ BEGIN
   (shipment1,c1,'purchase',purchase1,'delivered',100,'USD'),
   (shipment2,c1,'standalone',NULL,'delivered',50,'MMK'),
   (shipment3,c2,'standalone',NULL,'delivered',10,'MMK');
- INSERT INTO public.company_currency_settings(company_id,functional_currency_code)
- VALUES(c1,'MMK'),(c2,'MMK');
+ INSERT INTO public.company_currency_settings(company_id,functional_currency_code,configured_by)
+ VALUES(c1,'MMK',owner1),(c2,'MMK',owner2);
 
  INSERT INTO public.shipment_cost_lines(
   id,company_id,source_kind,legacy_shipment_id,trip_id,stage_id,cost_code,description,
