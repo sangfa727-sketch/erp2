@@ -283,6 +283,11 @@ SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp
 AS $guard$
 BEGIN
+  -- Standalone/freeform GRNs are unchanged; only Purchase-linked receipts need this guard.
+  IF NEW.purchase_id IS NULL THEN
+    RETURN NEW;
+  END IF;
+
   -- Serialize against concurrent Shipment delivery using the same Purchase-first lock order.
   PERFORM 1 FROM public.purchases
   WHERE id=NEW.purchase_id AND company_id=NEW.company_id
