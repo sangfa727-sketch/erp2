@@ -30,6 +30,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Run HR Salary source contract
+        run: node scripts/hr-salary-confidentiality-contract.mjs
       - name: Run HR Salary migration and PostgreSQL runtime tests
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/hr_salary_test
