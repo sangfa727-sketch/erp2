@@ -60,6 +60,8 @@ BEGIN
       l.functional_currency_code,
       l.fx_rate,
       l.fx_rate_id,
+      l.fx_rate_date,
+      l.fx_source,
       l.fx_conversion_snapshot_id,
       l.submitted_at,
       l.reviewed_at,
@@ -165,6 +167,8 @@ BEGIN
                 AND fx.functional_currency_code=page_rows_with_events.functional_currency_code
                 AND fx.fx_rate=page_rows_with_events.fx_rate
                 AND fx.fx_rate_id IS NOT DISTINCT FROM page_rows_with_events.fx_rate_id
+                AND fx.fx_rate_date IS NOT DISTINCT FROM page_rows_with_events.fx_rate_date
+                AND fx.fx_rate_source IS NOT DISTINCT FROM page_rows_with_events.fx_source
                 AND fx.transaction_date=page_rows_with_events.transaction_date
             ) THEN 'fx_integrity_review'
           ELSE 'configured'
