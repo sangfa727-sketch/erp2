@@ -222,5 +222,8 @@ CREATE INDEX IF NOT EXISTS shipment_cost_lines_legacy_finance_queue_idx
   ON public.shipment_cost_lines(company_id,incurred_at DESC,id DESC)
   WHERE source_kind='legacy_shipment';
 
+CREATE INDEX IF NOT EXISTS shipment_cost_events_queue_lookup_idx
+  ON public.shipment_cost_events(company_id,cost_line_id,created_at DESC,id DESC);
+
 NOTIFY pgrst,'reload schema';
 COMMIT;
