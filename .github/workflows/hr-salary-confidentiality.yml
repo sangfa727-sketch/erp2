@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - main
-      - 'feature/hr-salary-confidentiality-phase1'
   pull_request:
     branches:
       - main
