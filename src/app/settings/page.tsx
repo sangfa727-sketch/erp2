@@ -217,23 +217,22 @@ export default function SettingsPage() {
       }
 
       const supabaseClient = createClient()
-      const { data: companyData, error: companyError } = await supabaseClient
-        .from('companies').select('*').eq('id', cid).maybeSingle()
-      if (companyError) throw companyError
-      if (requestId !== settingsLoadRequestRef.current) return
-      setCompany(companyData)
+      const companyQuery = supabaseClient.from('companies').select('*').eq('id', cid).maybeSingle()
 
-      // Load only the data needed by the opened Settings tab. Staff, PIN and
-      // Role tabs share the same profile/role data dependencies.
+      // Load only the data needed by the opened Settings tab. Fetch the
+      // company record in parallel with tab-specific data to avoid serial waits.
       if (requestedTab && ['users', 'pin', 'roles'].includes(requestedTab)) {
-        const [usrsRes, rolesRes, templateRes] = await Promise.all([
+        const [companyRes, usrsRes, rolesRes, templateRes] = await Promise.all([
+          companyQuery,
           supabaseClient.from('profiles').select('id,full_name,username,role,role_id,permissions,auth_user_id,is_active,company_id').eq('company_id', cid).eq('is_deleted', false).order('full_name'),
           supabaseClient.from('roles').select('*').eq('company_id', cid).order('name'),
           supabaseClient.from('profiles').select('id,admin_permission_template').eq('company_id', cid).eq('is_deleted', false),
         ])
+        if (companyRes.error) throw companyRes.error
         if (usrsRes.error) throw usrsRes.error
         if (rolesRes.error) throw rolesRes.error
         if (requestId !== settingsLoadRequestRef.current) return
+        setCompany(companyRes.data)
         let profileRows = usrsRes.data || []
         // Keep the existing Staff list usable on Preview environments where the
         // optional permission-template migration has not been applied yet.
@@ -245,41 +244,52 @@ export default function SettingsPage() {
         }
         setUsers(profileRows)
         setRoles(rolesRes.data || [])
-      }
-
-      if (requestedTab === 'uom') {
-        const { data, error } = await supabaseClient.from('uom')
-          .select('*').or(`company_id.is.null,company_id.eq.${cid}`).order('name')
-        if (error) throw error
+      } else if (requestedTab === 'uom') {
+        const [companyRes, uomRes] = await Promise.all([
+          companyQuery,
+          supabaseClient.from('uom').select('*').or(`company_id.is.null,company_id.eq.${cid}`).order('name'),
+        ])
+        if (companyRes.error) throw companyRes.error
+        if (uomRes.error) throw uomRes.error
         if (requestId !== settingsLoadRequestRef.current) return
-        setUoms(data || [])
-      }
-
-      if (requestedTab === 'printer') {
-        const { data, error } = await supabaseClient.from('printer_settings')
-          .select('*').eq('company_id', cid).maybeSingle()
-        if (error) throw error
+        setCompany(companyRes.data)
+        setUoms(uomRes.data || [])
+      } else if (requestedTab === 'printer') {
+        const [companyRes, printerRes] = await Promise.all([
+          companyQuery,
+          supabaseClient.from('printer_settings').select('*').eq('company_id', cid).maybeSingle(),
+        ])
+        if (companyRes.error) throw companyRes.error
+        if (printerRes.error) throw printerRes.error
         if (requestId !== settingsLoadRequestRef.current) return
-        if (data) setPrinter(data)
-      }
-
-      if (requestedTab === 'receipt') {
-        const { data, error } = await supabaseClient.from('receipt_settings')
-          .select('*').eq('company_id', cid).maybeSingle()
-        if (error) throw error
+        setCompany(companyRes.data)
+        if (printerRes.data) setPrinter(printerRes.data)
+      } else if (requestedTab === 'receipt') {
+        const [companyRes, receiptRes] = await Promise.all([
+          companyQuery,
+          supabaseClient.from('receipt_settings').select('*').eq('company_id', cid).maybeSingle(),
+        ])
+        if (companyRes.error) throw companyRes.error
+        if (receiptRes.error) throw receiptRes.error
         if (requestId !== settingsLoadRequestRef.current) return
-        if (data) {
+        setCompany(companyRes.data)
+        if (receiptRes.data) {
           setReceipt(prev => ({
             ...prev,
-            ...(data.header !== undefined && { header: data.header }),
-            ...(data.footer !== undefined && { footer: data.footer }),
-            ...(data.show_logo !== undefined && { show_logo: data.show_logo }),
-            ...(data.shop_name !== undefined && { shop_name: data.shop_name }),
-            ...(data.shop_address !== undefined && { shop_address: data.shop_address }),
-            ...(data.shop_phone !== undefined && { shop_phone: data.shop_phone }),
-            ...(data.footer_text !== undefined && { footer_text: data.footer_text }),
+            ...(receiptRes.data.header !== undefined && { header: receiptRes.data.header }),
+            ...(receiptRes.data.footer !== undefined && { footer: receiptRes.data.footer }),
+            ...(receiptRes.data.show_logo !== undefined && { show_logo: receiptRes.data.show_logo }),
+            ...(receiptRes.data.shop_name !== undefined && { shop_name: receiptRes.data.shop_name }),
+            ...(receiptRes.data.shop_address !== undefined && { shop_address: receiptRes.data.shop_address }),
+            ...(receiptRes.data.shop_phone !== undefined && { shop_phone: receiptRes.data.shop_phone }),
+            ...(receiptRes.data.footer_text !== undefined && { footer_text: receiptRes.data.footer_text }),
           } as any))
         }
+      } else {
+        const { data, error } = await companyQuery
+        if (error) throw error
+        if (requestId !== settingsLoadRequestRef.current) return
+        setCompany(data)
       }
     } catch (e) {
       if (requestId !== settingsLoadRequestRef.current) return
