@@ -152,10 +152,10 @@ export default function EmployeesPage() {
       if (!active) return
       const permissions = context?.permissions || []
       const hasAll = context?.isOwner === true || permissions.includes('all')
-      const salaryAccess = hasAll || permissions.includes('hr_salary')
+      const salaryAccess = hasAll || (permissions.includes('employees') && permissions.includes('hr_salary'))
       setCanManageSalary(salaryAccess)
       setCanPaySalary(salaryAccess && (hasAll || permissions.includes('expenses')))
-      setCanUseSalaryBank(hasAll || permissions.includes('bank_accounts'))
+      setCanUseSalaryBank(salaryAccess && (hasAll || permissions.includes('bank_accounts')))
       setPermissionsReady(true)
     })
     return () => { active = false }
