@@ -56,6 +56,13 @@ BEGIN
    RAISE EXCEPTION 'JPY amount with unsupported fractional precision unexpectedly succeeded';
  EXCEPTION WHEN SQLSTATE '22023' THEN NULL;
  END;
+ BEGIN
+   PERFORM public.rpc_save_shipment_v2(
+     NULL,'shipment-tnd-storage-01','standalone',NULL,'2026-12-21','road','Synthetic Carrier',
+     NULL,NULL,'Origin','Destination','fixed',1.125,NULL,NULL,'Three-decimal storage','pending','TND');
+   RAISE EXCEPTION 'Three-decimal currency exceeded Shipment storage precision but was accepted';
+ EXCEPTION WHEN SQLSTATE '22023' THEN NULL;
+ END;
 END
 $precision$;
 
@@ -69,6 +76,11 @@ BEGIN
  IF v_id IS NULL OR (SELECT currency_code FROM public.shipments WHERE id=v_id)<>'USD' THEN
    RAISE EXCEPTION 'Explicit USD transaction currency was not persisted';
  END IF;
+ BEGIN
+   UPDATE public.shipments SET currency_code='MMK' WHERE id=v_id;
+   RAISE EXCEPTION 'Shipment currency changed after capture';
+ EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
+ END;
  SELECT count(*) INTO v_expense_count FROM public.expenses WHERE ref_id=v_id;
  IF v_expense_count<>0 THEN RAISE EXCEPTION 'Pending foreign-currency shipment created an Expense'; END IF;
 
