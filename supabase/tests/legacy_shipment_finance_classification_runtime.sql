@@ -180,6 +180,52 @@ BEGIN
     OR (lookup_result->>'has_more')::boolean IS NOT FALSE THEN
    RAISE EXCEPTION 'Currency/date-specific approved FX lookup failed: %',lookup_result;
  END IF;
+ -- Synthetic metadata scale fixtures: supplier and FX choices must be page-bounded.
+ INSERT INTO public.contacts(id,company_id,contact_type,is_deleted,contact_name)
+ SELECT gen_random_uuid(),'10000000-0000-4000-8000-000000000001','supplier',false,
+   'Scale Supplier '||lpad(g::text,3,'0')
+ FROM generate_series(1,51) g;
+ lookup_result:=public.rpc_legacy_shipment_finance_suppliers_v1('Scale',50,NULL,NULL);
+ IF jsonb_array_length(lookup_result->'items')<>50
+    OR (lookup_result->>'has_more')::boolean IS NOT TRUE
+    OR lookup_result->'next_cursor' IS NULL THEN
+   RAISE EXCEPTION 'Supplier lookup did not bound the first 50 synthetic options: %',lookup_result;
+ END IF;
+ lookup_result:=public.rpc_legacy_shipment_finance_suppliers_v1(
+   'Scale',50,lookup_result->'next_cursor'->>'name',
+   (lookup_result->'next_cursor'->>'id')::uuid
+ );
+ IF jsonb_array_length(lookup_result->'items')<>1
+    OR (lookup_result->>'has_more')::boolean IS NOT FALSE THEN
+   RAISE EXCEPTION 'Supplier keyset continuation skipped or duplicated synthetic options: %',lookup_result;
+ END IF;
+ INSERT INTO public.fx_rates(
+   company_id,source_currency_code,functional_currency_code,effective_date,rate,rate_source,
+   status,submitted_by,reviewed_by,reviewed_at,review_reason,idempotency_key,request_hash
+ )
+ SELECT '10000000-0000-4000-8000-000000000001','USD','MMK',current_date-g,
+   2100+g,'Synthetic scale fixture','approved',
+   '20000000-0000-4000-8000-000000000002',
+   '20000000-0000-4000-8000-000000000003',now(),'Synthetic pagination test',
+   'scale-fx-rate-'||g,repeat('b',64)
+ FROM generate_series(1,51) g;
+ lookup_result:=public.rpc_legacy_shipment_finance_fx_rates_v1(
+   'USD',(now() AT TIME ZONE 'Asia/Yangon')::date,50,NULL,NULL
+ );
+ IF jsonb_array_length(lookup_result->'items')<>50
+    OR (lookup_result->>'has_more')::boolean IS NOT TRUE
+    OR lookup_result->'next_cursor' IS NULL THEN
+   RAISE EXCEPTION 'FX lookup did not bound the first 50 synthetic rates: %',lookup_result;
+ END IF;
+ lookup_result:=public.rpc_legacy_shipment_finance_fx_rates_v1(
+   'USD',(now() AT TIME ZONE 'Asia/Yangon')::date,50,
+   (lookup_result->'next_cursor'->>'effective_date')::date,
+   (lookup_result->'next_cursor'->>'id')::uuid
+ );
+ IF jsonb_array_length(lookup_result->'items')<>2
+    OR (lookup_result->>'has_more')::boolean IS NOT FALSE THEN
+   RAISE EXCEPTION 'FX keyset continuation skipped or duplicated synthetic rates: %',lookup_result;
+ END IF;
  IF NOT EXISTS (
    SELECT 1 FROM jsonb_array_elements(result->'items') x
    WHERE x->>'cost_line_id'='80000000-0000-4000-8000-000000000001'
