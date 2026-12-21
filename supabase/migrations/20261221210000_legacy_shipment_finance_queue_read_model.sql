@@ -81,8 +81,10 @@ BEGIN
     WHERE l.company_id=v_company
       AND l.source_kind='legacy_shipment'
       AND l.trip_id IS NULL AND l.stage_id IS NULL
-      AND (p_after_incurred_at IS NULL
-        OR (l.incurred_at,l.id) < (p_after_incurred_at,p_after_cost_line_id))
+      AND (l.incurred_at,l.id) < (
+        coalesce(p_after_incurred_at,'infinity'::timestamptz),
+        coalesce(p_after_cost_line_id,'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid)
+      )
     ORDER BY l.incurred_at DESC,l.id DESC
     LIMIT p_limit + 1
   ),
@@ -93,17 +95,20 @@ BEGIN
   ),
   page_rows_with_events AS (
     SELECT p.*,
-      (SELECT count(*)::integer FROM public.shipment_cost_events e
-       WHERE e.company_id=v_company AND e.cost_line_id=p.cost_line_id) AS event_count,
-      (SELECT max(e.created_at) FROM public.shipment_cost_events e
-       WHERE e.company_id=v_company AND e.cost_line_id=p.cost_line_id) AS last_event_at,
-      (SELECT e.event_type FROM public.shipment_cost_events e
-       WHERE e.company_id=v_company AND e.cost_line_id=p.cost_line_id
-       ORDER BY e.created_at DESC,e.id DESC LIMIT 1) AS last_event_type,
-      EXISTS (SELECT 1 FROM public.shipment_cost_events e
-       WHERE e.company_id=v_company AND e.cost_line_id=p.cost_line_id
-         AND e.event_type='legacy_shipment_finance_configured') AS has_configuration_event
+      coalesce(ev.event_count,0)::integer AS event_count,
+      ev.last_event_at,
+      ev.last_event_type,
+      coalesce(ev.has_configuration_event,false) AS has_configuration_event
     FROM page_source_rows p
+    LEFT JOIN LATERAL (
+      SELECT
+        count(*)::integer AS event_count,
+        max(e.created_at) AS last_event_at,
+        (array_agg(e.event_type ORDER BY e.created_at DESC,e.id DESC))[1] AS last_event_type,
+        bool_or(e.event_type='legacy_shipment_finance_configured') AS has_configuration_event
+      FROM public.shipment_cost_events e
+      WHERE e.company_id=v_company AND e.cost_line_id=p.cost_line_id
+    ) ev ON true
   ),
   rows_json AS (
     SELECT
