@@ -176,14 +176,15 @@ export default function LegacyShipmentFinanceQueue() {
     setError('')
     setNotice('')
     try {
-      const idempotencyKey = await getPendingRequestKey(storageKey, payload)
+      const idempotencyKey = await getPendingRequestKey(storageKey, payload, undefined, { blockDifferentAttempted: true })
       markPendingRequestAttempted(storageKey, idempotencyKey)
       const { data, error: rpcError } = await supabase.rpc('rpc_configure_legacy_shipment_cost_v1', {
         ...payload,
         p_idempotency_key: idempotencyKey,
       })
       if (rpcError) {
-        clearPendingRequest(storageKey, idempotencyKey)
+        // A PostgREST/database error with a SQLSTATE is definitive; a transport error is ambiguous.
+        if (typeof (rpcError as any)?.code === 'string') clearPendingRequest(storageKey, idempotencyKey)
         throw rpcError
       }
       clearPendingRequest(storageKey, idempotencyKey)
