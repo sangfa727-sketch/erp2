@@ -280,7 +280,7 @@ BEGIN
   END IF;
   WITH candidates AS MATERIALIZED (
     SELECT r.id,r.source_currency_code,r.functional_currency_code,r.effective_date,r.rate,r.rate_source,
-      row_number() OVER (ORDER BY r.effective_date DESC,r.id) AS row_no
+      row_number() OVER (ORDER BY r.effective_date DESC,r.id DESC) AS row_no
     FROM public.fx_rates r
     WHERE r.company_id=v_company AND r.status='approved'
       AND r.source_currency_code=v_source
