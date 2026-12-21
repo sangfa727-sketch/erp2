@@ -101,7 +101,7 @@ revoke all on public.employee_salary_profiles, public.employee_salary_history fr
 grant select on public.employee_salary_profiles to authenticated;
 grant insert (company_id, employee_id, base_salary, effective_from, change_reason)
   on public.employee_salary_profiles to authenticated;
-grant update (company_id, employee_id, base_salary, effective_from, change_reason)
+grant update (base_salary, effective_from, change_reason)
   on public.employee_salary_profiles to authenticated;
 grant select on public.employee_salary_history to authenticated;
 revoke all on sequence public.employee_salary_history_id_seq from public, anon, authenticated;
