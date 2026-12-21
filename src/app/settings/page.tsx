@@ -273,16 +273,17 @@ export default function SettingsPage() {
         if (receiptRes.error) throw receiptRes.error
         if (requestId !== settingsLoadRequestRef.current) return
         setCompany(companyRes.data)
-        if (receiptRes.data) {
+        const receiptData = receiptRes.data
+        if (receiptData) {
           setReceipt(prev => ({
             ...prev,
-            ...(receiptRes.data.header !== undefined && { header: receiptRes.data.header }),
-            ...(receiptRes.data.footer !== undefined && { footer: receiptRes.data.footer }),
-            ...(receiptRes.data.show_logo !== undefined && { show_logo: receiptRes.data.show_logo }),
-            ...(receiptRes.data.shop_name !== undefined && { shop_name: receiptRes.data.shop_name }),
-            ...(receiptRes.data.shop_address !== undefined && { shop_address: receiptRes.data.shop_address }),
-            ...(receiptRes.data.shop_phone !== undefined && { shop_phone: receiptRes.data.shop_phone }),
-            ...(receiptRes.data.footer_text !== undefined && { footer_text: receiptRes.data.footer_text }),
+            ...(receiptData.header !== undefined && { header: receiptData.header }),
+            ...(receiptData.footer !== undefined && { footer: receiptData.footer }),
+            ...(receiptData.show_logo !== undefined && { show_logo: receiptData.show_logo }),
+            ...(receiptData.shop_name !== undefined && { shop_name: receiptData.shop_name }),
+            ...(receiptData.shop_address !== undefined && { shop_address: receiptData.shop_address }),
+            ...(receiptData.shop_phone !== undefined && { shop_phone: receiptData.shop_phone }),
+            ...(receiptData.footer_text !== undefined && { footer_text: receiptData.footer_text }),
           } as any))
         }
       } else {
