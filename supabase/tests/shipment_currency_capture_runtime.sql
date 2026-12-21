@@ -116,6 +116,7 @@ BEGIN
     OR (SELECT count(*) FROM public.ledger l JOIN public.expenses e ON e.id=l.ref_id WHERE e.ref_id=v_id)<>0
     OR (SELECT count(*) FROM public.shipment_cost_lines WHERE legacy_shipment_id=v_id
         AND source_kind='legacy_shipment' AND amount=125 AND currency_code='USD'
+        AND (incurred_at AT TIME ZONE 'Asia/Yangon')::date='2026-12-21'
         AND capitalization_class='pending_policy' AND approval_status='draft' AND posting_status='unposted')<>1
     OR (SELECT count(*) FROM public.shipment_cost_events e JOIN public.shipment_cost_lines l ON l.id=e.cost_line_id
         WHERE l.legacy_shipment_id=v_id AND e.event_type='legacy_shipment_cost_captured'
