@@ -90,7 +90,6 @@ BEGIN
   ),
   rows_json AS (
     SELECT
-      row_number() OVER(ORDER BY incurred_at DESC,cost_line_id DESC) AS rn,
       jsonb_build_object(
         'cost_line_id',cost_line_id,
         'legacy_shipment_id',legacy_shipment_id,
@@ -150,6 +149,9 @@ BEGIN
         END
       ) AS item
     FROM source_rows
+    ORDER BY incurred_at DESC,cost_line_id DESC
+    OFFSET p_offset
+    LIMIT p_limit
   ),
   functional AS (
     SELECT s.functional_currency_code
@@ -158,11 +160,15 @@ BEGIN
   )
   SELECT jsonb_build_object(
     'items',coalesce((
-      SELECT jsonb_agg(r.item ORDER BY r.rn)
+      SELECT jsonb_agg(r.item ORDER BY r.item->>'incurred_at' DESC,r.item->>'cost_line_id' DESC)
       FROM rows_json r
-      WHERE r.rn>p_offset AND r.rn<=p_offset::bigint+p_limit::bigint
     ),'[]'::jsonb),
-    'has_more',(SELECT count(*)>p_offset::bigint+p_limit::bigint FROM rows_json),
+    'has_more',EXISTS (
+      SELECT 1 FROM source_rows
+      ORDER BY incurred_at DESC,cost_line_id DESC
+      OFFSET p_offset::bigint+p_limit::bigint
+      LIMIT 1
+    ),
     'suppliers',coalesce((
       SELECT jsonb_agg(jsonb_build_object('id',c.id,'name',c.contact_name) ORDER BY c.contact_name,c.id)
       FROM public.contacts c
