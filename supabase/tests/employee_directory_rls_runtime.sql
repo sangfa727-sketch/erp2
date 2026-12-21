@@ -49,8 +49,8 @@ CREATE POLICY employees_select ON public.employees
 FOR SELECT TO authenticated
 USING (company_id = public.get_my_company_id());
 
-\ir supabase/migrations/20261222090000_enforce_employee_directory_permission.sql
-\ir supabase/tests/employee_directory_rls_contract.sql
+\i supabase/migrations/20261222090000_enforce_employee_directory_permission.sql
+\i supabase/tests/employee_directory_rls_contract.sql
 
 BEGIN;
 SET LOCAL ROLE authenticated;
