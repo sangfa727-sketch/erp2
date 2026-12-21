@@ -6,7 +6,7 @@ const settings = fs.readFileSync('src/app/settings/page.tsx', 'utf8');
 const migration = fs.readFileSync('supabase/migrations/20261222100000_hr_salary_confidentiality_foundation.sql', 'utf8');
 
 assert.match(page, /select\('id,full_name,position,phone,join_date,notes,is_active'/, 'Employee directory query must not select salary');
-assert.match(page, /from\('employee_salary_profiles'\)[\s\S]*?select\('employee_id,base_salary,effective_from'/, 'Salary reads must use the protected salary table');
+assert.match(page, /from\('employee_salary_profiles'\)[\s\S]*?select\('employee_id,base_salary,effective_from,change_reason'/, 'Salary reads must use the protected salary table');
 assert.match(page, /permissions\.includes\('hr_salary'\)/, 'Salary data must be permission-gated in the UI');
 assert.match(page, /if \(canManageSalary\)[\s\S]*?from\('employee_salary_profiles'\)\.upsert/, 'Salary writes must be permission-gated and use the salary table');
 assert.match(page, /canManageSalary && <div>/, 'Salary editing controls must be hidden without HR Salary permission');
