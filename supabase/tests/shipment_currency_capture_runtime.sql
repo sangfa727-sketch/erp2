@@ -13,6 +13,18 @@ BEGIN
  IF (SELECT currency_code FROM public.shipments WHERE id=v_id) IS NOT NULL THEN
    RAISE EXCEPTION 'Historical shipment currency was inferred or backfilled';
  END IF;
+ -- A retry from the pre-currency client must still replay the original committed result.
+ DECLARE
+   v_replay jsonb;
+ BEGIN
+   v_replay:=public.rpc_save_shipment_v2(
+     NULL,'shipment-success-0001','purchase',
+     'dddddddd-dddd-4ddd-8ddd-dddddddddddd','2026-12-17','road','Synthetic Carrier',
+     NULL,NULL,'Origin','Destination','fixed',125,NULL,NULL,'synthetic shipment','delivered',NULL);
+   IF coalesce((v_replay->>'idempotent_replay')::boolean,false) IS NOT TRUE THEN
+     RAISE EXCEPTION 'Legacy idempotency retry was not preserved after currency rollout';
+   END IF;
+ END;
  BEGIN
    PERFORM public.rpc_save_shipment_v2(
      v_id,'historical-currency-relabel-01','purchase',
