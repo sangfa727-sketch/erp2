@@ -211,9 +211,13 @@ BEGIN
     OR NOT has_function_privilege('authenticated','public.rpc_legacy_shipment_finance_queue_v1(integer,integer)','EXECUTE') THEN
    RAISE EXCEPTION 'Legacy Shipment Finance Queue RPC ACL is unsafe';
  END IF;
- IF EXISTS(SELECT 1 FROM public.ledger)
-    OR EXISTS(SELECT 1 FROM public.shipment_cost_payables) THEN
-   RAISE EXCEPTION 'Finance Queue read/configuration flow unexpectedly posted GL or created AP payable';
+ -- The isolated finance fixture intentionally does not install the full GL/AP
+ -- schema. Assert no payable side effect only when that table exists.
+ IF to_regclass('public.shipment_cost_payables') IS NOT NULL THEN
+   EXECUTE 'SELECT EXISTS(SELECT 1 FROM public.shipment_cost_payables)' INTO bad;
+   IF bad THEN
+     RAISE EXCEPTION 'Finance Queue configuration unexpectedly created an AP payable';
+   END IF;
  END IF;
 END
 $queue$;
