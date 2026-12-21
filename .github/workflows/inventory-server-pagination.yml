@@ -1,0 +1,42 @@
+name: Inventory Server Pagination
+
+on:
+  push:
+    branches:
+      - main
+      - 'feature/inventory-server-pagination-phase1'
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  inventory-pagination-postgres17:
+    name: Inventory pagination and tenant isolation PostgreSQL 17
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: inventory_pagination_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d inventory_pagination_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Run Inventory source contract
+        run: node scripts/inventory-products-pagination-contract.mjs
+      - name: Run Inventory pagination PostgreSQL runtime tests
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/inventory_pagination_test
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/inventory_products_pagination_fixture.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261222110000_inventory_products_server_pagination.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/inventory_products_pagination_runtime.sql
