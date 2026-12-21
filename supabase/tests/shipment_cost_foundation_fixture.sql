@@ -24,6 +24,10 @@ CREATE TABLE public.bank_accounts(
  id uuid PRIMARY KEY,company_id uuid NOT NULL,is_active boolean NOT NULL DEFAULT true,
  is_deleted boolean NOT NULL DEFAULT false
 );
+CREATE TABLE public.shipments(
+ id uuid PRIMARY KEY,company_id uuid NOT NULL,ref_type text,ref_id uuid,
+ status text NOT NULL,total_charge numeric(18,2) NOT NULL
+);
 CREATE OR REPLACE FUNCTION public.current_company_id()
 RETURNS uuid LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp AS $fn$
