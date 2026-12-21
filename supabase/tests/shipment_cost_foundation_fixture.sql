@@ -18,7 +18,7 @@ CREATE TABLE public.products(
  id uuid PRIMARY KEY,company_id uuid NOT NULL,unit text NOT NULL,is_deleted boolean NOT NULL DEFAULT false
 );
 CREATE TABLE public.purchase_items(
- id uuid PRIMARY KEY,purchase_id uuid NOT NULL,product_id uuid NOT NULL,qty numeric NOT NULL,received_qty numeric NOT NULL DEFAULT 0
+ id uuid PRIMARY KEY,purchase_id uuid NOT NULL,product_id uuid NOT NULL,qty numeric NOT NULL,received_qty numeric NOT NULL DEFAULT 0,unit_price numeric NOT NULL DEFAULT 1
 );
 CREATE TABLE public.bank_accounts(
  id uuid PRIMARY KEY,company_id uuid NOT NULL,is_active boolean NOT NULL DEFAULT true,
