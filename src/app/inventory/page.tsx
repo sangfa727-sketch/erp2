@@ -1,7 +1,7 @@
 'use client'
 import ERPModal from '@/components/ui/ERPModal'
 import { getCompanyId } from '@/lib/getCompanyId'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/lib/i18n'
 import { TriangleAlert } from 'lucide-react'
@@ -13,6 +13,7 @@ interface Product {
   reorder_level: number; selling_price: number; base_cost: number; landing_cost: number | null
 }
 interface ModalState { type: 'adjust' | null; product: Product | null }
+interface InventoryPageResult { products: Product[]; total_count: number; low_stock_count: number; low_stock_preview: Product[] }
 interface AdjustmentEntry {
   id: string; product_id: string; quantity_delta: number; previous_quantity: number;
   new_quantity: number; landed_unit_cost: number; adjustment_value: number;
@@ -30,6 +31,12 @@ const localDateInput = () => {
 export default function InventoryPage() {
   const { t } = useI18n()
   const [products, setProducts] = useState<Product[]>([])
+  const [lowStockPreview, setLowStockPreview] = useState<Product[]>([])
+  const [lowStockCount, setLowStockCount] = useState(0)
+  const [totalCount, setTotalCount] = useState(0)
+  const [page, setPage] = useState(1)
+  const pageSize = 50
+  const requestSequence = useRef(0)
   const [adjustments, setAdjustments] = useState<AdjustmentEntry[]>([])
   const [canReverse, setCanReverse] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -50,52 +57,66 @@ export default function InventoryPage() {
   const [reverseMsg, setReverseMsg] = useState('')
   const supabase = createClient() // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS
 
-  const fetchProducts = async () => {
+  const fetchProducts = async (targetPage = page, targetSearch = search) => {
+    const request = ++requestSequence.current
     setLoading(true)
     setLoadError('')
     try {
       const cid = await getCompanyId()
       if (!cid) {
+        if (request !== requestSequence.current) return
         setProducts([])
         setAdjustments([])
+        setLowStockPreview([])
+        setLowStockCount(0)
+        setTotalCount(0)
         setCanReverse(false)
         setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
         return
       }
-      const [{ data, error }, { data: adjustmentRows, error: adjustmentError }, settingsPermission] = await Promise.all([
-        supabase.from('products')
-          .select('id,name,sku,stock_qty,reorder_level,selling_price,base_cost,landing_cost')
-          .eq('is_deleted', false).eq('company_id', cid).order('name'),
+      const [{ data: productResult, error: productError }, { data: adjustmentRows, error: adjustmentError }, settingsPermission] = await Promise.all([
+        supabase.rpc('rpc_inventory_products_page', {
+          p_company_id: cid,
+          p_search: targetSearch.trim(),
+          p_page: targetPage,
+          p_page_size: pageSize,
+        }),
         supabase.from('inventory_adjustment_entries')
           .select('id,product_id,quantity_delta,previous_quantity,new_quantity,landed_unit_cost,adjustment_value,occurred_at,reason,reversed_at,reversal_reason,created_at,journal_entry_group_id,product:products!inventory_adjustment_entries_product_id_fkey(name,sku),created_by_profile:profiles!inventory_adjustment_entries_created_by_fkey(full_name),reversed_by_profile:profiles!inventory_adjustment_entries_reversed_by_fkey(full_name)')
           .eq('company_id', cid).order('created_at', { ascending: false }).limit(100),
         supabase.rpc('fn_has_manual_permission', { p_required_permissions: ['settings'] }),
       ])
-      if (error) throw error
+      if (productError) throw productError
       if (adjustmentError) throw adjustmentError
       const confirmedCompanyId = await getCompanyId()
       if (confirmedCompanyId !== cid) throw new Error('Active company changed during Inventory refresh')
-      setProducts(data || [])
+      if (request !== requestSequence.current) return
+      const result = productResult as InventoryPageResult
+      setProducts(Array.isArray(result?.products) ? result.products : [])
+      setTotalCount(Number(result?.total_count || 0))
+      setLowStockCount(Number(result?.low_stock_count || 0))
+      setLowStockPreview(Array.isArray(result?.low_stock_preview) ? result.low_stock_preview : [])
       setAdjustments((adjustmentRows || []) as AdjustmentEntry[])
       setCanReverse(!settingsPermission.error && settingsPermission.data === true)
     } catch (error) {
       console.error('[Inventory] load failed:', error)
+      if (request !== requestSequence.current) return
       setProducts([])
       setAdjustments([])
+      setLowStockPreview([])
+      setLowStockCount(0)
+      setTotalCount(0)
       setCanReverse(false)
       setLoadError('ကုန်လက်ကျန် အချက်အလက် ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
     } finally {
-      setLoading(false)
+      if (request === requestSequence.current) setLoading(false)
     }
   }
 
-  useEffect(() => { fetchProducts() }, [])
-
-  const filtered = products.filter(p =>
-    p.name.toLowerCase().includes(search.toLowerCase()) ||
-    p.sku.toLowerCase().includes(search.toLowerCase())
-  )
-  const lowStock = products.filter(p => p.stock_qty <= p.reorder_level)
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void fetchProducts(page, search) }, 250)
+    return () => window.clearTimeout(timer)
+  }, [page, search])
 
   const openModal = (product: Product) => {
     setModal({ type: 'adjust', product })
@@ -212,15 +233,18 @@ export default function InventoryPage() {
         {loadError && <div role="alert" className="mb-4 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger">{loadError}</div>}
 
         {/* Low stock alert */}
-        {lowStock.length > 0 && (
+        {lowStockCount > 0 && (
           <div className="mb-4 p-3 rounded-xl bg-surface-1 border border-danger-border">
-            <p className="text-sm font-semibold text-danger mb-2"><TriangleAlert className="inline w-4 h-4 mr-1" />{t.inv_low_stock_alert} ({lowStock.length} {t.inv_items})</p>
+            <p className="text-sm font-semibold text-danger mb-2"><TriangleAlert className="inline w-4 h-4 mr-1" />{t.inv_low_stock_alert} ({lowStockCount} {t.inv_items})</p>
             <div className="flex flex-wrap gap-1.5">
-              {lowStock.map(p => (
+              {lowStockPreview.map(p => (
                 <span key={p.id} className="text-xs px-2 py-1 rounded-lg font-medium bg-danger-bg text-danger">
-                  {p.name} ({p.stock_qty} {t.inv_remaining})
+                  {p.name} ({Number(p.stock_qty || 0).toLocaleString()} {t.inv_remaining})
                 </span>
               ))}
+              {lowStockCount > lowStockPreview.length && (
+                <span className="text-xs px-2 py-1 text-ink-secondary">နှင့် အခြား {lowStockCount - lowStockPreview.length} ခု</span>
+              )}
             </div>
           </div>
         )}
@@ -228,7 +252,7 @@ export default function InventoryPage() {
         {/* Search */}
         <div className="mb-4">
           <input type="search" placeholder={t.inv_search} value={search}
-            onChange={e => setSearch(e.target.value)}
+            onChange={e => { setSearch(e.target.value); setPage(1) }}
             autoComplete="off" inputMode="search"
             className="pos-search w-full p-3 rounded-xl text-sm outline-none bg-surface-1 border border-line text-ink"
             />
@@ -236,13 +260,13 @@ export default function InventoryPage() {
 
         {loading ? (
           <div className="text-center py-12 text-ink-secondary">{t.loading}</div>
-        ) : filtered.length === 0 ? (
+        ) : products.length === 0 ? (
           <div className="text-center py-12 text-ink-secondary">{t.no_data}</div>
         ) : (
           <>
             {/* Mobile: Card view */}
             <div className="md:hidden space-y-3">
-              {filtered.map(p => {
+              {products.map(p => {
                 const isLow = p.stock_qty <= p.reorder_level
                 return (
                   <div key={p.id} className={`rounded-xl p-4 bg-surface-1 border shadow-sm ${isLow ? 'border-danger-border' : 'border-line'}`}>
@@ -293,7 +317,7 @@ export default function InventoryPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {filtered.map(p => (
+                  {products.map(p => (
                     <tr className="border-b border-line" key={p.id}>
                       <td className="p-3 font-medium text-ink">{p.name}</td>
                       <td className="p-3 text-ink-secondary">{p.sku}</td>
@@ -316,6 +340,20 @@ export default function InventoryPage() {
               </table>
             </div>
           </>
+        )}
+        {!loading && totalCount > 0 && (
+          <div className="mt-4 flex flex-col sm:flex-row items-center justify-between gap-3">
+            <p className="text-xs text-ink-secondary">
+              {((page - 1) * pageSize) + 1}–{Math.min(page * pageSize, totalCount)} / {totalCount} {t.inv_items}
+            </p>
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page <= 1 || loading}
+                className="material-control min-h-[44px] px-4 rounded-lg border border-line text-sm text-ink disabled:opacity-40">ယခင်</button>
+              <span className="text-xs text-ink-secondary">{page} / {totalPages}</span>
+              <button type="button" onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page >= totalPages || loading}
+                className="material-control min-h-[44px] px-4 rounded-lg border border-line text-sm text-ink disabled:opacity-40">နောက်</button>
+            </div>
+          </div>
         )}
       </main>
 
