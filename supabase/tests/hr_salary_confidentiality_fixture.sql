@@ -41,6 +41,25 @@ CREATE TABLE public.employees (
   created_at timestamptz DEFAULT now(),
   unique(company_id,id)
 );
+CREATE TABLE public.expenses (
+  id uuid PRIMARY KEY,
+  company_id uuid NOT NULL REFERENCES public.companies(id),
+  expense_date date NOT NULL,
+  category text NOT NULL,
+  description text,
+  amount numeric NOT NULL,
+  paid_by text,
+  ref_type text,
+  ref_id uuid,
+  created_at timestamptz DEFAULT now(),
+  bank_account_id uuid,
+  ledger_entry_group_id uuid,
+  is_voided boolean NOT NULL DEFAULT false,
+  idempotency_key text,
+  request_hash text
+);
+GRANT ALL ON public.expenses TO authenticated, anon;
+
 ALTER TABLE public.employees ENABLE ROW LEVEL SECURITY;
 GRANT ALL ON public.employees TO authenticated, anon;
 
