@@ -33,6 +33,7 @@ DECLARE
   legacy_shipment1 uuid:='b1000000-0000-4000-8000-000000000001';
   legacy_shipment2 uuid:='b1000000-0000-4000-8000-000000000002';
   legacy_shipment_pending uuid:='b1000000-0000-4000-8000-000000000003';
+  legacy_shipment_bad_purchase uuid:='b1000000-0000-4000-8000-000000000004';
   payable1 uuid:='c0000000-0000-4000-8000-000000000001';
   bank1 uuid:='d0000000-0000-4000-8000-000000000001';
   carrier1 uuid:='e0000000-0000-4000-8000-000000000001';
@@ -48,7 +49,8 @@ BEGIN
   INSERT INTO public.shipments(id,company_id,ref_type,ref_id,status,total_charge) VALUES
     (legacy_shipment1,c1,'purchase',purchase1,'delivered',50),
     (legacy_shipment2,c2,'purchase',purchase2,'delivered',50),
-    (legacy_shipment_pending,c1,'purchase',purchase1,'in_transit',25);
+    (legacy_shipment_pending,c1,'purchase',purchase1,'in_transit',25),
+    (legacy_shipment_bad_purchase,c1,'purchase',purchase2,'delivered',30);
   INSERT INTO public.purchase_items VALUES(line1,purchase1,product1,10),(line2,purchase1,product1,2);
   INSERT INTO public.bank_accounts VALUES(bank1,c1,true,false);
   PERFORM set_config('test.company_id',c1::text,false);
@@ -212,6 +214,30 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN failed:=true;
   END;
   IF NOT failed THEN RAISE EXCEPTION 'Cross-company Legacy Shipment source was accepted'; END IF;
+
+  failed:=false;
+  BEGIN
+    INSERT INTO public.shipment_cost_lines(
+      company_id,source_kind,legacy_shipment_id,trip_id,stage_id,
+      cost_code,description,amount,currency_code,incurred_at,created_by
+    ) VALUES(c1,'legacy_shipment',legacy_shipment_bad_purchase,NULL,NULL,
+      'freight','Cross-company Purchase source',30,'MMK',now(),u1);
+  EXCEPTION WHEN insufficient_privilege THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Legacy Shipment with cross-company Purchase reference was accepted'; END IF;
+
+  failed:=false;
+  BEGIN
+    INSERT INTO public.shipment_cost_lines(
+      company_id,source_kind,legacy_shipment_id,trip_id,stage_id,
+      cost_code,description,amount,currency_code,incurred_at,capitalization_class,
+      approval_status,posting_status,payee_contact_id,created_by
+    ) VALUES(c1,'legacy_shipment',legacy_shipment1,NULL,NULL,
+      'freight','Attempted pre-classification posting',50,'MMK',now(),
+      'operating_expense','approved','posted',supplier1,u1);
+  EXCEPTION WHEN SQLSTATE '22023' THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Legacy source was created already classified, approved or posted'; END IF;
 
   failed:=false;
   BEGIN
