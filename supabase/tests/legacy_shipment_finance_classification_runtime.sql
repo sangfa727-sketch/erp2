@@ -304,7 +304,7 @@ BEGIN
  PERFORM set_config('test.permissions','shipments',false);
  bad:=false;
  BEGIN
-   PERFORM public.rpc_legacy_shipment_finance_queue_v1(100,NULL,NULL,true);
+   PERFORM public.rpc_legacy_shipment_finance_queue_v1(100,NULL,NULL);
  EXCEPTION WHEN SQLSTATE '42501' THEN bad:=true;
  END;
  IF NOT bad THEN RAISE EXCEPTION 'Non-Finance user was allowed to read Legacy Shipment Finance Queue'; END IF;
@@ -317,7 +317,7 @@ BEGIN
 
  IF has_function_privilege('anon','public.rpc_legacy_shipment_finance_queue_v1(integer,timestamptz,uuid)','EXECUTE')
     OR has_function_privilege('service_role','public.rpc_legacy_shipment_finance_queue_v1(integer,timestamptz,uuid)','EXECUTE')
-    OR NOT has_function_privilege('authenticated','public.rpc_legacy_shipment_finance_queue_v1(integer,timestamptz,uuid,boolean)','EXECUTE') THEN
+    OR NOT has_function_privilege('authenticated','public.rpc_legacy_shipment_finance_queue_v1(integer,timestamptz,uuid)','EXECUTE') THEN
    RAISE EXCEPTION 'Legacy Shipment Finance Queue RPC ACL is unsafe';
  END IF;
  IF has_function_privilege('anon','public.rpc_legacy_shipment_finance_suppliers_v1(text,integer,text,uuid)','EXECUTE')
