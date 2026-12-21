@@ -36,6 +36,7 @@ export default function InventoryPage() {
   const [totalCount, setTotalCount] = useState(0)
   const [page, setPage] = useState(1)
   const pageSize = 50
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize))
   const requestSequence = useRef(0)
   const [adjustments, setAdjustments] = useState<AdjustmentEntry[]>([])
   const [canReverse, setCanReverse] = useState(false)
