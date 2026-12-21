@@ -14,6 +14,7 @@ type QueueItem = {
   amount: number | string
   currency_code: string
   incurred_at: string
+  transaction_date: string
   capitalization_class: string
   approval_status: string
   posting_status: string
@@ -55,7 +56,7 @@ const localDate = (value: string) => {
 }
 
 export default function LegacyShipmentFinanceQueue() {
-  const supabase = createClient()
+  const supabase = useMemo(() => createClient(), [])
   const [items, setItems] = useState<QueueItem[]>([])
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
   const [rates, setRates] = useState<FxRate[]>([])
@@ -121,7 +122,7 @@ export default function LegacyShipmentFinanceQueue() {
   const selectedItem = items.find(item => item.cost_line_id === selectedId) || null
   const eligibleRates = useMemo(() => {
     if (!selectedItem || !functionalCurrency) return []
-    const transactionDate = localDate(selectedItem.incurred_at)
+    const transactionDate = selectedItem.transaction_date || localDate(selectedItem.incurred_at)
     return rates.filter(rate =>
       rate.source_currency_code === selectedItem.currency_code &&
       rate.functional_currency_code === functionalCurrency &&
@@ -239,7 +240,7 @@ export default function LegacyShipmentFinanceQueue() {
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="font-semibold text-ink">{item.description || item.cost_code}</p>
-                    <p className="text-xs text-ink-muted mt-1">{item.incurred_at?.slice(0,10)} · {item.legacy_shipment_id}</p>
+                    <p className="text-xs text-ink-muted mt-1">{item.transaction_date || item.incurred_at?.slice(0,10)} · {item.legacy_shipment_id}</p>
                     <p className="text-xs text-ink-secondary mt-1">{item.shipment_ref_type === 'purchase' ? `Purchase: ${item.purchase_id}` : 'Standalone Shipment'}</p>
                   </div>
                   <span className={`erp-record-pill ${canConfigure ? 'text-warning' : item.integrity_status === 'configured' ? 'text-success' : 'text-danger'}`}>{statusLabel}</span>
