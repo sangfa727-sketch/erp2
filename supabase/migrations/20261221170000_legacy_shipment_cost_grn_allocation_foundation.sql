@@ -36,7 +36,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS shipment_cost_events_company_id_id_key
 
 CREATE TABLE IF NOT EXISTS public.legacy_shipment_cost_grn_allocations (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  company_id uuid NOT NULL REFERENCES public.companies(id) ON DELETE CASCADE,
+  company_id uuid NOT NULL REFERENCES public.companies(id) ON DELETE RESTRICT,
   cost_line_id uuid NOT NULL,
   purchase_id uuid NOT NULL,
   grn_id uuid NOT NULL,
