@@ -114,7 +114,7 @@ export default function ProductGrid({ onAddToCart }: { onAddToCart: (p: any) => 
         if (Number(found.stock_qty) > 0) onAddToCart({ ...found, cost_price: found.base_cost })
         else setScanMessage('ဤပစ္စည်း ကုန်လက်ကျန် မရှိပါ။')
       } else {
-        setSearchTerm(searchValue)
+        handleSearchChange(searchValue)
         setScanMessage('Barcode/SKU နှင့် ကိုက်ညီသော ပစ္စည်း မတွေ့ပါ။')
       }
     } catch (cause) {
