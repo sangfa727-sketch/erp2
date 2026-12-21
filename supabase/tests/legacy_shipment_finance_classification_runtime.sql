@@ -153,6 +153,7 @@ DO $queue$
 DECLARE
  result jsonb;
  lookup_result jsonb;
+ first_lookup jsonb;
  n integer;
  bad boolean;
 BEGIN
@@ -184,8 +185,16 @@ BEGIN
  INSERT INTO public.contacts(id,company_id,contact_type,is_deleted,contact_name)
  SELECT gen_random_uuid(),'10000000-0000-4000-8000-000000000001','supplier',false,
    'Scale Supplier '||lpad(g::text,3,'0')
- FROM generate_series(1,51) g;
+ FROM generate_series(1,1001) g;
+ ANALYZE public.contacts;
+ EXPLAIN (ANALYZE,BUFFERS)
+ SELECT c.id,c.contact_name FROM public.contacts c
+ WHERE c.company_id='10000000-0000-4000-8000-000000000001'
+   AND lower(c.contact_type)='supplier' AND NOT coalesce(c.is_deleted,false)
+   AND lower(c.contact_name) LIKE 'scale%'
+ ORDER BY lower(c.contact_name),c.id LIMIT 51;
  lookup_result:=public.rpc_legacy_shipment_finance_suppliers_v1('Scale',50,NULL,NULL);
+ first_lookup:=lookup_result;
  IF jsonb_array_length(lookup_result->'items')<>50
     OR (lookup_result->>'has_more')::boolean IS NOT TRUE
     OR lookup_result->'next_cursor' IS NULL THEN
@@ -195,8 +204,9 @@ BEGIN
    'Scale',50,lookup_result->'next_cursor'->>'name',
    (lookup_result->'next_cursor'->>'id')::uuid
  );
- IF jsonb_array_length(lookup_result->'items')<>1
-    OR (lookup_result->>'has_more')::boolean IS NOT FALSE THEN
+ IF jsonb_array_length(lookup_result->'items')<>50
+    OR (lookup_result->>'has_more')::boolean IS NOT TRUE
+    OR lookup_result->'items'->0->>'id'=first_lookup->'items'->49->>'id' THEN
    RAISE EXCEPTION 'Supplier keyset continuation skipped or duplicated synthetic options: %',lookup_result;
  END IF;
  INSERT INTO public.fx_rates(
@@ -298,6 +308,12 @@ BEGIN
     OR lookup_result->'items'->0->>'id'<>'50000000-0000-4000-8000-000000000002' THEN
    RAISE EXCEPTION 'Company B supplier lookup leaked or missed tenant data: %',lookup_result;
  END IF;
+ lookup_result:=public.rpc_legacy_shipment_finance_fx_rates_v1(
+   'USD',(now() AT TIME ZONE 'Asia/Yangon')::date,50,NULL,NULL
+ );
+ IF jsonb_array_length(lookup_result->'items')<>0 THEN
+   RAISE EXCEPTION 'Company B FX lookup leaked Company A approved rates: %',lookup_result;
+ END IF;
 
  PERFORM set_config('test.company_id','10000000-0000-4000-8000-000000000001',false);
  PERFORM set_config('test.user_id','20000000-0000-4000-8000-000000000002',false);
@@ -308,6 +324,20 @@ BEGIN
  EXCEPTION WHEN SQLSTATE '42501' THEN bad:=true;
  END;
  IF NOT bad THEN RAISE EXCEPTION 'Non-Finance user was allowed to read Legacy Shipment Finance Queue'; END IF;
+ bad:=false;
+ BEGIN
+   PERFORM public.rpc_legacy_shipment_finance_suppliers_v1(NULL,50,NULL,NULL);
+ EXCEPTION WHEN SQLSTATE '42501' THEN bad:=true;
+ END;
+ IF NOT bad THEN RAISE EXCEPTION 'Non-Finance user was allowed to search suppliers for Finance Queue'; END IF;
+ bad:=false;
+ BEGIN
+   PERFORM public.rpc_legacy_shipment_finance_fx_rates_v1(
+     'USD',(now() AT TIME ZONE 'Asia/Yangon')::date,50,NULL,NULL
+   );
+ EXCEPTION WHEN SQLSTATE '42501' THEN bad:=true;
+ END;
+ IF NOT bad THEN RAISE EXCEPTION 'Non-Finance user was allowed to search approved FX rates for Finance Queue'; END IF;
 
  IF to_regclass('public.shipment_cost_lines_legacy_finance_queue_idx') IS NULL
     OR to_regclass('public.shipment_cost_events_queue_lookup_idx') IS NULL
