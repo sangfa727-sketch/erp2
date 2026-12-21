@@ -22,8 +22,8 @@ assert.match(settings, /hr: \{ label: 'HR Admin', permissions: \['employees','hr
 assert.match(settings, /key: 'hr_salary'.*HR Salary & Payroll/, 'Owner permission controls must expose HR Salary as a separate grant');
 
 assert.match(page, /permissions\.includes\('employees'\) && permissions\.includes\('hr_salary'\)/, 'UI salary access must require both employee and HR Salary grants');
-assert.match(migration, /fn_has_manual_permission\\(array\\['hr_salary'\\]::text\\[\\]\\)[\\s\\S]*?fn_has_manual_permission\\(array\\['expenses'\\]::text\\[\\]\\)/, 'Employee-linked expenses must require HR Salary and Expenses permissions');
-assert.match(migration, /fn_has_manual_permission\\(array\\['bank_accounts'\\]::text\\[\\]\\)/, 'Bank-paid employee expenses must require Bank Accounts permission');
+assert.match(migration, /fn_has_manual_permission\(array\['hr_salary'\]::text\[\]\)[\s\S]*?fn_has_manual_permission\(array\['expenses'\]::text\[\]\)/, 'Employee-linked expenses must require HR Salary and Expenses permissions');
+assert.match(migration, /fn_has_manual_permission\(array\['bank_accounts'\]::text\[\]\)/, 'Bank-paid employee expenses must require Bank Accounts permission');
 assert.match(migration, /fn_guard_employee_salary_expense/, 'Employee-linked expenses must have a database-level HR permission guard');
 assert.match(migration, /new\.company_id[\s\S]*?new\.ref_id/, 'Employee-linked expenses must be checked against the active company');
 assert.match(migration, /create table public\.employee_salary_profiles/, 'Protected current salary table must be created');
