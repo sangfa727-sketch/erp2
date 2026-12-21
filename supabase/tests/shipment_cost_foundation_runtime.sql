@@ -180,8 +180,11 @@ BEGIN
   INSERT INTO public.shipment_cost_lines(
     id,company_id,trip_id,stage_id,cost_code,description,amount,currency_code,
     payee_contact_id,incurred_at,capitalization_class,created_by
-  ) VALUES(cost1,c1,trip1,stage1,'freight','Freight charge',100,'MMK',
+) VALUES(cost1,c1,trip1,stage1,'freight','Freight charge',100,'MMK',
     supplier1,now(),'capitalizable',u1);
+  IF (SELECT source_kind FROM public.shipment_cost_lines WHERE id=cost1)<>'trip_stage' THEN
+    RAISE EXCEPTION 'Existing Trip source default discriminator is incorrect';
+  END IF;
 
   -- Legacy source identity is additive and cannot be confused with Trip rows.
   INSERT INTO public.shipment_cost_lines(
@@ -258,7 +261,7 @@ BEGIN
       cost_code,description,amount,currency_code,incurred_at,created_by
     ) VALUES(c1,'legacy_shipment',legacy_shipment1,trip1,NULL,
       'freight','Mixed source identity',50,'MMK',now(),u1);
-  EXCEPTION WHEN check_violation THEN failed:=true;
+  EXCEPTION WHEN SQLSTATE '22023' OR check_violation THEN failed:=true;
   END;
   IF NOT failed THEN RAISE EXCEPTION 'Mixed Trip and Legacy source shape was accepted'; END IF;
 
