@@ -324,6 +324,39 @@ BEGIN
     OR (result->>'has_more')::boolean IS NOT TRUE THEN
    RAISE EXCEPTION 'Finance Queue first-page refresh did not expose the concurrent insert: %',result;
  END IF;
+ -- Large synthetic source set to measure the keyset read path on PostgreSQL 17.
+ INSERT INTO public.shipments(id,company_id,ref_type,ref_id,status,total_charge,currency_code)
+ SELECT md5('legacy-queue-scale-shipment-'||g)::uuid,
+   '10000000-0000-4000-8000-000000000001','standalone',NULL,'delivered',1,'MMK'
+ FROM generate_series(1,5001) g;
+ INSERT INTO public.shipment_cost_lines(
+   id,company_id,source_kind,legacy_shipment_id,trip_id,stage_id,cost_code,
+   description,amount,currency_code,incurred_at,capitalization_class,
+   approval_status,posting_status,created_by
+ )
+ SELECT md5('legacy-queue-scale-cost-'||g)::uuid,
+   '10000000-0000-4000-8000-000000000001','legacy_shipment',
+   md5('legacy-queue-scale-shipment-'||g)::uuid,NULL,NULL,'freight',
+   'Synthetic queue scale row '||g,1,'MMK',now()-g*interval '1 second',
+   'pending_policy','draft','unposted','20000000-0000-4000-8000-000000000001'
+ FROM generate_series(1,5001) g;
+ ANALYZE public.shipment_cost_lines;
+ TRUNCATE queue_supplier_explain;
+ FOR plan_line IN EXECUTE $queue_explain$
+   EXPLAIN (ANALYZE,BUFFERS)
+   SELECT l.id,l.incurred_at FROM public.shipment_cost_lines l
+   WHERE l.company_id='10000000-0000-4000-8000-000000000001'
+     AND l.source_kind='legacy_shipment' AND l.trip_id IS NULL AND l.stage_id IS NULL
+     AND (l.incurred_at,l.id)<('infinity'::timestamptz,'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid)
+   ORDER BY l.incurred_at DESC,l.id DESC LIMIT 251
+ $queue_explain$ LOOP
+   INSERT INTO queue_supplier_explain(plan) VALUES(plan_line);
+ END LOOP;
+ SELECT string_agg(plan,E'\\n') INTO plan_text FROM queue_supplier_explain;
+ RAISE NOTICE 'Synthetic queue keyset EXPLAIN (ANALYZE, BUFFERS): %',plan_text;
+ IF plan_text NOT LIKE '%shipment_cost_lines_legacy_finance_queue_idx%' THEN
+   RAISE EXCEPTION 'Legacy Shipment keyset read did not use the measured queue index: %',plan_text;
+ END IF;
 
  PERFORM set_config('test.company_id','10000000-0000-4000-8000-000000000002',false);
  PERFORM set_config('test.user_id','20000000-0000-4000-8000-000000000004',false);
@@ -408,7 +441,7 @@ DO $tenant$
 DECLARE n integer;
 BEGIN
  SELECT count(*) INTO n FROM public.shipment_cost_lines WHERE source_kind='legacy_shipment';
- IF n<>3 THEN RAISE EXCEPTION 'Finance tenant visibility expected 3 Legacy Shipment costs including the concurrent insert fixture, got %',n; END IF;
+ IF n<>5004 THEN RAISE EXCEPTION 'Finance tenant visibility expected 5004 Legacy Shipment costs including synthetic scale fixtures, got %',n; END IF;
  SELECT count(*) INTO n FROM public.fx_conversion_snapshots;
  IF n<>2 THEN RAISE EXCEPTION 'Finance tenant visibility expected 2 FX snapshots, got %',n; END IF;
 END
