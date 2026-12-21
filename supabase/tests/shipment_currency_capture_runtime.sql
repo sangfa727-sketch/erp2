@@ -13,6 +13,9 @@ BEGIN
  IF (SELECT currency_code FROM public.shipments WHERE id=v_id) IS NOT NULL THEN
    RAISE EXCEPTION 'Historical shipment currency was inferred or backfilled';
  END IF;
+ IF EXISTS (SELECT 1 FROM public.shipment_cost_lines WHERE legacy_shipment_id=v_id) THEN
+   RAISE EXCEPTION 'Historical Shipment was backfilled into the new source-cost model';
+ END IF;
  -- A retry from the pre-currency client must still replay the original committed result.
  v_replay:=public.rpc_save_shipment_v2(
      NULL,'shipment-success-0001','purchase',
@@ -120,8 +123,35 @@ BEGIN
           AND e.after_snapshot->>'currency_code'='USD')<>1 THEN
    RAISE EXCEPTION 'Foreign-currency delivery did not create exactly one pending, unposted source cost without Expense/ledger';
  END IF;
+
+ -- An identical delivery retry must not duplicate the source line or immutable event.
+ v_result:=public.rpc_save_shipment_v2(
+   v_id,'shipment-usd-delivery-01','standalone',NULL,'2026-12-21','road','Foreign Carrier',
+   NULL,NULL,'Origin','Destination','fixed',125,NULL,NULL,'USD pending capture','delivered','USD');
+ IF coalesce((v_result->>'idempotent_replay')::boolean,false) IS NOT TRUE
+    OR (SELECT count(*) FROM public.shipment_cost_lines WHERE legacy_shipment_id=v_id)<>1
+    OR (SELECT count(*) FROM public.shipment_cost_events e JOIN public.shipment_cost_lines l ON l.id=e.cost_line_id
+        WHERE l.legacy_shipment_id=v_id AND e.event_type='legacy_shipment_cost_captured')<>1 THEN
+   RAISE EXCEPTION 'Delivered Shipment retry duplicated source-cost or audit event';
+ END IF;
 END
 $foreign_currency$;
+
+DO $zero_charge$
+DECLARE v_result jsonb; v_id uuid;
+BEGIN
+ v_result:=public.rpc_save_shipment_v2(
+   NULL,'shipment-zero-charge-01','standalone',NULL,'2026-12-21','road','Zero Carrier',
+   NULL,NULL,'Origin','Destination','fixed',0,NULL,NULL,'Zero charge','delivered','MMK');
+ v_id:=(v_result->>'shipment_id')::uuid;
+ IF v_id IS NULL OR (SELECT status FROM public.shipments WHERE id=v_id)<>'delivered'
+    OR EXISTS (SELECT 1 FROM public.shipment_cost_lines WHERE legacy_shipment_id=v_id)
+    OR EXISTS (SELECT 1 FROM public.shipment_cost_events e JOIN public.shipment_cost_lines l ON l.id=e.cost_line_id WHERE l.legacy_shipment_id=v_id)
+    OR EXISTS (SELECT 1 FROM public.expenses WHERE ref_id=v_id) THEN
+   RAISE EXCEPTION 'Zero-charge delivery must not create a cost source, event or Expense';
+ END IF;
+END
+$zero_charge$;
 
 DO $functional_currency$
 DECLARE v_result jsonb; v_id uuid; v_cost_line uuid;
@@ -146,6 +176,8 @@ $functional_currency$;
 DO $purchase_grn_guard$
 DECLARE v_result jsonb; v_purchase uuid:='dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 BEGIN
+ -- Freeform GRNs remain supported when no Purchase is attached.
+ INSERT INTO public.grn(purchase_id,company_id) VALUES(NULL,'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
  v_result:=public.rpc_save_shipment_v2(
    NULL,'shipment-purchase-pending-01','purchase',v_purchase,'2026-12-21','road','Purchase Carrier',
    NULL,NULL,'Origin','Destination','fixed',75,NULL,NULL,'Pending freight','delivered','MMK');
