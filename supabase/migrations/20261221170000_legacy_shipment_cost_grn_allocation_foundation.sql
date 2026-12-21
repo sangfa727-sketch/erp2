@@ -8,6 +8,8 @@ BEGIN
      OR to_regclass('public.shipments') IS NULL
      OR to_regclass('public.purchases') IS NULL
      OR to_regclass('public.grn') IS NULL
+     OR to_regclass('public.shipment_cost_events') IS NULL
+     OR to_regclass('public.ledger') IS NULL
      OR to_regprocedure('public.current_company_id()') IS NULL THEN
     RAISE EXCEPTION 'Legacy Shipment GRN allocation prerequisites are missing';
   END IF;
@@ -26,12 +28,17 @@ CREATE UNIQUE INDEX IF NOT EXISTS purchases_company_id_id_key
 CREATE UNIQUE INDEX IF NOT EXISTS grn_company_id_id_key
   ON public.grn(company_id,id);
 
+CREATE UNIQUE INDEX IF NOT EXISTS shipment_cost_events_company_id_id_key
+  ON public.shipment_cost_events(company_id,id);
+
 CREATE TABLE IF NOT EXISTS public.legacy_shipment_cost_grn_allocations (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   company_id uuid NOT NULL REFERENCES public.companies(id) ON DELETE CASCADE,
   cost_line_id uuid NOT NULL,
   purchase_id uuid NOT NULL,
   grn_id uuid NOT NULL,
+  source_event_id uuid NOT NULL,
+  ledger_entry_group_id uuid NOT NULL,
   allocated_amount numeric(20,6) NOT NULL,
   functional_currency_code text NOT NULL,
   allocation_basis text NOT NULL DEFAULT 'purchase_value'
@@ -56,6 +63,10 @@ CREATE TABLE IF NOT EXISTS public.legacy_shipment_cost_grn_allocations (
   CONSTRAINT legacy_shipment_cost_grn_allocations_grn_fk
     FOREIGN KEY(company_id,grn_id)
     REFERENCES public.grn(company_id,id) ON DELETE RESTRICT,
+  CONSTRAINT legacy_shipment_cost_grn_allocations_event_fk
+    FOREIGN KEY(company_id,source_event_id)
+    REFERENCES public.shipment_cost_events(company_id,id) ON DELETE RESTRICT,
+  CONSTRAINT legacy_shipment_cost_grn_allocations_event_key UNIQUE(company_id,source_event_id),
   CONSTRAINT legacy_shipment_cost_grn_allocations_amount_check CHECK (
     allocated_amount>0 AND allocated_amount::text NOT IN ('NaN','Infinity','-Infinity')
     AND rounding_adjustment::text NOT IN ('NaN','Infinity','-Infinity')
@@ -97,6 +108,11 @@ DECLARE
   v_allocated numeric(20,6);
   v_purchase_total_value numeric(20,6);
   v_cumulative_received_value numeric(20,6);
+  v_event_cost_line uuid;
+  v_event_actor uuid;
+  v_event_type text;
+  v_journal_debits numeric(20,6);
+  v_journal_credits numeric(20,6);
 BEGIN
   IF TG_OP<>'INSERT' THEN
     RAISE EXCEPTION 'Legacy Shipment GRN allocations are immutable; use a controlled reversal workflow'
@@ -174,6 +190,38 @@ BEGIN
   WHERE p.id=NEW.actor_profile_id;
   IF v_actor_company IS DISTINCT FROM NEW.company_id THEN
     RAISE EXCEPTION 'Allocation actor must belong to the same company' USING ERRCODE='42501';
+  END IF;
+
+  SELECT e.cost_line_id,e.actor_profile_id,e.event_type
+    INTO v_event_cost_line,v_event_actor,v_event_type
+  FROM public.shipment_cost_events e
+  WHERE e.id=NEW.source_event_id AND e.company_id=NEW.company_id;
+  IF NOT FOUND OR v_event_cost_line IS DISTINCT FROM NEW.cost_line_id
+     OR v_event_actor IS DISTINCT FROM NEW.actor_profile_id
+     OR v_event_type IS DISTINCT FROM 'legacy_grn_allocation_created' THEN
+    RAISE EXCEPTION 'Allocation must reference its immutable same-company source event' USING ERRCODE='42501';
+  END IF;
+
+  SELECT coalesce(sum(l.debit),0),coalesce(sum(l.credit),0)
+    INTO v_journal_debits,v_journal_credits
+  FROM public.ledger l
+  WHERE l.company_id=NEW.company_id
+    AND l.ref_id=NEW.grn_id
+    AND l.entry_group_id=NEW.ledger_entry_group_id;
+  IF v_journal_debits<=0 OR v_journal_debits IS DISTINCT FROM v_journal_credits
+     OR NOT EXISTS (
+       SELECT 1 FROM public.ledger l
+       WHERE l.company_id=NEW.company_id AND l.ref_id=NEW.grn_id
+         AND l.entry_group_id=NEW.ledger_entry_group_id
+         AND l.account_code='1200' AND l.debit>0
+     )
+     OR NOT EXISTS (
+       SELECT 1 FROM public.ledger l
+       WHERE l.company_id=NEW.company_id AND l.ref_id=NEW.grn_id
+         AND l.entry_group_id=NEW.ledger_entry_group_id
+         AND l.account_code='5200' AND l.credit>0
+     ) THEN
+    RAISE EXCEPTION 'GRN allocation requires a balanced Inventory/Freight journal group' USING ERRCODE='55000';
   END IF;
 
   SELECT coalesce(sum(a.allocated_amount),0) INTO v_allocated
