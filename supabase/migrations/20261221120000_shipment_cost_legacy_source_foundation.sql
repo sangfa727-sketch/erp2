@@ -205,6 +205,13 @@ BEGIN
       END IF;
     END IF;
   ELSIF TG_TABLE_NAME='shipment_cost_lines' THEN
+    IF TG_OP='UPDATE' AND NEW.source_kind IS DISTINCT FROM OLD.source_kind THEN
+      RAISE EXCEPTION 'Shipment Cost source kind is immutable after creation' USING ERRCODE='55000';
+    END IF;
+    IF TG_OP='UPDATE' AND OLD.source_kind='legacy_shipment'
+       AND NEW.legacy_shipment_id IS DISTINCT FROM OLD.legacy_shipment_id THEN
+      RAISE EXCEPTION 'Legacy Shipment source identity is immutable after creation' USING ERRCODE='55000';
+    END IF;
     IF NEW.source_kind='trip_stage' THEN
       SELECT t.id INTO v_trip_id FROM public.transport_trips t
       WHERE t.id=NEW.trip_id AND t.company_id=v_company;
@@ -252,13 +259,6 @@ BEGIN
         AND NOT coalesce(c.is_deleted,false)
     ) THEN
       RAISE EXCEPTION 'Shipment cost payee must be an active supplier in the same company' USING ERRCODE='42501';
-    END IF;
-    IF TG_OP='UPDATE' AND NEW.source_kind IS DISTINCT FROM OLD.source_kind THEN
-      RAISE EXCEPTION 'Shipment Cost source kind is immutable after creation' USING ERRCODE='55000';
-    END IF;
-    IF TG_OP='UPDATE' AND OLD.source_kind='legacy_shipment'
-       AND NEW.legacy_shipment_id IS DISTINCT FROM OLD.legacy_shipment_id THEN
-      RAISE EXCEPTION 'Legacy Shipment source identity is immutable after creation' USING ERRCODE='55000';
     END IF;
     IF TG_OP='UPDATE' AND (
       NEW.legacy_shipment_id IS DISTINCT FROM OLD.legacy_shipment_id
