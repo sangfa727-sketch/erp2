@@ -191,7 +191,8 @@ BEGIN
  result:=public.rpc_legacy_shipment_finance_queue_v1(100,0);
  IF jsonb_array_length(result->'items')<>1
     OR jsonb_array_length(result->'suppliers')<>1
-    OR result->'items'->0->>'cost_line_id'<>'80000000-0000-4000-8000-000000000003' THEN
+    OR result->'items'->0->>'cost_line_id'<>'80000000-0000-4000-8000-000000000003'
+    OR result->'items'->0->>'integrity_status'<>'pending_configuration' THEN
    RAISE EXCEPTION 'Company B Finance Queue exposed wrong-company source or supplier: %',result;
  END IF;
 
