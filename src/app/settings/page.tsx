@@ -563,7 +563,7 @@ export default function SettingsPage() {
         // The database lifecycle trigger recomputes the Admin ceiling in the
         // same transaction as the profile deletion; refresh the displayed value.
         invalidateAuthProfileContext()
-      actorContextLoadedRef.current = false
+        actorContextLoadedRef.current = false
         window.dispatchEvent(new Event('permissions-updated'))
         await fetchAll()
         setMsg('✓ Staff/Admin profile ကို ဖျက်ပြီး Permission များ ပြန်လည်စစ်ဆေးပြီးပါပြီ။')
