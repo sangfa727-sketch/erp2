@@ -87,6 +87,10 @@ export default function LegacyShipmentFinanceQueue() {
   const [notice, setNotice] = useState('')
 
   const load = useCallback(async () => {
+    supplierRequestSeq.current += 1
+    fxRequestSeq.current += 1
+    setLoadingSuppliers(false)
+    setLoadingRates(false)
     setLoading(true)
     setError('')
     try {
@@ -229,6 +233,12 @@ export default function LegacyShipmentFinanceQueue() {
     }
   }, [supabase])
 
+  useEffect(() => {
+    if (!selectedId) return
+    const handle = setTimeout(() => { void loadSuppliers(supplierSearch) }, 250)
+    return () => clearTimeout(handle)
+  }, [selectedId, supplierSearch, loadSuppliers])
+
   const loadFxRates = useCallback(async (item: QueueItem, cursor: FxCursor | null = null, append = false) => {
     const requestSeq = ++fxRequestSeq.current
     setLoadingRates(true)
@@ -278,7 +288,6 @@ export default function LegacyShipmentFinanceQueue() {
     setRateId('')
     setNotice('')
     setError('')
-    void loadSuppliers('')
     if (item.currency_code !== functionalCurrency) void loadFxRates(item)
   }
 
@@ -419,7 +428,7 @@ export default function LegacyShipmentFinanceQueue() {
                   <div className="rounded-xl border border-line p-3 space-y-3">
                     <div>
                       <label className="block text-xs font-medium text-ink-secondary mb-1">Supplier</label>
-                      <input value={supplierSearch} onChange={e => { const value = e.target.value; setPayeeId(''); setSupplierSearch(value); void loadSuppliers(value) }} placeholder="Supplier အမည်ဖြင့် ရှာရန်" className="pos-search min-h-[44px] w-full p-2 rounded-xl text-sm mb-2" />
+                      <input value={supplierSearch} onChange={e => { supplierRequestSeq.current += 1; setPayeeId(''); setSupplierSearch(e.target.value) }} placeholder="Supplier အမည်ဖြင့် ရှာရန်" className="pos-search min-h-[44px] w-full p-2 rounded-xl text-sm mb-2" />
                       <select value={payeeId} onChange={e => setPayeeId(e.target.value)} className="pos-search min-h-[44px] w-full p-2 rounded-xl text-sm">
                         <option value="">Supplier ရွေးချယ်ပါ</option>
                         {suppliers.map(supplier => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
