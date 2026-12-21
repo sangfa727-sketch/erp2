@@ -238,7 +238,7 @@ BEGIN
   INSERT INTO public.shipment_cost_events(
     company_id,cost_line_id,event_type,actor_profile_id,after_snapshot
   ) VALUES(c1,legacy_cost1,'legacy_grn_allocation_created',u1,
-    '{"grn_id":"b2000000-0000-4000-8000-000000000001","allocated_amount":16.666667}')
+    '{"grn_id":"b2000000-0000-4000-8000-000000000001","allocated_amount":16.666667,"ledger_entry_group_id":"b3000000-0000-4000-8000-000000000001"}')
   RETURNING id INTO allocation_event;
   INSERT INTO public.ledger(company_id,account_code,debit,credit,entry_group_id,ref_id,description)
   VALUES(c1,'1200',16.666667,0,journal_group,grn1,'Inventory inbound — legacy freight'),
@@ -269,10 +269,29 @@ BEGIN
 
   UPDATE public.purchase_items SET received_qty=10 WHERE id=line1;
   UPDATE public.purchase_items SET received_qty=2 WHERE id=line2;
+  -- A mismatched source-event journal link must be rejected before allocation.
   INSERT INTO public.shipment_cost_events(
     company_id,cost_line_id,event_type,actor_profile_id,after_snapshot
   ) VALUES(c1,legacy_cost1,'legacy_grn_allocation_created',u1,
-    '{"grn_id":"b2000000-0000-4000-8000-000000000003","allocated_amount":33.333333}')
+    '{"grn_id":"b2000000-0000-4000-8000-000000000003","allocated_amount":33.333333,"ledger_entry_group_id":"b3000000-0000-4000-8000-000000000001"}')
+  RETURNING id INTO allocation_event;
+  failed:=false;
+  BEGIN
+    INSERT INTO public.legacy_shipment_cost_grn_allocations(
+      company_id,cost_line_id,purchase_id,grn_id,source_event_id,ledger_entry_group_id,
+      allocated_amount,functional_currency_code,allocation_basis,purchase_total_value_snapshot,
+      cumulative_received_value_before,cumulative_received_value_after,actor_profile_id,idempotency_key,request_hash
+    ) VALUES(c1,legacy_cost1,purchase1,grn3,allocation_event,
+      'b3000000-0000-4000-8000-000000000002',33.333333,'MMK','purchase_value',12,4,12,u1,
+      'legacy-grn-wrong-ledger-0001',repeat('g',64));
+  EXCEPTION WHEN SQLSTATE '42501' THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Allocation accepted a ledger group different from its immutable source event'; END IF;
+
+  INSERT INTO public.shipment_cost_events(
+    company_id,cost_line_id,event_type,actor_profile_id,after_snapshot
+  ) VALUES(c1,legacy_cost1,'legacy_grn_allocation_created',u1,
+    '{"grn_id":"b2000000-0000-4000-8000-000000000003","allocated_amount":33.333333,"ledger_entry_group_id":"b3000000-0000-4000-8000-000000000002"}')
   RETURNING id INTO allocation_event;
   INSERT INTO public.ledger(company_id,account_code,debit,credit,entry_group_id,ref_id,description)
   VALUES(c1,'1200',33.333333,0,'b3000000-0000-4000-8000-000000000002',grn3,'Inventory inbound — final legacy freight'),
