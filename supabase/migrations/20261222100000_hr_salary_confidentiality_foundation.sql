@@ -187,7 +187,7 @@ revoke all on function public.fn_guard_employee_salary_expense() from public, an
 
 drop trigger if exists trg_guard_employee_salary_expense on public.expenses;
 create trigger trg_guard_employee_salary_expense
-before insert or update of company_id, ref_type, ref_id on public.expenses
+before insert or update of company_id, ref_type, ref_id, paid_by on public.expenses
 for each row execute function public.fn_guard_employee_salary_expense();
 
 -- Preserve existing salary values before removing the sensitive directory column.
