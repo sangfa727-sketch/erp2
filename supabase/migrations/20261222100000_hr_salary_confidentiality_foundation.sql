@@ -51,7 +51,7 @@ create policy employee_salary_profiles_select on public.employee_salary_profiles
 for select to authenticated
 using (
   company_id = public.get_my_company_id()
-  and public.fn_has_manual_permission(array['employees','hr_salary']::text[])
+  and (public.fn_has_manual_permission(array['employees']::text[]) and public.fn_has_manual_permission(array['hr_salary']::text[]))
   and exists (
     select 1 from public.employees e
     where e.id = employee_salary_profiles.employee_id
@@ -64,7 +64,7 @@ create policy employee_salary_profiles_insert on public.employee_salary_profiles
 for insert to authenticated
 with check (
   company_id = public.get_my_company_id()
-  and public.fn_has_manual_permission(array['employees','hr_salary']::text[])
+  and (public.fn_has_manual_permission(array['employees']::text[]) and public.fn_has_manual_permission(array['hr_salary']::text[]))
   and exists (
     select 1 from public.employees e
     where e.id = employee_salary_profiles.employee_id
@@ -77,11 +77,11 @@ create policy employee_salary_profiles_update on public.employee_salary_profiles
 for update to authenticated
 using (
   company_id = public.get_my_company_id()
-  and public.fn_has_manual_permission(array['employees','hr_salary']::text[])
+  and (public.fn_has_manual_permission(array['employees']::text[]) and public.fn_has_manual_permission(array['hr_salary']::text[]))
 )
 with check (
   company_id = public.get_my_company_id()
-  and public.fn_has_manual_permission(array['employees','hr_salary']::text[])
+  and (public.fn_has_manual_permission(array['employees']::text[]) and public.fn_has_manual_permission(array['hr_salary']::text[]))
   and exists (
     select 1 from public.employees e
     where e.id = employee_salary_profiles.employee_id
@@ -94,7 +94,7 @@ create policy employee_salary_history_select on public.employee_salary_history
 for select to authenticated
 using (
   company_id = public.get_my_company_id()
-  and public.fn_has_manual_permission(array['employees','hr_salary']::text[])
+  and (public.fn_has_manual_permission(array['employees']::text[]) and public.fn_has_manual_permission(array['hr_salary']::text[]))
 );
 
 grant select, insert, update on public.employee_salary_profiles to authenticated;
