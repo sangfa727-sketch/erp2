@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, ChevronDown, RefreshCw, Settings2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { getCompanyId } from '@/lib/getCompanyId'
@@ -58,6 +58,7 @@ const localDate = (value: string) => {
 
 export default function LegacyShipmentFinanceQueue() {
   const supabase = useMemo(() => createClient(), [])
+  const loadedCompanyId = useRef<string | null>(null)
   const [items, setItems] = useState<QueueItem[]>([])
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
   const [rates, setRates] = useState<FxRate[]>([])
@@ -80,6 +81,7 @@ export default function LegacyShipmentFinanceQueue() {
     try {
       const companyBefore = await getCompanyId()
       if (!companyBefore) {
+        loadedCompanyId.current = null
         setItems([])
         setSuppliers([])
         setRates([])
@@ -99,6 +101,8 @@ export default function LegacyShipmentFinanceQueue() {
       const companyAfter = await getCompanyId()
       if (companyAfter !== companyBefore) throw new Error('Active company changed during Finance Queue refresh')
       const firstPage = ((data as any)?.items || []) as QueueItem[]
+      loadedCompanyId.current = companyBefore
+      setSelectedId('')
       setItems(firstPage)
       setNextCursor(((data as any)?.next_cursor || null) as QueueCursor | null)
       setHasMore(Boolean((data as any)?.has_more))
@@ -106,6 +110,7 @@ export default function LegacyShipmentFinanceQueue() {
       setRates(((data as any)?.fx_rates || []) as FxRate[])
       setFunctionalCurrency(String((data as any)?.functional_currency_code || ''))
     } catch (cause) {
+      loadedCompanyId.current = null
       const code = typeof (cause as any)?.code === 'string' ? (cause as any).code : 'UNKNOWN'
       setItems([])
       setSuppliers([])
@@ -129,6 +134,17 @@ export default function LegacyShipmentFinanceQueue() {
     try {
       const companyBefore = await getCompanyId()
       if (!companyBefore) throw new Error('No active company')
+      if (loadedCompanyId.current !== companyBefore) {
+        setItems([])
+        setSuppliers([])
+        setRates([])
+        setFunctionalCurrency('')
+        setSelectedId('')
+        setNextCursor(null)
+        setHasMore(false)
+        await load()
+        return
+      }
       const { data, error: rpcError } = await supabase.rpc('rpc_legacy_shipment_finance_queue_v1', {
         p_limit: 250,
         p_after_incurred_at: nextCursor?.incurred_at || null,
