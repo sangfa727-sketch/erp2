@@ -155,7 +155,13 @@ export default function EmployeesPage() {
       setCanManageSalary(false)
       setCanPaySalary(false)
       setCanUseSalaryBank(false)
-      setEmployees(current => current.map(({ base_salary, salary_effective_from, salary_change_reason, ...employee }) => employee))
+      setEmployees(current => current.map(employee => {
+        const safeEmployee = { ...employee }
+        delete safeEmployee.base_salary
+        delete safeEmployee.salary_effective_from
+        delete safeEmployee.salary_change_reason
+        return safeEmployee
+      }))
       setSalaryHistoryModal(null)
       setSalaryModal(null)
 
