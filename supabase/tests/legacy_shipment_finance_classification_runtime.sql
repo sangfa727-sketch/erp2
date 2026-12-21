@@ -181,7 +181,9 @@ BEGIN
    RAISE EXCEPTION 'Same-currency identity snapshot was not verified by Finance Queue';
  END IF;
  result:=public.rpc_legacy_shipment_finance_queue_v1(1,NULL,NULL,true);
- IF jsonb_array_length(result->'items')<>1 OR (result->>'has_more')::boolean IS NOT TRUE
+ IF jsonb_array_length(result->'items')<>1
+    OR result->'items'->0->>'cost_line_id'<>'80000000-0000-4000-8000-000000000002'
+    OR (result->>'has_more')::boolean IS NOT TRUE
     OR result->'next_cursor' IS NULL THEN
    RAISE EXCEPTION 'Finance Queue keyset first-page contract failed: %',result;
  END IF;
@@ -218,6 +220,11 @@ BEGIN
  EXCEPTION WHEN SQLSTATE '42501' THEN bad:=true;
  END;
  IF NOT bad THEN RAISE EXCEPTION 'Non-Finance user was allowed to read Legacy Shipment Finance Queue'; END IF;
+
+ IF to_regclass('public.shipment_cost_lines_legacy_finance_queue_idx') IS NULL
+    OR to_regclass('public.shipment_cost_events_queue_lookup_idx') IS NULL THEN
+   RAISE EXCEPTION 'Legacy Finance Queue cursor/event lookup indexes are missing';
+ END IF;
 
  IF has_function_privilege('anon','public.rpc_legacy_shipment_finance_queue_v1(integer,timestamptz,uuid,boolean)','EXECUTE')
     OR has_function_privilege('service_role','public.rpc_legacy_shipment_finance_queue_v1(integer,timestamptz,uuid,boolean)','EXECUTE')
