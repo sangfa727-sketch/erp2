@@ -113,7 +113,11 @@ BEGIN
     OR (SELECT count(*) FROM public.ledger l JOIN public.expenses e ON e.id=l.ref_id WHERE e.ref_id=v_id)<>0
     OR (SELECT count(*) FROM public.shipment_cost_lines WHERE legacy_shipment_id=v_id
         AND source_kind='legacy_shipment' AND amount=125 AND currency_code='USD'
-        AND capitalization_class='pending_policy' AND approval_status='draft' AND posting_status='unposted')<>1 THEN
+        AND capitalization_class='pending_policy' AND approval_status='draft' AND posting_status='unposted')<>1
+    OR (SELECT count(*) FROM public.shipment_cost_events e JOIN public.shipment_cost_lines l ON l.id=e.cost_line_id
+        WHERE l.legacy_shipment_id=v_id AND e.event_type='legacy_shipment_cost_captured'
+          AND e.actor_profile_id='cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+          AND e.after_snapshot->>'currency_code'='USD')<>1 THEN
    RAISE EXCEPTION 'Foreign-currency delivery did not create exactly one pending, unposted source cost without Expense/ledger';
  END IF;
 END
@@ -132,8 +136,9 @@ BEGIN
  END IF;
  IF (SELECT currency_code FROM public.shipments WHERE id=v_id)<>'MMK'
     OR (SELECT amount FROM public.shipment_cost_lines WHERE id=v_cost_line)<>250
-    OR (SELECT count(*) FROM public.expenses WHERE ref_id=v_id)<>0 THEN
-   RAISE EXCEPTION 'Functional-currency shipment cost capture mismatch or Expense was posted';
+    OR (SELECT count(*) FROM public.expenses WHERE ref_id=v_id)<>0
+    OR (SELECT count(*) FROM public.shipment_cost_events WHERE cost_line_id=v_cost_line AND event_type='legacy_shipment_cost_captured')<>1 THEN
+   RAISE EXCEPTION 'Functional-currency shipment cost capture mismatch or Expense/event was missing';
  END IF;
 END
 $functional_currency$;
