@@ -143,6 +143,13 @@ CREATE TABLE public.shipment_cost_lines(
  UNIQUE(company_id,legacy_shipment_id)
 );
 
+CREATE TABLE public.shipment_cost_events(
+ id uuid PRIMARY KEY DEFAULT extensions.uuid_generate_v4(),company_id uuid NOT NULL,cost_line_id uuid NOT NULL,
+ event_type text NOT NULL,actor_profile_id uuid NOT NULL,reason text,
+ before_snapshot jsonb NOT NULL DEFAULT '{}'::jsonb,after_snapshot jsonb NOT NULL DEFAULT '{}'::jsonb,
+ evidence_sha256 text,created_at timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE TABLE public.audit_events(
  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, company_id uuid NOT NULL,
  user_id uuid, event_name text NOT NULL, payload_json jsonb NOT NULL DEFAULT '{}',
