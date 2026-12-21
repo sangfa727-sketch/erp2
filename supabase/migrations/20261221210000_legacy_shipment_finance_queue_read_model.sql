@@ -187,30 +187,9 @@ BEGIN
       WHERE p.page_row_number <= p_limit
       ORDER BY p.page_row_number DESC LIMIT 1
     ),
-    'suppliers',CASE WHEN p_include_metadata THEN coalesce((
-      SELECT jsonb_agg(jsonb_build_object('id',c.id,'name',c.contact_name) ORDER BY c.contact_name,c.id)
-      FROM public.contacts c
-      WHERE c.company_id=v_company AND lower(c.contact_type)='supplier'
-        AND NOT coalesce(c.is_deleted,false)
-    ),'[]'::jsonb) ELSE '[]'::jsonb END,
+    'suppliers','[]'::jsonb,
     'functional_currency_code',(SELECT f.functional_currency_code FROM functional f LIMIT 1),
-    'fx_rates',CASE WHEN p_include_metadata THEN coalesce((
-      SELECT jsonb_agg(jsonb_build_object(
-        'id',r.id,'source_currency_code',r.source_currency_code,
-        'functional_currency_code',r.functional_currency_code,
-        'effective_date',r.effective_date,'rate',r.rate,'rate_source',r.rate_source
-      ) ORDER BY r.effective_date DESC,r.id)
-      FROM public.fx_rates r
-      WHERE r.company_id=v_company AND r.status='approved'
-        AND r.effective_date<=coalesce((SELECT max((l.incurred_at AT TIME ZONE co.accounting_timezone)::date) FROM public.shipment_cost_lines l JOIN public.companies co ON co.id=l.company_id WHERE l.company_id=v_company AND l.source_kind='legacy_shipment' AND l.trip_id IS NULL AND l.stage_id IS NULL),current_date)
-        AND r.functional_currency_code=(SELECT f.functional_currency_code FROM functional f LIMIT 1)
-        AND r.source_currency_code IN (
-          SELECT DISTINCT l.currency_code FROM public.shipment_cost_lines l
-          WHERE l.company_id=v_company AND l.source_kind='legacy_shipment'
-            AND l.trip_id IS NULL AND l.stage_id IS NULL
-            AND l.currency_code IS DISTINCT FROM (SELECT f.functional_currency_code FROM functional f LIMIT 1)
-        )
-    ),'[]'::jsonb) ELSE '[]'::jsonb END
+    'fx_rates','[]'::jsonb
   ) INTO v_result;
 
   RETURN coalesce(v_result,jsonb_build_object(
@@ -218,6 +197,120 @@ BEGIN
   ));
 END;
 $fn$;
+
+
+
+-- Bounded supplier lookup. Company context is derived from the Finance access guard.
+CREATE OR REPLACE FUNCTION public.rpc_legacy_shipment_finance_suppliers_v1(
+  p_search text DEFAULT NULL,
+  p_limit integer DEFAULT 50,
+  p_after_name text DEFAULT NULL,
+  p_after_id uuid DEFAULT NULL
+) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp
+AS $fn$
+DECLARE
+  v_company uuid;
+  v_search text:=nullif(btrim(coalesce(p_search,'')),'');
+  v_result jsonb;
+BEGIN
+  SELECT a.company_id INTO v_company FROM public.fn_shipment_cost_assert_finance_access() a;
+  IF p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 100
+     OR ((p_after_name IS NULL) <> (p_after_id IS NULL))
+     OR length(coalesce(v_search,''))>100 THEN
+    RAISE EXCEPTION 'Invalid Legacy Shipment supplier lookup parameters' USING ERRCODE='22023';
+  END IF;
+  WITH candidates AS MATERIALIZED (
+    SELECT c.id,c.contact_name,
+      row_number() OVER (ORDER BY lower(c.contact_name),c.id) AS row_no
+    FROM public.contacts c
+    WHERE c.company_id=v_company AND lower(c.contact_type)='supplier'
+      AND NOT coalesce(c.is_deleted,false)
+      AND (v_search IS NULL OR lower(c.contact_name) LIKE lower(v_search)||'%')
+      AND (p_after_name IS NULL OR (lower(c.contact_name),c.id)>(lower(p_after_name),p_after_id))
+    ORDER BY lower(c.contact_name),c.id
+    LIMIT p_limit+1
+  ), visible AS (
+    SELECT * FROM candidates WHERE row_no<=p_limit
+  )
+  SELECT jsonb_build_object(
+    'items',coalesce((SELECT jsonb_agg(jsonb_build_object('id',id,'name',contact_name) ORDER BY lower(contact_name),id) FROM visible),'[]'::jsonb),
+    'has_more',(SELECT count(*)>p_limit FROM candidates),
+    'next_cursor',(SELECT jsonb_build_object('name',contact_name,'id',id) FROM visible ORDER BY row_no DESC LIMIT 1)
+  ) INTO v_result;
+  RETURN v_result;
+END;
+$fn$;
+
+-- Approved FX evidence lookup is bound to the selected source currency and
+-- company-local transaction date; keyset pagination avoids large rate payloads.
+CREATE OR REPLACE FUNCTION public.rpc_legacy_shipment_finance_fx_rates_v1(
+  p_source_currency_code text,
+  p_transaction_date date,
+  p_limit integer DEFAULT 50,
+  p_after_effective_date date DEFAULT NULL,
+  p_after_id uuid DEFAULT NULL
+) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp
+AS $fn$
+DECLARE
+  v_company uuid;
+  v_functional text;
+  v_source text:=upper(btrim(coalesce(p_source_currency_code,'')));
+  v_result jsonb;
+BEGIN
+  SELECT a.company_id INTO v_company FROM public.fn_shipment_cost_assert_finance_access() a;
+  SELECT s.functional_currency_code INTO v_functional
+  FROM public.company_currency_settings s WHERE s.company_id=v_company;
+  IF p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 100
+     OR p_transaction_date IS NULL OR v_source='' OR v_functional IS NULL
+     OR v_source=v_functional
+     OR ((p_after_effective_date IS NULL) <> (p_after_id IS NULL)) THEN
+    RAISE EXCEPTION 'Invalid Legacy Shipment FX lookup parameters' USING ERRCODE='22023';
+  END IF;
+  WITH candidates AS MATERIALIZED (
+    SELECT r.id,r.source_currency_code,r.functional_currency_code,r.effective_date,r.rate,r.rate_source,
+      row_number() OVER (ORDER BY r.effective_date DESC,r.id) AS row_no
+    FROM public.fx_rates r
+    WHERE r.company_id=v_company AND r.status='approved'
+      AND r.source_currency_code=v_source
+      AND r.functional_currency_code=v_functional
+      AND r.effective_date<=p_transaction_date
+      AND (p_after_effective_date IS NULL
+        OR r.effective_date<p_after_effective_date
+        OR (r.effective_date=p_after_effective_date AND r.id>p_after_id))
+    ORDER BY r.effective_date DESC,r.id
+    LIMIT p_limit+1
+  ), visible AS (
+    SELECT * FROM candidates WHERE row_no<=p_limit
+  )
+  SELECT jsonb_build_object(
+    'items',coalesce((SELECT jsonb_agg(jsonb_build_object(
+      'id',id,'source_currency_code',source_currency_code,
+      'functional_currency_code',functional_currency_code,
+      'effective_date',effective_date,'rate',rate,'rate_source',rate_source
+    ) ORDER BY effective_date DESC,id) FROM visible),'[]'::jsonb),
+    'has_more',(SELECT count(*)>p_limit FROM candidates),
+    'next_cursor',(SELECT jsonb_build_object('effective_date',effective_date,'id',id) FROM visible ORDER BY row_no DESC LIMIT 1)
+  ) INTO v_result;
+  RETURN v_result;
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION public.rpc_legacy_shipment_finance_suppliers_v1(text,integer,text,uuid)
+  FROM PUBLIC,anon,service_role;
+GRANT EXECUTE ON FUNCTION public.rpc_legacy_shipment_finance_suppliers_v1(text,integer,text,uuid)
+  TO authenticated;
+REVOKE ALL ON FUNCTION public.rpc_legacy_shipment_finance_fx_rates_v1(text,date,integer,date,uuid)
+  FROM PUBLIC,anon,service_role;
+GRANT EXECUTE ON FUNCTION public.rpc_legacy_shipment_finance_fx_rates_v1(text,date,integer,date,uuid)
+  TO authenticated;
+
+CREATE INDEX IF NOT EXISTS contacts_active_supplier_name_lookup_idx
+  ON public.contacts(company_id,lower(contact_name),id)
+  WHERE lower(contact_type)='supplier' AND NOT coalesce(is_deleted,false);
 
 REVOKE ALL ON FUNCTION public.rpc_legacy_shipment_finance_queue_v1(integer,timestamptz,uuid,boolean)
   FROM PUBLIC,anon,service_role;
