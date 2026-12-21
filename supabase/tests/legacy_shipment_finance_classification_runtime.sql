@@ -152,6 +152,7 @@ $test$;
 DO $queue$
 DECLARE
  result jsonb;
+ lookup_result jsonb;
  n integer;
  bad boolean;
 BEGIN
@@ -165,19 +166,19 @@ BEGIN
     OR jsonb_array_length(result->'fx_rates')<>0 THEN
    RAISE EXCEPTION 'Finance Queue response did not keep page payload separate from supplier/FX metadata: %',result;
  END IF;
- result:=public.rpc_legacy_shipment_finance_suppliers_v1(NULL,50,NULL,NULL);
- IF jsonb_array_length(result->'items')<>1
-    OR result->'items'->0->>'id'<>'50000000-0000-4000-8000-000000000001'
-    OR (result->>'has_more')::boolean IS NOT FALSE THEN
-   RAISE EXCEPTION 'Tenant-scoped bounded supplier lookup failed: %',result;
+ lookup_result:=public.rpc_legacy_shipment_finance_suppliers_v1(NULL,50,NULL,NULL);
+ IF jsonb_array_length(lookup_result->'items')<>1
+    OR lookup_result->'items'->0->>'id'<>'50000000-0000-4000-8000-000000000001'
+    OR (lookup_result->>'has_more')::boolean IS NOT FALSE THEN
+   RAISE EXCEPTION 'Tenant-scoped bounded supplier lookup failed: %',lookup_result;
  END IF;
- result:=public.rpc_legacy_shipment_finance_fx_rates_v1('USD',(now() AT TIME ZONE 'Asia/Yangon')::date,50,NULL,NULL);
- IF jsonb_array_length(result->'items')<>1
-    OR result->'items'->0->>'id' IS NULL
-    OR result->'items'->0->>'source_currency_code'<>'USD'
-    OR result->'items'->0->>'functional_currency_code'<>'MMK'
-    OR (result->>'has_more')::boolean IS NOT FALSE THEN
-   RAISE EXCEPTION 'Currency/date-specific approved FX lookup failed: %',result;
+ lookup_result:=public.rpc_legacy_shipment_finance_fx_rates_v1('USD',(now() AT TIME ZONE 'Asia/Yangon')::date,50,NULL,NULL);
+ IF jsonb_array_length(lookup_result->'items')<>1
+    OR lookup_result->'items'->0->>'id' IS NULL
+    OR lookup_result->'items'->0->>'source_currency_code'<>'USD'
+    OR lookup_result->'items'->0->>'functional_currency_code'<>'MMK'
+    OR (lookup_result->>'has_more')::boolean IS NOT FALSE THEN
+   RAISE EXCEPTION 'Currency/date-specific approved FX lookup failed: %',lookup_result;
  END IF;
  IF NOT EXISTS (
    SELECT 1 FROM jsonb_array_elements(result->'items') x
@@ -246,10 +247,10 @@ BEGIN
     OR result->'items'->0->>'integrity_status'<>'pending_configuration' THEN
    RAISE EXCEPTION 'Company B Finance Queue exposed wrong-company source: %',result;
  END IF;
- result:=public.rpc_legacy_shipment_finance_suppliers_v1(NULL,50,NULL,NULL);
- IF jsonb_array_length(result->'items')<>1
-    OR result->'items'->0->>'id'<>'50000000-0000-4000-8000-000000000002' THEN
-   RAISE EXCEPTION 'Company B supplier lookup leaked or missed tenant data: %',result;
+ lookup_result:=public.rpc_legacy_shipment_finance_suppliers_v1(NULL,50,NULL,NULL);
+ IF jsonb_array_length(lookup_result->'items')<>1
+    OR lookup_result->'items'->0->>'id'<>'50000000-0000-4000-8000-000000000002' THEN
+   RAISE EXCEPTION 'Company B supplier lookup leaked or missed tenant data: %',lookup_result;
  END IF;
 
  PERFORM set_config('test.company_id','10000000-0000-4000-8000-000000000001',false);
