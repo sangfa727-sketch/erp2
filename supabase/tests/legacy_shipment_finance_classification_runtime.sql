@@ -7,6 +7,7 @@
 \i supabase/migrations/20261219250000_shipment_cost_approval_lifecycle.sql
 \i supabase/migrations/20261221120000_shipment_cost_legacy_source_foundation.sql
 \i supabase/migrations/20261221200000_legacy_shipment_finance_classification.sql
+\i supabase/migrations/20261221210000_legacy_shipment_finance_queue_read_model.sql
 
 DO $test$
 DECLARE
@@ -144,6 +145,77 @@ BEGIN
  END IF;
 END
 $test$;
+
+
+-- Queue read model must expose only active-company Legacy Shipment sources and
+-- must validate the immutable FX snapshot before presenting a configured state.
+DO $queue$
+DECLARE
+ result jsonb;
+ n integer;
+ bad boolean;
+BEGIN
+ PERFORM set_config('test.company_id','10000000-0000-4000-8000-000000000001',false);
+ PERFORM set_config('test.user_id','20000000-0000-4000-8000-000000000002',false);
+ PERFORM set_config('test.permissions','finance',false);
+ result:=public.rpc_legacy_shipment_finance_queue_v1(100,0);
+ IF jsonb_array_length(result->'items')<>2
+    OR jsonb_array_length(result->'suppliers')<>1
+    OR result->>'functional_currency_code'<>'MMK'
+    OR jsonb_array_length(result->'fx_rates')<>1 THEN
+   RAISE EXCEPTION 'Finance Queue response did not include the expected tenant-scoped rows, supplier and FX rate: %',result;
+ END IF;
+ IF NOT EXISTS (
+   SELECT 1 FROM jsonb_array_elements(result->'items') x
+   WHERE x->>'cost_line_id'='80000000-0000-4000-8000-000000000001'
+     AND x->>'integrity_status'='configured'
+     AND x->>'transaction_date'=current_date::text
+ ) THEN
+   RAISE EXCEPTION 'Configured Legacy Shipment with matching immutable FX snapshot was not verified: %',result;
+ END IF;
+ IF NOT EXISTS (
+   SELECT 1 FROM jsonb_array_elements(result->'items') x
+   WHERE x->>'cost_line_id'='80000000-0000-4000-8000-000000000002'
+     AND x->>'integrity_status'='configured'
+ ) THEN
+   RAISE EXCEPTION 'Same-currency identity snapshot was not verified by Finance Queue';
+ END IF;
+ result:=public.rpc_legacy_shipment_finance_queue_v1(1,0);
+ IF jsonb_array_length(result->'items')<>1 OR (result->>'has_more')::boolean IS NOT TRUE THEN
+   RAISE EXCEPTION 'Finance Queue pagination limit/has_more contract failed: %',result;
+ END IF;
+
+ PERFORM set_config('test.company_id','10000000-0000-4000-8000-000000000002',false);
+ PERFORM set_config('test.user_id','20000000-0000-4000-8000-000000000004',false);
+ PERFORM set_config('test.permissions','finance',false);
+ result:=public.rpc_legacy_shipment_finance_queue_v1(100,0);
+ IF jsonb_array_length(result->'items')<>1
+    OR jsonb_array_length(result->'suppliers')<>1
+    OR result->'items'->0->>'cost_line_id'<>'80000000-0000-4000-8000-000000000003' THEN
+   RAISE EXCEPTION 'Company B Finance Queue exposed wrong-company source or supplier: %',result;
+ END IF;
+
+ PERFORM set_config('test.company_id','10000000-0000-4000-8000-000000000001',false);
+ PERFORM set_config('test.user_id','20000000-0000-4000-8000-000000000002',false);
+ PERFORM set_config('test.permissions','shipments',false);
+ bad:=false;
+ BEGIN
+   PERFORM public.rpc_legacy_shipment_finance_queue_v1(100,0);
+ EXCEPTION WHEN SQLSTATE '42501' THEN bad:=true;
+ END;
+ IF NOT bad THEN RAISE EXCEPTION 'Non-Finance user was allowed to read Legacy Shipment Finance Queue'; END IF;
+
+ IF has_function_privilege('anon','public.rpc_legacy_shipment_finance_queue_v1(integer,integer)','EXECUTE')
+    OR has_function_privilege('service_role','public.rpc_legacy_shipment_finance_queue_v1(integer,integer)','EXECUTE')
+    OR NOT has_function_privilege('authenticated','public.rpc_legacy_shipment_finance_queue_v1(integer,integer)','EXECUTE') THEN
+   RAISE EXCEPTION 'Legacy Shipment Finance Queue RPC ACL is unsafe';
+ END IF;
+ IF EXISTS(SELECT 1 FROM public.ledger)
+    OR EXISTS(SELECT 1 FROM public.shipment_cost_payables) THEN
+   RAISE EXCEPTION 'Finance Queue read/configuration flow unexpectedly posted GL or created AP payable';
+ END IF;
+END
+$queue$;
 
 SET ROLE authenticated;
 SELECT set_config('test.company_id','10000000-0000-4000-8000-000000000001',false);
