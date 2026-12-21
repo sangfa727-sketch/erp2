@@ -12,6 +12,7 @@ import Button from '@/components/ui/Button'
 import ConfirmModal from '@/components/ui/ConfirmModal'
 import { toEnglishNumber } from '@/lib/utils'
 import { getAuthProfileContext } from '@/lib/auth-profile-context'
+import { clearPendingRequest, discardUnsubmittedRequest, getPendingRequestKey, markPendingRequestAttempted } from '@/lib/idempotency'
 
 const getLocalDateInput = () => {
   const now = new Date()
@@ -37,6 +38,9 @@ export default function EmployeesPage() {
   const [permissionsReady, setPermissionsReady] = useState(false)
   const [canManageSalary, setCanManageSalary] = useState(false)
   const [canPaySalary, setCanPaySalary] = useState(false)
+  const [salaryBankAccounts, setSalaryBankAccounts] = useState<any[]>([])
+  const [salaryBankAccountsLoading, setSalaryBankAccountsLoading] = useState(false)
+  const [salaryRequestKey, setSalaryRequestKey] = useState<string | null>(null)
   const [modal, setModal] = useState<any>(null)
   const [salaryModal, setSalaryModal] = useState<any>(null)
   const [saving, setSaving] = useState(false)
@@ -216,7 +220,7 @@ export default function EmployeesPage() {
       void fetchAll()
     } catch (error) {
       console.error('[Employees] save failed:', error)
-      setMsg('ဝန်ထမ်းအချက်အလက် သိမ်းဆည်း၍မရပါ။ ပြန်ကြိုးစားပါ။')
+      setMsg(error instanceof Error ? error.message : 'ဝန်ထမ်းအချက်အလက် သိမ်းဆည်း၍မရပါ။ ပြန်ကြိုးစားပါ။')
     } finally {
       setSaving(false)
     }
@@ -237,32 +241,53 @@ export default function EmployeesPage() {
     })
   }
 
+  const closeSalaryModal = () => {
+    discardUnsubmittedRequest('erp2:employee-salary:pending', salaryRequestKey)
+    setSalaryRequestKey(null)
+    setSalaryModal(null)
+    setMsg('')
+  }
+
   const handlePaySalary = async () => {
     if (!canPaySalary || !salaryModal) return
     const amt = Number(salaryModal.amount||0)
     if (!Number.isFinite(amt) || amt <= 0) { setMsg(tAny.emp_err_amount); return }
+    if (salaryModal.paid_by === 'bank' && !salaryModal.bank_account_id) {
+      setMsg('Bank Account ကို ရွေးချယ်ပါ။')
+      return
+    }
     setSaving(true)
     setMsg('')
     try {
       const cid = await getCompanyId()
       if (!cid) throw new Error('Missing company context')
-      const desc = `${salaryModal.type==='salary'?tAny.emp_pay_salary:salaryModal.type==='bonus'?tAny.emp_pay_bonus:tAny.emp_pay_deduction} - ${salaryModal.emp_name}${salaryModal.note?' ('+salaryModal.note+')':''}`
-      const { error } = await supabase.from('expenses').insert({
-        company_id: cid,
-        expense_date: salaryModal.date,
-        category: salaryModal.type==='salary' ? (tAny.exp_cat_salary||'လစာ') : salaryModal.type==='bonus' ? 'Bonus' : 'ဒဏ်ကြေး/နုတ်',
-        description: desc,
-        amount: amt,
-        paid_by: salaryModal.paid_by||'cash',
-        ref_type: 'employee',
+      const desc = `${salaryModal.type==='salary'?tAny.emp_pay_salary:tAny.emp_pay_bonus} - ${salaryModal.emp_name}${salaryModal.note?' ('+salaryModal.note+')':''}`
+      const requestPayload = {
+        p_expense_date: salaryModal.date,
+        p_category: salaryModal.type === 'salary' ? (tAny.exp_cat_salary || 'လစာ') : 'Bonus',
+        p_description: desc,
+        p_amount: amt,
+        p_paid_by: salaryModal.paid_by || 'cash',
+        p_bank_account_id: salaryModal.paid_by === 'bank' ? salaryModal.bank_account_id : null,
+        p_ref_type: 'employee',
+        p_ref_id: salaryModal.emp_id,
+      }
+      const idempotencyKey = await getPendingRequestKey('erp2:employee-salary:pending', requestPayload)
+      setSalaryRequestKey(idempotencyKey)
+      markPendingRequestAttempted('erp2:employee-salary:pending', idempotencyKey)
+      const { error } = await supabase.rpc('rpc_record_expense_v2', {
+        p_idempotency_key: idempotencyKey,
+        ...requestPayload,
       })
       if (error) throw error
+      clearPendingRequest('erp2:employee-salary:pending', idempotencyKey)
+      setSalaryRequestKey(null)
       setSalaryModal(null)
       setMsg('')
       void fetchAll()
     } catch (error) {
       console.error('[Employees] salary expense failed:', error)
-      setMsg('လစာ/Bonus ငွေစာရင်း သိမ်းဆည်း၍မရပါ။ ပြန်ကြိုးစားပါ။')
+      setMsg(error instanceof Error ? error.message : 'လစာ/Bonus ငွေပေးချေမှု မအောင်မြင်ပါ။ စာရင်းကို ပြန်စစ်ပြီးမှ ထပ်ကြိုးစားပါ။')
     } finally {
       setSaving(false)
     }
@@ -311,7 +336,7 @@ export default function EmployeesPage() {
               {e.join_date&&<p className="text-xs text-ink-muted mb-2"><Calendar className="inline w-3.5 h-3.5 mr-1" />{e.join_date}</p>}
               {e.notes&&<p className="text-xs text-ink-muted mb-2"><StickyNote className="inline w-3.5 h-3.5 mr-1" />{e.notes}</p>}
               <div className="flex gap-2">
-                {canPaySalary && <button onClick={()=>setSalaryModal({emp_id:e.id,emp_name:e.full_name,amount:String(e.base_salary||''),type:'salary',date:getLocalDateInput(),paid_by:'cash',note:''})}
+                {canPaySalary && <button onClick={()=>setSalaryModal({emp_id:e.id,emp_name:e.full_name,amount:String(e.base_salary||''),type:'salary',date:getLocalDateInput(),paid_by:'cash',bank_account_id:'',note:''})}
                   className="flex-1 py-1.5 bg-green-500 text-white rounded-lg text-xs min-h-11 active:scale-95 hover:brightness-110">{tAny.emp_pay_btn}</button>}
                 <button onClick={()=>setModal({...e,base_salary:String(e.base_salary||''),salary_effective_from:e.salary_effective_from||getLocalDateInput()})}
                   className="flex-1 py-1.5 bg-yellow-500 text-white rounded-lg text-xs min-h-11 active:scale-95 hover:brightness-110">{t.btn_edit}</button>
@@ -358,7 +383,7 @@ export default function EmployeesPage() {
                   </td>
                   <td className="p-3 text-center">
                     <div className="flex gap-1 justify-center">
-                      {canPaySalary && <button onClick={()=>setSalaryModal({emp_id:e.id,emp_name:e.full_name,amount:String(e.base_salary||''),type:'salary',date:getLocalDateInput(),paid_by:'cash',note:''})}
+                      {canPaySalary && <button onClick={()=>setSalaryModal({emp_id:e.id,emp_name:e.full_name,amount:String(e.base_salary||''),type:'salary',date:getLocalDateInput(),paid_by:'cash',bank_account_id:'',note:''})}
                         className="px-2 py-1 bg-green-500 text-white rounded text-xs min-h-11 min-w-11 active:scale-95 hover:brightness-110" aria-label={tAny.emp_pay_btn}><Banknote className="w-4 h-4 mx-auto" /></button>}
                       <button onClick={()=>setModal({...e,base_salary:String(e.base_salary||''),salary_effective_from:e.salary_effective_from||getLocalDateInput()})}
                         className="px-2 py-1 bg-yellow-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110">{t.btn_edit}</button>
@@ -454,7 +479,7 @@ export default function EmployeesPage() {
       )}</ERPModal>
 
       {/* Salary Modal */}
-      <ERPModal open={!!salaryModal} onClose={() => setSalaryModal(null)} ariaLabel={tAny.emp_pay_title}>{salaryModal&&(
+      <ERPModal open={!!salaryModal} onClose={closeSalaryModal} ariaLabel={tAny.emp_pay_title}>{salaryModal&&(
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-end md:items-center justify-center z-50">
           <div className="bg-surface-1 rounded-t-2xl md:rounded-xl p-5 w-full md:max-w-md shadow-xl">
             <h2 className="text-lg font-bold mb-1"><Banknote className="inline w-5 h-5 mr-1.5 align-[-2px]" />{salaryModal.emp_name}</h2>
@@ -463,10 +488,10 @@ export default function EmployeesPage() {
               <div>
                 <label className="block text-xs font-medium text-ink-secondary mb-2">{tAny.emp_pay_type}</label>
                 <div className="flex gap-2">
-                  {(['salary','bonus','deduction'] as const).map(v=>(
+                  {(['salary','bonus'] as const).map(v=>(
                     <button key={v} onClick={()=>setSalaryModal({...salaryModal,type:v})} aria-pressed={salaryModal.type===v}
                       className={`flex-1 py-2 min-h-11 rounded-lg text-xs font-medium border ${salaryModal.type===v?'bg-[var(--color-primary)] text-white border-[var(--color-primary)]':'bg-surface-1'}`}>
-                      {v==='salary'?tAny.emp_pay_salary:v==='bonus'?tAny.emp_pay_bonus:tAny.emp_pay_deduction}
+                      {v==='salary'?tAny.emp_pay_salary:tAny.emp_pay_bonus}
                     </button>
                   ))}
                 </div>
@@ -487,13 +512,39 @@ export default function EmployeesPage() {
                 <label className="block text-xs font-medium text-ink-secondary mb-2">{tAny.emp_pay_method}</label>
                 <div className="flex gap-2">
                   {(['cash','bank'] as const).map(v=>(
-                    <button key={v} onClick={()=>setSalaryModal({...salaryModal,paid_by:v})} aria-pressed={salaryModal.paid_by===v}
+                    <button key={v} onClick={()=>{
+                      setSalaryModal({...salaryModal,paid_by:v})
+                      if (v === 'bank' && salaryBankAccounts.length === 0 && !salaryBankAccountsLoading) {
+                        setSalaryBankAccountsLoading(true)
+                        void (async () => {
+                          const cid = await getCompanyId()
+                          if (!cid) throw new Error('Missing company context')
+                          const { data, error } = await supabase.from('bank_accounts')
+                            .select('id,account_name').eq('company_id', cid)
+                            .eq('is_active', true).eq('is_deleted', false).order('account_name')
+                          if (error) throw error
+                          setSalaryBankAccounts(data || [])
+                          if (!data?.length) setMsg('အသုံးပြုနိုင်သော Bank Account မရှိပါ။')
+                        })().catch(error => {
+                          console.error('[Employees] bank account lookup failed:', error)
+                          setMsg('Bank Account စာရင်း ရယူ၍မရပါ။')
+                        }).finally(() => setSalaryBankAccountsLoading(false))
+                      }
+                    }} aria-pressed={salaryModal.paid_by===v}
                       className={`flex-1 py-2 min-h-11 rounded-lg text-xs font-medium border ${salaryModal.paid_by===v?'bg-green-600 text-white border-green-600':'bg-surface-1'}`}>
                       {v==='cash'?tAny.emp_pay_cash:tAny.emp_pay_bank}
                     </button>
                   ))}
                 </div>
               </div>
+              {salaryModal.paid_by === 'bank' && <div>
+                <label className="block text-xs font-medium text-ink-secondary mb-1">Bank Account</label>
+                <select value={salaryModal.bank_account_id || ''} onChange={e=>setSalaryModal({...salaryModal,bank_account_id:e.target.value})}
+                  disabled={salaryBankAccountsLoading} className="w-full p-2.5 border rounded-lg text-sm">
+                  <option value="">{salaryBankAccountsLoading ? 'Loading...' : 'Bank Account ရွေးပါ'}</option>
+                  {salaryBankAccounts.map((account:any)=><option key={account.id} value={account.id}>{account.account_name}</option>)}
+                </select>
+              </div>}
               <div>
                 <label className="block text-xs font-medium text-ink-secondary mb-1">{tAny.emp_pay_note}</label>
                 <input type="text" value={salaryModal.note||''} onChange={e=>setSalaryModal({...salaryModal,note:e.target.value})}
@@ -502,7 +553,7 @@ export default function EmployeesPage() {
             </div>
             {msg&&<p className={'text-sm mt-3 '+(msg.includes('✓')?'text-success':'text-danger')}>{msg}</p>}
             <div className="flex gap-2 mt-4">
-              <button onClick={()=>!saving && (setSalaryModal(null),setMsg(''))} disabled={saving} className="flex-1 py-2.5 border rounded-lg text-sm disabled:opacity-50 min-h-11">{t.btn_cancel}</button>
+              <button onClick={()=>!saving && closeSalaryModal()} disabled={saving} className="flex-1 py-2.5 border rounded-lg text-sm disabled:opacity-50 min-h-11">{t.btn_cancel}</button>
               <button onClick={handlePaySalary} disabled={saving} className="flex-1 py-2.5 bg-green-600 text-white rounded-lg text-sm disabled:opacity-50 min-h-11">
                 {saving?t.settings_saving:tAny.emp_pay_confirm}
               </button>
