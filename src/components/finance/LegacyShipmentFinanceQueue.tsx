@@ -68,6 +68,7 @@ export default function LegacyShipmentFinanceQueue() {
   const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
   const [hasMore, setHasMore] = useState(false)
+  const [nextOffset, setNextOffset] = useState(0)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -83,6 +84,7 @@ export default function LegacyShipmentFinanceQueue() {
         setRates([])
         setFunctionalCurrency('')
         setHasMore(false)
+        setNextOffset(0)
         setSelectedId('')
         return
       }
@@ -93,7 +95,9 @@ export default function LegacyShipmentFinanceQueue() {
       if (rpcError) throw rpcError
       const companyAfter = await getCompanyId()
       if (companyAfter !== companyBefore) throw new Error('Active company changed during Finance Queue refresh')
-      setItems(((data as any)?.items || []) as QueueItem[])
+      const firstPage = ((data as any)?.items || []) as QueueItem[]
+      setItems(firstPage)
+      setNextOffset(firstPage.length)
       setHasMore(Boolean((data as any)?.has_more))
       setSuppliers(((data as any)?.suppliers || []) as Supplier[])
       setRates(((data as any)?.fx_rates || []) as FxRate[])
@@ -105,6 +109,7 @@ export default function LegacyShipmentFinanceQueue() {
       setRates([])
       setFunctionalCurrency('')
       setHasMore(false)
+      setNextOffset(0)
       setSelectedId('')
       setError(`Legacy Shipment Finance Queue ကို ရယူ၍မရပါ။ (Error Code: ${code})`)
     } finally {
@@ -123,7 +128,7 @@ export default function LegacyShipmentFinanceQueue() {
       if (!companyBefore) throw new Error('No active company')
       const { data, error: rpcError } = await supabase.rpc('rpc_legacy_shipment_finance_queue_v1', {
         p_limit: 250,
-        p_offset: items.length,
+        p_offset: nextOffset,
       })
       if (rpcError) throw rpcError
       const companyAfter = await getCompanyId()
@@ -133,7 +138,8 @@ export default function LegacyShipmentFinanceQueue() {
         const existing = new Set(current.map(item => item.cost_line_id))
         return [...current, ...batch.filter(item => !existing.has(item.cost_line_id))]
       })
-      setHasMore(Boolean((data as any)?.has_more))
+      setNextOffset(current => current + batch.length)
+      setHasMore(Boolean((data as any)?.has_more) && batch.length > 0)
     } catch (cause) {
       const code = typeof (cause as any)?.code === 'string' ? (cause as any).code : 'UNKNOWN'
       setError(`Finance Queue အချက်အလက်ထပ်မံရယူ၍မရပါ။ (Error Code: ${code})`)
@@ -233,7 +239,7 @@ export default function LegacyShipmentFinanceQueue() {
         </div>
         <div className="flex items-center gap-2">
           <span className="erp-record-count">{items.length}</span>
-          <button type="button" onClick={() => void load()} disabled={loading || saving} className="erp-record-action" aria-label="Refresh Finance Queue">
+          <button type="button" onClick={() => void load()} disabled={loading || loadingMore || saving} className="erp-record-action" aria-label="Refresh Finance Queue">
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
         </div>
