@@ -181,6 +181,10 @@ BEGIN
  v_result:=public.rpc_save_shipment_v2(
    NULL,'shipment-purchase-pending-01','purchase',v_purchase,'2026-12-21','road','Purchase Carrier',
    NULL,NULL,'Origin','Destination','fixed',75,NULL,NULL,'Pending freight','delivered','MMK');
+ IF (SELECT count(*) FROM public.purchase_shipment_costs WHERE shipment_id=(v_result->>'shipment_id')::uuid)<>0
+    OR (SELECT count(*) FROM public.expenses WHERE ref_id=(v_result->>'shipment_id')::uuid)<>0 THEN
+   RAISE EXCEPTION 'Purchase Shipment delivery created a legacy Cash Expense or expense-linked cost row';
+ END IF;
  BEGIN
    INSERT INTO public.grn(purchase_id,company_id) VALUES(v_purchase,'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
    RAISE EXCEPTION 'GRN accepted a Purchase with unintegrated Legacy Shipment freight';
