@@ -104,6 +104,7 @@ grant insert (company_id, employee_id, base_salary, effective_from, change_reaso
 grant update (company_id, employee_id, base_salary, effective_from, change_reason)
   on public.employee_salary_profiles to authenticated;
 grant select on public.employee_salary_history to authenticated;
+revoke all on sequence public.employee_salary_history_id_seq from public, anon, authenticated;
 
 -- History is append-only for API callers. This narrowly scoped trigger is the
 -- only authenticated write path into the history table.
