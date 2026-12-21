@@ -230,7 +230,25 @@ BEGIN
    '20000000-0000-4000-8000-000000000002',
    '20000000-0000-4000-8000-000000000003',now(),'Synthetic pagination test',
    'scale-fx-rate-'||g,repeat('b',64)
- FROM generate_series(1,51) g;
+ FROM generate_series(1,1001) g;
+ ANALYZE public.fx_rates;
+ TRUNCATE queue_supplier_explain;
+ FOR plan_line IN EXECUTE $fx_explain$
+   EXPLAIN (ANALYZE,BUFFERS)
+   SELECT r.id,r.effective_date,r.rate FROM public.fx_rates r
+   WHERE r.company_id='10000000-0000-4000-8000-000000000001'
+     AND r.status='approved' AND r.source_currency_code='USD'
+     AND r.functional_currency_code='MMK'
+     AND r.effective_date<=(now() AT TIME ZONE 'Asia/Yangon')::date
+   ORDER BY r.effective_date DESC,r.id LIMIT 51
+ $fx_explain$ LOOP
+   INSERT INTO queue_supplier_explain(plan) VALUES(plan_line);
+ END LOOP;
+ SELECT string_agg(plan,E'\\n') INTO plan_text FROM queue_supplier_explain;
+ RAISE NOTICE 'Synthetic FX lookup EXPLAIN (ANALYZE, BUFFERS): %',plan_text;
+ IF plan_text NOT LIKE '%fx_rates_lookup_idx%' THEN
+   RAISE EXCEPTION 'Approved FX lookup did not use the measured FX lookup index: %',plan_text;
+ END IF;
  lookup_result:=public.rpc_legacy_shipment_finance_fx_rates_v1(
    'USD',(now() AT TIME ZONE 'Asia/Yangon')::date,50,NULL,NULL
  );
@@ -244,8 +262,9 @@ BEGIN
    (lookup_result->'next_cursor'->>'effective_date')::date,
    (lookup_result->'next_cursor'->>'id')::uuid
  );
- IF jsonb_array_length(lookup_result->'items')<>2
-    OR (lookup_result->>'has_more')::boolean IS NOT FALSE THEN
+ IF jsonb_array_length(lookup_result->'items')<>50
+    OR (lookup_result->>'has_more')::boolean IS NOT TRUE
+    OR lookup_result->'items'->0->>'id'=lookup_result->'items'->49->>'id' THEN
    RAISE EXCEPTION 'FX keyset continuation skipped or duplicated synthetic rates: %',lookup_result;
  END IF;
  IF NOT EXISTS (
