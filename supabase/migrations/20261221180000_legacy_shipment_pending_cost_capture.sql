@@ -76,10 +76,6 @@ begin
   perform public.fn_assert_manual_permission(array['shipments']);
   if v_company_id is null then raise exception 'No company context' using errcode='42501'; end if;
   v_effective_date := coalesce(p_shipment_date, public.fn_company_accounting_date(v_company_id, NULL));
-  SELECT c.accounting_timezone INTO v_accounting_timezone FROM public.companies c WHERE c.id=v_company_id;
-  IF v_accounting_timezone IS NULL THEN
-    RAISE EXCEPTION 'Company accounting timezone is required for Shipment Cost capture' USING ERRCODE='55000';
-  END IF;
   if p_idempotency_key is null or length(trim(p_idempotency_key)) < 8 or length(p_idempotency_key)>128 then
     raise exception 'A valid shipment idempotency key is required' using errcode='22023';
   end if;
@@ -248,6 +244,12 @@ begin
       if exists (select 1 from public.grn where purchase_id=p_ref_id and company_id=v_company_id) then
         raise exception 'Purchase shipment cannot be delivered after GRN receipt; use a controlled landed-cost adjustment' using errcode='22023';
       end if;
+    end if;
+
+    select c.accounting_timezone into v_accounting_timezone
+    from public.companies c where c.id=v_company_id;
+    if v_accounting_timezone is null then
+      raise exception 'Company accounting timezone is required for Shipment Cost capture' using errcode='55000';
     end if;
 
     select p.id into v_actor_profile_id
