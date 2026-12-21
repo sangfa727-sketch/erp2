@@ -298,6 +298,21 @@ END
 $assert$;
 COMMIT;
 
+-- Bank-paid employee expenses succeed when the full permission set is present.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT set_config('test.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+SELECT set_config('test.company_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+SELECT set_config('test.permissions','hr_salary,expenses,bank_accounts',true);
+INSERT INTO public.expenses(id,company_id,expense_date,category,amount,paid_by,ref_type,ref_id)
+VALUES (
+  '70000000-0000-4000-8000-000000000007',
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  current_date,'Salary',1000,'bank','employee',
+  '10000000-0000-4000-8000-000000000001'
+);
+COMMIT;
+
 -- Updating an employee expense from cash to bank must re-check Bank Accounts permission.
 BEGIN;
 SET LOCAL ROLE authenticated;
