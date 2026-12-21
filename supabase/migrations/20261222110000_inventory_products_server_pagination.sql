@@ -69,8 +69,8 @@ begin
         and not coalesce(p.is_deleted, false)
         and (
           v_search = ''
-          or lower(p.name) like v_search || '%'
-          or lower(p.sku) like v_search || '%'
+          or position(v_search in lower(p.name)) > 0
+          or position(v_search in lower(p.sku)) > 0
         )
     ),
     'low_stock_count',
