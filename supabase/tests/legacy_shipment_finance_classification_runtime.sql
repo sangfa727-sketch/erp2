@@ -264,7 +264,7 @@ BEGIN
  );
  IF jsonb_array_length(lookup_result->'items')<>50
     OR (lookup_result->>'has_more')::boolean IS NOT TRUE
-    OR lookup_result->'items'->0->>'id'=lookup_result->'items'->49->>'id' THEN
+    OR lookup_result->'items'->0->>'id'=first_lookup->'items'->49->>'id' THEN
    RAISE EXCEPTION 'FX keyset continuation skipped or duplicated synthetic rates: %',lookup_result;
  END IF;
  IF NOT EXISTS (
