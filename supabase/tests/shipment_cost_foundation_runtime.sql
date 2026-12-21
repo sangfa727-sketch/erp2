@@ -2,6 +2,7 @@
 \i supabase/tests/shipment_cost_foundation_fixture.sql
 \i supabase/migrations/20261219180000_shipment_cost_payable_foundation.sql
 \i supabase/migrations/20261221120000_shipment_cost_legacy_source_foundation.sql
+\i supabase/migrations/20261221170000_legacy_shipment_cost_grn_allocation_foundation.sql
 
 DO $test$
 DECLARE
@@ -34,6 +35,8 @@ DECLARE
   legacy_shipment2 uuid:='b1000000-0000-4000-8000-000000000002';
   legacy_shipment_pending uuid:='b1000000-0000-4000-8000-000000000003';
   legacy_shipment_bad_purchase uuid:='b1000000-0000-4000-8000-000000000004';
+  grn1 uuid:='b2000000-0000-4000-8000-000000000001';
+  grn2 uuid:='b2000000-0000-4000-8000-000000000002';
   payable1 uuid:='c0000000-0000-4000-8000-000000000001';
   bank1 uuid:='d0000000-0000-4000-8000-000000000001';
   carrier1 uuid:='e0000000-0000-4000-8000-000000000001';
@@ -45,12 +48,14 @@ BEGIN
     (supplier1,c1,'supplier',false,'Supplier One'),(customer1,c1,'customer',false,'Customer One'),(supplier2,c2,'supplier',false,'Supplier Two');
   INSERT INTO public.purchases(id,company_id,supplier_id,po_no) VALUES
     (purchase1,c1,supplier1,'PO-TRIP-001'),(purchase2,c2,supplier2,'PO-TRIP-002');
+  INSERT INTO public.grn(id,company_id,purchase_id,received_date) VALUES
+    (grn1,c1,purchase1,current_date),(grn2,c2,purchase2,current_date);
   INSERT INTO public.products VALUES(product1,c1,'box',false),(product2,c2,'box',false);
-  INSERT INTO public.shipments(id,company_id,ref_type,ref_id,status,total_charge) VALUES
-    (legacy_shipment1,c1,'purchase',purchase1,'delivered',50),
-    (legacy_shipment2,c2,'purchase',purchase2,'delivered',50),
-    (legacy_shipment_pending,c1,'purchase',purchase1,'in_transit',25),
-    (legacy_shipment_bad_purchase,c1,'purchase',purchase2,'delivered',30);
+  INSERT INTO public.shipments(id,company_id,ref_type,ref_id,status,total_charge,currency_code) VALUES
+    (legacy_shipment1,c1,'purchase',purchase1,'delivered',50,'MMK'),
+    (legacy_shipment2,c2,'purchase',purchase2,'delivered',50,'MMK'),
+    (legacy_shipment_pending,c1,'purchase',purchase1,'in_transit',25,'MMK'),
+    (legacy_shipment_bad_purchase,c1,'purchase',purchase2,'delivered',30,'MMK');
   INSERT INTO public.purchase_items VALUES(line1,purchase1,product1,10),(line2,purchase1,product1,2);
   INSERT INTO public.bank_accounts VALUES(bank1,c1,true,false);
   PERFORM set_config('test.company_id',c1::text,false);
@@ -194,6 +199,11 @@ BEGIN
     cost_code,description,amount,currency_code,incurred_at,created_by
   ) VALUES(legacy_cost1,c1,'legacy_shipment',legacy_shipment1,NULL,NULL,
     'freight','Legacy shipment freight',50,'MMK',now(),u1);
+  UPDATE public.shipment_cost_lines
+  SET capitalization_class='capitalizable',approval_status='approved',posting_status='posted',
+      functional_currency_code='MMK',fx_rate=1,functional_amount=50,
+      fx_rate_date=current_date,fx_source='isolated fixture: same-currency'
+  WHERE id=legacy_cost1;
   IF NOT EXISTS (
     SELECT 1 FROM public.shipment_cost_lines
     WHERE id=legacy_cost1 AND source_kind='legacy_shipment'
@@ -203,6 +213,57 @@ BEGIN
       AND approval_status='draft' AND posting_status='unposted'
       AND payee_contact_id IS NULL
   ) THEN RAISE EXCEPTION 'Legacy source must be captured as pending, unposted and without inferred payee'; END IF;
+
+  INSERT INTO public.legacy_shipment_cost_grn_allocations(
+    company_id,cost_line_id,purchase_id,grn_id,allocated_amount,functional_currency_code,
+    allocation_basis,purchase_total_value_snapshot,cumulative_received_value_before,
+    cumulative_received_value_after,actor_profile_id,idempotency_key,request_hash
+  ) VALUES(c1,legacy_cost1,purchase1,grn1,20,'MMK','purchase_value',100,0,40,u1,
+    'legacy-grn-0001',repeat('c',64));
+  IF (SELECT coalesce(sum(allocated_amount),0) FROM public.legacy_shipment_cost_grn_allocations
+      WHERE company_id=c1 AND cost_line_id=legacy_cost1)<>20 THEN
+    RAISE EXCEPTION 'Legacy Shipment GRN allocation was not recorded exactly';
+  END IF;
+
+  failed:=false;
+  BEGIN
+    INSERT INTO public.legacy_shipment_cost_grn_allocations(
+      company_id,cost_line_id,purchase_id,grn_id,allocated_amount,functional_currency_code,
+      allocation_basis,purchase_total_value_snapshot,cumulative_received_value_before,
+      cumulative_received_value_after,actor_profile_id,idempotency_key,request_hash
+    ) VALUES(c1,legacy_cost1,purchase1,grn1,31,'MMK','purchase_value',100,40,100,u1,
+      'legacy-grn-0002',repeat('d',64));
+  EXCEPTION WHEN SQLSTATE '22023' THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'GRN allocations above recognized functional cost were accepted'; END IF;
+
+  failed:=false;
+  BEGIN
+    INSERT INTO public.legacy_shipment_cost_grn_allocations(
+      company_id,cost_line_id,purchase_id,grn_id,allocated_amount,functional_currency_code,
+      allocation_basis,purchase_total_value_snapshot,cumulative_received_value_before,
+      cumulative_received_value_after,actor_profile_id,idempotency_key,request_hash
+    ) VALUES(c1,legacy_cost1,purchase1,grn2,1,'MMK','purchase_value',100,40,42,u1,
+      'legacy-grn-0003',repeat('e',64));
+  EXCEPTION WHEN foreign_key_violation THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Cross-company GRN allocation was accepted'; END IF;
+
+  failed:=false;
+  BEGIN
+    UPDATE public.legacy_shipment_cost_grn_allocations SET allocated_amount=19
+    WHERE company_id=c1 AND cost_line_id=legacy_cost1;
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Legacy Shipment GRN allocation was mutable'; END IF;
+
+  failed:=false;
+  BEGIN
+    DELETE FROM public.legacy_shipment_cost_grn_allocations
+    WHERE company_id=c1 AND cost_line_id=legacy_cost1;
+  EXCEPTION WHEN object_not_in_prerequisite_state THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Legacy Shipment GRN allocation was deletable'; END IF;
 
   failed:=false;
   BEGIN
@@ -424,7 +485,10 @@ BEGIN
   IF has_table_privilege('authenticated','public.transport_trips','INSERT')
      OR has_table_privilege('authenticated','public.transport_trip_events','INSERT')
      OR has_table_privilege('authenticated','public.shipment_cost_payables','UPDATE')
-     OR has_table_privilege('authenticated','public.shipment_cost_settlements','DELETE') THEN
+     OR has_table_privilege('authenticated','public.shipment_cost_settlements','DELETE')
+     OR has_table_privilege('authenticated','public.legacy_shipment_cost_grn_allocations','INSERT')
+     OR has_table_privilege('authenticated','public.legacy_shipment_cost_grn_allocations','UPDATE')
+     OR has_table_privilege('authenticated','public.legacy_shipment_cost_grn_allocations','DELETE') THEN
     RAISE EXCEPTION 'Authenticated direct write privileges unexpectedly granted';
   END IF;
   IF NOT has_table_privilege('authenticated','public.transport_trips','SELECT') THEN
