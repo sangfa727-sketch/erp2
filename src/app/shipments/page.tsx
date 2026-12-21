@@ -198,7 +198,7 @@ export default function ShipmentsPage() {
     (s.destination||'').toLowerCase().includes(search.toLowerCase()) ||
     (s.tracking_number||'').toLowerCase().includes(search.toLowerCase())
   )
-  const totalsByCurrency = filtered.reduce((acc,x)=>{const code=x.currency_code||'Unclassified';acc[code]=(acc[code]||0)+Number(x.total_charge||0);return acc},{} as Record<string,number>)
+  const totalsByCurrency = filtered.reduce<Record<string,number>>((acc,x)=>{const code=x.currency_code||'Unclassified';acc[code]=(acc[code]||0)+Number(x.total_charge||0);return acc},{})
 
   return (
     <AppLayout>
