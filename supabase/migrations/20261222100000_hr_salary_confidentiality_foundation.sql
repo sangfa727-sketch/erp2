@@ -97,9 +97,13 @@ using (
   and (public.fn_has_manual_permission(array['employees']::text[]) and public.fn_has_manual_permission(array['hr_salary']::text[]))
 );
 
-grant select, insert, update on public.employee_salary_profiles to authenticated;
+revoke all on public.employee_salary_profiles, public.employee_salary_history from public, anon, authenticated;
+grant select on public.employee_salary_profiles to authenticated;
+grant insert (company_id, employee_id, base_salary, effective_from, change_reason)
+  on public.employee_salary_profiles to authenticated;
+grant update (company_id, employee_id, base_salary, effective_from, change_reason)
+  on public.employee_salary_profiles to authenticated;
 grant select on public.employee_salary_history to authenticated;
-revoke all on public.employee_salary_profiles, public.employee_salary_history from anon;
 
 -- History is append-only for API callers. This narrowly scoped trigger is the
 -- only authenticated write path into the history table.
@@ -112,6 +116,11 @@ as $function$
 declare
   v_employee_name text;
 begin
+  if tg_op = 'UPDATE'
+     and (new.company_id is distinct from old.company_id or new.employee_id is distinct from old.employee_id) then
+    raise exception 'Employee salary ownership keys are immutable' using errcode = '42501';
+  end if;
+
   if tg_op = 'UPDATE'
      and new.base_salary is not distinct from old.base_salary
      and new.effective_from is not distinct from old.effective_from
@@ -166,7 +175,7 @@ on conflict (employee_id) do nothing;
 
 -- Remove broad table-level grants and re-grant only the safe directory columns.
 -- Salary is now available exclusively through the HR Salary protected table.
-revoke all on table public.employees from anon, authenticated;
+revoke all on table public.employees from public, anon, authenticated;
 grant select (
   id, company_id, full_name, position, phone, join_date, notes, is_active, created_at
 ) on public.employees to authenticated;
