@@ -313,7 +313,7 @@ GRANT EXECUTE ON FUNCTION public.rpc_legacy_shipment_finance_fx_rates_v1(text,da
   TO authenticated;
 
 CREATE INDEX IF NOT EXISTS contacts_active_supplier_name_lookup_idx
-  ON public.contacts(company_id,lower(contact_name),id)
+  ON public.contacts(company_id,lower(contact_name),id) INCLUDE(contact_name)
   WHERE lower(contact_type)='supplier' AND NOT coalesce(is_deleted,false);
 
 REVOKE ALL ON FUNCTION public.rpc_legacy_shipment_finance_queue_v1(integer,timestamptz,uuid)
