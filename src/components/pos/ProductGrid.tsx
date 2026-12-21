@@ -25,6 +25,7 @@ export default function ProductGrid({ onAddToCart }: { onAddToCart: (p: any) => 
   const [showScanner, setShowScanner] = useState(false)
   const [scanMessage, setScanMessage] = useState('')
   const requestSequence = useRef(0)
+  const scanSequence = useRef(0)
   const supabase = useMemo(() => createClient(), [])
 
   const fetchProducts = useCallback(async (term: string, page: number, append: boolean, exactMatch = false) => {
@@ -53,8 +54,11 @@ export default function ProductGrid({ onAddToCart }: { onAddToCart: (p: any) => 
     } catch (cause) {
       if (request !== requestSequence.current) return
       console.error('[POS ProductGrid] load failed:', cause)
-      setProducts([])
-      setTotalCount(0)
+      // Preserve already-loaded rows when only a later page fails.
+      if (!append) {
+        setProducts([])
+        setTotalCount(0)
+      }
       setError(cause instanceof Error ? cause.message : 'ကုန်ပစ္စည်းစာရင်း ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
     } finally {
       if (request === requestSequence.current) {
@@ -69,37 +73,54 @@ export default function ProductGrid({ onAddToCart }: { onAddToCart: (p: any) => 
     return () => window.clearTimeout(timer)
   }, [fetchProducts, searchTerm])
 
+  const handleSearchChange = (value: string) => {
+    // Invalidate in-flight requests immediately, not after the debounce delay.
+    requestSequence.current += 1
+    setSearchTerm(value)
+    setProducts([])
+    setTotalCount(0)
+    setLoading(true)
+    setLoadingMore(false)
+    setError('')
+    setScanMessage('')
+  }
+
   const handleBarcodeScan = async (barcode: string) => {
+    const scanRequest = ++scanSequence.current
     setShowScanner(false)
     setScanMessage('')
-    const cid = await getCompanyId()
-    if (!cid) {
-      setScanMessage('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပါ။')
-      return
-    }
-    const { data, error: queryError } = await supabase.rpc('rpc_pos_products_search_v1', {
-      p_company_id: cid,
-      p_search: barcode.trim(),
-      p_page: 1,
-      p_page_size: 100,
-      p_exact_match: true,
-    })
-    if (queryError) {
-      console.error('[POS ProductGrid] barcode lookup failed:', queryError)
-      setScanMessage('Barcode ရှာဖွေမှု မအောင်မြင်ပါ။ ထပ်မံကြိုးစားပါ။')
-      return
-    }
-    const result = data as ProductSearchResult
-    const found = (Array.isArray(result?.products) ? result.products : []).find(p =>
-      p.sku?.toLowerCase() === barcode.trim().toLowerCase()
-      || p.name.toLowerCase() === barcode.trim().toLowerCase()
-    )
-    if (found) {
-      if (Number(found.stock_qty) > 0) onAddToCart({ ...found, cost_price: found.base_cost })
-      else setScanMessage('ဤပစ္စည်း ကုန်လက်ကျန် မရှိပါ။')
-    } else {
-      setSearchTerm(barcode)
-      setScanMessage('Barcode/SKU နှင့် ကိုက်ညီသော ပစ္စည်း မတွေ့ပါ။')
+    const searchValue = barcode.trim()
+    if (!searchValue) return
+    try {
+      const cid = await getCompanyId()
+      if (!cid) throw new Error('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပါ။')
+      const { data, error: queryError } = await supabase.rpc('rpc_pos_products_search_v1', {
+        p_company_id: cid,
+        p_search: searchValue,
+        p_page: 1,
+        p_page_size: 100,
+        p_exact_match: true,
+      })
+      if (queryError) throw queryError
+      const confirmedCompanyId = await getCompanyId()
+      if (confirmedCompanyId !== cid) throw new Error('Active company changed during barcode lookup')
+      if (scanRequest !== scanSequence.current) return
+      const result = data as ProductSearchResult
+      const found = (Array.isArray(result?.products) ? result.products : []).find(p =>
+        p.sku?.toLowerCase() === searchValue.toLowerCase()
+        || p.name.toLowerCase() === searchValue.toLowerCase()
+      )
+      if (found) {
+        if (Number(found.stock_qty) > 0) onAddToCart({ ...found, cost_price: found.base_cost })
+        else setScanMessage('ဤပစ္စည်း ကုန်လက်ကျန် မရှိပါ။')
+      } else {
+        setSearchTerm(searchValue)
+        setScanMessage('Barcode/SKU နှင့် ကိုက်ညီသော ပစ္စည်း မတွေ့ပါ။')
+      }
+    } catch (cause) {
+      if (scanRequest !== scanSequence.current) return
+      console.error('[POS ProductGrid] barcode lookup failed:', cause)
+      setScanMessage(cause instanceof Error ? cause.message : 'Barcode ရှာဖွေမှု မအောင်မြင်ပါ။ ထပ်မံကြိုးစားပါ။')
     }
   }
 
@@ -112,7 +133,7 @@ export default function ProductGrid({ onAddToCart }: { onAddToCart: (p: any) => 
           type="text"
           placeholder={t.product_search}
           value={searchTerm}
-          onChange={e => setSearchTerm(e.target.value)}
+          onChange={e => handleSearchChange(e.target.value)}
           className="pos-search flex-1 px-3 outline-none text-sm" autoComplete="off" inputMode="search"
         />
         <button
