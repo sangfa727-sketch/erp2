@@ -234,7 +234,7 @@ BEGIN
   ) VALUES(c1,legacy_cost1,purchase1,grn1,allocation_event,journal_group,16.666667,'MMK','purchase_value',12,0,4,u1,
     'legacy-grn-0001',repeat('c',64));
   IF (SELECT coalesce(sum(allocated_amount),0) FROM public.legacy_shipment_cost_grn_allocations
-      WHERE company_id=c1 AND cost_line_id=legacy_cost1)<>20 THEN
+      WHERE company_id=c1 AND cost_line_id=legacy_cost1)<>16.666667 THEN
     RAISE EXCEPTION 'Legacy Shipment GRN allocation was not recorded exactly';
   END IF;
 
@@ -253,8 +253,8 @@ BEGIN
   failed:=false;
   BEGIN
     INSERT INTO public.legacy_shipment_cost_grn_allocations(
-      company_id,cost_line_id,purchase_id,grn_id,allocated_amount,functional_currency_code,
-      allocation_basis,purchase_total_value_snapshot,cumulative_received_value_before,
+      company_id,cost_line_id,purchase_id,grn_id,source_event_id,ledger_entry_group_id,
+      allocated_amount,functional_currency_code,allocation_basis,purchase_total_value_snapshot,cumulative_received_value_before,
       cumulative_received_value_after,actor_profile_id,idempotency_key,request_hash
     ) VALUES(c1,legacy_cost1,purchase1,grn2,allocation_event,journal_group,1,'MMK','purchase_value',12,4,5,u1,
       'legacy-grn-0003',repeat('e',64));
