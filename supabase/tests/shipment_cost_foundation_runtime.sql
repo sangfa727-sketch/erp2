@@ -215,11 +215,12 @@ BEGIN
       fx_rate_date=current_date,fx_source='isolated fixture: same-currency'
   WHERE id=legacy_cost1;
 
+  UPDATE public.purchase_items SET received_qty=4 WHERE id=line1;
   INSERT INTO public.legacy_shipment_cost_grn_allocations(
     company_id,cost_line_id,purchase_id,grn_id,allocated_amount,functional_currency_code,
     allocation_basis,purchase_total_value_snapshot,cumulative_received_value_before,
     cumulative_received_value_after,actor_profile_id,idempotency_key,request_hash
-  ) VALUES(c1,legacy_cost1,purchase1,grn1,20,'MMK','purchase_value',100,0,40,u1,
+  ) VALUES(c1,legacy_cost1,purchase1,grn1,16.666667,'MMK','purchase_value',12,0,4,u1,
     'legacy-grn-0001',repeat('c',64));
   IF (SELECT coalesce(sum(allocated_amount),0) FROM public.legacy_shipment_cost_grn_allocations
       WHERE company_id=c1 AND cost_line_id=legacy_cost1)<>20 THEN
@@ -232,7 +233,7 @@ BEGIN
       company_id,cost_line_id,purchase_id,grn_id,allocated_amount,functional_currency_code,
       allocation_basis,purchase_total_value_snapshot,cumulative_received_value_before,
       cumulative_received_value_after,actor_profile_id,idempotency_key,request_hash
-    ) VALUES(c1,legacy_cost1,purchase1,grn1,31,'MMK','purchase_value',100,40,100,u1,
+    ) VALUES(c1,legacy_cost1,purchase1,grn1,33.333334,'MMK','purchase_value',12,4,12,u1,
       'legacy-grn-0002',repeat('d',64));
   EXCEPTION WHEN SQLSTATE '22023' THEN failed:=true;
   END;
@@ -244,7 +245,7 @@ BEGIN
       company_id,cost_line_id,purchase_id,grn_id,allocated_amount,functional_currency_code,
       allocation_basis,purchase_total_value_snapshot,cumulative_received_value_before,
       cumulative_received_value_after,actor_profile_id,idempotency_key,request_hash
-    ) VALUES(c1,legacy_cost1,purchase1,grn2,1,'MMK','purchase_value',100,40,42,u1,
+    ) VALUES(c1,legacy_cost1,purchase1,grn2,1,'MMK','purchase_value',12,4,5,u1,
       'legacy-grn-0003',repeat('e',64));
   EXCEPTION WHEN insufficient_privilege OR foreign_key_violation THEN failed:=true;
   END;
