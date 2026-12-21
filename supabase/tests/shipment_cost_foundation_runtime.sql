@@ -1,6 +1,6 @@
 \set ON_ERROR_STOP on
 \i supabase/tests/shipment_cost_foundation_fixture.sql
-\i supabase/migrations/20261219180000_shipment_cost_payable_foundation.sql
+\i supabase/migrations/20261219180000_shipment_cost_payable_foundation.sql\n\i supabase/migrations/20261221120000_shipment_cost_legacy_source_foundation.sql
 
 DO $test$
 DECLARE
@@ -28,6 +28,10 @@ DECLARE
   stage_cargo2 uuid:='a0000000-0000-4000-8000-000000000002';
   stage_cargo3 uuid:='a0000000-0000-4000-8000-000000000003';
   cost1 uuid:='b0000000-0000-4000-8000-000000000001';
+  legacy_cost1 uuid:='b0000000-0000-4000-8000-000000000002';
+  legacy_shipment1 uuid:='b1000000-0000-4000-8000-000000000001';
+  legacy_shipment2 uuid:='b1000000-0000-4000-8000-000000000002';
+  legacy_shipment_pending uuid:='b1000000-0000-4000-8000-000000000003';
   payable1 uuid:='c0000000-0000-4000-8000-000000000001';
   bank1 uuid:='d0000000-0000-4000-8000-000000000001';
   carrier1 uuid:='e0000000-0000-4000-8000-000000000001';
@@ -40,6 +44,10 @@ BEGIN
   INSERT INTO public.purchases(id,company_id,supplier_id,po_no) VALUES
     (purchase1,c1,supplier1,'PO-TRIP-001'),(purchase2,c2,supplier2,'PO-TRIP-002');
   INSERT INTO public.products VALUES(product1,c1,'box',false),(product2,c2,'box',false);
+  INSERT INTO public.shipments(id,company_id,ref_type,ref_id,status,total_charge) VALUES
+    (legacy_shipment1,c1,'purchase',purchase1,'delivered',50),
+    (legacy_shipment2,c2,'purchase',purchase2,'delivered',50),
+    (legacy_shipment_pending,c1,'purchase',purchase1,'in_transit',25);
   INSERT INTO public.purchase_items VALUES(line1,purchase1,product1,10),(line2,purchase1,product1,2);
   INSERT INTO public.bank_accounts VALUES(bank1,c1,true,false);
   PERFORM set_config('test.company_id',c1::text,false);
@@ -173,6 +181,66 @@ BEGIN
     payee_contact_id,incurred_at,capitalization_class,created_by
   ) VALUES(cost1,c1,trip1,stage1,'freight','Freight charge',100,'MMK',
     supplier1,now(),'capitalizable',u1);
+
+  -- Legacy source identity is additive and cannot be confused with Trip rows.
+  INSERT INTO public.shipment_cost_lines(
+    id,company_id,source_kind,legacy_shipment_id,trip_id,stage_id,
+    cost_code,description,amount,currency_code,incurred_at,created_by
+  ) VALUES(legacy_cost1,c1,'legacy_shipment',legacy_shipment1,NULL,NULL,
+    'freight','Legacy shipment freight',50,'MMK',now(),u1);
+  IF NOT EXISTS (
+    SELECT 1 FROM public.shipment_cost_lines
+    WHERE id=legacy_cost1 AND source_kind='legacy_shipment'
+      AND trip_id IS NULL AND stage_id IS NULL
+      AND legacy_shipment_id=legacy_shipment1
+      AND capitalization_class='pending_policy'
+      AND approval_status='draft' AND posting_status='unposted'
+      AND payee_contact_id IS NULL
+  ) THEN RAISE EXCEPTION 'Legacy source must be captured as pending, unposted and without inferred payee'; END IF;
+
+  failed:=false;
+  BEGIN
+    INSERT INTO public.shipment_cost_lines(
+      company_id,source_kind,legacy_shipment_id,trip_id,stage_id,
+      cost_code,description,amount,currency_code,incurred_at,created_by
+    ) VALUES(c1,'legacy_shipment',legacy_shipment2,NULL,NULL,
+      'freight','Cross-company source',50,'MMK',now(),u1);
+  EXCEPTION WHEN insufficient_privilege THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Cross-company Legacy Shipment source was accepted'; END IF;
+
+  failed:=false;
+  BEGIN
+    INSERT INTO public.shipment_cost_lines(
+      company_id,source_kind,legacy_shipment_id,trip_id,stage_id,
+      cost_code,description,amount,currency_code,incurred_at,created_by
+    ) VALUES(c1,'legacy_shipment',legacy_shipment1,NULL,NULL,
+      'freight','Mismatched amount',49,'MMK',now(),u1);
+  EXCEPTION WHEN SQLSTATE '22023' THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Legacy source amount mismatch was accepted'; END IF;
+
+  failed:=false;
+  BEGIN
+    INSERT INTO public.shipment_cost_lines(
+      company_id,source_kind,legacy_shipment_id,trip_id,stage_id,
+      cost_code,description,amount,currency_code,incurred_at,created_by
+    ) VALUES(c1,'legacy_shipment',legacy_shipment_pending,NULL,NULL,
+      'freight','Undelivered source',25,'MMK',now(),u1);
+  EXCEPTION WHEN SQLSTATE '22023' THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Undelivered Legacy Shipment source was accepted'; END IF;
+
+  failed:=false;
+  BEGIN
+    INSERT INTO public.shipment_cost_lines(
+      company_id,source_kind,legacy_shipment_id,trip_id,stage_id,
+      cost_code,description,amount,currency_code,incurred_at,created_by
+    ) VALUES(c1,'legacy_shipment',legacy_shipment1,trip1,NULL,
+      'freight','Mixed source identity',50,'MMK',now(),u1);
+  EXCEPTION WHEN check_violation THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Mixed Trip and Legacy source shape was accepted'; END IF;
 
   failed:=false;
   BEGIN
@@ -319,7 +387,7 @@ BEGIN
   SELECT count(*) INTO n FROM public.transport_trips;
   IF n<>0 THEN RAISE EXCEPTION 'AP-only staff must not read transport trip operational records'; END IF;
   SELECT count(*) INTO n FROM public.shipment_cost_lines;
-  IF n<>1 THEN RAISE EXCEPTION 'AP-only staff must read their company shipment cost source'; END IF;
+  IF n<>2 THEN RAISE EXCEPTION 'AP-only staff must read both company shipment cost sources; got %',n; END IF;
 END
 $ap_scope$;
 SELECT set_config('test.permissions','shipments,ap',false);
