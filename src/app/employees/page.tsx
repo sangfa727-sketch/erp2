@@ -38,6 +38,7 @@ export default function EmployeesPage() {
   const [permissionsReady, setPermissionsReady] = useState(false)
   const [canManageSalary, setCanManageSalary] = useState(false)
   const [canPaySalary, setCanPaySalary] = useState(false)
+  const [canUseSalaryBank, setCanUseSalaryBank] = useState(false)
   const [salaryBankAccounts, setSalaryBankAccounts] = useState<any[]>([])
   const [salaryBankAccountsLoading, setSalaryBankAccountsLoading] = useState(false)
   const [salaryRequestKey, setSalaryRequestKey] = useState<string | null>(null)
@@ -151,6 +152,7 @@ export default function EmployeesPage() {
       const salaryAccess = hasAll || permissions.includes('hr_salary')
       setCanManageSalary(salaryAccess)
       setCanPaySalary(salaryAccess && (hasAll || permissions.includes('expenses')))
+      setCanUseSalaryBank(hasAll || permissions.includes('bank_accounts'))
       setPermissionsReady(true)
     })
     return () => { active = false }
@@ -252,6 +254,10 @@ export default function EmployeesPage() {
     if (!canPaySalary || !salaryModal) return
     const amt = Number(salaryModal.amount||0)
     if (!Number.isFinite(amt) || amt <= 0) { setMsg(tAny.emp_err_amount); return }
+    if (salaryModal.paid_by === 'bank' && !canUseSalaryBank) {
+      setMsg('Bank Account အသုံးပြုခွင့် မရှိပါ။')
+      return
+    }
     if (salaryModal.paid_by === 'bank' && !salaryModal.bank_account_id) {
       setMsg('Bank Account ကို ရွေးချယ်ပါ။')
       return
@@ -512,7 +518,7 @@ export default function EmployeesPage() {
                 <label className="block text-xs font-medium text-ink-secondary mb-2">{tAny.emp_pay_method}</label>
                 <div className="flex gap-2">
                   {(['cash','bank'] as const).map(v=>(
-                    <button key={v} onClick={()=>{
+                    <button key={v} disabled={v === 'bank' && !canUseSalaryBank} onClick={()=>{
                       setSalaryModal({...salaryModal,paid_by:v})
                       if (v === 'bank' && salaryBankAccounts.length === 0 && !salaryBankAccountsLoading) {
                         setSalaryBankAccountsLoading(true)
