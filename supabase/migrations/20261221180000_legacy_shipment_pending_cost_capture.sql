@@ -331,6 +331,11 @@ BEGIN
       AND l.source_kind='legacy_shipment'
       AND s.ref_type='purchase' AND s.ref_id=NEW.purchase_id
       AND s.status='delivered' AND s.total_charge>0
+      AND l.approval_status<>'rejected'
+      AND (
+        l.capitalization_class IN ('pending_policy','capitalizable')
+        OR l.approval_status IN ('draft','submitted')
+      )
   ) THEN
     RAISE EXCEPTION 'GRN blocked: Legacy Shipment freight must be classified, recognized and integrated into Inventory landed cost before receipt' USING ERRCODE='55000';
   END IF;
