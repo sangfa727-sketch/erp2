@@ -306,7 +306,7 @@ export default function ShipmentsPage() {
                     {s.vehicle_number&&<div><Car className="inline w-3.5 h-3.5 mr-1" />{s.vehicle_number}</div>}
                     {s.tracking_number&&<div><Package className="inline w-3.5 h-3.5 mr-1" />{s.tracking_number}</div>}
                   </td>
-                  <td className="p-3 text-right font-bold text-info">K {Number(s.total_charge).toLocaleString()}</td>
+                  <td className="p-3 text-right font-bold text-info">{s.currency_code || "Unclassified"} {Number(s.total_charge).toLocaleString()}</td>
                   <td className="p-3 text-center">
                     <span className={`text-xs px-2 py-1 rounded-full ${STATUS_COLORS[s.status]}`}>{STATUS_LABELS[s.status as keyof typeof STATUS_LABELS]}</span>
                   </td>
@@ -464,7 +464,7 @@ export default function ShipmentsPage() {
               </div>
               {modal.ref_type === 'purchase' && (
                 <div className="rounded-lg border border-info-border bg-info-bg p-3 text-xs text-info">
-                  Purchase သယ်ယူပို့ဆောင်ရေးအဆင့်အားလုံးကို GRN မတိုင်မီ Delivered သို့မဟုတ် Cancelled လုပ်ပါ။ Delivered ဖြစ်သော Freight ကို Landed Cost ထဲသို့ ထည့်သွင်းပြီး GRN တွင် Inventory သို့ Capitalize လုပ်မည်။
+                  လက်ရှိ Legacy workflow တွင် Delivered ဖြစ်သောအခါ Expense/Cash flow ဆက်လက်အသုံးပြုနေဆဲဖြစ်သည်။ Finance Recognition နှင့် GRN Bridge ပြီးစီးသည်အထိ ငွေကြေးစာရင်းသက်ရောက်မှုကို သေချာစစ်ဆေးပါ။
                 </div>
               )}
               <div>
