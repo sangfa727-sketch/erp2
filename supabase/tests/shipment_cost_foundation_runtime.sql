@@ -75,7 +75,7 @@ BEGIN
     (legacy_shipment2,c2,'purchase',purchase2,'delivered',50,'MMK'),
     (legacy_shipment_pending,c1,'purchase',purchase1,'in_transit',25,'MMK'),
     (legacy_shipment_bad_purchase,c1,'purchase',purchase2,'delivered',30,'MMK');
-  INSERT INTO public.purchase_items VALUES(line1,purchase1,product1,10),(line2,purchase1,product1,2);
+  INSERT INTO public.purchase_items(id,purchase_id,product_id,qty,received_qty) VALUES(line1,purchase1,product1,10,0),(line2,purchase1,product1,2,0);
   INSERT INTO public.bank_accounts VALUES(bank1,c1,true,false);
   PERFORM set_config('test.company_id',c1::text,false);
   PERFORM set_config('test.permissions','shipments,ap',false);
