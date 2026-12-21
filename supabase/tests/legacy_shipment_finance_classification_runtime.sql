@@ -1,0 +1,163 @@
+\set ON_ERROR_STOP on
+\i supabase/tests/shipment_cost_fx_snapshot_fixture.sql
+\i supabase/migrations/20261219180000_shipment_cost_payable_foundation.sql
+\i supabase/migrations/20261219210000_multi_currency_fx_foundation.sql
+\i supabase/migrations/20261219230000_fx_conversion_snapshot_engine.sql
+\i supabase/migrations/20261219240000_shipment_cost_fx_snapshot_integration.sql
+\i supabase/migrations/20261219250000_shipment_cost_approval_lifecycle.sql
+\i supabase/migrations/20261221120000_shipment_cost_legacy_source_foundation.sql
+\i supabase/migrations/20261221200000_legacy_shipment_finance_classification.sql
+
+DO $test$
+DECLARE
+ c1 uuid:='10000000-0000-4000-8000-000000000001';
+ c2 uuid:='10000000-0000-4000-8000-000000000002';
+ owner1 uuid:='20000000-0000-4000-8000-000000000001';
+ fin1 uuid:='20000000-0000-4000-8000-000000000002';
+ fin2 uuid:='20000000-0000-4000-8000-000000000003';
+ owner2 uuid:='20000000-0000-4000-8000-000000000004';
+ supplier1 uuid:='50000000-0000-4000-8000-000000000001';
+ supplier2 uuid:='50000000-0000-4000-8000-000000000002';
+ purchase1 uuid:='60000000-0000-4000-8000-000000000001';
+ shipment1 uuid:='70000000-0000-4000-8000-000000000001';
+ shipment2 uuid:='70000000-0000-4000-8000-000000000002';
+ shipment3 uuid:='70000000-0000-4000-8000-000000000003';
+ cost1 uuid:='80000000-0000-4000-8000-000000000001';
+ cost2 uuid:='80000000-0000-4000-8000-000000000002';
+ cost3 uuid:='80000000-0000-4000-8000-000000000003';
+ rate_id uuid;
+ result jsonb;
+ replay jsonb;
+ snapshot_id uuid;
+ n integer;
+ bad boolean;
+BEGIN
+ INSERT INTO public.companies(id,accounting_timezone) VALUES(c1,'Asia/Yangon'),(c2,'Asia/Yangon');
+ INSERT INTO public.profiles(id,company_id,auth_user_id,role) VALUES
+  (owner1,c1,owner1::text,'owner'),(fin1,c1,fin1::text,'finance'),
+  (fin2,c1,fin2::text,'finance'),(owner2,c2,owner2::text,'owner');
+ INSERT INTO public.contacts(id,company_id,contact_type,is_deleted,contact_name) VALUES
+  (supplier1,c1,'supplier',false,'Supplier One'),
+  (supplier2,c2,'supplier',false,'Supplier Two');
+ INSERT INTO public.purchases(id,company_id,supplier_id,po_no) VALUES(purchase1,c1,supplier1,'PO-LEGACY-001');
+ INSERT INTO public.shipments(id,company_id,ref_type,ref_id,status,total_charge,currency_code) VALUES
+  (shipment1,c1,'purchase',purchase1,'delivered',100,'USD'),
+  (shipment2,c1,'standalone',NULL,'delivered',50,'MMK'),
+  (shipment3,c2,'standalone',NULL,'delivered',10,'MMK');
+ INSERT INTO public.company_currency_settings(company_id,functional_currency_code,configured_by)
+ VALUES(c1,'MMK',owner1),(c2,'MMK',owner2);
+
+ INSERT INTO public.shipment_cost_lines(
+  id,company_id,source_kind,legacy_shipment_id,trip_id,stage_id,cost_code,description,
+  amount,currency_code,payee_contact_id,incurred_at,capitalization_class,approval_status,
+  posting_status,created_by
+ ) VALUES
+  (cost1,c1,'legacy_shipment',shipment1,NULL,NULL,'freight','Legacy purchase freight',100,'USD',NULL,now(),'pending_policy','draft','unposted',owner1),
+  (cost2,c1,'legacy_shipment',shipment2,NULL,NULL,'freight','Standalone delivery expense',50,'MMK',NULL,now(),'pending_policy','draft','unposted',owner1),
+  (cost3,c2,'legacy_shipment',shipment3,NULL,NULL,'freight','Other tenant cost',10,'MMK',NULL,now(),'pending_policy','draft','unposted',owner2);
+
+ INSERT INTO public.shipment_cost_events(company_id,cost_line_id,event_type,actor_profile_id,after_snapshot)
+ VALUES
+  (c1,cost1,'legacy_shipment_cost_captured',owner1,jsonb_build_object('shipment_id',shipment1)),
+  (c1,cost2,'legacy_shipment_cost_captured',owner1,jsonb_build_object('shipment_id',shipment2)),
+  (c2,cost3,'legacy_shipment_cost_captured',owner2,jsonb_build_object('shipment_id',shipment3));
+
+ PERFORM set_config('test.company_id',c1::text,false);
+ PERFORM set_config('test.permissions','finance,shipments',false);
+ -- Functional currency settings are seeded above with their immutable owner actor.
+ PERFORM set_config('test.user_id',fin1::text,false);
+ result:=public.rpc_submit_fx_rate('USD',current_date,2100,'PG17 legacy shipment test','USD-MMK','legacy-fx-rate-01');
+ rate_id:=(result->>'fx_rate_id')::uuid;
+ PERFORM set_config('test.user_id',fin2::text,false);
+ PERFORM public.rpc_review_fx_rate(rate_id,true,'Independent reviewer approval');
+
+ PERFORM set_config('test.user_id',fin1::text,false);
+ result:=public.rpc_configure_legacy_shipment_cost_v1(
+  cost1,'capitalizable',supplier1,rate_id,'legacy-config-req-0001');
+ IF (result->>'success')::boolean IS NOT TRUE
+    OR (result->>'functional_amount')::numeric<>210000
+    OR (result->>'capitalization_class')<>'capitalizable' THEN
+  RAISE EXCEPTION 'Foreign-currency capitalizable configuration failed: %',result;
+ END IF;
+ snapshot_id:=(result->>'snapshot_id')::uuid;
+ IF NOT EXISTS(
+  SELECT 1 FROM public.shipment_cost_lines l
+  JOIN public.fx_conversion_snapshots s ON s.company_id=l.company_id AND s.id=l.fx_conversion_snapshot_id
+  WHERE l.id=cost1 AND l.payee_contact_id=supplier1
+    AND l.capitalization_class='capitalizable'
+    AND s.source_type='shipment_cost_line' AND s.source_id=l.id::text
+    AND s.source_amount=l.amount AND s.source_currency_code='USD'
+    AND s.functional_amount=210000 AND s.fx_rate_id=rate_id
+    AND s.id=snapshot_id
+ ) THEN RAISE EXCEPTION 'Legacy Shipment cost row is not bound to the exact FX snapshot'; END IF;
+
+ replay:=public.rpc_configure_legacy_shipment_cost_v1(
+  cost1,'capitalizable',supplier1,rate_id,'legacy-config-req-0001');
+ IF (replay->>'idempotent_replay')::boolean IS NOT TRUE
+    OR (replay->>'snapshot_id')::uuid IS DISTINCT FROM snapshot_id THEN
+  RAISE EXCEPTION 'Idempotent configuration did not replay original result: %',replay;
+ END IF;
+ bad:=false;
+ BEGIN
+  PERFORM public.rpc_configure_legacy_shipment_cost_v1(
+   cost1,'operating_expense',supplier1,rate_id,'legacy-config-req-0001');
+ EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true;
+ END;
+ IF NOT bad THEN RAISE EXCEPTION 'Changed payload reused Finance config idempotency key'; END IF;
+
+ result:=public.rpc_configure_legacy_shipment_cost_v1(
+  cost2,'operating_expense',supplier1,NULL,'legacy-config-req-0002');
+ IF (result->>'functional_amount')::numeric<>50
+    OR (result->>'functional_currency_code')<>'MMK' THEN
+  RAISE EXCEPTION 'Same-currency identity snapshot configuration failed: %',result;
+ END IF;
+
+ bad:=false;
+ BEGIN
+  PERFORM public.rpc_configure_legacy_shipment_cost_v1(
+   cost3,'operating_expense',supplier1,NULL,'legacy-config-req-0003');
+ EXCEPTION WHEN SQLSTATE '55000' THEN bad:=true;
+ END;
+ IF NOT bad THEN RAISE EXCEPTION 'Cross-company Legacy Shipment/payee was accepted'; END IF;
+
+ bad:=false;
+ BEGIN
+  PERFORM public.rpc_configure_legacy_shipment_cost_v1(
+   cost1,'operating_expense',supplier1,rate_id,'legacy-config-req-0004');
+ EXCEPTION WHEN SQLSTATE '55000' THEN bad:=true;
+ END;
+ IF NOT bad THEN RAISE EXCEPTION 'Configured source was allowed to be reclassified without reversal'; END IF;
+
+ SELECT count(*) INTO n FROM public.shipment_cost_events
+ WHERE company_id=c1 AND cost_line_id IN(cost1,cost2)
+   AND event_type='legacy_shipment_finance_configured';
+ IF n<>2 THEN RAISE EXCEPTION 'Expected exactly one immutable Finance configuration event per cost'; END IF;
+ SELECT count(*) INTO n FROM public.legacy_shipment_finance_config_requests WHERE company_id=c1;
+ IF n<>2 THEN RAISE EXCEPTION 'Finance configuration idempotency ledger count mismatch'; END IF;
+
+ IF has_function_privilege('anon','public.rpc_configure_legacy_shipment_cost_v1(uuid,text,uuid,uuid,text)','EXECUTE')
+    OR has_function_privilege('service_role','public.rpc_configure_legacy_shipment_cost_v1(uuid,text,uuid,uuid,text)','EXECUTE')
+    OR NOT has_function_privilege('authenticated','public.rpc_configure_legacy_shipment_cost_v1(uuid,text,uuid,uuid,text)','EXECUTE')
+    OR has_table_privilege('authenticated','public.legacy_shipment_finance_config_requests','SELECT')
+    OR has_table_privilege('authenticated','public.shipment_cost_lines','UPDATE') THEN
+  RAISE EXCEPTION 'Legacy Finance configuration RPC or table ACL is unsafe';
+ END IF;
+END
+$test$;
+
+SET ROLE authenticated;
+SELECT set_config('test.company_id','10000000-0000-4000-8000-000000000001',false);
+SELECT set_config('test.user_id','20000000-0000-4000-8000-000000000002',false);
+SELECT set_config('test.permissions','finance,shipments',false);
+DO $tenant$
+DECLARE n integer;
+BEGIN
+ SELECT count(*) INTO n FROM public.shipment_cost_lines WHERE source_kind='legacy_shipment';
+ IF n<>2 THEN RAISE EXCEPTION 'Finance tenant visibility expected 2 Legacy Shipment costs, got %',n; END IF;
+ SELECT count(*) INTO n FROM public.fx_conversion_snapshots;
+ IF n<>2 THEN RAISE EXCEPTION 'Finance tenant visibility expected 2 FX snapshots, got %',n; END IF;
+END
+$tenant$;
+RESET ROLE;
+
+SELECT 'Legacy Shipment Finance Classification PostgreSQL 17 runtime: PASS' AS result;
