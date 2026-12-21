@@ -19,6 +19,7 @@ RETURNS uuid LANGUAGE sql STABLE AS $fn$
   SELECT nullif(current_setting('test.user_id',true),'')::uuid
 $fn$;
 
+CREATE TABLE public.companies(id uuid PRIMARY KEY,accounting_timezone text NOT NULL DEFAULT 'UTC');
 CREATE TABLE public.profiles(
  id uuid PRIMARY KEY, auth_user_id text NOT NULL, company_id uuid NOT NULL,
  role text NOT NULL DEFAULT 'staff', permissions text[] DEFAULT '{}',
@@ -369,6 +370,9 @@ VALUES
   'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','staff',ARRAY['shipments']),
  ('cccccccc-cccc-4ccc-8ccc-cccccccccccd','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbc',
   'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab','staff',ARRAY['shipments','expenses']);
+INSERT INTO public.companies(id,accounting_timezone) VALUES
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Asia/Yangon'),
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab','Asia/Yangon');
 INSERT INTO public.company_currency_settings(company_id,functional_currency_code) VALUES
  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','MMK'),
  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab','MMK');
