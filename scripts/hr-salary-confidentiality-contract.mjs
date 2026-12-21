@@ -8,7 +8,7 @@ const migration = fs.readFileSync('supabase/migrations/20261222100000_hr_salary_
 assert.match(page, /select\('id,full_name,position,phone,join_date,notes,is_active'/, 'Employee directory query must not select salary');
 assert.match(page, /from\('employee_salary_profiles'\)[\s\S]*?select\('employee_id,base_salary,effective_from'/, 'Salary reads must use the protected salary table');
 assert.match(page, /permissions\.includes\('hr_salary'\)/, 'Salary data must be permission-gated in the UI');
-assert.match(page, /if \(canManageSalary\)[\s\S]*?upsert\([\s\S]*?employee_salary_profiles/, 'Salary writes must be permission-gated and use the salary table');
+assert.match(page, /if \(canManageSalary\)[\s\S]*?from\('employee_salary_profiles'\)\.upsert/, 'Salary writes must be permission-gated and use the salary table');
 assert.match(page, /canManageSalary && <div>/, 'Salary editing controls must be hidden without HR Salary permission');
 assert.match(page, /canPaySalary && <button/, 'Legacy payment action must require both HR Salary and Expense permissions');
 assert.match(page, /supabase\.rpc\('rpc_record_expense_v2'/, 'Actual salary payments must use the protected idempotent expense posting RPC');
