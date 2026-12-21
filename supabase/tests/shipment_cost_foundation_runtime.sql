@@ -501,11 +501,15 @@ BEGIN
      OR has_table_privilege('authenticated','public.shipment_cost_settlements','DELETE')
      OR has_table_privilege('authenticated','public.legacy_shipment_cost_grn_allocations','INSERT')
      OR has_table_privilege('authenticated','public.legacy_shipment_cost_grn_allocations','UPDATE')
-     OR has_table_privilege('authenticated','public.legacy_shipment_cost_grn_allocations','DELETE') THEN
+     OR has_table_privilege('authenticated','public.legacy_shipment_cost_grn_allocations','DELETE')
+     OR has_table_privilege('authenticated','public.legacy_shipment_cost_grn_allocations','SELECT') THEN
     RAISE EXCEPTION 'Authenticated direct write privileges unexpectedly granted';
   END IF;
   IF NOT has_table_privilege('authenticated','public.transport_trips','SELECT') THEN
     RAISE EXCEPTION 'Authenticated read privilege missing';
+  END IF;
+  IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid='public.legacy_shipment_cost_grn_allocations'::regclass) THEN
+    RAISE EXCEPTION 'Legacy Shipment GRN allocation table must enforce RLS';
   END IF;
 END
 $test$;
