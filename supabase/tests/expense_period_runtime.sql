@@ -1,6 +1,10 @@
 \set ON_ERROR_STOP on
 \ir shipment_expense_runtime.sql
 
+-- Shipment runtime fixture now defines public.companies for its timezone assertions.
+-- Recreate this test's own company fixture so the period-lock test remains isolated.
+DROP TABLE IF EXISTS public.companies CASCADE;
+
 -- Model the legacy Production overload, which must remain non-executable.
 CREATE OR REPLACE FUNCTION public.rpc_record_expense_v2(
  p_expense_date date,p_category text,p_description text,p_amount numeric,
