@@ -169,7 +169,7 @@ BEGIN
       ) ORDER BY r.effective_date DESC,r.id)
       FROM public.fx_rates r
       WHERE r.company_id=v_company AND r.status='approved'
-        AND r.effective_date<=current_date
+        AND r.effective_date<=coalesce((SELECT max(sr.transaction_date) FROM source_rows sr),current_date)
         AND r.functional_currency_code=(SELECT f.functional_currency_code FROM functional f LIMIT 1)
     ),'[]'::jsonb)
   ) INTO v_result;
