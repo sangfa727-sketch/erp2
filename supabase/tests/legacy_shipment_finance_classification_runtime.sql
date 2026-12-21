@@ -159,7 +159,7 @@ BEGIN
  PERFORM set_config('test.company_id','10000000-0000-4000-8000-000000000001',false);
  PERFORM set_config('test.user_id','20000000-0000-4000-8000-000000000002',false);
  PERFORM set_config('test.permissions','finance',false);
- result:=public.rpc_legacy_shipment_finance_queue_v1(100,NULL,NULL,true);
+ result:=public.rpc_legacy_shipment_finance_queue_v1(100,NULL,NULL);
  IF jsonb_array_length(result->'items')<>2
     OR result->>'functional_currency_code'<>'MMK'
     OR jsonb_array_length(result->'suppliers')<>0
@@ -241,7 +241,7 @@ BEGIN
  ) THEN
    RAISE EXCEPTION 'Same-currency identity snapshot was not verified by Finance Queue';
  END IF;
- result:=public.rpc_legacy_shipment_finance_queue_v1(1,NULL,NULL,true);
+ result:=public.rpc_legacy_shipment_finance_queue_v1(1,NULL,NULL);
  IF jsonb_array_length(result->'items')<>1
     OR result->'items'->0->>'cost_line_id'<>'80000000-0000-4000-8000-000000000002'
     OR (result->>'has_more')::boolean IS NOT TRUE
@@ -269,7 +269,7 @@ BEGIN
    jsonb_build_object('shipment_id','70000000-0000-4000-8000-000000000004'));
  result:=public.rpc_legacy_shipment_finance_queue_v1(
    1,(result->'next_cursor'->>'incurred_at')::timestamptz,
-   (result->'next_cursor'->>'cost_line_id')::uuid,false
+   (result->'next_cursor'->>'cost_line_id')::uuid
  );
  IF jsonb_array_length(result->'items')<>1
     OR result->'items'->0->>'cost_line_id'<>'80000000-0000-4000-8000-000000000001'
@@ -278,7 +278,7 @@ BEGIN
     OR jsonb_array_length(result->'fx_rates')<>0 THEN
    RAISE EXCEPTION 'Finance Queue keyset continuation / metadata suppression failed: %',result;
  END IF;
- result:=public.rpc_legacy_shipment_finance_queue_v1(1,NULL,NULL,false);
+ result:=public.rpc_legacy_shipment_finance_queue_v1(1,NULL,NULL);
  IF result->'items'->0->>'cost_line_id'<>'80000000-0000-4000-8000-000000000004'
     OR (result->>'has_more')::boolean IS NOT TRUE THEN
    RAISE EXCEPTION 'Finance Queue first-page refresh did not expose the concurrent insert: %',result;
@@ -315,7 +315,7 @@ BEGIN
    RAISE EXCEPTION 'Legacy Finance Queue cursor/event/supplier lookup indexes are missing';
  END IF;
 
- IF has_function_privilege('anon','public.rpc_legacy_shipment_finance_queue_v1(integer,timestamptz,uuid,boolean)','EXECUTE')
+ IF has_function_privilege('anon','public.rpc_legacy_shipment_finance_queue_v1(integer,timestamptz,uuid)','EXECUTE')
     OR has_function_privilege('service_role','public.rpc_legacy_shipment_finance_queue_v1(integer,timestamptz,uuid,boolean)','EXECUTE')
     OR NOT has_function_privilege('authenticated','public.rpc_legacy_shipment_finance_queue_v1(integer,timestamptz,uuid,boolean)','EXECUTE') THEN
    RAISE EXCEPTION 'Legacy Shipment Finance Queue RPC ACL is unsafe';
