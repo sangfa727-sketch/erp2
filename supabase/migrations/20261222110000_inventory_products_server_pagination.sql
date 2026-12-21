@@ -2,12 +2,8 @@
 -- SECURITY INVOKER deliberately preserves products table grants and RLS policies.
 begin;
 
-create index if not exists products_company_name_prefix_active_idx
-  on public.products (company_id, lower(name) text_pattern_ops, id)
-  where not coalesce(is_deleted, false);
-
-create index if not exists products_company_sku_prefix_active_idx
-  on public.products (company_id, lower(sku) text_pattern_ops, id)
+create index if not exists products_company_name_order_active_idx
+  on public.products (company_id, name, id)
   where not coalesce(is_deleted, false);
 
 create or replace function public.rpc_inventory_products_page(
@@ -57,8 +53,8 @@ begin
           and not coalesce(p.is_deleted, false)
           and (
             v_search = ''
-            or lower(p.name) like v_search || '%'
-            or lower(p.sku) like v_search || '%'
+            or position(v_search in lower(p.name)) > 0
+            or position(v_search in lower(p.sku)) > 0
           )
         order by p.name, p.id
         offset v_offset
