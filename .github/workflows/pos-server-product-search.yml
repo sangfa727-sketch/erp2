@@ -1,0 +1,39 @@
+name: POS Server Product Search
+on:
+  push:
+    branches:
+      - main
+      - 'feature/pos-server-product-search-phase1'
+  pull_request:
+    branches:
+      - main
+jobs:
+  pos-product-search-postgres17:
+    name: POS product search and tenant isolation PostgreSQL 17
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: pos_products_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d pos_products_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run POS product search source contract
+        run: node scripts/pos-products-search-contract.mjs
+      - name: Run POS product search PostgreSQL runtime tests
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/pos_products_test
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/inventory_products_pagination_fixture.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261222120000_pos_products_server_search.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/pos_products_search_runtime.sql
