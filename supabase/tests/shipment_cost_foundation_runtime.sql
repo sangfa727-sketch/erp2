@@ -51,6 +51,16 @@ DECLARE
   carrier1 uuid:='e0000000-0000-4000-8000-000000000001';
   failed boolean;
 BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_constraint c
+    WHERE c.conrelid='public.legacy_shipment_cost_grn_allocations'::regclass
+      AND c.confrelid='public.companies'::regclass
+      AND c.contype='f'
+      AND c.confdeltype='r'
+  ) THEN
+    RAISE EXCEPTION 'Company deletion must be restricted while immutable Legacy Shipment GRN allocations exist';
+  END IF;
   INSERT INTO public.companies VALUES(c1),(c2);
   INSERT INTO public.profiles VALUES(u1,c1),(u2,c2);
   INSERT INTO public.contacts(id,company_id,contact_type,is_deleted,contact_name) VALUES
