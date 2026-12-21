@@ -1065,7 +1065,7 @@ jobs:
 
 
   legacy-shipment-finance-classification-postgres17:
-    name: Legacy Shipment Finance Classification PostgreSQL 17 runtime
+    name: Legacy Shipment Finance Queue PostgreSQL 17 runtime
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -1084,7 +1084,7 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Run isolated Legacy Shipment Finance classification, FX and tenant-boundary tests
+      - name: Run isolated Legacy Shipment Finance classification, Queue read-model, FX and tenant-boundary tests
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/legacy_shipment_finance_test
         run: |
