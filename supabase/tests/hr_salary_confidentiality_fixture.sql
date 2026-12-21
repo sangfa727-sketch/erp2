@@ -201,4 +201,68 @@ END
 $assert$;
 COMMIT;
 
+-- Generic expense RPC callers cannot create employee-linked expenses
+-- without the separate HR Salary grant, even when they hold Expenses access.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT set_config('test.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+SELECT set_config('test.company_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+SELECT set_config('test.permissions','employees,expenses',true);
+DO $assert$
+BEGIN
+  BEGIN
+    INSERT INTO public.expenses(id,company_id,expense_date,category,amount,ref_type,ref_id)
+    VALUES (
+      '30000000-0000-4000-8000-000000000003',
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      current_date,'Salary',1000,'employee',
+      '10000000-0000-4000-8000-000000000001'
+    );
+    RAISE EXCEPTION 'HR Salary: expenses-only user created an employee-linked expense';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END
+$assert$;
+COMMIT;
+
+-- Authorized HR + Expenses can create a valid employee-linked expense.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT set_config('test.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+SELECT set_config('test.company_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+SELECT set_config('test.permissions','employees,hr_salary,expenses',true);
+INSERT INTO public.expenses(id,company_id,expense_date,category,amount,ref_type,ref_id)
+VALUES (
+  '40000000-0000-4000-8000-000000000004',
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  current_date,'Salary',1000,'employee',
+  '10000000-0000-4000-8000-000000000001'
+);
+COMMIT;
+
+-- Authorized HR cannot reference another tenant's employee.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT set_config('test.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+SELECT set_config('test.company_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
+SELECT set_config('test.permissions','employees,hr_salary,expenses',true);
+DO $assert$
+BEGIN
+  BEGIN
+    INSERT INTO public.expenses(id,company_id,expense_date,category,amount,ref_type,ref_id)
+    VALUES (
+      '50000000-0000-4000-8000-000000000005',
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      current_date,'Salary',1000,'employee',
+      '20000000-0000-4000-8000-000000000002'
+    );
+    RAISE EXCEPTION 'HR Salary: cross-tenant employee reference unexpectedly succeeded';
+  EXCEPTION WHEN foreign_key_violation THEN
+    NULL;
+  END;
+END
+$assert$;
+COMMIT;
+
 \echo 'HR salary confidentiality runtime: passed'
