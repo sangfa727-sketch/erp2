@@ -19,7 +19,7 @@ BEGIN
 END;
 $preflight$;
 
-DROP FUNCTION IF EXISTS public.rpc_legacy_shipment_finance_queue_v1(integer,timestamptz,uuid,boolean);
+DROP FUNCTION IF EXISTS public.rpc_legacy_shipment_finance_queue_v1(integer,integer);
 
 CREATE OR REPLACE FUNCTION public.rpc_legacy_shipment_finance_queue_v1(
   p_limit integer DEFAULT 100,
@@ -153,7 +153,7 @@ BEGIN
               WHERE fx.company_id=v_company AND fx.id=fx_conversion_snapshot_id
                 AND fx.source_type='shipment_cost_line' AND fx.source_id=cost_line_id::text
                 AND fx.source_amount=amount AND fx.source_currency_code=currency_code
-                AND fx.functional_amount=source_rows.functional_amount
+                AND fx.functional_amount=page_source_rows.functional_amount
                 AND fx.functional_currency_code=source_rows.functional_currency_code
                 AND fx.fx_rate=source_rows.fx_rate
                 AND fx.fx_rate_id IS NOT DISTINCT FROM source_rows.fx_rate_id
