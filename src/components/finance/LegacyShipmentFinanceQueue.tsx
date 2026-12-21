@@ -66,6 +66,8 @@ export default function LegacyShipmentFinanceQueue() {
   const [classification, setClassification] = useState<'operating_expense' | 'capitalizable'>('operating_expense')
   const [rateId, setRateId] = useState('')
   const [loading, setLoading] = useState(true)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [hasMore, setHasMore] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -80,28 +82,19 @@ export default function LegacyShipmentFinanceQueue() {
         setSuppliers([])
         setRates([])
         setFunctionalCurrency('')
+        setHasMore(false)
+        setSelectedId('')
         return
       }
-      const collected: QueueItem[] = []
-      for (let offset = 0; ; offset += 250) {
-        const { data, error: rpcError } = await supabase.rpc('rpc_legacy_shipment_finance_queue_v1', {
-          p_limit: 250,
-          p_offset: offset,
-        })
-        if (rpcError) throw rpcError
-        const batch = ((data as any)?.items || []) as QueueItem[]
-        collected.push(...batch)
-        if (!(data as any)?.has_more || batch.length === 0) break
-        if (offset >= 100000) throw new Error('Legacy Shipment Finance Queue pagination safety limit reached')
-      }
-      const companyAfter = await getCompanyId()
-      if (companyAfter !== companyBefore) throw new Error('Active company changed during Finance Queue refresh')
-      const { data, error: secondError } = await supabase.rpc('rpc_legacy_shipment_finance_queue_v1', {
-        p_limit: 1,
+      const { data, error: rpcError } = await supabase.rpc('rpc_legacy_shipment_finance_queue_v1', {
+        p_limit: 250,
         p_offset: 0,
       })
-      if (secondError) throw secondError
-      setItems(collected)
+      if (rpcError) throw rpcError
+      const companyAfter = await getCompanyId()
+      if (companyAfter !== companyBefore) throw new Error('Active company changed during Finance Queue refresh')
+      setItems(((data as any)?.items || []) as QueueItem[])
+      setHasMore(Boolean((data as any)?.has_more))
       setSuppliers(((data as any)?.suppliers || []) as Supplier[])
       setRates(((data as any)?.fx_rates || []) as FxRate[])
       setFunctionalCurrency(String((data as any)?.functional_currency_code || ''))
@@ -111,6 +104,8 @@ export default function LegacyShipmentFinanceQueue() {
       setSuppliers([])
       setRates([])
       setFunctionalCurrency('')
+      setHasMore(false)
+      setSelectedId('')
       setError(`Legacy Shipment Finance Queue ကို ရယူ၍မရပါ။ (Error Code: ${code})`)
     } finally {
       setLoading(false)
@@ -118,6 +113,34 @@ export default function LegacyShipmentFinanceQueue() {
   }, [supabase])
 
   useEffect(() => { void load() }, [load])
+
+  const loadMore = async () => {
+    if (loadingMore || loading || !hasMore) return
+    setLoadingMore(true)
+    setError('')
+    try {
+      const companyBefore = await getCompanyId()
+      if (!companyBefore) throw new Error('No active company')
+      const { data, error: rpcError } = await supabase.rpc('rpc_legacy_shipment_finance_queue_v1', {
+        p_limit: 250,
+        p_offset: items.length,
+      })
+      if (rpcError) throw rpcError
+      const companyAfter = await getCompanyId()
+      if (companyAfter !== companyBefore) throw new Error('Active company changed during Finance Queue pagination')
+      const batch = ((data as any)?.items || []) as QueueItem[]
+      setItems(current => {
+        const existing = new Set(current.map(item => item.cost_line_id))
+        return [...current, ...batch.filter(item => !existing.has(item.cost_line_id))]
+      })
+      setHasMore(Boolean((data as any)?.has_more))
+    } catch (cause) {
+      const code = typeof (cause as any)?.code === 'string' ? (cause as any).code : 'UNKNOWN'
+      setError(`Finance Queue အချက်အလက်ထပ်မံရယူ၍မရပါ။ (Error Code: ${code})`)
+    } finally {
+      setLoadingMore(false)
+    }
+  }
 
   const selectedItem = items.find(item => item.cost_line_id === selectedId) || null
   const eligibleRates = useMemo(() => {
@@ -303,6 +326,18 @@ export default function LegacyShipmentFinanceQueue() {
             )
           })}
         </div>
+      )}
+      {!loading && hasMore && (
+        <div className="p-4 flex justify-center border-t border-line">
+          <button type="button" onClick={() => void loadMore()} disabled={loadingMore || saving} className="erp-record-action">
+            {loadingMore ? 'ထပ်မံရယူနေသည်…' : 'နောက်ထပ် 250 ခု ကြည့်ရန်'}
+          </button>
+        </div>
+      )}
+      {!loading && items.length > 0 && (
+        <p className="px-4 pb-3 text-xs text-ink-muted text-center">
+          {items.length} ခု ပြသထားသည်{hasMore ? ' · နောက်ထပ်အချက်အလက်များ ရှိသေးသည်' : ' · အားလုံးပြသပြီး'}
+        </p>
       )}
     </section>
   )
