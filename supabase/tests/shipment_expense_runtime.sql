@@ -56,6 +56,12 @@ BEGIN
 END
 $fn$;
 
+-- Minimal accounting-date helper required by the canonical Shipment RPC.
+CREATE OR REPLACE FUNCTION public.fn_company_accounting_date(p_company_id uuid, p_requested_date date)
+RETURNS date LANGUAGE sql STABLE AS $fn$
+ SELECT coalesce(p_requested_date,current_date)
+$fn$;
+
 CREATE TABLE public.currency_master(
  currency_code text PRIMARY KEY,currency_name text NOT NULL,minor_unit smallint NOT NULL,is_active boolean NOT NULL DEFAULT true
 );
