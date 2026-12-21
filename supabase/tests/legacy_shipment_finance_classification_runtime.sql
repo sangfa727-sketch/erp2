@@ -240,7 +240,7 @@ BEGIN
      AND r.status='approved' AND r.source_currency_code='USD'
      AND r.functional_currency_code='MMK'
      AND r.effective_date<=(now() AT TIME ZONE 'Asia/Yangon')::date
-   ORDER BY r.effective_date DESC,r.id LIMIT 51
+   ORDER BY r.effective_date DESC,r.id DESC LIMIT 51
  $fx_explain$ LOOP
    INSERT INTO queue_supplier_explain(plan) VALUES(plan_line);
  END LOOP;
