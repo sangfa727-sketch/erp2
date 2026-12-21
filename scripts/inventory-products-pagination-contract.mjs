@@ -21,11 +21,11 @@ assert.match(migration, /p_company_id is distinct from public\.get_my_company_id
 assert.match(migration, /p_page_size > 100/, 'Read RPC must cap page size');
 assert.match(migration, /limit 10/, 'Low-stock preview must be bounded');
 assert.match(migration, /'low_stock_count'[\s\S]*?count\(\*\)/, 'Low-stock count must be computed globally on the server');
-assert.match(migration, /products_company_name_prefix_active_idx/, 'Product name prefix index must be installed');
-assert.match(migration, /products_company_sku_prefix_active_idx/, 'Product SKU prefix index must be installed');
+assert.match(migration, /products_company_name_order_active_idx/, 'Product name prefix index must be installed');
+assert.match(migration, /position(v_search in lower(p.sku))/, 'Product SKU prefix index must be installed');
 assert.match(migration, /revoke all on function public\.rpc_inventory_products_page[\s\S]*?from public, anon/, 'RPC must not be executable by anonymous/public callers');
 assert.match(runtime, /Cross-tenant company scope was accepted/, 'Runtime suite must test cross-tenant access rejection');
-assert.match(runtime, /Case-insensitive SKU prefix search failed/, 'Runtime suite must test case-insensitive SKU search');
+assert.match(runtime, /Case-insensitive SKU substring search failed/, 'Runtime suite must test case-insensitive SKU search');
 assert.match(runtime, /Expected company-wide low stock count 2/, 'Runtime suite must verify global low-stock counts');
 
 console.log('Inventory server pagination source contract: passed');
