@@ -16,6 +16,12 @@ BEGIN
   END IF;
   IF NOT EXISTS (
     SELECT 1 FROM information_schema.columns
+    WHERE table_schema='public' AND table_name='companies' AND column_name='accounting_timezone'
+  ) THEN
+    RAISE EXCEPTION 'Company accounting timezone is required for Shipment Cost incurred-at snapshots';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
     WHERE table_schema='public' AND table_name='shipment_cost_events'
       AND column_name IN ('company_id','cost_line_id','event_type','actor_profile_id','after_snapshot')
     GROUP BY table_schema,table_name HAVING count(*)=5
@@ -62,12 +68,17 @@ declare
   v_cost_event_id uuid;
   v_actor_profile_id uuid;
   v_effective_date date;
+  v_accounting_timezone text;
   v_currency_code text := nullif(upper(btrim(coalesce(p_currency_code,''))),'');
   v_minor_unit smallint;
 begin
   perform public.fn_assert_manual_permission(array['shipments']);
   if v_company_id is null then raise exception 'No company context' using errcode='42501'; end if;
   v_effective_date := coalesce(p_shipment_date, public.fn_company_accounting_date(v_company_id, NULL));
+  SELECT c.accounting_timezone INTO v_accounting_timezone FROM public.companies c WHERE c.id=v_company_id;
+  IF v_accounting_timezone IS NULL THEN
+    RAISE EXCEPTION 'Company accounting timezone is required for Shipment Cost capture' USING ERRCODE='55000';
+  END IF;
   if p_idempotency_key is null or length(trim(p_idempotency_key)) < 8 or length(p_idempotency_key)>128 then
     raise exception 'A valid shipment idempotency key is required' using errcode='22023';
   end if;
@@ -259,7 +270,7 @@ begin
       'freight',
       'Shipment freight - '||coalesce(trim(p_carrier_name),'')||
         case when nullif(trim(p_destination),'') is not null then ' → '||trim(p_destination) else '' end,
-      v_total,v_new.currency_code,null,now(),
+      v_total,v_new.currency_code,null,(v_effective_date::timestamp AT TIME ZONE v_accounting_timezone),
       'pending_policy','draft','unposted',v_actor_profile_id
     ) returning id into v_cost_line_id;
 
