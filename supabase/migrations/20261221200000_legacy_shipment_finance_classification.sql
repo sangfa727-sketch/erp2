@@ -32,8 +32,22 @@ $old$;
       IF EXISTS (SELECT 1 FROM public.shipment_cost_allocations a WHERE a.company_id=OLD.company_id AND a.cost_line_id=OLD.id)
          OR EXISTS (SELECT 1 FROM public.shipment_cost_payables p WHERE p.company_id=OLD.company_id AND p.cost_line_id=OLD.id)
          OR (EXISTS (SELECT 1 FROM public.shipment_cost_events e WHERE e.company_id=OLD.company_id AND e.cost_line_id=OLD.id)
-             AND NOT (OLD.source_kind='legacy_shipment'
-               AND coalesce(current_setting('app.legacy_shipment_finance_config_rpc',true),'')='on')) THEN
+             AND NOT (
+               OLD.source_kind='legacy_shipment'
+               AND NEW.payee_contact_id IS DISTINCT FROM OLD.payee_contact_id
+               AND NEW.legacy_shipment_id IS NOT DISTINCT FROM OLD.legacy_shipment_id
+               AND NEW.trip_id IS NOT DISTINCT FROM OLD.trip_id
+               AND NEW.stage_id IS NOT DISTINCT FROM OLD.stage_id
+               AND NEW.currency_code IS NOT DISTINCT FROM OLD.currency_code
+               AND OLD.capitalization_class='pending_policy'
+               AND OLD.approval_status='draft' AND OLD.posting_status='unposted'
+               AND OLD.fx_conversion_snapshot_id IS NULL
+               AND (SELECT count(*) FROM public.shipment_cost_events e
+                    WHERE e.company_id=OLD.company_id AND e.cost_line_id=OLD.id)=1
+               AND EXISTS (SELECT 1 FROM public.shipment_cost_events e
+                    WHERE e.company_id=OLD.company_id AND e.cost_line_id=OLD.id
+                      AND e.event_type='legacy_shipment_cost_captured')
+             )) THEN
 $new$;
   v_count integer;
 BEGIN
@@ -195,7 +209,6 @@ BEGIN
     'payee_contact_id',v_line.payee_contact_id,
     'fx_conversion_snapshot_id',v_line.fx_conversion_snapshot_id
   );
-  PERFORM set_config('app.legacy_shipment_finance_config_rpc','on',true);
   UPDATE public.shipment_cost_lines SET
     capitalization_class=v_class,
     payee_contact_id=p_payee_contact_id,
@@ -209,7 +222,6 @@ BEGIN
     updated_at=now()
   WHERE company_id=v_company AND id=v_line.id
   RETURNING * INTO v_line;
-  PERFORM set_config('app.legacy_shipment_finance_config_rpc','off',true);
 
   INSERT INTO public.shipment_cost_events(
     company_id,cost_line_id,event_type,actor_profile_id,
