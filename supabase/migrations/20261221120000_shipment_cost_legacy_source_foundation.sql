@@ -5,6 +5,7 @@ DO $preflight$
 BEGIN
   IF to_regclass('public.shipment_cost_lines') IS NULL
      OR to_regclass('public.shipments') IS NULL
+     OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='shipments' AND column_name='id')
      OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='shipments' AND column_name='company_id')
      OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='shipments' AND column_name='status')
      OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='shipments' AND column_name='total_charge')
@@ -230,6 +231,14 @@ BEGIN
     ELSIF NEW.source_kind='legacy_shipment' THEN
       IF NEW.trip_id IS NOT NULL OR NEW.stage_id IS NOT NULL OR NEW.legacy_shipment_id IS NULL THEN
         RAISE EXCEPTION 'Legacy Shipment cost must have only a Legacy Shipment source' USING ERRCODE='22023';
+      END IF;
+      IF TG_OP='INSERT' AND (
+        NEW.capitalization_class IS DISTINCT FROM 'pending_policy'
+        OR NEW.approval_status IS DISTINCT FROM 'draft'
+        OR NEW.posting_status IS DISTINCT FROM 'unposted'
+        OR NEW.payee_contact_id IS NOT NULL
+      ) THEN
+        RAISE EXCEPTION 'New Legacy Shipment source must remain pending, draft, unposted and without an inferred payee' USING ERRCODE='22023';
       END IF;
       SELECT sh.status,sh.total_charge,sh.ref_type,sh.ref_id
         INTO v_legacy_status,v_legacy_total,v_legacy_ref_type,v_legacy_ref_id
