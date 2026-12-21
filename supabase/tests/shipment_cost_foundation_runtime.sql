@@ -2,6 +2,12 @@
 \i supabase/tests/shipment_cost_foundation_fixture.sql
 \i supabase/migrations/20261219180000_shipment_cost_payable_foundation.sql
 \i supabase/migrations/20261221120000_shipment_cost_legacy_source_foundation.sql
+CREATE TABLE public.ledger(
+ id bigserial PRIMARY KEY,company_id uuid NOT NULL,account_code text NOT NULL,
+ debit numeric NOT NULL DEFAULT 0,credit numeric NOT NULL DEFAULT 0,
+ entry_group_id uuid NOT NULL,ref_id uuid NOT NULL,description text,
+ created_at timestamptz NOT NULL DEFAULT now()
+);
 \i supabase/migrations/20261221170000_legacy_shipment_cost_grn_allocation_foundation.sql
 
 DO $test$
