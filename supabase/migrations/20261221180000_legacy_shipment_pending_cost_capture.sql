@@ -43,6 +43,7 @@ declare
   v_old public.shipments%rowtype;
   v_new public.shipments%rowtype;
   v_cost_line_id uuid;
+  v_cost_event_id uuid;
   v_actor_profile_id uuid;
   v_effective_date date;
   v_currency_code text := nullif(upper(btrim(coalesce(p_currency_code,''))),'');
@@ -245,6 +246,17 @@ begin
       v_total,v_new.currency_code,null,now(),
       'pending_policy','draft','unposted',v_actor_profile_id
     ) returning id into v_cost_line_id;
+
+    insert into public.shipment_cost_events(
+      company_id,cost_line_id,event_type,actor_profile_id,after_snapshot
+    ) values (
+      v_company_id,v_cost_line_id,'legacy_shipment_cost_captured',v_actor_profile_id,
+      jsonb_build_object(
+        'shipment_id',v_shipment_id,'shipment_date',v_effective_date,
+        'amount',v_total,'currency_code',v_new.currency_code,
+        'capitalization_class','pending_policy','approval_status','draft','posting_status','unposted'
+      )
+    ) returning id into v_cost_event_id;
   end if;
 
   insert into public.audit_events(company_id,user_id,event_name,payload_json)
@@ -254,9 +266,9 @@ begin
       and coalesce(is_active,true) and not coalesce(is_deleted,false)
     order by created_at nulls last,id limit 1
   ),case when p_id is null then 'shipment_created' else 'shipment_updated' end,
-  jsonb_build_object('shipment_id',v_shipment_id,'status',p_status,'total_charge',v_total,'currency_code',v_new.currency_code,'cost_line_id',v_cost_line_id,'expense_posted',false));
+  jsonb_build_object('shipment_id',v_shipment_id,'status',p_status,'total_charge',v_total,'currency_code',v_new.currency_code,'cost_line_id',v_cost_line_id,'cost_event_id',v_cost_event_id,'expense_posted',false));
 
-  return jsonb_build_object('success',true,'shipment_id',v_shipment_id,'total_charge',v_total,'currency_code',v_new.currency_code,'cost_line_id',v_cost_line_id,'expense',null);
+  return jsonb_build_object('success',true,'shipment_id',v_shipment_id,'total_charge',v_total,'currency_code',v_new.currency_code,'cost_line_id',v_cost_line_id,'cost_event_id',v_cost_event_id,'expense',null);
 end;
 $function$
 ;
