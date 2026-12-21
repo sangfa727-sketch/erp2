@@ -42,6 +42,8 @@ export default function EmployeesPage() {
   const [salaryBankAccounts, setSalaryBankAccounts] = useState<any[]>([])
   const [salaryBankAccountsLoading, setSalaryBankAccountsLoading] = useState(false)
   const [salaryRequestKey, setSalaryRequestKey] = useState<string | null>(null)
+  const [salaryHistoryModal, setSalaryHistoryModal] = useState<any>(null)
+  const salaryHistoryRequestRef = useRef(0)
   const [modal, setModal] = useState<any>(null)
   const [salaryModal, setSalaryModal] = useState<any>(null)
   const [saving, setSaving] = useState(false)
@@ -300,6 +302,32 @@ export default function EmployeesPage() {
     }
   }
 
+  const openSalaryHistory = async (employee: any) => {
+    if (!canManageSalary) return
+    const requestId = ++salaryHistoryRequestRef.current
+    setSalaryHistoryModal({ employee_name: employee.full_name, rows: [], loading: true, error: '' })
+    try {
+      const cid = await getCompanyId()
+      if (!cid) throw new Error('Missing company context')
+      const { data, error } = await supabase.from('employee_salary_history')
+        .select('id,base_salary,effective_from,change_reason,created_at')
+        .eq('company_id', cid).eq('employee_id', employee.id)
+        .order('created_at', { ascending: false }).limit(50)
+      if (error) throw error
+      if (requestId !== salaryHistoryRequestRef.current) return
+      setSalaryHistoryModal({ employee_name: employee.full_name, rows: data || [], loading: false, error: '' })
+    } catch (error) {
+      if (requestId !== salaryHistoryRequestRef.current) return
+      console.error('[Employees] salary history load failed:', error)
+      setSalaryHistoryModal({ employee_name: employee.full_name, rows: [], loading: false, error: 'လစာပြောင်းလဲမှုမှတ်တမ်း ရယူ၍မရပါ။' })
+    }
+  }
+
+  const closeSalaryHistory = () => {
+    salaryHistoryRequestRef.current += 1
+    setSalaryHistoryModal(null)
+  }
+
   const filtered = employees
   const totalPages = Math.max(1, Math.ceil(totalCount / EMPLOYEE_PAGE_SIZE))
 
@@ -342,10 +370,11 @@ export default function EmployeesPage() {
               </div>
               {e.join_date&&<p className="text-xs text-ink-muted mb-2"><Calendar className="inline w-3.5 h-3.5 mr-1" />{e.join_date}</p>}
               {e.notes&&<p className="text-xs text-ink-muted mb-2"><StickyNote className="inline w-3.5 h-3.5 mr-1" />{e.notes}</p>}
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                {canManageSalary && <button onClick={()=>void openSalaryHistory(e)} className="flex-1 py-1.5 border border-line rounded-lg text-xs min-h-11">Salary History</button>}
                 {canPaySalary && <button onClick={()=>setSalaryModal({emp_id:e.id,emp_name:e.full_name,amount:String(e.base_salary||''),type:'salary',date:getLocalDateInput(),paid_by:'cash',bank_account_id:'',note:''})}
                   className="flex-1 py-1.5 bg-green-500 text-white rounded-lg text-xs min-h-11 active:scale-95 hover:brightness-110">{tAny.emp_pay_btn}</button>}
-                <button onClick={()=>setModal({...e,base_salary:String(e.base_salary||''),salary_effective_from:e.salary_effective_from||getLocalDateInput(),salary_change_reason:e.salary_change_reason||'',salary_change_reason:e.salary_change_reason||''})}
+                <button onClick={()=>setModal({...e,base_salary:String(e.base_salary||''),salary_effective_from:e.salary_effective_from||getLocalDateInput(),salary_change_reason:e.salary_change_reason||''})}
                   className="flex-1 py-1.5 bg-yellow-500 text-white rounded-lg text-xs min-h-11 active:scale-95 hover:brightness-110">{t.btn_edit}</button>
                 <button onClick={()=>handleDelete(e.id)}
                   className="px-3 py-1.5 bg-red-500 text-white rounded-lg text-xs min-h-11 active:scale-95 hover:brightness-110">{t.btn_delete}</button>
@@ -390,9 +419,10 @@ export default function EmployeesPage() {
                   </td>
                   <td className="p-3 text-center">
                     <div className="flex gap-1 justify-center">
+                      {canManageSalary && <button onClick={()=>void openSalaryHistory(e)} className="px-2 py-1 border border-line rounded text-xs min-h-11">History</button>}
                       {canPaySalary && <button onClick={()=>setSalaryModal({emp_id:e.id,emp_name:e.full_name,amount:String(e.base_salary||''),type:'salary',date:getLocalDateInput(),paid_by:'cash',bank_account_id:'',note:''})}
                         className="px-2 py-1 bg-green-500 text-white rounded text-xs min-h-11 min-w-11 active:scale-95 hover:brightness-110" aria-label={tAny.emp_pay_btn}><Banknote className="w-4 h-4 mx-auto" /></button>}
-                      <button onClick={()=>setModal({...e,base_salary:String(e.base_salary||''),salary_effective_from:e.salary_effective_from||getLocalDateInput()})}
+                      <button onClick={()=>setModal({...e,base_salary:String(e.base_salary||''),salary_effective_from:e.salary_effective_from||getLocalDateInput(),salary_change_reason:e.salary_change_reason||''})}
                         className="px-2 py-1 bg-yellow-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110">{t.btn_edit}</button>
                       <button onClick={()=>handleDelete(e.id)}
                         className="px-2 py-1 bg-red-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110">{t.btn_delete}</button>
@@ -571,6 +601,28 @@ export default function EmployeesPage() {
           </div>
         </div>
       )}</ERPModal>
+
+      <ERPModal open={!!salaryHistoryModal} onClose={closeSalaryHistory} ariaLabel="Salary History">
+        {salaryHistoryModal && <div className="fixed inset-0 bg-black/50 flex items-end md:items-center justify-center z-50">
+          <div className="bg-surface-1 rounded-t-2xl md:rounded-xl p-5 w-full md:max-w-lg shadow-xl max-h-[85vh] overflow-y-auto">
+            <h2 className="text-lg font-bold mb-3">Salary History — {salaryHistoryModal.employee_name}</h2>
+            {salaryHistoryModal.loading ? <p className="py-6 text-center text-ink-muted">{t.loading}</p>
+              : salaryHistoryModal.error ? <p role="alert" className="py-4 text-sm text-danger">{salaryHistoryModal.error}</p>
+              : salaryHistoryModal.rows.length === 0 ? <p className="py-6 text-center text-ink-muted">လစာပြောင်းလဲမှု မှတ်တမ်းမရှိပါ။</p>
+              : <div className="space-y-2">
+                {salaryHistoryModal.rows.map((row:any) => <div key={row.id} className="rounded-lg border border-line p-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <p className="font-semibold text-info">K {Number(row.base_salary).toLocaleString()}</p>
+                    <p className="text-xs text-ink-muted">{row.effective_from}</p>
+                  </div>
+                  <p className="text-sm text-ink-secondary mt-1">{row.change_reason || 'Salary update'}</p>
+                  <p className="text-xs text-ink-muted mt-1">{new Date(row.created_at).toLocaleString()}</p>
+                </div>)}
+              </div>}
+            <button onClick={closeSalaryHistory} className="w-full mt-4 py-2.5 border border-line rounded-lg text-sm min-h-11">{t.btn_cancel}</button>
+          </div>
+        </div>}
+      </ERPModal>
 
       <ConfirmModal open={confirmState.open} message={confirmState.msg}
         onConfirm={()=>{hideConfirm();confirmState.cb()}} onCancel={hideConfirm} />
