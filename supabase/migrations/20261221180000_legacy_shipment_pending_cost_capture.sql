@@ -1,71 +1,32 @@
--- Explicit Shipment transaction-currency capture.
--- Historical rows remain NULL; this migration never infers or backfills currency.
+-- Prospective Legacy Shipment freight capture; logistics delivery is not payment.
+-- Historical Expense/Shipment rows remain untouched and are never backfilled.
 BEGIN;
+
 DO $preflight$
 BEGIN
- IF to_regclass('public.shipments') IS NULL
-    OR to_regclass('public.currency_master') IS NULL
-    OR to_regclass('public.company_currency_settings') IS NULL
-    OR to_regclass('public.shipment_requests') IS NULL
-    OR to_regprocedure('public.current_company_id()') IS NULL
-    OR to_regprocedure('public.fn_assert_manual_permission(text[])') IS NULL THEN
-   RAISE EXCEPTION 'Shipment currency capture prerequisites are missing';
- END IF;
+  IF to_regprocedure('public.rpc_save_shipment_v2(uuid,text,text,uuid,date,text,text,text,text,text,text,text,numeric,numeric,numeric,text,text,text)') IS NULL
+     OR to_regclass('public.shipments') IS NULL
+     OR to_regclass('public.shipment_requests') IS NULL
+     OR to_regclass('public.shipment_cost_lines') IS NULL
+     OR to_regclass('public.grn') IS NULL
+     OR to_regprocedure('public.current_company_id()') IS NULL
+     OR to_regprocedure('public.fn_assert_manual_permission(text[])') IS NULL THEN
+    RAISE EXCEPTION 'Legacy Shipment pending-cost capture prerequisites are missing';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema='public' AND table_name='shipment_cost_lines'
+      AND column_name IN ('company_id','source_kind','trip_id','stage_id','legacy_shipment_id',
+        'cost_code','description','amount','currency_code','payee_contact_id','incurred_at',
+        'capitalization_class','approval_status','posting_status','created_by')
+    GROUP BY table_schema,table_name HAVING count(*)=15
+  ) THEN
+    RAISE EXCEPTION 'Legacy Shipment cost-line schema does not match the audited source contract';
+  END IF;
 END;
 $preflight$;
 
-ALTER TABLE public.shipments ADD COLUMN IF NOT EXISTS currency_code text;
-DO $constraint$
-BEGIN
- IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='shipments_currency_code_fkey' AND conrelid='public.shipments'::regclass) THEN
-  ALTER TABLE public.shipments ADD CONSTRAINT shipments_currency_code_fkey
-   FOREIGN KEY(currency_code) REFERENCES public.currency_master(currency_code) ON DELETE RESTRICT;
- END IF;
-END;
-$constraint$;
-
-CREATE OR REPLACE FUNCTION public.fn_guard_shipment_currency()
-RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
-SET search_path=pg_catalog,public,pg_temp AS $guard$
-BEGIN
- IF TG_OP='INSERT' THEN
-  IF NEW.currency_code IS NULL OR NOT EXISTS(
-    SELECT 1 FROM public.currency_master c WHERE c.currency_code=NEW.currency_code AND c.is_active
-  ) THEN
-   RAISE EXCEPTION 'A supported transaction currency is required for every new shipment' USING ERRCODE='22023';
-  END IF;
- ELSIF NEW.currency_code IS DISTINCT FROM OLD.currency_code THEN
-  RAISE EXCEPTION 'Shipment transaction currency is immutable; use a controlled correction workflow' USING ERRCODE='55000';
- END IF;
- RETURN NEW;
-END
-$guard$;
-DROP TRIGGER IF EXISTS shipments_currency_guard ON public.shipments;
-CREATE TRIGGER shipments_currency_guard BEFORE INSERT OR UPDATE OF currency_code
- ON public.shipments FOR EACH ROW EXECUTE FUNCTION public.fn_guard_shipment_currency();
-REVOKE ALL ON FUNCTION public.fn_guard_shipment_currency() FROM PUBLIC,anon,authenticated,service_role;
-
--- Currency precision is reference data: freeze code/minor-unit once used by a Shipment.
-CREATE OR REPLACE FUNCTION public.fn_guard_currency_master_shipment_precision()
-RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
-SET search_path=pg_catalog,public,pg_temp AS $currency_guard$
-BEGIN
- IF (NEW.currency_code IS DISTINCT FROM OLD.currency_code
-     OR NEW.minor_unit IS DISTINCT FROM OLD.minor_unit)
-    AND EXISTS(SELECT 1 FROM public.shipments sh WHERE sh.currency_code=OLD.currency_code) THEN
-   RAISE EXCEPTION 'Currency code and minor-unit precision are immutable after Shipment use' USING ERRCODE='55000';
- END IF;
- RETURN NEW;
-END
-$currency_guard$;
-DROP TRIGGER IF EXISTS currency_master_shipment_precision_guard ON public.currency_master;
-CREATE TRIGGER currency_master_shipment_precision_guard
- BEFORE UPDATE OF currency_code,minor_unit ON public.currency_master
- FOR EACH ROW EXECUTE FUNCTION public.fn_guard_currency_master_shipment_precision();
-REVOKE ALL ON FUNCTION public.fn_guard_currency_master_shipment_precision() FROM PUBLIC,anon,authenticated,service_role;
-
-DROP FUNCTION public.rpc_save_shipment_v2(uuid,text,text,uuid,date,text,text,text,text,text,text,text,numeric,numeric,numeric,text,text);
-CREATE FUNCTION public.rpc_save_shipment_v2(p_id uuid, p_idempotency_key text, p_ref_type text, p_ref_id uuid, p_shipment_date date, p_carrier_type text, p_carrier_name text, p_vehicle_number text, p_tracking_number text, p_origin text, p_destination text, p_charge_type text, p_charge_rate numeric, p_quantity numeric, p_weight_kg numeric, p_notes text, p_status text, p_currency_code text)
+CREATE OR REPLACE FUNCTION public.rpc_save_shipment_v2(p_id uuid, p_idempotency_key text, p_ref_type text, p_ref_id uuid, p_shipment_date date, p_carrier_type text, p_carrier_name text, p_vehicle_number text, p_tracking_number text, p_origin text, p_destination text, p_charge_type text, p_charge_rate numeric, p_quantity numeric, p_weight_kg numeric, p_notes text, p_status text, p_currency_code text)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -120,7 +81,7 @@ begin
   if p_ref_type='purchase' then
     perform 1 from public.purchases
     where id=p_ref_id and company_id=v_company_id and not coalesce(is_received,false)
-    for key share;
+    for update;
     if not found then raise exception 'Purchase reference is not open in the active company' using errcode='42501'; end if;
   elsif p_ref_type='sale' then
     perform 1 from public.transactions
@@ -299,9 +260,9 @@ begin
 end;
 $function$
 ;
+
 REVOKE ALL ON FUNCTION public.rpc_save_shipment_v2(uuid,text,text,uuid,date,text,text,text,text,text,text,text,numeric,numeric,numeric,text,text,text) FROM PUBLIC,anon,service_role;
 GRANT EXECUTE ON FUNCTION public.rpc_save_shipment_v2(uuid,text,text,uuid,date,text,text,text,text,text,text,text,numeric,numeric,numeric,text,text,text) TO authenticated;
-
 
 -- Fail closed: until the GRN RPC consumes the new source line into inventory value,
 -- do not let a Purchase receipt silently omit a captured Legacy Shipment freight cost.
