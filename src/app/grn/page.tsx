@@ -95,12 +95,13 @@ export default function GRNPage() {
       ])
       if (grnResponse.error) throw grnResponse.error
       if (purchaseResponse.error) throw purchaseResponse.error
+      const initialCompanyId = cid
       // Clear the requested tenant marker before revalidation so a tenant switch
       // cannot preserve the previous tenant's successful snapshot on this failure path.
       requestedCompanyId = null
       const confirmedCompanyId = await getCompanyId()
-      if (confirmedCompanyId !== cid) throw new Error('Active company changed during GRN refresh')
-      requestedCompanyId = cid
+      if (confirmedCompanyId !== initialCompanyId) throw new Error('Active company changed during GRN refresh')
+      requestedCompanyId = initialCompanyId
       if (requestId !== fetchRequestRef.current) return
       const grnPayload = grnResponse.data as { grns?: GRN[]; total_count?: number } | null
       const purchasePayload = purchaseResponse.data as { purchases?: Purchase[]; total_count?: number } | null
@@ -116,6 +117,7 @@ export default function GRNPage() {
     } catch (error) {
       console.error('[GRN] load failed:', error)
       if (requestId !== fetchRequestRef.current) return
+      // If tenant identity is unavailable or changed, clear stale rows to avoid cross-tenant display.
       if (!requestedCompanyId || requestedCompanyId !== loadedCompanyId) {
         setGrns([])
         setPurchases([])
