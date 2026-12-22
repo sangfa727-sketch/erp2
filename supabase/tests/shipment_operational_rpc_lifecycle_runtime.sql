@@ -107,7 +107,6 @@ BEGIN
   IF (r->>'planned_qty')::numeric<>0.123456 THEN
     RAISE EXCEPTION 'Six-decimal Stage Cargo quantity was not preserved exactly';
   END IF;
-  cargo_id:=(r->>'trip_cargo_id')::uuid;
 
   r:=public.rpc_add_transport_stage_v1(trip_id,1,'Warehouse A','Hub B','Carrier One',
     NULL,NULL,NULL,now(),'stage-add-0001');
