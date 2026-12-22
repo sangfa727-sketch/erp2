@@ -70,6 +70,7 @@ test('rejects unknown remote-only versions and wrong transition order', () => {
 });
 
 
+
 test('repair workflow requires an explicitly marked push commit', () => {
   const workflow = readFileSync(
     '.github/workflows/sales-return-production-migration-history-repair.yml',
@@ -77,10 +78,10 @@ test('repair workflow requires an explicitly marked push commit', () => {
   );
   assert.match(
     workflow,
-    /if: github\\.event_name == 'push' && contains\\(github\\.event\\.head_commit\\.message, '\\[repair-sales-return-history\\]'\\)/,
+    /if: github\.event_name == 'push' && contains\(github\.event\.head_commit\.message, '\[repair-sales-return-history\]'\)/,
   );
   assert.match(
     workflow,
-    /git show -s --format=%B "\\$EXPECTED_MAIN_SHA" \\| grep -Fq '\\[repair-sales-return-history\\]'/,
+    /git show -s --format=%B "\$EXPECTED_MAIN_SHA" \| grep -Fq '\[repair-sales-return-history\]'/,
   );
 });
