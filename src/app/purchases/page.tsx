@@ -32,6 +32,7 @@ export default function PurchasesPage() {
   const [lookupLoading, setLookupLoading] = useState({ products: false, suppliers: false, uoms: false })
   const [lookupCounts, setLookupCounts] = useState({ products: 0, suppliers: 0, uoms: 0 })
   const [lookupPages, setLookupPages] = useState({ products: 1, suppliers: 1, uoms: 1 })
+  const [lookupRefreshKey, setLookupRefreshKey] = useState(0)
   const [selectedProducts, setSelectedProducts] = useState<Record<string, any>>({})
   const [selectedSupplier, setSelectedSupplier] = useState<any>(null)
   const lookupRequestRef = useRef({ products: 0, suppliers: 0, uoms: 0 })
@@ -56,7 +57,7 @@ export default function PurchasesPage() {
   const showConfirm = (msg: string, cb: ()=>void) => setConfirmState({open:true,msg,cb})
   const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
 
-  const fetchAll = async (showLoading = true, requestedPage = page, requestedSearch = appliedSearch, refreshReferences = false) => {
+  const fetchAll = async (showLoading = true, requestedPage = page, requestedSearch = appliedSearch) => {
     const requestId = ++fetchRequestRef.current
     if (showLoading) setLoading(true)
     setLoadError('')
@@ -177,7 +178,7 @@ export default function PurchasesPage() {
       })()
     }, 250)
     return () => window.clearTimeout(timer)
-  }, [productSearch, supplierSearch, uomSearch, lookupPages, loadedCompanyId, t.pur_col_supplier])
+  }, [productSearch, supplierSearch, uomSearch, lookupPages, loadedCompanyId, lookupRefreshKey])
 
   const getReceiptBreakdown = (item: any) => {
     const orderedRaw = Number(item.qty ?? 0)
@@ -371,9 +372,11 @@ export default function PurchasesPage() {
         setSearchInput('')
         setAppliedSearch('')
         setPage(1)
-        void fetchAll(false, 1, '', true)
+        void fetchAll(false, 1, '')
+        setLookupRefreshKey(current => current + 1)
       } else {
-        void fetchAll(false, page, appliedSearch, true)
+        void fetchAll(false, page, appliedSearch)
+        setLookupRefreshKey(current => current + 1)
       }
     } catch (error) {
       const dbError = error as { code?: string; message?: string; details?: string; hint?: string }
@@ -619,7 +622,7 @@ export default function PurchasesPage() {
                 {suppliers.map(s=><option key={s.id} value={s.id}>{s.contact_name}</option>)}
               </ERPSelect>
               <p className="text-xs text-ink-muted mt-1">{lookupLoading.suppliers ? 'ရှာဖွေနေသည်…' : suppliers.length + ' / ' + lookupCounts.suppliers + ' ခု ပြထားသည်။'}</p>
-              {suppliers.length < lookupCounts.suppliers && <button type="button" onClick={()=>setLookupPages(current=>({...current,suppliers:current.suppliers+1}))} className="text-xs underline mt-1">Supplier ထပ်ဖော်ပြရန်</button>}
+              {suppliers.length < lookupCounts.suppliers && <button type="button" onClick={()=>setLookupPages(current=>({...current,suppliers:current.suppliers+1}))} disabled={lookupLoading.suppliers} className="text-xs underline mt-1 disabled:opacity-40">Supplier ထပ်ဖော်ပြရန်</button>}
             </div>
 
             {/* Lines */}
@@ -629,14 +632,14 @@ export default function PurchasesPage() {
                 placeholder="ကုန်ပစ္စည်းအမည် ရှာရန်" aria-label="Search purchase products"
                 className="w-full p-2 border rounded-lg text-sm mb-2" />
               <p className="text-xs text-ink-muted mb-2">{lookupLoading.products ? 'ရှာဖွေနေသည်…' : products.length + ' / ' + lookupCounts.products + ' ခု ပြထားသည်။'}</p>
-              {products.length < lookupCounts.products && <button type="button" onClick={()=>setLookupPages(current=>({...current,products:current.products+1}))} className="text-xs underline mb-2">ကုန်ပစ္စည်း ထပ်ဖော်ပြရန်</button>}
+              {products.length < lookupCounts.products && <button type="button" onClick={()=>setLookupPages(current=>({...current,products:current.products+1}))} disabled={lookupLoading.products} className="text-xs underline mb-2 disabled:opacity-40">ကုန်ပစ္စည်း ထပ်ဖော်ပြရန်</button>}
               <div className="mb-2">
                 <label className="block text-xs text-ink-muted mb-1">ယူနစ် ရှာရန်</label>
                 <input type="search" value={uomSearch} onChange={e=>{setUomSearch(e.target.value);setLookupPages(current=>({...current,uoms:1}))}}
                   placeholder="ယူနစ် ရှာရန်" aria-label="Search units"
                   className="w-full p-2 border rounded-lg text-sm" />
                 <p className="text-xs text-ink-muted">{lookupLoading.uoms ? 'ရှာဖွေနေသည်…' : uoms.length + ' / ' + lookupCounts.uoms + ' ခု'}</p>
-                {uoms.length < lookupCounts.uoms && <button type="button" onClick={()=>setLookupPages(current=>({...current,uoms:current.uoms+1}))} className="text-xs underline">ယူနစ် ထပ်ဖော်ပြရန်</button>}
+                {uoms.length < lookupCounts.uoms && <button type="button" onClick={()=>setLookupPages(current=>({...current,uoms:current.uoms+1}))} disabled={lookupLoading.uoms} className="text-xs underline disabled:opacity-40">ယူနစ် ထပ်ဖော်ပြရန်</button>}
               </div>
               <div className="space-y-2">
                 {lines.map((l,i)=>(
