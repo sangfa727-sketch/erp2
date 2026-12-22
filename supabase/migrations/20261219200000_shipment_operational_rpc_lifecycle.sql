@@ -12,7 +12,8 @@ BEGIN
      OR to_regclass('public.shipment_cost_lines') IS NULL
      OR to_regprocedure('public.current_company_id()') IS NULL
      OR to_regprocedure('public.fn_has_manual_permission(text[])') IS NULL
-     OR to_regprocedure('auth.uid()') IS NULL THEN
+     OR to_regprocedure('auth.uid()') IS NULL
+     OR to_regprocedure('extensions.digest(bytea,text)') IS NULL THEN
     RAISE EXCEPTION 'Shipment operational RPC prerequisites are missing; apply the Trip / Cargo / Stage foundation first';
   END IF;
 END;
@@ -101,7 +102,7 @@ LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp
 AS $fn$
 DECLARE
-  v_hash text := encode(digest(convert_to(p_payload::text,'UTF8'),'sha256'),'hex');
+  v_hash text := encode(extensions.digest(convert_to(p_payload::text,'UTF8'),'sha256'),'hex');
   v_existing_hash text;
   v_response jsonb;
 BEGIN
@@ -139,7 +140,7 @@ AS $fn$
   )
   VALUES(
     p_company_id,p_request_type,trim(p_idempotency_key),
-    encode(digest(convert_to(p_payload::text,'UTF8'),'sha256'),'hex'),
+    encode(extensions.digest(convert_to(p_payload::text,'UTF8'),'sha256'),'hex'),
     p_response,p_user_id
   );
 $fn$;
@@ -190,7 +191,8 @@ DECLARE
 BEGIN
   SELECT a.company_id,a.user_id INTO v_company,v_user FROM public.fn_transport_assert_access() a;
   IF p_planned_qty IS NULL OR p_planned_qty<=0
-     OR p_planned_qty::text IN ('NaN','Infinity','-Infinity') THEN
+     OR p_planned_qty::text IN ('NaN','Infinity','-Infinity')
+     OR p_planned_qty<>trunc(p_planned_qty,6) THEN
     RAISE EXCEPTION 'Cargo quantity must be finite and greater than zero' USING ERRCODE='22023';
   END IF;
   v_payload:=jsonb_build_object('trip_id',p_trip_id,'purchase_id',p_purchase_id,
@@ -354,7 +356,8 @@ BEGIN
   SELECT a.company_id,a.user_id INTO v_company,v_user FROM public.fn_transport_assert_access() a;
   IF p_movement IS NULL OR p_movement NOT IN ('dispatched','received','unloaded')
      OR p_quantity IS NULL OR p_quantity<=0
-     OR p_quantity::text IN ('NaN','Infinity','-Infinity') THEN
+     OR p_quantity::text IN ('NaN','Infinity','-Infinity')
+     OR p_quantity<>trunc(p_quantity,6) THEN
     RAISE EXCEPTION 'Invalid movement or quantity' USING ERRCODE='22023';
   END IF;
   v_payload:=jsonb_build_object('stage_cargo_id',p_stage_cargo_id,'movement',p_movement,'quantity',p_quantity);
@@ -452,8 +455,8 @@ BEGIN
   END IF;
   SELECT * INTO v_trip FROM public.transport_trips t
   WHERE t.id=v_stage.trip_id AND t.company_id=v_company FOR UPDATE;
-  IF v_trip.status NOT IN ('draft','in_transit') THEN
-    RAISE EXCEPTION 'Stage can only be cancelled before Trip planning or on a future leg while the Trip is in transit' USING ERRCODE='22023';
+  IF v_trip.status<>'draft' THEN
+    RAISE EXCEPTION 'Stage can only be cancelled while the Trip is still a Draft' USING ERRCODE='22023';
   END IF;
   IF EXISTS (SELECT 1 FROM public.stage_cargo sc
     WHERE sc.company_id=v_company AND sc.stage_id=p_stage_id
@@ -536,9 +539,8 @@ BEGIN
              WHERE sc.company_id=v_company AND sc.trip_cargo_id=c.id
                AND st.stage_no=(
                  SELECT max(st2.stage_no)
-                 FROM public.stage_cargo sc2
-                 JOIN public.transport_stages st2 ON st2.id=sc2.stage_id AND st2.company_id=sc2.company_id
-                 WHERE sc2.company_id=v_company AND sc2.trip_cargo_id=c.id
+                 FROM public.transport_stages st2
+                 WHERE st2.company_id=v_company AND st2.trip_id=p_trip_id
                )
                AND sc.planned_qty=c.planned_qty
                AND sc.unloaded_qty=c.planned_qty
