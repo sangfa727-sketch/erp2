@@ -134,51 +134,67 @@ export default function PurchasesPage() {
   }, [page, appliedSearch])
 
 
+  const loadPurchaseLookup = async (
+    kind: 'products' | 'suppliers' | 'uoms',
+    search: string,
+    targetPage: number,
+  ) => {
+    const requestId = ++lookupRequestRef.current[kind]
+    setLookupLoading(current => ({ ...current, [kind]: true }))
+    try {
+      const cid = await getCompanyId()
+      if (!cid) throw new Error('Active company is unavailable')
+      const { data, error } = await supabase.rpc('rpc_purchase_lookup_v1', {
+        p_company_id: cid,
+        p_lookup_kind: kind,
+        p_contact_type: kind === 'suppliers' ? 'Supplier' : null,
+        p_search: search.trim(),
+        p_page: targetPage,
+        p_page_size: 50,
+      })
+      if (error) throw error
+      const confirmedCompanyId = await getCompanyId()
+      if (confirmedCompanyId !== cid || requestId !== lookupRequestRef.current[kind]) return
+      const rows = Array.isArray(data?.items) ? data.items : []
+      if (kind === 'products') {
+        setProducts(current => targetPage === 1 ? rows : [...current, ...rows.filter((row:any) => !current.some(item=>item.id===row.id))])
+        setLookupCounts(current => ({ ...current, products: Number(data?.total_count || 0) }))
+      } else if (kind === 'suppliers') {
+        setSuppliers(current => targetPage === 1 ? rows : [...current, ...rows.filter((row:any) => !current.some(item=>item.id===row.id))])
+        setLookupCounts(current => ({ ...current, suppliers: Number(data?.total_count || 0) }))
+      } else {
+        const names = rows.map((row:any) => String(row.name || '')).filter(Boolean)
+        setUoms(current => targetPage === 1 ? (names.length ? names : ['ခု']) : [...current, ...names.filter(name=>!current.includes(name))])
+        setLookupCounts(current => ({ ...current, uoms: Number(data?.total_count || 0) }))
+      }
+    } catch (error) {
+      console.error('[Purchases] ' + kind + ' lookup failed:', error)
+      if (requestId === lookupRequestRef.current[kind]) {
+        if (kind === 'products') { setProducts([]); setLookupCounts(current => ({ ...current, products: 0 })) }
+        else if (kind === 'suppliers') { setSuppliers([]); setLookupCounts(current => ({ ...current, suppliers: 0 })) }
+        else { setUoms(['ခု']); setLookupCounts(current => ({ ...current, uoms: 0 })) }
+      }
+    } finally {
+      if (requestId === lookupRequestRef.current[kind]) {
+        setLookupLoading(current => ({ ...current, [kind]: false }))
+      }
+    }
+  }
+
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      void (async () => {
-        const cid = await getCompanyId()
-        if (!cid) return
-        const specs = [
-          { key: 'products' as const, page: lookupPages.products, args: { p_company_id: cid, p_lookup_kind: 'products', p_contact_type: null, p_search: productSearch.trim(), p_page: lookupPages.products, p_page_size: 50 } },
-          { key: 'suppliers' as const, page: lookupPages.suppliers, args: { p_company_id: cid, p_lookup_kind: 'suppliers', p_contact_type: 'Supplier', p_search: supplierSearch.trim(), p_page: lookupPages.suppliers, p_page_size: 50 } },
-          { key: 'uoms' as const, page: lookupPages.uoms, args: { p_company_id: cid, p_lookup_kind: 'uoms', p_contact_type: null, p_search: uomSearch.trim(), p_page: lookupPages.uoms, p_page_size: 50 } },
-        ]
-        await Promise.all(specs.map(async spec => {
-          const requestId = ++lookupRequestRef.current[spec.key]
-          setLookupLoading(current => ({ ...current, [spec.key]: true }))
-          try {
-            const { data, error } = await supabase.rpc('rpc_purchase_lookup_v1', spec.args)
-            if (error) throw error
-            const confirmedCompanyId = await getCompanyId()
-            if (confirmedCompanyId !== cid || requestId !== lookupRequestRef.current[spec.key]) return
-            const rows = Array.isArray(data?.items) ? data.items : []
-            if (spec.key === 'products') {
-              setProducts(current => spec.page === 1 ? rows : [...current, ...rows.filter((row:any) => !current.some(item=>item.id===row.id))])
-              setLookupCounts(current => ({ ...current, products: Number(data?.total_count || 0) }))
-            } else if (spec.key === 'suppliers') {
-              setSuppliers(current => spec.page === 1 ? rows : [...current, ...rows.filter((row:any) => !current.some(item=>item.id===row.id))])
-              setLookupCounts(current => ({ ...current, suppliers: Number(data?.total_count || 0) }))
-            } else {
-              const names = rows.map((row:any) => String(row.name || '')).filter(Boolean)
-              setUoms(current => spec.page === 1 ? (names.length ? names : ['ခု']) : [...current, ...names.filter(name=>!current.includes(name))])
-              setLookupCounts(current => ({ ...current, uoms: Number(data?.total_count || 0) }))
-            }
-          } catch (error) {
-            console.error('[Purchases] ' + spec.key + ' lookup failed:', error)
-            if (requestId === lookupRequestRef.current[spec.key]) {
-              if (spec.key === 'products') setProducts([])
-              else if (spec.key === 'suppliers') setSuppliers([])
-              else setUoms(['ခု'])
-            }
-          } finally {
-            if (requestId === lookupRequestRef.current[spec.key]) setLookupLoading(current => ({ ...current, [spec.key]: false }))
-          }
-        }))
-      })()
-    }, 250)
+    const timer = window.setTimeout(() => { void loadPurchaseLookup('products', productSearch, lookupPages.products) }, 250)
     return () => window.clearTimeout(timer)
-  }, [productSearch, supplierSearch, uomSearch, lookupPages, loadedCompanyId, lookupRefreshKey])
+  }, [productSearch, lookupPages.products, loadedCompanyId, lookupRefreshKey])
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void loadPurchaseLookup('suppliers', supplierSearch, lookupPages.suppliers) }, 250)
+    return () => window.clearTimeout(timer)
+  }, [supplierSearch, lookupPages.suppliers, loadedCompanyId, lookupRefreshKey])
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void loadPurchaseLookup('uoms', uomSearch, lookupPages.uoms) }, 250)
+    return () => window.clearTimeout(timer)
+  }, [uomSearch, lookupPages.uoms, loadedCompanyId, lookupRefreshKey])
 
   const getReceiptBreakdown = (item: any) => {
     const orderedRaw = Number(item.qty ?? 0)
