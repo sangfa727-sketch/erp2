@@ -69,3 +69,22 @@ test("FX reads are explicitly scoped to the active company and bounded", () => {
     /company_id=\(SELECT public\.current_company_id\(\)\)/,
   );
 });
+
+
+test("FX review actions are hidden for the submitter and fail closed without profile identity", () => {
+  assert.match(panel, /item\.submitted_by !== currentProfileId && currentProfileId/);
+  assert.match(panel, /item\.submitted_by === currentProfileId/);
+  assert.match(panel, /!currentProfileId/);
+  assert.match(panel, /အခြား Finance အသုံးပြုသူက စစ်ဆေးအတည်ပြုရပါမည်/);
+});
+
+test("FX rate input respects numeric(24,12) and preserves decimal text for the RPC", () => {
+  assert.match(panel, /\\d\{1,12\}\(\\\.\\d\{1,12\}\)\?/);
+  assert.match(panel, /p_rate: rateText/);
+  assert.doesNotMatch(panel, /p_rate: Number\(rate\)/);
+});
+
+test("Default effective date is calculated in the user's local timezone", () => {
+  assert.match(panel, /getTimezoneOffset\(\)/);
+  assert.doesNotMatch(panel, /new Date\(\)\.toISOString\(\)\.slice\(0, 10\)/);
+});
