@@ -113,7 +113,7 @@ BEGIN
   precision_trip_id:=(r->>'trip_id')::uuid;
   replay:=public.rpc_add_trip_cargo_v1(precision_trip_id,
     '44000000-0000-4000-8000-000000000001',
-    '66000000-0000-4000-8000-000000000001',0.123456,'cargo-precision-valid');
+    '66000000-0000-4000-8000-000000000001',1,'cargo-precision-valid');
   precision_cargo_id:=(replay->>'trip_cargo_id')::uuid;
   IF (replay->>'planned_qty')::numeric<>0.123456 THEN
     RAISE EXCEPTION 'Six-decimal Trip Cargo quantity was not preserved exactly';
