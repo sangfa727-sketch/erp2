@@ -8,6 +8,29 @@ AS $fn$ SELECT nullif(current_setting('test.user_id',true),'')::uuid $fn$;
 \i supabase/migrations/20261219180000_shipment_cost_payable_foundation.sql
 \i supabase/migrations/20261219200000_shipment_operational_rpc_lifecycle.sql
 
+-- Test-only privileged helper to construct a legacy-invalid state that normal
+-- authenticated callers cannot create. It is isolated to this disposable DB
+-- fixture and exposes only a fixed status update by stage ID.
+CREATE OR REPLACE FUNCTION public.test_force_transport_stage_status(p_stage_id uuid,p_status text)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path=pg_catalog,public
+AS $test$
+BEGIN
+  IF p_status NOT IN ('planned','cancelled') THEN
+    RAISE EXCEPTION 'Unsupported test stage status';
+  END IF;
+  UPDATE public.transport_stages
+  SET status=p_status
+  WHERE id=p_stage_id
+    AND company_id='11000000-0000-4000-8000-000000000001';
+  IF NOT FOUND THEN RAISE EXCEPTION 'Test Stage not found'; END IF;
+END
+$test$;
+REVOKE ALL ON FUNCTION public.test_force_transport_stage_status(uuid,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.test_force_transport_stage_status(uuid,text) TO authenticated;
+
 DO $seed$
 DECLARE
   c1 uuid:='11000000-0000-4000-8000-000000000001';
@@ -171,16 +194,14 @@ BEGIN
   -- Simulate the legacy-invalid state where the final planned Stage was
   -- cancelled after Stage 1 delivery. Completion must still fail because the
   -- final Trip Stage (not merely the last Stage Cargo row) was not reached.
-  UPDATE public.transport_stages SET status='cancelled'
-  WHERE id=stage2_id AND company_id='11000000-0000-4000-8000-000000000001';
+  PERFORM public.test_force_transport_stage_status(stage2_id,'cancelled');
   failed:=false;
   BEGIN
     PERFORM public.rpc_transition_transport_trip_v1(trip_id,'completed',NULL,'trip-complete-cancelled-final');
   EXCEPTION WHEN SQLSTATE '22023' THEN failed:=true;
   END;
   IF NOT failed THEN RAISE EXCEPTION 'Trip completed although its final Stage was cancelled and unreached'; END IF;
-  UPDATE public.transport_stages SET status='planned'
-  WHERE id=stage2_id AND company_id='11000000-0000-4000-8000-000000000001';
+  PERFORM public.test_force_transport_stage_status(stage2_id,'planned');
 
   -- A later Stage may only receive the full quantity verified as unloaded
   -- from the immediately preceding Stage, and can be populated while the
