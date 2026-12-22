@@ -140,7 +140,7 @@ export default function PurchasesPage() {
         if (!cid) return
         const specs = [
           { key: 'products' as const, page: lookupPages.products, args: { p_company_id: cid, p_lookup_kind: 'products', p_contact_type: null, p_search: productSearch.trim(), p_page: lookupPages.products, p_page_size: 50 } },
-          { key: 'suppliers' as const, page: lookupPages.suppliers, args: { p_company_id: cid, p_lookup_kind: 'suppliers', p_contact_type: t.pur_col_supplier, p_search: supplierSearch.trim(), p_page: lookupPages.suppliers, p_page_size: 50 } },
+          { key: 'suppliers' as const, page: lookupPages.suppliers, args: { p_company_id: cid, p_lookup_kind: 'suppliers', p_contact_type: 'Supplier', p_search: supplierSearch.trim(), p_page: lookupPages.suppliers, p_page_size: 50 } },
           { key: 'uoms' as const, page: lookupPages.uoms, args: { p_company_id: cid, p_lookup_kind: 'uoms', p_contact_type: null, p_search: uomSearch.trim(), p_page: lookupPages.uoms, p_page_size: 50 } },
         ]
         await Promise.all(specs.map(async spec => {
