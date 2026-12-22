@@ -26,6 +26,14 @@ export default function PurchasesPage() {
   const [products, setProducts] = useState<any[]>([])
   const [suppliers, setSuppliers] = useState<any[]>([])
   const [uoms, setUoms] = useState<string[]>(['ခု'])
+  const [productSearch, setProductSearch] = useState('')
+  const [supplierSearch, setSupplierSearch] = useState('')
+  const [uomSearch, setUomSearch] = useState('')
+  const [lookupLoading, setLookupLoading] = useState({ products: false, suppliers: false, uoms: false })
+  const [lookupCounts, setLookupCounts] = useState({ products: 0, suppliers: 0, uoms: 0 })
+  const [selectedProducts, setSelectedProducts] = useState<Record<string, any>>({})
+  const [selectedSupplier, setSelectedSupplier] = useState<any>(null)
+  const lookupRequestRef = useRef({ products: 0, suppliers: 0, uoms: 0 })
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [loadedCompanyId, setLoadedCompanyId] = useState<string | null>(null)
@@ -62,6 +70,8 @@ export default function PurchasesPage() {
         setProducts([])
         setSuppliers([])
         setLoadedCompanyId(null)
+        setSelectedProducts({})
+        setSelectedSupplier(null)
         setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
         return
       }
@@ -73,28 +83,6 @@ export default function PurchasesPage() {
       })
       if (purchaseError) throw purchaseError
 
-      // Reference data is tenant-scoped and loaded once per active company,
-      // not refetched on every page/search request.
-      let referenceData: { products: any[]; suppliers: any[]; uoms: string[] } | null = null
-      if (refreshReferences || loadedCompanyId !== cid) {
-        const [
-          { data: prods, error: productError },
-          { data: sups, error: supplierError },
-          { data: uomData, error: uomError },
-        ] = await Promise.all([
-          supabase.from('products').select('id,name,selling_price,base_cost,stock_qty,unit').eq('is_deleted',false).eq('company_id', cid).order('name'),
-          supabase.from('contacts').select('id,contact_name,current_balance').eq('contact_type',t.pur_col_supplier).eq('company_id', cid).eq('is_deleted',false).order('contact_name'),
-          supabase.from('uom').select('name').order('name'),
-        ])
-        if (productError) throw productError
-        if (supplierError) throw supplierError
-        if (uomError) throw uomError
-        referenceData = {
-          products: prods || [],
-          suppliers: sups || [],
-          uoms: uomData?.length ? uomData.map((u:any)=>u.name) : ['ခု'],
-        }
-      }
       const initialCompanyId = cid
       requestedCompanyId = null
       const confirmedCompanyId = await getCompanyId()
@@ -104,11 +92,6 @@ export default function PurchasesPage() {
       const rows = Array.isArray(purchasePage?.purchases) ? purchasePage.purchases : []
       setPurchases(rows)
       setTotalCount(Number(purchasePage?.total_count || 0))
-      if (referenceData) {
-        setProducts(referenceData.products)
-        setSuppliers(referenceData.suppliers)
-        setUoms(referenceData.uoms)
-      }
       setLoadedCompanyId(cid)
       if (rows.length === 0 && requestedPage > 1) setPage(requestedPage - 1)
     } catch (error) {
@@ -134,6 +117,52 @@ export default function PurchasesPage() {
     void fetchAll(true, page, appliedSearch)
   }, [page, appliedSearch])
 
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        const cid = await getCompanyId()
+        if (!cid) return
+        const specs = [
+          { key: 'products' as const, args: { p_company_id: cid, p_lookup_kind: 'products', p_contact_type: null, p_search: productSearch.trim(), p_page: 1, p_page_size: 50 } },
+          { key: 'suppliers' as const, args: { p_company_id: cid, p_lookup_kind: 'suppliers', p_contact_type: t.pur_col_supplier, p_search: supplierSearch.trim(), p_page: 1, p_page_size: 50 } },
+          { key: 'uoms' as const, args: { p_company_id: cid, p_lookup_kind: 'uoms', p_contact_type: null, p_search: uomSearch.trim(), p_page: 1, p_page_size: 50 } },
+        ]
+        await Promise.all(specs.map(async spec => {
+          const requestId = ++lookupRequestRef.current[spec.key]
+          setLookupLoading(current => ({ ...current, [spec.key]: true }))
+          try {
+            const { data, error } = await supabase.rpc('rpc_purchase_lookup_v1', spec.args)
+            if (error) throw error
+            const confirmedCompanyId = await getCompanyId()
+            if (confirmedCompanyId !== cid || requestId !== lookupRequestRef.current[spec.key]) return
+            const rows = Array.isArray(data?.items) ? data.items : []
+            if (spec.key === 'products') {
+              setProducts(rows)
+              setLookupCounts(current => ({ ...current, products: Number(data?.total_count || 0) }))
+            } else if (spec.key === 'suppliers') {
+              setSuppliers(rows)
+              setLookupCounts(current => ({ ...current, suppliers: Number(data?.total_count || 0) }))
+            } else {
+              const names = rows.map((row:any) => String(row.name || '')).filter(Boolean)
+              setUoms(names.length ? names : ['ခု'])
+              setLookupCounts(current => ({ ...current, uoms: Number(data?.total_count || 0) }))
+            }
+          } catch (error) {
+            console.error('[Purchases] ' + spec.key + ' lookup failed:', error)
+            if (requestId === lookupRequestRef.current[spec.key]) {
+              if (spec.key === 'products') setProducts([])
+              else if (spec.key === 'suppliers') setSuppliers([])
+              else setUoms(['ခု'])
+            }
+          } finally {
+            if (requestId === lookupRequestRef.current[spec.key]) setLookupLoading(current => ({ ...current, [spec.key]: false }))
+          }
+        }))
+      })()
+    }, 250)
+    return () => window.clearTimeout(timer)
+  }, [productSearch, supplierSearch, uomSearch, loadedCompanyId, t.pur_col_supplier])
 
   const getReceiptBreakdown = (item: any) => {
     const orderedRaw = Number(item.qty ?? 0)
@@ -553,16 +582,28 @@ export default function PurchasesPage() {
             {/* Supplier */}
             <div className="mb-3">
               <label className="block text-xs font-medium text-ink-secondary mb-1">{t.pur_col_supplier}</label>
-              <ERPSelect value={supplierId} onChange={e=>setSupplierId(e.target.value)}
-                className="material-control min-h-[48px] w-full p-2.5 rounded-xl text-sm">
+              <input type="search" value={supplierSearch} onChange={e=>setSupplierSearch(e.target.value)}
+                placeholder="Supplier အမည် / ဖုန်း ရှာရန်" aria-label="Search suppliers"
+                className="w-full p-2 border rounded-lg text-sm mb-2" />
+              <ERPSelect value={supplierId} onChange={e=>{
+                const id=e.target.value
+                setSupplierId(id)
+                setSelectedSupplier(id ? suppliers.find(s=>s.id===id) || selectedSupplier : null)
+              }} className="material-control min-h-[48px] w-full p-2.5 rounded-xl text-sm">
                 <option value="">{t.pur_no_supplier}</option>
+                {selectedSupplier && !suppliers.some(s=>s.id===selectedSupplier.id) && <option value={selectedSupplier.id}>{selectedSupplier.contact_name}</option>}
                 {suppliers.map(s=><option key={s.id} value={s.id}>{s.contact_name}</option>)}
               </ERPSelect>
+              <p className="text-xs text-ink-muted mt-1">{lookupLoading.suppliers ? 'ရှာဖွေနေသည်…' : suppliers.length + ' / ' + lookupCounts.suppliers + ' ခု ပြထားသည်။ ပိုမိုရှာရန် စာလုံးရိုက်ထည့်ပါ။'}</p>
             </div>
 
             {/* Lines */}
             <div className="mb-3">
               <label className="block text-xs font-medium text-ink-secondary mb-2">{t.pur_items_label}</label>
+              <input type="search" value={productSearch} onChange={e=>setProductSearch(e.target.value)}
+                placeholder="ကုန်ပစ္စည်းအမည် ရှာရန်" aria-label="Search purchase products"
+                className="w-full p-2 border rounded-lg text-sm mb-2" />
+              <p className="text-xs text-ink-muted mb-2">{lookupLoading.products ? 'ရှာဖွေနေသည်…' : products.length + ' / ' + lookupCounts.products + ' ခု ပြထားသည်။ ပိုမိုရှာရန် စာလုံးရိုက်ထည့်ပါ။'}</p>
               <div className="space-y-2">
                 {lines.map((l,i)=>(
                   <div key={i} className="border rounded-lg p-3 bg-surface-2">
@@ -572,7 +613,8 @@ export default function PurchasesPage() {
                           if(e.target.value==='__new__'){
                             updateLine(i,'isNew',true);updateLine(i,'product_id','__new__')
                           } else {
-                            const prod=products.find(p=>p.id===e.target.value)
+                            const prod=products.find(p=>p.id===e.target.value) || selectedProducts[e.target.value]
+                            if (prod) setSelectedProducts(current=>({...current,[prod.id]:prod}))
                             updateLine(i,'isNew',false)
                             updateLine(i,'product_id',e.target.value)
                             updateLine(i,'product_name',prod?.name||'')
@@ -582,6 +624,7 @@ export default function PurchasesPage() {
                         }}
                         className="flex-1 p-2 border rounded text-sm">
                         <option value="">{t.pur_product_select}</option>
+                        {l.product_id && l.product_id !== '__new__' && selectedProducts[l.product_id] && !products.some(p=>p.id===l.product_id) && <option value={l.product_id}>{selectedProducts[l.product_id].name}</option>}
                         {products.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
                         <option value="__new__">{t.pur_new_product}</option>
                       </ERPSelect>
@@ -604,10 +647,15 @@ export default function PurchasesPage() {
                       </div>
                       <div>
                         <label className="text-xs text-ink-muted">{t.pur_unit_label}</label>
+                        <input type="search" value={uomSearch} onChange={e=>setUomSearch(e.target.value)}
+                          placeholder="ယူနစ် ရှာရန်" aria-label="Search units"
+                          className="w-full p-1.5 border rounded text-xs mb-1" />
                         <ERPSelect value={l.unit||'ခု'} onChange={e=>updateLine(i,'unit',e.target.value)}
                           className="w-full p-2 border rounded text-sm">
+                          {!uoms.includes(l.unit||'ခု') && <option value={l.unit||'ခု'}>{l.unit||'ခု'}</option>}
                           {uoms.map(u=><option key={u} value={u}>{u}</option>)}
                         </ERPSelect>
+                        <p className="text-[10px] text-ink-muted">{lookupLoading.uoms ? 'ရှာဖွေနေသည်…' : uoms.length + ' / ' + lookupCounts.uoms + ' ခု'}</p>
                       </div>
                       <div>
                         <label className="text-xs text-ink-muted">{t.pur_cost_label}</label>
