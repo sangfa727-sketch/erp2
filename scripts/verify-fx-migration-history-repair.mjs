@@ -43,7 +43,7 @@ export function verifyFxMigrationHistory(output, state) {
     throw new Error('Unexpected remote-only versions for ' + state + ': ' + sorted(remoteOnly).join(','));
   }
   const inventory = readdirSync('supabase/migrations')
-    .filter((name) => /^\\d{14}_.+\\.sql$/.test(name))
+    .filter((name) => /^\d{14}_.+\.sql$/.test(name))
     .map((name) => name.slice(0, 14));
   if (new Set(inventory).size !== inventory.length) throw new Error('Duplicate migration filename versions in repository.');
   if (JSON.stringify(sorted(localVersions)) !== JSON.stringify(sorted(inventory))) {
@@ -59,6 +59,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const [historyPath, state = 'preflight'] = process.argv.slice(2);
   if (!historyPath) throw new Error('Usage: node scripts/verify-fx-migration-history-repair.mjs <history-file> <state>');
   const result = verifyFxMigrationHistory(readFileSync(historyPath, 'utf8'), state);
-  process.stdout.write('state=' + result.state + '\\n');
-  process.stdout.write('rows=' + result.rows + '; matched=' + result.matched + '; local-only=' + result.localOnly + '; remote-only=' + result.remoteOnly + '\\n');
+  process.stdout.write('state=' + result.state + '\n');
+  process.stdout.write('rows=' + result.rows + '; matched=' + result.matched + '; local-only=' + result.localOnly + '; remote-only=' + result.remoteOnly + '\n');
 }
