@@ -1,7 +1,7 @@
 'use client'
 import ERPModal from '@/components/ui/ERPModal'
 import ERPSelect from '@/components/ui/ERPSelect'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { getCompanyId } from '@/lib/getCompanyId'
 import { getDb } from '@/lib/db'
@@ -17,45 +17,83 @@ export default function SalesReturnPage() {
   const { t } = useI18n()
   const tAny = t as any
   const [returns, setReturns] = useState<any[]>([])
+  const [page, setPage] = useState(1)
+  const [totalCount, setTotalCount] = useState(0)
+  const [searchInput, setSearchInput] = useState('')
+  const [appliedSearch, setAppliedSearch] = useState('')
+  const fetchRequestRef = useRef(0)
   const [customers, setCustomers] = useState<any[]>([])
   const [banks, setBanks] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [modal, setModal] = useState<any>(null)
   const [saving, setSaving] = useState(false)
-  const [requestKey, setRequestKey] = useState<string | null>(null)
-  const [msg, setMsg] = useState('')
-  const [txnSearch, setTxnSearch] = useState('')
-  const [txnResult, setTxnResult] = useState<any>(null)
-  const [txnLoading, setTxnLoading] = useState(false)
-
-  const fetchAll = async () => {
-    setLoading(true)
+  const [requestKey, se  const fetchAll = async (showLoading = true, requestedPage = page, requestedSearch = appliedSearch) => {
+    const requestId = ++fetchRequestRef.current
+    if (showLoading) setLoading(true)
     setLoadError('')
     try {
       const cid = await getCompanyId()
       if (!cid) {
+        if (requestId !== fetchRequestRef.current) return
         setReturns([])
+        setTotalCount(0)
         setCustomers([])
         setBanks([])
         setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
         return
       }
-      const [{ data: rets, error: returnError },{ data: custs, error: customerError },{ data: bks, error: bankError }] = await Promise.all([
-        supabase.from('sales_returns')
-          .select('*,customer:customer_id(contact_name),bank_account:bank_account_id(account_name)')
-          .eq('company_id', cid).order('created_at',{ascending:false}),
+      const [
+        { data: returnPage, error: returnError },
+        { data: custs, error: customerError },
+        { data: bks, error: bankError },
+      ] = await Promise.all([
+        supabase.rpc('rpc_sales_returns_page_v1', {
+          p_company_id: cid,
+          p_search: requestedSearch,
+          p_page: requestedPage,
+          p_page_size: 50,
+        }),
         supabase.from('contacts').select('id,contact_name').in('contact_type',['Customer','Both']).eq('company_id',cid).eq('is_deleted',false).order('contact_name'),
         supabase.from('bank_accounts').select('id,account_name').eq('company_id',cid).eq('is_active',true).eq('is_deleted',false),
       ])
       if (returnError) throw returnError
       if (customerError) throw customerError
       if (bankError) throw bankError
-      setReturns(rets || [])
+      const confirmedCompanyId = await getCompanyId()
+      if (confirmedCompanyId !== cid) throw new Error('Active company changed during Sales Return refresh')
+      if (requestId !== fetchRequestRef.current) return
+      const rows = Array.isArray(returnPage?.returns) ? returnPage.returns : []
+      setReturns(rows)
+      setTotalCount(Number(returnPage?.total_count || 0))
       setCustomers(custs || [])
       setBanks(bks || [])
+      if (rows.length === 0 && requestedPage > 1) setPage(requestedPage - 1)
     } catch (error) {
       console.error('[Sales Return] load failed:', error)
+      if (requestId !== fetchRequestRef.current) return
+      setReturns([])
+      setTotalCount(0)
+      setCustomers([])
+      setBanks([])
+      setLoadError('Sales Return အချက်အလက် ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
+    } finally {
+      if (requestId === fetchRequestRef.current && showLoading) setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setPage(1)
+      setAppliedSearch(searchInput.trim())
+    }, 250)
+    return () => window.clearTimeout(timer)
+  }, [searchInput])
+
+  useEffect(() => {
+    void fetchAll(true, page, appliedSearch)
+  }, [page, appliedSearch])
+d:', error)
       setReturns([])
       setCustomers([])
       setBanks([])
@@ -178,6 +216,18 @@ export default function SalesReturnPage() {
         {loadError && <div role="alert" className="mb-4 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger">{loadError}</div>}
         {msg && <p className={'mb-4 text-sm '+(msg.includes('✓')?'text-success':'text-danger')}>{msg}</p>}
 
+        <div className="mb-4 flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between">
+          <input
+            value={searchInput}
+            onChange={e => setSearchInput(e.target.value)}
+            maxLength={100}
+            placeholder="Return ID, original voucher, customer name ဖြင့်ရှာရန်"
+            className="w-full sm:max-w-md p-2.5 border rounded-xl text-sm bg-surface-1"
+            aria-label="Search Sales Returns"
+          />
+          <p className="text-xs text-ink-muted">စုစုပေါင်း {totalCount.toLocaleString()} ခု</p>
+        </div>
+
         {loading ? (
           <div className="text-center py-20 text-ink-muted">Loading...</div>
         ) : (
@@ -190,7 +240,7 @@ export default function SalesReturnPage() {
                 <div key={r.id} className="bg-surface-1 rounded-xl shadow-sm p-4 border-l-4 border-blue-400">
                   <div className="flex justify-between items-start mb-2">
                     <div>
-                      <p className="font-bold text-ink">{r.customer?.contact_name}</p>
+                      <p className="font-bold text-ink">{r.customer_name}</p>
                       <p className="text-xs text-ink-muted">{new Date(r.created_at).toLocaleDateString()}</p>
                     </div>
                     <p className="font-bold text-info">{Number(r.total_amount).toLocaleString()} Ks</p>
@@ -240,6 +290,13 @@ export default function SalesReturnPage() {
                   ))}
                 </tbody>
               </table>
+            </div>
+            <div className="mt-4 flex items-center justify-between gap-3">
+              <p className="text-xs text-ink-muted">စာမျက်နှာ {page} / {Math.max(1, Math.ceil(totalCount / 50))}</p>
+              <div className="flex gap-2">
+                <Button variant="secondary" size="md" onClick={() => setPage(current => Math.max(1, current - 1))} disabled={page <= 1 || loading}>ရှေ့စာမျက်နှာ</Button>
+                <Button variant="secondary" size="md" onClick={() => setPage(current => current + 1)} disabled={loading || page >= Math.max(1, Math.ceil(totalCount / 50))}>နောက်စာမျက်နှာ</Button>
+              </div>
             </div>
           </>
         )}
