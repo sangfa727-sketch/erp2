@@ -67,9 +67,27 @@ BEGIN
   END;
   IF NOT failed THEN RAISE EXCEPTION 'Reused idempotency key with a different payload was accepted'; END IF;
 
+  failed:=false;
+  BEGIN
+    PERFORM public.rpc_add_trip_cargo_v1(trip_id,
+      '44000000-0000-4000-8000-000000000001',
+      '66000000-0000-4000-8000-000000000001',1.0000001,'cargo-add-too-precise');
+  EXCEPTION WHEN SQLSTATE '22023' THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Trip Cargo accepted precision beyond six decimal places'; END IF;
+
   r:=public.rpc_add_trip_cargo_v1(trip_id,
     '44000000-0000-4000-8000-000000000001',
     '66000000-0000-4000-8000-000000000001',10,'cargo-add-0001');
+
+  -- Six fractional digits are supported and must not be rounded or rejected.
+  r:=public.rpc_create_transport_trip_v1('TRIP-RPC-PRECISION',NULL,NULL,'trip-precision-create');
+  replay:=public.rpc_add_trip_cargo_v1((r->>'trip_id')::uuid,
+    '44000000-0000-4000-8000-000000000001',
+    '66000000-0000-4000-8000-000000000001',0.123456,'cargo-precision-valid');
+  IF (replay->>'planned_qty')::numeric<>0.123456 THEN
+    RAISE EXCEPTION 'Six-decimal Trip Cargo quantity was not preserved exactly';
+  END IF;
   cargo_id:=(r->>'trip_cargo_id')::uuid;
 
   r:=public.rpc_add_transport_stage_v1(trip_id,1,'Warehouse A','Hub B','Carrier One',
@@ -92,8 +110,26 @@ BEGIN
   END;
   IF NOT failed THEN RAISE EXCEPTION 'Later Stage Cargo was accepted before prior-stage unloading'; END IF;
 
+  failed:=false;
+  BEGIN
+    PERFORM public.rpc_record_stage_cargo_movement_v1(stage_cargo1_id,'dispatched',0.0000001,'move-too-precise');
+  EXCEPTION WHEN SQLSTATE '22023' THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Movement accepted precision beyond six decimal places'; END IF;
+
   r:=public.rpc_record_stage_cargo_movement_v1(stage_cargo1_id,'dispatched',10,'move-dispatch-01');
   IF (r->>'dispatched_qty')::numeric<>10 THEN RAISE EXCEPTION 'Dispatch quantity not recorded'; END IF;
+
+  -- In-transit future-leg cancellation would strand this Trip: replacement
+  -- Stages can only be appended to Draft Trips and the Trip cannot be cancelled
+  -- after movement. The RPC must reject that transition.
+  failed:=false;
+  BEGIN
+    PERFORM public.rpc_transition_transport_stage_v1(stage2_id,'cancelled',
+      'attempted cancellation during transit','stage-cancel-in-transit');
+  EXCEPTION WHEN SQLSTATE '22023' THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'In-transit future Stage cancellation was accepted'; END IF;
   replay:=public.rpc_record_stage_cargo_movement_v1(stage_cargo1_id,'dispatched',10,'move-dispatch-01');
   IF (replay->>'dispatched_qty')::numeric<>10 OR (replay->>'idempotent_replay')::boolean IS NOT TRUE THEN
     RAISE EXCEPTION 'Duplicate dispatch request changed quantity';
@@ -112,6 +148,20 @@ BEGIN
   -- Finish the partial unloading on Stage 1 before handing the full cargo
   -- quantity to Stage 2. This also proves movement is cumulative and bounded.
   PERFORM public.rpc_record_stage_cargo_movement_v1(stage_cargo1_id,'unloaded',4,'move-unload-02');
+
+  -- Simulate the legacy-invalid state where the final planned Stage was
+  -- cancelled after Stage 1 delivery. Completion must still fail because the
+  -- final Trip Stage (not merely the last Stage Cargo row) was not reached.
+  UPDATE public.transport_stages SET status='cancelled'
+  WHERE id=stage2_id AND company_id='11000000-0000-4000-8000-000000000001';
+  failed:=false;
+  BEGIN
+    PERFORM public.rpc_transition_transport_trip_v1(trip_id,'completed',NULL,'trip-complete-cancelled-final');
+  EXCEPTION WHEN SQLSTATE '22023' THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Trip completed although its final Stage was cancelled and unreached'; END IF;
+  UPDATE public.transport_stages SET status='planned'
+  WHERE id=stage2_id AND company_id='11000000-0000-4000-8000-000000000001';
 
   -- A later Stage may only receive the full quantity verified as unloaded
   -- from the immediately preceding Stage, and can be populated while the
