@@ -43,6 +43,10 @@ export default function SalesReturnPage() {
   const [txnSearch, setTxnSearch] = useState('')
   const [txnResult, setTxnResult] = useState<any>(null)
   const [txnLoading, setTxnLoading] = useState(false)
+  const modalOpen = Boolean(modal)
+  const selectedCustomerId = modal?.customer_id || ''
+  const selectedBankAccountId = modal?.bank_account_id || ''
+  const refundMethod = modal?.refund_method || ''
 
   const fetchAll = async (showLoading = true, requestedPage = page, requestedSearch = appliedSearch) => {
     const requestId = ++fetchRequestRef.current
@@ -83,7 +87,7 @@ export default function SalesReturnPage() {
   useEffect(() => { void fetchAll(true, page, appliedSearch) }, [page, appliedSearch])
 
   useEffect(() => {
-    if (!modal) return
+    if (!modalOpen) return
     const timer = window.setTimeout(async () => {
       const requestId = ++customerLookupRequestRef.current
       setCustomerLookupLoading(true)
@@ -92,7 +96,7 @@ export default function SalesReturnPage() {
         if (!cid) throw new Error('Missing company context')
         const { data, error } = await supabase.rpc('rpc_sales_return_lookup_v1', {
           p_company_id: cid, p_lookup_kind: 'customers', p_search: customerLookupSearch.trim(),
-          p_page: customerLookupPage, p_page_size: 50, p_selected_id: modal.customer_id || null,
+          p_page: customerLookupPage, p_page_size: 50, p_selected_id: selectedCustomerId || null,
         })
         if (error) throw error
         if (await getCompanyId() !== cid) throw new Error('Active company changed during customer lookup')
@@ -114,10 +118,10 @@ export default function SalesReturnPage() {
       }
     }, 250)
     return () => { window.clearTimeout(timer); customerLookupRequestRef.current += 1 }
-  }, [!!modal, customerLookupSearch, customerLookupPage, modal?.customer_id])
+  }, [modalOpen, customerLookupSearch, customerLookupPage, selectedCustomerId])
 
   useEffect(() => {
-    if (!modal || modal.refund_method !== 'cash') return
+    if (!modalOpen || refundMethod !== 'cash') return
     const timer = window.setTimeout(async () => {
       const requestId = ++bankLookupRequestRef.current
       setBankLookupLoading(true)
@@ -126,7 +130,7 @@ export default function SalesReturnPage() {
         if (!cid) throw new Error('Missing company context')
         const { data, error } = await supabase.rpc('rpc_sales_return_lookup_v1', {
           p_company_id: cid, p_lookup_kind: 'banks', p_search: bankLookupSearch.trim(),
-          p_page: bankLookupPage, p_page_size: 50, p_selected_id: modal.bank_account_id || null,
+          p_page: bankLookupPage, p_page_size: 50, p_selected_id: selectedBankAccountId || null,
         })
         if (error) throw error
         if (await getCompanyId() !== cid) throw new Error('Active company changed during bank lookup')
@@ -148,7 +152,7 @@ export default function SalesReturnPage() {
       }
     }, 250)
     return () => { window.clearTimeout(timer); bankLookupRequestRef.current += 1 }
-  }, [!!modal, modal?.refund_method, modal?.bank_account_id, bankLookupSearch, bankLookupPage])
+  }, [modalOpen, refundMethod, selectedBankAccountId, bankLookupSearch, bankLookupPage])
 
   const searchTxn = async () => {
     if (!txnSearch.trim() || txnLoading) return
