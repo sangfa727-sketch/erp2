@@ -16,12 +16,12 @@ const pending = [
   '20261222130000', '20261222140000', '20261222150000', '20261222160000',
   '20261222170000', '20261222180000',
 ];
-const versions = readdirSync('supabase/migrations').filter((name) => /^\\d{14}_.+\\.sql$/.test(name)).map((name) => name.slice(0,14)).sort();
+const versions = readdirSync('supabase/migrations').filter((name) => /^\d{14}_.+\.sql$/.test(name)).map((name) => name.slice(0,14)).sort();
 function history(localOnly, remoteOnly) {
   const lines = ['LOCAL │ REMOTE │ TIME (UTC)'];
   for (const version of versions) lines.push(localOnly.includes(version) ? version + ' │ │' : version + ' │ ' + version + ' │');
   for (const version of remoteOnly) lines.push(' │ ' + version + ' │');
-  return lines.join('\\n');
+  return lines.join('\n');
 }
 test('accepts exact FX mismatch preflight without masking unrelated pending migrations', () => {
   const result = verifyFxMigrationHistory(history([...pending, source], [generated]), 'preflight');
@@ -38,6 +38,6 @@ test('rejects unknown remote-only versions and altered pending inventory', () =>
 });
 test('workflow requires an explicitly marked push and checks exact Main commit', () => {
   const workflow = readFileSync('.github/workflows/fx-production-migration-history-repair.yml', 'utf8');
-  assert.match(workflow, /contains\\(github\\.event\\.head_commit\\.message, '\\[repair-fx-migration-history\\]'\\)/);
-  assert.match(workflow, /git show -s --format=%B "\\$EXPECTED_MAIN_SHA" \\| grep -Fq '\\[repair-fx-migration-history\\]'/);
+  assert.match(workflow, /contains\(github\.event\.head_commit\.message, '\[repair-fx-migration-history\]'\)/);
+  assert.match(workflow, /git show -s --format=%B "\$EXPECTED_MAIN_SHA" \| grep -Fq '\[repair-fx-migration-history\]'/);
 });
