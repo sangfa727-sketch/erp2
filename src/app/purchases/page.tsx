@@ -31,6 +31,7 @@ export default function PurchasesPage() {
   const [uomSearch, setUomSearch] = useState('')
   const [lookupLoading, setLookupLoading] = useState({ products: false, suppliers: false, uoms: false })
   const [lookupCounts, setLookupCounts] = useState({ products: 0, suppliers: 0, uoms: 0 })
+  const [lookupPages, setLookupPages] = useState({ products: 1, suppliers: 1, uoms: 1 })
   const [selectedProducts, setSelectedProducts] = useState<Record<string, any>>({})
   const [selectedSupplier, setSelectedSupplier] = useState<any>(null)
   const lookupRequestRef = useRef({ products: 0, suppliers: 0, uoms: 0 })
@@ -124,9 +125,9 @@ export default function PurchasesPage() {
         const cid = await getCompanyId()
         if (!cid) return
         const specs = [
-          { key: 'products' as const, args: { p_company_id: cid, p_lookup_kind: 'products', p_contact_type: null, p_search: productSearch.trim(), p_page: 1, p_page_size: 50 } },
-          { key: 'suppliers' as const, args: { p_company_id: cid, p_lookup_kind: 'suppliers', p_contact_type: t.pur_col_supplier, p_search: supplierSearch.trim(), p_page: 1, p_page_size: 50 } },
-          { key: 'uoms' as const, args: { p_company_id: cid, p_lookup_kind: 'uoms', p_contact_type: null, p_search: uomSearch.trim(), p_page: 1, p_page_size: 50 } },
+          { key: 'products' as const, page: lookupPages.products, args: { p_company_id: cid, p_lookup_kind: 'products', p_contact_type: null, p_search: productSearch.trim(), p_page: lookupPages.products, p_page_size: 50 } },
+          { key: 'suppliers' as const, page: lookupPages.suppliers, args: { p_company_id: cid, p_lookup_kind: 'suppliers', p_contact_type: t.pur_col_supplier, p_search: supplierSearch.trim(), p_page: lookupPages.suppliers, p_page_size: 50 } },
+          { key: 'uoms' as const, page: lookupPages.uoms, args: { p_company_id: cid, p_lookup_kind: 'uoms', p_contact_type: null, p_search: uomSearch.trim(), p_page: lookupPages.uoms, p_page_size: 50 } },
         ]
         await Promise.all(specs.map(async spec => {
           const requestId = ++lookupRequestRef.current[spec.key]
@@ -138,14 +139,14 @@ export default function PurchasesPage() {
             if (confirmedCompanyId !== cid || requestId !== lookupRequestRef.current[spec.key]) return
             const rows = Array.isArray(data?.items) ? data.items : []
             if (spec.key === 'products') {
-              setProducts(rows)
+              setProducts(current => spec.page === 1 ? rows : [...current, ...rows.filter((row:any) => !current.some(item=>item.id===row.id))])
               setLookupCounts(current => ({ ...current, products: Number(data?.total_count || 0) }))
             } else if (spec.key === 'suppliers') {
-              setSuppliers(rows)
+              setSuppliers(current => spec.page === 1 ? rows : [...current, ...rows.filter((row:any) => !current.some(item=>item.id===row.id))])
               setLookupCounts(current => ({ ...current, suppliers: Number(data?.total_count || 0) }))
             } else {
               const names = rows.map((row:any) => String(row.name || '')).filter(Boolean)
-              setUoms(names.length ? names : ['ခု'])
+              setUoms(current => spec.page === 1 ? (names.length ? names : ['ခု']) : [...current, ...names.filter(name=>!current.includes(name))])
               setLookupCounts(current => ({ ...current, uoms: Number(data?.total_count || 0) }))
             }
           } catch (error) {
@@ -162,7 +163,7 @@ export default function PurchasesPage() {
       })()
     }, 250)
     return () => window.clearTimeout(timer)
-  }, [productSearch, supplierSearch, uomSearch, loadedCompanyId, t.pur_col_supplier])
+  }, [productSearch, supplierSearch, uomSearch, lookupPages, loadedCompanyId, t.pur_col_supplier])
 
   const getReceiptBreakdown = (item: any) => {
     const orderedRaw = Number(item.qty ?? 0)
@@ -582,7 +583,7 @@ export default function PurchasesPage() {
             {/* Supplier */}
             <div className="mb-3">
               <label className="block text-xs font-medium text-ink-secondary mb-1">{t.pur_col_supplier}</label>
-              <input type="search" value={supplierSearch} onChange={e=>setSupplierSearch(e.target.value)}
+              <input type="search" value={supplierSearch} onChange={e=>{setSupplierSearch(e.target.value);setLookupPages(current=>({...current,suppliers:1}))}}
                 placeholder="Supplier အမည် / ဖုန်း ရှာရန်" aria-label="Search suppliers"
                 className="w-full p-2 border rounded-lg text-sm mb-2" />
               <ERPSelect value={supplierId} onChange={e=>{
@@ -594,16 +595,18 @@ export default function PurchasesPage() {
                 {selectedSupplier && !suppliers.some(s=>s.id===selectedSupplier.id) && <option value={selectedSupplier.id}>{selectedSupplier.contact_name}</option>}
                 {suppliers.map(s=><option key={s.id} value={s.id}>{s.contact_name}</option>)}
               </ERPSelect>
-              <p className="text-xs text-ink-muted mt-1">{lookupLoading.suppliers ? 'ရှာဖွေနေသည်…' : suppliers.length + ' / ' + lookupCounts.suppliers + ' ခု ပြထားသည်။ ပိုမိုရှာရန် စာလုံးရိုက်ထည့်ပါ။'}</p>
+              <p className="text-xs text-ink-muted mt-1">{lookupLoading.suppliers ? 'ရှာဖွေနေသည်…' : suppliers.length + ' / ' + lookupCounts.suppliers + ' ခု ပြထားသည်။'}</p>
+              {suppliers.length < lookupCounts.suppliers && <button type="button" onClick={()=>setLookupPages(current=>({...current,suppliers:current.suppliers+1}))} className="text-xs underline mt-1">Supplier ထပ်ဖော်ပြရန်</button>}
             </div>
 
             {/* Lines */}
             <div className="mb-3">
               <label className="block text-xs font-medium text-ink-secondary mb-2">{t.pur_items_label}</label>
-              <input type="search" value={productSearch} onChange={e=>setProductSearch(e.target.value)}
+              <input type="search" value={productSearch} onChange={e=>{setProductSearch(e.target.value);setLookupPages(current=>({...current,products:1}))}}
                 placeholder="ကုန်ပစ္စည်းအမည် ရှာရန်" aria-label="Search purchase products"
                 className="w-full p-2 border rounded-lg text-sm mb-2" />
-              <p className="text-xs text-ink-muted mb-2">{lookupLoading.products ? 'ရှာဖွေနေသည်…' : products.length + ' / ' + lookupCounts.products + ' ခု ပြထားသည်။ ပိုမိုရှာရန် စာလုံးရိုက်ထည့်ပါ။'}</p>
+              <p className="text-xs text-ink-muted mb-2">{lookupLoading.products ? 'ရှာဖွေနေသည်…' : products.length + ' / ' + lookupCounts.products + ' ခု ပြထားသည်။'}</p>
+              {products.length < lookupCounts.products && <button type="button" onClick={()=>setLookupPages(current=>({...current,products:current.products+1}))} className="text-xs underline mb-2">ကုန်ပစ္စည်း ထပ်ဖော်ပြရန်</button>}
               <div className="space-y-2">
                 {lines.map((l,i)=>(
                   <div key={i} className="border rounded-lg p-3 bg-surface-2">
@@ -647,7 +650,7 @@ export default function PurchasesPage() {
                       </div>
                       <div>
                         <label className="text-xs text-ink-muted">{t.pur_unit_label}</label>
-                        <input type="search" value={uomSearch} onChange={e=>setUomSearch(e.target.value)}
+                        <input type="search" value={uomSearch} onChange={e=>{setUomSearch(e.target.value);setLookupPages(current=>({...current,uoms:1}))}}
                           placeholder="ယူနစ် ရှာရန်" aria-label="Search units"
                           className="w-full p-1.5 border rounded text-xs mb-1" />
                         <ERPSelect value={l.unit||'ခု'} onChange={e=>updateLine(i,'unit',e.target.value)}
@@ -656,6 +659,7 @@ export default function PurchasesPage() {
                           {uoms.map(u=><option key={u} value={u}>{u}</option>)}
                         </ERPSelect>
                         <p className="text-[10px] text-ink-muted">{lookupLoading.uoms ? 'ရှာဖွေနေသည်…' : uoms.length + ' / ' + lookupCounts.uoms + ' ခု'}</p>
+                        {uoms.length < lookupCounts.uoms && <button type="button" onClick={()=>setLookupPages(current=>({...current,uoms:current.uoms+1}))} className="text-[10px] underline">ယူနစ် ထပ်ဖော်ပြရန်</button>}
                       </div>
                       <div>
                         <label className="text-xs text-ink-muted">{t.pur_cost_label}</label>
