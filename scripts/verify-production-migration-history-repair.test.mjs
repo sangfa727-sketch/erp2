@@ -39,4 +39,13 @@ assert.throws(
   /not complete/,
 );
 
+assert.throws(
+  () => inspectHistory(renderHistory({ sharedVersions: [...shared, shared[0]] }), allVersions),
+  /duplicate local or remote version entries/,
+);
+assert.throws(
+  () => inspectHistory(renderHistory(), [...allVersions, '20261223120000']),
+  /does not exactly match the repository migration inventory/,
+);
+
 process.stdout.write('Production migration history repair guard tests passed.\n');
