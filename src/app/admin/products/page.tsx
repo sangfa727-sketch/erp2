@@ -2,7 +2,7 @@
 import ERPModal from '@/components/ui/ERPModal'
 import ERPSelect from '@/components/ui/ERPSelect'
 import { getCompanyId } from '@/lib/getCompanyId'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/lib/i18n'
 import { ShoppingCart, TriangleAlert } from 'lucide-react'
@@ -16,6 +16,7 @@ interface Product {
   category_id: number | null; unit: string
 }
 interface Category { id: number; name: string }
+interface ProductsPageResult { products: Product[]; total_count: number; total_stock: number; stock_value: number; missing_landed_cost_count: number; low_stock_count: number }
 interface OpeningStockEntry {
   id: string; product_id: string; quantity: number; landing_unit_cost: number;
   occurred_at: string; reversed_at: string | null
@@ -42,6 +43,14 @@ export default function AdminProductsPage() {
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState('')
   const [search, setSearch] = useState('')
+  const [page, setPage] = useState(1)
+  const pageSize = 50
+  const [totalCount, setTotalCount] = useState(0)
+  const [totalStock, setTotalStock] = useState(0)
+  const [totalValue, setTotalValue] = useState(0)
+  const [missingLandedCostCount, setMissingLandedCostCount] = useState(0)
+  const [lowStockCount, setLowStockCount] = useState(0)
+  const fetchRequestRef = useRef(0)
   const [showCatModal, setShowCatModal] = useState(false)
   const [openingModal, setOpeningModal] = useState<{open:boolean;product:Product|null;quantity:string;unitCost:string;occurredAt:string;notes:string;requestId:string;idempotencyKey:string}>({
     open:false,product:null,quantity:'',unitCost:'',occurredAt:'',notes:'',requestId:'',idempotencyKey:''
@@ -59,48 +68,54 @@ export default function AdminProductsPage() {
   const showConfirm = (msg: string, cb: ()=>void) => setConfirmState({open:true,msg,cb})
   const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
 
-  const fetchAll = async () => {
-    setLoading(true)
-    setLoadError('')
+  const fetchAll = async (targetPage = page, targetSearch = search) => {
+    const request = ++fetchRequestRef.current
+    setLoading(true); setLoadError('')
     try {
       const cid = await getCompanyId()
       if (!cid) {
-        setProducts([])
-        setCategories([])
-        setOpeningProductIds([])
-        setOpeningEntries([])
-        setUoms(['ခု'])
-        setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
-        return
+        if (request !== fetchRequestRef.current) return
+        setProducts([]); setCategories([]); setOpeningProductIds([]); setOpeningEntries([]); setUoms(['ခု'])
+        setTotalCount(0); setTotalStock(0); setTotalValue(0); setMissingLandedCostCount(0); setLowStockCount(0)
+        setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။'); return
       }
-      const [{ data: prods, error: productError }, { data: cats, error: categoryError }, { data: uomData, error: uomError }, { data: openingEntries, error: openingEntriesError }] = await Promise.all([
-        supabase.from('products').select('*').eq('company_id', cid).eq('is_deleted', false).order('name'),
-        supabase.from('categories').select('id,name').eq('company_id', cid).order('name'),
+      const [{data: productResult,error: productError},{data: cats,error: categoryError},{data: uomData,error: uomError}] = await Promise.all([
+        supabase.rpc('rpc_admin_products_page_v1',{p_company_id:cid,p_search:targetSearch.trim(),p_page:targetPage,p_page_size:pageSize}),
+        supabase.from('categories').select('id,name').eq('company_id',cid).order('name'),
         supabase.from('uom').select('name').order('name'),
-        supabase.from('opening_stock_entries').select('id,product_id,quantity,landing_unit_cost,occurred_at,reversed_at').eq('company_id', cid).is('reversed_at', null)
       ])
       if (productError) throw productError
       if (categoryError) throw categoryError
-      if (openingEntriesError) throw openingEntriesError
-      if (uomError) console.warn('[Products] unit list unavailable; using default unit:', uomError)
-      setProducts(prods || [])
-      setCategories(cats || [])
-      setOpeningEntries((openingEntries || []) as OpeningStockEntry[])
-      setOpeningProductIds((openingEntries || []).map((entry: {product_id:string}) => entry.product_id))
-      setUoms(uomData?.length ? uomData.map((u: any) => u.name) : ['ခု'])
+      if (uomError) console.warn('[Products] unit list unavailable; using default unit:',uomError)
+      const result = productResult as ProductsPageResult
+      const pageProducts = Array.isArray(result?.products) ? result.products : []
+      const pageIds = pageProducts.map(p=>p.id)
+      let activeOpeningEntries: OpeningStockEntry[] = []
+      if (pageIds.length) {
+        const {data,error} = await supabase.from('opening_stock_entries').select('id,product_id,quantity,landing_unit_cost,occurred_at,reversed_at').eq('company_id',cid).is('reversed_at',null).in('product_id',pageIds)
+        if (error) throw error
+        activeOpeningEntries = (data || []) as OpeningStockEntry[]
+      }
+      const confirmedCompanyId = await getCompanyId()
+      if (confirmedCompanyId !== cid) throw new Error('Active company changed during Products refresh')
+      if (request !== fetchRequestRef.current) return
+      setProducts(pageProducts); setTotalCount(Number(result?.total_count || 0)); setTotalStock(Number(result?.total_stock || 0))
+      setTotalValue(Number(result?.stock_value || 0)); setMissingLandedCostCount(Number(result?.missing_landed_cost_count || 0)); setLowStockCount(Number(result?.low_stock_count || 0))
+      setCategories(cats || []); setOpeningEntries(activeOpeningEntries); setOpeningProductIds(activeOpeningEntries.map(e=>e.product_id))
+      setUoms(uomData?.length ? uomData.map((u:any)=>u.name) : ['ခု'])
     } catch (error) {
-      console.error('[Products] load failed:', error)
-      setProducts([])
-      setCategories([])
-      setOpeningProductIds([])
-      setOpeningEntries([])
+      console.error('[Products] load failed:',error)
+      if (request !== fetchRequestRef.current) return
+      setProducts([]); setCategories([]); setOpeningProductIds([]); setOpeningEntries([])
+      setTotalCount(0); setTotalStock(0); setTotalValue(0); setMissingLandedCostCount(0); setLowStockCount(0)
       setLoadError('ကုန်ပစ္စည်းအချက်အလက် ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
-    } finally {
-      setLoading(false)
-    }
+    } finally { if (request === fetchRequestRef.current) setLoading(false) }
   }
 
-  useEffect(() => { fetchAll() }, [])
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void fetchAll(page,search) },250)
+    return () => window.clearTimeout(timer)
+  },[page,search])
 
   const openAdd = () => setModal({ open: true, mode: 'add', data: { ...EMPTY } })
   const openEdit = (p: Product) => setModal({ open: true, mode: 'edit', data: { ...p } })
@@ -289,17 +304,9 @@ export default function AdminProductsPage() {
     }
   }
 
-  const filtered = products.filter(p =>
-    p.name.toLowerCase().includes(search.toLowerCase()) ||
-    (p.sku || '').toLowerCase().includes(search.toLowerCase())
-  )
+  const filtered = products
+  const totalPages = Math.max(1,Math.ceil(totalCount/pageSize))
   const getCatName = (id: number | null) => categories.find(c => c.id === id)?.name || '-'
-
-  // Calculate totals
-  const totalStock = filtered.reduce((sum, p) => sum + Number(p.stock_qty || 0), 0)
-  const totalValue = filtered.reduce((sum, p) => sum + (Number(p.stock_qty || 0) * Number(p.landing_cost || 0)), 0)
-  const missingLandedCostCount = filtered.filter(p => Number(p.stock_qty || 0) > 0 && (p.landing_cost == null || Number(p.landing_cost) <= 0)).length
-  const lowStockCount = filtered.filter(p => Number(p.stock_qty) <= Number(p.reorder_level)).length
 
   return (
     <AppLayout>
@@ -327,7 +334,7 @@ export default function AdminProductsPage() {
         <div className="grid grid-cols-2 xl:grid-cols-4 gap-2.5 md:gap-3 mb-4">
           <div className="min-w-0 rounded-xl border p-3 md:p-4 bg-surface-1 border-line">
             <div className="text-xs font-medium mb-1 truncate text-ink-secondary">{(t as any).prod_total || 'Products'}</div>
-            <div className="text-xl md:text-2xl font-semibold tabular-nums text-ink">{filtered.length}</div>
+            <div className="text-xl md:text-2xl font-semibold tabular-nums text-ink">{totalCount}</div>
           </div>
           <div className="min-w-0 rounded-xl border p-3 md:p-4 bg-surface-1 border-line">
             <div className="text-xs font-medium mb-1 truncate text-ink-secondary">{(t as any).prod_total_stock || 'Total Stock'}</div>
@@ -346,7 +353,7 @@ export default function AdminProductsPage() {
 
         {/* Search */}
         <div className="mb-4">
-          <input type="text" placeholder={t.btn_search} value={search} onChange={e => setSearch(e.target.value)}
+          <input type="text" placeholder={t.btn_search} value={search} onChange={e => { setSearch(e.target.value); setPage(1) }}
             className="pos-search w-full min-h-[48px] p-3 rounded-xl text-sm outline-none transition-all bg-surface-1 border border-line text-ink"
             />
         </div>
@@ -466,8 +473,18 @@ export default function AdminProductsPage() {
             </div>
           </>
         )}
-      </div>
 
+        {!loading && totalCount > 0 && (
+          <div className="mt-4 flex flex-col sm:flex-row items-center justify-between gap-3">
+            <p className="text-xs text-ink-secondary">{((page-1)*pageSize)+1}–{Math.min(page*pageSize,totalCount)} / {totalCount} ခု</p>
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={()=>setPage(p=>Math.max(1,p-1))} disabled={page<=1 || loading} className="material-control min-h-[44px] px-4 rounded-lg border border-line text-sm text-ink disabled:opacity-40">ယခင်</button>
+              <span className="text-xs text-ink-secondary">{page} / {totalPages}</span>
+              <button type="button" onClick={()=>setPage(p=>Math.min(totalPages,p+1))} disabled={page>=totalPages || loading} className="material-control min-h-[44px] px-4 rounded-lg border border-line text-sm text-ink disabled:opacity-40">နောက်</button>
+            </div>
+          </div>
+        )}
+      </div>
       {/* Add/Edit Modal - Enhanced Style */}
       <ERPModal open={!!modal.open}>{modal.open && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-end md:items-center justify-center z-50 p-0 md:p-4">
