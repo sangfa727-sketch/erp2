@@ -4,6 +4,7 @@ on:
     branches:
       - main
       - 'perf/purchases-server-pagination'
+      - 'perf/purchase-bounded-lookups'
   pull_request:
     branches:
       - main
