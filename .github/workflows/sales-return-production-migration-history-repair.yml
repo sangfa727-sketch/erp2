@@ -26,7 +26,7 @@ env:
 
 jobs:
   guarded-repair:
-    if: contains(github.event.head_commit.message, '[repair-sales-return-history]')
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[repair-sales-return-history]')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: production

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { verifySalesReturnHistory } from './verify-sales-return-migration-history-repair.mjs';
 
 const basePending = [
@@ -67,4 +67,21 @@ test('rejects unknown remote-only versions and wrong transition order', () => {
     history([...basePending, '20261222200000'], ['20261222213344']),
     'after_revert_20261222213309',
   ), /Unexpected local-only/);
+});
+
+
+
+test('repair workflow requires an explicitly marked push commit', () => {
+  const workflow = readFileSync(
+    '.github/workflows/sales-return-production-migration-history-repair.yml',
+    'utf8',
+  );
+  assert.match(
+    workflow,
+    /if: github\.event_name == 'push' && contains\(github\.event\.head_commit\.message, '\[repair-sales-return-history\]'\)/,
+  );
+  assert.match(
+    workflow,
+    /git show -s --format=%B "\$EXPECTED_MAIN_SHA" \| grep -Fq '\[repair-sales-return-history\]'/,
+  );
 });
