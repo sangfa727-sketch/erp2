@@ -1,0 +1,95 @@
+begin;
+
+-- Bounded, tenant-scoped Sales Return history read model.
+create index if not exists sales_returns_company_created_id_idx
+  on public.sales_returns (company_id, created_at desc, id desc);
+
+create or replace function public.rpc_sales_returns_page_v1(
+  p_company_id uuid,
+  p_search text default '',
+  p_page integer default 1,
+  p_page_size integer default 50
+)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = pg_catalog, public
+as $function$
+declare
+  v_company_id uuid := public.get_my_company_id();
+  v_search text := lower(btrim(coalesce(p_search, '')));
+  v_offset bigint;
+  v_result jsonb;
+begin
+  perform public.fn_assert_manual_permission(array['sales_return']);
+
+  if p_company_id is null or p_company_id is distinct from v_company_id then
+    raise exception 'Sales Return company scope mismatch' using errcode = '42501';
+  end if;
+  if p_page is null or p_page < 1 or p_page > 10000 then
+    raise exception 'Sales Return page is outside the supported range' using errcode = '22023';
+  end if;
+  if p_page_size is null or p_page_size < 1 or p_page_size > 100 then
+    raise exception 'Sales Return page size must be between 1 and 100' using errcode = '22023';
+  end if;
+  if length(v_search) > 100 then
+    raise exception 'Sales Return search must not exceed 100 characters' using errcode = '22023';
+  end if;
+
+  v_offset := (p_page::bigint - 1) * p_page_size::bigint;
+
+  select jsonb_build_object(
+    'returns', coalesce((
+      select jsonb_agg(to_jsonb(page_rows) order by page_rows.created_at desc, page_rows.id desc)
+      from (
+        select
+          r.id,
+          r.original_transaction_id,
+          r.total_amount,
+          r.refund_method,
+          r.created_at,
+          c.contact_name as customer_name,
+          b.account_name as bank_account_name
+        from public.sales_returns r
+        left join public.contacts c
+          on c.id = r.customer_id and c.company_id = r.company_id
+        left join public.bank_accounts b
+          on b.id = r.bank_account_id and b.company_id = r.company_id
+        where r.company_id = p_company_id
+          and (
+            v_search = ''
+            or position(v_search in lower(r.id::text)) = 1
+            or position(v_search in lower(coalesce(r.original_transaction_id::text, ''))) = 1
+            or position(v_search in lower(coalesce(c.contact_name, ''))) > 0
+          )
+        order by r.created_at desc, r.id desc
+        offset v_offset
+        limit p_page_size
+      ) page_rows
+    ), '[]'::jsonb),
+    'total_count', (
+      select count(*)
+      from public.sales_returns r
+      left join public.contacts c
+        on c.id = r.customer_id and c.company_id = r.company_id
+      where r.company_id = p_company_id
+        and (
+          v_search = ''
+          or position(v_search in lower(r.id::text)) = 1
+          or position(v_search in lower(coalesce(r.original_transaction_id::text, ''))) = 1
+          or position(v_search in lower(coalesce(c.contact_name, ''))) > 0
+        )
+    )
+  ) into v_result;
+
+  return v_result;
+end;
+$function$;
+
+revoke all on function public.rpc_sales_returns_page_v1(uuid,text,integer,integer)
+  from public, anon;
+grant execute on function public.rpc_sales_returns_page_v1(uuid,text,integer,integer)
+  to authenticated;
+
+commit;
