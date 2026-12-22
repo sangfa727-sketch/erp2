@@ -43,6 +43,9 @@ DO $lifecycle$
 DECLARE
   trip_id uuid;
   cargo_id uuid;
+  precision_trip_id uuid;
+  precision_cargo_id uuid;
+  precision_stage_id uuid;
   stage1_id uuid;
   stage2_id uuid;
   stage_cargo1_id uuid;
@@ -83,24 +86,24 @@ BEGIN
   -- Six fractional digits are supported and must not be rounded or rejected
   -- by either planned-quantity RPC.
   r:=public.rpc_create_transport_trip_v1('TRIP-RPC-PRECISION',NULL,NULL,'trip-precision-create');
-  trip_id:=(r->>'trip_id')::uuid;
-  replay:=public.rpc_add_trip_cargo_v1(trip_id,
+  precision_trip_id:=(r->>'trip_id')::uuid;
+  replay:=public.rpc_add_trip_cargo_v1(precision_trip_id,
     '44000000-0000-4000-8000-000000000001',
     '66000000-0000-4000-8000-000000000001',0.123456,'cargo-precision-valid');
-  cargo_id:=(replay->>'trip_cargo_id')::uuid;
+  precision_cargo_id:=(replay->>'trip_cargo_id')::uuid;
   IF (replay->>'planned_qty')::numeric<>0.123456 THEN
     RAISE EXCEPTION 'Six-decimal Trip Cargo quantity was not preserved exactly';
   END IF;
-  r:=public.rpc_add_transport_stage_v1(trip_id,1,'Precision Origin','Precision Destination',
+  r:=public.rpc_add_transport_stage_v1(precision_trip_id,1,'Precision Origin','Precision Destination',
     'Precision Carrier',NULL,NULL,NULL,NULL,'stage-precision-add');
-  stage1_id:=(r->>'stage_id')::uuid;
+  precision_stage_id:=(r->>'stage_id')::uuid;
   failed:=false;
   BEGIN
-    PERFORM public.rpc_add_stage_cargo_v1(stage1_id,cargo_id,0.1234567,'stage-cargo-precision-invalid');
+    PERFORM public.rpc_add_stage_cargo_v1(precision_stage_id,precision_cargo_id,0.1234567,'stage-cargo-precision-invalid');
   EXCEPTION WHEN SQLSTATE '22023' THEN failed:=true;
   END;
   IF NOT failed THEN RAISE EXCEPTION 'Stage Cargo accepted precision beyond six decimal places'; END IF;
-  r:=public.rpc_add_stage_cargo_v1(stage1_id,cargo_id,0.123456,'stage-cargo-precision-valid');
+  r:=public.rpc_add_stage_cargo_v1(precision_stage_id,precision_cargo_id,0.123456,'stage-cargo-precision-valid');
   IF (r->>'planned_qty')::numeric<>0.123456 THEN
     RAISE EXCEPTION 'Six-decimal Stage Cargo quantity was not preserved exactly';
   END IF;
