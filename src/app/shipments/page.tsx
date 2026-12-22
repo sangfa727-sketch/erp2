@@ -272,14 +272,6 @@ export default function ShipmentsPage() {
         )}
 
         {loadError && <div role="alert" className="mb-3 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger">{loadError}</div>}
-        {hasMore && !loading && (
-          <div className="flex justify-center my-4">
-            <Button variant="secondary" size="md" disabled={loadingMore} onClick={()=>fetchAll({append:true,nextPage:page+1})}>
-              {loadingMore ? t.loading : 'နောက်ထပ် 50 ခု ကြည့်ရန်'}
-            </Button>
-          </div>
-        )}
-
         {/* Mobile Card View */}
         <div className="md:hidden space-y-3">
           {loading ? <p className="text-center text-ink-muted py-8">{t.loading}</p>
@@ -367,6 +359,15 @@ export default function ShipmentsPage() {
             </tbody>
           </table>
         </div>
+
+        {hasMore && !loading && (
+          <div className="flex justify-center my-4">
+            <Button variant="secondary" size="md" disabled={loadingMore} onClick={()=>fetchAll({append:true,nextPage:page+1})}>
+              {loadingMore ? t.loading : 'နောက်ထပ် 50 ခု ကြည့်ရန်'}
+            </Button>
+          </div>
+        )}
+
       </div>
 
       {/* Modal */}
