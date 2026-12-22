@@ -27,8 +27,8 @@ concurrency:
 
 env:
   SUPABASE_PROJECT_REF: cyxunjciqhwifogxvehy
-  OLD_MIGRATION_VERSION: "20261222164409"
-  EXPECTED_MIGRATION_VERSION: "20261219180000"
+  OLD_LIFECYCLE_VERSION: "20261222194205"
+  EXPECTED_LIFECYCLE_VERSION: "20261219200000"
 
 jobs:
   preflight:
@@ -169,15 +169,15 @@ jobs:
         run: |
           set -euo pipefail
           case "$REPAIR_STATE" in
-            initial)
-              supabase migration repair "$OLD_MIGRATION_VERSION" --status reverted --remote="$SUPABASE_DB_URL" --yes
-              supabase migration repair "$EXPECTED_MIGRATION_VERSION" --status applied --remote="$SUPABASE_DB_URL" --yes
+            lifecycle_initial)
+              supabase migration repair "$OLD_LIFECYCLE_VERSION" --status reverted --remote="$SUPABASE_DB_URL" --yes
+              supabase migration repair "$EXPECTED_LIFECYCLE_VERSION" --status applied --remote="$SUPABASE_DB_URL" --yes
               ;;
-            intermediate)
-              supabase migration repair "$EXPECTED_MIGRATION_VERSION" --status applied --remote="$SUPABASE_DB_URL" --yes
+            lifecycle_intermediate)
+              supabase migration repair "$EXPECTED_LIFECYCLE_VERSION" --status applied --remote="$SUPABASE_DB_URL" --yes
               ;;
             complete)
-              echo "History is already reconciled; no repair command is necessary."
+              echo "Migration #2 history is already reconciled; no repair command is necessary."
               ;;
             *)
               echo "Unexpected preflight repair state: $REPAIR_STATE" >&2
