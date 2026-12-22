@@ -14,8 +14,8 @@ begin
    raise exception 'Manual permission denied' using errcode='42501';
  end if;
 end $$;
-create table public.contacts(id uuid primary key,company_id uuid not null,contact_name text);
-create table public.bank_accounts(id uuid primary key,company_id uuid not null,account_name text);
+create table public.contacts(id uuid primary key,company_id uuid not null,contact_name text,contact_type text not null default 'Customer',is_deleted boolean not null default false);
+create table public.bank_accounts(id uuid primary key,company_id uuid not null,account_name text,is_active boolean not null default true,is_deleted boolean not null default false);
 create table public.sales_returns(id uuid primary key,company_id uuid not null,original_transaction_id uuid,customer_id uuid,bank_account_id uuid,total_amount numeric not null,refund_method text not null,created_at timestamptz not null);
 alter table public.contacts enable row level security;
 alter table public.bank_accounts enable row level security;
@@ -26,12 +26,12 @@ create policy returns_company_read on public.sales_returns for select to authent
 grant usage on schema public to authenticated,anon;
 grant execute on function public.get_my_company_id(),public.fn_assert_manual_permission(text[]) to authenticated;
 grant select on public.contacts,public.bank_accounts,public.sales_returns to authenticated;
-insert into public.contacts values
- ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','11111111-1111-1111-1111-111111111111','Customer Alpha'),
- ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb','22222222-2222-2222-2222-222222222222','Tenant B Customer');
-insert into public.bank_accounts values
- ('cccccccc-cccc-cccc-cccc-cccccccccccc','11111111-1111-1111-1111-111111111111','Main Cash'),
- ('dddddddd-dddd-dddd-dddd-dddddddddddd','22222222-2222-2222-2222-222222222222','Tenant B Bank');
+insert into public.contacts(id,company_id,contact_name,contact_type,is_deleted) values
+ ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','11111111-1111-1111-1111-111111111111','Customer Alpha','Customer',false),
+ ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb','22222222-2222-2222-2222-222222222222','Tenant B Customer','Customer',false);
+insert into public.bank_accounts(id,company_id,account_name,is_active,is_deleted) values
+ ('cccccccc-cccc-cccc-cccc-cccccccccccc','11111111-1111-1111-1111-111111111111','Main Cash',true,false),
+ ('dddddddd-dddd-dddd-dddd-dddddddddddd','22222222-2222-2222-2222-222222222222','Tenant B Bank',true,false);
 insert into public.sales_returns(id,company_id,original_transaction_id,customer_id,bank_account_id,total_amount,refund_method,created_at)
 select ('90000000-0000-0000-0000-'||lpad(i::text,12,'0'))::uuid,'11111111-1111-1111-1111-111111111111',
  ('80000000-0000-0000-0000-'||lpad(i::text,12,'0'))::uuid,'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','cccccccc-cccc-cccc-cccc-cccccccccccc',
