@@ -11,6 +11,14 @@ begin
  if v->'items'->0->>'base_cost'<>'10' or v->'items'->0->>'unit'<>'ခု' then
    raise exception 'Product purchase pricing/unit fields missing';
  end if;
+ v:=public.rpc_purchase_lookup_v1('11111111-1111-1111-1111-111111111111','products',null,'',1,50);
+ if (v->>'total_count')::int<>61 or jsonb_array_length(v->'items')<>50 then
+   raise exception 'Product bounded first page/count mismatch';
+ end if;
+ v:=public.rpc_purchase_lookup_v1('11111111-1111-1111-1111-111111111111','products',null,'',2,50);
+ if jsonb_array_length(v->'items')<>11 or (v->>'total_count')::int<>61 then
+   raise exception 'Product second page boundary mismatch';
+ end if;
 
  v:=public.rpc_purchase_lookup_v1('11111111-1111-1111-1111-111111111111','suppliers','Supplier','091234',1,50);
  if (v->>'total_count')::int<>1 or v->'items'->0->>'contact_name'<>'Supplier Alpha' then
@@ -18,6 +26,14 @@ begin
  end if;
  if v->'items'->0->>'current_balance'<>'250' then
    raise exception 'Supplier balance field missing';
+ end if;
+ v:=public.rpc_purchase_lookup_v1('11111111-1111-1111-1111-111111111111','suppliers','Supplier','',1,50);
+ if (v->>'total_count')::int<>56 or jsonb_array_length(v->'items')<>50 then
+   raise exception 'Supplier bounded first page/count mismatch';
+ end if;
+ v:=public.rpc_purchase_lookup_v1('11111111-1111-1111-1111-111111111111','suppliers','Supplier','',2,50);
+ if jsonb_array_length(v->'items')<>6 or (v->>'total_count')::int<>56 then
+   raise exception 'Supplier second page boundary mismatch';
  end if;
 
  v:=public.rpc_purchase_lookup_v1('11111111-1111-1111-1111-111111111111','uoms',null,'ကီ',1,50);
@@ -35,9 +51,8 @@ begin
  exception when insufficient_privilege then null; end;
  begin
    perform public.rpc_purchase_lookup_v1('11111111-1111-1111-1111-111111111111','suppliers','Customer','',1,50);
-   -- Contact type is intentionally caller-supplied to support the active locale's stored value;
-   -- the tenant filter and explicit supplier selection are enforced by the caller contract.
- exception when others then raise; end;
+   raise exception 'Customer contact type accepted by supplier lookup';
+ exception when invalid_parameter_value then null; end;
  begin
    perform public.rpc_purchase_lookup_v1('11111111-1111-1111-1111-111111111111','products',null,'',1,101);
    raise exception 'Oversized lookup page accepted';
