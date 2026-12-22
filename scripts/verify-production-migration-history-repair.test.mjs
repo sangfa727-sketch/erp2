@@ -6,6 +6,7 @@ const EXPECTED_VERSION = '20261219180000';
 const shared = Array.from({ length: 76 }, (_, index) => String(20260901000000 + index));
 const otherPending = Array.from({ length: 31 }, (_, index) => String(20261001000000 + index));
 const pending = [EXPECTED_VERSION, ...otherPending];
+const allVersions = [...shared, ...pending];
 
 function renderHistory({ sharedVersions = shared, localOnly = pending, remoteOnly = [OLD_VERSION] } = {}) {
   const lines = ['Local | Remote | Time (UTC)'];
@@ -15,15 +16,15 @@ function renderHistory({ sharedVersions = shared, localOnly = pending, remoteOnl
   return lines.join('\n');
 }
 
-assert.equal(inspectHistory(renderHistory()).state, 'initial');
-assert.equal(inspectHistory(renderHistory({ remoteOnly: [] })).state, 'intermediate');
+assert.equal(inspectHistory(renderHistory(), allVersions).state, 'initial');
+assert.equal(inspectHistory(renderHistory({ remoteOnly: [] }), allVersions).state, 'intermediate');
 
 const completed = renderHistory({
   sharedVersions: [...shared, EXPECTED_VERSION],
   localOnly: otherPending,
   remoteOnly: [],
 });
-assert.equal(verifyCompletedHistory(completed).state, 'complete');
+assert.equal(verifyCompletedHistory(completed, allVersions).state, 'complete');
 
 assert.throws(
   () => inspectHistory(renderHistory({ remoteOnly: ['20261222164409', '20261223120000'] })),
@@ -34,7 +35,7 @@ assert.throws(
   /Refusing history repair/,
 );
 assert.throws(
-  () => verifyCompletedHistory(renderHistory()),
+  () => verifyCompletedHistory(renderHistory(), allVersions),
   /not complete/,
 );
 
