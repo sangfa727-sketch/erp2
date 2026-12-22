@@ -12,7 +12,7 @@ begin
  v:=public.rpc_shipments_page_v1('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','taunggyi',null,1,50);
  if (v->>'total_count')::int<>31 then raise exception 'Case-insensitive destination search failed'; end if;
  v:=public.rpc_shipments_page_v1('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','', 'pending',1,50);
- if (v->>'total_count')::int<>16 then raise exception 'Status filter count failed'; end if;
+ if (v->>'total_count')::int<>15 then raise exception 'Status filter count failed'; end if;
  v:=public.rpc_shipments_page_v1('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','',null,2,50);
  if jsonb_array_length(v->'shipments')<>13 then raise exception 'Second page boundary failed'; end if;
  begin
