@@ -78,12 +78,12 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   }
   const output = readFileSync(historyPath, 'utf8');
   const expectedVersions = readdirSync('supabase/migrations')
-    .filter((name) => /^\\d{14}_.+\\.sql$/.test(name))
+    .filter((name) => /^\d{14}_.+\.sql$/.test(name))
     .map((name) => name.slice(0, 14));
   if (new Set(expectedVersions).size !== expectedVersions.length) {
     throw new Error('Repository contains duplicate migration version filenames.');
   }
   const result = mode === 'verify' ? verifyCompletedHistory(output, expectedVersions) : inspectHistory(output, expectedVersions);
-  process.stdout.write('state=' + result.state + '\\n');
-  process.stdout.write('entries=' + result.entries + '; local-only=' + result.localOnly + '; remote-only=' + result.remoteOnly + '\\n');
+  process.stdout.write('state=' + result.state + '\n');
+  process.stdout.write('entries=' + result.entries + '; local-only=' + result.localOnly + '; remote-only=' + result.remoteOnly + '\n');
 }
