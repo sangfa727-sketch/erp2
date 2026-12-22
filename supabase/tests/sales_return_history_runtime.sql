@@ -65,5 +65,7 @@ do $priv$
 begin
  if has_function_privilege('anon','public.rpc_sales_returns_page_v1(uuid,text,integer,integer)','EXECUTE') or has_function_privilege('anon','public.rpc_sales_return_lookup_v1(uuid,text,text,integer,integer,uuid)','EXECUTE') then raise exception 'Anonymous execute grant exists'; end if;
  if to_regclass('public.sales_returns_company_created_id_idx') is null then raise exception 'Sales Return history index missing'; end if;
+ if to_regclass('public.sales_return_contacts_name_trgm_idx') is null then raise exception 'Sales Return history contact trigram index missing'; end if;
+ if to_regclass('public.sales_return_banks_name_trgm_idx') is null then raise exception 'Sales Return bank lookup trigram index missing'; end if;
  if not has_function_privilege('authenticated','public.rpc_sales_returns_page_v1(uuid,text,integer,integer)','EXECUTE') or not has_function_privilege('authenticated','public.rpc_sales_return_lookup_v1(uuid,text,text,integer,integer,uuid)','EXECUTE') then raise exception 'Authenticated execute grant missing'; end if;
 end $priv$;

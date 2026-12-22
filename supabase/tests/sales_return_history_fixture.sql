@@ -1,3 +1,4 @@
+create schema if not exists extensions;
 \set ON_ERROR_STOP on
 do $roles$
 begin

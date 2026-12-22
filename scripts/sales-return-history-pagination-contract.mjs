@@ -30,3 +30,8 @@ assert.ok(lookupMigration.includes('p_selected_id'));
 assert.ok(lookupMigration.includes('sales_return_customers_lookup_idx'));
 assert.ok(lookupMigration.includes('sales_return_bank_accounts_lookup_idx'));
 for (const item of ['customer lookup search/page mismatch','selected customer retention mismatch','bank lookup mismatch','Cross-tenant Sales Return lookup scope accepted','Oversized Sales Return lookup page accepted']) assert.ok(runtime.includes(item),'Selector runtime assertion missing: '+item);
+
+assert.ok(migration.includes('extensions.gin_trgm_ops'));
+assert.ok(migration.includes('like v_search_pattern escape'));
+assert.ok(lookupMigration.includes('extensions.gin_trgm_ops'));
+assert.ok(lookupMigration.includes('like v_search_pattern escape'));

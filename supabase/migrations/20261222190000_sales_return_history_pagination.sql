@@ -1,6 +1,13 @@
 begin;
 
 -- Bounded, tenant-scoped Sales Return history read model.
+-- Trigram indexes support literal substring searches without scanning every
+-- contact row when the search term is selective.
+create schema if not exists extensions;
+create extension if not exists pg_trgm with schema extensions;
+
+create index if not exists sales_return_contacts_name_trgm_idx
+  on public.contacts using gin (lower(contact_name) extensions.gin_trgm_ops);
 create index if not exists sales_returns_company_created_id_idx
   on public.sales_returns (company_id, created_at desc, id desc);
 
@@ -19,6 +26,8 @@ as $function$
 declare
   v_company_id uuid := public.get_my_company_id();
   v_search text := lower(btrim(coalesce(p_search, '')));
+  v_search_pattern text;
+  v_search_prefix text;
   v_offset bigint;
   v_result jsonb;
 begin
@@ -37,6 +46,9 @@ begin
     raise exception 'Sales Return search must not exceed 100 characters' using errcode = '22023';
   end if;
 
+  -- Escape LIKE metacharacters so user input retains literal substring semantics.
+  v_search_pattern := '%' || replace(replace(replace(v_search, E'\\', E'\\\\'), '%', E'\\%'), '_', E'\\_') || '%';
+  v_search_prefix := replace(replace(replace(v_search, E'\\', E'\\\\'), '%', E'\\%'), '_', E'\\_') || '%';
   v_offset := (p_page::bigint - 1) * p_page_size::bigint;
 
   select jsonb_build_object(
@@ -59,9 +71,9 @@ begin
         where r.company_id = p_company_id
           and (
             v_search = ''
-            or position(v_search in lower(r.id::text)) = 1
-            or position(v_search in lower(coalesce(r.original_transaction_id::text, ''))) = 1
-            or position(v_search in lower(coalesce(c.contact_name, ''))) > 0
+            or lower(r.id::text) like v_search_prefix escape E'\\'
+            or lower(coalesce(r.original_transaction_id::text, '')) like v_search_prefix escape E'\\'
+            or lower(coalesce(c.contact_name, '')) like v_search_pattern escape E'\\'
           )
         order by r.created_at desc, r.id desc
         offset v_offset
@@ -76,9 +88,9 @@ begin
       where r.company_id = p_company_id
         and (
           v_search = ''
-          or position(v_search in lower(r.id::text)) = 1
-          or position(v_search in lower(coalesce(r.original_transaction_id::text, ''))) = 1
-          or position(v_search in lower(coalesce(c.contact_name, ''))) > 0
+          or lower(r.id::text) like v_search_prefix escape E'\\'
+          or lower(coalesce(r.original_transaction_id::text, '')) like v_search_prefix escape E'\\'
+          or lower(coalesce(c.contact_name, '')) like v_search_pattern escape E'\\'
         )
     )
   ) into v_result;
