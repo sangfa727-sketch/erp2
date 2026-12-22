@@ -71,5 +71,54 @@ begin
   if position('sales_return_banks_name_trgm_idx' in v_plan_text)=0 then
     raise exception 'Selective bank substring search did not use its GIN trigram index: %', v_plan_text;
   end if;
+
+  execute $q$
+    explain (analyze, buffers, format json)
+    with matching_ids as materialized (
+      select r.id from public.sales_returns r
+      where r.company_id='11111111-1111-1111-1111-111111111111'
+        and r.id::text like 'a3000000-0000-0000-0000-000000000001%'
+      union
+      select r.id from public.sales_returns r
+      where r.company_id='11111111-1111-1111-1111-111111111111'
+        and coalesce(r.original_transaction_id::text,'') like 'b2000000-0000-0000-0000-000000000001%'
+      union
+      select r.id from public.contacts c
+      join public.sales_returns r on r.customer_id=c.id and r.company_id=c.company_id
+      where c.company_id='11111111-1111-1111-1111-111111111111'
+        and lower(coalesce(c.contact_name,'')) like '%rare-term%'
+    )
+    select r.id from matching_ids m
+    join public.sales_returns r on r.id=m.id and r.company_id='11111111-1111-1111-1111-111111111111'
+  $q$ into v_plan;
+  v_plan_text := v_plan::text;
+  foreach v_plan_text in array array[
+    'sales_returns_company_id_text_idx',
+    'sales_returns_company_original_id_text_idx',
+    'sales_return_contacts_name_trgm_idx',
+    'sales_returns_company_customer_idx'
+  ] loop
+    if position(v_plan_text in v_plan::text)=0 then
+      raise exception 'Combined Sales Return search plan missed index %: %', v_plan_text, v_plan::text;
+    end if;
+  end loop;
 end
 $performance$;
+
+select set_config('app.company_id','11111111-1111-1111-1111-111111111111',false);
+select set_config('app.permissions','sales_return',false);
+set role authenticated;
+do $history$
+declare v jsonb;
+begin
+  v := public.rpc_sales_returns_page_v1(public.get_my_company_id(),'rare-term',1,50);
+  if (v->>'total_count')::int <> 100 or jsonb_array_length(v->'returns') <> 50 then
+    raise exception 'Large Sales Return customer search result/count mismatch';
+  end if;
+  v := public.rpc_sales_returns_page_v1(public.get_my_company_id(),'a3000000-0000-0000-0000-000000000001',1,50);
+  if (v->>'total_count')::int <> 1 then raise exception 'Large Sales Return ID search mismatch'; end if;
+  v := public.rpc_sales_returns_page_v1(public.get_my_company_id(),'b2000000-0000-0000-0000-000000000001',1,50);
+  if (v->>'total_count')::int <> 1 then raise exception 'Large Sales Return voucher search mismatch'; end if;
+end
+$history$;
+reset role;
