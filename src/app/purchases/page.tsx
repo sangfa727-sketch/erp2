@@ -302,7 +302,14 @@ export default function PurchasesPage() {
 
       setModal(null)
       setMsg('')
-      void fetchAll(false)
+      if (saveMode === 'add') {
+        setSearchInput('')
+        setAppliedSearch('')
+        setPage(1)
+        void fetchAll(false, 1, '')
+      } else {
+        void fetchAll(false)
+      }
     } catch (error) {
       const dbError = error as { code?: string; message?: string; details?: string; hint?: string }
       console.error('[Purchases] save failed:', {
