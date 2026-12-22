@@ -105,7 +105,7 @@ export default function SalesReturnPage() {
         const selected = data?.selected_item ? [data.selected_item] : []
         setCustomers(previous => {
           const base = customerLookupPage === 1 ? [] : previous
-          return [...new Map([...base, ...selected, ...items].map(item => [item.id, item])).values()]
+          return Array.from(new Map([...base, ...selected, ...items].map(item => [item.id, item])).values())
         })
         setCustomerLookupTotal(Number(data?.total_count || 0))
       } catch (error) {
@@ -139,7 +139,7 @@ export default function SalesReturnPage() {
         const selected = data?.selected_item ? [data.selected_item] : []
         setBanks(previous => {
           const base = bankLookupPage === 1 ? [] : previous
-          return [...new Map([...base, ...selected, ...items].map(item => [item.id, item])).values()]
+          return Array.from(new Map([...base, ...selected, ...items].map(item => [item.id, item])).values())
         })
         setBankLookupTotal(Number(data?.total_count || 0))
       } catch (error) {
