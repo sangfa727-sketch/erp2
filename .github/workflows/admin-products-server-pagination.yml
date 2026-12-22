@@ -1,0 +1,39 @@
+name: Admin Products Server Pagination
+on:
+  push:
+    branches:
+      - main
+      - 'feature/products-server-search-pagination'
+  pull_request:
+    branches:
+      - main
+jobs:
+  admin-products-pagination-postgres17:
+    name: Admin products pagination PostgreSQL 17
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: admin_products_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d admin_products_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Source contract
+        run: node scripts/admin-products-pagination-contract.mjs
+      - name: PostgreSQL runtime
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/admin_products_test
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/admin_products_pagination_fixture.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261222150000_admin_products_server_pagination.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/admin_products_pagination_runtime.sql
