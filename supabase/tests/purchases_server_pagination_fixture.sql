@@ -8,11 +8,12 @@ create or replace function public.get_my_company_id() returns uuid language sql 
  select nullif(current_setting('app.company_id',true),'')::uuid
 $$;
 create table public.contacts(
- id uuid primary key, company_id uuid not null, contact_name text, is_deleted boolean default false
+ id uuid primary key, company_id uuid not null, contact_name text, contact_type text, phone text, current_balance numeric default 0, is_deleted boolean default false
 );
 create table public.products(
- id uuid primary key, company_id uuid not null, name text, unit text
+ id uuid primary key, company_id uuid not null, name text, unit text, selling_price numeric default 0, base_cost numeric default 0, stock_qty numeric default 0, is_deleted boolean default false
 );
+create table public.uom(name text primary key);
 create table public.purchases(
  id uuid primary key, company_id uuid not null, supplier_id uuid, po_no text,
  created_at timestamptz not null, items_total numeric default 0, amount_paid numeric default 0,
@@ -39,11 +40,12 @@ create policy products_company_select on public.products for select to authentic
 grant usage on schema public to authenticated,anon;
 grant execute on function public.get_my_company_id() to authenticated;
 grant select on public.purchases,public.purchase_items,public.grn_items,public.contacts,public.products to authenticated;
-insert into public.contacts values
- ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','11111111-1111-1111-1111-111111111111','Supplier Alpha',false),
- ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb','22222222-2222-2222-2222-222222222222','Other Supplier',false);
-insert into public.products values
- ('cccccccc-cccc-cccc-cccc-cccccccccccc','11111111-1111-1111-1111-111111111111','Goods A','ခု');
+insert into public.contacts(id,company_id,contact_name,contact_type,phone,current_balance,is_deleted) values
+ ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','11111111-1111-1111-1111-111111111111','Supplier Alpha','Supplier','09123456789',250,false),
+ ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb','22222222-2222-2222-2222-222222222222','Other Supplier','Supplier','09999999999',0,false);
+insert into public.products(id,company_id,name,unit,selling_price,base_cost,stock_qty,is_deleted) values
+ ('cccccccc-cccc-cccc-cccc-cccccccccccc','11111111-1111-1111-1111-111111111111','Goods A','ခု',20,10,3,false);
+insert into public.uom(name) values ('ခု'),('ကီလို'),('ပုံး');
 insert into public.purchases(id,company_id,supplier_id,po_no,created_at,items_total,amount_paid,grand_total,is_received,purchase_currency_code)
 select ('30000000-0000-0000-0000-'||lpad(i::text,12,'0'))::uuid,
  '11111111-1111-1111-1111-111111111111'::uuid,
