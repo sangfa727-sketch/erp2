@@ -303,8 +303,9 @@ DECLARE
 BEGIN
   SELECT a.company_id,a.user_id INTO v_company,v_user FROM public.fn_transport_assert_access() a;
   IF p_planned_qty IS NULL OR p_planned_qty<=0
-     OR p_planned_qty::text IN ('NaN','Infinity','-Infinity') THEN
-    RAISE EXCEPTION 'Stage Cargo quantity must be finite and greater than zero' USING ERRCODE='22023';
+     OR p_planned_qty::text IN ('NaN','Infinity','-Infinity')
+     OR p_planned_qty<>trunc(p_planned_qty,6) THEN
+    RAISE EXCEPTION 'Stage Cargo quantity must be finite, greater than zero, and have at most six decimal places' USING ERRCODE='22023';
   END IF;
   v_payload:=jsonb_build_object('stage_id',p_stage_id,'trip_cargo_id',p_trip_cargo_id,'planned_qty',p_planned_qty);
   v_replay:=public.fn_transport_request_replay(v_company,'add_stage_cargo',p_idempotency_key,v_payload);
