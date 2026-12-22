@@ -1,0 +1,16 @@
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+const page=fs.readFileSync('src/app/grn/page.tsx','utf8');
+const migration=fs.readFileSync('supabase/migrations/20261222180000_grn_bounded_read_models.sql','utf8');
+const runtime=fs.readFileSync('supabase/tests/grn_bounded_read_models_runtime.sql','utf8');
+for (const rpc of ['rpc_grn_page_v1','rpc_grn_pending_purchases_v1','rpc_grn_purchase_detail_v1']) assert.ok(page.includes(`rpc('${rpc}'`), `${rpc} frontend call missing`);
+for (const text of ['GRN Search','Pending PO','Previous page','Next page']) assert.ok(page.includes(text), `${text} UI control missing`);
+assert.ok(!page.includes("from('grn').select('*'"), 'Unbounded GRN history query remains');
+assert.ok(!page.includes("from('purchases').select('id,po_no"), 'Unbounded pending Purchase query remains');
+assert.match(migration,/security invoker/ig);
+assert.ok(migration.includes('is distinct from public.get_my_company_id()'));
+assert.ok(migration.includes('p_page_size > 100'));
+assert.ok(migration.includes('pi.qty > coalesce(pi.received_qty, 0)'));
+assert.ok(migration.includes('revoke all on function public.rpc_grn_page_v1'));
+for (const text of ['GRN page 1/count mismatch','Pending PO page 2 boundary mismatch','partial received quantity missing','Cross-tenant GRN scope accepted']) assert.ok(runtime.includes(text), `Runtime assertion missing: ${text}`);
+console.log('GRN bounded read model source/runtime contract: passed');
