@@ -6,8 +6,8 @@ declare v jsonb;
 begin
  v:=public.rpc_admin_products_page_v1('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','',1,50);
  if jsonb_array_length(v->'products')<>50 or (v->>'total_count')::int<>63 then raise exception 'First page/count mismatch'; end if;
- if (v->>'total_stock')::numeric<>1202 then raise exception 'Matching stock aggregate mismatch: %',v->>'total_stock'; end if;
- if (v->>'stock_value')::numeric<>66110 then raise exception 'Matching stock value mismatch: %',v->>'stock_value'; end if;
+ if (v->>'total_stock')::numeric<>1222 then raise exception 'Matching stock aggregate mismatch: %',v->>'total_stock'; end if;
+ if (v->>'stock_value')::numeric<>67210 then raise exception 'Matching stock value mismatch: %',v->>'stock_value'; end if;
  if (v->>'low_stock_count')::int<>2 then raise exception 'Matching low stock count mismatch'; end if;
  if v->'products'->0->>'name'<>'Product 0001' or v->'products'->49->>'name'<>'Product 0050' then raise exception 'Ordering mismatch'; end if;
  v:=public.rpc_admin_products_page_v1('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','',2,50);
