@@ -90,6 +90,7 @@ export default function PurchasesPage() {
         setSupplierId('')
         setModal(null)
         setLines([{product_id:'',product_name:'',qty:'',unit_price:'',unit:'ခု'}])
+        setLookupRefreshKey(current => current + 1)
       }
       const { data: purchasePage, error: purchaseError } = await supabase.rpc('rpc_purchases_page_v1', {
         p_company_id: cid,
@@ -184,17 +185,17 @@ export default function PurchasesPage() {
   useEffect(() => {
     const timer = window.setTimeout(() => { void loadPurchaseLookup('products', productSearch, lookupPages.products) }, 250)
     return () => window.clearTimeout(timer)
-  }, [productSearch, lookupPages.products, loadedCompanyId, lookupRefreshKey])
+  }, [productSearch, lookupPages.products, lookupRefreshKey])
 
   useEffect(() => {
     const timer = window.setTimeout(() => { void loadPurchaseLookup('suppliers', supplierSearch, lookupPages.suppliers) }, 250)
     return () => window.clearTimeout(timer)
-  }, [supplierSearch, lookupPages.suppliers, loadedCompanyId, lookupRefreshKey])
+  }, [supplierSearch, lookupPages.suppliers, lookupRefreshKey])
 
   useEffect(() => {
     const timer = window.setTimeout(() => { void loadPurchaseLookup('uoms', uomSearch, lookupPages.uoms) }, 250)
     return () => window.clearTimeout(timer)
-  }, [uomSearch, lookupPages.uoms, loadedCompanyId, lookupRefreshKey])
+  }, [uomSearch, lookupPages.uoms, lookupRefreshKey])
 
   const getReceiptBreakdown = (item: any) => {
     const orderedRaw = Number(item.qty ?? 0)
