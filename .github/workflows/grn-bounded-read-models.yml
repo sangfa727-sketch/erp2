@@ -1,0 +1,42 @@
+name: GRN Bounded Read Models
+on:
+  push:
+    branches:
+      - main
+      - 'perf/grn-bounded-lookups'
+  pull_request:
+    branches:
+      - main
+jobs:
+  grn-read-models-postgres17:
+    name: GRN bounded read models PostgreSQL 17
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: grn_read_models_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d grn_read_models_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Source contract
+        run: node scripts/grn-bounded-read-models-contract.mjs
+      - name: PostgreSQL runtime
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/grn_read_models_test
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/grn_bounded_read_models_fixture.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261222180000_grn_bounded_read_models.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/grn_bounded_read_models_runtime.sql
