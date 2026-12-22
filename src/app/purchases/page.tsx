@@ -630,6 +630,14 @@ export default function PurchasesPage() {
                 className="w-full p-2 border rounded-lg text-sm mb-2" />
               <p className="text-xs text-ink-muted mb-2">{lookupLoading.products ? 'ရှာဖွေနေသည်…' : products.length + ' / ' + lookupCounts.products + ' ခု ပြထားသည်။'}</p>
               {products.length < lookupCounts.products && <button type="button" onClick={()=>setLookupPages(current=>({...current,products:current.products+1}))} className="text-xs underline mb-2">ကုန်ပစ္စည်း ထပ်ဖော်ပြရန်</button>}
+              <div className="mb-2">
+                <label className="block text-xs text-ink-muted mb-1">ယူနစ် ရှာရန်</label>
+                <input type="search" value={uomSearch} onChange={e=>{setUomSearch(e.target.value);setLookupPages(current=>({...current,uoms:1}))}}
+                  placeholder="ယူနစ် ရှာရန်" aria-label="Search units"
+                  className="w-full p-2 border rounded-lg text-sm" />
+                <p className="text-xs text-ink-muted">{lookupLoading.uoms ? 'ရှာဖွေနေသည်…' : uoms.length + ' / ' + lookupCounts.uoms + ' ခု'}</p>
+                {uoms.length < lookupCounts.uoms && <button type="button" onClick={()=>setLookupPages(current=>({...current,uoms:current.uoms+1}))} className="text-xs underline">ယူနစ် ထပ်ဖော်ပြရန်</button>}
+              </div>
               <div className="space-y-2">
                 {lines.map((l,i)=>(
                   <div key={i} className="border rounded-lg p-3 bg-surface-2">
@@ -673,16 +681,11 @@ export default function PurchasesPage() {
                       </div>
                       <div>
                         <label className="text-xs text-ink-muted">{t.pur_unit_label}</label>
-                        <input type="search" value={uomSearch} onChange={e=>{setUomSearch(e.target.value);setLookupPages(current=>({...current,uoms:1}))}}
-                          placeholder="ယူနစ် ရှာရန်" aria-label="Search units"
-                          className="w-full p-1.5 border rounded text-xs mb-1" />
                         <ERPSelect value={l.unit||'ခု'} onChange={e=>updateLine(i,'unit',e.target.value)}
                           className="w-full p-2 border rounded text-sm">
                           {!uoms.includes(l.unit||'ခု') && <option value={l.unit||'ခု'}>{l.unit||'ခု'}</option>}
                           {uoms.map(u=><option key={u} value={u}>{u}</option>)}
                         </ERPSelect>
-                        <p className="text-[10px] text-ink-muted">{lookupLoading.uoms ? 'ရှာဖွေနေသည်…' : uoms.length + ' / ' + lookupCounts.uoms + ' ခု'}</p>
-                        {uoms.length < lookupCounts.uoms && <button type="button" onClick={()=>setLookupPages(current=>({...current,uoms:current.uoms+1}))} className="text-[10px] underline">ယူနစ် ထပ်ဖော်ပြရန်</button>}
                       </div>
                       <div>
                         <label className="text-xs text-ink-muted">{t.pur_cost_label}</label>
