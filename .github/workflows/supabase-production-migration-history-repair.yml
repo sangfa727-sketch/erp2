@@ -61,9 +61,9 @@ jobs:
         run: |
           set -euo pipefail
           checks="$(gh api "repos/$GITHUB_REPOSITORY/commits/$EXPECTED_MAIN_SHA/check-runs?per_page=100" --jq '.check_runs')"
-          jq -e '
-            def successful($runs; $name):
-              [$runs[] | select(.name == $name)]
+          jq -e --arg sha "$EXPECTED_MAIN_SHA" '
+            def successful($runs; $sha; $name):
+              [$runs[] | select(.name == $name and .head_sha == $sha)]
               | if length == 0 then false
                 else (sort_by(.completed_at // .started_at // .created_at) | last
                   | .status == "completed" and .conclusion == "success")
@@ -90,7 +90,7 @@ jobs:
               "Company A/B tenant isolation PostgreSQL 17 runtime",
               "Voice parse route security contract",
               "AI POS route security contract"
-            ] | all(.[]; successful($runs; .))
+            ] | all(.[]; successful($runs; $sha; .))
           ' <<< "$checks" >/dev/null
 
       - name: Install pinned Supabase CLI
