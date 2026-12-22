@@ -45,6 +45,20 @@ begin
  begin perform public.rpc_sales_return_lookup_v1(public.get_my_company_id(),'customers','',1,101,null);
  exception when invalid_parameter_value then v_bad_args:=true; end;
  if not v_bad_args then raise exception 'Oversized Sales Return lookup page accepted'; end if;
+ v:=public.rpc_sales_return_lookup_v1(public.get_my_company_id(),'customers','',1,50,'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb');
+ if v->'selected_item' is not null then raise exception 'Cross-tenant selected customer leaked'; end if;
+ v:=public.rpc_sales_return_lookup_v1(public.get_my_company_id(),'banks','',1,50,'dddddddd-dddd-dddd-dddd-dddddddddddd');
+ if v->'selected_item' is not null then raise exception 'Cross-tenant selected bank leaked'; end if;
+ v_denied:=false;
+ perform set_config('app.permissions','',true);
+ begin perform public.rpc_sales_return_lookup_v1(public.get_my_company_id(),'customers','',1,50,null);
+ exception when insufficient_privilege then v_denied:=true; end;
+ if not v_denied then raise exception 'Sales Return lookup ignored module permission'; end if;
+ perform set_config('app.permissions','sales_return',true);
+ v_bad_args:=false;
+ begin perform public.rpc_sales_return_lookup_v1(public.get_my_company_id(),'unsupported','',1,50,null);
+ exception when invalid_parameter_value then v_bad_args:=true; end;
+ if not v_bad_args then raise exception 'Unsupported Sales Return lookup kind accepted'; end if;
 end $test$;
 reset role;
 do $priv$
