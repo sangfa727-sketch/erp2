@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 const page=fs.readFileSync('src/app/purchases/page.tsx','utf8');
-const migration=fs.readFileSync('supabase/migrations/20261223100000_purchases_server_pagination.sql','utf8');
+const migration=fs.readFileSync('supabase/migrations/20261222160000_purchases_server_pagination.sql','utf8');
 const runtime=fs.readFileSync('supabase/tests/purchases_server_pagination_runtime.sql','utf8');
 assert.match(page,/rpc\('rpc_purchases_page_v1'/);
 assert.match(page,/p_page_size: 50/);
