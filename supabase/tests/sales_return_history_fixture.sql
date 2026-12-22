@@ -32,6 +32,14 @@ insert into public.contacts(id,company_id,contact_name,contact_type,is_deleted) 
 insert into public.bank_accounts(id,company_id,account_name,is_active,is_deleted) values
  ('cccccccc-cccc-cccc-cccc-cccccccccccc','11111111-1111-1111-1111-111111111111','Main Cash',true,false),
  ('dddddddd-dddd-dddd-dddd-dddddddddddd','22222222-2222-2222-2222-222222222222','Tenant B Bank',true,false);
+insert into public.contacts(id,company_id,contact_name,contact_type,is_deleted)
+select ('71000000-0000-0000-0000-'||lpad(i::text,12,'0'))::uuid,
+ '11111111-1111-1111-1111-111111111111','Lookup Customer '||lpad(i::text,3,'0'),'Customer',false
+from generate_series(1,55) g(i);
+insert into public.bank_accounts(id,company_id,account_name,is_active,is_deleted)
+select ('72000000-0000-0000-0000-'||lpad(i::text,12,'0'))::uuid,
+ '11111111-1111-1111-1111-111111111111','Reserve Cash '||lpad(i::text,3,'0'),true,false
+from generate_series(1,55) g(i);
 insert into public.sales_returns(id,company_id,original_transaction_id,customer_id,bank_account_id,total_amount,refund_method,created_at)
 select ('90000000-0000-0000-0000-'||lpad(i::text,12,'0'))::uuid,'11111111-1111-1111-1111-111111111111',
  ('80000000-0000-0000-0000-'||lpad(i::text,12,'0'))::uuid,'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','cccccccc-cccc-cccc-cccc-cccccccccccc',
