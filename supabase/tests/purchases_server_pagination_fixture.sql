@@ -49,10 +49,14 @@ insert into public.products(id,company_id,name,unit,selling_price,base_cost,stoc
 select ('70000000-0000-0000-0000-'||lpad(i::text,12,'0'))::uuid,
  '11111111-1111-1111-1111-111111111111','Product Bulk '||lpad(i::text,3,'0'),'ခု',20,10,3,false
 from generate_series(1,60) g(i);
+insert into public.products(id,company_id,name,unit,selling_price,base_cost,stock_qty,is_deleted)
+values ('70000000-0000-0000-0000-000000000999','11111111-1111-1111-1111-111111111111','Deleted Product','ခု',20,10,3,true);
 insert into public.contacts(id,company_id,contact_name,contact_type,phone,current_balance,is_deleted)
 select ('80000000-0000-0000-0000-'||lpad(i::text,12,'0'))::uuid,
  '11111111-1111-1111-1111-111111111111','Supplier Bulk '||lpad(i::text,3,'0'),'Supplier','092000'||lpad(i::text,5,'0'),0,false
 from generate_series(1,55) g(i);
+insert into public.contacts(id,company_id,contact_name,contact_type,phone,current_balance,is_deleted)
+values ('80000000-0000-0000-0000-000000000999','11111111-1111-1111-1111-111111111111','Deleted Supplier','Supplier','09000000000',0,true);
 insert into public.uom(name) values ('ခု'),('ကီလို'),('ပုံး');
 insert into public.purchases(id,company_id,supplier_id,po_no,created_at,items_total,amount_paid,grand_total,is_received,purchase_currency_code)
 select ('30000000-0000-0000-0000-'||lpad(i::text,12,'0'))::uuid,
