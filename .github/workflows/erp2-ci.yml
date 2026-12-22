@@ -56,6 +56,9 @@ jobs:
       - name: FX Production migration history repair contract
         run: node --test scripts/fx-migration-history-repair.test.mjs
 
+      - name: Currency Settings and FX UI security contract
+        run: node --test scripts/currency-settings-ui.test.mjs
+
       - name: Staff session security source contract
         run: node scripts/staff-session-security-contract.mjs
 
