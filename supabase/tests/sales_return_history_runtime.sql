@@ -20,11 +20,28 @@ begin
  begin perform public.rpc_sales_returns_page_v1(public.get_my_company_id(),'',1,101);
  exception when invalid_parameter_value then v_bad_args:=true; end;
  if not v_bad_args then raise exception 'Oversized Sales Return page accepted'; end if;
+ v:=public.rpc_sales_return_lookup_v1(public.get_my_company_id(),'customers','customer',1,1,null);
+ if jsonb_array_length(v->'items')<>1 or (v->>'total_count')::int<>1 then raise exception 'Sales Return customer lookup search/page mismatch'; end if;
+ if v#>>'{items,0,contact_name}'<>'Customer Alpha' then raise exception 'Sales Return customer lookup label mismatch'; end if;
+ v:=public.rpc_sales_return_lookup_v1(public.get_my_company_id(),'customers','no match',1,50,'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
+ if jsonb_array_length(v->'items')<>0 or v#>>'{selected_item,contact_name}'<>'Customer Alpha' then raise exception 'Sales Return selected customer retention mismatch'; end if;
+ v:=public.rpc_sales_return_lookup_v1(public.get_my_company_id(),'banks','main',1,50,null);
+ if (v->>'total_count')::int<>1 or v#>>'{items,0,account_name}'<>'Main Cash' then raise exception 'Sales Return bank lookup mismatch'; end if;
+ v:=public.rpc_sales_return_lookup_v1(public.get_my_company_id(),'banks','tenant b',1,50,null);
+ if (v->>'total_count')::int<>0 then raise exception 'Cross-tenant bank lookup leaked data'; end if;
+ v_denied:=false;
+ begin perform public.rpc_sales_return_lookup_v1('22222222-2222-2222-2222-222222222222','customers','',1,50,null);
+ exception when insufficient_privilege then v_denied:=true; end;
+ if not v_denied then raise exception 'Cross-tenant Sales Return lookup scope accepted'; end if;
+ v_bad_args:=false;
+ begin perform public.rpc_sales_return_lookup_v1(public.get_my_company_id(),'customers','',1,101,null);
+ exception when invalid_parameter_value then v_bad_args:=true; end;
+ if not v_bad_args then raise exception 'Oversized Sales Return lookup page accepted'; end if;
 end $test$;
 reset role;
 do $priv$
 begin
- if has_function_privilege('anon','public.rpc_sales_returns_page_v1(uuid,text,integer,integer)','EXECUTE') then raise exception 'Anonymous execute grant exists'; end if;
+ if has_function_privilege('anon','public.rpc_sales_returns_page_v1(uuid,text,integer,integer)','EXECUTE') or has_function_privilege('anon','public.rpc_sales_return_lookup_v1(uuid,text,text,integer,integer,uuid)','EXECUTE') then raise exception 'Anonymous execute grant exists'; end if;
  if to_regclass('public.sales_returns_company_created_id_idx') is null then raise exception 'Sales Return history index missing'; end if;
- if not has_function_privilege('authenticated','public.rpc_sales_returns_page_v1(uuid,text,integer,integer)','EXECUTE') then raise exception 'Authenticated execute grant missing'; end if;
+ if not has_function_privilege('authenticated','public.rpc_sales_returns_page_v1(uuid,text,integer,integer)','EXECUTE') or not has_function_privilege('authenticated','public.rpc_sales_return_lookup_v1(uuid,text,text,integer,integer,uuid)','EXECUTE') then raise exception 'Authenticated execute grant missing'; end if;
 end $priv$;
