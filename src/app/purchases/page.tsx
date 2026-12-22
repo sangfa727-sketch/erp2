@@ -66,6 +66,7 @@ export default function PurchasesPage() {
       requestedCompanyId = cid || null
       if (!cid) {
         if (requestId !== fetchRequestRef.current) return
+        setUoms(['ခု'])
         setPurchases([])
         setTotalCount(0)
         setProducts([])
@@ -73,8 +74,21 @@ export default function PurchasesPage() {
         setLoadedCompanyId(null)
         setSelectedProducts({})
         setSelectedSupplier(null)
+        setSupplierId('')
+        setModal(null)
+        setLines([{product_id:'',product_name:'',qty:'',unit_price:'',unit:'ခု'}])
         setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
         return
+      }
+      if (loadedCompanyId && loadedCompanyId !== cid) {
+        setProducts([])
+        setSuppliers([])
+        setUoms(['ခု'])
+        setSelectedProducts({})
+        setSelectedSupplier(null)
+        setSupplierId('')
+        setModal(null)
+        setLines([{product_id:'',product_name:'',qty:'',unit_price:'',unit:'ခု'}])
       }
       const { data: purchasePage, error: purchaseError } = await supabase.rpc('rpc_purchases_page_v1', {
         p_company_id: cid,
@@ -247,6 +261,7 @@ export default function PurchasesPage() {
 
   const openAdd = ()=>{
     setEditingPurchaseId(null)
+    setSelectedSupplier(null)
     setSupplierId('');setPurchaseCurrencyCode('MMK');setPayType('cash');setAmountPaid('');setAmountPaidTouched(false);setAmountPaidEditing(false)
     setLines([{product_id:'',product_name:'',qty:'',unit_price:'',unit:'ခု'}])
     setMsg('');setModal({mode:'add'})
@@ -259,7 +274,15 @@ export default function PurchasesPage() {
     }
     setEditingPurchaseId(p.id)
     setPurchaseCurrencyCode(p.purchase_currency_code || '')
+    setSelectedSupplier(p.supplier_id ? { id: p.supplier_id, contact_name: p.supplier?.contact_name || 'ရွေးချယ်ထားသော Supplier' } : null)
     setSupplierId(p.supplier_id||'')
+    setSelectedProducts(current => ({
+      ...current,
+      ...(p.items || []).reduce((acc:any, item:any) => {
+        if (item.product_id && item.product) acc[item.product_id] = { id: item.product_id, ...item.product }
+        return acc
+      }, {}),
+    }))
     setPayType(Number(p.amount_paid)>0?'cash':'credit')
     setAmountPaid(String(p.amount_paid||''));setAmountPaidTouched(Number(p.amount_paid||0)>0);setAmountPaidEditing(false)
     const ls = (p.items||[]).map((it:any)=>({
