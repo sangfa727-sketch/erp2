@@ -7,7 +7,7 @@ const shared = Array.from({ length: 76 }, (_, index) => String(20260901000000 + 
 const otherPending = Array.from({ length: 31 }, (_, index) => String(20261001000000 + index));
 const pending = [EXPECTED_VERSION, ...otherPending];
 
-function renderHistory({ sharedVersions = shared, localOnly = pending, remoteOnly = [OLD_VERSION] }) {
+function renderHistory({ sharedVersions = shared, localOnly = pending, remoteOnly = [OLD_VERSION] } = {}) {
   const lines = ['Local | Remote | Time (UTC)'];
   for (const version of sharedVersions) lines.push(version + ' | ' + version + ' | 2026-09-01 00:00:00');
   for (const version of localOnly) lines.push(version + ' |  | 2026-10-01 00:00:00');
