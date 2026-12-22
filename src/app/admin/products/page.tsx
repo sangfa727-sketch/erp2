@@ -334,7 +334,7 @@ export default function AdminProductsPage() {
         <div className="grid grid-cols-2 xl:grid-cols-4 gap-2.5 md:gap-3 mb-4">
           <div className="min-w-0 rounded-xl border p-3 md:p-4 bg-surface-1 border-line">
             <div className="text-xs font-medium mb-1 truncate text-ink-secondary">{(t as any).prod_total || 'Products'}</div>
-            <div className="text-xl md:text-2xl font-semibold tabular-nums text-ink">{filtered.length}</div>
+            <div className="text-xl md:text-2xl font-semibold tabular-nums text-ink">{totalCount}</div>
           </div>
           <div className="min-w-0 rounded-xl border p-3 md:p-4 bg-surface-1 border-line">
             <div className="text-xs font-medium mb-1 truncate text-ink-secondary">{(t as any).prod_total_stock || 'Total Stock'}</div>
