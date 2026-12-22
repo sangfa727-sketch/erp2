@@ -58,8 +58,8 @@ export function inspectHistory(output, expectedVersions = null) {
   );
 }
 
-export function verifyCompletedHistory(output) {
-  const state = inspectHistory(output);
+export function verifyCompletedHistory(output, expectedVersions = null) {
+  const state = inspectHistory(output, expectedVersions);
   if (state.state !== 'complete') {
     throw new Error('History repair is not complete; detected state=' + state.state);
   }
@@ -76,7 +76,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   }
   const output = readFileSync(historyPath, 'utf8');
   const expectedVersions = readdirSync('supabase/migrations')
-    .filter((name) => /^\\d{14}_.+\\.sql$/.test(name))
+    .filter((name) => /^\d{14}_.+\.sql$/.test(name))
     .map((name) => name.slice(0, 14));
   if (new Set(expectedVersions).size !== expectedVersions.length) {
     throw new Error('Repository contains duplicate migration version filenames.');
