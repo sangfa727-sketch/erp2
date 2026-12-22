@@ -240,6 +240,7 @@ BEGIN
   r:=public.rpc_add_trip_cargo_v1(trip_id,
     '44000000-0000-4000-8000-000000000001',
     '66000000-0000-4000-8000-000000000001',5,'cargo-cancel-add');
+  cargo_id:=(r->>'trip_cargo_id')::uuid;
   r:=public.rpc_add_transport_stage_v1(trip_id,1,'Warehouse A','Hub B','Carrier One',
     NULL,NULL,NULL,NULL,'stage-cancel-add');
   stage1_id:=(r->>'stage_id')::uuid;
