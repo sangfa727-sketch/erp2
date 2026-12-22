@@ -1,0 +1,60 @@
+\set ON_ERROR_STOP on
+do $roles$
+begin
+ if not exists(select 1 from pg_roles where rolname='authenticated') then create role authenticated nologin; end if;
+ if not exists(select 1 from pg_roles where rolname='anon') then create role anon nologin; end if;
+end $roles$;
+create or replace function public.get_my_company_id() returns uuid language sql stable as $$
+ select nullif(current_setting('app.company_id',true),'')::uuid
+$$;
+create table public.contacts(
+ id uuid primary key, company_id uuid not null, contact_name text, is_deleted boolean default false
+);
+create table public.products(
+ id uuid primary key, company_id uuid not null, name text, unit text
+);
+create table public.purchases(
+ id uuid primary key, company_id uuid not null, supplier_id uuid, po_no text,
+ created_at timestamptz not null, items_total numeric default 0, amount_paid numeric default 0,
+ grand_total numeric default 0, is_received boolean default false, purchase_currency_code text
+);
+create table public.purchase_items(
+ id uuid primary key, purchase_id uuid not null references public.purchases(id),
+ product_id uuid, qty numeric not null, received_qty numeric default 0, unit_price numeric not null
+);
+create table public.grn_items(
+ id uuid primary key, purchase_item_id uuid not null references public.purchase_items(id),
+ qty_received numeric not null, qty_good numeric not null, qty_damaged numeric not null
+);
+alter table public.purchases enable row level security;
+alter table public.purchase_items enable row level security;
+alter table public.grn_items enable row level security;
+alter table public.contacts enable row level security;
+alter table public.products enable row level security;
+create policy purchases_company_select on public.purchases for select to authenticated using(company_id=public.get_my_company_id());
+create policy purchase_items_company_select on public.purchase_items for select to authenticated using(exists(select 1 from public.purchases p where p.id=purchase_id and p.company_id=public.get_my_company_id()));
+create policy grn_items_company_select on public.grn_items for select to authenticated using(exists(select 1 from public.purchase_items pi join public.purchases p on p.id=pi.purchase_id where pi.id=purchase_item_id and p.company_id=public.get_my_company_id()));
+create policy contacts_company_select on public.contacts for select to authenticated using(company_id=public.get_my_company_id());
+create policy products_company_select on public.products for select to authenticated using(company_id=public.get_my_company_id());
+grant usage on schema public to authenticated,anon;
+grant execute on function public.get_my_company_id() to authenticated;
+grant select on public.purchases,public.purchase_items,public.grn_items,public.contacts,public.products to authenticated;
+insert into public.contacts values
+ ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','11111111-1111-1111-1111-111111111111','Supplier Alpha',false),
+ ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb','22222222-2222-2222-2222-222222222222','Other Supplier',false);
+insert into public.products values
+ ('cccccccc-cccc-cccc-cccc-cccccccccccc','11111111-1111-1111-1111-111111111111','Goods A','ခု');
+insert into public.purchases(id,company_id,supplier_id,po_no,created_at,items_total,amount_paid,grand_total,is_received,purchase_currency_code)
+select ('30000000-0000-0000-0000-'||lpad(i::text,12,'0'))::uuid,
+ '11111111-1111-1111-1111-111111111111'::uuid,
+ 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'::uuid,'PO-'||lpad(i::text,4,'0'),
+ timestamptz '2026-01-01 00:00:00+00' + i*interval '1 minute',100,0,100,false,'MMK'
+from generate_series(1,63) g(i);
+insert into public.purchases(id,company_id,supplier_id,po_no,created_at,items_total,amount_paid,grand_total,is_received,purchase_currency_code)
+values('40000000-0000-0000-0000-000000000001','22222222-2222-2222-2222-222222222222',
+ 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb','PO-OTHER','2026-12-01',999,0,999,false,'MMK');
+insert into public.purchase_items(id,purchase_id,product_id,qty,received_qty,unit_price)
+values('50000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000063',
+ 'cccccccc-cccc-cccc-cccc-cccccccccccc',10,4,10);
+insert into public.grn_items values
+ ('60000000-0000-0000-0000-000000000001','50000000-0000-0000-0000-000000000001',4,3,1);
