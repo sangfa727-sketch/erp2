@@ -39,7 +39,7 @@ create policy contacts_company_select on public.contacts for select to authentic
 create policy products_company_select on public.products for select to authenticated using(company_id=public.get_my_company_id());
 grant usage on schema public to authenticated,anon;
 grant execute on function public.get_my_company_id() to authenticated;
-grant select on public.purchases,public.purchase_items,public.grn_items,public.contacts,public.products to authenticated;
+grant select on public.purchases,public.purchase_items,public.grn_items,public.contacts,public.products,public.uom to authenticated;
 insert into public.contacts(id,company_id,contact_name,contact_type,phone,current_balance,is_deleted) values
  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','11111111-1111-1111-1111-111111111111','Supplier Alpha','Supplier','09123456789',250,false),
  ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb','22222222-2222-2222-2222-222222222222','Other Supplier','Supplier','09999999999',0,false);
