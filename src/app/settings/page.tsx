@@ -9,6 +9,7 @@ import { getDb } from '@/lib/db'
 import { toEnglishNumber } from '@/lib/utils'
 import AppLayout from '@/components/layout/AppLayout'
 import ConfirmModal from '@/components/ui/ConfirmModal'
+import CurrencySettingsPanel from '@/components/settings/CurrencySettingsPanel'
 import { useI18n } from '@/lib/i18n'
 import { getCompanyId } from '@/lib/getCompanyId'
 import { LogOut, Trash2, Mail, KeyRound, Lock, AlertTriangle, Building2, Users, Hash, Receipt, Ruler, Printer, Palette, Menu, ShieldCheck, Globe, Wifi, Sun, Moon, Landmark, LayoutDashboard, ShoppingCart, Package, Factory, PackagePlus, User, Store, ShoppingBag, Truck, Wallet, TrendingUp, Undo2, ArrowDownLeft, ArrowUpRight, Banknote, Settings, MessageCircle, Ticket, Clock, Bot, Contact } from 'lucide-react'
@@ -18,7 +19,7 @@ import { getAuthProfileContext, invalidateAuthProfileContext } from '@/lib/auth-
 const ADMIN_PERMISSION_TEMPLATES: Record<string, { label: string; permissions: string[] }> = {
   operations: { label: 'Operations Admin', permissions: ['pos','products','inventory','customers','suppliers','purchases','grn','shipments','sales_return','damaged_stock','employees'] },
   hr: { label: 'HR Admin', permissions: ['employees','hr_salary'] },
-  finance: { label: 'Finance Admin', permissions: ['expenses','reports','ar','ap','bank_accounts','money_flow'] },
+  finance: { label: 'Finance Admin', permissions: ['finance','expenses','reports','ar','ap','bank_accounts','money_flow'] },
   support: { label: 'Support Admin', permissions: ['support_chat','support_tickets','support_orders','support_contacts'] },
   custom: { label: 'Custom', permissions: [] },
 }
@@ -40,6 +41,7 @@ const ALL_PAGES = [
   { key: 'ap', icon: ArrowUpRight, label: 'Payables (AP)' },
   { key: 'bank_accounts', icon: Landmark, label: 'Bank Accounts' },
   { key: 'money_flow', icon: Banknote, label: 'Money Flow' },
+  { key: 'finance', icon: Banknote, label: 'Finance Operations (FX)' },
   { key: 'employees', icon: Users, label: 'Employees' },
   { key: 'hr_salary', icon: Banknote, label: 'HR Salary & Payroll' },
   { key: 'settings', icon: Settings, label: 'Settings' },
@@ -152,6 +154,7 @@ export default function SettingsPage() {
 
   const TABS = [
     { id: 'company', icon: Building2, label: t.company },
+    { id: 'currency', icon: Globe, label: 'Currency & Exchange Rates' },
     { id: 'users', icon: Users, label: t.staff },
     { id: 'pin', icon: Hash, label: t.pin },
     { id: 'receipt', icon: Receipt, label: t.receipt },
@@ -168,7 +171,9 @@ export default function SettingsPage() {
     return localizedLabel || ALL_PAGES.find(page => page.key === key)?.label || key
   }
 
+  const canManageFxRates = actorIsOwner || actorPermissions.includes('finance') || actorPermissions.includes('all')
   const visibleTabs = TABS.filter(tab => {
+    if (tab.id === 'currency') return actorIsOwner || canManageFxRates
     if (['users', 'pin', 'roles'].includes(tab.id)) return canManageStaff
     // Admins who can open Settings only through the employees exception must not
     // inherit access to company, receipt, printer, UOM, appearance, or menu controls.
@@ -887,6 +892,10 @@ export default function SettingsPage() {
             <div className="flex-1 overflow-y-auto p-6 space-y-4">
               {fetchError && <p role="alert" className="rounded-lg border border-danger-border bg-danger-bg px-3 py-2 text-sm text-danger">{fetchError}</p>}
               {settingsLoading && <p role="status" className="text-xs text-ink-muted text-center">Settings အချက်အလက်များ ဖတ်နေသည်...</p>}
+
+              {tab === 'currency' && (
+                <CurrencySettingsPanel canConfigure={actorIsOwner} canManageRates={canManageFxRates} />
+              )}
 
               {tab === 'company' && company && (
                 <div className="space-y-4">
