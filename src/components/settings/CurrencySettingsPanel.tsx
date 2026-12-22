@@ -36,7 +36,12 @@ export default function CurrencySettingsPanel({
   const [rates, setRates] = useState<Rate[]>([]);
   const [currentProfileId, setCurrentProfileId] = useState<string | null>(null);
   const [source, setSource] = useState("");
-  const [date, setDate] = useState(() => { const now = new Date(); return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10); });
+  const [date, setDate] = useState(() => {
+    const now = new Date();
+    return new Date(now.getTime() - now.getTimezoneOffset() * 60000)
+      .toISOString()
+      .slice(0, 10);
+  });
   const [rate, setRate] = useState("");
   const [rateSource, setRateSource] = useState("Manual");
   const [reference, setReference] = useState("");
@@ -162,7 +167,7 @@ export default function CurrencySettingsPanel({
         throw new Error(
           "Currency နှင့် အပေါင်း Exchange Rate (ဒဿမ ၁၂ နေရာအထိ) မှန်ကန်စွာထည့်ပါ။",
         );
-      if (!date || !rateSource.trim())
+      if (!date || !rateSource.trim() || rateSource.trim().length > 120 || reference.trim().length > 240)
         throw new Error("Effective Date နှင့် Rate Source လိုအပ်ပါသည်။");
       const { data, error } = await supabase.rpc("rpc_submit_fx_rate", {
         p_source_currency_code: source,
