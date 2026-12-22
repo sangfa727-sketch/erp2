@@ -28,7 +28,13 @@ export default function SalesReturnPage() {
   const [loadError, setLoadError] = useState('')
   const [modal, setModal] = useState<any>(null)
   const [saving, setSaving] = useState(false)
-  const [requestKey, se  const fetchAll = async (showLoading = true, requestedPage = page, requestedSearch = appliedSearch) => {
+  const [requestKey, setRequestKey] = useState<string | null>(null)
+  const [msg, setMsg] = useState('')
+  const [txnSearch, setTxnSearch] = useState('')
+  const [txnResult, setTxnResult] = useState<any>(null)
+  const [txnLoading, setTxnLoading] = useState(false)
+
+  const fetchAll = async (showLoading = true, requestedPage = page, requestedSearch = appliedSearch) => {
     const requestId = ++fetchRequestRef.current
     if (showLoading) setLoading(true)
     setLoadError('')
@@ -36,10 +42,7 @@ export default function SalesReturnPage() {
       const cid = await getCompanyId()
       if (!cid) {
         if (requestId !== fetchRequestRef.current) return
-        setReturns([])
-        setTotalCount(0)
-        setCustomers([])
-        setBanks([])
+        setReturns([]); setTotalCount(0); setCustomers([]); setBanks([])
         setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
         return
       }
@@ -48,34 +51,23 @@ export default function SalesReturnPage() {
         { data: custs, error: customerError },
         { data: bks, error: bankError },
       ] = await Promise.all([
-        supabase.rpc('rpc_sales_returns_page_v1', {
-          p_company_id: cid,
-          p_search: requestedSearch,
-          p_page: requestedPage,
-          p_page_size: 50,
-        }),
+        supabase.rpc('rpc_sales_returns_page_v1', { p_company_id: cid, p_search: requestedSearch, p_page: requestedPage, p_page_size: 50 }),
         supabase.from('contacts').select('id,contact_name').in('contact_type',['Customer','Both']).eq('company_id',cid).eq('is_deleted',false).order('contact_name'),
         supabase.from('bank_accounts').select('id,account_name').eq('company_id',cid).eq('is_active',true).eq('is_deleted',false),
       ])
       if (returnError) throw returnError
       if (customerError) throw customerError
       if (bankError) throw bankError
-      const confirmedCompanyId = await getCompanyId()
-      if (confirmedCompanyId !== cid) throw new Error('Active company changed during Sales Return refresh')
+      if (await getCompanyId() !== cid) throw new Error('Active company changed during Sales Return refresh')
       if (requestId !== fetchRequestRef.current) return
       const rows = Array.isArray(returnPage?.returns) ? returnPage.returns : []
-      setReturns(rows)
-      setTotalCount(Number(returnPage?.total_count || 0))
-      setCustomers(custs || [])
-      setBanks(bks || [])
+      setReturns(rows); setTotalCount(Number(returnPage?.total_count || 0))
+      setCustomers(custs || []); setBanks(bks || [])
       if (rows.length === 0 && requestedPage > 1) setPage(requestedPage - 1)
     } catch (error) {
       console.error('[Sales Return] load failed:', error)
       if (requestId !== fetchRequestRef.current) return
-      setReturns([])
-      setTotalCount(0)
-      setCustomers([])
-      setBanks([])
+      setReturns([]); setTotalCount(0); setCustomers([]); setBanks([])
       setLoadError('Sales Return အချက်အလက် ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
     } finally {
       if (requestId === fetchRequestRef.current && showLoading) setLoading(false)
@@ -83,27 +75,11 @@ export default function SalesReturnPage() {
   }
 
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setPage(1)
-      setAppliedSearch(searchInput.trim())
-    }, 250)
+    const timer = window.setTimeout(() => { setPage(1); setAppliedSearch(searchInput.trim()) }, 250)
     return () => window.clearTimeout(timer)
   }, [searchInput])
 
-  useEffect(() => {
-    void fetchAll(true, page, appliedSearch)
-  }, [page, appliedSearch])
-d:', error)
-      setReturns([])
-      setCustomers([])
-      setBanks([])
-      setLoadError('Sales Return အချက်အလက် ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  useEffect(() => { fetchAll() }, [])
+  useEffect(() => { void fetchAll(true, page, appliedSearch) }, [page, appliedSearch])
 
   const searchTxn = async () => {
     if (!txnSearch.trim() || txnLoading) return
@@ -215,16 +191,10 @@ d:', error)
 
         {loadError && <div role="alert" className="mb-4 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger">{loadError}</div>}
         {msg && <p className={'mb-4 text-sm '+(msg.includes('✓')?'text-success':'text-danger')}>{msg}</p>}
-
         <div className="mb-4 flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between">
-          <input
-            value={searchInput}
-            onChange={e => setSearchInput(e.target.value)}
-            maxLength={100}
+          <input value={searchInput} onChange={e => setSearchInput(e.target.value)} maxLength={100}
             placeholder="Return ID, original voucher, customer name ဖြင့်ရှာရန်"
-            className="w-full sm:max-w-md p-2.5 border rounded-xl text-sm bg-surface-1"
-            aria-label="Search Sales Returns"
-          />
+            className="w-full sm:max-w-md p-2.5 border rounded-xl text-sm bg-surface-1" aria-label="Search Sales Returns" />
           <p className="text-xs text-ink-muted">စုစုပေါင်း {totalCount.toLocaleString()} ခု</p>
         </div>
 
@@ -278,7 +248,7 @@ d:', error)
                     <tr key={r.id} className="border-b hover:bg-surface-2">
                       <td className="p-4 font-mono text-xs text-ink-muted">{r.id.slice(0,8).toUpperCase()}</td>
                       <td className="p-4 font-mono text-xs text-info">{r.original_transaction_id?r.original_transaction_id.slice(0,8).toUpperCase():'-'}</td>
-                      <td className="p-4 font-medium">{r.customer?.contact_name}</td>
+                      <td className="p-4 font-medium">{r.customer_name}</td>
                       <td className="p-4 text-right font-medium">{Number(r.total_amount).toLocaleString()} Ks</td>
                       <td className="p-4">
                         <span className={`px-2 py-1 rounded-full text-xs font-medium ${r.refund_method==='credit'?'bg-info-bg text-info':'bg-success-bg text-success'}`}>
