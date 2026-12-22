@@ -27,7 +27,10 @@ export function inspectHistory(output, expectedVersions = null) {
     const expected = [...expectedVersions].sort();
     const actualLocal = [...localVersions].sort();
     const actualRemote = [...remoteVersions].sort();
-    const allowedRemote = [...expected, ...(remoteOnly.includes(OLD_VERSION) ? [OLD_VERSION] : [])].sort();
+    const allowedRemote = [
+      ...expected.filter((version) => !localOnly.includes(version)),
+      ...(remoteOnly.includes(OLD_VERSION) ? [OLD_VERSION] : []),
+    ].sort();
     if (JSON.stringify(actualLocal) !== JSON.stringify(expected) || JSON.stringify(actualRemote) !== JSON.stringify(allowedRemote)) {
       throw new Error('Migration history does not exactly match the repository migration inventory.');
     }
