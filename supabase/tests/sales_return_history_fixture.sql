@@ -36,6 +36,12 @@ insert into public.contacts(id,company_id,contact_name,contact_type,is_deleted)
 select ('71000000-0000-0000-0000-'||lpad(i::text,12,'0'))::uuid,
  '11111111-1111-1111-1111-111111111111','Lookup Customer '||lpad(i::text,3,'0'),'Customer',false
 from generate_series(1,55) g(i);
+insert into public.contacts(id,company_id,contact_name,contact_type,is_deleted) values
+ ('73000000-0000-0000-0000-000000000001','11111111-1111-1111-1111-111111111111','Inactive Deleted Customer','Customer',true),
+ ('73000000-0000-0000-0000-000000000002','11111111-1111-1111-1111-111111111111','Supplier Not Customer','Supplier',false);
+insert into public.bank_accounts(id,company_id,account_name,is_active,is_deleted) values
+ ('74000000-0000-0000-0000-000000000001','11111111-1111-1111-1111-111111111111','Inactive Bank',false,false),
+ ('74000000-0000-0000-0000-000000000002','11111111-1111-1111-1111-111111111111','Deleted Bank',true,true);
 insert into public.bank_accounts(id,company_id,account_name,is_active,is_deleted)
 select ('72000000-0000-0000-0000-'||lpad(i::text,12,'0'))::uuid,
  '11111111-1111-1111-1111-111111111111','Reserve Cash '||lpad(i::text,3,'0'),true,false
