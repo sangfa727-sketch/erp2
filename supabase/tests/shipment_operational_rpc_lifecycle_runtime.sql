@@ -82,6 +82,7 @@ BEGIN
   r:=public.rpc_add_trip_cargo_v1(trip_id,
     '44000000-0000-4000-8000-000000000001',
     '66000000-0000-4000-8000-000000000001',10,'cargo-add-0001');
+  cargo_id:=(r->>'trip_cargo_id')::uuid;
 
   -- Six fractional digits are supported and must not be rounded or rejected
   -- by either planned-quantity RPC.
