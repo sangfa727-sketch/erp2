@@ -41,3 +41,4 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261222190000_sales_return_history_pagination.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261222200000_sales_return_bounded_selectors.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/sales_return_history_runtime.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/sales_return_history_performance.sql

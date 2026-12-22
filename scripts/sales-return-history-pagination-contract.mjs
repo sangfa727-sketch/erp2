@@ -35,3 +35,11 @@ assert.ok(migration.includes('extensions.gin_trgm_ops'));
 assert.ok(migration.includes('like v_search_pattern escape'));
 assert.ok(lookupMigration.includes('extensions.gin_trgm_ops'));
 assert.ok(lookupMigration.includes('like v_search_pattern escape'));
+
+assert.ok(migration.includes('matching_ids as materialized'));
+assert.ok(migration.includes('sales_returns_company_id_text_idx'));
+assert.ok(migration.includes('sales_returns_company_original_id_text_idx'));
+assert.ok(migration.includes('sales_returns_company_customer_idx'));
+assert.ok(migration.includes("lower(coalesce(c.contact_name, ''))"));
+assert.ok(lookupMigration.includes("lower(coalesce(c.contact_name, ''))"));
+assert.ok(lookupMigration.includes("lower(coalesce(b.account_name, ''))"));

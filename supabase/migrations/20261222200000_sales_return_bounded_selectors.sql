@@ -5,7 +5,7 @@ create schema if not exists extensions;
 create extension if not exists pg_trgm with schema extensions;
 
 create index if not exists sales_return_banks_name_trgm_idx
-  on public.bank_accounts using gin (lower(account_name) extensions.gin_trgm_ops);
+  on public.bank_accounts using gin (lower(coalesce(account_name, '')) extensions.gin_trgm_ops);
 create index if not exists sales_return_customers_lookup_idx
   on public.contacts (company_id, lower(contact_name), id)
   where contact_type in ('Customer', 'Both') and not coalesce(is_deleted, false);
