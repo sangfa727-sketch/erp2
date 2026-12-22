@@ -47,7 +47,7 @@ export default function PurchasesPage() {
   const showConfirm = (msg: string, cb: ()=>void) => setConfirmState({open:true,msg,cb})
   const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
 
-  const fetchAll = async (showLoading = true, requestedPage = page, requestedSearch = appliedSearch) => {
+  const fetchAll = async (showLoading = true, requestedPage = page, requestedSearch = appliedSearch, refreshReferences = false) => {
     const requestId = ++fetchRequestRef.current
     if (showLoading) setLoading(true)
     setLoadError('')
@@ -76,7 +76,7 @@ export default function PurchasesPage() {
       // Reference data is tenant-scoped and loaded once per active company,
       // not refetched on every page/search request.
       let referenceData: { products: any[]; suppliers: any[]; uoms: string[] } | null = null
-      if (loadedCompanyId !== cid) {
+      if (refreshReferences || loadedCompanyId !== cid) {
         const [
           { data: prods, error: productError },
           { data: sups, error: supplierError },
@@ -318,9 +318,9 @@ export default function PurchasesPage() {
         setSearchInput('')
         setAppliedSearch('')
         setPage(1)
-        void fetchAll(false, 1, '')
+        void fetchAll(false, 1, '', true)
       } else {
-        void fetchAll(false)
+        void fetchAll(false, page, appliedSearch, true)
       }
     } catch (error) {
       const dbError = error as { code?: string; message?: string; details?: string; hint?: string }
