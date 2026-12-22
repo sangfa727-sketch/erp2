@@ -18,6 +18,11 @@ export default function PurchasesPage() {
   const supabase = createClient() // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS
   const { t } = useI18n()
   const [purchases, setPurchases] = useState<any[]>([])
+  const [totalCount, setTotalCount] = useState(0)
+  const [page, setPage] = useState(1)
+  const [searchInput, setSearchInput] = useState('')
+  const [appliedSearch, setAppliedSearch] = useState('')
+  const fetchRequestRef = useRef(0)
   const [products, setProducts] = useState<any[]>([])
   const [suppliers, setSuppliers] = useState<any[]>([])
   const [uoms, setUoms] = useState<string[]>(['ခု'])
@@ -42,7 +47,8 @@ export default function PurchasesPage() {
   const showConfirm = (msg: string, cb: ()=>void) => setConfirmState({open:true,msg,cb})
   const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
 
-  const fetchAll = async (showLoading = true) => {
+  const fetchAll = async (showLoading = true, requestedPage = page, requestedSearch = appliedSearch, refreshReferences = false) => {
+    const requestId = ++fetchRequestRef.current
     if (showLoading) setLoading(true)
     setLoadError('')
     let requestedCompanyId: string | null = null
@@ -50,49 +56,84 @@ export default function PurchasesPage() {
       const cid = await getCompanyId()
       requestedCompanyId = cid || null
       if (!cid) {
+        if (requestId !== fetchRequestRef.current) return
         setPurchases([])
+        setTotalCount(0)
         setProducts([])
         setSuppliers([])
         setLoadedCompanyId(null)
         setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
         return
       }
-      const [{ data: purch, error: purchaseError },{ data: prods, error: productError },{ data: sups, error: supplierError },{ data: uomData, error: uomError }] = await Promise.all([
-        supabase.from('purchases').select('*, supplier:supplier_id(contact_name), items:purchase_items(id,product_id,qty,received_qty,unit_price,product:product_id(name,unit),receipt_lines:grn_items!grn_items_purchase_item_id_fkey(qty_received,qty_good,qty_damaged))').eq('company_id', cid).order('created_at',{ascending:false}),
-        supabase.from('products').select('id,name,selling_price,base_cost,stock_qty,unit').eq('is_deleted',false).eq('company_id', cid).order('name'),
-        supabase.from('contacts').select('id,contact_name,current_balance').eq('contact_type',t.pur_col_supplier).eq('company_id', cid).eq('is_deleted',false).order('contact_name'),
-        supabase.from('uom').select('name').order('name'),
-      ])
+      const { data: purchasePage, error: purchaseError } = await supabase.rpc('rpc_purchases_page_v1', {
+        p_company_id: cid,
+        p_search: requestedSearch,
+        p_page: requestedPage,
+        p_page_size: 50,
+      })
       if (purchaseError) throw purchaseError
-      if (productError) throw productError
-      if (supplierError) throw supplierError
-      if (uomError) throw uomError
+
+      // Reference data is tenant-scoped and loaded once per active company,
+      // not refetched on every page/search request.
+      let referenceData: { products: any[]; suppliers: any[]; uoms: string[] } | null = null
+      if (refreshReferences || loadedCompanyId !== cid) {
+        const [
+          { data: prods, error: productError },
+          { data: sups, error: supplierError },
+          { data: uomData, error: uomError },
+        ] = await Promise.all([
+          supabase.from('products').select('id,name,selling_price,base_cost,stock_qty,unit').eq('is_deleted',false).eq('company_id', cid).order('name'),
+          supabase.from('contacts').select('id,contact_name,current_balance').eq('contact_type',t.pur_col_supplier).eq('company_id', cid).eq('is_deleted',false).order('contact_name'),
+          supabase.from('uom').select('name').order('name'),
+        ])
+        if (productError) throw productError
+        if (supplierError) throw supplierError
+        if (uomError) throw uomError
+        referenceData = {
+          products: prods || [],
+          suppliers: sups || [],
+          uoms: uomData?.length ? uomData.map((u:any)=>u.name) : ['ခု'],
+        }
+      }
       const initialCompanyId = cid
       requestedCompanyId = null
       const confirmedCompanyId = await getCompanyId()
       if (confirmedCompanyId !== initialCompanyId) throw new Error('Active company changed during Purchase refresh')
+      if (requestId !== fetchRequestRef.current) return
       requestedCompanyId = initialCompanyId
-      setPurchases(purch || [])
-      setProducts(prods || [])
-      setSuppliers(sups || [])
-      setUoms(uomData?.length ? uomData.map((u:any)=>u.name) : ['ခု'])
+      const rows = Array.isArray(purchasePage?.purchases) ? purchasePage.purchases : []
+      setPurchases(rows)
+      setTotalCount(Number(purchasePage?.total_count || 0))
+      if (referenceData) {
+        setProducts(referenceData.products)
+        setSuppliers(referenceData.suppliers)
+        setUoms(referenceData.uoms)
+      }
       setLoadedCompanyId(cid)
+      if (rows.length === 0 && requestedPage > 1) setPage(requestedPage - 1)
     } catch (error) {
       console.error('[Purchases] load failed:', error)
-      // Preserve the last successful snapshot only when the active tenant is unchanged.
-      // If tenant identity is unavailable or changed, clear stale rows to avoid cross-tenant display.
+      if (requestId !== fetchRequestRef.current) return
       if (!requestedCompanyId || requestedCompanyId !== loadedCompanyId) {
         setPurchases([])
+        setTotalCount(0)
         setProducts([])
         setSuppliers([])
         setLoadedCompanyId(null)
       }
       setLoadError('ဝယ်ယူမှုအချက်အလက် ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
     } finally {
-      if (showLoading) setLoading(false)
+      if (requestId === fetchRequestRef.current && showLoading) setLoading(false)
     }
   }
-  useEffect(()=>{fetchAll()},[])
+  useEffect(() => {
+    const timer = window.setTimeout(() => setAppliedSearch(searchInput.trim()), 250)
+    return () => window.clearTimeout(timer)
+  }, [searchInput])
+  useEffect(() => {
+    void fetchAll(true, page, appliedSearch)
+  }, [page, appliedSearch])
+
 
   const getReceiptBreakdown = (item: any) => {
     const orderedRaw = Number(item.qty ?? 0)
@@ -273,7 +314,14 @@ export default function PurchasesPage() {
 
       setModal(null)
       setMsg('')
-      void fetchAll(false)
+      if (saveMode === 'add') {
+        setSearchInput('')
+        setAppliedSearch('')
+        setPage(1)
+        void fetchAll(false, 1, '', true)
+      } else {
+        void fetchAll(false, page, appliedSearch, true)
+      }
     } catch (error) {
       const dbError = error as { code?: string; message?: string; details?: string; hint?: string }
       console.error('[Purchases] save failed:', {
@@ -306,6 +354,19 @@ export default function PurchasesPage() {
         <header className="mb-4"><div className="flex items-center justify-between gap-3"><div><h1 className="text-xl md:text-2xl font-bold tracking-tight text-ink">ဝယ်ယူမှု</h1></div><button onClick={openAdd} className="material-control min-h-[48px] px-4 rounded-xl text-sm font-semibold bg-[var(--color-primary)] text-white">{t.pur_add_btn}</button></div></header>
 
         {loadError && <div role="alert" className="mb-4 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger">{loadError}</div>}
+
+        <div className="mb-4 flex flex-col sm:flex-row gap-2">
+          <input
+            aria-label="Purchase Search"
+            type="search"
+            value={searchInput}
+            onChange={e=>{setSearchInput(e.target.value);setPage(1)}}
+            placeholder="PO နံပါတ် သို့မဟုတ် Supplier အမည်ဖြင့် ရှာရန်"
+            className="material-control min-h-[46px] w-full sm:max-w-md rounded-xl border border-line bg-surface-1 px-3 text-sm"
+            maxLength={100}
+          />
+          <span className="self-center text-xs text-ink-muted">{totalCount.toLocaleString()} ခု</span>
+        </div>
 
         {/* Mobile Card View */}
         <div className="md:hidden space-y-3">
@@ -450,6 +511,15 @@ export default function PurchasesPage() {
               })}
             </tbody>
           </table>
+        </div>
+        <div className="mt-4 flex items-center justify-between gap-3">
+          <button type="button" onClick={()=>setPage(current=>Math.max(1,current-1))}
+            disabled={loading || page<=1} aria-label="Previous page"
+            className="material-control min-h-[44px] rounded-lg border border-line px-4 text-sm disabled:opacity-40">ယခင်စာမျက်နှာ</button>
+          <span className="text-xs text-ink-muted">စာမျက်နှာ {page} / {Math.max(1,Math.ceil(totalCount/50))}</span>
+          <button type="button" onClick={()=>setPage(current=>Math.min(Math.max(1,Math.ceil(totalCount/50)),current+1))}
+            disabled={loading || page>=Math.max(1,Math.ceil(totalCount/50))} aria-label="Next page"
+            className="material-control min-h-[44px] rounded-lg border border-line px-4 text-sm disabled:opacity-40">နောက်စာမျက်နှာ</button>
         </div>
       </div>
 

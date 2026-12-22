@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs'
 
 const page = readFileSync('src/app/purchases/page.tsx', 'utf8')
+const migration = readFileSync('supabase/migrations/20261222160000_purchases_server_pagination.sql', 'utf8')
 const checks = [
   ['Purchase lines load their linked GRN receipt quantities',
-    page.includes('receipt_lines:grn_items!grn_items_purchase_item_id_fkey(qty_received,qty_good,qty_damaged)')],
+    page.includes("rpc('rpc_purchases_page_v1'") && migration.includes('from public.grn_items gri') && migration.includes('gri.purchase_item_id = pi.id') && migration.includes("'qty_received', gri.qty_received") && migration.includes("'qty_good', gri.qty_good") && migration.includes("'qty_damaged', gri.qty_damaged")],
   ['Purchase refresh revalidates the active tenant immediately before committing data',
     page.includes("if (confirmedCompanyId !== initialCompanyId) throw new Error('Active company changed during Purchase refresh')") &&
     page.includes('requestedCompanyId = null') && page.includes('requestedCompanyId = initialCompanyId')],
@@ -11,8 +12,9 @@ const checks = [
     page.includes('const [loadedCompanyId, setLoadedCompanyId] = useState<string | null>(null)') &&
     page.includes('let requestedCompanyId: string | null = null') &&
     page.includes('requestedCompanyId !== loadedCompanyId') &&
+    page.includes('if (!requestedCompanyId || requestedCompanyId !== loadedCompanyId)') &&
     page.includes('setLoadedCompanyId(cid)') &&
-    page.includes('// If tenant identity is unavailable or changed, clear stale rows to avoid cross-tenant display.')],
+    page.includes('setPurchases([])')],
   ['ordered, received, and remaining quantities are derived per PO line',
     page.includes('remaining: Math.max(0, ordered - received)') &&
     page.includes('Number(item.qty ?? 0)') &&
