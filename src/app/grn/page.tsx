@@ -107,8 +107,10 @@ export default function GRNPage() {
       const purchasePayload = purchaseResponse.data as { purchases?: Purchase[]; total_count?: number } | null
       setGrns(grnPayload?.grns || [])
       setGrnTotal(Number(grnPayload?.total_count || 0))
-      const selectedPurchase = purchases.find(item => item.id === purchaseId)
-      const nextPurchases = purchasePayload?.purchases || []
+      const selectedPurchase = purchases.find(item => item.id === purchaseId && item.purchase_currency_code === 'MMK')
+      // Keep the UI boundary explicit as well as the database filter: unclassified
+      // legacy and foreign-currency Purchase Orders must never enter GRN selection.
+      const nextPurchases = (purchasePayload?.purchases || []).filter(p => p.purchase_currency_code === 'MMK')
       setPurchases(selectedPurchase && !nextPurchases.some(item => item.id === selectedPurchase.id)
         ? [selectedPurchase, ...nextPurchases]
         : nextPurchases)
@@ -188,7 +190,8 @@ export default function GRNPage() {
       if (requestId !== selectedPurchaseRequestRef.current) return
       if (confirmedCompanyId !== cid) throw new Error('Active company ပြောင်းလဲသွားပါသည်။ ပြန်လည်ရွေးချယ်ပါ။')
       const purchase = data as Purchase
-      setPurchases(prev => [purchase, ...prev.filter(item => item.id !== purchase.id)])
+      if (purchase.purchase_currency_code !== 'MMK') throw new Error('GRN လက်ခံရန် MMK ဖြင့် မှတ်ပုံတင်ထားသော Purchase Order ကိုသာ ရွေးချယ်နိုင်ပါသည်။')
+      setPurchases(prev => [purchase, ...prev.filter(item => item.id !== purchase.id && item.purchase_currency_code === 'MMK')])
       const pending = (purchase.items || []).filter((item:any) => Number(item.qty) > Number(item.received_qty || 0))
       setLines(pending.map((item:any) => ({
         product_id: item.product_id, product_name: item.product?.name || '',
