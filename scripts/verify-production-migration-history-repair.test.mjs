@@ -51,7 +51,7 @@ assert.throws(
   /does not exactly match/,
 );
 assert.throws(
-  () => inspectHistory(renderHistory({ sharedVersions: shared.filter((v) => v !== FOUNDATION_VERSION) }), allVersions),
+  () => inspectHistory(renderHistory({ sharedVersions: shared.filter((v) => v !== FOUNDATION_VERSION) })),
   /foundation migration is not reconciled/,
 );
 
