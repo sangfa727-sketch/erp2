@@ -5,10 +5,10 @@ const FOUNDATION_VERSION = '20261219180000';
 const OLD_LIFECYCLE_VERSION = '20261222194205';
 const EXPECTED_LIFECYCLE_VERSION = '20261219200000';
 const shared = [
-  ...Array.from({ length: 75 }, (_, index) => String(20260901000000 + index)),
+  ...Array.from({ length: 76 }, (_, index) => String(20260901000000 + index)),
   FOUNDATION_VERSION,
 ];
-const otherPending = Array.from({ length: 31 }, (_, index) => String(20261001000000 + index));
+const otherPending = Array.from({ length: 30 }, (_, index) => String(20261001000000 + index));
 const pending = [EXPECTED_LIFECYCLE_VERSION, ...otherPending];
 const allVersions = [...shared, ...pending];
 
