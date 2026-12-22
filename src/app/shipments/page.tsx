@@ -134,7 +134,13 @@ export default function ShipmentsPage() {
     } catch (error) {
       console.error('[Shipments] load failed:', error)
       if (requestId === fetchRequestRef.current) {
-        if (!append) setShipments([])
+        if (!append) {
+          setShipments([])
+          setTotalCount(0)
+          setStatusCounts({pending:0,in_transit:0,delivered:0,cancelled:0})
+          setCurrencyTotals({})
+          setHasMore(false)
+        }
         setLoadError('ပို့ဆောင်မှုစာရင်း ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
       }
     } finally {
