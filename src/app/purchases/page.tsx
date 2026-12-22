@@ -165,7 +165,7 @@ export default function PurchasesPage() {
         setLookupCounts(current => ({ ...current, suppliers: Number(data?.total_count || 0) }))
       } else {
         const names = rows.map((row:any) => String(row.name || '')).filter(Boolean)
-        setUoms(current => targetPage === 1 ? (names.length ? names : ['ခု']) : [...current, ...names.filter(name=>!current.includes(name))])
+        setUoms(current => targetPage === 1 ? (names.length ? names : ['ခု']) : [...current, ...names.filter((name: string)=>!current.includes(name))])
         setLookupCounts(current => ({ ...current, uoms: Number(data?.total_count || 0) }))
       }
     } catch (error) {
