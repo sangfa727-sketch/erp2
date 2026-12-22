@@ -24,6 +24,16 @@ export default function SalesReturnPage() {
   const fetchRequestRef = useRef(0)
   const [customers, setCustomers] = useState<any[]>([])
   const [banks, setBanks] = useState<any[]>([])
+  const [customerLookupSearch, setCustomerLookupSearch] = useState('')
+  const [customerLookupPage, setCustomerLookupPage] = useState(1)
+  const [customerLookupTotal, setCustomerLookupTotal] = useState(0)
+  const [customerLookupLoading, setCustomerLookupLoading] = useState(false)
+  const [bankLookupSearch, setBankLookupSearch] = useState('')
+  const [bankLookupPage, setBankLookupPage] = useState(1)
+  const [bankLookupTotal, setBankLookupTotal] = useState(0)
+  const [bankLookupLoading, setBankLookupLoading] = useState(false)
+  const customerLookupRequestRef = useRef(0)
+  const bankLookupRequestRef = useRef(0)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [modal, setModal] = useState<any>(null)
@@ -42,27 +52,18 @@ export default function SalesReturnPage() {
       const cid = await getCompanyId()
       if (!cid) {
         if (requestId !== fetchRequestRef.current) return
-        setReturns([]); setTotalCount(0); setCustomers([]); setBanks([])
+        setReturns([]); setTotalCount(0)
         setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
         return
       }
-      const [
-        { data: returnPage, error: returnError },
-        { data: custs, error: customerError },
-        { data: bks, error: bankError },
-      ] = await Promise.all([
-        supabase.rpc('rpc_sales_returns_page_v1', { p_company_id: cid, p_search: requestedSearch, p_page: requestedPage, p_page_size: 50 }),
-        supabase.from('contacts').select('id,contact_name').in('contact_type',['Customer','Both']).eq('company_id',cid).eq('is_deleted',false).order('contact_name'),
-        supabase.from('bank_accounts').select('id,account_name').eq('company_id',cid).eq('is_active',true).eq('is_deleted',false),
-      ])
+      const { data: returnPage, error: returnError } = await supabase.rpc('rpc_sales_returns_page_v1', {
+        p_company_id: cid, p_search: requestedSearch, p_page: requestedPage, p_page_size: 50,
+      })
       if (returnError) throw returnError
-      if (customerError) throw customerError
-      if (bankError) throw bankError
       if (await getCompanyId() !== cid) throw new Error('Active company changed during Sales Return refresh')
       if (requestId !== fetchRequestRef.current) return
       const rows = Array.isArray(returnPage?.returns) ? returnPage.returns : []
       setReturns(rows); setTotalCount(Number(returnPage?.total_count || 0))
-      setCustomers(custs || []); setBanks(bks || [])
       if (rows.length === 0 && requestedPage > 1) setPage(requestedPage - 1)
     } catch (error) {
       console.error('[Sales Return] load failed:', error)
@@ -80,6 +81,74 @@ export default function SalesReturnPage() {
   }, [searchInput])
 
   useEffect(() => { void fetchAll(true, page, appliedSearch) }, [page, appliedSearch])
+
+  useEffect(() => {
+    if (!modal) return
+    const timer = window.setTimeout(async () => {
+      const requestId = ++customerLookupRequestRef.current
+      setCustomerLookupLoading(true)
+      try {
+        const cid = await getCompanyId()
+        if (!cid) throw new Error('Missing company context')
+        const { data, error } = await supabase.rpc('rpc_sales_return_lookup_v1', {
+          p_company_id: cid, p_lookup_kind: 'customers', p_search: customerLookupSearch.trim(),
+          p_page: customerLookupPage, p_page_size: 50, p_selected_id: modal.customer_id || null,
+        })
+        if (error) throw error
+        if (await getCompanyId() !== cid) throw new Error('Active company changed during customer lookup')
+        if (requestId !== customerLookupRequestRef.current) return
+        const items = Array.isArray(data?.items) ? data.items : []
+        const selected = data?.selected_item ? [data.selected_item] : []
+        setCustomers(previous => {
+          const base = customerLookupPage === 1 ? [] : previous
+          return [...new Map([...base, ...selected, ...items].map(item => [item.id, item])).values()]
+        })
+        setCustomerLookupTotal(Number(data?.total_count || 0))
+      } catch (error) {
+        if (requestId === customerLookupRequestRef.current) {
+          console.error('[Sales Return] customer lookup failed:', error)
+          setCustomers([]); setCustomerLookupTotal(0)
+        }
+      } finally {
+        if (requestId === customerLookupRequestRef.current) setCustomerLookupLoading(false)
+      }
+    }, 250)
+    return () => { window.clearTimeout(timer); customerLookupRequestRef.current += 1 }
+  }, [!!modal, customerLookupSearch, customerLookupPage, modal?.customer_id])
+
+  useEffect(() => {
+    if (!modal || modal.refund_method !== 'cash') return
+    const timer = window.setTimeout(async () => {
+      const requestId = ++bankLookupRequestRef.current
+      setBankLookupLoading(true)
+      try {
+        const cid = await getCompanyId()
+        if (!cid) throw new Error('Missing company context')
+        const { data, error } = await supabase.rpc('rpc_sales_return_lookup_v1', {
+          p_company_id: cid, p_lookup_kind: 'banks', p_search: bankLookupSearch.trim(),
+          p_page: bankLookupPage, p_page_size: 50, p_selected_id: modal.bank_account_id || null,
+        })
+        if (error) throw error
+        if (await getCompanyId() !== cid) throw new Error('Active company changed during bank lookup')
+        if (requestId !== bankLookupRequestRef.current) return
+        const items = Array.isArray(data?.items) ? data.items : []
+        const selected = data?.selected_item ? [data.selected_item] : []
+        setBanks(previous => {
+          const base = bankLookupPage === 1 ? [] : previous
+          return [...new Map([...base, ...selected, ...items].map(item => [item.id, item])).values()]
+        })
+        setBankLookupTotal(Number(data?.total_count || 0))
+      } catch (error) {
+        if (requestId === bankLookupRequestRef.current) {
+          console.error('[Sales Return] bank lookup failed:', error)
+          setBanks([]); setBankLookupTotal(0)
+        }
+      } finally {
+        if (requestId === bankLookupRequestRef.current) setBankLookupLoading(false)
+      }
+    }, 250)
+    return () => { window.clearTimeout(timer); bankLookupRequestRef.current += 1 }
+  }, [!!modal, modal?.refund_method, modal?.bank_account_id, bankLookupSearch, bankLookupPage])
 
   const searchTxn = async () => {
     if (!txnSearch.trim() || txnLoading) return
@@ -303,11 +372,20 @@ export default function SalesReturnPage() {
             <div className="space-y-4">
               <div>
                 <label className="text-xs font-medium text-ink-muted mb-1 block">{tAny.sr_customer} *</label>
+                <input value={customerLookupSearch} onChange={e=>{setCustomerLookupSearch(e.target.value);setCustomerLookupPage(1)}}
+                  maxLength={100} placeholder="Customer အမည်ဖြင့်ရှာရန်"
+                  className="w-full mb-2 p-2 border rounded-xl text-sm bg-surface-1" aria-label="Search customers" />
                 <ERPSelect value={modal.customer_id} onChange={e=>setModal({...modal,customer_id:e.target.value})}
                   className="w-full p-2 border rounded-xl text-sm">
                   <option value="">{tAny.sr_select}</option>
                   {customers.map(c=><option key={c.id} value={c.id}>{c.contact_name}</option>)}
                 </ERPSelect>
+                <div className="mt-2 flex items-center justify-between text-xs text-ink-muted">
+                  <span>{customerLookupTotal.toLocaleString()} Customers {customerLookupLoading ? '· Loading...' : ''}</span>
+                  {customerLookupPage < Math.max(1, Math.ceil(customerLookupTotal / 50)) && (
+                    <Button variant="secondary" size="sm" onClick={()=>setCustomerLookupPage(current=>current+1)} disabled={customerLookupLoading}>နောက်ထပ် ၅၀ ခု</Button>
+                  )}
+                </div>
               </div>
 
               {modal.items.length>0 && (
@@ -358,11 +436,20 @@ export default function SalesReturnPage() {
               {modal.refund_method==='cash' && (
                 <div className="space-y-2">
                   <label className="text-xs font-medium text-ink-muted block">Cash/Bank Account *</label>
+                  <input value={bankLookupSearch} onChange={e=>{setBankLookupSearch(e.target.value);setBankLookupPage(1)}}
+                    maxLength={100} placeholder="Bank Account အမည်ဖြင့်ရှာရန်"
+                    className="w-full mb-2 p-2 border rounded-xl text-sm bg-surface-1" aria-label="Search bank accounts" />
                   <ERPSelect value={modal.bank_account_id} onChange={e=>setModal({...modal,bank_account_id:e.target.value})}
                     className="w-full min-h-11 p-2.5 border rounded-xl text-sm bg-surface-1">
                     <option value="">{tAny.sr_select}</option>
                     {banks.map(b=><option key={b.id} value={b.id}>{b.account_name}</option>)}
                   </ERPSelect>
+                  <div className="mt-2 flex items-center justify-between text-xs text-ink-muted">
+                    <span>{bankLookupTotal.toLocaleString()} Accounts {bankLookupLoading ? '· Loading...' : ''}</span>
+                    {bankLookupPage < Math.max(1, Math.ceil(bankLookupTotal / 50)) && (
+                      <Button variant="secondary" size="sm" onClick={()=>setBankLookupPage(current=>current+1)} disabled={bankLookupLoading}>နောက်ထပ် ၅၀ ခု</Button>
+                    )}
+                  </div>
                   <p className="text-xs text-orange-500"><TriangleAlert className="inline w-3.5 h-3.5 mr-1" />{tAny.sr_cash_warning}: {calcTotal(modal.items).toLocaleString()} Ks</p>
                 </div>
               )}
