@@ -3,7 +3,7 @@ import ERPModal from '@/components/ui/ERPModal'
 import ERPDatePicker from '@/components/ui/ERPDatePicker'
 import ERPSelect from '@/components/ui/ERPSelect'
 import { getCompanyId } from '@/lib/getCompanyId'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { getDb } from '@/lib/db'
 import { toEnglishNumber } from '@/lib/utils'
@@ -36,11 +36,20 @@ export default function GRNPage() {
   const [grns, setGrns] = useState<GRN[]>([])
   const [purchases, setPurchases] = useState<Purchase[]>([])
   const [purchaseId, setPurchaseId] = useState('')
+  const [grnSearch, setGrnSearch] = useState('')
+  const [grnPage, setGrnPage] = useState(1)
+  const [grnTotal, setGrnTotal] = useState(0)
+  const [purchaseSearch, setPurchaseSearch] = useState('')
+  const [purchasePage, setPurchasePage] = useState(1)
+  const [purchaseTotal, setPurchaseTotal] = useState(0)
+  const fetchRequestRef = useRef(0)
+  const selectedPurchaseRequestRef = useRef(0)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [loadedCompanyId, setLoadedCompanyId] = useState<string | null>(null)
   const [modal, setModal] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [purchaseDetailLoading, setPurchaseDetailLoading] = useState(false)
   const [pendingGrnNo, setPendingGrnNo] = useState<string | null>(null)
   const [msg, setMsg] = useState('')
   const [confirmState, setConfirmState] = useState<{open:boolean;msg:string;cb:()=>void}>({open:false,msg:'',cb:()=>{}})
@@ -55,6 +64,7 @@ export default function GRNPage() {
   const [lines, setLines] = useState<LineItem[]>([{ product_id:'', product_name:'', qty_received:'', qty_good:'', qty_damaged:'0', unit_cost:'', batch_no:'', unit:'ခု' }])
 
   const fetchAll = async () => {
+    const requestId = ++fetchRequestRef.current
     setLoading(true)
     setLoadError('')
     let requestedCompanyId: string | null = null
@@ -62,42 +72,64 @@ export default function GRNPage() {
       const cid = await getCompanyId()
       requestedCompanyId = cid || null
       if (!cid) {
+        if (requestId !== fetchRequestRef.current) return
         setGrns([])
         setPurchases([])
+        setGrnTotal(0)
+        setPurchaseTotal(0)
+        selectedPurchaseRequestRef.current += 1
+        setPurchaseId('')
+        setLines([])
+        setPurchaseDetailLoading(false)
         setLoadedCompanyId(null)
         setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
         return
       }
-      const [{ data: grnData, error: grnError }, { data: purchaseData, error: purchaseError }] = await Promise.all([
-        supabase.from('grn').select('*, supplier:supplier_id(contact_name), purchase:purchase_id(po_no,is_received), items:grn_items(id,qty_received,qty_good,qty_damaged,unit_cost,batch_no,product:product_id(name,unit))').eq('company_id', cid).order('received_date', { ascending: false }),
-        supabase.from('purchases').select('id,po_no,supplier_id,purchase_currency_code,is_received,supplier:supplier_id(contact_name),items:purchase_items(id,product_id,qty,unit_price,received_qty,product:product_id(name,unit))').eq('company_id', cid).eq('is_received', false).order('created_at', { ascending: false }),
+      const [grnResponse, purchaseResponse] = await Promise.all([
+        supabase.rpc('rpc_grn_page_v1', {
+          p_company_id: cid, p_search: grnSearch, p_page: grnPage, p_page_size: 50,
+        }),
+        supabase.rpc('rpc_grn_pending_purchases_v1', {
+          p_company_id: cid, p_search: purchaseSearch, p_page: purchasePage, p_page_size: 50,
+        }),
       ])
-      if (grnError) throw grnError
-      if (purchaseError) throw purchaseError
-      const initialCompanyId = cid
-      requestedCompanyId = null
+      if (grnResponse.error) throw grnResponse.error
+      if (purchaseResponse.error) throw purchaseResponse.error
       const confirmedCompanyId = await getCompanyId()
-      if (confirmedCompanyId !== initialCompanyId) throw new Error('Active company changed during GRN refresh')
-      requestedCompanyId = initialCompanyId
-      setGrns((grnData as any) || [])
-      setPurchases(((purchaseData as any[]) || []).filter(p => !p.is_received && p.purchase_currency_code === 'MMK' && !!p.supplier_id && (p.items || []).some((item:any) => Number(item.received_qty || 0) < Number(item.qty))))
+      if (confirmedCompanyId !== cid) throw new Error('Active company changed during GRN refresh')
+      if (requestId !== fetchRequestRef.current) return
+      const grnPayload = grnResponse.data as { grns?: GRN[]; total_count?: number } | null
+      const purchasePayload = purchaseResponse.data as { purchases?: Purchase[]; total_count?: number } | null
+      setGrns(grnPayload?.grns || [])
+      setGrnTotal(Number(grnPayload?.total_count || 0))
+      const selectedPurchase = purchases.find(item => item.id === purchaseId)
+      const nextPurchases = purchasePayload?.purchases || []
+      setPurchases(selectedPurchase && !nextPurchases.some(item => item.id === selectedPurchase.id)
+        ? [selectedPurchase, ...nextPurchases]
+        : nextPurchases)
+      setPurchaseTotal(Number(purchasePayload?.total_count || 0))
       setLoadedCompanyId(cid)
     } catch (error) {
       console.error('[GRN] load failed:', error)
-      // Preserve the last successful snapshot only when the active tenant is unchanged.
-      // If tenant identity is unavailable or changed, clear stale rows to avoid cross-tenant display.
+      if (requestId !== fetchRequestRef.current) return
       if (!requestedCompanyId || requestedCompanyId !== loadedCompanyId) {
         setGrns([])
         setPurchases([])
+        setGrnTotal(0)
+        setPurchaseTotal(0)
+        selectedPurchaseRequestRef.current += 1
+        setPurchaseId('')
+        setLines([])
+        setPurchaseDetailLoading(false)
         setLoadedCompanyId(null)
       }
       setLoadError('ကုန်ပစ္စည်းလက်ခံမှတ်တမ်း ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
     } finally {
-      setLoading(false)
+      if (requestId === fetchRequestRef.current) setLoading(false)
     }
   }
 
-  useEffect(() => { fetchAll() }, [])
+  useEffect(() => { void fetchAll() }, [grnSearch, grnPage, purchaseSearch, purchasePage])
 
   const removeLine = (i: number) => setLines(lines.filter((_, idx) => idx !== i))
   const updateLine = (i: number, field: string, value: any) => {
@@ -119,6 +151,8 @@ export default function GRNPage() {
   const totalCost = lines.reduce((s, l) => s + (Number(l.qty_received || 0) * Number(l.unit_cost || 0)), 0)
 
   const openModal = () => {
+    selectedPurchaseRequestRef.current += 1
+    setPurchaseDetailLoading(false)
     setPurchaseId(''); setReceivedDate(getLocalDateInput())
     setVehicleNo(''); setCarrierName(''); setNotes('')
     setLines([{ product_id:'', product_name:'', qty_received:'', qty_good:'', qty_damaged:'0', unit_cost:'', batch_no:'', unit:'ခု' }])
@@ -126,19 +160,45 @@ export default function GRNPage() {
     setMsg(''); setModal(true)
   }
 
-  const selectPurchase = (id: string) => {
+  const selectPurchase = async (id: string) => {
+    const requestId = ++selectedPurchaseRequestRef.current
     setPurchaseId(id)
-    const purchase = purchases.find(p => p.id === id)
-    if (!purchase) {
+    if (!id) {
+      setPurchaseDetailLoading(false)
       setLines([{ product_id:'', product_name:'', qty_received:'', qty_good:'', qty_damaged:'0', unit_cost:'', batch_no:'', unit:'ခု' }])
       return
     }
-    const pending = (purchase.items || []).filter((item:any) => Number(item.qty) > Number(item.received_qty || 0))
-    setLines(pending.map((item:any) => ({
-      product_id: item.product_id, product_name: item.product?.name || '',
-      purchase_item_id: item.id, remaining_qty: Number(item.qty) - Number(item.received_qty || 0),
-      qty_received: '', qty_good: '', qty_damaged: '0', unit_cost: String(item.unit_price), batch_no: '', unit: item.product?.unit || 'ခု',
-    })))
+    setPurchaseDetailLoading(true)
+    setLines([])
+    try {
+      const cid = await getCompanyId()
+      if (!cid) throw new Error('Company အချက်အလက် မရရှိပါ။')
+      const { data, error } = await supabase.rpc('rpc_grn_purchase_detail_v1', {
+        p_company_id: cid, p_purchase_id: id,
+      })
+      if (requestId !== selectedPurchaseRequestRef.current) return
+      if (error) throw error
+      const confirmedCompanyId = await getCompanyId()
+      if (requestId !== selectedPurchaseRequestRef.current) return
+      if (confirmedCompanyId !== cid) throw new Error('Active company ပြောင်းလဲသွားပါသည်။ ပြန်လည်ရွေးချယ်ပါ။')
+      const purchase = data as Purchase
+      setPurchases(prev => [purchase, ...prev.filter(item => item.id !== purchase.id)])
+      const pending = (purchase.items || []).filter((item:any) => Number(item.qty) > Number(item.received_qty || 0))
+      setLines(pending.map((item:any) => ({
+        product_id: item.product_id, product_name: item.product?.name || '',
+        purchase_item_id: item.id, remaining_qty: Number(item.qty) - Number(item.received_qty || 0),
+        qty_received: '', qty_good: '', qty_damaged: '0', unit_cost: String(item.unit_price),
+        batch_no: '', unit: item.product?.unit || 'ခု',
+      })))
+    } catch (error) {
+      if (requestId !== selectedPurchaseRequestRef.current) return
+      console.error('[GRN] selected PO detail failed:', error)
+      setMsg(error instanceof Error ? error.message : 'Purchase Order အသေးစိတ် ရယူ၍မရပါ။ ပြန်ရွေးချယ်ပါ။')
+      setPurchaseId('')
+      setLines([])
+    } finally {
+      if (requestId === selectedPurchaseRequestRef.current) setPurchaseDetailLoading(false)
+    }
   }
 
   const handleSave = async () => {
@@ -254,6 +314,12 @@ export default function GRNPage() {
 
         {loadError && <div role="alert" className="mb-4 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger">{loadError}</div>}
 
+        <div className="mb-3">
+          <label className="block text-xs font-medium text-ink-secondary mb-1">GRN Search</label>
+          <input value={grnSearch} onChange={e => { setGrnSearch(e.target.value); setGrnPage(1) }}
+            placeholder="GRN No / Supplier / PO" maxLength={100} className="w-full min-h-11 rounded-lg border border-line bg-canvas px-3 text-sm" />
+          <p className="mt-1 text-xs text-ink-muted">စုစုပေါင်း {grnTotal} မှတ်တမ်း</p>
+        </div>
         <div className="space-y-3">
           {loading ? (
             <div className="text-center p-8 text-ink-secondary">{t.loading}</div>
@@ -292,6 +358,13 @@ export default function GRNPage() {
             </div>
           ))}
         </div>
+        <div className="mt-4 flex items-center justify-between gap-3">
+          <button onClick={() => setGrnPage(page => Math.max(1, page - 1))} disabled={grnPage <= 1 || loading}
+            className="min-h-10 rounded-lg border border-line px-3 text-sm disabled:opacity-40">Previous page</button>
+          <span className="text-xs text-ink-muted">Page {grnPage} / {Math.max(1, Math.ceil(grnTotal / 50))}</span>
+          <button onClick={() => setGrnPage(page => page + 1)} disabled={loading || grnPage >= Math.ceil(grnTotal / 50)}
+            className="min-h-10 rounded-lg border border-line px-3 text-sm disabled:opacity-40">Next page</button>
+        </div>
       </div>
 
       <ERPModal open={!!modal}>{modal && (
@@ -302,9 +375,20 @@ export default function GRNPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
               <div className="sm:col-span-2">
                 <label className="block text-xs font-medium text-ink-secondary mb-1">Purchase Order (PO) — မဖြစ်မနေ ရွေးချယ်ရန်</label>
+                <input value={purchaseSearch} onChange={e => { setPurchaseSearch(e.target.value); setPurchasePage(1) }}
+                  placeholder="Pending PO No / Supplier Search" maxLength={100} className="mb-2 w-full min-h-11 rounded-lg border border-line bg-canvas px-3 text-sm" />
+                <div className="mb-2 flex items-center justify-between gap-2 text-xs text-ink-muted">
+                  <button type="button" onClick={() => setPurchasePage(page => Math.max(1, page - 1))}
+                    disabled={purchasePage <= 1 || loading} className="rounded border border-line px-2 py-1 disabled:opacity-40">Previous page</button>
+                  <span>Pending PO {purchaseTotal} · Page {purchasePage}/{Math.max(1, Math.ceil(purchaseTotal / 50))}</span>
+                  <button type="button" onClick={() => setPurchasePage(page => page + 1)}
+                    disabled={loading || purchasePage >= Math.ceil(purchaseTotal / 50)}
+                    className="rounded border border-line px-2 py-1 disabled:opacity-40">Next page</button>
+                </div>
                 <ERPSelect value={purchaseId} onChange={e => selectPurchase(e.target.value)} className="pos-search w-full min-h-[48px] p-3 rounded-xl text-sm bg-canvas border border-line text-ink">
                   <option value="">Purchase Order ရွေးချယ်ပါ</option>
-                  {purchases.map(p => <option key={p.id} value={p.id}>{p.po_no} — {p.supplier?.contact_name || 'Supplier မရှိ'}</option>)}
+                   {purchases.filter(p => p.id === purchaseId).map(p => <option key={p.id} value={p.id}>{p.po_no} — {p.supplier?.contact_name || 'Supplier မရှိ'}</option>)}
+                  {purchases.filter(p => p.id !== purchaseId).map(p => <option key={p.id} value={p.id}>{p.po_no} — {p.supplier?.contact_name || 'Supplier မရှိ'}</option>)}
                 </ERPSelect>
               </div>
               <div>
@@ -410,7 +494,7 @@ export default function GRNPage() {
             {msg && <p className={'text-sm mt-3 ' + (msg.includes('✓') ? 'text-success' : 'text-danger')}>{msg}</p>}
             <div className="flex gap-2 mt-4">
               <button onClick={() => { discardUnsubmittedRequest('erp2:grn:pending', pendingGrnNo); setModal(false); setPendingGrnNo(null) }} disabled={saving} className="material-control flex-1 min-h-[52px] py-2 border rounded-xl text-sm disabled:opacity-50">{t.btn_cancel}</button>
-              <Button variant="primary" size="lg" onClick={handleSave} disabled={saving || !purchaseId} className="flex-1">
+              <Button variant="primary" size="lg" onClick={handleSave} disabled={saving || !purchaseId || purchaseDetailLoading} className="flex-1">
                 {saving ? t.loading : t.grn_save_btn}
               </Button>
             </div>
