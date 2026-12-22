@@ -386,6 +386,9 @@ jobs:
       - name: Production migration history guard unit contract
         run: node scripts/verify-production-migration-history.test.mjs
 
+      - name: Production migration history repair state-machine tests
+        run: node scripts/verify-production-migration-history-repair.test.mjs
+
 
       - name: Owner-only company deletion migration and runtime contract
         env:
@@ -1066,6 +1069,33 @@ jobs:
           set -euo pipefail
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/shipment_cost_foundation_runtime.sql
 
+
+  shipment-operational-rpc-lifecycle-postgres17:
+    name: Shipment Operational RPC Lifecycle PostgreSQL 17 runtime
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: shipment_operational_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d shipment_operational_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Run isolated shipment lifecycle, idempotency, precision, completion and tenant-boundary tests
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/shipment_operational_test
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/shipment_operational_rpc_lifecycle_runtime.sql
 
   legacy-shipment-finance-classification-postgres17:
     name: Legacy Shipment Finance Queue PostgreSQL 17 runtime

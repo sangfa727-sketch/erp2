@@ -1,0 +1,194 @@
+name: Supabase Production Migration History Repair
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_main_sha:
+        description: "Exact 40-character main commit SHA reviewed for this history repair"
+        required: true
+        type: string
+      confirm_production:
+        description: "PREFLIGHT is read-only; REPAIR changes migration history only"
+        required: true
+        type: choice
+        options:
+          - NO
+          - PREFLIGHT
+          - REPAIR
+        default: NO
+
+permissions:
+  contents: read
+  checks: read
+
+concurrency:
+  group: stailla-supabase-production-migration-history-repair
+  cancel-in-progress: false
+
+env:
+  SUPABASE_PROJECT_REF: cyxunjciqhwifogxvehy
+  OLD_LIFECYCLE_VERSION: "20261222194205"
+  EXPECTED_LIFECYCLE_VERSION: "20261219200000"
+
+jobs:
+  preflight:
+    if: github.ref == 'refs/heads/main' && (inputs.confirm_production == 'PREFLIGHT' || inputs.confirm_production == 'REPAIR')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    outputs:
+      repair_state: ${{ steps.inspect.outputs.state }}
+    steps:
+      - name: Checkout exact Main revision
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Verify immutable Main SHA
+        env:
+          EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_MAIN_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$EXPECTED_MAIN_SHA" = "$(git rev-parse HEAD)"
+          test "$EXPECTED_MAIN_SHA" = "$(git ls-remote origin refs/heads/main | cut -f1)"
+
+      - name: Require every Production-safety CI job to be green on exact Main SHA
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
+        run: |
+          set -euo pipefail
+          checks="$(gh api "repos/$GITHUB_REPOSITORY/commits/$EXPECTED_MAIN_SHA/check-runs?per_page=100" --jq '.check_runs')"
+          jq -e --arg sha "$EXPECTED_MAIN_SHA" '
+            def successful($runs; $sha; $name):
+              [$runs[] | select(.name == $name and .head_sha == $sha)]
+              | if length == 0 then false
+                else (sort_by(.completed_at // .started_at // .created_at) | last
+                  | .status == "completed" and .conclusion == "success")
+                end;
+            . as $runs |
+            [
+              "build",
+              "Purchase to GRN PostgreSQL 17 runtime",
+              "Product stock insert ACL regression contract",
+              "Opening stock PostgreSQL 17 runtime",
+              "GRN forward-migration regression contract",
+              "API role privilege hardening PostgreSQL 17",
+              "Shipment and Expense PostgreSQL 17 runtime",
+              "POS total mismatch forward-migration contract",
+              "Staff session browser security regression",
+              "COA seed PostgreSQL 17",
+              "Shipment Cost Source Foundation PostgreSQL 17 runtime",
+              "Staff PIN hash upgrade PostgreSQL 17 runtime",
+              "Legacy Shipment Finance Queue PostgreSQL 17 runtime",
+              "Company A/B tenant isolation PostgreSQL 17 runtime",
+              "GRN bounded read models PostgreSQL 17",
+              "Inventory pagination and tenant isolation PostgreSQL 17",
+              "Contacts pagination and tenant isolation PostgreSQL 17",
+              "POS product search and tenant isolation PostgreSQL 17",
+              "Controlled bank-account creation PostgreSQL 17",
+              "Bank reconciliation aggregate PostgreSQL 17",
+              "Bank account privilege and tenant isolation PostgreSQL 17",
+              "HR Salary permission, tenant isolation and immutable history PostgreSQL 17",
+              "Employee directory permission and tenant isolation PostgreSQL 17",
+              "Shipments pagination and tenant isolation PostgreSQL 17",
+              "Admin products pagination PostgreSQL 17",
+              "Purchases pagination and GRN integrity PostgreSQL 17"
+            ] | all(.[]; successful($runs; $sha; .))
+          ' <<< "$checks" >/dev/null
+
+      - name: Install pinned Supabase CLI
+        uses: supabase/setup-cli@v3
+        with:
+          version: 3.5.0
+
+      - name: Read Production migration history and verify exact repair scope
+        id: inspect
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          test -n "$SUPABASE_DB_URL"
+          node -e 'const u = new URL(process.env.SUPABASE_DB_URL); const ref = process.env.SUPABASE_PROJECT_REF; const identity = u.hostname + " " + decodeURIComponent(u.username); if (!["postgres:", "postgresql:"].includes(u.protocol) || u.port !== "5432" || u.pathname !== "/postgres" || !identity.includes(ref)) process.exit(1);'
+          supabase migration list --remote="$SUPABASE_DB_URL" | tee "$RUNNER_TEMP/migration-history.txt"
+          node scripts/verify-production-migration-history-repair.mjs "$RUNNER_TEMP/migration-history.txt" preflight | tee "$RUNNER_TEMP/repair-state.txt"
+          state="$(sed -n 's/^state=//p' "$RUNNER_TEMP/repair-state.txt")"
+          test -n "$state"
+          echo "state=$state" >> "$GITHUB_OUTPUT"
+
+  repair:
+    needs: preflight
+    if: github.ref == 'refs/heads/main' && inputs.confirm_production == 'REPAIR' && needs.preflight.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    steps:
+      - name: Checkout exact Main revision
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Re-verify immutable Main SHA
+        env:
+          EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_MAIN_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$EXPECTED_MAIN_SHA" = "$(git rev-parse HEAD)"
+          test "$EXPECTED_MAIN_SHA" = "$(git ls-remote origin refs/heads/main | cut -f1)"
+
+      - name: Install pinned Supabase CLI
+        uses: supabase/setup-cli@v3
+        with:
+          version: 3.5.0
+
+      - name: Revalidate Production history immediately before repair
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          EXPECTED_REPAIR_STATE: ${{ needs.preflight.outputs.repair_state }}
+        run: |
+          set -euo pipefail
+          test -n "$SUPABASE_DB_URL"
+          node -e 'const u = new URL(process.env.SUPABASE_DB_URL); const ref = process.env.SUPABASE_PROJECT_REF; const identity = u.hostname + " " + decodeURIComponent(u.username); if (!["postgres:", "postgresql:"].includes(u.protocol) || u.port !== "5432" || u.pathname !== "/postgres" || !identity.includes(ref)) process.exit(1);'
+          supabase migration list --remote="$SUPABASE_DB_URL" | tee "$RUNNER_TEMP/migration-history-before-repair.txt"
+          node scripts/verify-production-migration-history-repair.mjs "$RUNNER_TEMP/migration-history-before-repair.txt" preflight | tee "$RUNNER_TEMP/revalidated-state.txt"
+          actual_state="$(sed -n 's/^state=//p' "$RUNNER_TEMP/revalidated-state.txt")"
+          test -n "$actual_state"
+          if [ "$actual_state" != "$EXPECTED_REPAIR_STATE" ]; then
+            echo "Production migration history changed after preflight; refusing repair." >&2
+            exit 1
+          fi
+
+      - name: Repair only the approved migration history versions
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          REPAIR_STATE: ${{ needs.preflight.outputs.repair_state }}
+        run: |
+          set -euo pipefail
+          case "$REPAIR_STATE" in
+            lifecycle_initial)
+              supabase migration repair "$OLD_LIFECYCLE_VERSION" --status reverted --remote="$SUPABASE_DB_URL" --yes
+              supabase migration repair "$EXPECTED_LIFECYCLE_VERSION" --status applied --remote="$SUPABASE_DB_URL" --yes
+              ;;
+            lifecycle_intermediate)
+              supabase migration repair "$EXPECTED_LIFECYCLE_VERSION" --status applied --remote="$SUPABASE_DB_URL" --yes
+              ;;
+            complete)
+              echo "Migration #2 history is already reconciled; no repair command is necessary."
+              ;;
+            *)
+              echo "Unexpected preflight repair state: $REPAIR_STATE" >&2
+              exit 1
+              ;;
+          esac
+
+      - name: Verify Production history is fully reconciled
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          supabase migration list --remote="$SUPABASE_DB_URL" | tee "$RUNNER_TEMP/migration-history-after.txt"
+          node scripts/verify-production-migration-history-repair.mjs "$RUNNER_TEMP/migration-history-after.txt" verify

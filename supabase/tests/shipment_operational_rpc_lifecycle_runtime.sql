@@ -8,6 +8,29 @@ AS $fn$ SELECT nullif(current_setting('test.user_id',true),'')::uuid $fn$;
 \i supabase/migrations/20261219180000_shipment_cost_payable_foundation.sql
 \i supabase/migrations/20261219200000_shipment_operational_rpc_lifecycle.sql
 
+-- Test-only privileged helper to construct a legacy-invalid state that normal
+-- authenticated callers cannot create. It is isolated to this disposable DB
+-- fixture and exposes only a fixed status update by stage ID.
+CREATE OR REPLACE FUNCTION public.test_force_transport_stage_status(p_stage_id uuid,p_status text)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path=pg_catalog,public
+AS $test$
+BEGIN
+  IF p_status NOT IN ('planned','cancelled') THEN
+    RAISE EXCEPTION 'Unsupported test stage status';
+  END IF;
+  UPDATE public.transport_stages
+  SET status=p_status
+  WHERE id=p_stage_id
+    AND company_id='11000000-0000-4000-8000-000000000001';
+  IF NOT FOUND THEN RAISE EXCEPTION 'Test Stage not found'; END IF;
+END
+$test$;
+REVOKE ALL ON FUNCTION public.test_force_transport_stage_status(uuid,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.test_force_transport_stage_status(uuid,text) TO authenticated;
+
 DO $seed$
 DECLARE
   c1 uuid:='11000000-0000-4000-8000-000000000001';
@@ -43,6 +66,11 @@ DO $lifecycle$
 DECLARE
   trip_id uuid;
   cargo_id uuid;
+  precision_trip_id uuid;
+  precision_cargo_id uuid;
+  precision_stage_id uuid;
+  exact_trip_id uuid;
+  exact_cargo jsonb;
   stage1_id uuid;
   stage2_id uuid;
   stage_cargo1_id uuid;
@@ -67,10 +95,53 @@ BEGIN
   END;
   IF NOT failed THEN RAISE EXCEPTION 'Reused idempotency key with a different payload was accepted'; END IF;
 
+  failed:=false;
+  BEGIN
+    PERFORM public.rpc_add_trip_cargo_v1(trip_id,
+      '44000000-0000-4000-8000-000000000001',
+      '66000000-0000-4000-8000-000000000001',1.0000001,'cargo-add-too-precise');
+  EXCEPTION WHEN SQLSTATE '22023' THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Trip Cargo accepted precision beyond six decimal places'; END IF;
+
   r:=public.rpc_add_trip_cargo_v1(trip_id,
     '44000000-0000-4000-8000-000000000001',
     '66000000-0000-4000-8000-000000000001',10,'cargo-add-0001');
   cargo_id:=(r->>'trip_cargo_id')::uuid;
+
+  -- Six fractional digits are supported and must not be rounded or rejected
+  -- by either planned-quantity RPC.
+  r:=public.rpc_create_transport_trip_v1('TRIP-RPC-PRECISION',NULL,NULL,'trip-precision-create');
+  precision_trip_id:=(r->>'trip_id')::uuid;
+  replay:=public.rpc_add_trip_cargo_v1(precision_trip_id,
+    '44000000-0000-4000-8000-000000000001',
+    '66000000-0000-4000-8000-000000000001',1,'cargo-precision-valid');
+  precision_cargo_id:=(replay->>'trip_cargo_id')::uuid;
+  IF (replay->>'planned_qty')::numeric<>1 THEN
+    RAISE EXCEPTION 'Trip Cargo quantity was not preserved exactly';
+  END IF;
+  -- Independently prove the Trip Cargo RPC accepts exactly six decimal places.
+  r:=public.rpc_create_transport_trip_v1('TRIP-RPC-PRECISION-6DP',NULL,NULL,'trip-precision-6dp-create');
+  exact_trip_id:=(r->>'trip_id')::uuid;
+  exact_cargo:=public.rpc_add_trip_cargo_v1(exact_trip_id,
+    '44000000-0000-4000-8000-000000000001',
+    '66000000-0000-4000-8000-000000000001',0.123456,'cargo-precision-6dp-valid');
+  IF (exact_cargo->>'planned_qty')::numeric<>0.123456 THEN
+    RAISE EXCEPTION 'Six-decimal Trip Cargo quantity was not preserved exactly';
+  END IF;
+  r:=public.rpc_add_transport_stage_v1(precision_trip_id,1,'Precision Origin','Precision Destination',
+    'Precision Carrier',NULL,NULL,NULL,NULL,'stage-precision-add');
+  precision_stage_id:=(r->>'stage_id')::uuid;
+  failed:=false;
+  BEGIN
+    PERFORM public.rpc_add_stage_cargo_v1(precision_stage_id,precision_cargo_id,0.1234567,'stage-cargo-precision-invalid');
+  EXCEPTION WHEN SQLSTATE '22023' THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Stage Cargo accepted precision beyond six decimal places'; END IF;
+  r:=public.rpc_add_stage_cargo_v1(precision_stage_id,precision_cargo_id,0.123456,'stage-cargo-precision-valid');
+  IF (r->>'planned_qty')::numeric<>0.123456 THEN
+    RAISE EXCEPTION 'Six-decimal Stage Cargo quantity was not preserved exactly';
+  END IF;
 
   r:=public.rpc_add_transport_stage_v1(trip_id,1,'Warehouse A','Hub B','Carrier One',
     NULL,NULL,NULL,now(),'stage-add-0001');
@@ -92,8 +163,26 @@ BEGIN
   END;
   IF NOT failed THEN RAISE EXCEPTION 'Later Stage Cargo was accepted before prior-stage unloading'; END IF;
 
+  failed:=false;
+  BEGIN
+    PERFORM public.rpc_record_stage_cargo_movement_v1(stage_cargo1_id,'dispatched',0.0000001,'move-too-precise');
+  EXCEPTION WHEN SQLSTATE '22023' THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Movement accepted precision beyond six decimal places'; END IF;
+
   r:=public.rpc_record_stage_cargo_movement_v1(stage_cargo1_id,'dispatched',10,'move-dispatch-01');
   IF (r->>'dispatched_qty')::numeric<>10 THEN RAISE EXCEPTION 'Dispatch quantity not recorded'; END IF;
+
+  -- In-transit future-leg cancellation would strand this Trip: replacement
+  -- Stages can only be appended to Draft Trips and the Trip cannot be cancelled
+  -- after movement. The RPC must reject that transition.
+  failed:=false;
+  BEGIN
+    PERFORM public.rpc_transition_transport_stage_v1(stage2_id,'cancelled',
+      'attempted cancellation during transit','stage-cancel-in-transit');
+  EXCEPTION WHEN SQLSTATE '22023' THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'In-transit future Stage cancellation was accepted'; END IF;
   replay:=public.rpc_record_stage_cargo_movement_v1(stage_cargo1_id,'dispatched',10,'move-dispatch-01');
   IF (replay->>'dispatched_qty')::numeric<>10 OR (replay->>'idempotent_replay')::boolean IS NOT TRUE THEN
     RAISE EXCEPTION 'Duplicate dispatch request changed quantity';
@@ -112,6 +201,18 @@ BEGIN
   -- Finish the partial unloading on Stage 1 before handing the full cargo
   -- quantity to Stage 2. This also proves movement is cumulative and bounded.
   PERFORM public.rpc_record_stage_cargo_movement_v1(stage_cargo1_id,'unloaded',4,'move-unload-02');
+
+  -- Simulate the legacy-invalid state where the final planned Stage was
+  -- cancelled after Stage 1 delivery. Completion must still fail because the
+  -- final Trip Stage (not merely the last Stage Cargo row) was not reached.
+  PERFORM public.test_force_transport_stage_status(stage2_id,'cancelled');
+  failed:=false;
+  BEGIN
+    PERFORM public.rpc_transition_transport_trip_v1(trip_id,'completed',NULL,'trip-complete-cancelled-final');
+  EXCEPTION WHEN SQLSTATE '22023' THEN failed:=true;
+  END;
+  IF NOT failed THEN RAISE EXCEPTION 'Trip completed although its final Stage was cancelled and unreached'; END IF;
+  PERFORM public.test_force_transport_stage_status(stage2_id,'planned');
 
   -- A later Stage may only receive the full quantity verified as unloaded
   -- from the immediately preceding Stage, and can be populated while the
