@@ -8,7 +8,7 @@ assert.match(page,/p_page_size: pageSize/);
 assert.match(page,/const pageSize = 50/);
 assert.match(page,/setTimeout\(\(\) => \{ void fetchAll\(page,search\) \},250\)/);
 assert.match(page,/fetchRequestRef\.current/);
-assert.match(page,/နောက်ထပ် 50 ခု ကြည့်ရန်/);
+assert.match(page,/setPage\(p=>Math\.min\(totalPages,p\+1\)\)/);
 assert.doesNotMatch(page,/from\('products'\)\.select\('\*'\)/);
 assert.doesNotMatch(page,/products\.filter\(/);
 assert.match(migration,/security invoker/i);
