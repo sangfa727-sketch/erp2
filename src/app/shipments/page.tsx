@@ -3,7 +3,7 @@ import ERPModal from '@/components/ui/ERPModal'
 import ERPDatePicker from '@/components/ui/ERPDatePicker'
 import ERPSelect from '@/components/ui/ERPSelect'
 import { getCompanyId } from '@/lib/getCompanyId'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { getDb } from '@/lib/db'
 import AppLayout from '@/components/layout/AppLayout'
@@ -58,7 +58,15 @@ export default function ShipmentsPage() {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [search, setSearch] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
   const [filterStatus, setFilterStatus] = useState('')
+  const [totalCount, setTotalCount] = useState(0)
+  const [statusCounts, setStatusCounts] = useState<Record<string,number>>({pending:0,in_transit:0,delivered:0,cancelled:0})
+  const [currencyTotals, setCurrencyTotals] = useState<Record<string,number>>({})
+  const [hasMore, setHasMore] = useState(false)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [page, setPage] = useState(1)
+  const fetchRequestRef = useRef(0)
   const [modal, setModal] = useState<any>(null)
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState('')
@@ -67,23 +75,37 @@ export default function ShipmentsPage() {
   const showConfirm = (msg:string,cb:()=>void) => setConfirmState({open:true,msg,cb})
   const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
 
-  const fetchAll = async () => {
-    setLoading(true)
+  const fetchAll = async (options:{append?:boolean;nextPage?:number;searchValue?:string}={}) => {
+    const append = Boolean(options.append)
+    const requestedPage = options.nextPage || 1
+    const searchValue = options.searchValue ?? debouncedSearch
+    const requestId = ++fetchRequestRef.current
+    if (append) setLoadingMore(true)
+    else setLoading(true)
     setLoadError('')
     try {
       const cid = await getCompanyId()
       if (!cid) {
+        if (requestId !== fetchRequestRef.current) return
         setShipments([])
         setPurchaseOrders([])
         setCurrencies([])
         setSales([])
+        setTotalCount(0)
+        setStatusCounts({pending:0,in_transit:0,delivered:0,cancelled:0})
+        setCurrencyTotals({})
+        setHasMore(false)
         setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
         return
       }
-      let q = supabase.from('shipments').select('*').eq('company_id', cid).order('shipment_date',{ascending:false})
-      if (filterStatus) q = q.eq('status', filterStatus)
       const [{ data, error }, { data: poData, error: poError }, { data: salesData, error: salesError }, { data: currencyData, error: currencyError }] = await Promise.all([
-        q,
+        supabase.rpc('rpc_shipments_page_v1', {
+          p_company_id: cid,
+          p_search: searchValue,
+          p_status: filterStatus || null,
+          p_page: requestedPage,
+          p_page_size: 50,
+        }),
         supabase.from('purchases').select('id,po_no').eq('company_id',cid).eq('is_received',false).order('created_at',{ascending:false}).limit(200),
         supabase.from('transactions').select('id,trans_no').eq('company_id',cid).eq('is_posted',true).order('created_at',{ascending:false}).limit(200),
         supabase.from('currency_master').select('currency_code,currency_name,minor_unit').eq('is_active',true).order('currency_code'),
@@ -92,22 +114,47 @@ export default function ShipmentsPage() {
       if (poError) throw poError
       if (salesError) throw salesError
       if (currencyError) throw currencyError
-      setShipments(data || [])
+      const activeCompanyId = await getCompanyId()
+      if (requestId !== fetchRequestRef.current || activeCompanyId !== cid) return
+      const rows = Array.isArray(data?.shipments) ? data.shipments : []
+      setShipments(current => {
+        if (!append) return rows
+        const merged = new Map(current.map(row=>[row.id,row]))
+        rows.forEach((row:any)=>merged.set(row.id,row))
+        return Array.from(merged.values())
+      })
+      setTotalCount(Number(data?.total_count || 0))
+      setStatusCounts(data?.status_counts || {pending:0,in_transit:0,delivered:0,cancelled:0})
+      setCurrencyTotals(data?.currency_totals || {})
+      setHasMore(requestedPage * 50 < Number(data?.total_count || 0))
+      setPage(requestedPage)
       setPurchaseOrders(poData || [])
       setCurrencies(currencyData || [])
       setSales(salesData || [])
     } catch (error) {
       console.error('[Shipments] load failed:', error)
-      setShipments([])
-      setPurchaseOrders([])
-      setCurrencies([])
-      setSales([])
-      setLoadError('ပို့ဆောင်မှုစာရင်း ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
+      if (requestId === fetchRequestRef.current) {
+        if (!append) {
+          setShipments([])
+          setTotalCount(0)
+          setStatusCounts({pending:0,in_transit:0,delivered:0,cancelled:0})
+          setCurrencyTotals({})
+          setHasMore(false)
+        }
+        setLoadError('ပို့ဆောင်မှုစာရင်း ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
+      }
     } finally {
-      setLoading(false)
+      if (requestId === fetchRequestRef.current) {
+        setLoading(false)
+        setLoadingMore(false)
+      }
     }
   }
-  useEffect(()=>{fetchAll()},[filterStatus])
+  useEffect(()=>{
+    const timer = setTimeout(()=>setDebouncedSearch(search.trim().slice(0,100)),250)
+    return ()=>clearTimeout(timer)
+  },[search])
+  useEffect(()=>{fetchAll({nextPage:1,searchValue:debouncedSearch})},[filterStatus,debouncedSearch])
 
   const calcTotal = (d:any) => {
     const rate = Number(d.charge_rate||0)
@@ -193,12 +240,8 @@ export default function ShipmentsPage() {
     })
   }
 
-  const filtered = shipments.filter(s =>
-    (s.carrier_name||'').toLowerCase().includes(search.toLowerCase()) ||
-    (s.destination||'').toLowerCase().includes(search.toLowerCase()) ||
-    (s.tracking_number||'').toLowerCase().includes(search.toLowerCase())
-  )
-  const totalsByCurrency = filtered.reduce<Record<string,number>>((acc,x)=>{const code=x.currency_code||'Unclassified';acc[code]=(acc[code]||0)+Number(x.total_charge||0);return acc},{})
+  const filtered = shipments
+  const totalsByCurrency = currencyTotals
 
   return (
     <AppLayout>
@@ -211,7 +254,7 @@ export default function ShipmentsPage() {
         {/* Status filter */}
         <div className="erp-stagger grid grid-cols-2 lg:grid-cols-4 gap-2 mb-4">
           {Object.entries(STATUS_LABELS).map(([key,label])=>{
-            const count = shipments.filter(s=>s.status===key).length
+            const count = statusCounts[key] || 0
             return (
               <button key={key} onClick={()=>setFilterStatus(filterStatus===key?'':key)}
                 className={`p-2.5 rounded-xl border text-left transition-all ${filterStatus===key?'ring-2 ring-blue-500':''} ${STATUS_COLORS[key]}`}>
@@ -230,10 +273,11 @@ export default function ShipmentsPage() {
 
         {filtered.length>0 && (
           <p className="text-sm text-ink-muted mb-3">
-            စုစုပေါင်း {filtered.length} ခု — ကုန်ကျ {Object.entries(totalsByCurrency).map(([code,amount])=><span key={code} className="font-bold text-info ml-2">{code} {amount.toLocaleString()}</span>)}
+            စုစုပေါင်း {totalCount} ခု — ကုန်ကျ {Object.entries(totalsByCurrency).map(([code,amount])=><span key={code} className="font-bold text-info ml-2">{code} {amount.toLocaleString()}</span>)}
           </p>
         )}
 
+        {loadError && <div role="alert" className="mb-3 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger">{loadError}</div>}
         {/* Mobile Card View */}
         <div className="md:hidden space-y-3">
           {loading ? <p className="text-center text-ink-muted py-8">{t.loading}</p>
@@ -321,6 +365,15 @@ export default function ShipmentsPage() {
             </tbody>
           </table>
         </div>
+
+        {hasMore && !loading && (
+          <div className="flex justify-center my-4">
+            <Button variant="secondary" size="md" disabled={loadingMore} onClick={()=>fetchAll({append:true,nextPage:page+1})}>
+              {loadingMore ? t.loading : 'နောက်ထပ် 50 ခု ကြည့်ရန်'}
+            </Button>
+          </div>
+        )}
+
       </div>
 
       {/* Modal */}
