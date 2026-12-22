@@ -65,26 +65,36 @@ export default function PurchasesPage() {
         setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
         return
       }
-      const [
-        { data: purchasePage, error: purchaseError },
-        { data: prods, error: productError },
-        { data: sups, error: supplierError },
-        { data: uomData, error: uomError },
-      ] = await Promise.all([
-        supabase.rpc('rpc_purchases_page_v1', {
-          p_company_id: cid,
-          p_search: requestedSearch,
-          p_page: requestedPage,
-          p_page_size: 50,
-        }),
-        supabase.from('products').select('id,name,selling_price,base_cost,stock_qty,unit').eq('is_deleted',false).eq('company_id', cid).order('name'),
-        supabase.from('contacts').select('id,contact_name,current_balance').eq('contact_type',t.pur_col_supplier).eq('company_id', cid).eq('is_deleted',false).order('contact_name'),
-        supabase.from('uom').select('name').order('name'),
-      ])
+      const { data: purchasePage, error: purchaseError } = await supabase.rpc('rpc_purchases_page_v1', {
+        p_company_id: cid,
+        p_search: requestedSearch,
+        p_page: requestedPage,
+        p_page_size: 50,
+      })
       if (purchaseError) throw purchaseError
-      if (productError) throw productError
-      if (supplierError) throw supplierError
-      if (uomError) throw uomError
+
+      // Reference data is tenant-scoped and loaded once per active company,
+      // not refetched on every page/search request.
+      let referenceData: { products: any[]; suppliers: any[]; uoms: string[] } | null = null
+      if (loadedCompanyId !== cid) {
+        const [
+          { data: prods, error: productError },
+          { data: sups, error: supplierError },
+          { data: uomData, error: uomError },
+        ] = await Promise.all([
+          supabase.from('products').select('id,name,selling_price,base_cost,stock_qty,unit').eq('is_deleted',false).eq('company_id', cid).order('name'),
+          supabase.from('contacts').select('id,contact_name,current_balance').eq('contact_type',t.pur_col_supplier).eq('company_id', cid).eq('is_deleted',false).order('contact_name'),
+          supabase.from('uom').select('name').order('name'),
+        ])
+        if (productError) throw productError
+        if (supplierError) throw supplierError
+        if (uomError) throw uomError
+        referenceData = {
+          products: prods || [],
+          suppliers: sups || [],
+          uoms: uomData?.length ? uomData.map((u:any)=>u.name) : ['ခု'],
+        }
+      }
       const initialCompanyId = cid
       requestedCompanyId = null
       const confirmedCompanyId = await getCompanyId()
@@ -94,9 +104,11 @@ export default function PurchasesPage() {
       const rows = Array.isArray(purchasePage?.purchases) ? purchasePage.purchases : []
       setPurchases(rows)
       setTotalCount(Number(purchasePage?.total_count || 0))
-      setProducts(prods || [])
-      setSuppliers(sups || [])
-      setUoms(uomData?.length ? uomData.map((u:any)=>u.name) : ['ခု'])
+      if (referenceData) {
+        setProducts(referenceData.products)
+        setSuppliers(referenceData.suppliers)
+        setUoms(referenceData.uoms)
+      }
       setLoadedCompanyId(cid)
       if (rows.length === 0 && requestedPage > 1) setPage(requestedPage - 1)
     } catch (error) {
