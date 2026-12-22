@@ -68,7 +68,7 @@ export default function SalesReturnPage() {
     } catch (error) {
       console.error('[Sales Return] load failed:', error)
       if (requestId !== fetchRequestRef.current) return
-      setReturns([]); setTotalCount(0); setCustomers([]); setBanks([])
+      setReturns([]); setTotalCount(0)
       setLoadError('Sales Return အချက်အလက် ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
     } finally {
       if (requestId === fetchRequestRef.current && showLoading) setLoading(false)
