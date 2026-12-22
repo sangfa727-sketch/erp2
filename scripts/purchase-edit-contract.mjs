@@ -59,7 +59,7 @@ checks.push(
   ['partial payment override is preserved while line totals change', page.includes('if (amountPaidTouched && Number(amountPaid) === itemsTotal)') && page.includes('setLines(nextLines)')],
   ['cash payment cannot exceed the calculated purchase total', page.includes('paidAmt > itemsTotal')],
   ['cash and remaining credit are displayed separately', page.includes('လက်ငင်းပေးချေမည့်ငွေ:') && page.includes('t.pur_balance_label')],
-  ['purchase save closes immediately and refreshes in the background', page.includes('setModal(null)') && page.includes('void fetchAll(false)') && !page.includes('setTimeout(resolve, 500)')],
+  ['purchase save closes immediately and refreshes in the background', page.includes('setModal(null)') && /void fetchAll\\(false(?:,[^)]*)?\\)/.test(page) && !page.includes('setTimeout(resolve, 500)')],
   ['shared modal host portals outside transformed page content', erpModal.includes('createPortal(') && erpModal.includes('document.body') && erpModal.includes('retainedChildren') && erpModal.includes('setRetainedChildren')],
   ['shared modal host retains content for a bounded exit transition', erpModal.includes("setPhase('closing')") && erpModal.includes('exitDuration = 150') && erpModal.includes('setMounted(false)')],
   ['shared modal host locks and restores background scroll', erpModal.includes("document.body.style.overflow = 'hidden'") && erpModal.includes('previousOverflow')],
