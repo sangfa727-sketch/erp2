@@ -1,0 +1,44 @@
+name: Sales Return History Pagination
+on:
+  push:
+    branches:
+      - main
+      - 'perf/sales-return-history-pagination'
+  pull_request:
+    branches:
+      - main
+jobs:
+  sales-return-read-model-postgres17:
+    name: Sales Return history pagination PostgreSQL 17
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: sales_return_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d sales_return_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Source contract
+        run: node scripts/sales-return-history-pagination-contract.mjs
+      - name: PostgreSQL runtime
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/sales_return_test
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/sales_return_history_fixture.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261222190000_sales_return_history_pagination.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261222200000_sales_return_bounded_selectors.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/sales_return_history_runtime.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/sales_return_history_performance.sql

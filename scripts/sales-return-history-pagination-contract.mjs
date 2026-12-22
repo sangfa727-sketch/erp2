@@ -1,0 +1,45 @@
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+const page=fs.readFileSync('src/app/sales-return/page.tsx','utf8');
+const migration=fs.readFileSync('supabase/migrations/20261222190000_sales_return_history_pagination.sql','utf8');
+const runtime=fs.readFileSync('supabase/tests/sales_return_history_runtime.sql','utf8');
+assert.ok(page.includes("rpc('rpc_sales_returns_page_v1'"),'Sales Return history RPC call missing');
+assert.ok(page.includes('p_page_size: 50'),'Sales Return page size is not bounded to 50');
+assert.ok(page.includes('setAppliedSearch(searchInput.trim())'),'Debounced server search is missing');
+assert.ok(page.includes('setPage(current => current + 1)') && page.includes('setPage(current => Math.max(1, current - 1))'),'History pagination controls missing');
+assert.ok(!page.includes("from('sales_returns')"),'Unbounded direct Sales Return history query remains');
+assert.ok(page.includes('fetchRequestRef.current') && page.includes('Active company changed during Sales Return refresh'),'Stale request / tenant switch guard missing');
+assert.match(migration,/security invoker/i);
+assert.ok(migration.includes("fn_assert_manual_permission(array['sales_return'])"));
+assert.ok(migration.includes('p_company_id is distinct from v_company_id'));
+assert.ok(migration.includes('p_page_size > 100'));
+assert.ok(migration.includes('sales_returns_company_created_id_idx'));
+assert.ok(migration.includes('revoke all on function public.rpc_sales_returns_page_v1'));
+for (const item of ['Sales Return page 1/count mismatch','Sales Return page 2 boundary mismatch','Sales Return customer search mismatch','Cross-tenant Sales Return scope accepted','Oversized Sales Return page accepted']) assert.ok(runtime.includes(item),'Runtime assertion missing: '+item);
+console.log('Sales Return history pagination source/runtime contract: passed');
+
+const lookupMigration=fs.readFileSync('supabase/migrations/20261222200000_sales_return_bounded_selectors.sql','utf8');
+assert.ok(page.includes("rpc('rpc_sales_return_lookup_v1'"),'Bounded Sales Return selector RPC missing');
+assert.ok(!page.includes("from('contacts').select('id,contact_name')"),'Unbounded Sales Return customer selector remains');
+assert.ok(!page.includes("from('bank_accounts').select('id,account_name')"),'Unbounded Sales Return bank selector remains');
+assert.ok(page.includes('customerLookupPage') && page.includes('bankLookupPage'),'Sales Return selector pagination missing');
+assert.match(lookupMigration,/security invoker/i);
+assert.ok(lookupMigration.includes("fn_assert_manual_permission(array['sales_return'])"));
+assert.ok(lookupMigration.includes("p_lookup_kind not in ('customers', 'banks')"));
+assert.ok(lookupMigration.includes('p_selected_id'));
+assert.ok(lookupMigration.includes('sales_return_customers_lookup_idx'));
+assert.ok(lookupMigration.includes('sales_return_bank_accounts_lookup_idx'));
+for (const item of ['customer lookup search/page mismatch','selected customer retention mismatch','bank lookup mismatch','Cross-tenant Sales Return lookup scope accepted','Oversized Sales Return lookup page accepted']) assert.ok(runtime.includes(item),'Selector runtime assertion missing: '+item);
+
+assert.ok(migration.includes('extensions.gin_trgm_ops'));
+assert.ok(migration.includes('like v_search_pattern escape'));
+assert.ok(lookupMigration.includes('extensions.gin_trgm_ops'));
+assert.ok(lookupMigration.includes('like v_search_pattern escape'));
+
+assert.ok(migration.includes('matching_ids as materialized'));
+assert.ok(migration.includes('sales_returns_company_id_text_idx'));
+assert.ok(migration.includes('sales_returns_company_original_id_text_idx'));
+assert.ok(migration.includes('sales_returns_company_customer_idx'));
+assert.ok(migration.includes("lower(coalesce(c.contact_name, ''))"));
+assert.ok(lookupMigration.includes("lower(coalesce(c.contact_name, ''))"));
+assert.ok(lookupMigration.includes("lower(coalesce(b.account_name, ''))"));
