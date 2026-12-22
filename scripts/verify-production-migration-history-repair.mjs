@@ -22,15 +22,15 @@ export function inspectHistory(output) {
     throw new Error('Unexpected local/remote version mismatch: ' + mismatched.map((entry) => entry.local + '/' + entry.remote).join(','));
   }
 
-  if (localOnly.length === EXPECTED_LOCAL_ONLY_AFTER_REPAIR && remoteOnly.length === 0 && targetMatched) {
+  if (entries.length === 108 && localOnly.length === EXPECTED_LOCAL_ONLY_AFTER_REPAIR && remoteOnly.length === 0 && targetMatched) {
     return { state: 'complete', entries: entries.length, localOnly: localOnly.length, remoteOnly: remoteOnly.length };
   }
 
   if (localOnly.length === EXPECTED_LOCAL_ONLY_BEFORE_REPAIR && localOnly.includes(EXPECTED_VERSION)) {
-    if (remoteOnly.length === 1 && remoteOnly[0] === OLD_VERSION) {
+    if (entries.length === 109 && remoteOnly.length === 1 && remoteOnly[0] === OLD_VERSION) {
       return { state: 'initial', entries: entries.length, localOnly: localOnly.length, remoteOnly: remoteOnly.length };
     }
-    if (remoteOnly.length === 0) {
+    if (entries.length === 108 && remoteOnly.length === 0) {
       return { state: 'intermediate', entries: entries.length, localOnly: localOnly.length, remoteOnly: 0 };
     }
   }
