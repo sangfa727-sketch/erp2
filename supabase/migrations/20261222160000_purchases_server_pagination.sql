@@ -62,7 +62,7 @@ begin
               ) order by pi.id
             )
             from public.purchase_items pi
-            left join public.products pr on pr.id = pi.product_id
+            left join public.products pr on pr.id = pi.product_id and pr.company_id = p_company_id
             where pi.purchase_id = p.id
           ), '[]'::jsonb)
         ) order by p.created_at desc, p.id desc
@@ -70,7 +70,7 @@ begin
       from (
         select p0.*
         from public.purchases p0
-        left join public.contacts c0 on c0.id = p0.supplier_id
+        left join public.contacts c0 on c0.id = p0.supplier_id and c0.company_id = p_company_id
         where p0.company_id = p_company_id
           and (
             v_search = ''
@@ -80,7 +80,7 @@ begin
         order by p0.created_at desc, p0.id desc
         offset v_offset limit p_page_size
       ) p
-      left join public.contacts c on c.id = p.supplier_id
+      left join public.contacts c on c.id = p.supplier_id and c.company_id = p_company_id
     ), '[]'::jsonb),
     'total_count', (
       select count(*)
