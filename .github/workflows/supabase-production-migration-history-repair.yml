@@ -105,7 +105,7 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$SUPABASE_DB_URL"
-          [[ "$SUPABASE_DB_URL" =~ ^postgres(ql)?://[^[:space:]]+:5432/postgres([?].*)?$ ]]
+          node -e 'const u = new URL(process.env.SUPABASE_DB_URL); const ref = process.env.SUPABASE_PROJECT_REF; const identity = u.hostname + " " + decodeURIComponent(u.username); if (!["postgres:", "postgresql:"].includes(u.protocol) || u.port !== "5432" || u.pathname !== "/postgres" || !identity.includes(ref)) process.exit(1);'
           supabase migration list --remote="$SUPABASE_DB_URL" | tee "$RUNNER_TEMP/migration-history.txt"
           node scripts/verify-production-migration-history-repair.mjs "$RUNNER_TEMP/migration-history.txt" preflight | tee "$RUNNER_TEMP/repair-state.txt"
           state="$(sed -n 's/^state=//p' "$RUNNER_TEMP/repair-state.txt")"
@@ -145,7 +145,7 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$SUPABASE_DB_URL"
-          [[ "$SUPABASE_DB_URL" =~ ^postgres(ql)?://[^[:space:]]+:5432/postgres([?].*)?$ ]]
+          node -e 'const u = new URL(process.env.SUPABASE_DB_URL); const ref = process.env.SUPABASE_PROJECT_REF; const identity = u.hostname + " " + decodeURIComponent(u.username); if (!["postgres:", "postgresql:"].includes(u.protocol) || u.port !== "5432" || u.pathname !== "/postgres" || !identity.includes(ref)) process.exit(1);'
           case "$REPAIR_STATE" in
             initial)
               supabase migration repair "$OLD_MIGRATION_VERSION" --status reverted --remote="$SUPABASE_DB_URL" --yes
