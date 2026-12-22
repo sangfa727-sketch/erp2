@@ -71,8 +71,8 @@ begin
       )
     ) into v_result;
   elsif p_lookup_kind = 'suppliers' then
-    if p_contact_type is null or length(btrim(p_contact_type)) = 0 or length(p_contact_type) > 40 then
-      raise exception 'Supplier contact type is required' using errcode = '22023';
+    if p_contact_type is distinct from 'Supplier' then
+      raise exception 'Purchase supplier lookup only accepts Supplier contacts' using errcode = '22023';
     end if;
     select jsonb_build_object(
       'items', coalesce((
