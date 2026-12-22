@@ -17,7 +17,7 @@ function renderHistory({ sharedVersions = shared, localOnly = pending, remoteOnl
   for (const version of sharedVersions) lines.push(version + ' | ' + version + ' | 2026-09-01 00:00:00');
   for (const version of localOnly) lines.push(version + ' |  | 2026-10-01 00:00:00');
   for (const version of remoteOnly) lines.push(' | ' + version + ' | 2026-12-22 19:42:05');
-  return lines.join('\\n');
+  return lines.join('\n');
 }
 
 assert.equal(inspectHistory(renderHistory(), allVersions).state, 'lifecycle_initial');
@@ -55,4 +55,4 @@ assert.throws(
   /foundation migration is not reconciled/,
 );
 
-process.stdout.write('Migration #2 Production history repair guard tests passed.\\n');
+process.stdout.write('Migration #2 Production history repair guard tests passed.\n');
