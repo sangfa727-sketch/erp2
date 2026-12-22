@@ -53,6 +53,9 @@ jobs:
       - name: Sales Return Production migration history repair contract
         run: node --test scripts/sales-return-migration-history-repair.test.mjs
 
+      - name: FX Production migration history repair contract
+        run: node --test scripts/fx-migration-history-repair.test.mjs
+
       - name: Staff session security source contract
         run: node scripts/staff-session-security-contract.mjs
 
