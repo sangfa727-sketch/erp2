@@ -115,9 +115,23 @@ BEGIN
     '44000000-0000-4000-8000-000000000001',
     '66000000-0000-4000-8000-000000000001',1,'cargo-precision-valid');
   precision_cargo_id:=(replay->>'trip_cargo_id')::uuid;
-  IF (replay->>'planned_qty')::numeric<>0.123456 THEN
-    RAISE EXCEPTION 'Six-decimal Trip Cargo quantity was not preserved exactly';
+  IF (replay->>'planned_qty')::numeric<>1 THEN
+    RAISE EXCEPTION 'Trip Cargo quantity was not preserved exactly';
   END IF;
+  -- Independently prove the Trip Cargo RPC accepts exactly six decimal places.
+  r:=public.rpc_create_transport_trip_v1('TRIP-RPC-PRECISION-6DP',NULL,NULL,'trip-precision-6dp-create');
+  DECLARE
+    exact_trip_id uuid;
+    exact_cargo jsonb;
+  BEGIN
+    exact_trip_id:=(r->>'trip_id')::uuid;
+    exact_cargo:=public.rpc_add_trip_cargo_v1(exact_trip_id,
+      '44000000-0000-4000-8000-000000000001',
+      '66000000-0000-4000-8000-000000000001',0.123456,'cargo-precision-6dp-valid');
+    IF (exact_cargo->>'planned_qty')::numeric<>0.123456 THEN
+      RAISE EXCEPTION 'Six-decimal Trip Cargo quantity was not preserved exactly';
+    END IF;
+  END;
   r:=public.rpc_add_transport_stage_v1(precision_trip_id,1,'Precision Origin','Precision Destination',
     'Precision Carrier',NULL,NULL,NULL,NULL,'stage-precision-add');
   precision_stage_id:=(r->>'stage_id')::uuid;
