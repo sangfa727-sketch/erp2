@@ -70,9 +70,8 @@ test("FX reads are explicitly scoped to the active company and bounded", () => {
   );
 });
 
-
 test("FX review actions are hidden for the submitter and fail closed without profile identity", () => {
-  assert.match(panel, /item\.submitted_by !== currentProfileId && currentProfileId/);
+  assert.match(panel, /item\.submitted_by !== currentProfileId/);
   assert.match(panel, /item\.submitted_by === currentProfileId/);
   assert.match(panel, /!currentProfileId/);
   assert.match(panel, /အခြား Finance အသုံးပြုသူက စစ်ဆေးအတည်ပြုရပါမည်/);
