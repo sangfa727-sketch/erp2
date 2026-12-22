@@ -5,9 +5,6 @@ begin;
 create index if not exists purchases_company_created_id_desc_idx
   on public.purchases (company_id, created_at desc, id desc);
 
-create index if not exists contacts_company_supplier_name_idx
-  on public.contacts (company_id, contact_name, id)
-  where not coalesce(is_deleted, false);
 
 create or replace function public.rpc_purchases_page_v1(
   p_company_id uuid,
