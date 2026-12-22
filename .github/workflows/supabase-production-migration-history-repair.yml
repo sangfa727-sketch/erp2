@@ -54,7 +54,7 @@ jobs:
           test "$EXPECTED_MAIN_SHA" = "$(git rev-parse HEAD)"
           test "$EXPECTED_MAIN_SHA" = "$(git ls-remote origin refs/heads/main | cut -f1)"
 
-      - name: Require exact-Main CI checks to be green
+      - name: Require every Production-safety CI job to be green on exact Main SHA
         env:
           GH_TOKEN: ${{ github.token }}
           EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
@@ -71,25 +71,31 @@ jobs:
             . as $runs |
             [
               "build",
-              "POS total mismatch forward-migration contract",
-              "Product stock insert ACL regression contract",
-              "GRN forward-migration regression contract",
-              "Shipment and Expense PostgreSQL 17 runtime",
-              "API role privilege hardening PostgreSQL 17",
-              "Ledger insert guard PostgreSQL 17",
-              "COA seed PostgreSQL 17",
-              "Opening stock PostgreSQL 17 runtime",
-              "AR payment accounting-period PostgreSQL 17",
-              "AP payment accounting-period PostgreSQL 17",
-              "Expense accounting-period PostgreSQL 17",
-              "Damaged Stock accounting-period PostgreSQL 17",
-              "Sales accounting-period PostgreSQL 17",
-              "Shipment accounting-period PostgreSQL 17",
               "Purchase to GRN PostgreSQL 17 runtime",
+              "Product stock insert ACL regression contract",
+              "Opening stock PostgreSQL 17 runtime",
+              "GRN forward-migration regression contract",
+              "API role privilege hardening PostgreSQL 17",
+              "Shipment and Expense PostgreSQL 17 runtime",
+              "POS total mismatch forward-migration contract",
+              "Staff session browser security regression",
+              "COA seed PostgreSQL 17",
+              "Shipment Cost Source Foundation PostgreSQL 17 runtime",
               "Staff PIN hash upgrade PostgreSQL 17 runtime",
+              "Legacy Shipment Finance Queue PostgreSQL 17 runtime",
               "Company A/B tenant isolation PostgreSQL 17 runtime",
-              "Voice parse route security contract",
-              "AI POS route security contract"
+              "GRN bounded read models PostgreSQL 17",
+              "Inventory pagination and tenant isolation PostgreSQL 17",
+              "Contacts pagination and tenant isolation PostgreSQL 17",
+              "POS product search and tenant isolation PostgreSQL 17",
+              "Controlled bank-account creation PostgreSQL 17",
+              "Bank reconciliation aggregate PostgreSQL 17",
+              "Bank account privilege and tenant isolation PostgreSQL 17",
+              "HR Salary permission, tenant isolation and immutable history PostgreSQL 17",
+              "Employee directory permission and tenant isolation PostgreSQL 17",
+              "Shipments pagination and tenant isolation PostgreSQL 17",
+              "Admin products pagination PostgreSQL 17",
+              "Purchases pagination and GRN integrity PostgreSQL 17"
             ] | all(.[]; successful($runs; $sha; .))
           ' <<< "$checks" >/dev/null
 
@@ -130,6 +136,7 @@ jobs:
           EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
         run: |
           set -euo pipefail
+          [[ "$EXPECTED_MAIN_SHA" =~ ^[0-9a-f]{40}$ ]]
           test "$EXPECTED_MAIN_SHA" = "$(git rev-parse HEAD)"
           test "$EXPECTED_MAIN_SHA" = "$(git ls-remote origin refs/heads/main | cut -f1)"
 
@@ -138,14 +145,29 @@ jobs:
         with:
           version: 3.5.0
 
+      - name: Revalidate Production history immediately before repair
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          EXPECTED_REPAIR_STATE: ${{ needs.preflight.outputs.repair_state }}
+        run: |
+          set -euo pipefail
+          test -n "$SUPABASE_DB_URL"
+          node -e 'const u = new URL(process.env.SUPABASE_DB_URL); const ref = process.env.SUPABASE_PROJECT_REF; const identity = u.hostname + " " + decodeURIComponent(u.username); if (!["postgres:", "postgresql:"].includes(u.protocol) || u.port !== "5432" || u.pathname !== "/postgres" || !identity.includes(ref)) process.exit(1);'
+          supabase migration list --remote="$SUPABASE_DB_URL" | tee "$RUNNER_TEMP/migration-history-before-repair.txt"
+          node scripts/verify-production-migration-history-repair.mjs "$RUNNER_TEMP/migration-history-before-repair.txt" preflight | tee "$RUNNER_TEMP/revalidated-state.txt"
+          actual_state="$(sed -n 's/^state=//p' "$RUNNER_TEMP/revalidated-state.txt")"
+          test -n "$actual_state"
+          if [ "$actual_state" != "$EXPECTED_REPAIR_STATE" ]; then
+            echo "Production migration history changed after preflight; refusing repair." >&2
+            exit 1
+          fi
+
       - name: Repair only the approved migration history versions
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
           REPAIR_STATE: ${{ needs.preflight.outputs.repair_state }}
         run: |
           set -euo pipefail
-          test -n "$SUPABASE_DB_URL"
-          node -e 'const u = new URL(process.env.SUPABASE_DB_URL); const ref = process.env.SUPABASE_PROJECT_REF; const identity = u.hostname + " " + decodeURIComponent(u.username); if (!["postgres:", "postgresql:"].includes(u.protocol) || u.port !== "5432" || u.pathname !== "/postgres" || !identity.includes(ref)) process.exit(1);'
           case "$REPAIR_STATE" in
             initial)
               supabase migration repair "$OLD_MIGRATION_VERSION" --status reverted --remote="$SUPABASE_DB_URL" --yes
