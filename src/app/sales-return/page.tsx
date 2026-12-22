@@ -194,6 +194,9 @@ export default function SalesReturnPage() {
 
   const openNew = () => {
     setTxnSearch(''); setTxnResult(null)
+    setCustomers([]); setBanks([])
+    setCustomerLookupSearch(''); setCustomerLookupPage(1)
+    setBankLookupSearch(''); setBankLookupPage(1)
     setRequestKey(null)
     setModal({ original_transaction_id:'', customer_id:'', items:[], total_amount:0, refund_method:'credit', bank_account_id:'', note:'' })
   }
