@@ -1,0 +1,150 @@
+name: Sales Return Production Migration History Repair
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/sales-return-production-migration-history-repair.yml"
+      - "scripts/verify-sales-return-migration-history-repair.mjs"
+      - "scripts/sales-return-migration-history-repair.test.mjs"
+
+permissions:
+  contents: read
+  actions: read
+  checks: read
+
+concurrency:
+  group: stailla-sales-return-production-migration-history-repair
+  cancel-in-progress: false
+
+env:
+  SUPABASE_PROJECT_REF: cyxunjciqhwifogxvehy
+  SOURCE_HISTORY_VERSION: "20261222190000"
+  SOURCE_SELECTOR_VERSION: "20261222200000"
+  GENERATED_HISTORY_VERSION: "20261222213309"
+  GENERATED_SELECTOR_VERSION: "20261222213344"
+
+jobs:
+  guarded-repair:
+    if: contains(github.event.head_commit.message, '[repair-sales-return-history]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    steps:
+      - name: Checkout exact triggering Main commit
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Run migration-history transition contract tests
+        run: node --test scripts/sales-return-migration-history-repair.test.mjs
+
+      - name: Verify immutable Main commit and repair marker
+        env:
+          EXPECTED_MAIN_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_MAIN_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$EXPECTED_MAIN_SHA" = "$(git rev-parse HEAD)"
+          test "$EXPECTED_MAIN_SHA" = "$(git ls-remote origin refs/heads/main | cut -f1)"
+          git show -s --format=%B "$EXPECTED_MAIN_SHA" | grep -Fq '[repair-sales-return-history]'
+
+      - name: Wait for every other workflow on this exact Main commit to finish green
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_MAIN_SHA: ${{ github.sha }}
+          CURRENT_RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          green_streak=0
+          for attempt in $(seq 1 60); do
+            response="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$EXPECTED_MAIN_SHA&per_page=100")"
+            summary="$(jq -r --arg current "$CURRENT_RUN_ID" '
+              [.workflow_runs[] | select((.id | tostring) != $current)] as $runs
+              | [$runs[] | select(.name == "ERP2 CI")] | sort_by(.created_at) | last as $ci
+              | if $ci == null then "pending:ERP2 CI not started"
+                elif $ci.status != "completed" then "pending:ERP2 CI " + $ci.status
+                elif $ci.conclusion != "success" then "failed:ERP2 CI=" + ($ci.conclusion // $ci.status)
+                elif any($runs[]; .status != "completed") then "pending:other workflows"
+                elif any($runs[]; .conclusion != "success") then "failed:" + ([ $runs[] | select(.conclusion != "success") | (.name + "=" + (.conclusion // .status)) ] | join(","))
+                else "green:ERP2 CI and " + ($runs | length | tostring) + " workflow runs"
+                end
+            ' <<< "$response")"
+            case "$summary" in
+              green:*)
+                green_streak=$((green_streak + 1))
+                if [ "$green_streak" -ge 2 ]; then echo "All exact-commit workflows are green: $summary"; exit 0; fi
+                echo "Green snapshot $green_streak/2; confirming no late workflow runs: $summary"
+                sleep 15
+                ;;
+              failed:*) echo "$summary" >&2; exit 1 ;;
+              *) green_streak=0; echo "Waiting for exact-commit workflows ($attempt/60): $summary"; sleep 15 ;;
+            esac
+          done
+          echo "Timed out waiting for Main workflows to complete." >&2
+          exit 1
+
+      - name: Install pinned Supabase CLI
+        uses: supabase/setup-cli@v3
+        with:
+          version: 3.5.0
+
+      - name: Validate Production target and exact initial migration history
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          test -n "$SUPABASE_DB_URL"
+          node --input-type=module -e '
+            const u = new URL(process.env.SUPABASE_DB_URL);
+            const ref = process.env.SUPABASE_PROJECT_REF;
+            const identity = u.hostname + " " + decodeURIComponent(u.username);
+            if (!["postgres:", "postgresql:"].includes(u.protocol) || u.port !== "5432" || u.pathname !== "/postgres" || !identity.includes(ref)) process.exit(1);
+          '
+          supabase migration list --remote="$SUPABASE_DB_URL" | tee "$RUNNER_TEMP/history-initial.txt"
+          node scripts/verify-sales-return-migration-history-repair.mjs "$RUNNER_TEMP/history-initial.txt" preflight
+
+      - name: Revert only generated history version 20261222213309
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          supabase migration list --remote="$SUPABASE_DB_URL" > "$RUNNER_TEMP/before-1.txt"
+          node scripts/verify-sales-return-migration-history-repair.mjs "$RUNNER_TEMP/before-1.txt" preflight
+          supabase migration repair "$GENERATED_HISTORY_VERSION" --status reverted --remote="$SUPABASE_DB_URL" --yes
+          supabase migration list --remote="$SUPABASE_DB_URL" | tee "$RUNNER_TEMP/after-1.txt"
+          node scripts/verify-sales-return-migration-history-repair.mjs "$RUNNER_TEMP/after-1.txt" after_revert_20261222213309
+
+      - name: Mark source history version 20261222190000 applied
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          supabase migration list --remote="$SUPABASE_DB_URL" > "$RUNNER_TEMP/before-2.txt"
+          node scripts/verify-sales-return-migration-history-repair.mjs "$RUNNER_TEMP/before-2.txt" after_revert_20261222213309
+          supabase migration repair "$SOURCE_HISTORY_VERSION" --status applied --remote="$SUPABASE_DB_URL" --yes
+          supabase migration list --remote="$SUPABASE_DB_URL" | tee "$RUNNER_TEMP/after-2.txt"
+          node scripts/verify-sales-return-migration-history-repair.mjs "$RUNNER_TEMP/after-2.txt" after_apply_20261222190000
+
+      - name: Revert only generated selector version 20261222213344
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          supabase migration list --remote="$SUPABASE_DB_URL" > "$RUNNER_TEMP/before-3.txt"
+          node scripts/verify-sales-return-migration-history-repair.mjs "$RUNNER_TEMP/before-3.txt" after_apply_20261222190000
+          supabase migration repair "$GENERATED_SELECTOR_VERSION" --status reverted --remote="$SUPABASE_DB_URL" --yes
+          supabase migration list --remote="$SUPABASE_DB_URL" | tee "$RUNNER_TEMP/after-3.txt"
+          node scripts/verify-sales-return-migration-history-repair.mjs "$RUNNER_TEMP/after-3.txt" after_revert_20261222213344
+
+      - name: Mark source selector version 20261222200000 applied
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          supabase migration list --remote="$SUPABASE_DB_URL" > "$RUNNER_TEMP/before-4.txt"
+          node scripts/verify-sales-return-migration-history-repair.mjs "$RUNNER_TEMP/before-4.txt" after_revert_20261222213344
+          supabase migration repair "$SOURCE_SELECTOR_VERSION" --status applied --remote="$SUPABASE_DB_URL" --yes
+          supabase migration list --remote="$SUPABASE_DB_URL" | tee "$RUNNER_TEMP/after-4.txt"
+          node scripts/verify-sales-return-migration-history-repair.mjs "$RUNNER_TEMP/after-4.txt" complete
