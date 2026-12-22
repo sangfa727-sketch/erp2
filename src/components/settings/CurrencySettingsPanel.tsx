@@ -167,8 +167,15 @@ export default function CurrencySettingsPanel({
         throw new Error(
           "Currency နှင့် အပေါင်း Exchange Rate (ဒဿမ ၁၂ နေရာအထိ) မှန်ကန်စွာထည့်ပါ။",
         );
-      if (!date || !rateSource.trim() || rateSource.trim().length > 120 || reference.trim().length > 240)
-        throw new Error("Effective Date နှင့် Rate Source လိုအပ်ပါသည်။");
+      if (
+        !date ||
+        !rateSource.trim() ||
+        rateSource.trim().length > 120 ||
+        reference.trim().length > 240
+      )
+        throw new Error(
+          "နေ့စွဲ၊ Rate Source (အများဆုံး 120) နှင့် Reference (အများဆုံး 240) ကို စစ်ဆေးပါ။",
+        );
       const { data, error } = await supabase.rpc("rpc_submit_fx_rate", {
         p_source_currency_code: source,
         p_effective_date: date,
@@ -385,7 +392,9 @@ export default function CurrencySettingsPanel({
                         : "စစ်ဆေးရန်"}
                   </span>
                 </div>
-                {item.status === "pending" && item.submitted_by !== currentProfileId && currentProfileId && (
+                {item.status === "pending" &&
+                  currentProfileId &&
+                  item.submitted_by !== currentProfileId && (
                   <div className="space-y-2 border-t border-line pt-2">
                     <input
                       className={field}
@@ -412,10 +421,11 @@ export default function CurrencySettingsPanel({
                         Reject
                       </button>
                     </div>
-
                   </div>
                 )}
-                {item.status === "pending" && item.submitted_by === currentProfileId && (
+                {item.status === "pending" &&
+                  currentProfileId &&
+                  item.submitted_by === currentProfileId && (
                   <p className="border-t border-line pt-2 text-xs text-ink-muted">
                     သင်တင်သွင်းထားသော Rate ဖြစ်သောကြောင့် အခြား Finance အသုံးပြုသူက စစ်ဆေးအတည်ပြုရပါမည်။
                   </p>
