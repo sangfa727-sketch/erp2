@@ -473,7 +473,6 @@ export default function AdminProductsPage() {
             </div>
           </>
         )}
-      </div>
 
         {!loading && totalCount > 0 && (
           <div className="mt-4 flex flex-col sm:flex-row items-center justify-between gap-3">
