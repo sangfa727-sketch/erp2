@@ -29,6 +29,7 @@ assert.match(lookupPage,/supplierSearch/);
 assert.match(lookupPage,/uomSearch/);
 assert.match(lookupPage,/selectedProducts/);
 assert.match(lookupPage,/selectedSupplier/);
+assert.match(lookupPage,/p_contact_type: 'Supplier'/);
 assert.doesNotMatch(lookupPage,/from\('products'\)\.select\('id,name,selling_price,base_cost,stock_qty,unit'\)/);
 assert.doesNotMatch(lookupPage,/from\('contacts'\)\.select\('id,contact_name,current_balance'\)/);
 assert.match(lookupMigration,/security invoker/i);
