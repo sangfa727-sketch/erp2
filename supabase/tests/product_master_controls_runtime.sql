@@ -203,6 +203,7 @@ $archive_guards$;
 
 -- Safe archive is soft, audited, and idempotent.
 SELECT public.rpc_archive_product_manual('55555555-5555-4555-8555-555555555555','Discontinued product');
+RESET ROLE;
 DO $archived_quantity_edit$
 BEGIN
   BEGIN
@@ -213,6 +214,7 @@ BEGIN
   END;
 END
 $archived_quantity_edit$;
+SET ROLE authenticated;
 
 SELECT public.rpc_archive_product_manual('55555555-5555-4555-8555-555555555555','Duplicate archive request');
 RESET ROLE;
