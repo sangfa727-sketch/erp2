@@ -62,6 +62,7 @@ const requiredChecks = [
   'Staff PIN hash upgrade PostgreSQL 17 runtime',
   'Company A/B tenant isolation PostgreSQL 17 runtime',
   'FX Conversion Snapshot PostgreSQL 17 Runtime',
+  'Shipment Cost Approval PostgreSQL 17 Runtime',
   'Voice parse route security contract',
   'AI POS route security contract',
 ];
