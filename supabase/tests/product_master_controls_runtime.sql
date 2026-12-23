@@ -167,6 +167,18 @@ BEGIN
 END
 $tenant_denial$;
 SELECT set_config('test.user_id','dddddddd-dddd-4ddd-8ddd-dddddddddddd',false);
+RESET ROLE;
+
+-- Seed a zero-quantity legacy PO line before archiving; the archive guard sees
+-- no outstanding quantity, but a later qty-only update must be blocked.
+INSERT INTO public.purchases(id,company_id,is_received)
+VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1',
+        'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
+INSERT INTO public.purchase_items(id,purchase_id,product_id,qty,received_qty)
+VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2',
+        'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1',
+        '55555555-5555-4555-8555-555555555555',0,0);
+SET ROLE authenticated;
 
 -- Non-zero stock and outstanding Purchase quantities block archiving.
 DO $archive_guards$
@@ -188,16 +200,6 @@ BEGIN
   END;
 END
 $archive_guards$;
-
--- A zero-quantity legacy PO line may have no outstanding quantity at archive time.
--- A later qty-only edit must still revalidate the Product and reject archived links.
-INSERT INTO public.purchases(id,company_id,is_received)
-VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1',
-        'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
-INSERT INTO public.purchase_items(id,purchase_id,product_id,qty,received_qty)
-VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2',
-        'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1',
-        '55555555-5555-4555-8555-555555555555',0,0);
 
 -- Safe archive is soft, audited, and idempotent.
 SELECT public.rpc_archive_product_manual('55555555-5555-4555-8555-555555555555','Discontinued product');
