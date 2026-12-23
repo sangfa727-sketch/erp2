@@ -46,8 +46,8 @@ export default function AuditTrailPage() {
     setLoading(true)
     setError('')
     try {
-      const from = fromDate ? new Date(fromDate + 'T00:00:00').toISOString() : null
-      const to = toDate ? new Date(new Date(toDate + 'T00:00:00').getTime() + 86400000).toISOString() : null
+      const from = fromDate || null
+      const to = toDate || null
       const { data, error: rpcError } = await supabase.rpc('rpc_list_audit_trail', {
         p_event_name: eventName.trim() || null,
         p_search: search.trim() || null,
