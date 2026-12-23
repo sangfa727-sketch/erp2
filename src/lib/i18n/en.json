@@ -1087,5 +1087,8 @@
   "page": "Page",
   "audit_timezone": "Company timezone",
   "audit_actor_id": "Actor Auth ID",
-  "audit_references": "Related references"
+  "audit_references": "Related references",
+  "audit_actor_unavailable": "Actor not captured",
+  "audit_actor_recorded": "Actor recorded",
+  "audit_actor_status": "Actor attribution"
 }
