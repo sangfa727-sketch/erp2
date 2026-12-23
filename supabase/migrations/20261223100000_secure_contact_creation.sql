@@ -20,9 +20,9 @@ BEGIN
     AND column_name IN (
       'id','company_id','contact_name','contact_type','phone','address',
       'credit_limit','credit_days','current_balance','internal_remarks',
-      'is_blacklisted','is_deleted'
+      'is_blacklisted','is_deleted','blacklist_reason','created_at','telegram_chat_id'
     );
-  IF v_columns <> 12 THEN
+  IF v_columns <> 15 THEN
     RAISE EXCEPTION 'Contacts schema does not match the secure creation contract';
   END IF;
 END;
