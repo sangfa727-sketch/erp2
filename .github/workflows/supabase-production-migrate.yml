@@ -176,7 +176,7 @@ jobs:
 
           # Fetch the complete applied remote history into this disposable workspace.
           # The directory starts empty, so migration fetch cannot overwrite repository files.
-          supabase --workdir "$TARGETED_WORKDIR" migration fetch --remote="$SUPABASE_DB_URL" --yes
+          supabase --workdir "$TARGETED_WORKDIR" migration fetch --remote="$SUPABASE_DB_URL"
 
           # Add exactly one reviewed local migration after fetching remote-applied history.
           cp supabase/migrations/20261223100000_secure_contact_creation.sql \
