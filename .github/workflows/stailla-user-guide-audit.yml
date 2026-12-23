@@ -2,9 +2,9 @@ name: Stailla Nightly User Guide Audit
 
 on:
   schedule:
-    # 22:00 Myanmar Time (UTC+06:30) = 15:30 UTC.
+    # 23:00 Myanmar Time (UTC+06:30) = 16:30 UTC.
     # GitHub may start scheduled workflows a few minutes late during load.
-    - cron: "30 15 * * *"
+    - cron: "30 16 * * *"
   workflow_dispatch:
 
 permissions:
