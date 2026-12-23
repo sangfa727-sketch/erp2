@@ -63,7 +63,7 @@ export default function AdminProductsPage() {
   const [reverseMsg, setReverseMsg] = useState('')
   const [newCatName, setNewCatName] = useState('')
   const supabase = createClient()
-  const [archiveModal, setArchiveModal] = useState<{open:boolean;id:string;reason:string}>({open:false,id:'',reason:''})
+  const [archiveModal, setArchiveModal] = useState<{open:boolean;id:string;reason:string;error:string;saving:boolean}>({open:false,id:'',reason:'',error:'',saving:false})
 
   const fetchAll = async (targetPage = page, targetSearch = search) => {
     const request = ++fetchRequestRef.current
@@ -172,37 +172,45 @@ export default function AdminProductsPage() {
   }
 
   const handleDelete = (id: string) => {
-    setArchiveModal({open:true,id,reason:''})
+    setArchiveModal({open:true,id,reason:'',error:'',saving:false})
   }
 
   const handleArchive = async () => {
+    if (archiveModal.saving) return
     const id = archiveModal.id
     const reason = archiveModal.reason.trim()
-    if (!id || !reason || reason.length > 500) { setLoadError(t.prod_reason_required); return }
-    setArchiveModal(s=>({...s,open:false}))
+    if (!id) return
+    if (!reason || reason.length > 500) {
+      setArchiveModal(s=>({...s,error:t.prod_reason_required}))
+      return
+    }
+    setArchiveModal(s=>({...s,saving:true,error:''}))
     try {
-        const companyId = await getCompanyId()
-        if (!companyId) throw new Error('Missing company context')
-        const { error } = await supabase.rpc('rpc_archive_product_manual', {
-          p_product_id: id,
-          p_reason: reason,
-        })
-        if (error) throw error
-        await fetchAll()
-      } catch (error) {
-        console.error('[Products] archive failed:', error)
-        const detail = error && typeof error === 'object' && 'message' in error
-          ? String((error as { message?: unknown }).message || '') : ''
-        if (detail.includes('non-zero stock')) {
-          setLoadError('လက်ကျန်ပမာဏ ရှိနေသဖြင့် Archive မလုပ်နိုင်ပါ။ Stock ကို စာရင်းညှိပြီးမှ ဆက်လုပ်ပါ။')
-        } else if (detail.includes('outstanding purchase quantity')) {
-          setLoadError('အဝယ်အရေအတွက် လက်ခံရန် ကျန်နေသေးသဖြင့် Archive မလုပ်နိုင်ပါ။ Purchase ကို အရင်ပြီးစီးစေပါ။')
-        } else if (detail.includes('unresolved damaged stock')) {
-          setLoadError('မဖြေရှင်းရသေးသော Damaged Stock ရှိနေသဖြင့် Archive မလုပ်နိုင်ပါ။ Damage disposition ကို အရင်ပြီးစီးစေပါ။')
-        } else {
-          setLoadError('ကုန်ပစ္စည်းကို Archive မလုပ်နိုင်ပါ။ ခွင့်ပြုချက်နှင့် စာရင်းအခြေအနေကို စစ်ဆေးပါ။')
-        }
+      const companyId = await getCompanyId()
+      if (!companyId) throw new Error('Missing company context')
+      const { error } = await supabase.rpc('rpc_archive_product_manual', {
+        p_product_id: id,
+        p_reason: reason,
+      })
+      if (error) throw error
+      setArchiveModal({open:false,id:'',reason:'',error:'',saving:false})
+      await fetchAll()
+    } catch (error) {
+      console.error('[Products] archive failed:', error)
+      const detail = error && typeof error === 'object' && 'message' in error
+        ? String((error as { message?: unknown }).message || '') : ''
+      let message = 'ကုန်ပစ္စည်းကို Archive မလုပ်နိုင်ပါ။ ခွင့်ပြုချက်နှင့် စာရင်းအခြေအနေကို စစ်ဆေးပါ။'
+      if (detail.includes('non-zero stock')) {
+        message = 'လက်ကျန်ပမာဏ ရှိနေသဖြင့် Archive မလုပ်နိုင်ပါ။ Stock ကို စာရင်းညှိပြီးမှ ဆက်လုပ်ပါ။'
+      } else if (detail.includes('outstanding purchase quantity')) {
+        message = 'အဝယ်အရေအတွက် လက်ခံရန် ကျန်နေသေးသဖြင့် Archive မလုပ်နိုင်ပါ။ Purchase ကို အရင်ပြီးစီးစေပါ။'
+      } else if (detail.includes('unresolved damaged stock')) {
+        message = 'မဖြေရှင်းရသေးသော Damaged Stock ရှိနေသဖြင့် Archive မလုပ်နိုင်ပါ။ Damage disposition ကို အရင်ပြီးစီးစေပါ။'
       }
+      setArchiveModal(s=>({...s,error:message}))
+    } finally {
+      setArchiveModal(s=>s.open?{...s,saving:false}:s)
+    }
   }
 
   const handleAddCategory = async () => {
@@ -717,12 +725,13 @@ export default function AdminProductsPage() {
             <h2 id="archive-reason-title" className="text-lg font-semibold text-ink">{t.btn_archive}</h2>
             <p className="mt-2 text-sm text-ink-secondary">{t.prod_archive_confirm}</p>
             <label className="mt-4 mb-1 block text-xs font-medium text-ink-secondary">{t.prod_archive_reason_label}</label>
-            <textarea autoFocus maxLength={500} value={archiveModal.reason} onChange={e=>setArchiveModal(s=>({...s,reason:e.target.value}))}
-              className="w-full min-h-24 rounded-xl border border-line bg-canvas p-3 text-sm text-ink outline-none focus:ring-2 focus:ring-blue-500"
+            <textarea autoFocus maxLength={500} disabled={archiveModal.saving} value={archiveModal.reason} onChange={e=>setArchiveModal(s=>({...s,reason:e.target.value}))}
+              className="w-full min-h-24 rounded-xl border border-line bg-canvas p-3 text-sm text-ink outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-60"
               placeholder={t.prod_archive_reason_placeholder} />
+            {archiveModal.error && <p role="alert" className="mt-3 text-sm text-danger">{archiveModal.error}</p>}
             <div className="mt-4 grid grid-cols-2 gap-3">
-              <button type="button" onClick={()=>setArchiveModal({open:false,id:'',reason:''})} className="min-h-11 rounded-xl border border-line px-3 text-sm text-ink">{t.prod_archive_cancel}</button>
-              <button type="button" disabled={!archiveModal.reason.trim()} onClick={()=>void handleArchive()} className="min-h-11 rounded-xl bg-red-500 px-3 text-sm font-medium text-white disabled:opacity-50">{t.prod_archive_action}</button>
+              <button type="button" disabled={archiveModal.saving} onClick={()=>setArchiveModal({open:false,id:'',reason:'',error:'',saving:false})} className="min-h-11 rounded-xl border border-line px-3 text-sm text-ink disabled:opacity-50">{t.prod_archive_cancel}</button>
+              <button type="button" disabled={archiveModal.saving || !archiveModal.reason.trim()} onClick={()=>void handleArchive()} className="min-h-11 rounded-xl bg-red-500 px-3 text-sm font-medium text-white disabled:opacity-50">{archiveModal.saving ? 'Archive လုပ်နေသည်…' : t.prod_archive_action}</button>
             </div>
           </div>
         </div>
