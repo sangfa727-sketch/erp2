@@ -11,6 +11,10 @@ CREATE OR REPLACE FUNCTION auth.uid()
 RETURNS uuid LANGUAGE sql STABLE AS
 $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
 
+CREATE TABLE public.companies (id uuid primary key, timezone text not null);
+INSERT INTO public.companies(id,timezone) VALUES
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Asia/Yangon'),
+ ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','Asia/Yangon');
 CREATE TABLE public.profiles (
   id uuid primary key,
   company_id uuid not null,
