@@ -1,20 +1,12 @@
 name: Shipment Cost Approval Lifecycle
 
 on:
+  # This runtime must exist on every main SHA so Production preflight can require
+  # the exact commit's approval/tenant/permission regression result.
   push:
     branches:
       - main
       - 'accounting/**'
-    paths:
-      - 'supabase/migrations/20261219250000_shipment_cost_approval_lifecycle.sql'
-      - 'supabase/tests/shipment_cost_approval_lifecycle_runtime.sql'
-      - 'supabase/tests/shipment_cost_fx_snapshot_fixture.sql'
-      - 'supabase/migrations/20261219180000_shipment_cost_payable_foundation.sql'
-      - 'supabase/migrations/20261219200000_shipment_operational_rpc_lifecycle.sql'
-      - 'supabase/migrations/20261219210000_multi_currency_fx_foundation.sql'
-      - 'supabase/migrations/20261219230000_fx_conversion_snapshot_engine.sql'
-      - 'supabase/migrations/20261219240000_shipment_cost_fx_snapshot_integration.sql'
-      - '.github/workflows/shipment-cost-approval-lifecycle.yml'
   pull_request:
     branches:
       - main
