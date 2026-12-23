@@ -91,17 +91,24 @@ begin
     where a.company_id = v_company_id
   ),
   filtered as (
-    select e.*, p.full_name as actor_name
+    select e.*, actor.full_name as actor_name, actor.role as actor_role,
+           coalesce(actor.auth_user_id, e.payload_json->>'actor_auth_user_id') as actor_auth_user_id
     from source_events e
-    left join public.profiles p
-      on p.id = e.user_id and p.company_id = v_company_id
+    left join lateral (
+      select p.full_name, p.role, p.auth_user_id
+      from public.profiles p
+      where p.company_id = v_company_id
+        and (p.id = e.user_id or p.auth_user_id = e.payload_json->>'actor_auth_user_id')
+      order by (p.id = e.user_id) desc
+      limit 1
+    ) actor on true
     where (v_event_name is null or e.event_name = v_event_name)
       and (p_from is null or e.created_at >= (p_from::timestamp at time zone v_timezone))
       and (p_to is null or e.created_at < ((p_to + 1)::timestamp at time zone v_timezone))
       and (
         v_search is null
         or e.event_name ilike '%' || v_search || '%'
-        or coalesce(p.full_name, '') ilike '%' || v_search || '%'
+        or coalesce(actor.full_name, '') ilike '%' || v_search || '%'
         or coalesce(e.payload_json::text, '') ilike '%' || v_search || '%'
         or coalesce(e.request_id::text, '') ilike '%' || v_search || '%'
         or e.event_id::text ilike '%' || v_search || '%'
@@ -122,6 +129,8 @@ begin
                'event_id', f.event_id,
                'user_id', f.user_id,
                'actor_name', f.actor_name,
+               'actor_role', f.actor_role,
+               'actor_auth_user_id', f.actor_auth_user_id,
                'request_id', f.request_id,
                'event_name', f.event_name,
                'payload_json', f.payload_json,
@@ -142,6 +151,7 @@ begin
     'total_count', v_total,
     'limit', p_limit,
     'offset', p_offset,
+    'company_timezone', v_timezone,
     'events', v_events
   );
 end;
