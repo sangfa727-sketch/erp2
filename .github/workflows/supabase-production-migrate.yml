@@ -17,7 +17,7 @@ on:
           - APPLY
         default: NO
       expected_pending_migrations:
-        description: "Use auto for PREFLIGHT to discover the exact local-only set; APPLY requires the exact reviewed single-migration version"
+        description: "PREFLIGHT auto-discovers pending migrations; APPLY requires the exact reviewed version 20261223100000"
         required: true
         type: string
         default: "auto"
@@ -113,7 +113,6 @@ jobs:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-          EXPECTED_PENDING_MIGRATIONS: ${{ inputs.expected_pending_migrations }}
         run: |
           set -euo pipefail
           test -n "$SUPABASE_ACCESS_TOKEN"
@@ -122,7 +121,7 @@ jobs:
           [[ "$SUPABASE_DB_URL" =~ ^postgres(ql)?://[^[:space:]]+:5432/postgres$ ]]
           supabase link --project-ref "$SUPABASE_PROJECT_REF"
           supabase migration list --remote="$SUPABASE_DB_URL" | tee "$RUNNER_TEMP/migration-history.txt"
-          node scripts/verify-production-migration-history.mjs "$RUNNER_TEMP/migration-history.txt" "$EXPECTED_PENDING_MIGRATIONS"
+          node scripts/verify-production-migration-history.mjs "$RUNNER_TEMP/migration-history.txt" auto
           supabase db push --dry-run --remote="$SUPABASE_DB_URL"
 
   apply:
