@@ -46,7 +46,7 @@ DECLARE
  cost_approve uuid; cost_reject uuid; r jsonb; replay jsonb; failed boolean; n integer;
 BEGIN
  PERFORM set_config('test.company_id','10000000-0000-4000-8000-000000000001',false);
- PERFORM set_config('test.user_id',creator_id::text,false);
+ PERFORM set_config('test.user_id','21000000-0000-4000-8000-000000000002',false);
  PERFORM set_config('test.permissions','finance,shipments',false);
 
  r:=public.rpc_create_shipment_cost_line_with_fx_v1(
@@ -79,7 +79,7 @@ BEGIN
  END;
  IF NOT failed THEN RAISE EXCEPTION 'Creator was allowed to review own Shipment Cost'; END IF;
 
- PERFORM set_config('test.user_id',reviewer_id::text,false);
+ PERFORM set_config('test.user_id','21000000-0000-4000-8000-000000000003',false);
  r:=public.rpc_review_shipment_cost_line_v1(cost_approve,'approved',NULL,'approval-review-0001');
  IF r->>'approval_status'<>'approved' THEN RAISE EXCEPTION 'Independent approval failed'; END IF;
  replay:=public.rpc_review_shipment_cost_line_v1(cost_approve,'approved',NULL,'approval-review-0001');
