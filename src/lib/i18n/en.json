@@ -1084,5 +1084,8 @@
   "from": "From",
   "to": "To",
   "refresh": "Refresh",
-  "page": "Page"
+  "page": "Page",
+  "audit_timezone": "Company timezone",
+  "audit_actor_id": "Actor Auth ID",
+  "audit_references": "Related references"
 }
