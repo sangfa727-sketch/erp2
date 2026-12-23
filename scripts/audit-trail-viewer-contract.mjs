@@ -13,6 +13,7 @@ const checks = [
   ['RPC combines active and archived history', migration.includes('public.audit_events') && migration.includes('public.audit_event_archive') && migration.includes('union all')],
   ['RPC uses stable deterministic pagination', migration.includes('order by f.created_at desc, f.event_id desc') && migration.includes('limit p_limit offset p_offset')],
   ['RPC denies anon and service role', migration.includes('from public, anon, service_role') && migration.includes('to authenticated')],
+  ['Direct table reads require audit permission', migration.includes('create policy audit_events_select') && migration.includes('create policy audit_event_archive_company_read') && migration.includes("fn_has_manual_permission(array['audit_trail']::text[])")],
   ['UI only calls the read RPC', page.includes("rpc('rpc_list_audit_trail'") && !/\.from\(['"]audit_events['"]\)\.(insert|update|delete)/.test(page)],
   ['Route permission is enforced in proxy', proxy.includes("['/audit', 'audit_trail']")],
   ['Sidebar uses dedicated permission key', sidebar.includes("href: '/audit'") && sidebar.includes("key: 'audit_trail'")],
