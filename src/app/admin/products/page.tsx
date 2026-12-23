@@ -185,7 +185,6 @@ export default function AdminProductsPage() {
     if (!id || !reason || reason.length > 500) { setLoadError('Archive လုပ်ရသည့် အကြောင်းပြချက်ကို စာလုံး ၅၀၀ အတွင်း မဖြစ်မနေဖြည့်ပါ။'); return }
     setArchiveModal(s=>({...s,open:false}))
     try {
-      try {
         const companyId = await getCompanyId()
         if (!companyId) throw new Error('Missing company context')
         const { error } = await supabase.rpc('rpc_archive_product_manual', {
