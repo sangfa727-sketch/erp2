@@ -1052,5 +1052,12 @@
     "voided": "ยกเลิกแล้ว",
     "verified": "ตรวจสอบแล้ว",
     "review": "ต้องตรวจสอบ"
-  }
+  },
+  "prod_reason_required": "โปรดระบุเหตุผล (1–500 ตัวอักษร)",
+  "prod_edit_reason_label": "เหตุผลในการแก้ไข (จำเป็น)",
+  "prod_edit_reason_placeholder": "เช่น ปรับตามราคาขายที่ได้รับอนุมัติ",
+  "prod_archive_reason_label": "เหตุผลในการเก็บถาวร (จำเป็น)",
+  "prod_archive_reason_placeholder": "เช่น ยกเลิกการจำหน่ายสินค้า",
+  "prod_archive_action": "เก็บสินค้าถาวร",
+  "prod_archive_cancel": "ยกเลิก"
 }
