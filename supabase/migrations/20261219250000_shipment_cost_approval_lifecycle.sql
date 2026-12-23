@@ -141,7 +141,7 @@ LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp
 AS $fn$
 DECLARE
- v_actor uuid:=auth.uid();
+ v_actor uuid;
  v_rpc boolean:=coalesce(current_setting('app.shipment_cost_approval_rpc',true),'')='on';
 BEGIN
  IF TG_OP='DELETE' THEN
@@ -152,6 +152,8 @@ BEGIN
  END IF;
 
  IF v_rpc THEN
+  -- Resolve Auth UUID to the active company profile UUID used by row metadata.
+  SELECT a.user_id INTO v_actor FROM public.fn_shipment_cost_assert_finance_access() a;
   IF v_actor IS NULL OR NEW.company_id IS DISTINCT FROM OLD.company_id
      OR NEW.id IS DISTINCT FROM OLD.id OR NEW.posting_status IS DISTINCT FROM OLD.posting_status
      OR NEW.posting_status<>'unposted'
