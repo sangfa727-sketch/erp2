@@ -1059,5 +1059,6 @@
   "prod_archive_reason_label": "Reason for archiving (required)",
   "prod_archive_reason_placeholder": "e.g. Product discontinued",
   "prod_archive_action": "Archive product",
-  "prod_archive_cancel": "Cancel"
+  "prod_archive_cancel": "Cancel",
+  "prod_unit_immutable_note": "The unit is locked to preserve historical Purchase, GRN, and Sales quantities. Use an approved unit-conversion workflow to change it."
 }
