@@ -1,0 +1,45 @@
+name: Stailla Nightly User Guide Audit
+
+on:
+  schedule:
+    # 22:00 Myanmar Time (UTC+06:30) = 15:30 UTC.
+    # GitHub may start scheduled workflows a few minutes late during load.
+    - cron: "30 15 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stailla-user-guide-audit-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  inventory-and-guide-audit:
+    name: Build route inventory and guide coverage report
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Generate audit report
+        run: node scripts/audit-user-guide.mjs
+
+      - name: Publish audit artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: stailla-user-guide-audit-${{ github.run_number }}
+          path: reports/stailla-user-guide-audit.md
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Add report summary
+        run: cat reports/stailla-user-guide-audit.md >> "$GITHUB_STEP_SUMMARY"
