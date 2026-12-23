@@ -53,6 +53,7 @@
   "btn_add": "เพิ่ม",
   "btn_edit": "แก้ไข",
   "btn_delete": "ลบ",
+  "btn_archive": "เก็บถาวร",
   "btn_save": "บันทึก",
   "btn_cancel": "ยกเลิก",
   "btn_search": "ค้นหา...",
@@ -238,6 +239,7 @@
   "prod_no_category": "-- ไม่เลือก --",
   "prod_name_placeholder": "ชื่อสินค้า",
   "prod_delete_confirm": "ต้องการลบสินค้านี้?",
+  "prod_archive_confirm": "ต้องการเก็บสินค้านี้หรือไม่? ทำได้เมื่อสต็อกเป็นศูนย์และไม่มีรายการซื้อหรือสินค้าเสียหายที่ยังไม่ดำเนินการค้างอยู่เท่านั้น。",
   "prod_err_name": "กรุณาใส่ชื่อสินค้า",
   "prod_err_price": "กรุณาใส่ราคาขาย",
   "prod_err_company": "ไม่พบบริษัท",
@@ -1050,5 +1052,13 @@
     "voided": "ยกเลิกแล้ว",
     "verified": "ตรวจสอบแล้ว",
     "review": "ต้องตรวจสอบ"
-  }
+  },
+  "prod_reason_required": "โปรดระบุเหตุผล (1–500 ตัวอักษร)",
+  "prod_edit_reason_label": "เหตุผลในการแก้ไข (จำเป็น)",
+  "prod_edit_reason_placeholder": "เช่น ปรับตามราคาขายที่ได้รับอนุมัติ",
+  "prod_archive_reason_label": "เหตุผลในการเก็บถาวร (จำเป็น)",
+  "prod_archive_reason_placeholder": "เช่น ยกเลิกการจำหน่ายสินค้า",
+  "prod_archive_action": "เก็บสินค้าถาวร",
+  "prod_archive_cancel": "ยกเลิก",
+  "prod_unit_immutable_note": "ล็อกหน่วยสินค้าเพื่อรักษาความหมายของจำนวนในประวัติ Purchase, GRN และ Sales หากต้องการเปลี่ยนหน่วยต้องใช้ขั้นตอนแปลงหน่วยที่ได้รับอนุมัติ"
 }

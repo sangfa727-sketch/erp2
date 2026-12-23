@@ -6,7 +6,6 @@ import { useEffect, useRef, useState } from 'react'
 import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/lib/i18n'
 import { ShoppingCart, TriangleAlert } from 'lucide-react'
-import ConfirmModal from '@/components/ui/ConfirmModal'
 import { createClient } from '@/lib/supabase'
 import { getDb } from '@/lib/db'
 
@@ -64,9 +63,7 @@ export default function AdminProductsPage() {
   const [reverseMsg, setReverseMsg] = useState('')
   const [newCatName, setNewCatName] = useState('')
   const supabase = createClient()
-  const [confirmState, setConfirmState] = useState<{open:boolean;msg:string;cb:()=>void}>({open:false,msg:'',cb:()=>{}})
-  const showConfirm = (msg: string, cb: ()=>void) => setConfirmState({open:true,msg,cb})
-  const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
+  const [archiveModal, setArchiveModal] = useState<{open:boolean;id:string;reason:string;error:string;saving:boolean}>({open:false,id:'',reason:'',error:'',saving:false})
 
   const fetchAll = async (targetPage = page, targetSearch = search) => {
     const request = ++fetchRequestRef.current
@@ -118,14 +115,15 @@ export default function AdminProductsPage() {
   },[page,search])
 
   const openAdd = () => setModal({ open: true, mode: 'add', data: { ...EMPTY } })
-  const openEdit = (p: Product) => setModal({ open: true, mode: 'edit', data: { ...p } })
+  const openEdit = (p: Product) => setModal({ open: true, mode: 'edit', data: { ...p, reason: '' } })
   const closeModal = () => { setModal({ open: false, mode: 'add', data: EMPTY }); setMsg('') }
 
   const handleSave = async () => {
     const d = modal.data
     if (!String(d.name || '').trim()) { setMsg(t.prod_err_name); return }
+    if (modal.mode === 'edit' && (!String(d.reason || '').trim() || String(d.reason).trim().length > 500)) { setMsg(t.prod_reason_required); return }
     if (!Number.isFinite(Number(d.selling_price)) || Number(d.selling_price) <= 0) { setMsg(t.prod_err_price); return }
-    if (!Number.isFinite(Number(d.base_cost || 0)) || Number(d.base_cost || 0) < 0
+    if ((modal.mode === 'add' && (!Number.isFinite(Number(d.base_cost || 0)) || Number(d.base_cost || 0) < 0))
       || !Number.isFinite(Number(d.reorder_level ?? 5)) || Number(d.reorder_level ?? 5) < 0) {
       setMsg('ဈေးနှုန်း၊ ကုန်လက်ကျန်နှင့် သတ်မှတ်ချက်များကို မှန်ကန်စွာ ဖြည့်ပါ')
       return
@@ -138,7 +136,6 @@ export default function AdminProductsPage() {
       const values = {
         name: String(d.name).trim(),
         selling_price: Number(d.selling_price),
-        base_cost: Number(d.base_cost || 0),
         reorder_level: Number(d.reorder_level ?? 5),
         category_id: d.category_id ? Number(d.category_id) : null,
         unit: d.unit || 'ခု',
@@ -149,11 +146,19 @@ export default function AdminProductsPage() {
             p_unit: values.unit,
             p_sku: null,
             p_selling_price: values.selling_price,
-            p_base_cost: values.base_cost,
+            p_base_cost: Number(d.base_cost || 0),
             p_reorder_level: values.reorder_level,
             p_category_id: values.category_id,
           })
-        : await supabase.from('products').update(values).eq('id', d.id).eq('company_id', companyId)
+        : await supabase.rpc('rpc_update_product_manual', {
+            p_product_id: d.id,
+            p_name: values.name,
+            p_selling_price: values.selling_price,
+            p_reorder_level: values.reorder_level,
+            p_category_id: values.category_id,
+            p_unit: values.unit,
+            p_reason: String(d.reason).trim(),
+          })
       if (result.error) throw result.error
       closeModal()
       setMsg('')
@@ -167,19 +172,45 @@ export default function AdminProductsPage() {
   }
 
   const handleDelete = (id: string) => {
-    showConfirm(t.prod_delete_confirm, async () => {
-      try {
-        const companyId = await getCompanyId()
-        if (!companyId) throw new Error('Missing company context')
-        const { error } = await supabase.from('products').update({ is_deleted: true })
-          .eq('id', id).eq('company_id', companyId)
-        if (error) throw error
-        await fetchAll()
-      } catch (error) {
-        console.error('[Products] delete failed:', error)
-        setLoadError('ကုန်ပစ္စည်းကို ဖျက်၍မရပါ။ ပြန်လည်ကြိုးစားပါ။')
+    setArchiveModal({open:true,id,reason:'',error:'',saving:false})
+  }
+
+  const handleArchive = async () => {
+    if (archiveModal.saving) return
+    const id = archiveModal.id
+    const reason = archiveModal.reason.trim()
+    if (!id) return
+    if (!reason || reason.length > 500) {
+      setArchiveModal(s=>({...s,error:t.prod_reason_required}))
+      return
+    }
+    setArchiveModal(s=>({...s,saving:true,error:''}))
+    try {
+      const companyId = await getCompanyId()
+      if (!companyId) throw new Error('Missing company context')
+      const { error } = await supabase.rpc('rpc_archive_product_manual', {
+        p_product_id: id,
+        p_reason: reason,
+      })
+      if (error) throw error
+      setArchiveModal({open:false,id:'',reason:'',error:'',saving:false})
+      await fetchAll()
+    } catch (error) {
+      console.error('[Products] archive failed:', error)
+      const detail = error && typeof error === 'object' && 'message' in error
+        ? String((error as { message?: unknown }).message || '') : ''
+      let message = 'ကုန်ပစ္စည်းကို Archive မလုပ်နိုင်ပါ။ ခွင့်ပြုချက်နှင့် စာရင်းအခြေအနေကို စစ်ဆေးပါ။'
+      if (detail.includes('non-zero stock')) {
+        message = 'လက်ကျန်ပမာဏ ရှိနေသဖြင့် Archive မလုပ်နိုင်ပါ။ Stock ကို စာရင်းညှိပြီးမှ ဆက်လုပ်ပါ။'
+      } else if (detail.includes('outstanding purchase quantity')) {
+        message = 'အဝယ်အရေအတွက် လက်ခံရန် ကျန်နေသေးသဖြင့် Archive မလုပ်နိုင်ပါ။ Purchase ကို အရင်ပြီးစီးစေပါ။'
+      } else if (detail.includes('unresolved damaged stock')) {
+        message = 'မဖြေရှင်းရသေးသော Damaged Stock ရှိနေသဖြင့် Archive မလုပ်နိုင်ပါ။ Damage disposition ကို အရင်ပြီးစီးစေပါ။'
       }
-    })
+      setArchiveModal(s=>({...s,error:message}))
+    } finally {
+      setArchiveModal(s=>s.open?{...s,saving:false}:s)
+    }
   }
 
   const handleAddCategory = async () => {
@@ -392,7 +423,7 @@ export default function AdminProductsPage() {
                          >{t.btn_edit}</button>
                         <button onClick={() => handleDelete(p.id)}
                           className="px-3 py-1.5 rounded-xl text-xs font-medium text-white transition-all active:scale-95 hover:opacity-90 bg-red-500 min-h-11"
-                         >{t.btn_delete}</button>
+                         >{t.btn_archive}</button>
                       </div>
                     </div>
                     <div className="grid grid-cols-3 gap-2">
@@ -461,7 +492,7 @@ export default function AdminProductsPage() {
                                >{t.btn_edit}</button>
                               <button onClick={() => handleDelete(p.id)} 
                                 className="px-3 py-1.5 rounded-lg text-xs font-medium text-white transition-colors hover:opacity-90 bg-red-500 min-h-11 active:scale-95"
-                               >{t.btn_delete}</button>
+                               >{t.btn_archive}</button>
                             </div>
                           </td>
                         </tr>
@@ -508,24 +539,39 @@ export default function AdminProductsPage() {
                   {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </ERPSelect>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className={modal.mode === 'add' ? "grid grid-cols-2 gap-3" : "grid grid-cols-1 gap-3"}>
                 <div>
                   <label className="block text-xs font-medium mb-1 text-ink-secondary">{t.prod_field_sell_price}</label>
                   <input type="text" inputMode="numeric" value={modal.data.selling_price || ''} onChange={e => setModal(m => ({ ...m, data: { ...m.data, selling_price: Number(toEngNum(e.target.value)) } }))}
                     className="w-full p-2.5 rounded-xl text-sm outline-none transition-all focus:ring-2 focus:ring-blue-500 bg-canvas border border-line text-ink"
                     placeholder="0" />
                 </div>
-                <div>
-                  <label className="block text-xs font-medium mb-1 text-ink-secondary">{t.prod_field_cost}</label>
-                  <input type="text" inputMode="numeric" value={modal.data.base_cost || ''} onChange={e => setModal(m => ({ ...m, data: { ...m.data, base_cost: Number(toEngNum(e.target.value)) } }))}
-                    className="w-full p-2.5 rounded-xl text-sm outline-none transition-all focus:ring-2 focus:ring-blue-500 bg-canvas border border-line text-ink"
-                    placeholder="0" />
-                </div>
+                {modal.mode === 'add' && (
+                  <div>
+                    <label className="block text-xs font-medium mb-1 text-ink-secondary">{t.prod_field_cost}</label>
+                    <input type="text" inputMode="numeric" value={modal.data.base_cost || ''} onChange={e => setModal(m => ({ ...m, data: { ...m.data, base_cost: Number(toEngNum(e.target.value)) } }))}
+                      className="w-full p-2.5 rounded-xl text-sm outline-none transition-all focus:ring-2 focus:ring-blue-500 bg-canvas border border-line text-ink"
+                      placeholder="0" />
+                  </div>
+                )}
               </div>
               {modal.mode === 'add' && (
                 <p className="text-xs text-ink-secondary rounded-lg bg-canvas border border-line p-3">
-                  Product အသစ်သည် Stock 0 ဖြင့် စတင်မည်။ အဖွင့်လက်ကျန်နှင့် Landing Cost ကို Product စာရင်းမှ Opening ဖြင့် သီးခြားအတည်ပြုတင်ပါ။
+                  Product အသစ်သည် Stock 0 ဖြင့် စတင်မည်။ Cost သည် Purchase reference cost သာဖြစ်ပြီး Inventory Valuation မဟုတ်ပါ။ အဖွင့်လက်ကျန်နှင့် Landing Cost ကို Opening Stock ဖြင့် သီးခြားအတည်ပြုတင်ပါ။
                 </p>
+              )}
+              {modal.mode === 'edit' && (
+                <p className="text-xs text-ink-secondary rounded-lg bg-canvas border border-line p-3">
+                  Cost နှင့် Stock ကို Product Master မှ တိုက်ရိုက်မပြင်နိုင်ပါ။ Purchase/GRN၊ Opening Stock သို့မဟုတ် Inventory Adjustment မှသာ စာရင်းထိန်းချုပ်မှုဖြင့် ပြောင်းလဲနိုင်သည်။
+                </p>
+              )}
+              {modal.mode === 'edit' && (
+                <div>
+                  <label className="block text-xs font-medium mb-1 text-ink-secondary">{t.prod_edit_reason_label}</label>
+                  <textarea maxLength={500} required value={modal.data.reason || ''} onChange={e => setModal(m => ({...m,data:{...m.data,reason:e.target.value}}))}
+                    className="w-full min-h-20 p-3 rounded-xl text-sm outline-none focus:ring-2 focus:ring-blue-500 bg-canvas border border-line text-ink"
+                    placeholder={t.prod_edit_reason_placeholder} />
+                </div>
               )}
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -536,11 +582,18 @@ export default function AdminProductsPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-medium mb-1 text-ink-secondary">{t.prod_field_unit}</label>
-                  <ERPSelect value={modal.data.unit || 'ခု'} onChange={e => setModal(m => ({ ...m, data: { ...m.data, unit: e.target.value } }))}
-                    className="w-full p-2.5 rounded-xl text-sm outline-none transition-all bg-canvas border border-line text-ink"
-                   >
-                    {uoms.map(u => <option key={u} value={u}>{u}</option>)}
-                  </ERPSelect>
+                  {modal.mode === 'add' ? (
+                    <ERPSelect value={modal.data.unit || 'ခု'} onChange={e => setModal(m => ({ ...m, data: { ...m.data, unit: e.target.value } }))}
+                      className="w-full p-2.5 rounded-xl text-sm outline-none transition-all bg-canvas border border-line text-ink"
+                     >
+                      {uoms.map(u => <option key={u} value={u}>{u}</option>)}
+                    </ERPSelect>
+                  ) : (
+                    <>
+                      <p className="w-full p-2.5 rounded-xl text-sm bg-canvas border border-line text-ink">{modal.data.unit || 'ခု'}</p>
+                      <p className="mt-1 text-xs text-ink-secondary">{t.prod_unit_immutable_note}</p>
+                    </>
+                  )}
                 </div>
               </div>
             </div>
@@ -578,7 +631,7 @@ export default function AdminProductsPage() {
             {reverseMsg && <p role="alert" className="text-sm text-danger mt-3">{reverseMsg}</p>}
             <div className="flex gap-2 mt-4">
               <button onClick={()=>!reverseSaving&&setReverseModal(s=>({...s,open:false}))} disabled={reverseSaving}
-                className="material-control flex-1 min-h-12 rounded-xl border border-line text-ink">မလုပ်တော့ပါ</button>
+                className="material-control flex-1 min-h-12 rounded-xl border border-line text-ink">{t.prod_archive_cancel}</button>
               <button onClick={handleReverseOpeningStock} disabled={reverseSaving}
                 className="material-control flex-1 min-h-12 rounded-xl text-white bg-[var(--color-primary)] disabled:opacity-50">
                 {reverseSaving?'ပြန်ပယ်နေသည်…':'Reverse လုပ်မည်'}
@@ -666,8 +719,23 @@ export default function AdminProductsPage() {
           </div>
         </div>
       )}</ERPModal>
-      <ConfirmModal open={confirmState.open} message={confirmState.msg}
-        onConfirm={()=>{hideConfirm();confirmState.cb()}} onCancel={hideConfirm} />
+      {archiveModal.open && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="archive-reason-title">
+          <div className="w-full max-w-md rounded-2xl border border-line bg-surface-1 p-5 shadow-xl">
+            <h2 id="archive-reason-title" className="text-lg font-semibold text-ink">{t.btn_archive}</h2>
+            <p className="mt-2 text-sm text-ink-secondary">{t.prod_archive_confirm}</p>
+            <label className="mt-4 mb-1 block text-xs font-medium text-ink-secondary">{t.prod_archive_reason_label}</label>
+            <textarea autoFocus maxLength={500} disabled={archiveModal.saving} value={archiveModal.reason} onChange={e=>setArchiveModal(s=>({...s,reason:e.target.value}))}
+              className="w-full min-h-24 rounded-xl border border-line bg-canvas p-3 text-sm text-ink outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-60"
+              placeholder={t.prod_archive_reason_placeholder} />
+            {archiveModal.error && <p role="alert" className="mt-3 text-sm text-danger">{archiveModal.error}</p>}
+            <div className="mt-4 grid grid-cols-2 gap-3">
+              <button type="button" disabled={archiveModal.saving} onClick={()=>setArchiveModal({open:false,id:'',reason:'',error:'',saving:false})} className="min-h-11 rounded-xl border border-line px-3 text-sm text-ink disabled:opacity-50">{t.prod_archive_cancel}</button>
+              <button type="button" disabled={archiveModal.saving || !archiveModal.reason.trim()} onClick={()=>void handleArchive()} className="min-h-11 rounded-xl bg-red-500 px-3 text-sm font-medium text-white disabled:opacity-50">{archiveModal.saving ? 'Archive လုပ်နေသည်…' : t.prod_archive_action}</button>
+            </div>
+          </div>
+        </div>
+      )}
     </AppLayout>
   )
 }

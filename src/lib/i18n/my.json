@@ -53,6 +53,7 @@
   "btn_add": "ထည့်မည်",
   "btn_edit": "ပြင်ဆင်",
   "btn_delete": "ဖျက်မည်",
+  "btn_archive": "မှတ်တမ်းပိတ်သိမ်းမည်",
   "btn_save": "သိမ်းမည်",
   "btn_cancel": "ပယ်ဖျက်",
   "btn_search": "ရှာဖွေပါ...",
@@ -238,6 +239,7 @@
   "prod_no_category": "-- မရွေးပါ --",
   "prod_name_placeholder": "ကုန်ပစ္စည်း နာမည်",
   "prod_delete_confirm": "ကုန်ပစ္စည်း ဖျက်မှာ သေချာလား?",
+  "prod_archive_confirm": "ဤကုန်ပစ္စည်းကို Archive လုပ်မည်မှာ သေချာပါသလား။ Stock သုညဖြစ်ပြီး မပြီးသေးသော Purchase သို့မဟုတ် Damaged Stock မရှိမှသာ လုပ်နိုင်သည်။",
   "prod_err_name": "နာမည် ထည့်ပါ",
   "prod_err_price": "ရောင်းစျေး ထည့်ပါ",
   "prod_err_company": "Company မရှိပါ",
@@ -1050,5 +1052,13 @@
     "voided": "ပယ်ဖျက်ပြီး",
     "verified": "စစ်ဆေးအတည်ပြုပြီး",
     "review": "ပြန်လည်စစ်ဆေးရန်"
-  }
+  },
+  "prod_reason_required": "အကြောင်းပြချက်ကို စာလုံး ၁ မှ ၅၀၀ အတွင်း မဖြစ်မနေဖြည့်ပါ။",
+  "prod_edit_reason_label": "ပြင်ဆင်ရသည့် အကြောင်းပြချက် (မဖြစ်မနေ)",
+  "prod_edit_reason_placeholder": "ဥပမာ - ရောင်းဈေးအသစ် အတည်ပြုချက်အရ ပြင်ဆင်သည်",
+  "prod_archive_reason_label": "Archive လုပ်ရသည့် အကြောင်းပြချက် (မဖြစ်မနေ)",
+  "prod_archive_reason_placeholder": "ဥပမာ - ပစ္စည်းအသုံးမပြုတော့သဖြင့် စာရင်းပိတ်သိမ်းသည်",
+  "prod_archive_action": "Archive လုပ်မည်",
+  "prod_archive_cancel": "မလုပ်တော့ပါ",
+  "prod_unit_immutable_note": "ယခင် Purchase၊ GRN နှင့် Sales စာရင်းများ၏ အရေအတွက်ယူနစ် မပြောင်းလဲစေရန် Unit ကို Product Master မှ ပြင်၍မရပါ။"
 }
