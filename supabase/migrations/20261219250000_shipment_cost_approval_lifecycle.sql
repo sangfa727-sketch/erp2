@@ -201,6 +201,32 @@ CREATE TRIGGER shipment_cost_lines_approval_immutable
 BEFORE UPDATE OR DELETE ON public.shipment_cost_lines
 FOR EACH ROW EXECUTE FUNCTION public.fn_guard_shipment_cost_approval_transition();
 
+-- Align the pre-existing transport RPC boundary with Supabase Auth/Profile identity.
+CREATE OR REPLACE FUNCTION public.fn_transport_assert_access()
+RETURNS TABLE(company_id uuid,user_id uuid)
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp
+AS $fn$
+DECLARE
+ v_company uuid:=public.current_company_id();
+ v_auth_user uuid:=auth.uid();
+ v_profile_id uuid;
+BEGIN
+ IF v_company IS NULL OR v_auth_user IS NULL THEN
+  RAISE EXCEPTION 'Shipment permission denied' USING ERRCODE='42501';
+ END IF;
+ SELECT p.id INTO v_profile_id
+ FROM public.profiles p
+ WHERE p.auth_user_id=v_auth_user::text AND p.company_id=v_company
+   AND coalesce(p.is_active,true)=true AND coalesce(p.is_deleted,false)=false
+ ORDER BY p.created_at NULLS LAST,p.id LIMIT 1;
+ IF v_profile_id IS NULL OR NOT public.fn_has_manual_permission(ARRAY['shipments']) THEN
+  RAISE EXCEPTION 'Shipment permission denied' USING ERRCODE='42501';
+ END IF;
+ RETURN QUERY SELECT v_company,v_profile_id;
+END;
+$fn$;
+
 CREATE OR REPLACE FUNCTION public.fn_shipment_cost_assert_finance_access()
 RETURNS TABLE(company_id uuid,user_id uuid)
 LANGUAGE plpgsql SECURITY DEFINER
