@@ -1052,5 +1052,12 @@
     "voided": "voided",
     "verified": "Verified",
     "review": "Review required"
-  }
+  },
+  "prod_reason_required": "Please provide a reason (1–500 characters).",
+  "prod_edit_reason_label": "Reason for change (required)",
+  "prod_edit_reason_placeholder": "e.g. Updated according to the approved selling price",
+  "prod_archive_reason_label": "Reason for archiving (required)",
+  "prod_archive_reason_placeholder": "e.g. Product discontinued",
+  "prod_archive_action": "Archive product",
+  "prod_archive_cancel": "Cancel"
 }
