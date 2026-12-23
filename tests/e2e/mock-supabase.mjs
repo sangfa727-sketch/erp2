@@ -194,6 +194,28 @@ const server = createServer(async (request, response) => {
     sendJson(response, 200, false)
     return
   }
+  if (url.pathname === '/rest/v1/rpc/rpc_list_audit_trail' && request.method === 'POST') {
+    const user = currentCurrencyUser(request)
+    const payload = await readJson(request)
+    if (!user || !(user.role === 'owner' || user.permissions.includes('audit_trail'))) {
+      sendJson(response, 403, { message: 'Permission denied', code: '42501' })
+      return
+    }
+    const events = [{
+      event_id: 'e2e-audit-event-001',
+      user_id: user.profileId,
+      actor_name: user.name,
+      request_id: 'e2e-request-001',
+      event_name: 'POS_SALE_POSTED',
+      payload_json: { transaction_id: 'TR-E2E-001', total_amount: 2500, reason: 'E2E audit evidence' },
+      created_at: '2026-12-20T10:00:00.000Z',
+      is_archived: false,
+      archived_at: null,
+      archive_reason: null,
+    }]
+    sendJson(response, 200, { total_count: events.length, limit: payload?.p_limit || 50, offset: payload?.p_offset || 0, events })
+    return
+  }
   if (url.pathname === '/rest/v1/currency_master' && request.method === 'GET') {
     sendJson(response, 200, currencies)
     return
