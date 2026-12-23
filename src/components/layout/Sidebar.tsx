@@ -272,7 +272,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
   const can = (key: string) =>
     key === 'dashboard' ||
     (permissionsReady &&
-      (isOwner || permissions.includes('all') || permissions.includes(key) || (key === 'settings' && isAdmin && permissions.includes('employees'))) &&
+      (isOwner || permissions.includes('all') || permissions.includes(key) || (key === 'settings' && isAdmin && (permissions.includes('employees') || permissions.includes('finance')))) &&
       !hiddenMenuKeys.includes(key))
 
   const GROUP_LABELS: Record<string, string> = {

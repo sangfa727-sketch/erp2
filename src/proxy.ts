@@ -195,11 +195,12 @@ export async function proxy(request: NextRequest) {
     ? ['dashboard', ...assignedPermissions.filter(permission => ceiling.includes(permission))]
     : ['dashboard', ...assignedPermissions]
 
-  // Settings is available through its own grant; Admins with employees
-  // permission may also open it to manage Staff. Sidebar uses the same rule.
+  // Settings is available through its own grant. Employees permission opens
+  // Staff controls; Finance permission opens the Currency tab only. Sidebar
+  // and Settings tab visibility enforce the same role-specific boundaries.
   const hasRequiredPermission = permissions.includes('all')
     || permissions.includes(permissionKey)
-    || (role === 'admin' && permissionKey === 'settings' && permissions.includes('employees'))
+    || (role === 'admin' && permissionKey === 'settings' && (permissions.includes('employees') || permissions.includes('finance')))
   if (!hasRequiredPermission) {
     const redirect = NextResponse.redirect(new URL('/unauthorized', request.url))
     return copyCookies(response, redirect)

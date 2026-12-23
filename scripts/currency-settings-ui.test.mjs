@@ -7,6 +7,8 @@ const panel = readFileSync(
   "src/components/settings/CurrencySettingsPanel.tsx",
   "utf8",
 );
+const proxy = readFileSync("src/proxy.ts", "utf8");
+const sidebar = readFileSync("src/components/layout/Sidebar.tsx", "utf8");
 const migration = readFileSync(
   "supabase/migrations/20261219210000_multi_currency_fx_foundation.sql",
   "utf8",
@@ -25,6 +27,19 @@ test("Currency Settings is exposed only to Owner or Finance-authorized users", (
   assert.match(
     settings,
     /canConfigure=\{actorIsOwner\} canManageRates=\{canManageFxRates\}/,
+  );
+});
+
+test("Finance permission can reach Settings without inheriting unrelated settings tabs", () => {
+  assert.ok(
+    proxy.includes("permissionKey === 'settings' && (permissions.includes('employees') || permissions.includes('finance'))"),
+  );
+  assert.ok(
+    sidebar.includes("key === 'settings' && isAdmin && (permissions.includes('employees') || permissions.includes('finance'))"),
+  );
+  assert.match(
+    settings,
+    /if \(actorIsAdmin && !actorPermissions\.includes\('settings'\)\) return false/,
   );
 });
 

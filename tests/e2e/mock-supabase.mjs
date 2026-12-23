@@ -5,6 +5,21 @@ let allowValidOtp = false
 let allowValidStaffLogin = false
 let loginVerifierRequests = 0
 let pinUpgradeRequests = 0
+let currencyConfigured = ''
+let fxRates = []
+let activeAdmin = null
+const currencyUsers = {
+  'owner@currency.test': { id: 'aaaaaaaa-1111-4aaa-8aaa-aaaaaaaaaaaa', profileId: '11111111-1111-4111-8111-111111111111', role: 'owner', permissions: ['all'], name: 'Test Owner' },
+  'finance@currency.test': { id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', profileId: '22222222-2222-4222-8222-222222222222', role: 'admin', permissions: ['finance'], name: 'Finance Submitter' },
+  'reviewer@currency.test': { id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', profileId: '33333333-3333-4333-8333-333333333333', role: 'admin', permissions: ['finance'], name: 'Finance Reviewer' },
+  'limited@currency.test': { id: 'ffffffff-ffff-4fff-8fff-ffffffffffff', profileId: '44444444-4444-4444-8444-444444444444', role: 'admin', permissions: ['employees'], name: 'Limited Admin' },
+}
+const currencyCompanyId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+const currencies = ['MMK', 'USD', 'EUR', 'THB'].map((currency_code) => ({ currency_code, currency_name: ({ MMK: 'Myanmar Kyat', USD: 'US Dollar', EUR: 'Euro', THB: 'Thai Baht' })[currency_code], minor_unit: currency_code === 'MMK' ? 0 : 2, is_active: true }))
+function currentCurrencyUser(request) {
+  const token = request.headers.authorization?.replace(/^Bearer /, '')
+  return Object.values(currencyUsers).find(user => token === `ci-${user.role}-${user.id}`) || null
+}
 
 const staffProfileId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
 const staffCompanyId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
@@ -46,8 +61,9 @@ const server = createServer(async (request, response) => {
   const url = new URL(request.url || '/', 'http://127.0.0.1:54321')
   response.setHeader('Cache-Control', 'no-store')
   response.setHeader('Access-Control-Allow-Origin', '*')
-  response.setHeader('Access-Control-Allow-Headers', 'apikey, authorization, content-type, prefer, accept')
-  response.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, OPTIONS')
+  response.setHeader('Access-Control-Allow-Headers', 'apikey, authorization, content-type, prefer, accept, x-client-info, x-supabase-api-version, x-supabase-auth-token, accept-profile, content-profile, range, range-unit')
+  response.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, HEAD, OPTIONS')
+  response.setHeader('Access-Control-Expose-Headers', 'content-range, range, content-type, x-supabase-api-version')
 
   if (request.method === 'OPTIONS') {
     response.writeHead(204).end()
@@ -70,6 +86,9 @@ const server = createServer(async (request, response) => {
     allowValidStaffLogin = false
     loginVerifierRequests = 0
     pinUpgradeRequests = 0
+    currencyConfigured = ''
+    fxRates = []
+    activeAdmin = null
     response.writeHead(204).end()
     return
   }
@@ -128,8 +147,99 @@ const server = createServer(async (request, response) => {
     return
   }
 
+  if (url.pathname === '/auth/v1/token' && request.method === 'POST' && url.searchParams.get('grant_type') === 'password') {
+    const payload = await readJson(request)
+    const email = String(payload?.email || '').toLowerCase()
+    const user = currencyUsers[email]
+    if (!user || payload?.password !== 'Currency-E2E-Only!') {
+      sendJson(response, 400, { error: 'invalid_grant', error_description: 'Invalid login credentials' })
+      return
+    }
+    activeAdmin = user
+    sendJson(response, 200, { access_token: `ci-${user.role}-${user.id}`, refresh_token: `refresh-${user.id}`, token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: user.id, aud: 'authenticated', role: 'authenticated', email, app_metadata: {}, user_metadata: {} } })
+    return
+  }
+
+  if (url.pathname === '/auth/v1/user') {
+    authUserRequests += 1
+    const user = currentCurrencyUser(request)
+    if (user) {
+      sendJson(response, 200, { id: user.id, aud: 'authenticated', role: 'authenticated', email: Object.keys(currencyUsers).find(email => currencyUsers[email] === user), app_metadata: {}, user_metadata: {} })
+      return
+    }
+    if (request.headers.authorization === 'Bearer ci-staff-access-token') {
+      sendJson(response, 200, staffUser)
+      return
+    }
+    sendJson(response, 401, { code: 'invalid_token', message: 'Invalid or expired token' })
+    return
+  }
+
   if (url.pathname === '/rest/v1/profiles' && request.method === 'GET') {
+    const user = currentCurrencyUser(request) || (request.headers.authorization ? activeAdmin : null)
+    if (user) {
+      sendJson(response, 200, [{ id: user.profileId, auth_user_id: user.id, company_id: currencyCompanyId, full_name: user.name, role: user.role, role_id: null, permissions: user.permissions, is_active: true, is_deleted: false, created_at: '2026-01-01T00:00:00Z' }])
+      return
+    }
     sendJson(response, 200, staffProfile)
+    return
+  }
+
+  if (url.pathname === '/rest/v1/companies' && request.method === 'GET') {
+    sendJson(response, 200, [{ id: currencyCompanyId, name: 'Currency E2E Company', admin_permission_ceiling: ['finance', 'employees', 'settings'] }])
+    return
+  }
+
+  if (url.pathname === '/rest/v1/rpc/fn_is_initial_owner_pin_change_required' && request.method === 'POST') {
+    sendJson(response, 200, false)
+    return
+  }
+  if (url.pathname === '/rest/v1/currency_master' && request.method === 'GET') {
+    sendJson(response, 200, currencies)
+    return
+  }
+  if (url.pathname === '/rest/v1/company_currency_settings' && request.method === 'GET') {
+    sendJson(response, 200, currencyConfigured ? [{ functional_currency_code: currencyConfigured }] : [])
+    return
+  }
+  if (url.pathname === '/rest/v1/fx_rates' && request.method === 'GET') {
+    sendJson(response, 200, fxRates)
+    return
+  }
+  if (url.pathname === '/rest/v1/rpc/rpc_owner_set_functional_currency' && request.method === 'POST') {
+    const user = currentCurrencyUser(request)
+    const payload = await readJson(request)
+    if (!user || user.role !== 'owner' || currencyConfigured || !currencies.some(currency => currency.currency_code === payload?.p_currency_code)) {
+      sendJson(response, 200, { success: false })
+      return
+    }
+    currencyConfigured = payload.p_currency_code
+    sendJson(response, 200, { success: true, functional_currency_code: currencyConfigured })
+    return
+  }
+  if (url.pathname === '/rest/v1/rpc/rpc_submit_fx_rate' && request.method === 'POST') {
+    const user = currentCurrencyUser(request)
+    const payload = await readJson(request)
+    if (!user || !user.permissions.includes('finance') || !currencyConfigured) {
+      sendJson(response, 403, { message: 'Finance permission required' })
+      return
+    }
+    const item = { id: `rate-${fxRates.length + 1}`, source_currency_code: payload.p_source_currency_code, functional_currency_code: currencyConfigured, effective_date: payload.p_effective_date, rate: payload.p_rate, rate_source: payload.p_rate_source, source_reference: payload.p_source_reference, status: 'pending', submitted_by: user.profileId, review_reason: null }
+    fxRates.unshift(item)
+    sendJson(response, 200, { success: true, fx_rate_id: item.id })
+    return
+  }
+  if (url.pathname === '/rest/v1/rpc/rpc_review_fx_rate' && request.method === 'POST') {
+    const user = currentCurrencyUser(request)
+    const payload = await readJson(request)
+    const item = fxRates.find(rate => rate.id === payload.p_fx_rate_id)
+    if (!user || !user.permissions.includes('finance') || !item || item.submitted_by === user.profileId || item.status !== 'pending' || !String(payload.p_reason || '').trim()) {
+      sendJson(response, 200, { success: false })
+      return
+    }
+    item.status = payload.p_approve ? 'approved' : 'rejected'
+    item.review_reason = payload.p_reason
+    sendJson(response, 200, { success: true, status: item.status })
     return
   }
 
@@ -171,21 +281,6 @@ const server = createServer(async (request, response) => {
       expires_at: Math.floor(Date.now() / 1000) + 3600,
       user: staffUser,
     })
-    return
-  }
-
-  if (url.pathname === '/auth/v1/user') {
-    authUserRequests += 1
-    if (request.headers.authorization === 'Bearer ci-staff-access-token') {
-      sendJson(response, 200, staffUser)
-      return
-    }
-    sendJson(response, 401, { code: 'invalid_token', message: 'Invalid or expired token' })
-    return
-  }
-
-  if (url.pathname === '/auth/v1/token') {
-    sendJson(response, 400, { code: 'invalid_grant', message: 'Invalid refresh token' })
     return
   }
 
