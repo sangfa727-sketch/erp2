@@ -2,8 +2,6 @@ import { expect, test, type Page } from '@playwright/test'
 
 const mockUrl = 'http://127.0.0.1:54321'
 const password = 'Currency-E2E-Only!'
-const companyId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
-
 type Product = {
   id: string
   name: string
@@ -97,7 +95,7 @@ async function installProductApi(page: Page) {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true }) })
   })
 
-  return { products, updateCalls, archiveCalls, companyId }
+  return { products, updateCalls, archiveCalls }
 }
 
 test.beforeEach(async ({ request }) => {
@@ -115,8 +113,13 @@ test('Product Master edit and archive require reasons and call tenant-scoped RPC
   await row.getByRole('button', { name: 'ပြင်ဆင်', exact: true }).click()
   await expect(page.locator('.payment-task')).toBeVisible()
   await page.locator('.payment-task input[data-vocab-input="product"]').fill('E2E Product Updated')
+  const saveButton = page.locator('.payment-task').getByRole('button', { name: /သိမ်းမည်/ })
+  await saveButton.click()
+  await expect(page.getByText('အကြောင်းပြချက်ကို စာလုံး ၁ မှ ၅၀၀ အတွင်း မဖြစ်မနေဖြည့်ပါ။')).toBeVisible()
+  expect(api.updateCalls).toHaveLength(0)
+
   await page.locator('.payment-task textarea').fill('  E2E verified correction  ')
-  await page.locator('.payment-task').getByRole('button', { name: /သိမ်းမည်/ }).click()
+  await saveButton.click()
 
   await expect(page.locator('tr[data-vocab-row="product"]')).toContainText('E2E Product Updated')
   await expect.poll(() => api.updateCalls).toHaveLength(1)
@@ -130,8 +133,10 @@ test('Product Master edit and archive require reasons and call tenant-scoped RPC
 
   await page.locator('tr[data-vocab-row="product"]').getByRole('button', { name: 'မှတ်တမ်းပိတ်သိမ်းမည်', exact: true }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
+  const archiveButton = page.getByRole('button', { name: 'Archive လုပ်မည်', exact: true })
+  await expect(archiveButton).toBeDisabled()
   await page.getByRole('dialog').locator('textarea').fill('E2E archive verification')
-  await page.getByRole('button', { name: 'Archive လုပ်မည်', exact: true }).click()
+  await archiveButton.click()
 
   await expect(page.locator('tr[data-vocab-row="product"]')).toHaveCount(0)
   expect(api.archiveCalls).toHaveLength(1)
