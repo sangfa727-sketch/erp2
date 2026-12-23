@@ -46,6 +46,7 @@ declare
   v_search text := nullif(btrim(p_search), '');
   v_event_name text := nullif(btrim(p_event_name), '');
   v_total bigint;
+  v_archived bigint;
   v_events jsonb;
 begin
   if auth.uid() is null or v_company_id is null then
@@ -115,14 +116,16 @@ begin
       )
   ),
   total as (
-    select count(*)::bigint as total_count from filtered
+    select count(*)::bigint as total_count,
+           count(*) filter (where is_archived)::bigint as archived_count
+    from filtered
   ),
   page_rows as (
     select * from filtered
     order by created_at desc, event_id desc
     limit p_limit offset p_offset
   )
-  select total.total_count,
+  select total.total_count, total.archived_count,
          coalesce(
            jsonb_agg(
              jsonb_build_object(
@@ -143,13 +146,14 @@ begin
            ) filter (where f.event_id is not null),
            '[]'::jsonb
          )
-    into v_total, v_events
+    into v_total, v_archived, v_events
   from total
   left join page_rows f on true
   group by total.total_count;
 
   return jsonb_build_object(
     'total_count', v_total,
+    'archived_count', v_archived,
     'limit', p_limit,
     'offset', p_offset,
     'company_timezone', v_timezone,
