@@ -9,7 +9,7 @@ $roles$;
 CREATE SCHEMA IF NOT EXISTS extensions;
 CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
 CREATE TABLE public.companies(id uuid PRIMARY KEY);
-CREATE TABLE public.profiles(id uuid PRIMARY KEY,company_id uuid NOT NULL);
+CREATE TABLE public.profiles(id uuid PRIMARY KEY,company_id uuid NOT NULL,auth_user_id text,is_active boolean DEFAULT true,is_deleted boolean DEFAULT false,created_at timestamptz DEFAULT now());
 CREATE TABLE public.contacts(
  id uuid PRIMARY KEY,company_id uuid NOT NULL,contact_type text NOT NULL,
  is_deleted boolean NOT NULL DEFAULT false,contact_name text NOT NULL DEFAULT ''
