@@ -12,6 +12,7 @@ DECLARE
   v_row jsonb;
   v_payable_id uuid;
   v_cost_line_id uuid;
+  v_bank_id uuid := '60000000-0000-4000-8000-000000000001';
   v_settlement jsonb;
   v_failed boolean := false;
 BEGIN
@@ -84,7 +85,7 @@ BEGIN
     RAISE EXCEPTION 'Concurrent Shipment Cost payable was not created';
   END IF;
   v_settlement:=public.rpc_settle_shipment_cost_payable_v1(
-    v_payable_id,20,'cash',NULL,current_date,'ap-read-model-partial-01'
+    v_payable_id,20,'bank',v_bank_id,current_date,'ap-read-model-partial-01'
   );
   IF (v_settlement->>'outstanding_amount')::numeric<>35 THEN
     RAISE EXCEPTION 'Partial Shipment Cost settlement RPC returned incorrect outstanding balance';
