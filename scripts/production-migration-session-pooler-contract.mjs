@@ -7,7 +7,7 @@ const count = (value) => workflow.split(value).length - 1;
 if (count('SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}') !== 2) throw new Error('Both jobs must receive SUPABASE_DB_URL from GitHub Actions secrets.');
 if (count('SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}') !== 2) throw new Error('Both jobs must retain the Supabase Management API access token.');
 if (count('SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}') !== 2) throw new Error('Both jobs must retain the database password for the Supabase project-link step.');
-if (count('supabase migration list --remote="$SUPABASE_DB_URL"') !== 3) throw new Error('All migration-history reads must use the explicit Session Pooler URL.');
+if (count('supabase migration list --remote="$SUPABASE_DB_URL"') !== 4) throw new Error('All migration-history reads must use the explicit Session Pooler URL.');
 if (count('supabase db push --dry-run --remote="$SUPABASE_DB_URL"') !== 1) throw new Error('Only PREFLIGHT may use db push dry-run; APPLY must use the isolated migration workspace.');
 const applyJob = workflow.slice(workflow.indexOf('  apply:\\n'));
 if (applyJob.includes('supabase db push')) throw new Error('APPLY must never use db push because it applies every pending local migration.');
