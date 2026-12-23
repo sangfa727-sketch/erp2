@@ -123,6 +123,21 @@ jobs:
           supabase migration list --remote="$SUPABASE_DB_URL" | tee "$RUNNER_TEMP/migration-history.txt"
           node scripts/verify-production-migration-history.mjs "$RUNNER_TEMP/migration-history.txt" auto
 
+          # Independently validate the approved migration in a disposable workspace.
+          # Fetching history is read-only on Production; only the target SQL is added locally.
+          PREFLIGHT_WORKDIR="$RUNNER_TEMP/preflight-approved-migration-workdir"
+          mkdir -p "$PREFLIGHT_WORKDIR"
+          supabase --workdir "$PREFLIGHT_WORKDIR" init
+          supabase --workdir "$PREFLIGHT_WORKDIR" link --project-ref "$SUPABASE_PROJECT_REF"
+          supabase --workdir "$PREFLIGHT_WORKDIR" migration fetch --remote="$SUPABASE_DB_URL"
+          cp supabase/migrations/20261223100000_secure_contact_creation.sql \
+            "$PREFLIGHT_WORKDIR/supabase/migrations/20261223100000_secure_contact_creation.sql"
+          supabase --workdir "$PREFLIGHT_WORKDIR" migration list --remote="$SUPABASE_DB_URL" \
+            | tee "$RUNNER_TEMP/preflight-targeted-migration-history.txt"
+          node scripts/verify-production-migration-history.mjs \
+            "$RUNNER_TEMP/preflight-targeted-migration-history.txt" "20261223100000"
+          supabase --workdir "$PREFLIGHT_WORKDIR" db push --dry-run --remote="$SUPABASE_DB_URL"
+
   apply:
     needs: preflight
     if: github.ref == 'refs/heads/main' && inputs.confirm_production == 'APPLY'
