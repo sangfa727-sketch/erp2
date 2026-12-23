@@ -136,25 +136,38 @@ BEGIN
  END;
  IF NOT bad THEN RAISE EXCEPTION 'Recognition idempotency key accepted changed payload'; END IF;
 
- -- Partial Cash settlement, then Bank settlement of the exact remainder.
+ -- Cash is fail-closed until a Drawer and custody-shift integration exists.
+ bad:=false;
+ BEGIN
+  PERFORM public.rpc_settle_shipment_cost_payable_v1(
+   v_payable_id,40,'cash',NULL,current_date,'ap-settle-cash-blocked');
+ EXCEPTION WHEN SQLSTATE '55000' THEN bad:=true;
+ END;
+ IF NOT bad OR (SELECT current_balance FROM public.contacts WHERE id=supplier_id)<>100
+    OR EXISTS (SELECT 1 FROM public.shipment_cost_settlements WHERE payable_id=v_payable_id) THEN
+  RAISE EXCEPTION 'Cash settlement was not blocked before any subledger or settlement write';
+ END IF;
+
+ -- Bank partial settlement, exact-payload replay, then the exact remainder.
  result:=public.rpc_settle_shipment_cost_payable_v1(
-  v_payable_id,40,'cash',NULL,current_date,'ap-settle-cash-0001');
+  v_payable_id,40,'bank',bank_id,current_date,'ap-settle-bank-partial-01');
  settlement_id:=(result->>'settlement_id')::uuid;
  IF (result->>'outstanding_amount')::numeric<>60
     OR (result->>'settlement_status')<>'partially_paid'
-    OR (SELECT current_balance FROM public.contacts WHERE id=supplier_id)<>60 THEN
-  RAISE EXCEPTION 'Partial Cash settlement did not preserve the outstanding payable';
+    OR (SELECT current_balance FROM public.contacts WHERE id=supplier_id)<>60
+    OR (SELECT current_balance FROM public.bank_accounts WHERE id=bank_id)<>960 THEN
+  RAISE EXCEPTION 'Partial Bank settlement did not preserve the outstanding payable and bank balance';
  END IF;
  replay:=public.rpc_settle_shipment_cost_payable_v1(
-  v_payable_id,40,'cash',NULL,current_date,'ap-settle-cash-0001');
+  v_payable_id,40,'bank',bank_id,current_date,'ap-settle-bank-partial-01');
  IF (replay->>'idempotent_replay')::boolean IS NOT TRUE
     OR (replay->>'settlement_id')::uuid IS DISTINCT FROM settlement_id THEN
-  RAISE EXCEPTION 'Cash settlement idempotent replay failed';
+  RAISE EXCEPTION 'Bank settlement idempotent replay failed';
  END IF;
  bad:=false;
  BEGIN
   PERFORM public.rpc_settle_shipment_cost_payable_v1(
-   v_payable_id,41,'cash',NULL,current_date,'ap-settle-cash-0001');
+   v_payable_id,41,'bank',bank_id,current_date,'ap-settle-bank-partial-01');
  EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true;
  END;
  IF NOT bad THEN RAISE EXCEPTION 'Settlement idempotency key accepted changed amount'; END IF;
@@ -163,7 +176,7 @@ BEGIN
  bad:=false;
  BEGIN
   PERFORM public.rpc_settle_shipment_cost_payable_v1(
-   v_payable_id,1,'cash',NULL,current_date,'ap-settle-locked-01');
+   v_payable_id,1,'bank',bank_id,current_date,'ap-settle-locked-01');
  EXCEPTION WHEN SQLSTATE '55000' THEN bad:=true;
  END;
  IF NOT bad THEN RAISE EXCEPTION 'Locked period accepted Shipment Cost payable settlement'; END IF;
@@ -174,7 +187,7 @@ BEGIN
  IF (result->>'outstanding_amount')::numeric<>0
     OR (result->>'settlement_status')<>'paid'
     OR (SELECT current_balance FROM public.contacts WHERE id=supplier_id)<>0
-    OR (SELECT current_balance FROM public.bank_accounts WHERE id=bank_id)<>940
+    OR (SELECT current_balance FROM public.bank_accounts WHERE id=bank_id)<>900
     OR (SELECT count(*) FROM public.shipment_cost_events WHERE cost_line_id=cost_id
         AND event_type IN ('payable_recognized','payable_settled'))<>3
     OR EXISTS (
@@ -193,7 +206,7 @@ BEGIN
  bad:=false;
  BEGIN
   PERFORM public.rpc_settle_shipment_cost_payable_v1(
-   v_payable_id,0.01,'cash',NULL,current_date,'ap-settle-overpay-01');
+   v_payable_id,0.01,'bank',bank_id,current_date,'ap-settle-overpay-01');
  EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true;
  END;
  IF NOT bad THEN RAISE EXCEPTION 'Overpayment was accepted'; END IF;
@@ -269,7 +282,7 @@ BEGIN
  UPDATE public.contacts SET current_balance=1000 WHERE id=supplier_id;
  bad:=false;
  BEGIN
-  PERFORM public.rpc_settle_shipment_cost_payable_v1(v_payable_id,1,'cash',NULL,current_date,'ap-fx-settle-block');
+  PERFORM public.rpc_settle_shipment_cost_payable_v1(v_payable_id,1,'bank',bank_id,current_date,'ap-fx-settle-block');
  EXCEPTION WHEN SQLSTATE '22023' OR SQLSTATE '55000' THEN bad:=true; END;
  IF NOT bad OR EXISTS(SELECT 1 FROM public.shipment_cost_settlements WHERE payable_id=v_payable_id)
     OR (SELECT current_balance FROM public.contacts WHERE id=supplier_id)<>1000 THEN
