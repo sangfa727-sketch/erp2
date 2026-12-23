@@ -15,7 +15,9 @@ if (applyJob.includes('db push --remote="$SUPABASE_DB_URL" --yes')) throw new Er
 if (workflow.includes('--include-all')) throw new Error('The one-migration Production workflow must never enable out-of-order bulk migration application.');
 if (!applyJob.includes('migration fetch --remote="$SUPABASE_DB_URL"')) throw new Error('APPLY must fetch the complete remote-applied history into the disposable workspace first.');
 if (count('migration fetch --remote="$SUPABASE_DB_URL" --yes') !== 2) throw new Error('Both isolated migration fetches must be non-interactive and confined to disposable workspaces.');
-if (!applyJob.includes('cp supabase/migrations/20261223100000_secure_contact_creation.sql')) throw new Error('APPLY must add only the explicitly approved contact-creation migration to the isolated workspace.');
+if (!applyJob.includes('[[ ! "$EXPECTED_PENDING_MIGRATIONS" =~ ^[0-9]{14}$ ]]')) throw new Error('APPLY must accept exactly one explicit 14-digit migration version.');
+if (!applyJob.includes('find supabase/migrations -maxdepth 1 -type f -name "${EXPECTED_PENDING_MIGRATIONS}_*.sql" -print')) throw new Error('APPLY must resolve exactly one migration file from the approved version.');
+if (!applyJob.includes('cp "$TARGET_FILE" "$TARGETED_WORKDIR/supabase/migrations/$TARGET_NAME"')) throw new Error('APPLY must copy only the resolved migration into its isolated workspace.');
 if (!applyJob.includes('migration up --remote="$SUPABASE_DB_URL" --yes')) throw new Error('APPLY must use migration up against the isolated workspace, not db push.');
 if (!applyJob.includes('targeted-post-apply-history.txt')) throw new Error('APPLY must verify the isolated migration history is fully reconciled after execution.');
 if (workflow.includes('echo "$SUPABASE_DB_URL"')) throw new Error('Do not print the database connection URL.');
@@ -28,9 +30,12 @@ if (!workflow.includes('default: "auto"')) throw new Error('PREFLIGHT must auto-
 if (!workflow.includes('node scripts/verify-production-migration-history.mjs "$RUNNER_TEMP/migration-history.txt" auto')) throw new Error('PREFLIGHT must auto-discover even when the APPLY input contains a single migration version.');
 if (!workflow.includes('PREFLIGHT_WORKDIR="$RUNNER_TEMP/preflight-approved-migration-workdir"')) throw new Error('PREFLIGHT must use a disposable workspace for the individually approved migration.');
 if (!workflow.includes('preflight-targeted-migration-history.txt')) throw new Error('PREFLIGHT must verify the approved migration is the only pending migration in its isolated workspace.');
-if (!workflow.includes('supabase --workdir "$PREFLIGHT_WORKDIR" db push --dry-run --remote="$SUPABASE_DB_URL"')) throw new Error('PREFLIGHT must dry-run only the approved migration before APPLY is available.');
+if (!workflow.includes('supabase --workdir "$PREFLIGHT_WORKDIR" db push --dry-run --remote="$SUPABASE_DB_URL"')) throw new Error('Targeted PREFLIGHT must dry-run only the selected migration.');
+if (!workflow.includes('TARGET_NAME="${TARGET_FILE##*/}"')) throw new Error('Targeted PREFLIGHT must derive the exact migration filename safely.');
 if (!workflow.includes('expected_pending_migrations:') || !workflow.includes('required: true')) throw new Error('The expected-pending input must remain explicit and required.');
-if (!workflow.includes('APPLY is restricted to the explicitly approved contact-creation migration 20261223100000')) throw new Error('APPLY must fail closed unless only the explicitly approved contact-creation migration is selected.');
+if (!workflow.includes('APPLY requires exactly one 14-digit migration version; bulk or auto apply is forbidden.')) throw new Error('APPLY must fail closed unless exactly one migration version is selected.');
+if (!workflow.includes('Use auto for inventory-only PREFLIGHT')) throw new Error('The input must distinguish inventory-only PREFLIGHT from one-migration targeted PREFLIGHT/APPLY.');
+if (!workflow.includes('Inventory-only PREFLIGHT complete; no individual migration was dry-run.')) throw new Error('Auto PREFLIGHT must not claim an individual migration dry-run.');
 if (!ledgerWorkflow.includes('  push:\n    branches: [main]\n')) throw new Error('Ledger guard PostgreSQL 17 must run on every main revision so preflight can verify the exact migration SHA.');
 if (!workflow.includes('def successful($runs; $sha; $name)')) throw new Error('Production preflight must validate the latest exact-SHA attempt for every required check.');
 const requiredChecks = [
