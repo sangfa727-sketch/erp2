@@ -1059,5 +1059,6 @@
   "prod_archive_reason_label": "เหตุผลในการเก็บถาวร (จำเป็น)",
   "prod_archive_reason_placeholder": "เช่น ยกเลิกการจำหน่ายสินค้า",
   "prod_archive_action": "เก็บสินค้าถาวร",
-  "prod_archive_cancel": "ยกเลิก"
+  "prod_archive_cancel": "ยกเลิก",
+  "prod_unit_immutable_note": "ล็อกหน่วยสินค้าเพื่อรักษาความหมายของจำนวนในประวัติ Purchase, GRN และ Sales หากต้องการเปลี่ยนหน่วยต้องใช้ขั้นตอนแปลงหน่วยที่ได้รับอนุมัติ"
 }
