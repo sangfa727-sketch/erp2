@@ -8,8 +8,13 @@ if (count('SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}') !== 2) throw new Er
 if (count('SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}') !== 2) throw new Error('Both jobs must retain the Supabase Management API access token.');
 if (count('SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}') !== 2) throw new Error('Both jobs must retain the database password for the Supabase project-link step.');
 if (count('supabase migration list --remote="$SUPABASE_DB_URL"') !== 3) throw new Error('All migration-history reads must use the explicit Session Pooler URL.');
-if (count('supabase db push --dry-run --remote="$SUPABASE_DB_URL"') !== 2) throw new Error('Both migration dry-runs must use the explicit Session Pooler URL.');
-if (count('supabase db push --remote="$SUPABASE_DB_URL" --yes') !== 1) throw new Error('The apply command must use the explicit Session Pooler URL and confirmation flag.');
+if (count('supabase db push --dry-run --remote="$SUPABASE_DB_URL"') !== 1) throw new Error('Only PREFLIGHT may use db push dry-run; APPLY must use the isolated migration workspace.');
+const applyJob = workflow.slice(workflow.indexOf('  apply:\\n'));
+if (applyJob.includes('supabase db push')) throw new Error('APPLY must never use db push because it applies every pending local migration.');
+if (!applyJob.includes('migration fetch --remote="$SUPABASE_DB_URL" --yes')) throw new Error('APPLY must fetch the complete remote-applied history into the disposable workspace first.');
+if (!applyJob.includes('cp supabase/migrations/20261223100000_secure_contact_creation.sql')) throw new Error('APPLY must add only the explicitly approved contact-creation migration to the isolated workspace.');
+if (!applyJob.includes('migration up --remote="$SUPABASE_DB_URL" --yes')) throw new Error('APPLY must use migration up against the isolated workspace, not db push.');
+if (!applyJob.includes('targeted-post-apply-history.txt')) throw new Error('APPLY must verify the isolated migration history is fully reconciled after execution.');
 if (workflow.includes('echo "$SUPABASE_DB_URL"')) throw new Error('Do not print the database connection URL.');
 if (count('[[ "$SUPABASE_DB_URL" =~ ^postgres(ql)?://[^[:space:]]+:5432/postgres$ ]]') !== 2) throw new Error('Both jobs must validate a PostgreSQL Session Pooler URI on port 5432.');
 if (!workflow.includes('- PREFLIGHT')) throw new Error('The workflow must expose a separate PREFLIGHT-only mode.');
