@@ -94,6 +94,7 @@ jobs:
               "FX Conversion Snapshot PostgreSQL 17 Runtime",
               "Shipment Cost Approval PostgreSQL 17 Runtime",
               "Shipment Cost AP Payable PostgreSQL 17 Runtime",
+              "Discrepancy case PostgreSQL 17 runtime",
               "Voice parse route security contract",
               "AI POS route security contract"
             ] | all(.[]; successful($runs; $sha; .))
