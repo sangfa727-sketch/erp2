@@ -33,6 +33,8 @@ test('Owner can inspect read-only audit evidence', async ({ page }) => {
   await expect(page.getByText('E2E audit evidence')).toBeVisible()
   await expect(page.getByText('TR-E2E-001')).toBeVisible()
   await expect(page.getByText('Asia/Yangon')).toBeVisible()
+  await expect(page.getByText('Archived records')).toBeVisible()
+  await expect(page.getByText('Reason')).toBeVisible()
   await expect(page.getByText('owner')).toBeVisible()
   await expect(page.getByText(/Read only|ဖတ်ရှုရန်သာ/)).toBeVisible()
 })
