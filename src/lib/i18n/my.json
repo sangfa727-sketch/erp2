@@ -1090,5 +1090,8 @@
   "audit_references": "ဆက်စပ်စာရင်းအမှတ်များ",
   "audit_actor_unavailable": "လုပ်ဆောင်သူကို မှတ်တမ်းမတင်ထားပါ",
   "audit_actor_recorded": "လုပ်ဆောင်သူ မှတ်တမ်းရှိသည်",
-  "audit_actor_status": "လုပ်ဆောင်သူ မှတ်တမ်းအခြေအနေ"
+  "audit_actor_status": "လုပ်ဆောင်သူ မှတ်တမ်းအခြေအနေ",
+  "audit_archived_count": "သိမ်းဆည်းပြီးမှတ်တမ်းများ",
+  "audit_reason": "လုပ်ဆောင်ရသည့်အကြောင်းရင်း",
+  "audit_reason_missing": "ဤဖြစ်စဉ်အတွက် အကြောင်းပြချက် မှတ်တမ်းမရှိပါ။"
 }
