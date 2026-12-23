@@ -50,6 +50,18 @@ jobs:
       - name: Dependency security audit
         run: npm audit --audit-level=low
 
+      - name: Audit Trail Viewer source contract
+        run: node --test scripts/audit-trail-viewer-contract.mjs
+
+      - name: Audit Trail Viewer PostgreSQL runtime
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/audit_trail_test
+        run: |
+          createdb -h localhost -U postgres audit_trail_test
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/audit_trail_viewer_fixture.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261224100000_audit_trail_viewer.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/audit_trail_viewer_runtime.sql
+
       - name: Sales Return Production migration history repair contract
         run: node --test scripts/sales-return-migration-history-repair.test.mjs
 
