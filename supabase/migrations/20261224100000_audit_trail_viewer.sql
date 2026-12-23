@@ -4,6 +4,27 @@ create index if not exists audit_events_company_created_id_idx
 create index if not exists audit_event_archive_company_created_id_idx
   on public.audit_event_archive(company_id, created_at desc, event_id desc);
 
+-- Prevent direct authenticated table reads from bypassing the dedicated viewer permission.
+drop policy if exists audit_events_select on public.audit_events;
+create policy audit_events_select
+  on public.audit_events
+  for select
+  to authenticated
+  using (
+    company_id = public.current_company_id()
+    and public.fn_has_manual_permission(array['audit_trail']::text[])
+  );
+
+drop policy if exists audit_event_archive_company_read on public.audit_event_archive;
+create policy audit_event_archive_company_read
+  on public.audit_event_archive
+  for select
+  to authenticated
+  using (
+    company_id = public.current_company_id()
+    and public.fn_has_manual_permission(array['audit_trail']::text[])
+  );
+
 -- The caller cannot choose a company_id; the active company is resolved from Auth.
 create or replace function public.rpc_list_audit_trail(
   p_event_name text default null,
