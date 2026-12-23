@@ -8,9 +8,9 @@ if (count('SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}') !== 2) throw new Er
 if (count('SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}') !== 2) throw new Error('Both jobs must retain the Supabase Management API access token.');
 if (count('SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}') !== 2) throw new Error('Both jobs must retain the database password for the Supabase project-link step.');
 if (count('migration list --remote="$SUPABASE_DB_URL"') !== 5) throw new Error('All migration-history reads must use the explicit Session Pooler URL.');
-if (count('db push --dry-run --remote="$SUPABASE_DB_URL"') !== 2) throw new Error('Only the isolated approved migration may receive a db push dry-run.');
+if (count('db push --dry-run --include-all --remote="$SUPABASE_DB_URL"') !== 2) throw new Error('Only the two isolated approved-migration workspaces may receive an out-of-order db push dry-run.');
 const applyJob = workflow.slice(workflow.indexOf('  apply:\n'));
-if (!applyJob.includes('supabase --workdir "$TARGETED_WORKDIR" db push --dry-run --remote="$SUPABASE_DB_URL"')) throw new Error('APPLY must dry-run only the isolated workspace containing the approved migration.');
+if (!applyJob.includes('supabase --workdir "$TARGETED_WORKDIR" db push --dry-run --include-all --remote="$SUPABASE_DB_URL"')) throw new Error('APPLY must dry-run only the isolated workspace containing the approved migration.');
 if (applyJob.includes('db push --remote="$SUPABASE_DB_URL" --yes')) throw new Error('APPLY must never execute db push against Production.');
 if (count('--include-all') !== 3) throw new Error('Only two isolated dry-runs and one isolated single-migration apply may use --include-all.');
 if (!workflow.includes('supabase --workdir "$PREFLIGHT_WORKDIR" db push --dry-run --include-all --remote="$SUPABASE_DB_URL"')) throw new Error('PREFLIGHT --include-all must be confined to its isolated workspace.');
