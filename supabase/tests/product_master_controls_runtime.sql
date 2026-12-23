@@ -30,7 +30,7 @@ SELECT set_config('test.user_id','dddddddd-dddd-4ddd-8ddd-dddddddddddd',false);
 SET ROLE authenticated;
 SELECT public.rpc_update_product_manual(
   '11111111-1111-4111-8111-111111111111',
-  'Renamed Product', 250, 8, NULL, 'ခု'
+  'Renamed Product', 250, 8, NULL, 'ခု', 'Approved selling price update'
 );
 RESET ROLE;
 
@@ -42,8 +42,8 @@ BEGIN
       AND name='Renamed Product' AND selling_price=250 AND reorder_level=8
       AND base_cost=100 AND landing_cost=125 AND stock_qty=0
   ) THEN RAISE EXCEPTION 'Product update changed protected values or failed'; END IF;
-  IF (SELECT count(*) FROM public.audit_events WHERE event_name='product_updated') <> 1
-  THEN RAISE EXCEPTION 'Product update audit event missing'; END IF;
+  IF (SELECT count(*) FROM public.audit_events WHERE event_name='product_updated' AND payload_json->>'reason'='Approved selling price update') <> 1
+  THEN RAISE EXCEPTION 'Product update audit event or reason missing'; END IF;
 END
 $update_integrity$;
 
@@ -92,7 +92,7 @@ DO $permission_denial$
 BEGIN
   BEGIN
     PERFORM public.rpc_update_product_manual(
-      '11111111-1111-4111-8111-111111111111','Unauthorized',300,5,NULL,'ခု'
+      '11111111-1111-4111-8111-111111111111','Unauthorized',300,5,NULL,'ခု','Unauthorized reason test'
     );
     RAISE EXCEPTION 'Staff without Product permission unexpectedly updated Product';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
@@ -107,7 +107,7 @@ DO $tenant_denial$
 BEGIN
   BEGIN
     PERFORM public.rpc_update_product_manual(
-      '11111111-1111-4111-8111-111111111111','Cross Tenant',300,5,NULL,'ခု'
+      '11111111-1111-4111-8111-111111111111','Cross Tenant',300,5,NULL,'ခု','Cross tenant reason test'
     );
     RAISE EXCEPTION 'Cross-tenant Product update unexpectedly succeeded';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
@@ -120,17 +120,17 @@ SELECT set_config('test.user_id','dddddddd-dddd-4ddd-8ddd-dddddddddddd',false);
 DO $archive_guards$
 BEGIN
   BEGIN
-    PERFORM public.rpc_archive_product_manual('33333333-3333-4333-8333-333333333333');
+    PERFORM public.rpc_archive_product_manual('33333333-3333-4333-8333-333333333333','Stock exists');
     RAISE EXCEPTION 'Product with stock unexpectedly archived';
   EXCEPTION WHEN check_violation THEN NULL;
   END;
   BEGIN
-    PERFORM public.rpc_archive_product_manual('44444444-4444-4444-8444-444444444444');
+    PERFORM public.rpc_archive_product_manual('44444444-4444-4444-8444-444444444444','Purchase pending');
     RAISE EXCEPTION 'Product with pending Purchase quantity unexpectedly archived';
   EXCEPTION WHEN check_violation THEN NULL;
   END;
   BEGIN
-    PERFORM public.rpc_archive_product_manual('77777777-7777-4777-8777-777777777777');
+    PERFORM public.rpc_archive_product_manual('77777777-7777-4777-8777-777777777777','Damage pending');
     RAISE EXCEPTION 'Product with unresolved damaged stock unexpectedly archived';
   EXCEPTION WHEN check_violation THEN NULL;
   END;
@@ -138,8 +138,8 @@ END
 $archive_guards$;
 
 -- Safe archive is soft, audited, and idempotent.
-SELECT public.rpc_archive_product_manual('55555555-5555-4555-8555-555555555555');
-SELECT public.rpc_archive_product_manual('55555555-5555-4555-8555-555555555555');
+SELECT public.rpc_archive_product_manual('55555555-5555-4555-8555-555555555555','Discontinued product');
+SELECT public.rpc_archive_product_manual('55555555-5555-4555-8555-555555555555','Duplicate archive request');
 RESET ROLE;
 
 DO $archive_integrity$
@@ -147,8 +147,8 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM public.products
     WHERE id='55555555-5555-4555-8555-555555555555' AND is_deleted)
   THEN RAISE EXCEPTION 'Safe Product was not soft archived'; END IF;
-  IF (SELECT count(*) FROM public.audit_events WHERE event_name='product_archived') <> 1
-  THEN RAISE EXCEPTION 'Product archive audit event missing or duplicated'; END IF;
+  IF (SELECT count(*) FROM public.audit_events WHERE event_name='product_archived' AND payload_json->>'reason'='Discontinued product') <> 1
+  THEN RAISE EXCEPTION 'Product archive audit event or reason missing/duplicated'; END IF;
   IF NOT EXISTS (SELECT 1 FROM public.products WHERE id='11111111-1111-4111-8111-111111111111')
   THEN RAISE EXCEPTION 'Historical Product row was deleted'; END IF;
 END
