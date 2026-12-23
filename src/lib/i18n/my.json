@@ -1087,5 +1087,8 @@
   "page": "စာမျက်နှာ",
   "audit_timezone": "ကုမ္ပဏီ၏ အချိန်ဇုန်",
   "audit_actor_id": "လုပ်ဆောင်သူ၏ Auth ID",
-  "audit_references": "ဆက်စပ်စာရင်းအမှတ်များ"
+  "audit_references": "ဆက်စပ်စာရင်းအမှတ်များ",
+  "audit_actor_unavailable": "လုပ်ဆောင်သူကို မှတ်တမ်းမတင်ထားပါ",
+  "audit_actor_recorded": "လုပ်ဆောင်သူ မှတ်တမ်းရှိသည်",
+  "audit_actor_status": "လုပ်ဆောင်သူ မှတ်တမ်းအခြေအနေ"
 }
