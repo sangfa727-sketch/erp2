@@ -9,8 +9,8 @@ DECLARE
   v_events jsonb;
 BEGIN
   v_result := public.rpc_list_audit_trail(null,null,null,null,50,0);
-  IF (v_result->>'total_count')::integer <> 3 OR jsonb_array_length(v_result->'events') <> 3 THEN
-    RAISE EXCEPTION 'Expected exactly two company-A events including archive; got %',v_result;
+  IF (v_result->>'total_count')::integer <> 3 OR (v_result->>'archived_count')::integer <> 1 OR jsonb_array_length(v_result->'events') <> 3 THEN
+    RAISE EXCEPTION 'Expected company-A active and archived totals; got %',v_result;
   END IF;
   v_events := v_result->'events';
   v_result := public.rpc_list_audit_trail(null,null,null,null,1,0);
