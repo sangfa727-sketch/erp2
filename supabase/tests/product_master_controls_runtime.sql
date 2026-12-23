@@ -201,6 +201,17 @@ VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2',
 
 -- Safe archive is soft, audited, and idempotent.
 SELECT public.rpc_archive_product_manual('55555555-5555-4555-8555-555555555555','Discontinued product');
+DO $archived_quantity_edit$
+BEGIN
+  BEGIN
+    UPDATE public.purchase_items SET qty=1
+    WHERE id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2';
+    RAISE EXCEPTION 'Archived Product quantity was increased through a qty-only Purchase Item update';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+END
+$archived_quantity_edit$;
+
 SELECT public.rpc_archive_product_manual('55555555-5555-4555-8555-555555555555','Duplicate archive request');
 RESET ROLE;
 
