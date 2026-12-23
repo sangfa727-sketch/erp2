@@ -1087,5 +1087,8 @@
   "page": "หน้า",
   "audit_timezone": "เขตเวลาของบริษัท",
   "audit_actor_id": "รหัส Auth ของผู้ดำเนินการ",
-  "audit_references": "รายการอ้างอิงที่เกี่ยวข้อง"
+  "audit_references": "รายการอ้างอิงที่เกี่ยวข้อง",
+  "audit_actor_unavailable": "ไม่ได้บันทึกผู้ดำเนินการ",
+  "audit_actor_recorded": "บันทึกผู้ดำเนินการแล้ว",
+  "audit_actor_status": "สถานะการระบุผู้ดำเนินการ"
 }
