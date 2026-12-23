@@ -16,8 +16,9 @@ if (!workflow.includes('- PREFLIGHT')) throw new Error('The workflow must expose
 if (!workflow.includes("if: github.ref == 'refs/heads/main' && (inputs.confirm_production == 'PREFLIGHT' || inputs.confirm_production == 'APPLY')")) throw new Error('Preflight must run for PREFLIGHT and APPLY selections.');
 if (!workflow.includes("if: github.ref == 'refs/heads/main' && inputs.confirm_production == 'APPLY'")) throw new Error('The apply job must run only after an explicit APPLY selection.');
 if (!workflow.includes('  apply:\n    needs: preflight')) throw new Error('Apply must remain dependent on successful preflight.');
-if (workflow.includes('default: "20261219030000"')) throw new Error('The stale expected-pending default must not silently select an outdated migration set.');
-if (!workflow.includes('expected_pending_migrations:') || !workflow.includes('required: true')) throw new Error('The exact expected-pending migration set must be explicitly required.');
+if (!workflow.includes('default: "auto"')) throw new Error('PREFLIGHT must auto-discover the current local-only migration set by default.');
+if (!workflow.includes('expected_pending_migrations:') || !workflow.includes('required: true')) throw new Error('The expected-pending input must remain explicit and required.');
+if (!workflow.includes('APPLY is restricted to the explicitly approved contact-creation migration 20261223100000')) throw new Error('APPLY must fail closed unless only the explicitly approved contact-creation migration is selected.');
 if (!ledgerWorkflow.includes('  push:\n    branches: [main]\n')) throw new Error('Ledger guard PostgreSQL 17 must run on every main revision so preflight can verify the exact migration SHA.');
 if (!workflow.includes('def successful($runs; $sha; $name)')) throw new Error('Production preflight must validate the latest exact-SHA attempt for every required check.');
 const requiredChecks = [

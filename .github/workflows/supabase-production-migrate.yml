@@ -17,10 +17,10 @@ on:
           - APPLY
         default: NO
       expected_pending_migrations:
-        description: "Exact comma-separated local-only migration versions expected; use none when no migrations are pending"
+        description: "Use auto for PREFLIGHT to discover the exact local-only set; APPLY requires the exact reviewed single-migration version"
         required: true
         type: string
-        # Intentionally no default: the operator must supply the exact reviewed pending set.
+        default: "auto"
 
 permissions:
   contents: read
@@ -174,6 +174,10 @@ jobs:
           [[ "$SUPABASE_DB_URL" =~ ^postgres(ql)?://[^[:space:]]+:5432/postgres$ ]]
           supabase link --project-ref "$SUPABASE_PROJECT_REF"
           supabase migration list --remote="$SUPABASE_DB_URL" | tee "$RUNNER_TEMP/migration-history.txt"
+          if [[ "$EXPECTED_PENDING_MIGRATIONS" != "20261223100000" ]]; then
+            echo "::error::APPLY is restricted to the explicitly approved contact-creation migration 20261223100000. Use PREFLIGHT with auto to inspect pending migrations; no other pending migrations may be applied."
+            exit 1
+          fi
           node scripts/verify-production-migration-history.mjs "$RUNNER_TEMP/migration-history.txt" "$EXPECTED_PENDING_MIGRATIONS"
           supabase db push --dry-run --remote="$SUPABASE_DB_URL"
           supabase db push --remote="$SUPABASE_DB_URL" --yes
