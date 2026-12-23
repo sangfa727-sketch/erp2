@@ -174,7 +174,7 @@ BEGIN
  IF (result->>'outstanding_amount')::numeric<>0
     OR (result->>'settlement_status')<>'paid'
     OR (SELECT current_balance FROM public.contacts WHERE id=supplier_id)<>0
-    OR (SELECT current_balance FROM public.bank_accounts WHERE id=bank_id)<>940
+    OR (SELECT current_balance FROM public.bank_accounts WHERE id=bank_id)<>900
     OR (SELECT count(*) FROM public.shipment_cost_events WHERE cost_line_id=cost_id
         AND event_type IN ('payable_recognized','payable_settled'))<>3
     OR EXISTS (
