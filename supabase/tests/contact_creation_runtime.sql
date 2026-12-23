@@ -121,6 +121,21 @@ BEGIN
 END;
 $denied$;
 
+-- Supplier module permission independently authorizes Supplier creation.
+SELECT set_config('request.jwt.claim.sub','44444444-4444-4444-8444-444444444444',false);
+DO $supplier_permission$
+DECLARE v_result jsonb;
+BEGIN
+  v_result := public.rpc_create_contact_v1(
+    'contact-supplier-key-0001','Tenant A Supplier','Supplier',NULL,NULL,0,0,NULL
+  );
+  IF coalesce((v_result->>'success')::boolean,false) IS NOT TRUE
+     OR v_result->'contact'->>'contact_type' <> 'Supplier' THEN
+    RAISE EXCEPTION 'PERMISSION: Supplier permission did not create a Supplier contact';
+  END IF;
+END;
+$supplier_permission$;
+
 -- Tenant B is isolated and may reuse Tenant A's idempotency key independently.
 SELECT set_config('request.jwt.claim.sub','33333333-3333-4333-8333-333333333333',false);
 DO $tenant_b$
@@ -142,11 +157,11 @@ RESET ROLE;
 
 DO $final$
 BEGIN
-  IF (SELECT count(*) FROM public.contacts) <> 2 THEN
-    RAISE EXCEPTION 'DATA INTEGRITY: expected exactly two isolated contacts';
+  IF (SELECT count(*) FROM public.contacts) <> 3 THEN
+    RAISE EXCEPTION 'DATA INTEGRITY: expected exactly three isolated contacts';
   END IF;
-  IF (SELECT count(*) FROM public.contact_creation_requests) <> 2 THEN
-    RAISE EXCEPTION 'IDEMPOTENCY: expected exactly two company-scoped request records';
+  IF (SELECT count(*) FROM public.contact_creation_requests) <> 3 THEN
+    RAISE EXCEPTION 'IDEMPOTENCY: expected exactly three company-scoped request records';
   END IF;
   IF EXISTS (SELECT 1 FROM public.contacts WHERE current_balance<>0 OR is_blacklisted OR is_deleted) THEN
     RAISE EXCEPTION 'INTEGRITY: contact creation changed financial/status fields';
