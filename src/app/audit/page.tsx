@@ -10,6 +10,8 @@ type AuditEvent = {
   event_id: string
   user_id: string | null
   actor_name: string | null
+  actor_role: string | null
+  actor_auth_user_id: string | null
   request_id: string | null
   event_name: string
   payload_json: Record<string, unknown>
@@ -18,7 +20,7 @@ type AuditEvent = {
   archived_at: string | null
   archive_reason: string | null
 }
-type AuditResult = { total_count: number; limit: number; offset: number; events: AuditEvent[] }
+type AuditResult = { total_count: number; limit: number; offset: number; company_timezone: string; events: AuditEvent[] }
 
 const PAGE_SIZE = 50
 export default function AuditTrailPage() {
@@ -28,6 +30,7 @@ export default function AuditTrailPage() {
   const initialLoadRef = useRef(false)
   const [events, setEvents] = useState<AuditEvent[]>([])
   const [total, setTotal] = useState(0)
+  const [companyTimezone, setCompanyTimezone] = useState('Asia/Yangon')
   const [search, setSearch] = useState('')
   const [eventName, setEventName] = useState('')
   const [fromDate, setFromDate] = useState('')
@@ -55,6 +58,7 @@ export default function AuditTrailPage() {
       const result = data as AuditResult
       setEvents(Array.isArray(result?.events) ? result.events : [])
       setTotal(Number(result?.total_count || 0))
+      setCompanyTimezone(typeof result?.company_timezone === 'string' ? result.company_timezone : 'Asia/Yangon')
       setOffset(nextOffset)
       setSelected(null)
     } catch (cause: any) {
@@ -78,7 +82,7 @@ export default function AuditTrailPage() {
   const applyFilters = () => { void load(0) }
   const page = Math.floor(offset / PAGE_SIZE) + 1
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE))
-  const formatDate = (value: string) => new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium' }).format(new Date(value))
+  const formatDate = (value: string) => new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'medium', timeZone: companyTimezone }).format(new Date(value))
 
   return (
     <AppLayout>
@@ -140,7 +144,7 @@ export default function AuditTrailPage() {
                     <span className="flex items-center gap-1 text-xs text-slate-500"><Clock3 size={13} />{formatDate(event.created_at)}</span>
                   </div>
                   <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
-                    <span className="flex items-center gap-1"><UserRound size={13} />{event.actor_name || event.user_id || (tr.system_actor || 'System')}</span>
+                    <span className="flex items-center gap-1"><UserRound size={13} />{event.actor_name || event.actor_auth_user_id || event.user_id || (tr.system_actor || 'System')}{event.actor_role ? ` · ${event.actor_role}` : ''}</span>
                     {event.request_id && <span>Request: {event.request_id}</span>}
                     {event.is_archived && <span className="inline-flex items-center gap-1 text-amber-700"><Archive size={13} />{tr.audit_archived || 'Archived'}</span>}
                   </div>
@@ -160,13 +164,23 @@ export default function AuditTrailPage() {
           <section className="rounded-xl border bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900">
             <div className="flex items-center gap-2 font-semibold"><FileText size={17} />{tr.audit_event_detail || 'Event details'}</div>
             <dl className="mt-3 grid grid-cols-1 gap-3 text-sm md:grid-cols-2">
-              <div><dt className="text-xs text-slate-500">{tr.audit_who || 'Who'}</dt><dd className="mt-1 break-all">{selected.actor_name || selected.user_id || (tr.system_actor || 'System')}</dd></div>
+              <div><dt className="text-xs text-slate-500">{tr.audit_who || 'Who'}</dt><dd className="mt-1 break-all">{selected.actor_name || selected.actor_auth_user_id || selected.user_id || (tr.system_actor || 'System')}{selected.actor_role ? ` · ${selected.actor_role}` : ''}</dd></div>
+              <div><dt className="text-xs text-slate-500">{tr.audit_timezone || 'Company timezone'}</dt><dd className="mt-1">{companyTimezone}</dd></div>
+              <div><dt className="text-xs text-slate-500">{tr.audit_actor_id || 'Actor Auth ID'}</dt><dd className="mt-1 break-all">{selected.actor_auth_user_id || selected.user_id || '—'}</dd></div>
               <div><dt className="text-xs text-slate-500">{tr.audit_when || 'When'}</dt><dd className="mt-1">{formatDate(selected.created_at)}</dd></div>
               <div><dt className="text-xs text-slate-500">{tr.audit_what || 'What'}</dt><dd className="mt-1 break-all">{selected.event_name}</dd></div>
               <div><dt className="text-xs text-slate-500">{tr.audit_request || 'Request ID'}</dt><dd className="mt-1 break-all">{selected.request_id || '—'}</dd></div>
               {selected.is_archived && <div><dt className="text-xs text-slate-500">{tr.audit_archive_reason || 'Archive reason'}</dt><dd className="mt-1">{selected.archive_reason || '—'}</dd></div>}
               {selected.is_archived && <div><dt className="text-xs text-slate-500">{tr.audit_archived_at || 'Archived at'}</dt><dd className="mt-1">{selected.archived_at ? formatDate(selected.archived_at) : '—'}</dd></div>}
             </dl>
+            <div className="mt-4">
+              <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">{tr.audit_references || 'Related references'}</div>
+              <div className="grid grid-cols-1 gap-2 text-xs md:grid-cols-2">
+                {(['source_table','record_id','transaction_id','purchase_id','grn_id','purchase_item_id','product_id','ledger_entry_group_id','entry_group_id','reason','amount_before','amount_after'] as const).filter(key => selected.payload_json?.[key] !== undefined && selected.payload_json?.[key] !== null).map(key => (
+                  <div key={key} className="rounded-lg border p-2 dark:border-slate-700"><span className="text-slate-500">{key.replaceAll('_',' ')}</span><div className="mt-1 break-all font-medium">{String(selected.payload_json[key])}</div></div>
+                ))}
+              </div>
+            </div>
             <div className="mt-4">
               <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">{tr.audit_why || 'Why / recorded evidence'}</div>
               <pre className="max-h-96 overflow-auto rounded-lg bg-slate-950 p-3 text-xs text-slate-100">{JSON.stringify(selected.payload_json || {}, null, 2)}</pre>
