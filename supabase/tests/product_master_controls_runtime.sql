@@ -62,6 +62,18 @@ BEGIN
     SELECT 1 FROM public.products
     WHERE id='11111111-1111-4111-8111-111111111111' AND unit='ခု'
   ) THEN RAISE EXCEPTION 'Rejected unit change modified Product unit'; END IF;
+
+  -- A legacy NULL unit is displayed with the UI fallback but must remain NULL
+  -- when an unrelated Product edit sends that fallback back to the RPC.
+  PERFORM public.rpc_update_product_manual(
+    '66666666-6666-4666-8666-666666666667',
+    'Legacy Null Unit Updated', 25, 5, NULL, 'ခု', 'Metadata-only edit'
+  );
+  IF NOT EXISTS (
+    SELECT 1 FROM public.products
+    WHERE id='66666666-6666-4666-8666-666666666667'
+      AND name='Legacy Null Unit Updated' AND unit IS NULL
+  ) THEN RAISE EXCEPTION 'Metadata edit changed a legacy NULL Product unit'; END IF;
 END
 $unit_immutability$;
 
