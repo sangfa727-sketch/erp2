@@ -9,12 +9,12 @@ DECLARE
   v_events jsonb;
 BEGIN
   v_result := public.rpc_list_audit_trail(null,null,null,null,50,0);
-  IF (v_result->>'total_count')::integer <> 2 OR jsonb_array_length(v_result->'events') <> 2 THEN
+  IF (v_result->>'total_count')::integer <> 3 OR jsonb_array_length(v_result->'events') <> 3 THEN
     RAISE EXCEPTION 'Expected exactly two company-A events including archive; got %',v_result;
   END IF;
   v_events := v_result->'events';
   v_result := public.rpc_list_audit_trail(null,null,null,null,1,0);
-  IF (v_result->>'total_count')::integer <> 2 OR jsonb_array_length(v_result->'events') <> 1 THEN
+  IF (v_result->>'total_count')::integer <> 3 OR jsonb_array_length(v_result->'events') <> 1 THEN
     RAISE EXCEPTION 'Pagination must return one row while preserving total count: %',v_result;
   END IF;
   IF v_events::text ILIKE '%SECRET_COMPANY_B_EVENT%' OR v_events::text ILIKE '%must not leak%' THEN
@@ -29,7 +29,10 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM jsonb_array_elements(v_events) e WHERE e->>'event_name'='manual_bank_account_updated' AND (e->>'is_archived')::boolean AND e->>'archive_reason'='retention') THEN
     RAISE EXCEPTION 'Archived event history missing: %',v_events;
   END IF;
-  IF (SELECT count(*) FROM public.audit_events) <> 1 OR (SELECT count(*) FROM public.audit_event_archive) <> 1 THEN
+  IF NOT EXISTS (SELECT 1 FROM jsonb_array_elements(v_events) e WHERE e->>'event_name'='LEGACY_POS_SALE_POSTED' AND e->>'actor_attribution_status'='not_recorded') THEN
+    RAISE EXCEPTION 'Legacy event without actor must be explicitly marked as not recorded: %',v_events;
+  END IF;
+  IF (SELECT count(*) FROM public.audit_events) <> 2 OR (SELECT count(*) FROM public.audit_event_archive) <> 1 THEN
     RAISE EXCEPTION 'Direct table RLS did not isolate this company';
   END IF;
   v_result := public.rpc_list_audit_trail(null,null,'2026-12-20'::date,'2026-12-20'::date,50,0);
