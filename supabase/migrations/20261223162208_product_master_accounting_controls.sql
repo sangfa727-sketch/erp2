@@ -319,7 +319,7 @@ $function$;
 
 DROP TRIGGER IF EXISTS trg_guard_purchase_item_active_product ON public.purchase_items;
 CREATE TRIGGER trg_guard_purchase_item_active_product
-BEFORE INSERT OR UPDATE OF purchase_id, product_id ON public.purchase_items
+BEFORE INSERT OR UPDATE OF purchase_id, product_id, qty ON public.purchase_items
 FOR EACH ROW EXECUTE FUNCTION public.fn_guard_purchase_item_active_product();
 
 REVOKE ALL ON FUNCTION public.fn_guard_purchase_item_active_product()
