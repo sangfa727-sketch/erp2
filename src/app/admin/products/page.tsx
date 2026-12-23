@@ -121,7 +121,7 @@ export default function AdminProductsPage() {
   const handleSave = async () => {
     const d = modal.data
     if (!String(d.name || '').trim()) { setMsg(t.prod_err_name); return }
-    if (modal.mode === 'edit' && (!String(d.reason || '').trim() || String(d.reason).trim().length > 500)) { setMsg('ပြင်ဆင်ရသည့် အကြောင်းပြချက်ကို စာလုံး ၅၀၀ အတွင်း မဖြစ်မနေဖြည့်ပါ။'); return }
+    if (modal.mode === 'edit' && (!String(d.reason || '').trim() || String(d.reason).trim().length > 500)) { setMsg(t.prod_reason_required); return }
     if (!Number.isFinite(Number(d.selling_price)) || Number(d.selling_price) <= 0) { setMsg(t.prod_err_price); return }
     if ((modal.mode === 'add' && (!Number.isFinite(Number(d.base_cost || 0)) || Number(d.base_cost || 0) < 0))
       || !Number.isFinite(Number(d.reorder_level ?? 5)) || Number(d.reorder_level ?? 5) < 0) {
@@ -178,7 +178,7 @@ export default function AdminProductsPage() {
   const handleArchive = async () => {
     const id = archiveModal.id
     const reason = archiveModal.reason.trim()
-    if (!id || !reason || reason.length > 500) { setLoadError('Archive လုပ်ရသည့် အကြောင်းပြချက်ကို စာလုံး ၅၀၀ အတွင်း မဖြစ်မနေဖြည့်ပါ။'); return }
+    if (!id || !reason || reason.length > 500) { setLoadError(t.prod_reason_required); return }
     setArchiveModal(s=>({...s,open:false}))
     try {
         const companyId = await getCompanyId()
@@ -559,10 +559,10 @@ export default function AdminProductsPage() {
               )}
               {modal.mode === 'edit' && (
                 <div>
-                  <label className="block text-xs font-medium mb-1 text-ink-secondary">ပြင်ဆင်ရသည့် အကြောင်းပြချက် (မဖြစ်မနေ)</label>
+                  <label className="block text-xs font-medium mb-1 text-ink-secondary">{t.prod_edit_reason_label}</label>
                   <textarea maxLength={500} required value={modal.data.reason || ''} onChange={e => setModal(m => ({...m,data:{...m.data,reason:e.target.value}}))}
                     className="w-full min-h-20 p-3 rounded-xl text-sm outline-none focus:ring-2 focus:ring-blue-500 bg-canvas border border-line text-ink"
-                    placeholder="ဥပမာ - ရောင်းဈေးအသစ် အတည်ပြုချက်အရ ပြင်ဆင်သည်" />
+                    placeholder={t.prod_edit_reason_placeholder} />
                 </div>
               )}
               <div className="grid grid-cols-2 gap-3">
@@ -616,7 +616,7 @@ export default function AdminProductsPage() {
             {reverseMsg && <p role="alert" className="text-sm text-danger mt-3">{reverseMsg}</p>}
             <div className="flex gap-2 mt-4">
               <button onClick={()=>!reverseSaving&&setReverseModal(s=>({...s,open:false}))} disabled={reverseSaving}
-                className="material-control flex-1 min-h-12 rounded-xl border border-line text-ink">မလုပ်တော့ပါ</button>
+                className="material-control flex-1 min-h-12 rounded-xl border border-line text-ink">{t.prod_archive_cancel}</button>
               <button onClick={handleReverseOpeningStock} disabled={reverseSaving}
                 className="material-control flex-1 min-h-12 rounded-xl text-white bg-[var(--color-primary)] disabled:opacity-50">
                 {reverseSaving?'ပြန်ပယ်နေသည်…':'Reverse လုပ်မည်'}
@@ -707,15 +707,15 @@ export default function AdminProductsPage() {
       {archiveModal.open && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="archive-reason-title">
           <div className="w-full max-w-md rounded-2xl border border-line bg-surface-1 p-5 shadow-xl">
-            <h2 id="archive-reason-title" className="text-lg font-semibold text-ink">Product Archive</h2>
+            <h2 id="archive-reason-title" className="text-lg font-semibold text-ink">{t.btn_archive}</h2>
             <p className="mt-2 text-sm text-ink-secondary">{t.prod_archive_confirm}</p>
-            <label className="mt-4 mb-1 block text-xs font-medium text-ink-secondary">Archive လုပ်ရသည့် အကြောင်းပြချက် (မဖြစ်မနေ)</label>
+            <label className="mt-4 mb-1 block text-xs font-medium text-ink-secondary">{t.prod_archive_reason_label}</label>
             <textarea autoFocus maxLength={500} value={archiveModal.reason} onChange={e=>setArchiveModal(s=>({...s,reason:e.target.value}))}
               className="w-full min-h-24 rounded-xl border border-line bg-canvas p-3 text-sm text-ink outline-none focus:ring-2 focus:ring-blue-500"
-              placeholder="ဥပမာ - ပစ္စည်းအသုံးမပြုတော့သဖြင့် စာရင်းပိတ်သိမ်းသည်" />
+              placeholder={t.prod_archive_reason_placeholder} />
             <div className="mt-4 grid grid-cols-2 gap-3">
               <button type="button" onClick={()=>setArchiveModal({open:false,id:'',reason:''})} className="min-h-11 rounded-xl border border-line px-3 text-sm text-ink">မလုပ်တော့ပါ</button>
-              <button type="button" disabled={!archiveModal.reason.trim()} onClick={()=>void handleArchive()} className="min-h-11 rounded-xl bg-red-500 px-3 text-sm font-medium text-white disabled:opacity-50">Archive လုပ်မည်</button>
+              <button type="button" disabled={!archiveModal.reason.trim()} onClick={()=>void handleArchive()} className="min-h-11 rounded-xl bg-red-500 px-3 text-sm font-medium text-white disabled:opacity-50">{t.prod_archive_action}</button>
             </div>
           </div>
         </div>
