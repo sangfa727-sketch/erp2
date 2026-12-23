@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS public.contact_creation_requests (
   company_id uuid NOT NULL REFERENCES public.companies(id) ON DELETE CASCADE,
   idempotency_key text NOT NULL CHECK (length(idempotency_key) BETWEEN 8 AND 128),
   request_hash text NOT NULL CHECK (request_hash ~ '^[0-9a-f]{64}$'),
-  contact_id uuid NOT NULL REFERENCES public.contacts(id) ON DELETE CASCADE,
+  contact_id uuid NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (company_id, idempotency_key)
 );
