@@ -69,7 +69,7 @@ begin
     raise exception 'Audit date range is invalid' using errcode = '22023';
   end if;
 
-  select coalesce(nullif(c.timezone, ''), 'Asia/Yangon')
+  select coalesce(nullif(c.accounting_timezone, ''), 'Asia/Yangon')
     into v_timezone
   from public.companies c
   where c.id = v_company_id;
