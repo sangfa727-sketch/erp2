@@ -177,14 +177,11 @@ jobs:
 
           # Fetch the complete applied remote history into this disposable workspace.
           # The directory starts empty, so migration fetch cannot overwrite repository files.
-          supabase --workdir "$TARGETED_WORKDIR" migration fetch --remote="$SUPABASE_DB_URL"
+          supabase --workdir "$TARGETED_WORKDIR" migration fetch --remote="$SUPABASE_DB_URL" --yes
 
           # Add exactly one reviewed local migration after fetching remote-applied history.
           cp supabase/migrations/20261223100000_secure_contact_creation.sql \
             "$TARGETED_WORKDIR/supabase/migrations/20261223100000_secure_contact_creation.sql"
-          test "$(find "$TARGETED_WORKDIR/supabase/migrations" -maxdepth 1 -type f -name '*.sql' | wc -l)" -eq \
-            "$(supabase --workdir "$TARGETED_WORKDIR" migration list --remote="$SUPABASE_DB_URL" | awk 'BEGIN{n=0} /^[[:space:]]*[0-9]+[[:space:]]*│[[:space:]]*[0-9]+[[:space:]]*│/{n++} END{print n+1}')" || true
-
           supabase --workdir "$TARGETED_WORKDIR" migration list --remote="$SUPABASE_DB_URL" \
             | tee "$RUNNER_TEMP/targeted-migration-history.txt"
           node scripts/verify-production-migration-history.mjs \
