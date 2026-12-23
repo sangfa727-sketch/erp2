@@ -138,6 +138,36 @@ BEGIN
  END IF;
 END
 $finance_read$;
+-- Finance permission denial must fail before any review state is read or changed.
+SELECT set_config('test.permissions','shipments',false);
+DO $finance_denial$
+DECLARE failed boolean:=false;
+BEGIN
+ BEGIN
+  PERFORM public.rpc_review_shipment_cost_line_v1(
+   '00000000-0000-4000-8000-000000000001','approved',NULL,'finance-denial-0001');
+ EXCEPTION WHEN insufficient_privilege THEN failed:=true;
+ END;
+ IF NOT failed THEN RAISE EXCEPTION 'Non-Finance Shipment user reached the approval RPC'; END IF;
+END
+$finance_denial$;
+
+-- A Finance user mapped only to Company A cannot act in Company B.
+SELECT set_config('test.company_id','10000000-0000-4000-8000-000000000099',false);
+SELECT set_config('test.permissions','finance,shipments',false);
+DO $tenant_denial$
+DECLARE failed boolean:=false;
+BEGIN
+ BEGIN
+  PERFORM public.rpc_review_shipment_cost_line_v1(
+   '00000000-0000-4000-8000-000000000001','approved',NULL,'tenant-denial-0001');
+ EXCEPTION WHEN insufficient_privilege THEN failed:=true;
+ END;
+ IF NOT failed THEN RAISE EXCEPTION 'Company A profile crossed into Company B approval scope'; END IF;
+END
+$tenant_denial$;
+
+SELECT set_config('test.company_id','10000000-0000-4000-8000-000000000001',false);
 SELECT set_config('test.permissions','finance,shipments',false);
 DO $acl$
 DECLARE failed boolean:=false;
