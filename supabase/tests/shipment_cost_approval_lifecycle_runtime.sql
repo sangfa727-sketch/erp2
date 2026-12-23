@@ -30,6 +30,13 @@ BEGIN
 END
 $seed$;
 
+-- Exercise the real Supabase identity mapping: auth.uid() differs from profiles.id.
+UPDATE public.profiles SET auth_user_id=CASE id
+ WHEN '20000000-0000-4000-8000-000000000001'::uuid THEN '21000000-0000-4000-8000-000000000001'
+ WHEN '20000000-0000-4000-8000-000000000002'::uuid THEN '21000000-0000-4000-8000-000000000002'
+ WHEN '20000000-0000-4000-8000-000000000003'::uuid THEN '21000000-0000-4000-8000-000000000003'
+ ELSE auth_user_id END;
+
 DO $lifecycle$
 DECLARE
  creator_id uuid:='20000000-0000-4000-8000-000000000002';
@@ -118,7 +125,7 @@ $lifecycle$;
 
 SET ROLE authenticated;
 SELECT set_config('test.company_id','10000000-0000-4000-8000-000000000001',false);
-SELECT set_config('test.user_id','20000000-0000-4000-8000-000000000003',false);
+SELECT set_config('test.user_id','21000000-0000-4000-8000-000000000003',false);
 SELECT set_config('test.permissions','finance',false);
 DO $finance_read$
 DECLARE cost_count integer; event_count integer;
