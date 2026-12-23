@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import AppLayout from '@/components/layout/AppLayout'
 import { createClient } from '@/lib/supabase'
 import { useI18n } from '@/lib/i18n'
@@ -30,6 +30,7 @@ export default function AuditTrailPage() {
   const { t } = useI18n()
   const tr = t as any
   const supabase = useMemo(() => createClient(), [])
+  const initialLoadRef = useRef(false)
   const [events, setEvents] = useState<AuditEvent[]>([])
   const [total, setTotal] = useState(0)
   const [search, setSearch] = useState('')
@@ -73,7 +74,11 @@ export default function AuditTrailPage() {
     }
   }, [supabase, offset, fromDate, toDate, eventName, search, tr.audit_permission_denied, tr.audit_load_failed])
 
-  useEffect(() => { void load(0) }, []) // initial load only; filters are applied explicitly
+  useEffect(() => {
+    if (initialLoadRef.current) return
+    initialLoadRef.current = true
+    void load(0)
+  }, [load]) // subsequent filter edits do not fetch until Apply is pressed
 
   const applyFilters = () => { void load(0) }
   const page = Math.floor(offset / PAGE_SIZE) + 1
