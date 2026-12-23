@@ -8,6 +8,7 @@ on:
       - 'supabase/functions/discrepancy-evidence-finalize/**'
       - 'supabase/tests/discrepancy_case_runtime.sql'
       - '.github/workflows/discrepancy-case-runtime.yml'
+      - '.github/workflows/supabase-production-migrate.yml'
   push:
     branches: [main]
     paths:
@@ -16,6 +17,7 @@ on:
       - 'supabase/functions/discrepancy-evidence-finalize/**'
       - 'supabase/tests/discrepancy_case_runtime.sql'
       - '.github/workflows/discrepancy-case-runtime.yml'
+      - '.github/workflows/supabase-production-migrate.yml'
 
 permissions:
   contents: read
