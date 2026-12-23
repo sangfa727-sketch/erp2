@@ -144,7 +144,7 @@ jobs:
               | tee "$RUNNER_TEMP/preflight-targeted-migration-history.txt"
             node scripts/verify-production-migration-history.mjs \
               "$RUNNER_TEMP/preflight-targeted-migration-history.txt" "$EXPECTED_MIGRATION"
-            supabase --workdir "$PREFLIGHT_WORKDIR" db push --dry-run --remote="$SUPABASE_DB_URL"
+            supabase --workdir "$PREFLIGHT_WORKDIR" db push --dry-run --include-all --remote="$SUPABASE_DB_URL"
           else
             echo "Inventory-only PREFLIGHT complete; no individual migration was dry-run."
           fi
@@ -216,11 +216,11 @@ jobs:
             | tee "$RUNNER_TEMP/targeted-migration-history.txt"
           node scripts/verify-production-migration-history.mjs \
             "$RUNNER_TEMP/targeted-migration-history.txt" "$EXPECTED_PENDING_MIGRATIONS"
-          supabase --workdir "$TARGETED_WORKDIR" db push --dry-run --remote="$SUPABASE_DB_URL"
+          supabase --workdir "$TARGETED_WORKDIR" db push --dry-run --include-all --remote="$SUPABASE_DB_URL"
 
           # migration up reads only this isolated directory. The fetched remote versions are
           # already applied; the one copied file is the only pending migration it can execute.
-          supabase --workdir "$TARGETED_WORKDIR" migration up --remote="$SUPABASE_DB_URL" --yes
+          supabase --workdir "$TARGETED_WORKDIR" migration up --include-all --remote="$SUPABASE_DB_URL" --yes
 
           supabase --workdir "$TARGETED_WORKDIR" migration list --remote="$SUPABASE_DB_URL" \
             | tee "$RUNNER_TEMP/targeted-post-apply-history.txt"
