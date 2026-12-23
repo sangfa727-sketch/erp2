@@ -21,11 +21,6 @@ type AuditEvent = {
 type AuditResult = { total_count: number; limit: number; offset: number; events: AuditEvent[] }
 
 const PAGE_SIZE = 50
-const localDate = (date: Date) => {
-  const adjusted = new Date(date.getTime() - date.getTimezoneOffset() * 60000)
-  return adjusted.toISOString().slice(0, 10)
-}
-
 export default function AuditTrailPage() {
   const { t } = useI18n()
   const tr = t as any
@@ -35,8 +30,8 @@ export default function AuditTrailPage() {
   const [total, setTotal] = useState(0)
   const [search, setSearch] = useState('')
   const [eventName, setEventName] = useState('')
-  const [fromDate, setFromDate] = useState(() => localDate(new Date(Date.now() - 30 * 86400000)))
-  const [toDate, setToDate] = useState(() => localDate(new Date()))
+  const [fromDate, setFromDate] = useState('')
+  const [toDate, setToDate] = useState('')
   const [offset, setOffset] = useState(0)
   const [selected, setSelected] = useState<AuditEvent | null>(null)
   const [loading, setLoading] = useState(true)
