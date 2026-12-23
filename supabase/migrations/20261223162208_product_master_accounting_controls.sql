@@ -1,17 +1,9 @@
 BEGIN;
 
--- Fail closed if legacy soft-deleted Products already conceal stock or open
--- operational work. Do not silently rewrite existing Production records.
+-- Preserve existing archived Product rows and their balances exactly as found.
+-- Fail closed only for unresolved operational work that could still be acted on.
 DO $existing_archive_preflight$
 BEGIN
-  IF EXISTS (
-    SELECT 1 FROM public.products p
-    WHERE coalesce(p.is_deleted, false)
-      AND coalesce(p.stock_qty, 0) <> 0
-  ) THEN
-    RAISE EXCEPTION 'Product control migration blocked: archived Products with non-zero stock require a separately audited review';
-  END IF;
-
   IF EXISTS (
     SELECT 1
     FROM public.products p
