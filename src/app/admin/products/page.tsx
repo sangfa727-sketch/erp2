@@ -574,11 +574,18 @@ export default function AdminProductsPage() {
                 </div>
                 <div>
                   <label className="block text-xs font-medium mb-1 text-ink-secondary">{t.prod_field_unit}</label>
-                  <ERPSelect value={modal.data.unit || 'ခု'} onChange={e => setModal(m => ({ ...m, data: { ...m.data, unit: e.target.value } }))}
-                    className="w-full p-2.5 rounded-xl text-sm outline-none transition-all bg-canvas border border-line text-ink"
-                   >
-                    {uoms.map(u => <option key={u} value={u}>{u}</option>)}
-                  </ERPSelect>
+                  {modal.mode === 'add' ? (
+                    <ERPSelect value={modal.data.unit || 'ခု'} onChange={e => setModal(m => ({ ...m, data: { ...m.data, unit: e.target.value } }))}
+                      className="w-full p-2.5 rounded-xl text-sm outline-none transition-all bg-canvas border border-line text-ink"
+                     >
+                      {uoms.map(u => <option key={u} value={u}>{u}</option>)}
+                    </ERPSelect>
+                  ) : (
+                    <>
+                      <p className="w-full p-2.5 rounded-xl text-sm bg-canvas border border-line text-ink">{modal.data.unit || 'ခု'}</p>
+                      <p className="mt-1 text-xs text-ink-secondary">{t.prod_unit_immutable_note}</p>
+                    </>
+                  )}
                 </div>
               </div>
             </div>
