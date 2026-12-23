@@ -6,7 +6,6 @@ import { useEffect, useRef, useState } from 'react'
 import AppLayout from '@/components/layout/AppLayout'
 import { useI18n } from '@/lib/i18n'
 import { ShoppingCart, TriangleAlert } from 'lucide-react'
-import ConfirmModal from '@/components/ui/ConfirmModal'
 import { createClient } from '@/lib/supabase'
 import { getDb } from '@/lib/db'
 
@@ -64,10 +63,7 @@ export default function AdminProductsPage() {
   const [reverseMsg, setReverseMsg] = useState('')
   const [newCatName, setNewCatName] = useState('')
   const supabase = createClient()
-  const [confirmState, setConfirmState] = useState<{open:boolean;msg:string;cb:()=>void}>({open:false,msg:'',cb:()=>{}})
   const [archiveModal, setArchiveModal] = useState<{open:boolean;id:string;reason:string}>({open:false,id:'',reason:''})
-  const showConfirm = (msg: string, cb: ()=>void) => setConfirmState({open:true,msg,cb})
-  const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
 
   const fetchAll = async (targetPage = page, targetSearch = search) => {
     const request = ++fetchRequestRef.current
@@ -724,8 +720,6 @@ export default function AdminProductsPage() {
           </div>
         </div>
       )}
-      <ConfirmModal open={confirmState.open} message={confirmState.msg}
-        onConfirm={()=>{hideConfirm();confirmState.cb()}} onCancel={hideConfirm} />
     </AppLayout>
   )
 }
