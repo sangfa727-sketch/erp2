@@ -714,7 +714,7 @@ export default function AdminProductsPage() {
               className="w-full min-h-24 rounded-xl border border-line bg-canvas p-3 text-sm text-ink outline-none focus:ring-2 focus:ring-blue-500"
               placeholder={t.prod_archive_reason_placeholder} />
             <div className="mt-4 grid grid-cols-2 gap-3">
-              <button type="button" onClick={()=>setArchiveModal({open:false,id:'',reason:''})} className="min-h-11 rounded-xl border border-line px-3 text-sm text-ink">မလုပ်တော့ပါ</button>
+              <button type="button" onClick={()=>setArchiveModal({open:false,id:'',reason:''})} className="min-h-11 rounded-xl border border-line px-3 text-sm text-ink">{t.prod_archive_cancel}</button>
               <button type="button" disabled={!archiveModal.reason.trim()} onClick={()=>void handleArchive()} className="min-h-11 rounded-xl bg-red-500 px-3 text-sm font-medium text-white disabled:opacity-50">{t.prod_archive_action}</button>
             </div>
           </div>
