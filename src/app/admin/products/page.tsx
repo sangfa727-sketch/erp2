@@ -65,6 +65,7 @@ export default function AdminProductsPage() {
   const [newCatName, setNewCatName] = useState('')
   const supabase = createClient()
   const [confirmState, setConfirmState] = useState<{open:boolean;msg:string;cb:()=>void}>({open:false,msg:'',cb:()=>{}})
+  const [archiveModal, setArchiveModal] = useState<{open:boolean;id:string;reason:string}>({open:false,id:'',reason:''})
   const showConfirm = (msg: string, cb: ()=>void) => setConfirmState({open:true,msg,cb})
   const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
 
@@ -118,12 +119,13 @@ export default function AdminProductsPage() {
   },[page,search])
 
   const openAdd = () => setModal({ open: true, mode: 'add', data: { ...EMPTY } })
-  const openEdit = (p: Product) => setModal({ open: true, mode: 'edit', data: { ...p } })
+  const openEdit = (p: Product) => setModal({ open: true, mode: 'edit', data: { ...p, reason: '' } })
   const closeModal = () => { setModal({ open: false, mode: 'add', data: EMPTY }); setMsg('') }
 
   const handleSave = async () => {
     const d = modal.data
     if (!String(d.name || '').trim()) { setMsg(t.prod_err_name); return }
+    if (modal.mode === 'edit' && (!String(d.reason || '').trim() || String(d.reason).trim().length > 500)) { setMsg('ပြင်ဆင်ရသည့် အကြောင်းပြချက်ကို စာလုံး ၅၀၀ အတွင်း မဖြစ်မနေဖြည့်ပါ။'); return }
     if (!Number.isFinite(Number(d.selling_price)) || Number(d.selling_price) <= 0) { setMsg(t.prod_err_price); return }
     if ((modal.mode === 'add' && (!Number.isFinite(Number(d.base_cost || 0)) || Number(d.base_cost || 0) < 0))
       || !Number.isFinite(Number(d.reorder_level ?? 5)) || Number(d.reorder_level ?? 5) < 0) {
@@ -159,6 +161,7 @@ export default function AdminProductsPage() {
             p_reorder_level: values.reorder_level,
             p_category_id: values.category_id,
             p_unit: values.unit,
+            p_reason: String(d.reason).trim(),
           })
       if (result.error) throw result.error
       closeModal()
@@ -173,12 +176,21 @@ export default function AdminProductsPage() {
   }
 
   const handleDelete = (id: string) => {
-    showConfirm(t.prod_archive_confirm, async () => {
+    setArchiveModal({open:true,id,reason:''})
+  }
+
+  const handleArchive = async () => {
+    const id = archiveModal.id
+    const reason = archiveModal.reason.trim()
+    if (!id || !reason || reason.length > 500) { setLoadError('Archive လုပ်ရသည့် အကြောင်းပြချက်ကို စာလုံး ၅၀၀ အတွင်း မဖြစ်မနေဖြည့်ပါ။'); return }
+    setArchiveModal(s=>({...s,open:false}))
+    try {
       try {
         const companyId = await getCompanyId()
         if (!companyId) throw new Error('Missing company context')
         const { error } = await supabase.rpc('rpc_archive_product_manual', {
           p_product_id: id,
+          p_reason: reason,
         })
         if (error) throw error
         await fetchAll()
@@ -196,7 +208,6 @@ export default function AdminProductsPage() {
           setLoadError('ကုန်ပစ္စည်းကို Archive မလုပ်နိုင်ပါ။ ခွင့်ပြုချက်နှင့် စာရင်းအခြေအနေကို စစ်ဆေးပါ။')
         }
       }
-    })
   }
 
   const handleAddCategory = async () => {
@@ -551,6 +562,14 @@ export default function AdminProductsPage() {
                   Cost နှင့် Stock ကို Product Master မှ တိုက်ရိုက်မပြင်နိုင်ပါ။ Purchase/GRN၊ Opening Stock သို့မဟုတ် Inventory Adjustment မှသာ စာရင်းထိန်းချုပ်မှုဖြင့် ပြောင်းလဲနိုင်သည်။
                 </p>
               )}
+              {modal.mode === 'edit' && (
+                <div>
+                  <label className="block text-xs font-medium mb-1 text-ink-secondary">ပြင်ဆင်ရသည့် အကြောင်းပြချက် (မဖြစ်မနေ)</label>
+                  <textarea maxLength={500} required value={modal.data.reason || ''} onChange={e => setModal(m => ({...m,data:{...m.data,reason:e.target.value}}))}
+                    className="w-full min-h-20 p-3 rounded-xl text-sm outline-none focus:ring-2 focus:ring-blue-500 bg-canvas border border-line text-ink"
+                    placeholder="ဥပမာ - ရောင်းဈေးအသစ် အတည်ပြုချက်အရ ပြင်ဆင်သည်" />
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium mb-1 text-ink-secondary">{t.prod_field_reorder}</label>
@@ -690,6 +709,22 @@ export default function AdminProductsPage() {
           </div>
         </div>
       )}</ERPModal>
+      {archiveModal.open && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="archive-reason-title">
+          <div className="w-full max-w-md rounded-2xl border border-line bg-surface-1 p-5 shadow-xl">
+            <h2 id="archive-reason-title" className="text-lg font-semibold text-ink">Product Archive</h2>
+            <p className="mt-2 text-sm text-ink-secondary">{t.prod_archive_confirm}</p>
+            <label className="mt-4 mb-1 block text-xs font-medium text-ink-secondary">Archive လုပ်ရသည့် အကြောင်းပြချက် (မဖြစ်မနေ)</label>
+            <textarea autoFocus maxLength={500} value={archiveModal.reason} onChange={e=>setArchiveModal(s=>({...s,reason:e.target.value}))}
+              className="w-full min-h-24 rounded-xl border border-line bg-canvas p-3 text-sm text-ink outline-none focus:ring-2 focus:ring-blue-500"
+              placeholder="ဥပမာ - ပစ္စည်းအသုံးမပြုတော့သဖြင့် စာရင်းပိတ်သိမ်းသည်" />
+            <div className="mt-4 grid grid-cols-2 gap-3">
+              <button type="button" onClick={()=>setArchiveModal({open:false,id:'',reason:''})} className="min-h-11 rounded-xl border border-line px-3 text-sm text-ink">မလုပ်တော့ပါ</button>
+              <button type="button" disabled={!archiveModal.reason.trim()} onClick={()=>void handleArchive()} className="min-h-11 rounded-xl bg-red-500 px-3 text-sm font-medium text-white disabled:opacity-50">Archive လုပ်မည်</button>
+            </div>
+          </div>
+        </div>
+      )}
       <ConfirmModal open={confirmState.open} message={confirmState.msg}
         onConfirm={()=>{hideConfirm();confirmState.cb()}} onCancel={hideConfirm} />
     </AppLayout>
