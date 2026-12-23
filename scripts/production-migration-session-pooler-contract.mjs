@@ -14,6 +14,7 @@ if (!applyJob.includes('supabase --workdir "$TARGETED_WORKDIR" db push --dry-run
 if (applyJob.includes('db push --remote="$SUPABASE_DB_URL" --yes')) throw new Error('APPLY must never execute db push against Production.');
 if (workflow.includes('--include-all')) throw new Error('The one-migration Production workflow must never enable out-of-order bulk migration application.');
 if (!applyJob.includes('migration fetch --remote="$SUPABASE_DB_URL"')) throw new Error('APPLY must fetch the complete remote-applied history into the disposable workspace first.');
+if (count('migration fetch --remote="$SUPABASE_DB_URL" --yes') !== 2) throw new Error('Both isolated migration fetches must be non-interactive and confined to disposable workspaces.');
 if (!applyJob.includes('cp supabase/migrations/20261223100000_secure_contact_creation.sql')) throw new Error('APPLY must add only the explicitly approved contact-creation migration to the isolated workspace.');
 if (!applyJob.includes('migration up --remote="$SUPABASE_DB_URL" --yes')) throw new Error('APPLY must use migration up against the isolated workspace, not db push.');
 if (!applyJob.includes('targeted-post-apply-history.txt')) throw new Error('APPLY must verify the isolated migration history is fully reconciled after execution.');
