@@ -56,6 +56,7 @@ jobs:
       - name: Audit Trail Viewer PostgreSQL runtime
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/audit_trail_test
+          PGPASSWORD: postgres
         run: |
           createdb -h localhost -U postgres audit_trail_test
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/audit_trail_viewer_fixture.sql
