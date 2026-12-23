@@ -14,7 +14,7 @@ test('contact creation is an authenticated, tenant-derived, permission-checked R
   assert.match(migration, /set search_path = pg_catalog, extensions, public, pg_temp/i)
   assert.match(migration, /current_company_id\(\)/)
   assert.match(migration, /fn_assert_manual_permission/)
-  assert.match(migration, /auth\.uid\(\) is null/)
+  assert.match(migration, /auth\.uid\(\) is null/i)
   assert.doesNotMatch(migration, /p_company_id\s+uuid/i)
 })
 
