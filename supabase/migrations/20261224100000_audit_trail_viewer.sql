@@ -1,4 +1,9 @@
 -- Read-only, tenant-scoped Audit Trail Viewer.
+create index if not exists audit_events_company_created_id_idx
+  on public.audit_events(company_id, created_at desc, id desc);
+create index if not exists audit_event_archive_company_created_id_idx
+  on public.audit_event_archive(company_id, created_at desc, event_id desc);
+
 -- The caller cannot choose a company_id; the active company is resolved from Auth.
 create or replace function public.rpc_list_audit_trail(
   p_event_name text default null,
@@ -72,7 +77,15 @@ begin
         or e.event_id::text ilike '%' || v_search || '%'
       )
   )
-  select count(*),
+  , total as (
+    select count(*)::bigint as total_count from filtered
+  ),
+  page_rows as (
+    select * from filtered
+    order by created_at desc, event_id desc
+    limit p_limit offset p_offset
+  )
+  select total.total_count,
          coalesce(
            jsonb_agg(
              jsonb_build_object(
@@ -91,11 +104,9 @@ begin
            '[]'::jsonb
          )
     into v_total, v_events
-  from (
-    select * from filtered
-    order by created_at desc, event_id desc
-    limit p_limit offset p_offset
-  ) f;
+  from total
+  left join page_rows f on true
+  group by total.total_count;
 
   return jsonb_build_object(
     'total_count', v_total,
