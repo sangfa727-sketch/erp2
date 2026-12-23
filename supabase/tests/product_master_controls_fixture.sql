@@ -124,6 +124,12 @@ VALUES
  ('44444444-4444-4444-8444-444444444444','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','SKU-A3','Pending Purchase',40,45,90,0),
  ('55555555-5555-4555-8555-555555555555','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','SKU-A4','Archive Me',25,30,70,0),
  ('77777777-7777-4777-8777-777777777777','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','SKU-A5','Pending Damage',25,30,70,0);
+-- Legacy archived test fixtures model the user's confirmed non-live stock data.
+-- Migration must preserve both the archive flag and exact quantities.
+INSERT INTO public.products(id,company_id,sku,name,base_cost,landing_cost,selling_price,stock_qty,is_deleted)
+VALUES
+ ('99999999-9999-4999-8999-999999999991','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','LEGACY-ARCH-A','Legacy archived test stock A',10,12,20,228,true),
+ ('99999999-9999-4999-8999-999999999992','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','LEGACY-ARCH-B','Legacy archived test stock B',10,12,20,20,true);
 INSERT INTO public.purchases(id,company_id,is_received)
 VALUES ('66666666-6666-4666-8666-666666666666','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
 INSERT INTO public.purchase_items(purchase_id,product_id,qty,received_qty)
