@@ -50,6 +50,9 @@ $tenant_and_archive$;
 SELECT set_config('test.audit_permission','false',false);
 DO $permission_denied$
 BEGIN
+  IF (SELECT count(*) FROM public.audit_events) <> 0 OR (SELECT count(*) FROM public.audit_event_archive) <> 0 THEN
+    RAISE EXCEPTION 'Direct table SELECT bypassed the dedicated audit permission';
+  END IF;
   BEGIN
     PERFORM public.rpc_list_audit_trail(null,null,null,null,50,0);
     RAISE EXCEPTION 'Caller without audit_trail permission was allowed';
