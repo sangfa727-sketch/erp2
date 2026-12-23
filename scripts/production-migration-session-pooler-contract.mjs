@@ -12,6 +12,7 @@ if (count('db push --dry-run --remote="$SUPABASE_DB_URL"') !== 1) throw new Erro
 const applyJob = workflow.slice(workflow.indexOf('  apply:\n'));
 if (!applyJob.includes('supabase --workdir "$TARGETED_WORKDIR" db push --dry-run --remote="$SUPABASE_DB_URL"')) throw new Error('APPLY must dry-run only the isolated workspace containing the approved migration.');
 if (applyJob.includes('db push --remote="$SUPABASE_DB_URL" --yes')) throw new Error('APPLY must never execute db push against Production.');
+if (workflow.includes('--include-all')) throw new Error('The one-migration Production workflow must never enable out-of-order bulk migration application.');
 if (!applyJob.includes('migration fetch --remote="$SUPABASE_DB_URL"')) throw new Error('APPLY must fetch the complete remote-applied history into the disposable workspace first.');
 if (!applyJob.includes('cp supabase/migrations/20261223100000_secure_contact_creation.sql')) throw new Error('APPLY must add only the explicitly approved contact-creation migration to the isolated workspace.');
 if (!applyJob.includes('migration up --remote="$SUPABASE_DB_URL" --yes')) throw new Error('APPLY must use migration up against the isolated workspace, not db push.');
