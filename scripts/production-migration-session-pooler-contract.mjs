@@ -22,7 +22,7 @@ if (count('migration fetch --remote="$SUPABASE_DB_URL" --yes') !== 2) throw new 
 if (!applyJob.includes('[[ ! "$EXPECTED_PENDING_MIGRATIONS" =~ ^[0-9]{14}$ ]]')) throw new Error('APPLY must accept exactly one explicit 14-digit migration version.');
 if (!applyJob.includes('find supabase/migrations -maxdepth 1 -type f -name "${EXPECTED_PENDING_MIGRATIONS}_*.sql" -print')) throw new Error('APPLY must resolve exactly one migration file from the approved version.');
 if (!applyJob.includes('cp "$TARGET_FILE" "$TARGETED_WORKDIR/supabase/migrations/$TARGET_NAME"')) throw new Error('APPLY must copy only the resolved migration into its isolated workspace.');
-if (!applyJob.includes('migration up --remote="$SUPABASE_DB_URL" --yes')) throw new Error('APPLY must use migration up against the isolated workspace, not db push.');
+if (!applyJob.includes('migration up --include-all --remote="$SUPABASE_DB_URL" --yes')) throw new Error('APPLY must use migration up --include-all against the isolated workspace, not db push.');
 if (!applyJob.includes('targeted-post-apply-history.txt')) throw new Error('APPLY must verify the isolated migration history is fully reconciled after execution.');
 if (workflow.includes('echo "$SUPABASE_DB_URL"')) throw new Error('Do not print the database connection URL.');
 if (count('[[ "$SUPABASE_DB_URL" =~ ^postgres(ql)?://[^[:space:]]+:5432/postgres$ ]]') !== 2) throw new Error('Both jobs must validate a PostgreSQL Session Pooler URI on port 5432.');
@@ -34,7 +34,7 @@ if (!workflow.includes('default: "auto"')) throw new Error('PREFLIGHT must auto-
 if (!workflow.includes('node scripts/verify-production-migration-history.mjs "$RUNNER_TEMP/migration-history.txt" auto')) throw new Error('PREFLIGHT must auto-discover even when the APPLY input contains a single migration version.');
 if (!workflow.includes('PREFLIGHT_WORKDIR="$RUNNER_TEMP/preflight-approved-migration-workdir"')) throw new Error('PREFLIGHT must use a disposable workspace for the individually approved migration.');
 if (!workflow.includes('preflight-targeted-migration-history.txt')) throw new Error('PREFLIGHT must verify the approved migration is the only pending migration in its isolated workspace.');
-if (!workflow.includes('supabase --workdir "$PREFLIGHT_WORKDIR" db push --dry-run --remote="$SUPABASE_DB_URL"')) throw new Error('Targeted PREFLIGHT must dry-run only the selected migration.');
+if (!workflow.includes('supabase --workdir "$PREFLIGHT_WORKDIR" db push --dry-run --include-all --remote="$SUPABASE_DB_URL"')) throw new Error('Targeted PREFLIGHT must dry-run only the selected out-of-order migration in its isolated workspace.');
 if (!workflow.includes('TARGET_NAME="${TARGET_FILE##*/}"')) throw new Error('Targeted PREFLIGHT must derive the exact migration filename safely.');
 if (!workflow.includes('expected_pending_migrations:') || !workflow.includes('required: true')) throw new Error('The expected-pending input must remain explicit and required.');
 if (!workflow.includes('APPLY requires exactly one 14-digit migration version; bulk or auto apply is forbidden.')) throw new Error('APPLY must fail closed unless exactly one migration version is selected.');
