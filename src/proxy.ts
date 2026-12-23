@@ -36,6 +36,7 @@ const ROUTE_PERMISSIONS: Array<[string, string]> = [
   ['/expenses', 'expenses'],
   ['/sales-return', 'sales_return'],
   ['/reports/sales', 'reports'],
+  ['/audit', 'audit_trail'],
   ['/support/chat', 'support_chat'],
   ['/support/tickets', 'support_tickets'],
   ['/support/pending-orders', 'support_orders'],
