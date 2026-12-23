@@ -37,7 +37,8 @@ CREATE OR REPLACE FUNCTION public.rpc_update_product_manual(
   p_selling_price numeric,
   p_reorder_level numeric,
   p_category_id integer DEFAULT NULL,
-  p_unit text DEFAULT 'ခု'
+  p_unit text DEFAULT 'ခု',
+  p_reason text DEFAULT NULL
 )
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -52,6 +53,10 @@ DECLARE
   v_after jsonb;
 BEGIN
   PERFORM public.fn_assert_manual_permission(ARRAY['products']);
+
+  IF p_reason IS NULL OR length(btrim(p_reason)) = 0 OR length(p_reason) > 500 THEN
+    RAISE EXCEPTION 'Product update reason is required (1-500 characters)' USING ERRCODE = '22023';
+  END IF;
 
   IF auth.uid() IS NULL OR v_company_id IS NULL THEN
     RAISE EXCEPTION 'Active company context is required' USING ERRCODE = '42501';
@@ -149,7 +154,7 @@ BEGIN
   INSERT INTO public.audit_events(company_id, user_id, event_name, payload_json)
   VALUES (
     v_company_id, v_profile_id, 'product_updated',
-    jsonb_build_object('product_id', p_product_id, 'before', v_before, 'after', v_after)
+    jsonb_build_object('product_id', p_product_id, 'reason', btrim(p_reason), 'before', v_before, 'after', v_after)
   );
 
   RETURN jsonb_build_object('success', true, 'product_id', p_product_id, 'product', v_after);
@@ -159,7 +164,8 @@ $function$;
 -- Archiving is reversible only through a separately authorized workflow. It
 -- never deletes a Product row or any transaction history.
 CREATE OR REPLACE FUNCTION public.rpc_archive_product_manual(
-  p_product_id uuid
+  p_product_id uuid,
+  p_reason text DEFAULT NULL
 )
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -172,6 +178,10 @@ DECLARE
   v_product public.products%ROWTYPE;
 BEGIN
   PERFORM public.fn_assert_manual_permission(ARRAY['products']);
+
+  IF p_reason IS NULL OR length(btrim(p_reason)) = 0 OR length(p_reason) > 500 THEN
+    RAISE EXCEPTION 'Product archive reason is required (1-500 characters)' USING ERRCODE = '22023';
+  END IF;
 
   IF auth.uid() IS NULL OR v_company_id IS NULL OR p_product_id IS NULL THEN
     RAISE EXCEPTION 'Active company context and Product are required'
@@ -243,6 +253,7 @@ BEGIN
     v_company_id, v_profile_id, 'product_archived',
     jsonb_build_object(
       'product_id', p_product_id,
+      'reason', btrim(p_reason),
       'sku', v_product.sku,
       'name', v_product.name,
       'stock_qty', v_product.stock_qty,
@@ -328,19 +339,19 @@ END;
 $revoke_product_column_updates$;
 REVOKE DELETE ON TABLE public.products FROM PUBLIC, anon, authenticated;
 
-REVOKE ALL ON FUNCTION public.rpc_update_product_manual(uuid,text,numeric,numeric,integer,text)
+REVOKE ALL ON FUNCTION public.rpc_update_product_manual(uuid,text,numeric,numeric,integer,text,text)
   FROM PUBLIC, anon, service_role;
-GRANT EXECUTE ON FUNCTION public.rpc_update_product_manual(uuid,text,numeric,numeric,integer,text)
+GRANT EXECUTE ON FUNCTION public.rpc_update_product_manual(uuid,text,numeric,numeric,integer,text,text)
   TO authenticated;
 
-REVOKE ALL ON FUNCTION public.rpc_archive_product_manual(uuid)
+REVOKE ALL ON FUNCTION public.rpc_archive_product_manual(uuid,text)
   FROM PUBLIC, anon, service_role;
-GRANT EXECUTE ON FUNCTION public.rpc_archive_product_manual(uuid)
+GRANT EXECUTE ON FUNCTION public.rpc_archive_product_manual(uuid,text)
   TO authenticated;
 
-COMMENT ON FUNCTION public.rpc_update_product_manual(uuid,text,numeric,numeric,integer,text)
+COMMENT ON FUNCTION public.rpc_update_product_manual(uuid,text,numeric,numeric,integer,text,text)
   IS 'Tenant-scoped audited Product metadata and selling-price update; never changes stock or cost basis.';
-COMMENT ON FUNCTION public.rpc_archive_product_manual(uuid)
+COMMENT ON FUNCTION public.rpc_archive_product_manual(uuid,text)
   IS 'Tenant-scoped audited soft archive; rejects non-zero stock, outstanding purchases, and unresolved damaged stock.';
 
 COMMIT;
