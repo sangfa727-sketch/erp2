@@ -17,7 +17,7 @@ on:
           - APPLY
         default: NO
       expected_pending_migrations:
-        description: "PREFLIGHT auto-discovers pending migrations; APPLY requires the exact reviewed version 20261223100000"
+        description: "Use auto for inventory-only PREFLIGHT, or enter one exact 14-digit migration version for isolated PREFLIGHT/APPLY"
         required: true
         type: string
         default: "auto"
@@ -123,20 +123,30 @@ jobs:
           supabase migration list --remote="$SUPABASE_DB_URL" | tee "$RUNNER_TEMP/migration-history.txt"
           node scripts/verify-production-migration-history.mjs "$RUNNER_TEMP/migration-history.txt" auto
 
-          # Independently validate the approved migration in a disposable workspace.
-          # Fetching history is read-only on Production; only the target SQL is added locally.
-          PREFLIGHT_WORKDIR="$RUNNER_TEMP/preflight-approved-migration-workdir"
-          mkdir -p "$PREFLIGHT_WORKDIR"
-          supabase --workdir "$PREFLIGHT_WORKDIR" init
-          supabase --workdir "$PREFLIGHT_WORKDIR" link --project-ref "$SUPABASE_PROJECT_REF"
-          supabase --workdir "$PREFLIGHT_WORKDIR" migration fetch --remote="$SUPABASE_DB_URL" --yes
-          cp supabase/migrations/20261223100000_secure_contact_creation.sql \
-            "$PREFLIGHT_WORKDIR/supabase/migrations/20261223100000_secure_contact_creation.sql"
-          supabase --workdir "$PREFLIGHT_WORKDIR" migration list --remote="$SUPABASE_DB_URL" \
-            | tee "$RUNNER_TEMP/preflight-targeted-migration-history.txt"
-          node scripts/verify-production-migration-history.mjs \
-            "$RUNNER_TEMP/preflight-targeted-migration-history.txt" "20261223100000"
-          supabase --workdir "$PREFLIGHT_WORKDIR" db push --dry-run --remote="$SUPABASE_DB_URL"
+          # PREFLIGHT always inventories the full canonical pending set first.
+          # With "auto", stop after inventory. With one exact version, isolate and dry-run only it.
+          EXPECTED_MIGRATION="${{ inputs.expected_pending_migrations }}"
+          if [[ "$EXPECTED_MIGRATION" != "auto" ]]; then
+            [[ "$EXPECTED_MIGRATION" =~ ^[0-9]{14}$ ]]
+            mapfile -t TARGET_FILES < <(find supabase/migrations -maxdepth 1 -type f -name "${EXPECTED_MIGRATION}_*.sql" -print)
+            test "${#TARGET_FILES[@]}" -eq 1
+            TARGET_FILE="${TARGET_FILES[0]}"
+            TARGET_NAME="${TARGET_FILE##*/}"
+
+            PREFLIGHT_WORKDIR="$RUNNER_TEMP/preflight-approved-migration-workdir"
+            mkdir -p "$PREFLIGHT_WORKDIR"
+            supabase --workdir "$PREFLIGHT_WORKDIR" init
+            supabase --workdir "$PREFLIGHT_WORKDIR" link --project-ref "$SUPABASE_PROJECT_REF"
+            supabase --workdir "$PREFLIGHT_WORKDIR" migration fetch --remote="$SUPABASE_DB_URL" --yes
+            cp "$TARGET_FILE" "$PREFLIGHT_WORKDIR/supabase/migrations/$TARGET_NAME"
+            supabase --workdir "$PREFLIGHT_WORKDIR" migration list --remote="$SUPABASE_DB_URL" \
+              | tee "$RUNNER_TEMP/preflight-targeted-migration-history.txt"
+            node scripts/verify-production-migration-history.mjs \
+              "$RUNNER_TEMP/preflight-targeted-migration-history.txt" "$EXPECTED_MIGRATION"
+            supabase --workdir "$PREFLIGHT_WORKDIR" db push --dry-run --remote="$SUPABASE_DB_URL"
+          else
+            echo "Inventory-only PREFLIGHT complete; no individual migration was dry-run."
+          fi
 
   apply:
     needs: preflight
@@ -178,10 +188,17 @@ jobs:
           test -n "$SUPABASE_DB_PASSWORD"
           test -n "$SUPABASE_DB_URL"
           [[ "$SUPABASE_DB_URL" =~ ^postgres(ql)?://[^[:space:]]+:5432/postgres$ ]]
-          if [[ "$EXPECTED_PENDING_MIGRATIONS" != "20261223100000" ]]; then
-            echo "::error::APPLY is restricted to the explicitly approved contact-creation migration 20261223100000. Use PREFLIGHT with auto to inspect pending migrations; no other pending migrations may be applied."
+          if [[ ! "$EXPECTED_PENDING_MIGRATIONS" =~ ^[0-9]{14}$ ]]; then
+            echo "::error::APPLY requires exactly one 14-digit migration version; bulk or auto apply is forbidden."
             exit 1
           fi
+          mapfile -t TARGET_FILES < <(find supabase/migrations -maxdepth 1 -type f -name "${EXPECTED_PENDING_MIGRATIONS}_*.sql" -print)
+          if [[ "${#TARGET_FILES[@]}" -ne 1 ]]; then
+            echo "::error::Expected exactly one local migration file for the selected version."
+            exit 1
+          fi
+          TARGET_FILE="${TARGET_FILES[0]}"
+          TARGET_NAME="${TARGET_FILE##*/}"
 
           TARGETED_WORKDIR="$RUNNER_TEMP/approved-migration-workdir"
           mkdir -p "$TARGETED_WORKDIR"
@@ -193,8 +210,7 @@ jobs:
           supabase --workdir "$TARGETED_WORKDIR" migration fetch --remote="$SUPABASE_DB_URL" --yes
 
           # Add exactly one reviewed local migration after fetching remote-applied history.
-          cp supabase/migrations/20261223100000_secure_contact_creation.sql \
-            "$TARGETED_WORKDIR/supabase/migrations/20261223100000_secure_contact_creation.sql"
+          cp "$TARGET_FILE" "$TARGETED_WORKDIR/supabase/migrations/$TARGET_NAME"
           supabase --workdir "$TARGETED_WORKDIR" migration list --remote="$SUPABASE_DB_URL" \
             | tee "$RUNNER_TEMP/targeted-migration-history.txt"
           node scripts/verify-production-migration-history.mjs \
