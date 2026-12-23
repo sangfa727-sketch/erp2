@@ -62,6 +62,7 @@ const ERP_MENU_GROUPS = [
     items: [
       { href: '/sales-return',          icon: RotateCcw, key: 'sales_return' },
       { href: '/reports/sales',         icon: TrendingUp, key: 'reports' },
+      { href: '/audit',                 icon: ShieldCheck, key: 'audit_trail' },
       { href: '/settings',              icon: Settings, key: 'settings' },
     ],
   },
