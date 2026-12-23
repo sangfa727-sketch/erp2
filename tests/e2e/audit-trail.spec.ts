@@ -32,6 +32,8 @@ test('Owner can inspect read-only audit evidence', async ({ page }) => {
   await page.getByRole('button', { name: /POS_SALE_POSTED/ }).first().click()
   await expect(page.getByText('E2E audit evidence')).toBeVisible()
   await expect(page.getByText('TR-E2E-001')).toBeVisible()
+  await expect(page.getByText('Asia/Yangon')).toBeVisible()
+  await expect(page.getByText('owner')).toBeVisible()
   await expect(page.getByText(/Read only|ဖတ်ရှုရန်သာ/)).toBeVisible()
 })
 
