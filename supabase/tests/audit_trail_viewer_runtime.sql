@@ -36,7 +36,7 @@ BEGIN
   EXCEPTION WHEN SQLSTATE '22023' THEN NULL;
   END;
   BEGIN
-    PERFORM public.rpc_list_audit_trail(null,null,'2026-12-22','2026-12-20',50,0);
+    PERFORM public.rpc_list_audit_trail(null,null,'2026-12-22'::date,'2026-12-20'::date,50,0);
     RAISE EXCEPTION 'Invalid date range was accepted';
   EXCEPTION WHEN SQLSTATE '22023' THEN NULL;
   END;
@@ -56,7 +56,7 @@ $permission_denied$;
 
 DO $acl$
 BEGIN
-  IF NOT has_function_privilege('authenticated','public.rpc_list_audit_trail(text,text,timestamptz,timestamptz,integer,integer)','EXECUTE') THEN
+  IF NOT has_function_privilege('authenticated','public.rpc_list_audit_trail(text,text,date,date,integer,integer)','EXECUTE') THEN
     RAISE EXCEPTION 'authenticated must execute Audit Trail RPC';
   END IF;
   IF has_function_privilege('anon','public.rpc_list_audit_trail(text,text,timestamptz,timestamptz,integer,integer)','EXECUTE') THEN
