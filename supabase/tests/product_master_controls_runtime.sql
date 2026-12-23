@@ -46,6 +46,25 @@ BEGIN
 END
 $required_reason$;
 
+-- Product unit cannot change through Product Master because historical quantity
+-- rows do not snapshot their own unit. A dedicated conversion workflow is required.
+DO $unit_immutability$
+BEGIN
+  BEGIN
+    PERFORM public.rpc_update_product_manual(
+      '11111111-1111-4111-8111-111111111111',
+      'Editable Product', 200, 5, NULL, 'ပုံး', 'Attempt unit change'
+    );
+    RAISE EXCEPTION 'Product unit change unexpectedly succeeded';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL;
+  END;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.products
+    WHERE id='11111111-1111-4111-8111-111111111111' AND unit='ခု'
+  ) THEN RAISE EXCEPTION 'Rejected unit change modified Product unit'; END IF;
+END
+$unit_immutability$;
+
 -- Product owner can update approved metadata; cost basis and stock stay immutable.
 SELECT set_config('test.user_id','dddddddd-dddd-4ddd-8ddd-dddddddddddd',false);
 SET ROLE authenticated;
