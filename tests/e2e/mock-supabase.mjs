@@ -207,6 +207,7 @@ const server = createServer(async (request, response) => {
       actor_name: user.name,
       actor_role: user.role,
       actor_auth_user_id: user.id,
+      actor_attribution_status: 'recorded',
       request_id: 'e2e-request-001',
       event_name: 'POS_SALE_POSTED',
       payload_json: { transaction_id: 'TR-E2E-001', total_amount: 2500, reason: 'E2E audit evidence' },
