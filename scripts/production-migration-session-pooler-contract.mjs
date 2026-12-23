@@ -12,7 +12,11 @@ if (count('db push --dry-run --remote="$SUPABASE_DB_URL"') !== 2) throw new Erro
 const applyJob = workflow.slice(workflow.indexOf('  apply:\n'));
 if (!applyJob.includes('supabase --workdir "$TARGETED_WORKDIR" db push --dry-run --remote="$SUPABASE_DB_URL"')) throw new Error('APPLY must dry-run only the isolated workspace containing the approved migration.');
 if (applyJob.includes('db push --remote="$SUPABASE_DB_URL" --yes')) throw new Error('APPLY must never execute db push against Production.');
-if (workflow.includes('--include-all')) throw new Error('The one-migration Production workflow must never enable out-of-order bulk migration application.');
+if (count('--include-all') !== 3) throw new Error('Only two isolated dry-runs and one isolated single-migration apply may use --include-all.');
+if (!workflow.includes('supabase --workdir "$PREFLIGHT_WORKDIR" db push --dry-run --include-all --remote="$SUPABASE_DB_URL"')) throw new Error('PREFLIGHT --include-all must be confined to its isolated workspace.');
+if (!applyJob.includes('supabase --workdir "$TARGETED_WORKDIR" db push --dry-run --include-all --remote="$SUPABASE_DB_URL"')) throw new Error('APPLY dry-run --include-all must be confined to its isolated workspace.');
+if (!applyJob.includes('migration up --include-all --remote="$SUPABASE_DB_URL" --yes')) throw new Error('APPLY must support the single selected out-of-order migration.');
+if (workflow.includes('supabase db push --dry-run --include-all --remote="$SUPABASE_DB_URL"')) throw new Error('The canonical repository workspace must never use --include-all.');
 if (!applyJob.includes('migration fetch --remote="$SUPABASE_DB_URL"')) throw new Error('APPLY must fetch the complete remote-applied history into the disposable workspace first.');
 if (count('migration fetch --remote="$SUPABASE_DB_URL" --yes') !== 2) throw new Error('Both isolated migration fetches must be non-interactive and confined to disposable workspaces.');
 if (!applyJob.includes('[[ ! "$EXPECTED_PENDING_MIGRATIONS" =~ ^[0-9]{14}$ ]]')) throw new Error('APPLY must accept exactly one explicit 14-digit migration version.');
