@@ -34,8 +34,14 @@ export default function CurrencySettingsPanel({
   const [functional, setFunctional] = useState("");
   const [configured, setConfigured] = useState("");
   const [rates, setRates] = useState<Rate[]>([]);
+  const [currentProfileId, setCurrentProfileId] = useState<string | null>(null);
   const [source, setSource] = useState("");
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => {
+    const now = new Date();
+    return new Date(now.getTime() - now.getTimezoneOffset() * 60000)
+      .toISOString()
+      .slice(0, 10);
+  });
   const [rate, setRate] = useState("");
   const [rateSource, setRateSource] = useState("Manual");
   const [reference, setReference] = useState("");
@@ -50,6 +56,23 @@ export default function CurrencySettingsPanel({
     try {
       const cid = await getCompanyId();
       if (!cid) throw new Error("Company context မရရှိပါ။");
+      const { data: authData } = await supabase.auth.getUser();
+      let profileId: string | null = null;
+      if (authData.user?.id) {
+        const { data: profile } = await supabase
+          .from("profiles")
+          .select("id")
+          .eq("auth_user_id", authData.user.id)
+          .eq("company_id", cid)
+          .eq("is_active", true)
+          .eq("is_deleted", false)
+          .order("created_at", { ascending: true })
+          .order("id", { ascending: true })
+          .limit(1)
+          .maybeSingle();
+        profileId = profile?.id || null;
+      }
+      setCurrentProfileId(profileId);
       const [c, s, r] = await Promise.all([
         supabase
           .from("currency_master")
@@ -131,25 +154,32 @@ export default function CurrencySettingsPanel({
     });
   const submit = () =>
     run(async () => {
-      const n = Number(rate);
+      const rateText = rate.trim();
       if (!configured)
         throw new Error("Owner က Functional Currency အရင်သတ်မှတ်ရပါမည်။");
       if (
         !source ||
         source === configured ||
-        !Number.isFinite(n) ||
-        n <= 0 ||
-        !/^\d+(\.\d{1,12})?$/.test(rate.trim())
+        !/^\d{1,12}(\.\d{1,12})?$/.test(rateText) ||
+        !Number.isFinite(Number(rateText)) ||
+        Number(rateText) <= 0
       )
         throw new Error(
           "Currency နှင့် အပေါင်း Exchange Rate (ဒဿမ ၁၂ နေရာအထိ) မှန်ကန်စွာထည့်ပါ။",
         );
-      if (!date || !rateSource.trim())
-        throw new Error("Effective Date နှင့် Rate Source လိုအပ်ပါသည်။");
+      if (
+        !date ||
+        !rateSource.trim() ||
+        rateSource.trim().length > 120 ||
+        reference.trim().length > 240
+      )
+        throw new Error(
+          "နေ့စွဲ၊ Rate Source (အများဆုံး 120) နှင့် Reference (အများဆုံး 240) ကို စစ်ဆေးပါ။",
+        );
       const { data, error } = await supabase.rpc("rpc_submit_fx_rate", {
         p_source_currency_code: source,
         p_effective_date: date,
-        p_rate: n,
+        p_rate: rateText,
         p_rate_source: rateSource.trim(),
         p_source_reference: reference.trim() || null,
         p_idempotency_key: crypto.randomUUID(),
@@ -362,7 +392,9 @@ export default function CurrencySettingsPanel({
                         : "စစ်ဆေးရန်"}
                   </span>
                 </div>
-                {item.status === "pending" && (
+                {item.status === "pending" &&
+                  currentProfileId &&
+                  item.submitted_by !== currentProfileId && (
                   <div className="space-y-2 border-t border-line pt-2">
                     <input
                       className={field}
@@ -389,10 +421,19 @@ export default function CurrencySettingsPanel({
                         Reject
                       </button>
                     </div>
-                    <p className="text-xs text-ink-muted">
-                      Submitter ကိုယ်တိုင် Review မလုပ်နိုင်ပါ။ Database က တားမြစ်ထားသည်။
-                    </p>
                   </div>
+                )}
+                {item.status === "pending" &&
+                  currentProfileId &&
+                  item.submitted_by === currentProfileId && (
+                  <p className="border-t border-line pt-2 text-xs text-ink-muted">
+                    သင်တင်သွင်းထားသော Rate ဖြစ်သောကြောင့် အခြား Finance အသုံးပြုသူက စစ်ဆေးအတည်ပြုရပါမည်။
+                  </p>
+                )}
+                {item.status === "pending" && !currentProfileId && (
+                  <p className="border-t border-line pt-2 text-xs text-warning">
+                    အသုံးပြုသူအချက်အလက်ကို အတည်မပြုနိုင်သေးပါ။ Review လုပ်ဆောင်ချက်ကို ယာယီပိတ်ထားသည်။
+                  </p>
                 )}
                 {item.review_reason && (
                   <p className="text-xs text-ink-muted">
