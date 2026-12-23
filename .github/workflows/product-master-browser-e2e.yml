@@ -1,4 +1,4 @@
-name: Product Master Browser E2E
+name: ERP2 Browser E2E
 
 on:
   workflow_dispatch:
