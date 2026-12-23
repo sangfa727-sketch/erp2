@@ -12,6 +12,7 @@ type AuditEvent = {
   actor_name: string | null
   actor_role: string | null
   actor_auth_user_id: string | null
+  actor_attribution_status: 'recorded' | 'not_recorded'
   request_id: string | null
   event_name: string
   payload_json: Record<string, unknown>
@@ -144,7 +145,7 @@ export default function AuditTrailPage() {
                     <span className="flex items-center gap-1 text-xs text-slate-500"><Clock3 size={13} />{formatDate(event.created_at)}</span>
                   </div>
                   <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
-                    <span className="flex items-center gap-1"><UserRound size={13} />{event.actor_name || event.actor_auth_user_id || event.user_id || (tr.system_actor || 'System')}{event.actor_role ? ` · ${event.actor_role}` : ''}</span>
+                    <span className="flex items-center gap-1"><UserRound size={13} />{event.actor_name || event.actor_auth_user_id || event.user_id || (tr.audit_actor_unavailable || 'Actor not captured')}{event.actor_role ? ` · ${event.actor_role}` : ''}</span>
                     {event.request_id && <span>Request: {event.request_id}</span>}
                     {event.is_archived && <span className="inline-flex items-center gap-1 text-amber-700"><Archive size={13} />{tr.audit_archived || 'Archived'}</span>}
                   </div>
@@ -167,6 +168,7 @@ export default function AuditTrailPage() {
               <div><dt className="text-xs text-slate-500">{tr.audit_who || 'Who'}</dt><dd className="mt-1 break-all">{selected.actor_name || selected.actor_auth_user_id || selected.user_id || (tr.system_actor || 'System')}{selected.actor_role ? ` · ${selected.actor_role}` : ''}</dd></div>
               <div><dt className="text-xs text-slate-500">{tr.audit_timezone || 'Company timezone'}</dt><dd className="mt-1">{companyTimezone}</dd></div>
               <div><dt className="text-xs text-slate-500">{tr.audit_actor_id || 'Actor Auth ID'}</dt><dd className="mt-1 break-all">{selected.actor_auth_user_id || selected.user_id || '—'}</dd></div>
+              <div><dt className="text-xs text-slate-500">{tr.audit_actor_status || 'Actor attribution'}</dt><dd className="mt-1">{selected.actor_attribution_status === 'recorded' ? (tr.audit_actor_recorded || 'Recorded') : (tr.audit_actor_unavailable || 'Actor not captured')}</dd></div>
               <div><dt className="text-xs text-slate-500">{tr.audit_when || 'When'}</dt><dd className="mt-1">{formatDate(selected.created_at)}</dd></div>
               <div><dt className="text-xs text-slate-500">{tr.audit_what || 'What'}</dt><dd className="mt-1 break-all">{selected.event_name}</dd></div>
               <div><dt className="text-xs text-slate-500">{tr.audit_request || 'Request ID'}</dt><dd className="mt-1 break-all">{selected.request_id || '—'}</dd></div>
