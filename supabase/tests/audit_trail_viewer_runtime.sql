@@ -20,8 +20,11 @@ BEGIN
   IF v_events::text ILIKE '%SECRET_COMPANY_B_EVENT%' OR v_events::text ILIKE '%must not leak%' THEN
     RAISE EXCEPTION 'Cross-company audit data leaked: %',v_events;
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM jsonb_array_elements(v_events) e WHERE e->>'event_name'='POS_SALE_POSTED' AND e->>'actor_name'='Owner A') THEN
-    RAISE EXCEPTION 'Actor attribution or active event missing: %',v_events;
+  IF NOT EXISTS (SELECT 1 FROM jsonb_array_elements(v_events) e WHERE e->>'event_name'='POS_SALE_POSTED' AND e->>'actor_name'='Owner A' AND e->>'actor_role'='owner' AND e->>'actor_auth_user_id'='90000000-0000-4000-8000-000000000001') THEN
+    RAISE EXCEPTION 'Actor attribution fallback or role missing: %',v_events;
+  END IF;
+  IF v_result->>'company_timezone' <> 'Asia/Yangon' THEN
+    RAISE EXCEPTION 'Company timezone missing from RPC response: %',v_result;
   END IF;
   IF NOT EXISTS (SELECT 1 FROM jsonb_array_elements(v_events) e WHERE e->>'event_name'='manual_bank_account_updated' AND (e->>'is_archived')::boolean AND e->>'archive_reason'='retention') THEN
     RAISE EXCEPTION 'Archived event history missing: %',v_events;
