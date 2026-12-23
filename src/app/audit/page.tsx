@@ -173,7 +173,7 @@ export default function AuditTrailPage() {
           <section className="rounded-xl border bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900">
             <div className="flex items-center gap-2 font-semibold"><FileText size={17} />{tr.audit_event_detail || 'Event details'}</div>
             <dl className="mt-3 grid grid-cols-1 gap-3 text-sm md:grid-cols-2">
-              <div><dt className="text-xs text-slate-500">{tr.audit_who || 'Who'}</dt><dd className="mt-1 break-all">{selected.actor_name || selected.actor_auth_user_id || selected.user_id || (tr.system_actor || 'System')}{selected.actor_role ? ` · ${selected.actor_role}` : ''}</dd></div>
+              <div><dt className="text-xs text-slate-500">{tr.audit_who || 'Who'}</dt><dd className="mt-1 break-all">{selected.actor_name || selected.actor_auth_user_id || selected.user_id || (tr.audit_actor_unavailable || 'Actor not captured')}{selected.actor_role ? ` · ${selected.actor_role}` : ''}</dd></div>
               <div><dt className="text-xs text-slate-500">{tr.audit_timezone || 'Company timezone'}</dt><dd className="mt-1">{companyTimezone}</dd></div>
               <div><dt className="text-xs text-slate-500">{tr.audit_actor_id || 'Actor Auth ID'}</dt><dd className="mt-1 break-all">{selected.actor_auth_user_id || selected.user_id || '—'}</dd></div>
               <div><dt className="text-xs text-slate-500">{tr.audit_actor_status || 'Actor attribution'}</dt><dd className="mt-1">{selected.actor_attribution_status === 'recorded' ? (tr.audit_actor_recorded || 'Recorded') : (tr.audit_actor_unavailable || 'Actor not captured')}</dd></div>
