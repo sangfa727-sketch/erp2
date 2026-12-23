@@ -95,7 +95,8 @@ BEGIN
   -- GRN and Sales lines do not snapshot a separate unit, so changing it here
   -- would silently relabel historical quantities. Keep it immutable until a
   -- dedicated, audited unit-conversion workflow exists.
-  IF p_unit IS DISTINCT FROM v_product.unit THEN
+  IF coalesce(nullif(btrim(p_unit), ''), 'ခု')
+       IS DISTINCT FROM coalesce(nullif(btrim(v_product.unit), ''), 'ခု') THEN
     RAISE EXCEPTION 'Product unit cannot be changed from Product Master; use an approved unit-conversion workflow'
       USING ERRCODE = '22023';
   END IF;
@@ -143,7 +144,7 @@ BEGIN
       category_id = p_category_id,
       selling_price = p_selling_price,
       reorder_level = p_reorder_level,
-      unit = btrim(p_unit)
+      unit = v_product.unit
   WHERE id = p_product_id
     AND company_id = v_company_id
     AND NOT coalesce(is_deleted, false)
