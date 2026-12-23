@@ -14,6 +14,7 @@ BEGIN
      OR to_regclass('public.chart_of_accounts') IS NULL
      OR to_regclass('public.company_chart_of_accounts') IS NULL
      OR to_regclass('public.bank_accounts') IS NULL
+     OR to_regclass('public.company_currency_settings') IS NULL
      OR to_regprocedure('public.fn_shipment_cost_assert_finance_access()') IS NULL
      OR to_regprocedure('public.fn_company_accounting_date(uuid,timestamptz)') IS NULL
      OR to_regprocedure('public.fn_assert_accounting_period_open_date(uuid,date)') IS NULL
@@ -36,6 +37,10 @@ BEGIN
     WHERE table_schema='public' AND table_name='ledger'
       AND column_name IN ('company_id','account_code','debit','credit','entry_group_id','ref_id','description','created_at','bank_account_id')
     GROUP BY table_schema,table_name HAVING count(*)=9
+  ) OR NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema='public' AND table_name='company_currency_settings'
+      AND column_name='functional_currency_code'
   ) THEN
     RAISE EXCEPTION 'Shipment Cost AP payable source columns do not match audited schema';
   END IF;
@@ -240,7 +245,7 @@ DECLARE
   v_supplier_name text; v_date date;
   v_payload jsonb; v_replay jsonb; v_response jsonb;
   v_payable_id uuid:=gen_random_uuid(); v_group_id uuid:=gen_random_uuid();
-  v_amount numeric; v_before jsonb;
+  v_amount numeric; v_before jsonb; v_functional_currency text;
 BEGIN
   SELECT a.company_id,a.user_id INTO v_company,v_user
   FROM public.fn_shipment_cost_assert_finance_access() a;
@@ -256,6 +261,11 @@ BEGIN
   WHERE company_id=v_company AND id=p_cost_line_id FOR UPDATE;
   IF NOT FOUND OR v_line.approval_status<>'approved' OR v_line.posting_status<>'unposted' THEN
     RAISE EXCEPTION 'Only an Approved and Unposted Shipment Cost can be recognized' USING ERRCODE='22023';
+  END IF;
+  SELECT functional_currency_code INTO v_functional_currency
+  FROM public.company_currency_settings WHERE company_id=v_company;
+  IF v_functional_currency IS DISTINCT FROM 'MMK' OR v_line.currency_code IS DISTINCT FROM 'MMK' THEN
+    RAISE EXCEPTION 'This migration enables MMK-only Shipment Cost AP recognition; foreign-currency recognition is enabled only by the separately reviewed FX migration' USING ERRCODE='55000';
   END IF;
   IF v_line.capitalization_class IS DISTINCT FROM 'operating_expense' THEN
     RAISE EXCEPTION 'Shipment Cost AP credit recognition is restricted to operating expenses until landed-cost allocation is implemented' USING ERRCODE='22023';
@@ -366,7 +376,7 @@ DECLARE
   v_company uuid; v_user uuid; v_payable public.shipment_cost_payables%ROWTYPE;
   v_supplier_balance numeric; v_supplier_name text; v_bank_balance numeric;
   v_date date; v_method text:=lower(trim(coalesce(p_payment_method,'')));
-  v_paid numeric; v_outstanding numeric;
+  v_paid numeric; v_outstanding numeric; v_functional_currency text;
   v_payload jsonb; v_replay jsonb; v_response jsonb;
   v_settlement_id uuid:=gen_random_uuid(); v_group_id uuid:=gen_random_uuid();
   v_before jsonb;
@@ -393,6 +403,14 @@ BEGIN
   WHERE company_id=v_company AND id=p_payable_id FOR UPDATE;
   IF NOT FOUND OR v_payable.status<>'open' THEN
     RAISE EXCEPTION 'An open Shipment Cost payable was not found in the active company' USING ERRCODE='42501';
+  END IF;
+  SELECT functional_currency_code INTO v_functional_currency
+  FROM public.company_currency_settings WHERE company_id=v_company;
+  IF v_payable.currency_code IS DISTINCT FROM 'MMK' OR v_functional_currency IS DISTINCT FROM 'MMK' THEN
+    RAISE EXCEPTION 'Shipment Cost AP settlement is restricted to MMK until currency-aware Cash/Bank subledgers are available' USING ERRCODE='55000';
+  END IF;
+  IF v_method<>'bank' THEN
+    RAISE EXCEPTION 'Cash settlement is disabled until a Cash Drawer, open custody shift and available Drawer balance are enforced' USING ERRCODE='55000';
   END IF;
 
   IF NOT EXISTS (

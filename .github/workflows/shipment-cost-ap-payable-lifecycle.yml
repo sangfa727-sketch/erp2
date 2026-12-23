@@ -5,24 +5,6 @@ on:
     branches:
       - main
       - 'accounting/**'
-    paths:
-      - 'supabase/migrations/20261220200000_shipment_cost_ap_payable_lifecycle.sql'
-      - 'supabase/migrations/20261220210000_shipment_cost_ap_reconciliation_read_model.sql'
-      - 'supabase/migrations/20261220220000_foreign_currency_shipment_cost_ap_recognition.sql'
-      - 'supabase/tests/shipment_cost_ap_reconciliation_read_model_runtime.sql'
-      - 'supabase/tests/shipment_cost_ap_payable_lifecycle_runtime.sql'
-      - 'supabase/migrations/20261220233000_shipment_trip_source_detail.sql'
-      - 'supabase/tests/shipment_trip_source_detail_runtime.sql'
-      - 'src/app/shipments/trips/[tripId]/page.tsx'
-      - 'src/components/finance/ShipmentCostAPSection.tsx'
-      - 'supabase/tests/shipment_cost_fx_snapshot_fixture.sql'
-      - 'supabase/tests/shipment_cost_foundation_fixture.sql'
-      - 'supabase/migrations/20261219180000_shipment_cost_payable_foundation.sql'
-      - 'supabase/migrations/20261219210000_multi_currency_fx_foundation.sql'
-      - 'supabase/migrations/20261219230000_fx_conversion_snapshot_engine.sql'
-      - 'supabase/migrations/20261219240000_shipment_cost_fx_snapshot_integration.sql'
-      - 'supabase/migrations/20261219250000_shipment_cost_approval_lifecycle.sql'
-      - '.github/workflows/shipment-cost-ap-payable-lifecycle.yml'
   pull_request:
     branches:
       - main

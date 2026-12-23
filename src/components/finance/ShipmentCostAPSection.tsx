@@ -79,7 +79,7 @@ export default function ShipmentCostAPSection() {
   const [error, setError] = useState('')
   const [selected, setSelected] = useState<ShipmentCostPayable | null>(null)
   const [amount, setAmount] = useState('')
-  const [paymentMethod, setPaymentMethod] = useState<'cash' | 'bank'>('cash')
+  const [paymentMethod, setPaymentMethod] = useState<'cash' | 'bank'>('bank')
   const [bankAccountId, setBankAccountId] = useState('')
   const [settlementDate, setSettlementDate] = useState(getLocalDateInput())
   const [saving, setSaving] = useState(false)
@@ -139,7 +139,7 @@ export default function ShipmentCostAPSection() {
   const openSettlement = (row: ShipmentCostPayable) => {
     setSelected(row)
     setAmount(String(Math.min(Number(row.outstanding_amount), Number(row.supplier_current_balance))))
-    setPaymentMethod('cash')
+    setPaymentMethod('bank')
     setBankAccountId('')
     setSettlementDate(getLocalDateInput())
     setActionError('')
@@ -361,11 +361,11 @@ export default function ShipmentCostAPSection() {
               <select id="shipment-cost-payment-method" value={paymentMethod}
                 onChange={event => { setPaymentMethod(event.target.value as 'cash' | 'bank'); setBankAccountId('') }} disabled={requestLocked}
                 className="w-full rounded-lg border border-line bg-surface-1 p-3 text-sm text-ink">
-                <option value="cash">Cash</option>
-                <option value="bank">Bank</option>
+                <option value="bank">Bank (MMK)</option>
               </select>
             </div>
 
+            <p className="text-xs text-amber-700">Cash Drawer နှင့် custody shift စနစ် မပြီးသေးသောကြောင့် Cash settlement ကို ယာယီပိတ်ထားသည်။ လက်ရှိတွင် MMK Bank settlement သာ အသုံးပြုနိုင်သည်။</p>
             {paymentMethod === 'bank' && (
               <div>
                 <label htmlFor="shipment-cost-bank-account" className="mb-1 block text-sm font-medium text-ink">Bank Account</label>
