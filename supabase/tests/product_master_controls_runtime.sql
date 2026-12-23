@@ -25,6 +25,27 @@ BEGIN
 END
 $legacy_archive_preservation$;
 
+-- Empty/missing audit reasons must fail closed at the database boundary.
+SELECT set_config('test.user_id','dddddddd-dddd-4ddd-8ddd-dddddddddddd',false);
+DO $required_reason$
+BEGIN
+  BEGIN
+    PERFORM public.rpc_update_product_manual(
+      '11111111-1111-4111-8111-111111111111','No Reason',250,8,NULL,'ခု',NULL
+    );
+    RAISE EXCEPTION 'Product update without a reason unexpectedly succeeded';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL;
+  END;
+  BEGIN
+    PERFORM public.rpc_archive_product_manual(
+      '55555555-5555-4555-8555-555555555555',NULL
+    );
+    RAISE EXCEPTION 'Product archive without a reason unexpectedly succeeded';
+  EXCEPTION WHEN invalid_parameter_value THEN NULL;
+  END;
+END
+$required_reason$;
+
 -- Product owner can update approved metadata; cost basis and stock stay immutable.
 SELECT set_config('test.user_id','dddddddd-dddd-4ddd-8ddd-dddddddddddd',false);
 SET ROLE authenticated;
