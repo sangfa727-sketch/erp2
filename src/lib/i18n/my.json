@@ -1059,5 +1059,6 @@
   "prod_archive_reason_label": "Archive လုပ်ရသည့် အကြောင်းပြချက် (မဖြစ်မနေ)",
   "prod_archive_reason_placeholder": "ဥပမာ - ပစ္စည်းအသုံးမပြုတော့သဖြင့် စာရင်းပိတ်သိမ်းသည်",
   "prod_archive_action": "Archive လုပ်မည်",
-  "prod_archive_cancel": "မလုပ်တော့ပါ"
+  "prod_archive_cancel": "မလုပ်တော့ပါ",
+  "prod_unit_immutable_note": "ယခင် Purchase၊ GRN နှင့် Sales စာရင်းများ၏ အရေအတွက်ယူနစ် မပြောင်းလဲစေရန် Unit ကို Product Master မှ ပြင်၍မရပါ။"
 }
