@@ -66,7 +66,7 @@ CREATE TABLE public.products(
   stock_qty numeric(18,2) NOT NULL DEFAULT 0,
   reorder_level numeric(18,2) NOT NULL DEFAULT 5,
   is_deleted boolean NOT NULL DEFAULT false,
-  unit text NOT NULL DEFAULT 'ခု',
+  unit text DEFAULT 'ခု',
   min_selling_price numeric,
   max_selling_price numeric,
   ai_price_negotiable boolean NOT NULL DEFAULT false
@@ -123,7 +123,10 @@ VALUES
  ('33333333-3333-4333-8333-333333333333','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','SKU-A2','Has Stock',50,60,100,5),
  ('44444444-4444-4444-8444-444444444444','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','SKU-A3','Pending Purchase',40,45,90,0),
  ('55555555-5555-4555-8555-555555555555','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','SKU-A4','Archive Me',25,30,70,0),
- ('77777777-7777-4777-8777-777777777777','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','SKU-A5','Pending Damage',25,30,70,0);
+ ('77777777-7777-4777-8777-777777777777','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','SKU-A5','Pending Damage',25,30,70,0),
+ ('66666666-6666-4666-8666-666666666667','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','SKU-A6','Legacy Null Unit',10,12,20,0); 
+UPDATE public.products SET unit=NULL
+WHERE id='66666666-6666-4666-8666-666666666667';
 -- Legacy archived test fixtures model the user's confirmed non-live stock data.
 -- Migration must preserve both the archive flag and exact quantities.
 INSERT INTO public.products(id,company_id,sku,name,base_cost,landing_cost,selling_price,stock_qty,is_deleted)
