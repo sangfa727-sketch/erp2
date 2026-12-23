@@ -113,16 +113,16 @@ test('Product Master edit and archive require reasons and call tenant-scoped RPC
   await expect(row).toContainText('E2E Product Original')
 
   await row.getByRole('button', { name: 'ပြင်ဆင်', exact: true }).click()
-  await expect(page.getByText('ကုန်ပစ္စည်း ပြင်ဆင်ရန်')).toBeVisible()
-  await page.getByLabel('ပြင်ဆင်ရသည့် အကြောင်းပြချက် (မဖြစ်မနေ)').fill('  E2E verified correction  ')
+  await expect(page.locator('.payment-task')).toBeVisible()
+  await page.locator('.payment-task input[data-vocab-input="product"]').fill('E2E Product Updated')
+  await page.locator('.payment-task textarea').fill('  E2E verified correction  ')
   await page.locator('.payment-task').getByRole('button', { name: /သိမ်းမည်/ }).click()
 
-  await expect(page.locator('tr[data-vocab-row="product"]')).toContainText('E2E Product Original')
-  await expect(page.locator('tr[data-vocab-row="product"]')).toContainText('E2E Product Original'.replace('Original', 'Original'))
+  await expect(page.locator('tr[data-vocab-row="product"]')).toContainText('E2E Product Updated')
   await expect.poll(() => api.updateCalls).toHaveLength(1)
   expect(api.updateCalls[0]).toMatchObject({
     p_product_id: 'product-e2e-001',
-    p_name: 'E2E Product Original',
+    p_name: 'E2E Product Updated',
     p_reason: 'E2E verified correction',
   })
   expect(api.updateCalls[0]).not.toHaveProperty('p_company_id')
@@ -130,7 +130,7 @@ test('Product Master edit and archive require reasons and call tenant-scoped RPC
 
   await page.locator('tr[data-vocab-row="product"]').getByRole('button', { name: 'မှတ်တမ်းပိတ်သိမ်းမည်', exact: true }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
-  await page.getByLabel('Archive လုပ်ရသည့် အကြောင်းပြချက် (မဖြစ်မနေ)').fill('E2E archive verification')
+  await page.getByRole('dialog').locator('textarea').fill('E2E archive verification')
   await page.getByRole('button', { name: 'Archive လုပ်မည်', exact: true }).click()
 
   await expect(page.locator('tr[data-vocab-row="product"]')).toHaveCount(0)
