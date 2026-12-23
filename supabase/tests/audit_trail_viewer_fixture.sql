@@ -11,8 +11,8 @@ CREATE OR REPLACE FUNCTION auth.uid()
 RETURNS uuid LANGUAGE sql STABLE AS
 $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
 
-CREATE TABLE public.companies (id uuid primary key, timezone text not null);
-INSERT INTO public.companies(id,timezone) VALUES
+CREATE TABLE public.companies (id uuid primary key, accounting_timezone text not null);
+INSERT INTO public.companies(id,accounting_timezone) VALUES
  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Asia/Yangon'),
  ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','Asia/Yangon');
 CREATE TABLE public.profiles (
@@ -53,7 +53,7 @@ SET search_path=pg_catalog,public,pg_temp
 AS $$ SELECT coalesce(current_setting('test.audit_permission',true),'false')='true'
           AND p_required_permissions @> ARRAY['audit_trail']::text[] $$;
 
-INSERT INTO public.profiles(id,company_id,full_name) VALUES
+INSERT INTO public.profiles(id,company_id,full_name,auth_user_id,role) VALUES
  ('10000000-0000-4000-8000-000000000001','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Owner A','90000000-0000-4000-8000-000000000001','owner'),
  ('20000000-0000-4000-8000-000000000002','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','Owner B','90000000-0000-4000-8000-000000000002','owner');
 INSERT INTO public.audit_events(id,company_id,user_id,request_id,event_name,payload_json,created_at) VALUES
