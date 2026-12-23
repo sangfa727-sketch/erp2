@@ -122,7 +122,6 @@ jobs:
           supabase link --project-ref "$SUPABASE_PROJECT_REF"
           supabase migration list --remote="$SUPABASE_DB_URL" | tee "$RUNNER_TEMP/migration-history.txt"
           node scripts/verify-production-migration-history.mjs "$RUNNER_TEMP/migration-history.txt" auto
-          supabase db push --dry-run --remote="$SUPABASE_DB_URL"
 
   apply:
     needs: preflight
@@ -185,6 +184,7 @@ jobs:
             | tee "$RUNNER_TEMP/targeted-migration-history.txt"
           node scripts/verify-production-migration-history.mjs \
             "$RUNNER_TEMP/targeted-migration-history.txt" "$EXPECTED_PENDING_MIGRATIONS"
+          supabase --workdir "$TARGETED_WORKDIR" db push --dry-run --remote="$SUPABASE_DB_URL"
 
           # migration up reads only this isolated directory. The fetched remote versions are
           # already applied; the one copied file is the only pending migration it can execute.
