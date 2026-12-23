@@ -91,6 +91,15 @@ BEGIN
     RAISE EXCEPTION 'Product not found or unavailable' USING ERRCODE = '42501';
   END IF;
 
+  -- Product unit is part of the historical quantity interpretation. Purchase,
+  -- GRN and Sales lines do not snapshot a separate unit, so changing it here
+  -- would silently relabel historical quantities. Keep it immutable until a
+  -- dedicated, audited unit-conversion workflow exists.
+  IF p_unit IS DISTINCT FROM v_product.unit THEN
+    RAISE EXCEPTION 'Product unit cannot be changed from Product Master; use an approved unit-conversion workflow'
+      USING ERRCODE = '22023';
+  END IF;
+
   PERFORM pg_advisory_xact_lock(hashtextextended(
     v_company_id::text || '|product-name|' || lower(btrim(p_name)), 0
   ));
