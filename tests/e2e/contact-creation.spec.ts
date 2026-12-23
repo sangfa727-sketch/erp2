@@ -150,7 +150,7 @@ test('Customer create survives a lost response and retry without creating a dupl
 
   await saveContact(page)
   await expect(page.locator('.payment-task')).toHaveCount(0)
-  await expect(page.getByText('E2E Retry Customer')).toBeVisible()
+  await expect(page.getByRole('cell', { name: 'E2E Retry Customer' })).toBeVisible()
   expect(api.requests).toHaveLength(2)
   expect(api.requests[0].p_idempotency_key).toBeTruthy()
   expect(api.requests[1].p_idempotency_key).toBe(api.requests[0].p_idempotency_key)
@@ -170,7 +170,7 @@ test('Supplier create uses the secure RPC and does not send a browser-controlled
   await saveContact(page)
 
   await expect(page.locator('.payment-task')).toHaveCount(0)
-  await expect(page.getByText('E2E Retry Supplier')).toBeVisible()
+  await expect(page.getByRole('cell', { name: 'E2E Retry Supplier' })).toBeVisible()
   expect(api.requests).toHaveLength(1)
   expect(api.requests[0].p_contact_type).toBe('Supplier')
   expect(api.requests[0]).not.toHaveProperty('p_company_id')
@@ -205,7 +205,7 @@ test('Customer edit remains available and continues to use the scoped contacts u
   })
   await login(page)
   await page.goto('/customers')
-  await expect(page.getByText('Existing E2E Customer')).toBeVisible()
+  await expect(page.getByRole('cell', { name: 'Existing E2E Customer' })).toBeVisible()
   await page.getByRole('button', { name: 'ပြင်ဆင်', exact: true }).first().click()
   await expect(page.locator('.payment-task')).toBeVisible()
   await page.locator('.payment-task input[type="text"]').first().fill('Edited E2E Customer')
