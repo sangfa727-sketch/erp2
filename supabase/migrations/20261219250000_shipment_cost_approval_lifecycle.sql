@@ -141,7 +141,7 @@ LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp
 AS $fn$
 DECLARE
- v_actor uuid:=auth.uid();
+ v_actor uuid;
  v_rpc boolean:=coalesce(current_setting('app.shipment_cost_approval_rpc',true),'')='on';
 BEGIN
  IF TG_OP='DELETE' THEN
@@ -152,6 +152,8 @@ BEGIN
  END IF;
 
  IF v_rpc THEN
+  -- Resolve Auth UUID to the active company profile UUID used by row metadata.
+  SELECT a.user_id INTO v_actor FROM public.fn_shipment_cost_assert_finance_access() a;
   IF v_actor IS NULL OR NEW.company_id IS DISTINCT FROM OLD.company_id
      OR NEW.id IS DISTINCT FROM OLD.id OR NEW.posting_status IS DISTINCT FROM OLD.posting_status
      OR NEW.posting_status<>'unposted'
@@ -199,20 +201,63 @@ CREATE TRIGGER shipment_cost_lines_approval_immutable
 BEFORE UPDATE OR DELETE ON public.shipment_cost_lines
 FOR EACH ROW EXECUTE FUNCTION public.fn_guard_shipment_cost_approval_transition();
 
+-- Align the pre-existing transport RPC boundary with Supabase Auth/Profile identity.
+CREATE OR REPLACE FUNCTION public.fn_transport_assert_access()
+RETURNS TABLE(company_id uuid,user_id uuid)
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp
+AS $fn$
+DECLARE
+ v_company uuid:=public.current_company_id();
+ v_auth_user uuid:=auth.uid();
+ v_profile_id uuid;
+BEGIN
+ IF v_company IS NULL OR v_auth_user IS NULL THEN
+  RAISE EXCEPTION 'Shipment permission denied' USING ERRCODE='42501';
+ END IF;
+ SELECT p.id INTO v_profile_id
+ FROM public.profiles p
+ WHERE p.auth_user_id=v_auth_user::text AND p.company_id=v_company
+   AND coalesce(p.is_active,true)=true AND coalesce(p.is_deleted,false)=false
+ ORDER BY p.created_at NULLS LAST,p.id LIMIT 1;
+ IF v_profile_id IS NULL OR NOT public.fn_has_manual_permission(ARRAY['shipments']) THEN
+  RAISE EXCEPTION 'Shipment permission denied' USING ERRCODE='42501';
+ END IF;
+ RETURN QUERY SELECT v_company,v_profile_id;
+END;
+$fn$;
+
 CREATE OR REPLACE FUNCTION public.fn_shipment_cost_assert_finance_access()
 RETURNS TABLE(company_id uuid,user_id uuid)
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp
 AS $fn$
-DECLARE v_company uuid:=public.current_company_id(); v_user uuid:=auth.uid();
+DECLARE
+ v_company uuid:=public.current_company_id();
+ v_auth_user uuid:=auth.uid();
+ v_profile_id uuid;
 BEGIN
- IF v_company IS NULL OR v_user IS NULL
-    OR NOT EXISTS(SELECT 1 FROM public.profiles p WHERE p.id=v_user AND p.company_id=v_company
-      AND coalesce(p.is_active,true)=true AND coalesce(p.is_deleted,false)=false)
+ IF v_company IS NULL OR v_auth_user IS NULL THEN
+  RAISE EXCEPTION 'Active company Finance permission required' USING ERRCODE='42501';
+ END IF;
+
+ -- auth.uid() identifies the Supabase Auth user, not necessarily profiles.id.
+ -- Resolve the active company profile using the same auth_user_id mapping as
+ -- current_company_id() and fn_has_manual_permission().
+ SELECT p.id INTO v_profile_id
+ FROM public.profiles p
+ WHERE p.auth_user_id=v_auth_user::text
+   AND p.company_id=v_company
+   AND coalesce(p.is_active,true)=true
+   AND coalesce(p.is_deleted,false)=false
+ ORDER BY p.created_at NULLS LAST,p.id
+ LIMIT 1;
+
+ IF v_profile_id IS NULL
     OR NOT public.fn_has_manual_permission(ARRAY['finance']) THEN
   RAISE EXCEPTION 'Active company Finance permission required' USING ERRCODE='42501';
  END IF;
- RETURN QUERY SELECT v_company,v_user;
+ RETURN QUERY SELECT v_company,v_profile_id;
 END;
 $fn$;
 
