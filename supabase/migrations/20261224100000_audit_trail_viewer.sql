@@ -131,6 +131,7 @@ begin
                'actor_name', f.actor_name,
                'actor_role', f.actor_role,
                'actor_auth_user_id', f.actor_auth_user_id,
+               'actor_attribution_status', case when f.actor_auth_user_id is not null or f.user_id is not null then 'recorded' else 'not_recorded' end,
                'request_id', f.request_id,
                'event_name', f.event_name,
                'payload_json', f.payload_json,
