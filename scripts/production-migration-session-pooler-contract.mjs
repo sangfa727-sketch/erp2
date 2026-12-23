@@ -24,6 +24,9 @@ if (!workflow.includes("if: github.ref == 'refs/heads/main' && inputs.confirm_pr
 if (!workflow.includes('  apply:\n    needs: preflight')) throw new Error('Apply must remain dependent on successful preflight.');
 if (!workflow.includes('default: "auto"')) throw new Error('PREFLIGHT must auto-discover the current local-only migration set by default.');
 if (!workflow.includes('node scripts/verify-production-migration-history.mjs "$RUNNER_TEMP/migration-history.txt" auto')) throw new Error('PREFLIGHT must auto-discover even when the APPLY input contains a single migration version.');
+if (!workflow.includes('PREFLIGHT_WORKDIR="$RUNNER_TEMP/preflight-approved-migration-workdir"')) throw new Error('PREFLIGHT must use a disposable workspace for the individually approved migration.');
+if (!workflow.includes('preflight-targeted-migration-history.txt')) throw new Error('PREFLIGHT must verify the approved migration is the only pending migration in its isolated workspace.');
+if (!workflow.includes('supabase --workdir "$PREFLIGHT_WORKDIR" db push --dry-run --remote="$SUPABASE_DB_URL"')) throw new Error('PREFLIGHT must dry-run only the approved migration before APPLY is available.');
 if (!workflow.includes('expected_pending_migrations:') || !workflow.includes('required: true')) throw new Error('The expected-pending input must remain explicit and required.');
 if (!workflow.includes('APPLY is restricted to the explicitly approved contact-creation migration 20261223100000')) throw new Error('APPLY must fail closed unless only the explicitly approved contact-creation migration is selected.');
 if (!ledgerWorkflow.includes('  push:\n    branches: [main]\n')) throw new Error('Ledger guard PostgreSQL 17 must run on every main revision so preflight can verify the exact migration SHA.');
