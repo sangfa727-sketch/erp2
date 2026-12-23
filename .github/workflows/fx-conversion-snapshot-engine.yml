@@ -1,13 +1,8 @@
 name: FX Conversion Snapshot Engine
 on:
   push:
+    # Keep the migration runtime result available on every exact Main SHA used for Production preflight.
     branches: [main, 'accounting/**']
-    paths:
-      - 'supabase/migrations/20261219210000_multi_currency_fx_foundation.sql'
-      - 'supabase/migrations/20261219230000_fx_conversion_snapshot_engine.sql'
-      - 'supabase/tests/fx_foundation_fixture.sql'
-      - 'supabase/tests/fx_conversion_snapshot_runtime.sql'
-      - '.github/workflows/fx-conversion-snapshot-engine.yml'
   pull_request:
     branches: [main]
     paths:
