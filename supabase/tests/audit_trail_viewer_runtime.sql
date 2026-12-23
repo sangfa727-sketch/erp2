@@ -66,10 +66,10 @@ BEGIN
   IF has_function_privilege('anon','public.rpc_list_audit_trail(text,text,date,date,integer,integer)','EXECUTE') THEN
     RAISE EXCEPTION 'anon must not execute Audit Trail RPC';
   END IF;
-  IF has_function_privilege('service_role','public.rpc_list_audit_trail(text,text,timestamptz,timestamptz,integer,integer)','EXECUTE') THEN
+  IF has_function_privilege('service_role','public.rpc_list_audit_trail(text,text,date,date,integer,integer)','EXECUTE') THEN
     RAISE EXCEPTION 'service_role must not execute Audit Trail RPC';
   END IF;
-  IF (SELECT provolatile FROM pg_proc WHERE oid='public.rpc_list_audit_trail(text,text,timestamptz,timestamptz,integer,integer)'::regprocedure) <> 's' THEN
+  IF (SELECT provolatile FROM pg_proc WHERE oid='public.rpc_list_audit_trail(text,text,date,date,integer,integer)'::regprocedure) <> 's' THEN
     RAISE EXCEPTION 'Audit Trail RPC must be STABLE/read-only';
   END IF;
 END
