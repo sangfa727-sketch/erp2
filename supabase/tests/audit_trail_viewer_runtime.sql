@@ -8,11 +8,15 @@ DECLARE
   v_result jsonb;
   v_events jsonb;
 BEGIN
-  v_result := public.rpc_list_audit_trail(null,null,null,null,1,0);
-  IF (v_result->>'total_count')::integer <> 2 OR jsonb_array_length(v_result->'events') <> 1 THEN
-    RAISE EXCEPTION 'Expected two matching records and one paginated row including archive; got %',v_result;
+  v_result := public.rpc_list_audit_trail(null,null,null,null,50,0);
+  IF (v_result->>'total_count')::integer <> 2 OR jsonb_array_length(v_result->'events') <> 2 THEN
+    RAISE EXCEPTION 'Expected exactly two company-A events including archive; got %',v_result;
   END IF;
   v_events := v_result->'events';
+  v_result := public.rpc_list_audit_trail(null,null,null,null,1,0);
+  IF (v_result->>'total_count')::integer <> 2 OR jsonb_array_length(v_result->'events') <> 1 THEN
+    RAISE EXCEPTION 'Pagination must return one row while preserving total count: %',v_result;
+  END IF;
   IF v_events::text ILIKE '%SECRET_COMPANY_B_EVENT%' OR v_events::text ILIKE '%must not leak%' THEN
     RAISE EXCEPTION 'Cross-company audit data leaked: %',v_events;
   END IF;
@@ -59,7 +63,7 @@ BEGIN
   IF NOT has_function_privilege('authenticated','public.rpc_list_audit_trail(text,text,date,date,integer,integer)','EXECUTE') THEN
     RAISE EXCEPTION 'authenticated must execute Audit Trail RPC';
   END IF;
-  IF has_function_privilege('anon','public.rpc_list_audit_trail(text,text,timestamptz,timestamptz,integer,integer)','EXECUTE') THEN
+  IF has_function_privilege('anon','public.rpc_list_audit_trail(text,text,date,date,integer,integer)','EXECUTE') THEN
     RAISE EXCEPTION 'anon must not execute Audit Trail RPC';
   END IF;
   IF has_function_privilege('service_role','public.rpc_list_audit_trail(text,text,timestamptz,timestamptz,integer,integer)','EXECUTE') THEN
