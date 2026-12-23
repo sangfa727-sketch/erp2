@@ -216,7 +216,7 @@ const server = createServer(async (request, response) => {
       archived_at: null,
       archive_reason: null,
     }]
-    sendJson(response, 200, { company_timezone: 'Asia/Yangon', total_count: events.length, limit: payload?.p_limit || 50, offset: payload?.p_offset || 0, events })
+    sendJson(response, 200, { company_timezone: 'Asia/Yangon', archived_count: 0, total_count: events.length, limit: payload?.p_limit || 50, offset: payload?.p_offset || 0, events })
     return
   }
   if (url.pathname === '/rest/v1/currency_master' && request.method === 'GET') {
