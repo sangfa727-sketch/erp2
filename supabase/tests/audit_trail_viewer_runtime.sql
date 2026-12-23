@@ -26,6 +26,13 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM jsonb_array_elements(v_events) e WHERE e->>'event_name'='manual_bank_account_updated' AND (e->>'is_archived')::boolean AND e->>'archive_reason'='retention') THEN
     RAISE EXCEPTION 'Archived event history missing: %',v_events;
   END IF;
+  IF (SELECT count(*) FROM public.audit_events) <> 1 OR (SELECT count(*) FROM public.audit_event_archive) <> 1 THEN
+    RAISE EXCEPTION 'Direct table RLS did not isolate this company';
+  END IF;
+  v_result := public.rpc_list_audit_trail(null,null,'2026-12-20'::date,'2026-12-20'::date,50,0);
+  IF (v_result->>'total_count')::integer <> 1 THEN
+    RAISE EXCEPTION 'Company-local date filter did not apply timezone boundaries: %',v_result;
+  END IF;
   v_result := public.rpc_list_audit_trail(null,'TR-0001',null,null,50,0);
   IF (v_result->>'total_count')::integer <> 1 THEN
     RAISE EXCEPTION 'Reference search failed: %',v_result;
