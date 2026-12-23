@@ -8,8 +8,8 @@ create index if not exists audit_event_archive_company_created_id_idx
 create or replace function public.rpc_list_audit_trail(
   p_event_name text default null,
   p_search text default null,
-  p_from timestamptz default null,
-  p_to timestamptz default null,
+  p_from date default null,
+  p_to date default null,
   p_limit integer default 50,
   p_offset integer default 0
 )
@@ -21,6 +21,7 @@ set search_path = pg_catalog, public, pg_temp
 as $function$
 declare
   v_company_id uuid := public.current_company_id();
+  v_timezone text;
   v_search text := nullif(btrim(p_search), '');
   v_event_name text := nullif(btrim(p_event_name), '');
   v_total bigint;
@@ -42,8 +43,16 @@ begin
      or (p_search is not null and length(v_search) > 120) then
     raise exception 'Audit filter is too long' using errcode = '22023';
   end if;
-  if p_from is not null and p_to is not null and p_to <= p_from then
+  if p_from is not null and p_to is not null and p_to < p_from then
     raise exception 'Audit date range is invalid' using errcode = '22023';
+  end if;
+
+  select coalesce(nullif(c.timezone, ''), 'Asia/Yangon')
+    into v_timezone
+  from public.companies c
+  where c.id = v_company_id;
+  if v_timezone is null or not exists (select 1 from pg_timezone_names z where z.name = v_timezone) then
+    raise exception 'Company timezone is unavailable' using errcode = '55000';
   end if;
 
   with source_events as (
@@ -66,8 +75,8 @@ begin
     left join public.profiles p
       on p.id = e.user_id and p.company_id = v_company_id
     where (v_event_name is null or e.event_name = v_event_name)
-      and (p_from is null or e.created_at >= p_from)
-      and (p_to is null or e.created_at < p_to)
+      and (p_from is null or e.created_at >= (p_from::timestamp at time zone v_timezone))
+      and (p_to is null or e.created_at < ((p_to + 1)::timestamp at time zone v_timezone))
       and (
         v_search is null
         or e.event_name ilike '%' || v_search || '%'
@@ -76,8 +85,8 @@ begin
         or coalesce(e.request_id::text, '') ilike '%' || v_search || '%'
         or e.event_id::text ilike '%' || v_search || '%'
       )
-  )
-  , total as (
+  ),
+  total as (
     select count(*)::bigint as total_count from filtered
   ),
   page_rows as (
@@ -117,7 +126,7 @@ begin
 end;
 $function$;
 
-revoke all on function public.rpc_list_audit_trail(text,text,timestamptz,timestamptz,integer,integer)
+revoke all on function public.rpc_list_audit_trail(text,text,date,date,integer,integer)
   from public, anon, service_role;
 grant execute on function public.rpc_list_audit_trail(text,text,timestamptz,timestamptz,integer,integer)
   to authenticated;
