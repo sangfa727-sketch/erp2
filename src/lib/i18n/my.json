@@ -1052,5 +1052,12 @@
     "voided": "ပယ်ဖျက်ပြီး",
     "verified": "စစ်ဆေးအတည်ပြုပြီး",
     "review": "ပြန်လည်စစ်ဆေးရန်"
-  }
+  },
+  "prod_reason_required": "အကြောင်းပြချက်ကို စာလုံး ၁ မှ ၅၀၀ အတွင်း မဖြစ်မနေဖြည့်ပါ။",
+  "prod_edit_reason_label": "ပြင်ဆင်ရသည့် အကြောင်းပြချက် (မဖြစ်မနေ)",
+  "prod_edit_reason_placeholder": "ဥပမာ - ရောင်းဈေးအသစ် အတည်ပြုချက်အရ ပြင်ဆင်သည်",
+  "prod_archive_reason_label": "Archive လုပ်ရသည့် အကြောင်းပြချက် (မဖြစ်မနေ)",
+  "prod_archive_reason_placeholder": "ဥပမာ - ပစ္စည်းအသုံးမပြုတော့သဖြင့် စာရင်းပိတ်သိမ်းသည်",
+  "prod_archive_action": "Archive လုပ်မည်",
+  "prod_archive_cancel": "မလုပ်တော့ပါ"
 }
