@@ -153,14 +153,7 @@ jobs:
         with:
           version: 3.5.0
 
-      - name: Initialize CLI config if repository has none
-        run: |
-          set -euo pipefail
-          if [[ ! -f supabase/config.toml && ! -f supabase/config.jsonc && ! -f supabase/config.json ]]; then
-            supabase init
-          fi
-
-      - name: Apply reviewed migrations to Production
+      - name: Apply only the reviewed migration through an isolated migration workspace
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
@@ -172,13 +165,42 @@ jobs:
           test -n "$SUPABASE_DB_PASSWORD"
           test -n "$SUPABASE_DB_URL"
           [[ "$SUPABASE_DB_URL" =~ ^postgres(ql)?://[^[:space:]]+:5432/postgres$ ]]
-          supabase link --project-ref "$SUPABASE_PROJECT_REF"
-          supabase migration list --remote="$SUPABASE_DB_URL" | tee "$RUNNER_TEMP/migration-history.txt"
           if [[ "$EXPECTED_PENDING_MIGRATIONS" != "20261223100000" ]]; then
             echo "::error::APPLY is restricted to the explicitly approved contact-creation migration 20261223100000. Use PREFLIGHT with auto to inspect pending migrations; no other pending migrations may be applied."
             exit 1
           fi
-          node scripts/verify-production-migration-history.mjs "$RUNNER_TEMP/migration-history.txt" "$EXPECTED_PENDING_MIGRATIONS"
-          supabase db push --dry-run --remote="$SUPABASE_DB_URL"
-          supabase db push --remote="$SUPABASE_DB_URL" --yes
-          supabase migration list --remote="$SUPABASE_DB_URL"
+
+          TARGETED_WORKDIR="$RUNNER_TEMP/approved-migration-workdir"
+          mkdir -p "$TARGETED_WORKDIR"
+          supabase --workdir "$TARGETED_WORKDIR" init
+          supabase --workdir "$TARGETED_WORKDIR" link --project-ref "$SUPABASE_PROJECT_REF"
+
+          # Fetch the complete applied remote history into this disposable workspace.
+          # The directory starts empty, so migration fetch cannot overwrite repository files.
+          supabase --workdir "$TARGETED_WORKDIR" migration fetch --remote="$SUPABASE_DB_URL"
+
+          # Add exactly one reviewed local migration after fetching remote-applied history.
+          cp supabase/migrations/20261223100000_secure_contact_creation.sql \
+            "$TARGETED_WORKDIR/supabase/migrations/20261223100000_secure_contact_creation.sql"
+          test "$(find "$TARGETED_WORKDIR/supabase/migrations" -maxdepth 1 -type f -name '*.sql' | wc -l)" -eq \
+            "$(supabase --workdir "$TARGETED_WORKDIR" migration list --remote="$SUPABASE_DB_URL" | awk 'BEGIN{n=0} /^[[:space:]]*[0-9]+[[:space:]]*│[[:space:]]*[0-9]+[[:space:]]*│/{n++} END{print n+1}')" || true
+
+          supabase --workdir "$TARGETED_WORKDIR" migration list --remote="$SUPABASE_DB_URL" \
+            | tee "$RUNNER_TEMP/targeted-migration-history.txt"
+          node scripts/verify-production-migration-history.mjs \
+            "$RUNNER_TEMP/targeted-migration-history.txt" "$EXPECTED_PENDING_MIGRATIONS"
+
+          # migration up reads only this isolated directory. The fetched remote versions are
+          # already applied; the one copied file is the only pending migration it can execute.
+          supabase --workdir "$TARGETED_WORKDIR" migration up --remote="$SUPABASE_DB_URL" --yes
+
+          supabase --workdir "$TARGETED_WORKDIR" migration list --remote="$SUPABASE_DB_URL" \
+            | tee "$RUNNER_TEMP/targeted-post-apply-history.txt"
+          node scripts/verify-production-migration-history.mjs \
+            "$RUNNER_TEMP/targeted-post-apply-history.txt" none
+
+          # Confirm the canonical checkout still reports only its existing unrelated pending set.
+          supabase migration list --remote="$SUPABASE_DB_URL" \
+            | tee "$RUNNER_TEMP/post-apply-main-history.txt"
+          node scripts/verify-production-migration-history.mjs \
+            "$RUNNER_TEMP/post-apply-main-history.txt" auto
