@@ -28,6 +28,11 @@ assert.deepEqual(
   { matched: 1, pending: ['20260102000000'] },
 );
 
+assert.deepEqual(
+  verifyMigrationHistory(alignedWithExpectedPending, 'auto'),
+  { matched: 1, pending: ['20260102000000'] },
+);
+
 assert.throws(
   () => verifyMigrationHistory(alignedWithExpectedPending, 'none'),
   /unexpected-local-only/,

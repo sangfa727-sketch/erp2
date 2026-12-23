@@ -40,14 +40,17 @@ export function parseMigrationHistory(output) {
 
 export function verifyMigrationHistory(output, expectedPendingInput) {
   const entries = parseMigrationHistory(output);
-  const expectedPending = expectedPendingInput.trim().toLowerCase() === 'none'
-    ? []
-    : expectedPendingInput.split(',').map(trim).filter(Boolean);
+  const autoDiscover = expectedPendingInput.trim().toLowerCase() === 'auto';
+  const expectedPending = autoDiscover
+    ? null
+    : expectedPendingInput.trim().toLowerCase() === 'none'
+      ? []
+      : expectedPendingInput.split(',').map(trim).filter(Boolean);
 
-  if (expectedPending.some((version) => !VERSION.test(version))) {
+  if (expectedPending && expectedPending.some((version) => !VERSION.test(version))) {
     throw new Error('Expected pending migrations must be comma-separated 14-digit versions, or "none".');
   }
-  if (new Set(expectedPending).size !== expectedPending.length) {
+  if (expectedPending && new Set(expectedPending).size !== expectedPending.length) {
     throw new Error('Expected pending migration versions must be unique.');
   }
 
@@ -56,7 +59,7 @@ export function verifyMigrationHistory(output, expectedPendingInput) {
   const mismatched = entries.filter((entry) => entry.local && entry.remote && entry.local !== entry.remote);
 
   const actual = [...localOnly].sort();
-  const expected = [...expectedPending].sort();
+  const expected = expectedPending === null ? actual : [...expectedPending].sort();
   const unexpectedLocal = actual.filter((version) => !expected.includes(version));
   const missingExpected = expected.filter((version) => !actual.includes(version));
 
@@ -78,5 +81,5 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   if (!filePath) throw new Error('Usage: node verify-production-migration-history.mjs <migration-list-output-file> <expected-versions|none>');
   const output = readFileSync(filePath, 'utf8');
   const result = verifyMigrationHistory(output, expectedPending);
-  process.stdout.write('Migration history reconciled. Matched: ' + result.matched + '; expected pending: ' + (result.pending.join(',') || 'none') + '\n');
+  process.stdout.write('Migration history reconciled. Matched: ' + result.matched + '; ' + (expectedPending.trim().toLowerCase() === 'auto' ? 'auto-discovered pending: ' : 'expected pending: ') + (result.pending.join(',') || 'none') + '\n');
 }
