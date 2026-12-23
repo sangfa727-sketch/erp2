@@ -21,7 +21,7 @@ type AuditEvent = {
   archived_at: string | null
   archive_reason: string | null
 }
-type AuditResult = { total_count: number; limit: number; offset: number; company_timezone: string; events: AuditEvent[] }
+type AuditResult = { archived_count: number; total_count: number; limit: number; offset: number; company_timezone: string; events: AuditEvent[] }
 
 const PAGE_SIZE = 50
 export default function AuditTrailPage() {
@@ -31,6 +31,7 @@ export default function AuditTrailPage() {
   const initialLoadRef = useRef(false)
   const [events, setEvents] = useState<AuditEvent[]>([])
   const [total, setTotal] = useState(0)
+  const [archivedTotal, setArchivedTotal] = useState(0)
   const [companyTimezone, setCompanyTimezone] = useState('Asia/Yangon')
   const [search, setSearch] = useState('')
   const [eventName, setEventName] = useState('')
@@ -59,6 +60,7 @@ export default function AuditTrailPage() {
       const result = data as AuditResult
       setEvents(Array.isArray(result?.events) ? result.events : [])
       setTotal(Number(result?.total_count || 0))
+      setArchivedTotal(Number(result?.archived_count || 0))
       setCompanyTimezone(typeof result?.company_timezone === 'string' ? result.company_timezone : 'Asia/Yangon')
       setOffset(nextOffset)
       setSelected(null)
@@ -66,6 +68,7 @@ export default function AuditTrailPage() {
       console.error('[Audit Trail] load failed:', cause)
       setEvents([])
       setTotal(0)
+      setArchivedTotal(0)
       setError(cause?.code === '42501'
         ? (tr.audit_permission_denied || 'You do not have permission to view the audit trail.')
         : (tr.audit_load_failed || 'Unable to load audit history. Please try again.'))
@@ -99,6 +102,11 @@ export default function AuditTrailPage() {
           <button type="button" onClick={() => void load(offset)} disabled={loading} className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm disabled:opacity-50">
             <RefreshCw size={15} className={loading ? 'animate-spin' : ''} /> {tr.refresh || 'Refresh'}
           </button>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <div className="rounded-xl border bg-white p-3 dark:border-slate-700 dark:bg-slate-900"><div className="text-xs text-slate-500">{tr.audit_records || 'Audit records'}</div><div className="mt-1 text-2xl font-semibold tabular-nums">{total.toLocaleString()}</div></div>
+          <div className="rounded-xl border bg-white p-3 dark:border-slate-700 dark:bg-slate-900"><div className="text-xs text-slate-500">{tr.audit_archived_count || 'Archived records'}</div><div className="mt-1 text-2xl font-semibold tabular-nums">{archivedTotal.toLocaleString()}</div></div>
         </div>
 
         <section className="rounded-xl border bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900">
@@ -182,6 +190,10 @@ export default function AuditTrailPage() {
                   <div key={key} className="rounded-lg border p-2 dark:border-slate-700"><span className="text-slate-500">{key.replaceAll('_',' ')}</span><div className="mt-1 break-all font-medium">{String(selected.payload_json[key])}</div></div>
                 ))}
               </div>
+            </div>
+            <div className="mt-4 rounded-lg border p-3 dark:border-slate-700">
+              <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">{tr.audit_reason || 'Reason'}</div>
+              <div className="mt-1 text-sm">{String(selected.payload_json?.reason ?? selected.payload_json?.change_reason ?? selected.payload_json?.archive_reason ?? (tr.audit_reason_missing || 'No reason was recorded for this event.'))}</div>
             </div>
             <div className="mt-4">
               <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">{tr.audit_why || 'Why / recorded evidence'}</div>
