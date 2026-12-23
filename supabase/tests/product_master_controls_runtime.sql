@@ -2,6 +2,29 @@
 \ir ../migrations/20261223162208_product_master_accounting_controls.sql
 \set ON_ERROR_STOP on
 
+-- Existing archived test balances must survive migration unchanged.
+DO $legacy_archive_preservation$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.products
+    WHERE id='99999999-9999-4999-8999-999999999991'
+      AND is_deleted AND stock_qty=228
+  ) OR NOT EXISTS (
+    SELECT 1 FROM public.products
+    WHERE id='99999999-9999-4999-8999-999999999992'
+      AND is_deleted AND stock_qty=20
+  ) THEN
+    RAISE EXCEPTION 'Migration changed or removed legacy archived test stock';
+  END IF;
+  IF (SELECT sum(stock_qty) FROM public.products
+      WHERE id IN ('99999999-9999-4999-8999-999999999991',
+                   '99999999-9999-4999-8999-999999999992')) <> 248
+  THEN
+    RAISE EXCEPTION 'Legacy archived test stock total changed';
+  END IF;
+END
+$legacy_archive_preservation$;
+
 -- Product owner can update approved metadata; cost basis and stock stay immutable.
 SELECT set_config('test.user_id','dddddddd-dddd-4ddd-8ddd-dddddddddddd',false);
 SET ROLE authenticated;
