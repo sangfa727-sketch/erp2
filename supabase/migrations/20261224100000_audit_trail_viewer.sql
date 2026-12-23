@@ -149,7 +149,7 @@ begin
     into v_total, v_archived, v_events
   from total
   left join page_rows f on true
-  group by total.total_count;
+  group by total.total_count, total.archived_count;
 
   return jsonb_build_object(
     'total_count', v_total,
