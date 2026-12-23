@@ -13,7 +13,6 @@ on:
       - 'tests/e2e/mock-supabase.mjs'
       - 'src/app/audit/**'
       - 'src/proxy.ts'
-      - 'tests/e2e/mock-supabase.mjs'
       - 'playwright.config.ts'
       - '.github/workflows/product-master-browser-e2e.yml'
       - 'package-lock.json'
