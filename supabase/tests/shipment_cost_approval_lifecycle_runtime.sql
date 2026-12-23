@@ -87,13 +87,13 @@ BEGIN
   RAISE EXCEPTION 'Review retry did not replay original response';
  END IF;
 
- PERFORM set_config('test.user_id',creator_id::text,false);
+ PERFORM set_config('test.user_id','21000000-0000-4000-8000-000000000002',false);
  r:=public.rpc_create_shipment_cost_line_with_fx_v1(
   trip_id,NULL,'handling','Rejection lifecycle test',25,'MMK',supplier_id,now(),
   'operating_expense',NULL,'approval-cost-create-002');
  cost_reject:=(r->>'cost_line_id')::uuid;
  PERFORM public.rpc_submit_shipment_cost_line_v1(cost_reject,'approval-submit-0002');
- PERFORM set_config('test.user_id',reviewer_id::text,false);
+ PERFORM set_config('test.user_id','21000000-0000-4000-8000-000000000003',false);
  r:=public.rpc_review_shipment_cost_line_v1(cost_reject,'rejected','Supplier invoice evidence is incomplete','approval-review-0002');
  IF r->>'approval_status'<>'rejected' THEN RAISE EXCEPTION 'Rejection transition failed'; END IF;
 
