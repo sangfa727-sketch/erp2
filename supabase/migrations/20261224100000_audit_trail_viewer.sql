@@ -128,5 +128,5 @@ $function$;
 
 revoke all on function public.rpc_list_audit_trail(text,text,date,date,integer,integer)
   from public, anon, service_role;
-grant execute on function public.rpc_list_audit_trail(text,text,timestamptz,timestamptz,integer,integer)
+grant execute on function public.rpc_list_audit_trail(text,text,date,date,integer,integer)
   to authenticated;
