@@ -10,7 +10,7 @@ import {
   Banknote, Building2, ClipboardList, Headphones, Hourglass, Landmark, LayoutDashboard,
   Mail, MessageCircle, Package, PackageCheck, Receipt, RotateCcw, Send, Settings,
   ShoppingBag, ShoppingCart, Store, Ticket, Trash2, TrendingUp, Truck, User, Users, Warehouse, X,
-  Bot,
+  Bot, ShieldCheck,
 } from 'lucide-react'
 
 // ─── ERP Menu Groups ───────────────────────────────────────────────────────────
