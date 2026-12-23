@@ -1090,5 +1090,8 @@
   "audit_references": "Related references",
   "audit_actor_unavailable": "Actor not captured",
   "audit_actor_recorded": "Actor recorded",
-  "audit_actor_status": "Actor attribution"
+  "audit_actor_status": "Actor attribution",
+  "audit_archived_count": "Archived records",
+  "audit_reason": "Reason",
+  "audit_reason_missing": "No reason was recorded for this event."
 }
