@@ -58,6 +58,18 @@ jobs:
 
       - name: Currency Settings and FX UI security contract
         run: node --test scripts/currency-settings-ui.test.mjs
+      - name: Secure contact creation source contract
+        run: node --test scripts/contact-creation-contract.test.mjs
+
+      - name: Secure contact creation PostgreSQL runtime
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/contact_creation_test
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres contact_creation_test
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/contact_creation_fixture.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261223100000_secure_contact_creation.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/contact_creation_runtime.sql
 
       - name: Staff session security source contract
         run: node scripts/staff-session-security-contract.mjs

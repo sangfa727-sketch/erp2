@@ -1,5 +1,5 @@
 'use client'
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { getDb } from '@/lib/db'
 import { getCompanyId } from '@/lib/getCompanyId'
@@ -32,6 +32,7 @@ const Cart: React.FC<CartProps> = ({ items, onRemove, onUpdateQuantity, onChecko
   const [newName, setNewName] = useState('')
   const [newPhone, setNewPhone] = useState('')
   const [saving, setSaving] = useState(false)
+  const createRequestKeyRef = useRef<string | null>(null)
   const [allowPriceEdit, setAllowPriceEdit] = useState(false)
   const [editingPrice, setEditingPrice] = useState<{[id: string]: string}>({})
   const supabase = createClient() // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS
@@ -78,6 +79,7 @@ const Cart: React.FC<CartProps> = ({ items, onRemove, onUpdateQuantity, onChecko
   }
 
   const openModal = () => {
+    createRequestKeyRef.current = null
     setSearch(''); setShowNewForm(false); setNewName(''); setNewPhone('')
     loadCustomers(); setShowModal(true)
   }
@@ -112,11 +114,22 @@ const Cart: React.FC<CartProps> = ({ items, onRemove, onUpdateQuantity, onChecko
     try {
       const companyId = await getCompanyId()
       if (!companyId) throw new Error('Missing company context')
-      const { data: newC, error } = await supabase.from('contacts').insert({
-        company_id: companyId, contact_name: newName.trim(),
-        phone: newPhone.trim() || null, contact_type: 'Customer',
-      }).select('id,contact_name,phone').single()
+      const requestKey = createRequestKeyRef.current || crypto.randomUUID()
+      createRequestKeyRef.current = requestKey
+      const { data, error } = await supabase.rpc('rpc_create_contact_v1', {
+        p_idempotency_key: requestKey,
+        p_contact_name: newName.trim(),
+        p_contact_type: 'Customer',
+        p_phone: newPhone.trim() || null,
+        p_address: null,
+        p_credit_limit: 0,
+        p_credit_days: 0,
+        p_internal_remarks: null,
+      })
       if (error) throw error
+      const newC = data?.contact
+      if (!data?.success || !newC?.id) throw new Error('Contact creation did not return a saved record')
+      createRequestKeyRef.current = null
       if (newC) {
         setCustomers(prev => [...prev, newC])
         await selectCustomer(newC)

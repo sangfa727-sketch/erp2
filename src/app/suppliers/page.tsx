@@ -27,6 +27,7 @@ export default function SuppliersPage() {
   const [page, setPage] = useState(1)
   const [hasMore, setHasMore] = useState(false)
   const fetchRequestRef = useRef(0)
+  const createRequestKeyRef = useRef<string | null>(null)
   const [modal, setModal] = useState<any>(null)
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState('')
@@ -92,10 +93,26 @@ export default function SuppliersPage() {
         credit_limit: Number(modal.credit_limit || 0),
         internal_remarks: modal.internal_remarks || null,
       }
-      const result = modal.id
-        ? await supabase.from('contacts').update(payload).eq('id', modal.id).eq('company_id', cid)
-        : await supabase.from('contacts').insert({ ...payload, company_id: cid })
-      if (result.error) throw result.error
+      if (modal.id) {
+        const result = await supabase.from('contacts').update(payload).eq('id', modal.id).eq('company_id', cid)
+        if (result.error) throw result.error
+      } else {
+        const requestKey = createRequestKeyRef.current || crypto.randomUUID()
+        createRequestKeyRef.current = requestKey
+        const { data, error } = await supabase.rpc('rpc_create_contact_v1', {
+          p_idempotency_key: requestKey,
+          p_contact_name: payload.contact_name,
+          p_contact_type: 'Supplier',
+          p_phone: payload.phone,
+          p_address: payload.address,
+          p_credit_limit: payload.credit_limit,
+          p_credit_days: 0,
+          p_internal_remarks: payload.internal_remarks,
+        })
+        if (error) throw error
+        if (!data?.success || !data?.contact?.id) throw new Error('Contact creation did not return a saved record')
+        createRequestKeyRef.current = null
+      }
       setModal(null)
       setMsg('')
       void fetchAll()
@@ -131,7 +148,7 @@ export default function SuppliersPage() {
       <div className="px-3 py-4 md:p-6 max-w-5xl mx-auto">
         <div className="flex items-center justify-between gap-3 mb-4">
           <h1 className="text-xl md:text-2xl font-bold text-ink"><Store className="inline w-6 h-6 mr-1.5 align-[-3px]" />{t.page_suppliers}</h1>
-          <Button variant="primary" size="md" onClick={() => { setMsg(''); setModal({...EMPTY}) }}>
+          <Button variant="primary" size="md" onClick={() => { createRequestKeyRef.current = crypto.randomUUID(); setMsg(''); setModal({...EMPTY}) }}>
             {t.btn_add}
           </Button>
         </div>
