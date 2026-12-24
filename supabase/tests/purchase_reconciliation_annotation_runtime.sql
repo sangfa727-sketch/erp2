@@ -48,7 +48,7 @@ begin
       '30000000-0000-4000-8000-000000000001',
       array['40000000-0000-4000-8000-000000000001'::uuid,'40000000-0000-4000-8000-000000000002'::uuid],
       array['50000000-0000-4000-8000-000000000001'::uuid],
-      '[{"kind":"source","ref":"fixture"}]'::jsonb,
+      '[{"kind":"source","source":"fixture","reference":"evidence-rollback","captured_at":"2026-12-25T00:00:00Z","description":"Rollback test evidence"}]'::jsonb,
       'unresolved','unresolved','Audit rollback test');
     raise exception 'Injected audit failure did not occur';
   exception when others then
@@ -111,7 +111,7 @@ begin
       '50000000-0000-4000-8000-000000000003'::uuid,
       '50000000-0000-4000-8000-000000000004'::uuid
     ],
-    '[{"kind":"historical-ledger","reference":"evidence-001","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]'::jsonb,
+    '[{"kind":"historical-ledger","source":"fixture-ledger","reference":"evidence-001","captured_at":"2026-12-25T00:00:00Z","description":"Historical ledger extract","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]'::jsonb,
     'unresolved','unresolved','Aggregate arithmetic is known; source linkage remains unresolved.',
     'Do not infer target group from amount, time, or description.');
   select count(*) into v_count from public.purchase_reconciliation_annotations;
