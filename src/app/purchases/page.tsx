@@ -365,7 +365,13 @@ export default function PurchasesPage() {
       if (error) throw error
       if (!data?.success || data.purchase_id !== purchase.id || data.purchase_currency_code !== classificationCurrency) throw new Error('Purchase currency classification was not confirmed')
       classificationRequestRef.current = null; setClassificationPurchase(null); setClassificationReason(''); setClassificationEvidence(''); setClassificationCurrency(''); setMsg('')
-      await fetchAll(false, page, appliedSearch)
+      try {
+        await fetchAll(false, page, appliedSearch)
+      } catch (refreshError) {
+        const refresh = refreshError as { code?: string; message?: string }
+        console.error('[Purchases] classification succeeded but list refresh failed:', { code: refresh?.code || 'UNKNOWN', message: refresh?.message || 'Unknown error' })
+        setMsg('Currency ကို အတည်ပြုပြီး သတ်မှတ်ပြီးပါပြီ။ စာရင်းအသစ်ပြန်ဖတ်ရန် မအောင်မြင်ပါ။ Refresh ပြန်လုပ်ပါ။')
+      }
     } catch (error) {
       const dbError = error as { code?: string; message?: string }
       console.error('[Purchases] currency classification failed:', { code: dbError?.code || 'UNKNOWN', message: dbError?.message || 'Unknown error' })
