@@ -259,8 +259,8 @@ VALUES
  ('70000000-0000-4000-8000-000000000003','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeef',100,0,0,0,false,NULL),
  ('70000000-0000-4000-8000-000000000004','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,0,false,NULL),
  ('70000000-0000-4000-8000-000000000005','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,0,false,NULL),
- ('70000000-0000-4000-8000-000000000006','aaaaaaaa-aaaa-4aaa-8aaa-eeeeeeeeeeee', 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,0,false,NULL),
- ('70000000-0000-4000-8000-000000000007','aaaaaaaa-aaaa-4aaa-8aaa-eeeeeeeeeeee', 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,0,false,NULL);
+ ('70000000-0000-4000-8000-000000000006','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,0,false,NULL),
+ ('70000000-0000-4000-8000-000000000007','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,0,false,NULL);
 ALTER TABLE public.purchases ENABLE TRIGGER purchase_currency_insert_guard;
 DO $legacy_currency_fixture$
 BEGIN
@@ -269,7 +269,8 @@ BEGIN
     WHERE id IN (
       '70000000-0000-4000-8000-000000000001','70000000-0000-4000-8000-000000000002',
       '70000000-0000-4000-8000-000000000003','70000000-0000-4000-8000-000000000004',
-      '70000000-0000-4000-8000-000000000005','70000000-0000-4000-8000-000000000006'
+      '70000000-0000-4000-8000-000000000005','70000000-0000-4000-8000-000000000006',
+      '70000000-0000-4000-8000-000000000007'
     ) AND purchase_currency_code IS NOT NULL
   ) THEN
     RAISE EXCEPTION 'Legacy Purchase fixture unexpectedly received a currency default';
