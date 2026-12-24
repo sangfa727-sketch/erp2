@@ -28,10 +28,10 @@ async function login(page: Page, email: string) {
   await page.locator('[data-stailla-transition="true"]').waitFor({ state: 'detached', timeout: 20000 })
 }
 
-async function installPurchaseApi(page: Page, options: { failRefreshAfterClassify?: boolean } = {}) {
+async function installPurchaseApi(page: Page, options: { failRefreshAfterClassify?: boolean; failFirstAttempt?: boolean } = {}) {
   const purchase: Record<string, any> = { ...legacyPurchase, supplier: { ...legacyPurchase.supplier }, items: [] as any[] }
   const classificationCalls: Record<string, unknown>[] = []
-  let failFirstAttempt = true
+  let failFirstAttempt = options.failFirstAttempt !== false
   let failNextListRefresh = false
 
   await page.route('**/rest/v1/rpc/rpc_purchases_page_v1', async route => {
@@ -135,7 +135,7 @@ test('Owner classifies one eligible legacy Purchase with evidence and without am
 })
 
 test('Committed classification remains visible when the follow-up list refresh fails', async ({ page }) => {
-  const api = await installPurchaseApi(page, { failRefreshAfterClassify: true })
+  const api = await installPurchaseApi(page, { failRefreshAfterClassify: true, failFirstAttempt: false })
   await login(page, 'owner@currency.test')
   await page.goto('/purchases')
 
