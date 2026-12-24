@@ -2,7 +2,7 @@
 -- SECURITY INVOKER preserves contacts table grants and existing RLS policies.
 begin;
 
-create index if not exists contacts_company_type_name_active_idx
+create index if not exists contacts_company_type_name_id_active_idx
   on public.contacts (company_id, contact_type, contact_name, id)
   where not coalesce(is_deleted, false);
 
