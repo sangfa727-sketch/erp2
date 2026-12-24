@@ -53,6 +53,8 @@ test('review RPC enforces separate reviewer and immutable audit', () => {
   assert.match(migration, /v_preparer_id=v_reviewer_id/)
   assert.match(migration, /Preparer cannot review their own annotation/)
   assert.match(migration, /purchase_reconciliation_reviewed/)
+  assert.match(migration, /accounting_net_effect_decision/)
+  assert.match(migration, /source_group_linkage_decision/)
   assert.match(migration, /grant execute on function public\.rpc_review_purchase_reconciliation_v1\(uuid,uuid,text,text\)[\s\S]*to authenticated/)
   assert.match(migration, /revoke all on function public\.rpc_review_purchase_reconciliation_v1\(uuid,uuid,text,text\)[\s\S]*from public,anon,service_role/)
 })
