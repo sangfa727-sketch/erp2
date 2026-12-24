@@ -198,6 +198,9 @@ BEGIN
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Purchase currency classification lost its eligibility race' USING ERRCODE='40001';
   END IF;
+  -- Keep the privileged trigger flag scoped to the one protected UPDATE only,
+  -- even when the RPC is called inside a larger transaction/test harness.
+  PERFORM set_config('app.purchase_currency_classification_rpc','off',true);
 
   v_response:=jsonb_build_object(
     'success',true,
