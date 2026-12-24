@@ -699,10 +699,10 @@ export default function PurchasesPage() {
                 }
               }} className="material-control min-h-[48px] w-full p-2.5 rounded-xl text-sm">
                 <option value="">Currency မသတ်မှတ်ရသေး</option>
-                <option value="MMK">MMK — Myanmar Kyat</option>
-                <option value="USD">USD — US Dollar</option>
-                <option value="THB">THB — Thai Baht</option>
-                <option value="CNY">CNY — Chinese Yuan</option>
+                {modal?.mode === 'edit' && purchaseCurrencyCode && !activeCurrencies.some(currency => currency.currency_code === purchaseCurrencyCode) && (
+                  <option value={purchaseCurrencyCode} disabled>{purchaseCurrencyCode} — Inactive (existing Purchase)</option>
+                )}
+                {activeCurrencies.map(currency => <option key={currency.currency_code} value={currency.currency_code}>{currency.currency_code} — {currency.currency_name}</option>)}
               </ERPSelect>
               {purchaseCurrencyCode && purchaseCurrencyCode!=='MMK' && <div className="mt-2 rounded-lg border border-warning-border bg-warning-bg p-3 text-xs text-warning"><p>Foreign Currency Purchase ကို သိမ်းရန် Company Owner က Settings → Currency Settings တွင် Functional Currency ကို တစ်ကြိမ်သတ်မှတ်ထားရပါမည်။ မသတ်မှတ်ရသေးပါက Foreign Currency ကို မရွေးချယ်ပါနှင့်။</p><p className="mt-1">Functional Currency သတ်မှတ်ပြီးသော်လည်း GRN Posting၊ Settlement နှင့် Shipment Cost များကို Currency-aware Accounting workflow မပြီးမချင်း ပိတ်ထားမည်။ Foreign Currency ဖြင့် ကြိုတင်ငွေမပေးနိုင်ပါ။</p><a href="/settings" className="mt-2 inline-flex min-h-10 items-center underline font-semibold">Currency Settings သို့သွားရန်</a></div>}
               {!purchaseCurrencyCode && <p className="mt-2 text-xs text-danger">Legacy Currency မသိရှိပါ။ အတည်ပြုပြီးမှ ရွေးချယ်ပါ။</p>}
