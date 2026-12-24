@@ -70,6 +70,328 @@ REVOKE ALL ON FUNCTION public.fn_guard_purchase_currency_classification_write() 
 REVOKE UPDATE(purchase_currency_code) ON public.purchases FROM PUBLIC,anon,service_role;
 REVOKE UPDATE(purchase_currency_code) ON public.purchases FROM authenticated;
 
+-- The existing draft-save wrapper may continue saving already-classified Purchases
+-- and newly-created Purchases, but it must never classify a legacy NULL row or
+-- change an already-assigned currency without the dedicated audited workflow.
+CREATE OR REPLACE FUNCTION public.rpc_save_purchase_draft_currency_v1(
+  p_purchase_id uuid,
+  p_supplier_id uuid,
+  p_items jsonb,
+  p_amount_paid numeric,
+  p_currency_code text
+) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,extensions,public,pg_temp
+AS $fn$
+DECLARE
+  v_company uuid:=public.current_company_id();
+  v_currency text:=upper(btrim(coalesce(p_currency_code,'')));
+  v_functional text;
+  v_result jsonb;
+  v_purchase_id uuid;
+  v_existing public.purchases%rowtype;
+  v_actor uuid;
+  v_previous_currency text;
+BEGIN
+  IF auth.uid() IS NULL OR v_company IS NULL THEN
+    RAISE EXCEPTION 'Authenticated active company context required' USING ERRCODE='42501';
+  END IF;
+  PERFORM public.fn_assert_manual_permission(ARRAY['purchases']);
+  SELECT p.id INTO v_actor
+  FROM public.profiles p
+  WHERE p.auth_user_id=auth.uid()::text AND p.company_id=v_company
+    AND coalesce(p.is_active,true) AND NOT coalesce(p.is_deleted,false)
+  ORDER BY p.created_at NULLS LAST,p.id LIMIT 1;
+  IF v_actor IS NULL THEN
+    RAISE EXCEPTION 'Active staff profile not found' USING ERRCODE='42501';
+  END IF;
+
+  IF v_currency !~ '^[A-Z]{3}
+  p_purchase_id uuid,
+  p_currency_code text,
+  p_reason text,
+  p_source_evidence text,
+  p_request_id uuid,
+  p_idempotency_key text
+) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,extensions,public,pg_temp
+AS $fn$
+DECLARE
+  v_company uuid:=public.current_company_id();
+  v_actor uuid;
+  v_currency text:=upper(btrim(coalesce(p_currency_code,'')));
+  v_reason text:=nullif(btrim(p_reason),'');
+  v_evidence text:=nullif(btrim(p_source_evidence),'');
+  v_key text:=btrim(coalesce(p_idempotency_key,''));
+  v_hash text;
+  v_old_hash text;
+  v_response jsonb;
+  v_functional_currency text;
+  v_purchase public.purchases%rowtype;
+BEGIN
+  IF auth.uid() IS NULL OR v_company IS NULL THEN
+    RAISE EXCEPTION 'Authenticated active company context required' USING ERRCODE='42501';
+  END IF;
+  PERFORM public.fn_assert_manual_permission(ARRAY['purchase_currency_classify']::text[]);
+
+  SELECT p.id INTO v_actor
+  FROM public.profiles p
+  WHERE p.auth_user_id=auth.uid()::text AND p.company_id=v_company
+    AND coalesce(p.is_active,true) AND NOT coalesce(p.is_deleted,false)
+  ORDER BY p.created_at NULLS LAST,p.id LIMIT 1;
+  IF v_actor IS NULL THEN
+    RAISE EXCEPTION 'Active staff profile not found' USING ERRCODE='42501';
+  END IF;
+
+  IF p_purchase_id IS NULL OR p_request_id IS NULL THEN
+    RAISE EXCEPTION 'Purchase ID and request ID are required' USING ERRCODE='22023';
+  END IF;
+  IF v_currency !~ '^[A-Z]{3}$'
+     OR NOT EXISTS(SELECT 1 FROM public.currency_master c
+                   WHERE c.currency_code=v_currency AND c.is_active) THEN
+    RAISE EXCEPTION 'Purchase currency is unsupported or inactive' USING ERRCODE='22023';
+  END IF;
+  IF v_reason IS NULL OR length(v_reason) NOT BETWEEN 1 AND 500 THEN
+    RAISE EXCEPTION 'Classification reason must contain 1 to 500 characters' USING ERRCODE='22023';
+  END IF;
+  IF v_evidence IS NULL OR length(v_evidence) NOT BETWEEN 1 AND 1000 THEN
+    RAISE EXCEPTION 'Source evidence reference must contain 1 to 1000 characters' USING ERRCODE='22023';
+  END IF;
+  IF v_key<>coalesce(p_idempotency_key,'') OR length(v_key) NOT BETWEEN 8 AND 128 THEN
+    RAISE EXCEPTION 'A trimmed idempotency key of 8 to 128 characters is required' USING ERRCODE='22023';
+  END IF;
+
+  v_hash:=encode(extensions.digest(convert_to(jsonb_build_object(
+    'purchase_id',p_purchase_id,
+    'currency_code',v_currency,
+    'reason',v_reason,
+    'source_evidence',v_evidence,
+    'request_id',p_request_id
+  )::text,'UTF8'),'sha256'),'hex');
+
+  -- Serializes same-company/same-key requests. Hash mismatch is never treated as replay.
+  PERFORM pg_advisory_xact_lock(hashtextextended(
+    v_company::text||':purchase-currency-classification:'||v_key,0));
+  SELECT request_hash,response INTO v_old_hash,v_response
+  FROM public.purchase_currency_classification_requests
+  WHERE company_id=v_company AND idempotency_key=v_key;
+  IF FOUND THEN
+    IF v_old_hash<>v_hash THEN
+      RAISE EXCEPTION 'Purchase currency classification idempotency key reused with different payload'
+        USING ERRCODE='22023';
+    END IF;
+    RETURN v_response||jsonb_build_object('idempotent_replay',true);
+  END IF;
+
+  SELECT * INTO v_purchase
+  FROM public.purchases p
+  WHERE p.id=p_purchase_id AND p.company_id=v_company
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Purchase not found in active company' USING ERRCODE='42501';
+  END IF;
+  IF v_purchase.purchase_currency_code IS NOT NULL THEN
+    RAISE EXCEPTION 'Purchase currency is already classified; normal reclassification is not allowed'
+      USING ERRCODE='55000';
+  END IF;
+  IF coalesce(v_purchase.is_received,false)
+     OR v_purchase.received_at IS NOT NULL
+     OR EXISTS(SELECT 1 FROM public.grn g WHERE g.purchase_id=v_purchase.id AND g.company_id=v_company)
+     OR EXISTS(SELECT 1 FROM public.ap_payments ap WHERE ap.purchase_id=v_purchase.id AND ap.company_id=v_company)
+     OR EXISTS(SELECT 1 FROM public.purchase_shipment_costs sc WHERE sc.purchase_id=v_purchase.id AND sc.company_id=v_company)
+     OR EXISTS(
+       SELECT 1 FROM public.ledger l
+       WHERE l.company_id=v_company
+         AND (l.ref_id=v_purchase.id
+           OR (v_purchase.ledger_entry_group_id IS NOT NULL
+               AND l.entry_group_id=v_purchase.ledger_entry_group_id))
+     ) THEN
+    RAISE EXCEPTION 'Purchase has receipt or historical accounting activity; reconciliation workflow is required'
+      USING ERRCODE='55000';
+  END IF;
+  IF coalesce(v_purchase.amount_paid,0)<>0
+     OR coalesce(v_purchase.prepaid_amount,0)<>0 THEN
+    RAISE EXCEPTION 'Purchase has paid or prepaid value; reconciliation workflow is required'
+      USING ERRCODE='55000';
+  END IF;
+
+  SELECT s.functional_currency_code INTO v_functional_currency
+  FROM public.company_currency_settings s WHERE s.company_id=v_company;
+  IF v_currency<>'MMK' AND v_functional_currency IS NULL THEN
+    RAISE EXCEPTION 'Company functional currency must be configured before foreign Purchase classification'
+      USING ERRCODE='55000';
+  END IF;
+  IF v_currency<>'MMK' AND coalesce(v_purchase.transport_fee,0)<>0 THEN
+    RAISE EXCEPTION 'Foreign Purchase with legacy scalar transport fee requires reconciliation'
+      USING ERRCODE='55000';
+  END IF;
+
+  PERFORM set_config('app.purchase_currency_classification_rpc','on',true);
+  UPDATE public.purchases
+  SET purchase_currency_code=v_currency
+  WHERE id=v_purchase.id AND company_id=v_company AND purchase_currency_code IS NULL;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Purchase currency classification lost its eligibility race' USING ERRCODE='40001';
+  END IF;
+  -- Keep the privileged trigger flag scoped to the one protected UPDATE only,
+  -- even when the RPC is called inside a larger transaction/test harness.
+  PERFORM set_config('app.purchase_currency_classification_rpc','off',true);
+
+  v_response:=jsonb_build_object(
+    'success',true,
+    'purchase_id',v_purchase.id,
+    'previous_currency_code',NULL,
+    'purchase_currency_code',v_currency,
+    'request_id',p_request_id,
+    'idempotent_replay',false
+  );
+
+  INSERT INTO public.audit_events(company_id,user_id,request_id,event_name,payload_json)
+  VALUES(v_company,v_actor,p_request_id,'purchase_currency_classified',jsonb_build_object(
+    'purchase_id',v_purchase.id,
+    'before',jsonb_build_object('purchase_currency_code',v_purchase.purchase_currency_code),
+    'after',jsonb_build_object('purchase_currency_code',v_currency),
+    'reason',v_reason,
+    'source_evidence',v_evidence,
+    'functional_currency_code',v_functional_currency,
+    'idempotency_key',v_key
+  ));
+
+  INSERT INTO public.purchase_currency_classification_requests(
+    company_id,idempotency_key,request_hash,request_id,response,created_by
+  ) VALUES(v_company,v_key,v_hash,p_request_id,v_response,v_actor);
+
+  RETURN v_response;
+END
+$fn$;
+
+REVOKE ALL ON FUNCTION public.rpc_classify_legacy_purchase_currency_v1(uuid,text,text,text,uuid,text)
+  FROM PUBLIC,anon,service_role;
+GRANT EXECUTE ON FUNCTION public.rpc_classify_legacy_purchase_currency_v1(uuid,text,text,text,uuid,text)
+  TO authenticated;
+
+COMMIT;
+
+     OR NOT EXISTS(SELECT 1 FROM public.currency_master c
+                   WHERE c.currency_code=v_currency AND c.is_active) THEN
+    RAISE EXCEPTION 'Purchase currency is unsupported or inactive' USING ERRCODE='22023';
+  END IF;
+
+  SELECT s.functional_currency_code INTO v_functional
+  FROM public.company_currency_settings s WHERE s.company_id=v_company;
+
+  -- The legacy supplier and cash/bank balances have no currency dimension.
+  -- Until those subledgers exist, foreign-currency Purchase prepayments are
+  -- rejected rather than being added to a scalar balance.
+  IF v_currency<>'MMK' AND coalesce(p_amount_paid,0)<>0 THEN
+    RAISE EXCEPTION 'Foreign-currency Purchase prepayment is disabled until currency-aware Cash/Bank and Supplier subledgers are available'
+      USING ERRCODE='55000';
+  END IF;
+  IF v_currency<>'MMK' AND v_functional IS NULL THEN
+    RAISE EXCEPTION 'Company functional currency must be configured before a foreign-currency Purchase can be saved'
+      USING ERRCODE='55000';
+  END IF;
+
+  -- The legacy Purchase RPC initializes a newly-created Product's base_cost and
+  -- selling_price from unit_price. Those fields are functional-currency values,
+  -- so a foreign transaction price must never flow into that path.
+  IF v_currency<>'MMK' AND EXISTS (
+    SELECT 1 FROM jsonb_array_elements(coalesce(p_items,'[]'::jsonb)) item
+    WHERE nullif(btrim(coalesce(item->>'product_id','')),'') IS NULL
+      AND nullif(btrim(coalesce(item->>'new_name',item->>'newName','')),'') IS NOT NULL
+  ) THEN
+    RAISE EXCEPTION 'Inline Product creation is disabled for foreign-currency Purchase until functional-currency product cost recognition is available'
+      USING ERRCODE='55000';
+  END IF;
+
+  IF p_purchase_id IS NOT NULL THEN
+    SELECT * INTO v_existing
+    FROM public.purchases p
+    WHERE p.id=p_purchase_id AND p.company_id=v_company
+    FOR UPDATE;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'Purchase not found in active company' USING ERRCODE='42501';
+    END IF;
+    v_previous_currency:=v_existing.purchase_currency_code;
+    IF v_previous_currency IS NULL THEN
+      RAISE EXCEPTION 'Legacy Purchase currency must use the controlled classification workflow with reason and source evidence'
+        USING ERRCODE='55000';
+    END IF;
+    IF v_previous_currency IS DISTINCT FROM v_currency THEN
+      RAISE EXCEPTION 'Purchase currency is immutable after initial assignment; use an approved reconciliation workflow'
+        USING ERRCODE='55000';
+    END IF;
+    IF EXISTS(SELECT 1 FROM public.grn g WHERE g.purchase_id=p_purchase_id AND g.company_id=v_company)
+       OR EXISTS(SELECT 1 FROM public.ap_payments ap WHERE ap.purchase_id=p_purchase_id AND ap.company_id=v_company)
+       OR EXISTS(SELECT 1 FROM public.purchase_shipment_costs sc WHERE sc.purchase_id=p_purchase_id AND sc.company_id=v_company)
+       OR EXISTS(
+         SELECT 1 FROM public.ledger l
+         WHERE l.company_id=v_company
+           AND (l.ref_id=p_purchase_id
+             OR (v_existing.ledger_entry_group_id IS NOT NULL
+                 AND l.entry_group_id=v_existing.ledger_entry_group_id))
+       ) THEN
+      RAISE EXCEPTION 'Purchase currency and commercial terms are immutable after receipt, payment, shipment cost, or ledger activity'
+        USING ERRCODE='55000';
+    END IF;
+    IF v_currency<>'MMK' AND coalesce(v_existing.amount_paid,0)<>0 THEN
+      RAISE EXCEPTION 'A Purchase with an existing prepayment cannot be reclassified as foreign currency'
+        USING ERRCODE='55000';
+    END IF;
+  END IF;
+
+  IF p_purchase_id IS NOT NULL THEN
+    UPDATE public.purchases p
+    SET purchase_currency_code=v_currency
+    WHERE p.id=p_purchase_id AND p.company_id=v_company;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'Purchase currency could not be classified in the active company'
+        USING ERRCODE='42501';
+    END IF;
+  END IF;
+
+  v_result:=public.rpc_save_purchase_draft_v2(
+    p_purchase_id,p_supplier_id,p_items,coalesce(p_amount_paid,0)
+  );
+  v_purchase_id:=nullif(v_result->>'purchase_id','')::uuid;
+  IF v_purchase_id IS NULL OR coalesce((v_result->>'success')::boolean,false) IS NOT TRUE THEN
+    RAISE EXCEPTION 'Purchase draft save was not confirmed' USING ERRCODE='55000';
+  END IF;
+
+  IF p_purchase_id IS NULL THEN
+    PERFORM set_config('app.purchase_currency_classification_rpc','on',true);
+    UPDATE public.purchases p
+    SET purchase_currency_code=v_currency
+    WHERE p.id=v_purchase_id AND p.company_id=v_company
+      AND NOT coalesce(p.is_received,false)
+      AND NOT EXISTS(SELECT 1 FROM public.grn g WHERE g.purchase_id=p.id AND g.company_id=v_company)
+      AND NOT EXISTS(SELECT 1 FROM public.ap_payments ap WHERE ap.purchase_id=p.id AND ap.company_id=v_company)
+      AND NOT EXISTS(SELECT 1 FROM public.purchase_shipment_costs sc WHERE sc.purchase_id=p.id AND sc.company_id=v_company);
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'Purchase currency cannot be changed after receiving or payment activity'
+        USING ERRCODE='55000';
+    END IF;
+    PERFORM set_config('app.purchase_currency_classification_rpc','off',true);
+  END IF;
+
+  INSERT INTO public.audit_events(company_id,user_id,event_name,payload_json)
+  VALUES(v_company,v_actor,'purchase_currency_saved',jsonb_build_object(
+    'purchase_id',v_purchase_id,
+    'previous_currency_code',v_previous_currency,
+    'purchase_currency_code',v_currency,
+    'functional_currency_code',v_functional
+  ));
+
+  RETURN v_result || jsonb_build_object('purchase_currency_code',v_currency);
+END
+$fn$;
+
+REVOKE ALL ON FUNCTION public.rpc_save_purchase_draft_currency_v1(uuid,uuid,jsonb,numeric,text)
+  FROM PUBLIC,anon,service_role;
+GRANT EXECUTE ON FUNCTION public.rpc_save_purchase_draft_currency_v1(uuid,uuid,jsonb,numeric,text)
+  TO authenticated;
+
 CREATE OR REPLACE FUNCTION public.rpc_classify_legacy_purchase_currency_v1(
   p_purchase_id uuid,
   p_currency_code text,
