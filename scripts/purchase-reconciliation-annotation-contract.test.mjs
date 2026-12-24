@@ -54,6 +54,8 @@ test('prepare RPC validates trusted actor, tenant source rows, evidence, and ide
   assert.match(migration, /octet_length\(p_evidence::text\)>100000/)
   assert.match(migration, /extensions\.digest[\s\S]*sha256/)
   assert.match(migration, /Request ID reused with a different payload/)
+  assert.match(migration, /preparer_auth_user_id',v_auth_user_id/)
+  assert.match(migration, /reviewer_auth_user_id',v_reviewer_auth_user_id/)
   assert.match(migration, /purchase_reconciliation_prepared/)
 })
 
@@ -81,6 +83,7 @@ test('PostgreSQL 17 runtime covers audit rollback, idempotency, self-review, ten
   assert.match(fixture, /create table public\.ledger/)
   assert.match(runtime, /audit failure/)
   assert.match(runtime, /Idempotent replay created a duplicate annotation/)
+  assert.match(runtime, /Different actor replayed another preparer request/)
   assert.match(runtime, /Preparer self-review unexpectedly succeeded/)
   assert.match(runtime, /Cross-tenant review unexpectedly succeeded/)
   assert.match(runtime, /Annotation UPDATE unexpectedly succeeded/)
