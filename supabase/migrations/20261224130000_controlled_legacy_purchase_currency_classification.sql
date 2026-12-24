@@ -134,6 +134,22 @@ REVOKE UPDATE(purchase_currency_code) ON public.purchases FROM authenticated;
 -- boundary. The current UI uses controlled RPCs; trusted database routines
 -- execute as postgres and retain the ability to write.
 REVOKE INSERT, UPDATE, DELETE ON public.purchases FROM PUBLIC,anon,authenticated;
+DO $purchase_column_acl$
+DECLARE v_columns text;
+BEGIN
+  SELECT string_agg(format('%I',a.attname),',' ORDER BY a.attnum)
+    INTO v_columns
+  FROM pg_attribute a
+  WHERE a.attrelid='public.purchases'::regclass AND a.attnum>0 AND NOT a.attisdropped;
+  IF v_columns IS NULL THEN
+    RAISE EXCEPTION 'Purchase columns are unavailable for ACL hardening';
+  END IF;
+  EXECUTE format(
+    'REVOKE INSERT (%1$s), UPDATE (%1$s) ON public.purchases FROM PUBLIC,anon,authenticated',
+    v_columns
+  );
+END
+$purchase_column_acl$;
 
 -- The existing draft-save wrapper may continue saving already-classified Purchases
 -- and newly-created Purchases, but it must never classify a legacy NULL row or
