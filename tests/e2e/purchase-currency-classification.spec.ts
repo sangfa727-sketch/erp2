@@ -24,7 +24,7 @@ async function login(page: Page, email: string) {
   await page.getByPlaceholder('admin@company.com').fill(email)
   await page.getByPlaceholder('••••••••').fill(credentials.password)
   await page.getByRole('button', { name: /ဝင်မည်/ }).click()
-  await expect(page).toHaveURL(/\\/dashboard$/)
+  await expect(page).toHaveURL(/\/dashboard$/)
   await page.locator('[data-stailla-transition="true"]').waitFor({ state: 'detached', timeout: 20000 })
 }
 
