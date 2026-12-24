@@ -885,6 +885,9 @@ BEGIN
    )),5,'MMK'
  );
  v_purchase:=(v_result->>'purchase_id')::uuid;
+ IF (SELECT purchase_currency_code FROM public.purchases WHERE id=v_purchase) IS DISTINCT FROM 'MMK' THEN
+   RAISE EXCEPTION 'New MMK Purchase wrapper did not persist its currency';
+ END IF;
  v_denied:=false;
  BEGIN
    PERFORM public.rpc_save_purchase_draft_currency_v1(
