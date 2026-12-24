@@ -45,7 +45,7 @@ create or replace function public.rpc_owner_set_admin_permissions(p_profile_id u
 returns jsonb language plpgsql
 as $function$
 declare
-  v_allowed text[] := array['purchase_currency_classify']::text[];
+  v_allowed text[] := array['support_contacts']::text[];
 begin
   return jsonb_build_object('profile_id',p_profile_id,'permissions',v_allowed);
 end;
