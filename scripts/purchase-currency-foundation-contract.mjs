@@ -5,6 +5,7 @@ const classification = readFileSync('supabase/migrations/20261224130000_controll
 const page = readFileSync('src/app/purchases/page.tsx', 'utf8')
 const grnPage = readFileSync('src/app/grn/page.tsx', 'utf8')
 const runtime = readFileSync('supabase/tests/purchase_grn_runtime.sql', 'utf8')
+const browserE2E = readFileSync('tests/e2e/purchase-currency-classification.spec.ts', 'utf8')
 
 const checks = [
   ['legacy currency remains nullable and is not backfilled', /ADD COLUMN IF NOT EXISTS purchase_currency_code text;[\s\S]*ALTER COLUMN purchase_currency_code SET DEFAULT 'MMK'/.test(migration) && !/UPDATE public\.purchases[\s\S]{0,300}purchase_currency_code\s*=\s*'MMK'/i.test(migration)],
@@ -40,6 +41,8 @@ const checks = [
   ['direct Purchase currency updates are blocked outside the classification RPC', classification.includes('purchase_currency_classification_write_guard') && classification.includes('REVOKE UPDATE(purchase_currency_code) ON public.purchases FROM authenticated')],
   ['authenticated callers cannot spoof the classification GUC to bypass the trigger', classification.includes("current_user <> 'postgres'") && runtime.includes('Authenticated caller spoofed the currency classification GUC and bypassed the write guard')],
   ['Purchase UI exposes one-row classification with evidence and retry guard', page.includes('rpc_classify_legacy_purchase_currency_v1') && page.includes('classificationInFlightRef') && page.includes('classificationEvidence') && page.includes('Currency သတ်မှတ်')],
+  ['Purchase UI hides classification action without the dedicated permission', page.includes("fn_has_manual_permission") && page.includes('canClassifyCurrency &&') && page.includes('if (!canClassifyCurrency')],
+  ['Purchase browser E2E covers evidence validation, no conversion, and permission gating', browserE2E.includes('Verified supplier invoice') && browserE2E.includes('Supplier invoice INV-E2E-001') && browserE2E.includes('Staff with Purchase permission but without classification permission') && browserE2E.includes('grand_total).toBe(100)')],
   ['Purchase UI distinguishes committed classification from a later list-refresh failure', page.includes('classification succeeded but list refresh failed') && page.includes('Currency ကို အတည်ပြုပြီး သတ်မှတ်ပြီးပါပြီ')],
 
 ]
