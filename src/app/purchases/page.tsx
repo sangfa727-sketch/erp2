@@ -410,6 +410,10 @@ export default function PurchasesPage() {
         setMsg('စာရင်းနံပါတ် ထပ်နေပါသည်။ ပြန်လည်ကြိုးစားပါ။ (23505)')
       } else if (errorCode === '23503') {
         setMsg('ရွေးချယ်ထားသော Supplier သို့မဟုတ် Product အချက်အလက် မမှန်ကန်ပါ။ (23503)')
+      } else if (errorCode === '55000' && /functional currency must be configured/i.test(dbError?.message || '')) {
+        setMsg('Foreign Currency Purchase မသိမ်းမီ Company Owner က Settings → Currency Settings တွင် Functional Currency ကို တစ်ကြိမ်သတ်မှတ်ပေးရပါမည်။ မူရင်း Purchase Currency ကို မခန့်မှန်းပါနှင့်။')
+      } else if (errorCode === '55000' && /foreign-currency Purchase prepayment is disabled/i.test(dbError?.message || '')) {
+        setMsg('Foreign Currency Purchase အတွက် လက်ရှိ Cash/Bank Subledger တွင် ကြိုတင်ငွေပေးချေမှု မထောက်ပံ့သေးပါ။ Credit အဖြစ်သာ ဆက်လက်လုပ်ဆောင်ပါ။')
       } else if (errorCode === 'P0001' && /Supplier does not belong to the active company/i.test(dbError?.message || '')) {
         setMsg('ရွေးချယ်ထားသော Supplier ကို ဖျက်ထားခြင်း သို့မဟုတ် လက်ရှိ Company နှင့် မသက်ဆိုင်ခြင်းကြောင့် ဝယ်ယူမှု သိမ်း၍မရပါ။ Supplier စာရင်းကို စစ်ဆေးပါ။')
       } else {
@@ -619,7 +623,7 @@ export default function PurchasesPage() {
                 <option value="THB">THB — Thai Baht</option>
                 <option value="CNY">CNY — Chinese Yuan</option>
               </ERPSelect>
-              {purchaseCurrencyCode && purchaseCurrencyCode!=='MMK' && <p className="mt-2 text-xs text-warning">Foreign Currency Purchase ကို သိမ်းဆည်းနိုင်သော်လည်း GRN Posting နှင့် Settlement ကို Functional Currency Recognition / Currency-aware Subledger မပြီးမချင်း ပိတ်ထားမည်။ ကြိုတင်ငွေကိုလည်း မလက်ခံပါ။</p>}
+              {purchaseCurrencyCode && purchaseCurrencyCode!=='MMK' && <div className="mt-2 rounded-lg border border-warning-border bg-warning-bg p-3 text-xs text-warning"><p>Foreign Currency Purchase ကို သိမ်းရန် Company Owner က Settings → Currency Settings တွင် Functional Currency ကို တစ်ကြိမ်သတ်မှတ်ထားရပါမည်။ မသတ်မှတ်ရသေးပါက Foreign Currency ကို မရွေးချယ်ပါနှင့်။</p><p className="mt-1">Functional Currency သတ်မှတ်ပြီးသော်လည်း GRN Posting၊ Settlement နှင့် Shipment Cost များကို Currency-aware Accounting workflow မပြီးမချင်း ပိတ်ထားမည်။ Foreign Currency ဖြင့် ကြိုတင်ငွေမပေးနိုင်ပါ။</p><a href="/settings" className="mt-2 inline-flex min-h-10 items-center underline font-semibold">Currency Settings သို့သွားရန်</a></div>}
               {!purchaseCurrencyCode && <p className="mt-2 text-xs text-danger">Legacy Currency မသိရှိပါ။ အတည်ပြုပြီးမှ ရွေးချယ်ပါ။</p>}
             </div>
 
