@@ -122,3 +122,46 @@ $reviewer_only$;
 reset role;
 
 -- Source tables remain unchanged by the read-only RPC.
+
+-- A read must not append audit/history rows or alter source reconciliation records.
+select set_config('test.company_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
+select set_config('request.jwt.claim.sub','90000000-0000-4000-8000-000000000002',false);
+select set_config('test.permissions','purchase_reconciliation_review',false);
+select set_config('test.annotation_count_before',(
+  select count(*)::text from public.purchase_reconciliation_annotations
+  where company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+),false);
+select set_config('test.review_count_before',(
+  select count(*)::text from public.purchase_reconciliation_reviews
+  where company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+),false);
+select set_config('test.audit_count_before',(
+  select count(*)::text from public.audit_events
+  where company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+),false);
+set role authenticated;
+do $read_has_no_side_effects$
+begin
+  perform public.rpc_list_purchase_reconciliations_v1(1,25,null,null);
+end
+$read_has_no_side_effects$;
+reset role;
+do $assert_read_is_pure$
+begin
+  if (select count(*) from public.purchase_reconciliation_annotations
+      where company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')
+      <> current_setting('test.annotation_count_before')::bigint then
+    raise exception 'Read RPC changed annotation history';
+  end if;
+  if (select count(*) from public.purchase_reconciliation_reviews
+      where company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')
+      <> current_setting('test.review_count_before')::bigint then
+    raise exception 'Read RPC changed review history';
+  end if;
+  if (select count(*) from public.audit_events
+      where company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')
+      <> current_setting('test.audit_count_before')::bigint then
+    raise exception 'Read RPC appended an audit event';
+  end if;
+end
+$assert_read_is_pure$;
