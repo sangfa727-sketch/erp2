@@ -345,6 +345,24 @@ BEGIN
    AND request_id='71000000-0000-4000-8000-000000000002';
  IF v_audit_count<>1 THEN RAISE EXCEPTION 'Classification audit event missing or duplicated'; END IF;
 
+ -- The sensitive action grant alone is insufficient without Purchase module access.
+ UPDATE public.roles SET permissions='["purchase_currency_classify"]'::jsonb
+ WHERE id='cccccccc-cccc-4ccc-8ccc-cccccccccd01';
+ PERFORM set_config('test.user_id','dddddddd-dddd-4ddd-8ddd-ddddddddddc0',false);
+ v_denied:=false;
+ BEGIN
+   PERFORM public.rpc_classify_legacy_purchase_currency_v1(
+     '70000000-0000-4000-8000-000000000006','MMK','Action-only grant must be denied',
+     'Role Template RT-CLASSIFIER-001','71000000-0000-4000-8000-000000000009','classify-action-only-001');
+ EXCEPTION WHEN SQLSTATE '42501' THEN v_denied:=true;
+ END;
+ IF NOT v_denied OR (SELECT purchase_currency_code FROM public.purchases
+   WHERE id='70000000-0000-4000-8000-000000000006') IS NOT NULL THEN
+   RAISE EXCEPTION 'Classification action permission bypassed missing Purchases module permission';
+ END IF;
+ UPDATE public.roles SET permissions='["purchases","purchase_currency_classify"]'::jsonb
+ WHERE id='cccccccc-cccc-4ccc-8ccc-cccccccccd01';
+
  -- A Staff actor with NULL individual permissions must inherit the action from
  -- the active company Role Template, matching fn_has_manual_permission semantics.
  PERFORM set_config('test.user_id','dddddddd-dddd-4ddd-8ddd-ddddddddddc0',false);
