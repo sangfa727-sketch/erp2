@@ -90,6 +90,7 @@ export default function ShipmentsPage() {
         if (requestId !== fetchRequestRef.current) return
         setShipments([])
         setPurchaseOrders([])
+        setPurchaseLookupUnavailable(false)
         setCurrencies([])
         setSales([])
         setTotalCount(0)
