@@ -34,6 +34,7 @@ const checks = [
   ['classification idempotency validates payload hash and serializes duplicate keys', classification.includes('extensions.digest') && classification.includes('pg_advisory_xact_lock') && classification.includes('idempotency key reused with different payload') && classification.includes('idempotent_replay')],
   ['classification audit and request record are atomic and immutable', classification.includes("'purchase_currency_classified'") && classification.includes('purchase_currency_classification_requests_immutable') && classification.includes('INSERT INTO public.audit_events(company_id,user_id,request_id,event_name,payload_json)')],
   ['direct Purchase currency updates are blocked outside the classification RPC', classification.includes('purchase_currency_classification_write_guard') && classification.includes('REVOKE UPDATE(purchase_currency_code) ON public.purchases FROM authenticated')],
+  ['authenticated callers cannot spoof the classification GUC to bypass the trigger', classification.includes("current_user <> 'postgres'") && runtime.includes('Authenticated caller spoofed the currency classification GUC and bypassed the write guard')],
   ['Purchase UI exposes one-row classification with evidence and retry guard', page.includes('rpc_classify_legacy_purchase_currency_v1') && page.includes('classificationInFlightRef') && page.includes('classificationEvidence') && page.includes('Currency သတ်မှတ်')],
 
 ]
