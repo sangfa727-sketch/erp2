@@ -98,6 +98,7 @@ test('Owner classifies one eligible legacy Purchase with evidence and without am
 
   await expect(page.getByRole('heading', { name: 'Legacy Purchase Currency အတည်ပြုခြင်း' })).toBeVisible()
   await page.locator('.erp-select-trigger').last().click()
+  await expect(page.getByRole('option', { name: 'JPY — Japanese Yen' })).toBeVisible()
   await page.getByRole('option', { name: 'MMK — Myanmar Kyat' }).click()
   const confirmButton = page.getByRole('button', { name: 'အတည်ပြုပြီး သတ်မှတ်မည်' })
   await confirmButton.click()
