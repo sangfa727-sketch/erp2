@@ -24,9 +24,13 @@ CREATE TABLE public.companies(
  printer_auto_print boolean DEFAULT false, allow_price_edit boolean DEFAULT false, address text, phone text,
  email text, logo_url text, admin_permission_ceiling text[] NOT NULL DEFAULT '{}'
 );
+CREATE TABLE public.roles(
+ id uuid PRIMARY KEY, company_id uuid, name text NOT NULL, permissions jsonb NOT NULL DEFAULT '[]'::jsonb,
+ created_at timestamptz DEFAULT now()
+);
 CREATE TABLE public.profiles(
  id uuid PRIMARY KEY, auth_user_id text NOT NULL, company_id uuid NOT NULL, role text DEFAULT 'staff',
- permissions text[] DEFAULT '{}', is_active boolean DEFAULT true, is_deleted boolean DEFAULT false,
+ permissions text[] DEFAULT '{}', role_id uuid, is_active boolean DEFAULT true, is_deleted boolean DEFAULT false,
  created_at timestamptz DEFAULT now(), full_name text
 );
 CREATE OR REPLACE FUNCTION public.current_company_id()
@@ -39,12 +43,24 @@ CREATE OR REPLACE FUNCTION public.fn_assert_manual_permission(p_required_permiss
 RETURNS void LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $fn$
 BEGIN
  IF auth.uid() IS NULL OR public.current_company_id() IS NULL OR NOT EXISTS(
-   SELECT 1 FROM public.profiles p
+   SELECT 1
+   FROM public.profiles p
+   LEFT JOIN public.roles r ON r.id=p.role_id AND (r.company_id=p.company_id OR r.company_id IS NULL)
    WHERE p.auth_user_id=auth.uid()::text AND p.company_id=public.current_company_id()
      AND coalesce(p.is_active,true) AND NOT coalesce(p.is_deleted,false)
-     AND (lower(coalesce(p.role,''))='owner'
-       OR EXISTS(SELECT 1 FROM unnest(coalesce(p.permissions,'{}'::text[])) x
-         WHERE lower(x)='all' OR lower(x)=ANY(SELECT lower(y) FROM unnest(p_required_permissions) y)))
+     AND (
+       lower(coalesce(p.role,''))='owner'
+       OR (p.permissions IS NOT NULL AND EXISTS(
+         SELECT 1 FROM unnest(p.permissions) granted(permission)
+         JOIN unnest(p_required_permissions) required(permission)
+           ON lower(granted.permission)=lower(required.permission) OR lower(granted.permission)='all'
+       ))
+       OR (p.permissions IS NULL AND jsonb_typeof(r.permissions)='array' AND EXISTS(
+         SELECT 1 FROM jsonb_array_elements_text(r.permissions) granted(permission)
+         JOIN unnest(p_required_permissions) required(permission)
+           ON lower(granted.permission)=lower(required.permission) OR lower(granted.permission)='all'
+       ))
+     )
  ) THEN RAISE EXCEPTION 'Permission denied' USING ERRCODE='42501'; END IF;
 END
 $fn$;
