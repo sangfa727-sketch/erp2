@@ -39,7 +39,7 @@ const checks = [
   ['Customer delete verifies one active row and removes it from UI state', customersPage.includes(".eq('is_deleted', false).select('id').maybeSingle()") && customersPage.includes('setContacts(previous => previous.filter(contact => contact.id !== id))')],
   ['Sales Return customer picker excludes deleted contacts through bounded tenant-scoped lookup', salesReturnPage.includes("rpc('rpc_sales_return_lookup_v1'") && readFileSync('supabase/migrations/20261222200000_sales_return_bounded_selectors.sql', 'utf8').includes("not coalesce(c.is_deleted, false)")],
   ['AR customer picker excludes deleted contacts', arPage.includes(".eq('company_id',cid).eq('is_deleted',false).order('contact_name')")],
-  ['AI execution contact guard rejects deleted contacts', aiExecute.includes(".ilike('contact_type', guard.ctype)") && aiExecute.includes(".eq('is_deleted', false)")],
+  ['disabled AI execution endpoint rejects requests before contact lookup or RPC execution', aiExecute.includes('status: 404') && aiExecute.includes("'Cache-Control': 'no-store'") && !aiExecute.includes('.rpc(') && !aiExecute.includes('req.json()')],
   ['Voice sale rejects deleted products and contacts', voiceCommitSale.includes(".eq('is_deleted', false)") && voiceCommitSale.includes(".in('contact_type', ['customer', 'both'])") && voiceCommitSale.includes(".eq('is_deleted', false)")],
   ['Voice catalog excludes deleted products and contacts', voiceGeminiSale.includes(".eq('is_deleted', false)") && voiceGeminiSale.includes(".in('contact_type', ['customer', 'both'])")],
   ['Support sender lookup ignores deleted contacts', supportMessage.includes(".eq('is_deleted', false)") && supportMessage.includes(".ilike('contact_name', from_name)")],
