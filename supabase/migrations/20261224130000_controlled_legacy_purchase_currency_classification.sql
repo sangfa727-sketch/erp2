@@ -294,14 +294,17 @@ DECLARE
   v_functional_currency text;
   v_actor_role text;
   v_actor_permissions text[];
+  v_actor_role_permissions jsonb;
   v_purchase public.purchases%rowtype;
 BEGIN
   IF auth.uid() IS NULL OR v_company IS NULL THEN
     RAISE EXCEPTION 'Authenticated active company context required' USING ERRCODE='42501';
   END IF;
-  SELECT p.id,lower(btrim(coalesce(p.role,''))),coalesce(p.permissions,'{}'::text[])
-    INTO v_actor,v_actor_role,v_actor_permissions
+  SELECT p.id,lower(btrim(coalesce(p.role,''))),p.permissions,r.permissions
+    INTO v_actor,v_actor_role,v_actor_permissions,v_actor_role_permissions
   FROM public.profiles p
+  LEFT JOIN public.roles r ON r.id=p.role_id
+    AND (r.company_id=p.company_id OR r.company_id IS NULL)
   WHERE p.auth_user_id=auth.uid()::text AND p.company_id=v_company
     AND coalesce(p.is_active,true) AND NOT coalesce(p.is_deleted,false)
   ORDER BY p.created_at NULLS LAST,p.id LIMIT 1;
@@ -314,12 +317,16 @@ BEGIN
   -- accidental inheritance from a broad Purchase permission in any caller.
   PERFORM public.fn_assert_manual_permission(ARRAY['purchase_currency_classify']::text[]);
   IF v_actor_role IS DISTINCT FROM 'owner'
-     AND NOT EXISTS (
-       SELECT 1
-       FROM public.profiles actor
-       CROSS JOIN LATERAL unnest(coalesce(actor.permissions,'{}'::text[])) AS granted(permission)
-       WHERE actor.id=v_actor
-         AND lower(btrim(granted.permission)) IN ('all','purchase_currency_classify')
+     AND NOT (
+       (v_actor_permissions IS NOT NULL AND EXISTS (
+         SELECT 1 FROM unnest(v_actor_permissions) AS granted(permission)
+         WHERE lower(btrim(granted.permission)) IN ('all','purchase_currency_classify')
+       ))
+       OR
+       (v_actor_permissions IS NULL AND jsonb_typeof(v_actor_role_permissions)='array' AND EXISTS (
+         SELECT 1 FROM jsonb_array_elements_text(v_actor_role_permissions) AS granted(permission)
+         WHERE lower(btrim(granted.permission)) IN ('all','purchase_currency_classify')
+       ))
      ) THEN
     RAISE EXCEPTION 'Purchase currency classification permission is required' USING ERRCODE='42501';
   END IF;
