@@ -30,6 +30,7 @@ test('PostgreSQL runtime covers permissions, tenant isolation, filtering, pagina
   assert.match(runtime, /Page size upper bound was not enforced/)
   assert.match(runtime, /Filtered Purchase read returned an incorrect result/)
   assert.match(runtime, /Independent reviewer attribution was not returned/)
+  assert.match(runtime, /Reviewer-only permission did not allow company-scoped read/)
   assert.match(workflow, /Purchase Reconciliation Read RPC source contract/)
   assert.match(workflow, /Purchase Reconciliation Read RPC PostgreSQL 17 runtime/)
 })
