@@ -73,8 +73,9 @@ test('Owner classifies one eligible legacy Purchase with evidence and without am
   await login(page, 'owner@currency.test')
   await page.goto('/purchases')
 
-  await expect(page.getByText('PO-LEGACY-E2E-001')).toBeVisible()
-  const classifyButton = page.getByRole('button', { name: 'Currency သတ်မှတ်', exact: true })
+  const row = page.locator('table tbody tr').filter({ hasText: 'PO-LEGACY-E2E-001' })
+  await expect(row).toBeVisible()
+  const classifyButton = row.getByRole('button', { name: 'Currency သတ်မှတ်', exact: true })
   await expect(classifyButton).toBeVisible()
   await classifyButton.click()
 
@@ -92,8 +93,8 @@ test('Owner classifies one eligible legacy Purchase with evidence and without am
   await confirmButton.click()
 
   await expect(page.getByRole('heading', { name: 'Legacy Purchase Currency အတည်ပြုခြင်း' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Currency သတ်မှတ်', exact: true })).toHaveCount(0)
-  await expect(page.getByText(/MMK 100/)).toBeVisible()
+  await expect(row.getByRole('button', { name: 'Currency သတ်မှတ်', exact: true })).toHaveCount(0)
+  await expect(row).toContainText('MMK 100')
   expect(api.classificationCalls).toHaveLength(1)
   expect(api.classificationCalls[0]).toMatchObject({
     p_purchase_id: 'purchase-e2e-legacy-001',
@@ -113,6 +114,7 @@ test('Staff with Purchase permission but without classification permission does 
   await login(page, 'staff-purchase@purchase.test')
   await page.goto('/purchases')
 
-  await expect(page.getByText('PO-LEGACY-E2E-001')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Currency သတ်မှတ်', exact: true })).toHaveCount(0)
+  const row = page.locator('table tbody tr').filter({ hasText: 'PO-LEGACY-E2E-001' })
+  await expect(row).toBeVisible()
+  await expect(row.getByRole('button', { name: 'Currency သတ်မှတ်', exact: true })).toHaveCount(0)
 })
