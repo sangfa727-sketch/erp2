@@ -206,7 +206,8 @@ INSERT INTO public.purchases(id,company_id,supplier_id,items_total,amount_paid,p
 VALUES
  ('70000000-0000-4000-8000-000000000001','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,0,false),
  ('70000000-0000-4000-8000-000000000002','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,10,false),
- ('70000000-0000-4000-8000-000000000003','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeef',100,0,0,0,false);
+ ('70000000-0000-4000-8000-000000000003','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeef',100,0,0,0,false),
+ ('70000000-0000-4000-8000-000000000004','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,0,false);
 INSERT INTO public.company_currency_settings(company_id,functional_currency_code)
 VALUES('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','MMK')
 ON CONFLICT(company_id) DO NOTHING;
@@ -304,6 +305,16 @@ BEGIN
  IF NOT v_denied OR (SELECT purchase_currency_code FROM public.purchases
    WHERE id='70000000-0000-4000-8000-000000000002') IS NOT NULL THEN
    RAISE EXCEPTION 'Foreign classification with scalar transport fee was not blocked';
+ END IF;
+
+ -- Foreign classification succeeds only when functional currency is configured and scalar freight is zero.
+ v_result:=public.rpc_classify_legacy_purchase_currency_v1(
+   '70000000-0000-4000-8000-000000000004','USD','Verified foreign invoice',
+   'Supplier invoice USD-004','71000000-0000-4000-8000-000000000005','classify-usd-001');
+ IF coalesce((v_result->>'success')::boolean,false) IS NOT TRUE
+    OR (SELECT purchase_currency_code FROM public.purchases
+        WHERE id='70000000-0000-4000-8000-000000000004')<>'USD' THEN
+   RAISE EXCEPTION 'Eligible foreign Purchase classification failed despite configured functional currency';
  END IF;
 
  -- A Purchase in another tenant is invisible to this actor.
