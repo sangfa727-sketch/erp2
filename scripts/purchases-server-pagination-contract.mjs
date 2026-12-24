@@ -61,6 +61,6 @@ for (const [rpc, permission] of [
 assert.match(permissionMigration,/security invoker/ig);
 const lookupReplacement = permissionMigration.slice(permissionMigration.indexOf('function public.rpc_purchase_lookup_v1'));
 assert.doesNotMatch(lookupReplacement,/current_balance/);
-assert.match(permissionRuntime,/Supplier balance must not be exposed/);
+assert.match(lookupRuntime,/Supplier balance must not be exposed/);
 for (const assertion of ['Purchase page accepted missing permission','GRN page accepted missing permission','Pending Purchase accepted without GRN permission','Purchase detail accepted without Purchase permission','Purchase and GRN read permission runtime: passed']) assert.ok(permissionRuntime.includes(assertion), `Missing permission runtime case: ${assertion}`);
 console.log('Purchase/GRN read permission contract: passed');
