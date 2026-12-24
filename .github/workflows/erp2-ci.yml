@@ -82,6 +82,9 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261225110000_purchase_reconciliation_permissions.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/purchase_reconciliation_annotation_runtime.sql
 
+      - name: Purchase Reconciliation UI source contract
+        run: node --test scripts/purchase-reconciliation-ui-contract.test.mjs
+
       - name: Purchase Reconciliation Read RPC source contract
         run: node --test scripts/purchase-reconciliation-read-contract.test.mjs
 
