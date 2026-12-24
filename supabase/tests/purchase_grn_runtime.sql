@@ -90,6 +90,10 @@ CREATE TABLE public.purchases(
  is_received boolean NOT NULL DEFAULT false, received_at timestamptz, received_by text,
  ledger_entry_group_id uuid, recorded_by uuid
 );
+-- Simulate the existing broad and column-level grants found in Production;
+-- the classification migration must remove both before user-facing writes.
+GRANT INSERT, UPDATE, DELETE ON public.purchases TO authenticated;
+GRANT INSERT(id), UPDATE(id) ON public.purchases TO authenticated;
 -- Synthetic legacy Purchase inserted before the currency migration; its currency must remain NULL.
 INSERT INTO public.purchases(id,company_id,supplier_id,items_total,amount_paid,prepaid_amount,transport_fee,is_received)
 VALUES('77777777-7777-4777-8777-777777777777',
@@ -198,8 +202,13 @@ DO $purchase_write_acl$
 BEGIN
   IF has_table_privilege('authenticated','public.purchases','INSERT')
      OR has_table_privilege('authenticated','public.purchases','UPDATE')
-     OR has_table_privilege('authenticated','public.purchases','DELETE') THEN
-    RAISE EXCEPTION 'Authenticated role retains direct Purchase table write privileges';
+     OR has_table_privilege('authenticated','public.purchases','DELETE')
+     OR EXISTS (
+       SELECT 1 FROM information_schema.column_privileges
+       WHERE table_schema='public' AND table_name='purchases'
+         AND grantee='authenticated' AND privilege_type IN ('INSERT','UPDATE')
+     ) THEN
+    RAISE EXCEPTION 'Authenticated role retains direct Purchase table or column write privileges';
   END IF;
   IF NOT has_function_privilege('authenticated','public.rpc_save_purchase_draft_v2(uuid,uuid,jsonb,numeric)','EXECUTE')
      OR NOT has_function_privilege('authenticated','public.rpc_save_purchase_draft_currency_v1(uuid,uuid,jsonb,numeric,text)','EXECUTE') THEN
