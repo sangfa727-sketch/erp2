@@ -460,10 +460,14 @@ BEGIN
 END
 $request_immutability$;
 DELETE FROM public.companies WHERE id='cccccccc-cccc-4ccc-8ccc-cccccccccd10';
-IF EXISTS (SELECT 1 FROM public.purchase_currency_classification_requests
-           WHERE company_id='cccccccc-cccc-4ccc-8ccc-cccccccccd10') THEN
-  RAISE EXCEPTION 'Company deletion cascade left orphaned classification requests';
-END IF;
+DO $verify_company_cascade$
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.purchase_currency_classification_requests
+             WHERE company_id='cccccccc-cccc-4ccc-8ccc-cccccccccd10') THEN
+    RAISE EXCEPTION 'Company deletion cascade left orphaned classification requests';
+  END IF;
+END
+$verify_company_cascade$;
 
 DO $runtime$
 DECLARE
