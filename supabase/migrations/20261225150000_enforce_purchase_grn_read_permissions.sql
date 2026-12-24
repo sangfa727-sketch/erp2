@@ -81,7 +81,7 @@ begin
     'total_count', (
       select count(*)
       from public.purchases p0
-      left join public.contacts c0 on c0.id = p0.supplier_id
+      left join public.contacts c0 on c0.id = p0.supplier_id and c0.company_id = p_company_id
       where p0.company_id = p_company_id
         and (
           v_search = ''
@@ -422,4 +422,33 @@ begin
   return v_result;
 end;
 $function$;
+create or replace function public.rpc_shipment_purchase_lookup_v1(
+  p_company_id uuid,
+  p_page_size integer default 200
+)
+returns table(id uuid, po_no text)
+language plpgsql
+stable
+security invoker
+set search_path = pg_catalog, public
+as $function$
+begin
+  if p_company_id is null or p_company_id is distinct from public.get_my_company_id() then
+    raise exception 'Shipment Purchase lookup company scope mismatch' using errcode = '42501';
+  end if;
+  perform public.fn_assert_manual_permission(array['purchases']);
+  if p_page_size is null or p_page_size < 1 or p_page_size > 200 then
+    raise exception 'Shipment Purchase lookup page size must be between 1 and 200' using errcode = '22023';
+  end if;
+  return query
+    select p.id, p.po_no
+    from public.purchases p
+    where p.company_id = p_company_id and p.is_received = false
+    order by p.created_at desc, p.id desc
+    limit p_page_size;
+end;
+$function$;
+
+revoke all on function public.rpc_shipment_purchase_lookup_v1(uuid,integer) from public, anon;
+grant execute on function public.rpc_shipment_purchase_lookup_v1(uuid,integer) to authenticated;
 commit;
