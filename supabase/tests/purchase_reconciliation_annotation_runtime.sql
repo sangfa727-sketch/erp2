@@ -118,6 +118,33 @@ begin
     'Do not infer target group from amount, time, or description.');
   select count(*) into v_count from public.purchase_reconciliation_annotations;
   if v_count<>1 then raise exception 'Idempotent replay created a duplicate annotation'; end if;
+  perform set_config('request.jwt.claim.sub','90000000-0000-4000-8000-000000000002',true);
+  begin
+    perform public.rpc_prepare_purchase_reconciliation_v1(
+      'PO-000012','60000000-0000-4000-8000-000000000001',
+      '30000000-0000-4000-8000-000000000001',
+      array[
+        '40000000-0000-4000-8000-000000000001'::uuid,
+        '40000000-0000-4000-8000-000000000002'::uuid,
+        '40000000-0000-4000-8000-000000000003'::uuid,
+        '40000000-0000-4000-8000-000000000004'::uuid,
+        '40000000-0000-4000-8000-000000000005'::uuid,
+        '40000000-0000-4000-8000-000000000006'::uuid,
+        '40000000-0000-4000-8000-000000000007'::uuid
+      ],
+      array[
+        '50000000-0000-4000-8000-000000000001'::uuid,
+        '50000000-0000-4000-8000-000000000002'::uuid,
+        '50000000-0000-4000-8000-000000000003'::uuid,
+        '50000000-0000-4000-8000-000000000004'::uuid
+      ],
+      '[{"kind":"historical-ledger","source":"fixture-ledger","reference":"evidence-001","captured_at":"2026-12-25T00:00:00Z","description":"Historical ledger extract","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]'::jsonb,
+      'unresolved','unresolved','Aggregate arithmetic is known; source linkage remains unresolved.',
+      'Do not infer target group from amount, time, or description.');
+    raise exception 'Different actor replayed another preparer request';
+  exception when sqlstate '22023' then null;
+  end;
+  perform set_config('request.jwt.claim.sub','90000000-0000-4000-8000-000000000001',true);
   begin
     perform public.rpc_prepare_purchase_reconciliation_v1(
       'PO-000012','60000000-0000-4000-8000-000000000001',
