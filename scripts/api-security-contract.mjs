@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 const proxy = readFileSync('src/proxy.ts', 'utf8')
 const sidebar = readFileSync('src/components/layout/Sidebar.tsx', 'utf8')
 const aiExecute = readFileSync('src/app/api/ai/execute/route.ts', 'utf8')
-const aiExecuteNormalized = aiExecute.replace(/\\s+/g, ' ')
+const aiExecuteNormalized = aiExecute.replace(/\s+/g, ' ')
 const supportRoutes = [
   'src/app/api/support/ai-config/route.ts',
   'src/app/api/support/message/route.ts',
