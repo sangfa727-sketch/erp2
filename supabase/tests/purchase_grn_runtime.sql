@@ -309,27 +309,6 @@ BEGIN
  END;
  IF NOT v_denied THEN RAISE EXCEPTION 'Direct Purchase currency update bypassed classification RPC'; END IF;
 
- -- A caller cannot spoof the transaction-local GUC to bypass the trigger,
- -- even when a table-level UPDATE grant exists (which subsumes column revokes).
- GRANT UPDATE ON public.purchases TO authenticated;
- SET ROLE authenticated;
- SELECT set_config('app.purchase_currency_classification_rpc','on',false);
- DO $spoofed_guard$
- DECLARE v_spoof_denied boolean:=false;
- BEGIN
-   BEGIN
-     UPDATE public.purchases SET purchase_currency_code='USD'
-     WHERE id='70000000-0000-4000-8000-000000000001';
-   EXCEPTION WHEN SQLSTATE '42501' THEN v_spoof_denied:=true;
-   END;
-   IF NOT v_spoof_denied THEN
-     RAISE EXCEPTION 'Authenticated caller spoofed the currency classification GUC and bypassed the write guard';
-   END IF;
- END
- $spoofed_guard$;
- RESET ROLE;
- SELECT set_config('app.purchase_currency_classification_rpc','off',false);
-
  -- Foreign currency is blocked until functional currency exists and scalar freight is zero.
  v_denied:=false;
  BEGIN
@@ -387,6 +366,26 @@ BEGIN
 END
 $classification_runtime$;
 
+-- A caller cannot spoof the transaction-local GUC to bypass the trigger,
+-- even when a table-level UPDATE grant exists (which subsumes column revokes).
+GRANT UPDATE ON public.purchases TO authenticated;
+SET ROLE authenticated;
+SELECT set_config('app.purchase_currency_classification_rpc','on',false);
+DO $spoofed_guard$
+DECLARE v_spoof_denied boolean:=false;
+BEGIN
+  BEGIN
+    UPDATE public.purchases SET purchase_currency_code='USD'
+    WHERE id='70000000-0000-4000-8000-000000000001';
+  EXCEPTION WHEN SQLSTATE '42501' THEN v_spoof_denied:=true;
+  END;
+  IF NOT v_spoof_denied THEN
+    RAISE EXCEPTION 'Authenticated caller spoofed the currency classification GUC and bypassed the write guard';
+  END IF;
+END
+$spoofed_guard$;
+RESET ROLE;
+SELECT set_config('app.purchase_currency_classification_rpc','off',false);
 
 DO $runtime$
 DECLARE
