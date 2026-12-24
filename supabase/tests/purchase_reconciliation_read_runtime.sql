@@ -68,6 +68,13 @@ $read_company_a$;
 reset role;
 
 -- A user in company B cannot enumerate company A annotations by broad or exact filter.
+select set_config('test.company_a_annotation_id',(
+  select id::text
+  from public.purchase_reconciliation_annotations
+  where company_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  order by prepared_at, id
+  limit 1
+),false);
 select set_config('test.company_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false);
 select set_config('request.jwt.claim.sub','90000000-0000-4000-8000-000000000003',false);
 select set_config('test.permissions','purchase_reconciliation_review',false);
@@ -77,11 +84,7 @@ declare
   v_result jsonb;
   v_annotation_id uuid;
 begin
-  select id into v_annotation_id
-  from public.purchase_reconciliation_annotations
-  where company_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
-  order by prepared_at, id
-  limit 1;
+  v_annotation_id := current_setting('test.company_a_annotation_id')::uuid;
   if v_annotation_id is null then
     raise exception 'Company A fixture annotation is missing';
   end if;
