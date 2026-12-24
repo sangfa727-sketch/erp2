@@ -51,6 +51,7 @@ export default function PurchasesPage() {
   const [classificationEvidence, setClassificationEvidence] = useState('')
   const [classificationSaving, setClassificationSaving] = useState(false)
   const [canClassifyCurrency, setCanClassifyCurrency] = useState(false)
+  const [activeCurrencies, setActiveCurrencies] = useState<{currency_code:string;currency_name:string;minor_unit:number}[]>([])
   const classificationInFlightRef = useRef(false)
   const classificationRequestRef = useRef<{purchaseId:string;requestId:string;idempotencyKey:string}|null>(null)
   const [supplierId, setSupplierId] = useState('')
@@ -82,6 +83,7 @@ export default function PurchasesPage() {
         setSuppliers([])
         setLoadedCompanyId(null)
         setCanClassifyCurrency(false)
+        setActiveCurrencies([])
         setSelectedProducts({})
         setSelectedSupplier(null)
         setSupplierId('')
@@ -114,6 +116,19 @@ export default function PurchasesPage() {
       }
       if (requestId !== fetchRequestRef.current) return false
       setCanClassifyCurrency(classificationPermissionGranted)
+      try {
+        const { data: currencyRows, error: currencyError } = await supabase
+          .from('currency_master')
+          .select('currency_code,currency_name,minor_unit')
+          .eq('is_active', true)
+          .order('currency_code')
+        if (currencyError) throw currencyError
+        if (requestId !== fetchRequestRef.current) return false
+        setActiveCurrencies(Array.isArray(currencyRows) ? currencyRows : [])
+      } catch {
+        // Currency lookup failure must not block Purchase reads; classification remains unavailable.
+        if (requestId === fetchRequestRef.current) setActiveCurrencies([])
+      }
 
       const { data: purchasePage, error: purchaseError } = await supabase.rpc('rpc_purchases_page_v1', {
         p_company_id: cid,
@@ -361,6 +376,7 @@ export default function PurchasesPage() {
 
   const openClassification = (purchase:any) => {
     if (!canClassifyCurrency || !purchase?.id || purchase.purchase_currency_code) return
+    if (activeCurrencies.length === 0) { setMsg('Active Currency စာရင်း မရရှိပါ။ ပြန်လည် Refresh လုပ်ပြီး စစ်ဆေးပါ။'); return }
     setClassificationPurchase(purchase); setClassificationCurrency(''); setClassificationReason(''); setClassificationEvidence(''); setMsg('')
     classificationRequestRef.current = { purchaseId: purchase.id, requestId: crypto.randomUUID(), idempotencyKey: crypto.randomUUID() }
   }
@@ -848,7 +864,7 @@ export default function PurchasesPage() {
               <div className="rounded-lg border border-warning-border bg-warning-bg p-3 text-xs text-warning mb-4">ဤလုပ်ဆောင်ချက်သည် Currency အမျိုးအစားကိုသာ သတ်မှတ်သည်။ ငွေပမာဏ၊ Unit Price၊ Stock သို့မဟုတ် Ledger ကို Convert မလုပ်ပါ။ Receipt၊ Prepayment၊ GRN၊ AP၊ Shipment Cost သို့မဟုတ် Ledger Activity ရှိသော Purchase များကို ပုံမှန် Classification မလုပ်နိုင်ပါ။</div>
               <label className="block text-xs font-medium mb-1">အတည်ပြုထားသော Source Currency</label>
               <ERPSelect value={classificationCurrency} onChange={e=>setClassificationCurrency(e.target.value)} className="w-full min-h-11 border rounded-lg p-2 mb-3">
-                <option value="">Currency ရွေးချယ်ပါ</option><option value="MMK">MMK — Myanmar Kyat</option><option value="USD">USD — US Dollar</option><option value="THB">THB — Thai Baht</option><option value="CNY">CNY — Chinese Yuan</option>
+                <option value="">{`Currency ရွေးချယ်ပါ`}</option>{activeCurrencies.map(currency => <option key={currency.currency_code} value={currency.currency_code}>{currency.currency_code} — {currency.currency_name}</option>)}
               </ERPSelect>
               <label className="block text-xs font-medium mb-1">အကြောင်းပြချက် (၁–၅၀၀)</label>
               <textarea value={classificationReason} onChange={e=>setClassificationReason(e.target.value)} maxLength={500} rows={3} className="w-full border rounded-lg p-2 text-sm mb-3" placeholder="Invoice / PO အထောက်အထားအပေါ် အခြေခံ၍..."/>
