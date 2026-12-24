@@ -147,7 +147,9 @@ begin
      or jsonb_array_length(p_evidence)=0
      or nullif(btrim(p_rationale),'') is null or length(p_rationale)>4000
      or length(coalesce(p_limitations,''))>4000
+     or p_accounting_net_effect_conclusion is null
      or p_accounting_net_effect_conclusion not in ('reconciled','not_reconciled','unresolved')
+     or p_source_group_linkage_conclusion is null
      or p_source_group_linkage_conclusion not in ('verified','unresolved') then
     raise exception 'Invalid reconciliation annotation payload' using errcode='22023';
   end if;
@@ -269,7 +271,7 @@ begin
     raise exception 'Active company profile not found' using errcode='42501';
   end if;
   if p_request_id is null or p_annotation_id is null
-     or p_decision not in ('approved','rejected')
+     or p_decision is null or p_decision not in ('approved','rejected')
      or nullif(btrim(p_review_note),'') is null or length(p_review_note)>4000 then
     raise exception 'Invalid reconciliation review payload' using errcode='22023';
   end if;
