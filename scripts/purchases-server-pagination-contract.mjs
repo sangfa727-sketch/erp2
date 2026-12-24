@@ -46,6 +46,7 @@ const permissionMigration = fs.readFileSync('supabase/migrations/20261225150000_
 const permissionRuntime = fs.readFileSync('supabase/tests/purchase_grn_read_permissions_runtime.sql','utf8');
 for (const [rpc, permission] of [
  ['rpc_purchases_page_v1', "array['purchases']"],
+ ['rpc_purchase_lookup_v1', "array['purchases']"],
  ['rpc_grn_page_v1', "array['grn']"],
  ['rpc_grn_pending_purchases_v1', "array['grn']"],
  ['rpc_grn_pending_purchases_v1', "array['purchases']"],
@@ -58,5 +59,8 @@ for (const [rpc, permission] of [
  assert.ok(permissionMigration.slice(start,end).includes('fn_assert_manual_permission(' + permission + ')'), `Missing ${permission} guard for ${rpc}`);
 }
 assert.match(permissionMigration,/security invoker/ig);
+const lookupReplacement = permissionMigration.slice(permissionMigration.indexOf('function public.rpc_purchase_lookup_v1'));
+assert.doesNotMatch(lookupReplacement,/current_balance/);
+assert.match(permissionRuntime,/Supplier balance must not be exposed/);
 for (const assertion of ['Purchase page accepted missing permission','GRN page accepted missing permission','Pending Purchase accepted without GRN permission','Purchase detail accepted without Purchase permission','Purchase and GRN read permission runtime: passed']) assert.ok(permissionRuntime.includes(assertion), `Missing permission runtime case: ${assertion}`);
 console.log('Purchase/GRN read permission contract: passed');
