@@ -297,9 +297,10 @@ do $permission_patch$
 declare v_definition text;
 begin
   v_definition := pg_get_functiondef('public.rpc_owner_set_admin_permissions(uuid,text[])'::regprocedure);
-  if position('purchase_reconciliation_prepare' in v_definition)=0
+  if position('purchase_currency_classify' in v_definition)=0
+     or position('purchase_reconciliation_prepare' in v_definition)=0
      or position('purchase_reconciliation_review' in v_definition)=0 then
-    raise exception 'Owner Admin permission allow-list was not extended with both reconciliation actions';
+    raise exception 'Owner Admin permission allow-list was not extended with all special actions';
   end if;
 end
 $permission_patch$;
