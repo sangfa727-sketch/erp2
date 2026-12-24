@@ -73,15 +73,26 @@ select set_config('request.jwt.claim.sub','90000000-0000-4000-8000-000000000003'
 select set_config('test.permissions','purchase_reconciliation_review',false);
 set role authenticated;
 do $tenant$
-declare v_result jsonb;
+declare
+  v_result jsonb;
+  v_annotation_id uuid;
 begin
+  select id into v_annotation_id
+  from public.purchase_reconciliation_annotations
+  where company_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  order by prepared_at, id
+  limit 1;
+  if v_annotation_id is null then
+    raise exception 'Company A fixture annotation is missing';
+  end if;
+
   v_result := public.rpc_list_purchase_reconciliations_v1(1,100,null,null);
   if (v_result->>'total_count')::integer <> 0
      or jsonb_array_length(v_result->'items') <> 0 then
     raise exception 'Cross-tenant annotation was returned';
   end if;
   v_result := public.rpc_list_purchase_reconciliations_v1(
-    1,100,null,current_setting('test.annotation_id')::uuid
+    1,100,null,v_annotation_id
   );
   if (v_result->>'total_count')::integer <> 0 then
     raise exception 'Cross-tenant annotation filter leaked a record';
