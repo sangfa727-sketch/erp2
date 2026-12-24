@@ -770,19 +770,20 @@ BEGIN
  END;
  IF NOT v_denied THEN RAISE EXCEPTION 'Unclassified legacy Purchase accepted shipment cost'; END IF;
 
- -- Explicit user-selected MMK classification is permitted only while no
- -- receipt/payment/freight activity exists; it does not infer a historical value.
- v_result:=public.rpc_save_purchase_draft_currency_v1(
-   '77777777-7777-4777-8777-777777777777',
-   'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
-   jsonb_build_array(jsonb_build_object(
-     'product_id','11111111-1111-4111-8111-111111111111','qty',1,'unit_price',10
-   )),0,'MMK'
+ -- Explicit user-selected MMK classification must use the dedicated,
+ -- evidence-backed RPC; the ordinary draft-save wrapper must never classify legacy rows.
+ v_result:=public.rpc_classify_legacy_purchase_currency_v1(
+   '77777777-7777-4777-8777-777777777777','MMK',
+   'Verified historical supplier invoice currency',
+   'Original supplier invoice reviewed: INV-LEGACY-7777',
+   '71000000-0000-4000-8000-000000000007',
+   'classify-legacy-mmk-7777'
  );
- IF v_result->>'purchase_currency_code'<>'MMK'
+ IF coalesce((v_result->>'success')::boolean,false) IS NOT TRUE
+    OR v_result->>'purchase_currency_code'<>'MMK'
     OR (SELECT purchase_currency_code FROM public.purchases
         WHERE id='77777777-7777-4777-8777-777777777777')<>'MMK' THEN
-   RAISE EXCEPTION 'Explicit legacy Purchase currency classification failed';
+   RAISE EXCEPTION 'Evidence-backed legacy Purchase currency classification failed';
  END IF;
 
  -- Foreign Purchase is recorded in its source currency, but scalar prepayment
