@@ -35,7 +35,7 @@ test('Owner can inspect read-only audit evidence', async ({ page }) => {
   await expect(page.getByText('Asia/Yangon')).toBeVisible()
   await expect(page.getByText(/Archived records|သိမ်းဆည်းပြီးမှတ်တမ်းများ/)).toBeVisible()
   await expect(page.getByText(/Reason|လုပ်ဆောင်ရသည့်အကြောင်းရင်း/)).toBeVisible()
-  await expect(page.getByText('Test Owner · owner', { exact: true })).toBeVisible()
+  await expect(page.getByRole('definition').filter({ hasText: /^Test Owner · owner$/ })).toBeVisible()
   await expect(page.getByText(/Read only|ဖတ်ရှုရန်သာ/)).toBeVisible()
 })
 
