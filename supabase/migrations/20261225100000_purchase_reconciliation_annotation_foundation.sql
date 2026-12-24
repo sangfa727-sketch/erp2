@@ -154,7 +154,8 @@ begin
           or nullif(btrim(e->>'captured_at'),'') is null
           or nullif(btrim(e->>'description'),'') is null
           or length(coalesce(e->>'description',''))>500
-          or (e ? 'sha256' and (e->>'sha256') !~ '^[0-9a-fA-F]{64}
+          or (e ? 'sha256' and (e->>'sha256') !~ '^[0-9a-fA-F]{64}$')
+     )
      or p_accounting_net_effect_conclusion is null
      or p_accounting_net_effect_conclusion not in ('reconciled','not_reconciled','unresolved')
      or p_source_group_linkage_conclusion is null
