@@ -155,6 +155,354 @@ begin
           or nullif(btrim(e->>'description'),'') is null
           or length(coalesce(e->>'description',''))>500
           or (e ? 'sha256' and (e->>'sha256') !~ '^[0-9a-fA-F]{64}
+     or p_accounting_net_effect_conclusion is null
+     or p_accounting_net_effect_conclusion not in ('reconciled','not_reconciled','unresolved')
+     or p_source_group_linkage_conclusion is null
+     or p_source_group_linkage_conclusion not in ('verified','unresolved') then
+    raise exception 'Invalid reconciliation annotation payload' using errcode='22023';
+  end if;
+  if cardinality(p_source_ledger_entry_ids) <> (select count(distinct x) from unnest(p_source_ledger_entry_ids) x)
+     or cardinality(p_source_ledger_group_ids) <> (select count(distinct x) from unnest(p_source_ledger_group_ids) x) then
+    raise exception 'Duplicate source identifiers are not allowed' using errcode='22023';
+  end if;
+  select p.po_no into v_po_no from public.purchases p
+  where p.id=p_purchase_id and p.company_id=v_company_id;
+  if v_po_no is null then
+    raise exception 'Purchase not found in the active company' using errcode='42501';
+  end if;
+  if exists (
+    select 1 from unnest(p_source_ledger_entry_ids) x(id)
+    where not exists(select 1 from public.ledger l where l.id=x.id and l.company_id=v_company_id and l.ref_id=p_purchase_id)
+  ) then
+    raise exception 'Every source Ledger entry must belong to this company and Purchase' using errcode='42501';
+  end if;
+  select array_agg(distinct l.entry_group_id order by l.entry_group_id)
+    into v_groups
+  from public.ledger l
+  where l.company_id=v_company_id and l.id=any(p_source_ledger_entry_ids)
+    and l.ref_id=p_purchase_id and l.entry_group_id is not null;
+  if v_groups is null or v_groups is distinct from
+     (select array_agg(x order by x) from unnest(p_source_ledger_group_ids) x) then
+    raise exception 'Source Ledger groups must exactly match the referenced Ledger entries' using errcode='22023';
+  end if;
+
+  v_payload := jsonb_build_object(
+    'case_key',btrim(p_case_key),'purchase_id',p_purchase_id,
+    'ledger_entry_ids',to_jsonb(p_source_ledger_entry_ids),
+    'ledger_group_ids',to_jsonb(p_source_ledger_group_ids),
+    'evidence',p_evidence,
+    'accounting_conclusion',p_accounting_net_effect_conclusion,
+    'linkage_conclusion',p_source_group_linkage_conclusion,
+    'rationale',btrim(p_rationale),'limitations',coalesce(p_limitations,''),
+    'supersedes_annotation_id',p_supersedes_annotation_id
+  );
+  v_hash := md5(v_payload::text);
+  perform pg_advisory_xact_lock(hashtextextended(v_company_id::text||':'||p_request_id::text,0));
+  select * into v_existing from public.purchase_reconciliation_annotations
+  where company_id=v_company_id and request_id=p_request_id;
+  if found then
+    if v_existing.payload_hash<>v_hash then
+      raise exception 'Request ID reused with a different payload' using errcode='22023';
+    end if;
+    return jsonb_build_object('success',true,'annotation_id',v_existing.id,'revision_no',v_existing.revision_no,'idempotent_replay',true);
+  end if;
+
+  if p_supersedes_annotation_id is not null then
+    select a.revision_no+1 into v_revision
+    from public.purchase_reconciliation_annotations a
+    where a.id=p_supersedes_annotation_id and a.company_id=v_company_id
+      and a.source_purchase_id=p_purchase_id and a.case_key=btrim(p_case_key)
+    for update;
+    if v_revision is null then
+      raise exception 'Superseded annotation must be in the same company, case, and Purchase' using errcode='42501';
+    end if;
+  elsif exists(select 1 from public.purchase_reconciliation_annotations a
+               where a.company_id=v_company_id and a.case_key=btrim(p_case_key)) then
+    raise exception 'Existing case requires an explicit supersedes reference' using errcode='55000';
+  end if;
+
+  insert into public.purchase_reconciliation_annotations(
+    company_id,source_purchase_id,source_po_no,case_key,revision_no,
+    supersedes_annotation_id,request_id,payload_hash,source_ledger_entry_ids,
+    source_ledger_group_ids,evidence,accounting_net_effect_conclusion,
+    source_group_linkage_conclusion,rationale,limitations,preparer_profile_id
+  ) values (
+    v_company_id,p_purchase_id,v_po_no,btrim(p_case_key),v_revision,
+    p_supersedes_annotation_id,p_request_id,v_hash,p_source_ledger_entry_ids,
+    p_source_ledger_group_ids,p_evidence,p_accounting_net_effect_conclusion,
+    p_source_group_linkage_conclusion,btrim(p_rationale),coalesce(p_limitations,''),v_actor_id
+  ) returning id into v_id;
+
+  insert into public.audit_events(company_id,user_id,request_id,event_name,payload_json)
+  values(v_company_id,v_actor_id,p_request_id,'purchase_reconciliation_prepared',
+    jsonb_build_object('annotation_id',v_id,'purchase_id',p_purchase_id,
+      'case_key',btrim(p_case_key),'revision_no',v_revision,
+      'accounting_net_effect_conclusion',p_accounting_net_effect_conclusion,
+      'source_group_linkage_conclusion',p_source_group_linkage_conclusion,
+      'supersedes_annotation_id',p_supersedes_annotation_id,
+      'financial_posting_created',false));
+  return jsonb_build_object('success',true,'annotation_id',v_id,'revision_no',v_revision,'idempotent_replay',false);
+end;
+$function$;
+
+create or replace function public.rpc_review_purchase_reconciliation_v1(
+  p_annotation_id uuid,
+  p_request_id uuid,
+  p_decision text,
+  p_review_note text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, public, pg_temp
+as $function$
+declare
+  v_company_id uuid := public.current_company_id();
+  v_reviewer_id uuid;
+  v_preparer_id uuid;
+  v_payload_hash text;
+  v_existing public.purchase_reconciliation_reviews%rowtype;
+  v_review_id uuid;
+begin
+  if auth.uid() is null or v_company_id is null then
+    raise exception 'Authenticated active company context required' using errcode='42501';
+  end if;
+  if not public.fn_has_manual_permission(array['purchase_reconciliation_review']::text[]) then
+    raise exception 'Purchase reconciliation review permission required' using errcode='42501';
+  end if;
+  select p.id into v_reviewer_id
+  from public.profiles p
+  where p.auth_user_id=auth.uid()::text and p.company_id=v_company_id
+    and coalesce(p.is_active,true) and not coalesce(p.is_deleted,false)
+  order by p.created_at nulls last,p.id limit 1;
+  if v_reviewer_id is null then
+    raise exception 'Active company profile not found' using errcode='42501';
+  end if;
+  if p_request_id is null or p_annotation_id is null
+     or p_decision is null or p_decision not in ('approved','rejected')
+     or nullif(btrim(p_review_note),'') is null or length(p_review_note)>4000 then
+    raise exception 'Invalid reconciliation review payload' using errcode='22023';
+  end if;
+  v_payload_hash := md5(jsonb_build_object('annotation_id',p_annotation_id,'decision',p_decision,'note',btrim(p_review_note))::text);
+  perform pg_advisory_xact_lock(hashtextextended(v_company_id::text||':'||p_request_id::text,0));
+  select * into v_existing from public.purchase_reconciliation_reviews
+  where company_id=v_company_id and request_id=p_request_id;
+  if found then
+    if v_existing.payload_hash<>v_payload_hash then
+      raise exception 'Review request ID reused with a different payload' using errcode='22023';
+    end if;
+    return jsonb_build_object('success',true,'review_id',v_existing.id,'idempotent_replay',true);
+  end if;
+  select a.preparer_profile_id into v_preparer_id
+  from public.purchase_reconciliation_annotations a
+  where a.id=p_annotation_id and a.company_id=v_company_id
+  for update;
+  if v_preparer_id is null then
+    raise exception 'Annotation not found in the active company' using errcode='42501';
+  end if;
+  if v_preparer_id=v_reviewer_id then
+    raise exception 'Preparer cannot review their own annotation' using errcode='42501';
+  end if;
+  insert into public.purchase_reconciliation_reviews(
+    company_id,annotation_id,request_id,payload_hash,reviewer_profile_id,decision,review_note
+  ) values(v_company_id,p_annotation_id,p_request_id,v_payload_hash,v_reviewer_id,p_decision,btrim(p_review_note))
+  returning id into v_review_id;
+  insert into public.audit_events(company_id,user_id,request_id,event_name,payload_json)
+  values(v_company_id,v_reviewer_id,p_request_id,'purchase_reconciliation_reviewed',
+    jsonb_build_object('annotation_id',p_annotation_id,'review_id',v_review_id,
+      'decision',p_decision,'preparer_profile_id',v_preparer_id,
+      'financial_posting_created',false));
+  return jsonb_build_object('success',true,'review_id',v_review_id,'idempotent_replay',false);
+end;
+$function$;
+
+revoke all on function public.rpc_prepare_purchase_reconciliation_v1(text,uuid,uuid,uuid[],uuid[],jsonb,text,text,text,text,uuid)
+  from public,anon,service_role;
+revoke all on function public.rpc_review_purchase_reconciliation_v1(uuid,uuid,text,text)
+  from public,anon,service_role;
+grant execute on function public.rpc_prepare_purchase_reconciliation_v1(text,uuid,uuid,uuid[],uuid[],jsonb,text,text,text,text,uuid)
+  to authenticated;
+grant execute on function public.rpc_review_purchase_reconciliation_v1(uuid,uuid,text,text)
+  to authenticated;
+
+commit;
+)
+     )
+     or nullif(btrim(p_rationale),'') is null or length(p_rationale)>4000
+     or length(coalesce(p_limitations,''))>4000
+     or p_accounting_net_effect_conclusion is null
+     or p_accounting_net_effect_conclusion not in ('reconciled','not_reconciled','unresolved')
+     or p_source_group_linkage_conclusion is null
+     or p_source_group_linkage_conclusion not in ('verified','unresolved') then
+    raise exception 'Invalid reconciliation annotation payload' using errcode='22023';
+  end if;
+  if cardinality(p_source_ledger_entry_ids) <> (select count(distinct x) from unnest(p_source_ledger_entry_ids) x)
+     or cardinality(p_source_ledger_group_ids) <> (select count(distinct x) from unnest(p_source_ledger_group_ids) x) then
+    raise exception 'Duplicate source identifiers are not allowed' using errcode='22023';
+  end if;
+  select p.po_no into v_po_no from public.purchases p
+  where p.id=p_purchase_id and p.company_id=v_company_id;
+  if v_po_no is null then
+    raise exception 'Purchase not found in the active company' using errcode='42501';
+  end if;
+  if exists (
+    select 1 from unnest(p_source_ledger_entry_ids) x(id)
+    where not exists(select 1 from public.ledger l where l.id=x.id and l.company_id=v_company_id and l.ref_id=p_purchase_id)
+  ) then
+    raise exception 'Every source Ledger entry must belong to this company and Purchase' using errcode='42501';
+  end if;
+  select array_agg(distinct l.entry_group_id order by l.entry_group_id)
+    into v_groups
+  from public.ledger l
+  where l.company_id=v_company_id and l.id=any(p_source_ledger_entry_ids)
+    and l.ref_id=p_purchase_id and l.entry_group_id is not null;
+  if v_groups is null or v_groups is distinct from
+     (select array_agg(x order by x) from unnest(p_source_ledger_group_ids) x) then
+    raise exception 'Source Ledger groups must exactly match the referenced Ledger entries' using errcode='22023';
+  end if;
+
+  v_payload := jsonb_build_object(
+    'case_key',btrim(p_case_key),'purchase_id',p_purchase_id,
+    'ledger_entry_ids',to_jsonb(p_source_ledger_entry_ids),
+    'ledger_group_ids',to_jsonb(p_source_ledger_group_ids),
+    'evidence',p_evidence,
+    'accounting_conclusion',p_accounting_net_effect_conclusion,
+    'linkage_conclusion',p_source_group_linkage_conclusion,
+    'rationale',btrim(p_rationale),'limitations',coalesce(p_limitations,''),
+    'supersedes_annotation_id',p_supersedes_annotation_id
+  );
+  v_hash := md5(v_payload::text);
+  perform pg_advisory_xact_lock(hashtextextended(v_company_id::text||':'||p_request_id::text,0));
+  select * into v_existing from public.purchase_reconciliation_annotations
+  where company_id=v_company_id and request_id=p_request_id;
+  if found then
+    if v_existing.payload_hash<>v_hash then
+      raise exception 'Request ID reused with a different payload' using errcode='22023';
+    end if;
+    return jsonb_build_object('success',true,'annotation_id',v_existing.id,'revision_no',v_existing.revision_no,'idempotent_replay',true);
+  end if;
+
+  if p_supersedes_annotation_id is not null then
+    select a.revision_no+1 into v_revision
+    from public.purchase_reconciliation_annotations a
+    where a.id=p_supersedes_annotation_id and a.company_id=v_company_id
+      and a.source_purchase_id=p_purchase_id and a.case_key=btrim(p_case_key)
+    for update;
+    if v_revision is null then
+      raise exception 'Superseded annotation must be in the same company, case, and Purchase' using errcode='42501';
+    end if;
+  elsif exists(select 1 from public.purchase_reconciliation_annotations a
+               where a.company_id=v_company_id and a.case_key=btrim(p_case_key)) then
+    raise exception 'Existing case requires an explicit supersedes reference' using errcode='55000';
+  end if;
+
+  insert into public.purchase_reconciliation_annotations(
+    company_id,source_purchase_id,source_po_no,case_key,revision_no,
+    supersedes_annotation_id,request_id,payload_hash,source_ledger_entry_ids,
+    source_ledger_group_ids,evidence,accounting_net_effect_conclusion,
+    source_group_linkage_conclusion,rationale,limitations,preparer_profile_id
+  ) values (
+    v_company_id,p_purchase_id,v_po_no,btrim(p_case_key),v_revision,
+    p_supersedes_annotation_id,p_request_id,v_hash,p_source_ledger_entry_ids,
+    p_source_ledger_group_ids,p_evidence,p_accounting_net_effect_conclusion,
+    p_source_group_linkage_conclusion,btrim(p_rationale),coalesce(p_limitations,''),v_actor_id
+  ) returning id into v_id;
+
+  insert into public.audit_events(company_id,user_id,request_id,event_name,payload_json)
+  values(v_company_id,v_actor_id,p_request_id,'purchase_reconciliation_prepared',
+    jsonb_build_object('annotation_id',v_id,'purchase_id',p_purchase_id,
+      'case_key',btrim(p_case_key),'revision_no',v_revision,
+      'accounting_net_effect_conclusion',p_accounting_net_effect_conclusion,
+      'source_group_linkage_conclusion',p_source_group_linkage_conclusion,
+      'supersedes_annotation_id',p_supersedes_annotation_id,
+      'financial_posting_created',false));
+  return jsonb_build_object('success',true,'annotation_id',v_id,'revision_no',v_revision,'idempotent_replay',false);
+end;
+$function$;
+
+create or replace function public.rpc_review_purchase_reconciliation_v1(
+  p_annotation_id uuid,
+  p_request_id uuid,
+  p_decision text,
+  p_review_note text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, public, pg_temp
+as $function$
+declare
+  v_company_id uuid := public.current_company_id();
+  v_reviewer_id uuid;
+  v_preparer_id uuid;
+  v_payload_hash text;
+  v_existing public.purchase_reconciliation_reviews%rowtype;
+  v_review_id uuid;
+begin
+  if auth.uid() is null or v_company_id is null then
+    raise exception 'Authenticated active company context required' using errcode='42501';
+  end if;
+  if not public.fn_has_manual_permission(array['purchase_reconciliation_review']::text[]) then
+    raise exception 'Purchase reconciliation review permission required' using errcode='42501';
+  end if;
+  select p.id into v_reviewer_id
+  from public.profiles p
+  where p.auth_user_id=auth.uid()::text and p.company_id=v_company_id
+    and coalesce(p.is_active,true) and not coalesce(p.is_deleted,false)
+  order by p.created_at nulls last,p.id limit 1;
+  if v_reviewer_id is null then
+    raise exception 'Active company profile not found' using errcode='42501';
+  end if;
+  if p_request_id is null or p_annotation_id is null
+     or p_decision is null or p_decision not in ('approved','rejected')
+     or nullif(btrim(p_review_note),'') is null or length(p_review_note)>4000 then
+    raise exception 'Invalid reconciliation review payload' using errcode='22023';
+  end if;
+  v_payload_hash := md5(jsonb_build_object('annotation_id',p_annotation_id,'decision',p_decision,'note',btrim(p_review_note))::text);
+  perform pg_advisory_xact_lock(hashtextextended(v_company_id::text||':'||p_request_id::text,0));
+  select * into v_existing from public.purchase_reconciliation_reviews
+  where company_id=v_company_id and request_id=p_request_id;
+  if found then
+    if v_existing.payload_hash<>v_payload_hash then
+      raise exception 'Review request ID reused with a different payload' using errcode='22023';
+    end if;
+    return jsonb_build_object('success',true,'review_id',v_existing.id,'idempotent_replay',true);
+  end if;
+  select a.preparer_profile_id into v_preparer_id
+  from public.purchase_reconciliation_annotations a
+  where a.id=p_annotation_id and a.company_id=v_company_id
+  for update;
+  if v_preparer_id is null then
+    raise exception 'Annotation not found in the active company' using errcode='42501';
+  end if;
+  if v_preparer_id=v_reviewer_id then
+    raise exception 'Preparer cannot review their own annotation' using errcode='42501';
+  end if;
+  insert into public.purchase_reconciliation_reviews(
+    company_id,annotation_id,request_id,payload_hash,reviewer_profile_id,decision,review_note
+  ) values(v_company_id,p_annotation_id,p_request_id,v_payload_hash,v_reviewer_id,p_decision,btrim(p_review_note))
+  returning id into v_review_id;
+  insert into public.audit_events(company_id,user_id,request_id,event_name,payload_json)
+  values(v_company_id,v_reviewer_id,p_request_id,'purchase_reconciliation_reviewed',
+    jsonb_build_object('annotation_id',p_annotation_id,'review_id',v_review_id,
+      'decision',p_decision,'preparer_profile_id',v_preparer_id,
+      'financial_posting_created',false));
+  return jsonb_build_object('success',true,'review_id',v_review_id,'idempotent_replay',false);
+end;
+$function$;
+
+revoke all on function public.rpc_prepare_purchase_reconciliation_v1(text,uuid,uuid,uuid[],uuid[],jsonb,text,text,text,text,uuid)
+  from public,anon,service_role;
+revoke all on function public.rpc_review_purchase_reconciliation_v1(uuid,uuid,text,text)
+  from public,anon,service_role;
+grant execute on function public.rpc_prepare_purchase_reconciliation_v1(text,uuid,uuid,uuid[],uuid[],jsonb,text,text,text,text,uuid)
+  to authenticated;
+grant execute on function public.rpc_review_purchase_reconciliation_v1(uuid,uuid,text,text)
+  to authenticated;
+
+commit;
+)
+     )
      or length(coalesce(p_limitations,''))>4000
      or p_accounting_net_effect_conclusion is null
      or p_accounting_net_effect_conclusion not in ('reconciled','not_reconciled','unresolved')
