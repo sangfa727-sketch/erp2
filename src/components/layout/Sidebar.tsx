@@ -10,7 +10,7 @@ import {
   Banknote, Building2, ClipboardList, Headphones, Hourglass, Landmark, LayoutDashboard,
   Mail, MessageCircle, Package, PackageCheck, Receipt, RotateCcw, Send, Settings,
   ShoppingBag, ShoppingCart, Store, Ticket, Trash2, TrendingUp, Truck, User, Users, Warehouse, X,
-  Bot,
+  Bot, ShieldCheck,
 } from 'lucide-react'
 
 // ─── ERP Menu Groups ───────────────────────────────────────────────────────────
@@ -62,6 +62,7 @@ const ERP_MENU_GROUPS = [
     items: [
       { href: '/sales-return',          icon: RotateCcw, key: 'sales_return' },
       { href: '/reports/sales',         icon: TrendingUp, key: 'reports' },
+      { href: '/audit',                 icon: ShieldCheck, key: 'audit_trail' },
       { href: '/settings',              icon: Settings, key: 'settings' },
     ],
   },

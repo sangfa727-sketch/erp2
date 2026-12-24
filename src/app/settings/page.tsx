@@ -35,6 +35,7 @@ const ALL_PAGES = [
   { key: 'shipments', icon: Truck, label: 'Shipments' },
   { key: 'expenses', icon: Wallet, label: 'Expenses' },
   { key: 'reports', icon: TrendingUp, label: 'Reports' },
+  { key: 'audit_trail', icon: ShieldCheck, label: 'Audit Trail' },
   { key: 'sales_return', icon: Undo2, label: 'Sales Return' },
   { key: 'damaged_stock', icon: Trash2, label: 'Damaged Stock' },
   { key: 'ar', icon: ArrowDownLeft, label: 'Receivables (AR)' },
