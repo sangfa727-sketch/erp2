@@ -37,19 +37,29 @@ create table public.grn_items(
  id uuid primary key, purchase_item_id uuid not null references public.purchase_items(id),
  qty_received numeric not null, qty_good numeric not null, qty_damaged numeric not null
 );
+create table public.grn(
+ id uuid primary key, company_id uuid not null, grn_no text, received_date timestamptz not null default now(), supplier_id uuid, purchase_id uuid
+);
+create table public.grn_items_read_model(
+ id uuid primary key, grn_id uuid not null references public.grn(id), product_id uuid
+);
 alter table public.purchases enable row level security;
 alter table public.purchase_items enable row level security;
 alter table public.grn_items enable row level security;
+alter table public.grn enable row level security;
+alter table public.grn_items_read_model enable row level security;
 alter table public.contacts enable row level security;
 alter table public.products enable row level security;
 create policy purchases_company_select on public.purchases for select to authenticated using(company_id=public.get_my_company_id());
 create policy purchase_items_company_select on public.purchase_items for select to authenticated using(exists(select 1 from public.purchases p where p.id=purchase_id and p.company_id=public.get_my_company_id()));
 create policy grn_items_company_select on public.grn_items for select to authenticated using(exists(select 1 from public.purchase_items pi join public.purchases p on p.id=pi.purchase_id where pi.id=purchase_item_id and p.company_id=public.get_my_company_id()));
+create policy grn_company_select on public.grn for select to authenticated using(company_id=public.get_my_company_id());
+create policy grn_items_read_model_company_select on public.grn_items_read_model for select to authenticated using(exists(select 1 from public.grn g where g.id=grn_id and g.company_id=public.get_my_company_id()));
 create policy contacts_company_select on public.contacts for select to authenticated using(company_id=public.get_my_company_id());
 create policy products_company_select on public.products for select to authenticated using(company_id=public.get_my_company_id());
 grant usage on schema public to authenticated,anon;
 grant execute on function public.get_my_company_id() to authenticated;
-grant select on public.purchases,public.purchase_items,public.grn_items,public.contacts,public.products,public.uom to authenticated;
+grant select on public.purchases,public.purchase_items,public.grn_items,public.grn,public.grn_items_read_model,public.contacts,public.products,public.uom to authenticated;
 insert into public.contacts(id,company_id,contact_name,contact_type,phone,current_balance,is_deleted) values
  ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','11111111-1111-1111-1111-111111111111','Supplier Alpha','Supplier','09123456789',250,false),
  ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb','22222222-2222-2222-2222-222222222222','Other Supplier','Supplier','09999999999',0,false);
