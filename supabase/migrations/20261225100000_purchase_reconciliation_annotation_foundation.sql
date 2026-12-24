@@ -146,7 +146,7 @@ begin
      or p_evidence is null or jsonb_typeof(p_evidence)<>'array'
      or jsonb_array_length(p_evidence)=0
      or exists (
-       select 1 from jsonb_array_elements(p_evidence) e
+       select 1 from jsonb_array_elements(case when jsonb_typeof(p_evidence)='array' then p_evidence else '[]'::jsonb end) e
        where jsonb_typeof(e)<>'object'
           or nullif(btrim(e->>'kind'),'') is null
           or nullif(btrim(e->>'source'),'') is null
