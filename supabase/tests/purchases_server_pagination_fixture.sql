@@ -10,7 +10,7 @@ $$;
 
 create or replace function public.fn_assert_manual_permission(p_permissions text[])
 returns void language plpgsql stable as $
-declare v_allowed text[] := string_to_array(coalesce(nullif(current_setting('test.permissions',true),''),'*'), ',');
+declare v_allowed text[] := string_to_array(coalesce(current_setting('test.permissions',true),'*'), ',');
 begin
  if not ('*'=any(v_allowed) or exists(select 1 from unnest(p_permissions) p where p=any(v_allowed))) then
   raise exception 'Manual permission denied' using errcode='42501';
