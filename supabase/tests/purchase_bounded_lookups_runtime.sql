@@ -24,8 +24,8 @@ begin
  if (v->>'total_count')::int<>1 or v->'items'->0->>'contact_name'<>'Supplier Alpha' then
    raise exception 'Supplier phone search mismatch';
  end if;
- if v->'items'->0->>'current_balance'<>'250' then
-   raise exception 'Supplier balance field missing';
+ if (v->'items'->0) ? 'current_balance' then
+   raise exception 'Supplier balance must not be exposed in Purchase lookup';
  end if;
  v:=public.rpc_purchase_lookup_v1('11111111-1111-1111-1111-111111111111','suppliers','Supplier','',1,50);
  if (v->>'total_count')::int<>56 or jsonb_array_length(v->'items')<>50 then
