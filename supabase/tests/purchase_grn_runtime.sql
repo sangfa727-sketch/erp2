@@ -233,6 +233,21 @@ BEGIN
    RAISE EXCEPTION 'Staff without classification permission was allowed to classify Purchase';
  END IF;
 
+ -- The ordinary Purchase save RPC cannot bypass reason/evidence classification.
+ PERFORM set_config('test.user_id','dddddddd-dddd-4ddd-8ddd-dddddddddddf',false);
+ v_denied:=false;
+ BEGIN
+   PERFORM public.rpc_save_purchase_draft_currency_v1(
+     '70000000-0000-4000-8000-000000000001','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+     jsonb_build_array(jsonb_build_object('product_id','11111111-1111-4111-8111-111111111111','qty',1,'unit_price',100)),
+     0,'MMK');
+ EXCEPTION WHEN SQLSTATE '55000' THEN v_denied:=true;
+ END;
+ IF NOT v_denied OR (SELECT purchase_currency_code FROM public.purchases
+   WHERE id='70000000-0000-4000-8000-000000000001') IS NOT NULL THEN
+   RAISE EXCEPTION 'Ordinary Purchase save RPC bypassed controlled legacy classification';
+ END IF;
+
  -- Explicitly granted Staff may classify one eligible Purchase.
  PERFORM set_config('test.user_id','dddddddd-dddd-4ddd-8ddd-dddddddddddf',false);
  v_result:=public.rpc_classify_legacy_purchase_currency_v1(
