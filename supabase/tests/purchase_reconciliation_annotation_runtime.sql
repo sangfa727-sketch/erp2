@@ -236,7 +236,7 @@ begin
     raise exception 'Authenticated must execute the controlled RPCs';
   end if;
   if has_function_privilege('anon','public.rpc_prepare_purchase_reconciliation_v1(text,uuid,uuid,uuid[],uuid[],jsonb,text,text,text,text,uuid)','EXECUTE')
-     or has_function_privilege('service_role','public.rpc_review_purchase_reconciliation_v1(uuid,uuid,text,text)','EXECUTE') then
+     or has_function_privilege('service_role','public.rpc_review_purchase_reconciliation_v1(uuid,uuid,text,text,text)','EXECUTE') then
     raise exception 'anon and service_role must not execute the controlled RPCs';
   end if;
 end
