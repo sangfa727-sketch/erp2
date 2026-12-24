@@ -249,14 +249,32 @@ INSERT INTO public.profiles(id,auth_user_id,company_id,role,permissions,full_nam
 VALUES('cccccccc-cccc-4ccc-8ccc-cccccccccd02','dddddddd-dddd-4ddd-8ddd-ddddddddddc0',
        'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','staff',NULL,'Role Template Classifier',
        'cccccccc-cccc-4ccc-8ccc-cccccccccd01');
-INSERT INTO public.purchases(id,company_id,supplier_id,items_total,amount_paid,prepaid_amount,transport_fee,is_received)
+-- Seed true pre-migration legacy rows: the post-migration INSERT guard must not
+-- rewrite historical NULL currency into the new-purchase MMK default.
+ALTER TABLE public.purchases DISABLE TRIGGER purchase_currency_insert_guard;
+INSERT INTO public.purchases(id,company_id,supplier_id,items_total,amount_paid,prepaid_amount,transport_fee,is_received,purchase_currency_code)
 VALUES
- ('70000000-0000-4000-8000-000000000001','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,0,false),
- ('70000000-0000-4000-8000-000000000002','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,10,false),
- ('70000000-0000-4000-8000-000000000003','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeef',100,0,0,0,false),
- ('70000000-0000-4000-8000-000000000004','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,0,false),
- ('70000000-0000-4000-8000-000000000005','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,0,false),
- ('70000000-0000-4000-8000-000000000006','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,0,false);
+ ('70000000-0000-4000-8000-000000000001','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,0,false,NULL),
+ ('70000000-0000-4000-8000-000000000002','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,10,false,NULL),
+ ('70000000-0000-4000-8000-000000000003','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeef',100,0,0,0,false,NULL),
+ ('70000000-0000-4000-8000-000000000004','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,0,false,NULL),
+ ('70000000-0000-4000-8000-000000000005','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,0,false,NULL),
+ ('70000000-0000-4000-8000-000000000006','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,0,false,NULL);
+ALTER TABLE public.purchases ENABLE TRIGGER purchase_currency_insert_guard;
+DO $legacy_currency_fixture$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM public.purchases
+    WHERE id IN (
+      '70000000-0000-4000-8000-000000000001','70000000-0000-4000-8000-000000000002',
+      '70000000-0000-4000-8000-000000000003','70000000-0000-4000-8000-000000000004',
+      '70000000-0000-4000-8000-000000000005','70000000-0000-4000-8000-000000000006'
+    ) AND purchase_currency_code IS NOT NULL
+  ) THEN
+    RAISE EXCEPTION 'Legacy Purchase fixture unexpectedly received a currency default';
+  END IF;
+END
+$legacy_currency_fixture$;
 INSERT INTO public.purchase_items(id,purchase_id,product_id,qty,unit_price,received_qty)
 VALUES('72000000-0000-4000-8000-000000000005','70000000-0000-4000-8000-000000000005','11111111-1111-4111-8111-111111111111',1,100,1);
 INSERT INTO public.company_currency_settings(company_id,functional_currency_code)
