@@ -32,6 +32,8 @@ test('annotation and review history are append-only and API tables are closed', 
   assert.match(migration, /revoke all on table public\.purchase_reconciliation_annotations[\s\S]*from public,anon,authenticated,service_role/)
   assert.match(migration, /before update or delete on public\.purchase_reconciliation_annotations/)
   assert.match(migration, /before update or delete on public\.purchase_reconciliation_reviews/)
+  assert.match(migration, /before truncate on public\.purchase_reconciliation_annotations/)
+  assert.match(migration, /before truncate on public\.purchase_reconciliation_reviews/)
   assert.match(migration, /supersedes_annotation_id/)
   assert.match(migration, /unique\(company_id,case_key,revision_no\)/)
 })
