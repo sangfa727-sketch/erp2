@@ -80,7 +80,8 @@ test('Owner classifies one eligible legacy Purchase with evidence and without am
   await classifyButton.click()
 
   await expect(page.getByRole('heading', { name: 'Legacy Purchase Currency အတည်ပြုခြင်း' })).toBeVisible()
-  await page.locator('select').last().selectOption('MMK')
+  await page.locator('.erp-select-trigger').last().click()
+  await page.getByRole('option', { name: 'MMK — Myanmar Kyat' }).click()
   const confirmButton = page.getByRole('button', { name: 'အတည်ပြုပြီး သတ်မှတ်မည်' })
   await confirmButton.click()
   await expect(page.getByText('အကြောင်းပြချက်ကို စာလုံး ၁ မှ ၅၀၀ အတွင်း ဖြည့်ပါ။')).toBeVisible()
