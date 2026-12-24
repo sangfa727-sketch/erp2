@@ -103,7 +103,7 @@ test('Owner classifies one eligible legacy Purchase with evidence and without am
   const evidenceInput = page.getByPlaceholder('Invoice No, document reference, verified source...')
   await evidenceInput.fill('  Supplier invoice INV-E2E-001  ')
   await confirmButton.click()
-  await expect(page.getByRole('alert')).toContainText('Currency Classification မအောင်မြင်ပါ')
+  await expect(page.locator('p[role="alert"]')).toContainText('Currency Classification မအောင်မြင်ပါ')
   await expect(page.getByPlaceholder('Invoice / PO အထောက်အထားအပေါ် အခြေခံ၍...')).toHaveValue('  Verified supplier invoice  ')
   await expect(evidenceInput).toHaveValue('  Supplier invoice INV-E2E-001  ')
   await confirmButton.click()
