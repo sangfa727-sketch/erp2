@@ -54,7 +54,7 @@ CREATE TABLE public.company_accounting_period_locks(
 );
 CREATE TABLE public.audit_events(
  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, company_id uuid NOT NULL, user_id uuid,
- event_name text NOT NULL, payload_json jsonb NOT NULL DEFAULT '{}', created_at timestamptz DEFAULT now()
+ event_name text NOT NULL, payload_json jsonb NOT NULL DEFAULT '{}', created_at timestamptz DEFAULT now(), request_id uuid
 );
 CREATE TABLE public.contacts(
  id uuid PRIMARY KEY, company_id uuid NOT NULL, contact_type text, is_deleted boolean DEFAULT false,
@@ -169,6 +169,7 @@ SET search_path=pg_catalog,extensions,public,pg_temp AS $stub$ SELECT '{}'::json
 \ir ../migrations/20261218193000_grn_accounting_period_enforcement.sql
 \ir ../migrations/20261218200000_company_accounting_timezone.sql
 \ir ../migrations/20261220235900_purchase_currency_foundation.sql
+\ir ../migrations/20261224130000_controlled_legacy_purchase_currency_classification.sql
 REVOKE ALL ON FUNCTION public.rpc_save_purchase_draft_v2(uuid,uuid,jsonb,numeric) FROM PUBLIC, anon, service_role;
 GRANT EXECUTE ON FUNCTION public.rpc_save_purchase_draft_v2(uuid,uuid,jsonb,numeric) TO authenticated;
 REVOKE ALL ON FUNCTION public.rpc_create_grn_v2(text,uuid,date,text,text,text,jsonb,uuid) FROM PUBLIC, anon, service_role;
@@ -193,6 +194,123 @@ INSERT INTO public.products(id,company_id,name,base_cost,landing_cost,selling_pr
  ('22222222-2222-4222-8222-222222222222','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','Tenant B Goods',0,0,150,0);
 
 SELECT set_config('test.user_id','dddddddd-dddd-4ddd-8ddd-dddddddddddd',false);
+
+-- Controlled legacy currency classification runtime: permissions, eligibility,
+-- audit atomicity, direct-write guard, and payload-bound idempotent replay.
+INSERT INTO public.profiles(id,auth_user_id,company_id,role,permissions,full_name) VALUES
+ ('cccccccc-cccc-4ccc-8ccc-ccccccccccce','dddddddd-dddd-4ddd-8ddd-ddddddddddde',
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','staff',ARRAY['purchases']::text[],'Classification Denied Staff'),
+ ('cccccccc-cccc-4ccc-8ccc-cccccccccccf','dddddddd-dddd-4ddd-8ddd-dddddddddddf',
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','staff',ARRAY['purchases','purchase_currency_classify']::text[],'Classification Staff');
+INSERT INTO public.purchases(id,company_id,supplier_id,items_total,amount_paid,prepaid_amount,transport_fee,is_received)
+VALUES
+ ('70000000-0000-4000-8000-000000000001','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,0,false),
+ ('70000000-0000-4000-8000-000000000002','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,10,false),
+ ('70000000-0000-4000-8000-000000000003','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeef',100,0,0,0,false);
+INSERT INTO public.company_currency_settings(company_id,functional_currency_code)
+VALUES('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','MMK')
+ON CONFLICT(company_id) DO NOTHING;
+
+DO $classification_runtime$
+DECLARE
+ v_denied boolean:=false;
+ v_result jsonb;
+ v_audit_count bigint;
+ v_before public.purchases%rowtype;
+BEGIN
+ SELECT * INTO v_before FROM public.purchases
+ WHERE id='77777777-7777-4777-8777-777777777777';
+ -- Staff with Purchase access only must not gain classification implicitly.
+ PERFORM set_config('test.user_id','dddddddd-dddd-4ddd-8ddd-ddddddddddde',false);
+ BEGIN
+   PERFORM public.rpc_classify_legacy_purchase_currency_v1(
+     '77777777-7777-4777-8777-777777777777','MMK','Invoice verified','INV-LEGACY-001',
+     '71000000-0000-4000-8000-000000000001','classify-denied-001');
+ EXCEPTION WHEN SQLSTATE '42501' THEN v_denied:=true;
+ END;
+ IF NOT v_denied OR (SELECT purchase_currency_code FROM public.purchases
+   WHERE id='77777777-7777-4777-8777-777777777777') IS NOT NULL THEN
+   RAISE EXCEPTION 'Staff without classification permission was allowed to classify Purchase';
+ END IF;
+
+ -- Explicitly granted Staff may classify one eligible Purchase.
+ PERFORM set_config('test.user_id','dddddddd-dddd-4ddd-8ddd-dddddddddddf',false);
+ v_result:=public.rpc_classify_legacy_purchase_currency_v1(
+   '77777777-7777-4777-8777-777777777777','MMK','Invoice and supplier confirmation verified',
+   'Supplier invoice INV-LEGACY-001','71000000-0000-4000-8000-000000000002','classify-ok-001');
+ IF coalesce((v_result->>'success')::boolean,false) IS NOT TRUE
+    OR (SELECT purchase_currency_code FROM public.purchases
+        WHERE id='77777777-7777-4777-8777-777777777777')<>'MMK' THEN
+   RAISE EXCEPTION 'Eligible legacy Purchase currency classification failed';
+ END IF;
+ SELECT count(*) INTO v_audit_count FROM public.audit_events
+ WHERE event_name='purchase_currency_classified'
+   AND request_id='71000000-0000-4000-8000-000000000002';
+ IF v_audit_count<>1 THEN RAISE EXCEPTION 'Classification audit event missing or duplicated'; END IF;
+
+ -- Exact retry must return stored response and create no duplicate audit.
+ v_result:=public.rpc_classify_legacy_purchase_currency_v1(
+   '77777777-7777-4777-8777-777777777777','MMK','Invoice and supplier confirmation verified',
+   'Supplier invoice INV-LEGACY-001','71000000-0000-4000-8000-000000000002','classify-ok-001');
+ IF coalesce((v_result->>'idempotent_replay')::boolean,false) IS NOT TRUE
+    OR (SELECT count(*) FROM public.audit_events
+        WHERE event_name='purchase_currency_classified'
+          AND request_id='71000000-0000-4000-8000-000000000002')<>1 THEN
+   RAISE EXCEPTION 'Classification idempotent replay duplicated side effects';
+ END IF;
+
+ -- Reusing a key with a changed payload must fail.
+ v_denied:=false;
+ BEGIN
+   PERFORM public.rpc_classify_legacy_purchase_currency_v1(
+     '77777777-7777-4777-8777-777777777777','MMK','Changed reason',
+     'Supplier invoice INV-LEGACY-001','71000000-0000-4000-8000-000000000002','classify-ok-001');
+ EXCEPTION WHEN SQLSTATE '22023' THEN v_denied:=true;
+ END;
+ IF NOT v_denied THEN RAISE EXCEPTION 'Changed payload reused the same classification idempotency key'; END IF;
+
+ -- Direct column updates are blocked even for otherwise eligible rows.
+ v_denied:=false;
+ BEGIN
+   UPDATE public.purchases SET purchase_currency_code='USD'
+   WHERE id='70000000-0000-4000-8000-000000000001';
+ EXCEPTION WHEN SQLSTATE '42501' THEN v_denied:=true;
+ END;
+ IF NOT v_denied THEN RAISE EXCEPTION 'Direct Purchase currency update bypassed classification RPC'; END IF;
+
+ -- Foreign currency is blocked until functional currency exists and scalar freight is zero.
+ v_denied:=false;
+ BEGIN
+   PERFORM public.rpc_classify_legacy_purchase_currency_v1(
+     '70000000-0000-4000-8000-000000000002','USD','Verified source','Invoice USD-001',
+     '71000000-0000-4000-8000-000000000003','classify-freight-001');
+ EXCEPTION WHEN SQLSTATE '55000' THEN v_denied:=true;
+ END;
+ IF NOT v_denied OR (SELECT purchase_currency_code FROM public.purchases
+   WHERE id='70000000-0000-4000-8000-000000000002') IS NOT NULL THEN
+   RAISE EXCEPTION 'Foreign classification with scalar transport fee was not blocked';
+ END IF;
+
+ -- A Purchase in another tenant is invisible to this actor.
+ v_denied:=false;
+ BEGIN
+   PERFORM public.rpc_classify_legacy_purchase_currency_v1(
+     '70000000-0000-4000-8000-000000000003','MMK','Verified source','Invoice TENANT-B',
+     '71000000-0000-4000-8000-000000000004','classify-tenant-001');
+ EXCEPTION WHEN SQLSTATE '42501' THEN v_denied:=true;
+ END;
+ IF NOT v_denied THEN RAISE EXCEPTION 'Cross-tenant Purchase classification was not blocked'; END IF;
+
+ -- No unrelated Purchase business fields may change during classification.
+ IF (SELECT items_total FROM public.purchases WHERE id='77777777-7777-4777-8777-777777777777') IS DISTINCT FROM v_before.items_total
+    OR (SELECT amount_paid FROM public.purchases WHERE id='77777777-7777-4777-8777-777777777777') IS DISTINCT FROM v_before.amount_paid
+    OR (SELECT prepaid_amount FROM public.purchases WHERE id='77777777-7777-4777-8777-777777777777') IS DISTINCT FROM v_before.prepaid_amount
+    OR (SELECT transport_fee FROM public.purchases WHERE id='77777777-7777-4777-8777-777777777777') IS DISTINCT FROM v_before.transport_fee THEN
+   RAISE EXCEPTION 'Classification changed unrelated Purchase business fields';
+ END IF;
+END
+$classification_runtime$;
+
 
 DO $runtime$
 DECLARE
