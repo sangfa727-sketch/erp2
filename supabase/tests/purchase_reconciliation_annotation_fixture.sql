@@ -38,7 +38,7 @@ returns boolean language sql stable security definer
 set search_path=pg_catalog,public,pg_temp
 as $$
   select coalesce(string_to_array(current_setting('test.permissions',true),','),array[]::text[]) @> p_required_permissions
-$$
+$$;
 
 -- Minimal function-definition fixture for the Admin permission allow-list patch.
 create or replace function public.rpc_owner_set_admin_permissions(p_profile_id uuid,p_permissions text[])
