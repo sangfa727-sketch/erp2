@@ -348,6 +348,8 @@ BEGIN
   IF v_actor IS NULL THEN
     RAISE EXCEPTION 'Active staff profile not found' USING ERRCODE='42501';
   END IF;
+  RAISE NOTICE 'classification actor diagnostic: uid=% company=% actor=% role=% permissions=% role_permissions=%',
+    auth.uid(),v_company,v_actor,v_actor_role,v_actor_permissions,v_actor_role_permissions;
 
   -- Keep the shared permission/ceiling policy authoritative, and independently
   -- require this sensitive action grant for every non-Owner actor. This avoids
