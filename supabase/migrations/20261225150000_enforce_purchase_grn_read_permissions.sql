@@ -307,4 +307,119 @@ begin
   return v_result;
 end;
 $function$;
+create or replace function public.rpc_purchase_lookup_v1(
+  p_company_id uuid,
+  p_lookup_kind text,
+  p_contact_type text default null,
+  p_search text default '',
+  p_page integer default 1,
+  p_page_size integer default 50
+)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = pg_catalog, public
+as $function$
+declare
+  v_search text := lower(btrim(coalesce(p_search, '')));
+  v_offset bigint;
+  v_result jsonb;
+begin
+  if p_company_id is null or p_company_id is distinct from public.get_my_company_id() then
+    raise exception 'Purchase lookup company scope mismatch' using errcode = '42501';
+  end if;
+  perform public.fn_assert_manual_permission(array['purchases']);
+  if p_lookup_kind is null or p_lookup_kind not in ('products', 'suppliers', 'uoms') then
+    raise exception 'Unsupported Purchase lookup kind' using errcode = '22023';
+  end if;
+  if p_page is null or p_page < 1 or p_page > 10000 then
+    raise exception 'Purchase lookup page is outside the supported range' using errcode = '22023';
+  end if;
+  if p_page_size is null or p_page_size < 1 or p_page_size > 100 then
+    raise exception 'Purchase lookup page size must be between 1 and 100' using errcode = '22023';
+  end if;
+  if length(v_search) > 100 then
+    raise exception 'Purchase lookup search must not exceed 100 characters' using errcode = '22023';
+  end if;
+
+  v_offset := (p_page::bigint - 1) * p_page_size::bigint;
+
+  if p_lookup_kind = 'products' then
+    select jsonb_build_object(
+      'items', coalesce((
+        select jsonb_agg(to_jsonb(rows_page) order by rows_page.name, rows_page.id)
+        from (
+          select p.id, p.name, p.selling_price, p.base_cost, p.stock_qty, p.unit
+          from public.products p
+          where p.company_id = p_company_id
+            and not coalesce(p.is_deleted, false)
+            and (v_search = '' or position(v_search in lower(p.name)) > 0)
+          order by p.name, p.id
+          offset v_offset limit p_page_size
+        ) rows_page
+      ), '[]'::jsonb),
+      'total_count', (
+        select count(*) from public.products p
+        where p.company_id = p_company_id
+          and not coalesce(p.is_deleted, false)
+          and (v_search = '' or position(v_search in lower(p.name)) > 0)
+      )
+    ) into v_result;
+  elsif p_lookup_kind = 'suppliers' then
+    if p_contact_type is distinct from 'Supplier' then
+      raise exception 'Purchase supplier lookup only accepts Supplier contacts' using errcode = '22023';
+    end if;
+    select jsonb_build_object(
+      'items', coalesce((
+        select jsonb_agg(to_jsonb(rows_page) order by rows_page.contact_name, rows_page.id)
+        from (
+          select c.id, c.contact_name
+          from public.contacts c
+          where c.company_id = p_company_id
+            and c.contact_type = p_contact_type
+            and not coalesce(c.is_deleted, false)
+            and (
+              v_search = ''
+              or position(v_search in lower(c.contact_name)) > 0
+              or position(v_search in lower(coalesce(c.phone, ''))) > 0
+            )
+          order by c.contact_name, c.id
+          offset v_offset limit p_page_size
+        ) rows_page
+      ), '[]'::jsonb),
+      'total_count', (
+        select count(*) from public.contacts c
+        where c.company_id = p_company_id
+          and c.contact_type = p_contact_type
+          and not coalesce(c.is_deleted, false)
+          and (
+            v_search = ''
+            or position(v_search in lower(c.contact_name)) > 0
+            or position(v_search in lower(coalesce(c.phone, ''))) > 0
+          )
+      )
+    ) into v_result;
+  else
+    select jsonb_build_object(
+      'items', coalesce((
+        select jsonb_agg(to_jsonb(rows_page) order by rows_page.name)
+        from (
+          select u.name
+          from public.uom u
+          where v_search = '' or position(v_search in lower(u.name)) > 0
+          order by u.name
+          offset v_offset limit p_page_size
+        ) rows_page
+      ), '[]'::jsonb),
+      'total_count', (
+        select count(*) from public.uom u
+        where v_search = '' or position(v_search in lower(u.name)) > 0
+      )
+    ) into v_result;
+  end if;
+
+  return v_result;
+end;
+$function$;
 commit;
