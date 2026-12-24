@@ -130,6 +130,11 @@ REVOKE ALL ON FUNCTION public.fn_guard_purchase_currency_classification_write() 
 REVOKE UPDATE(purchase_currency_code) ON public.purchases FROM PUBLIC,anon,service_role;
 REVOKE UPDATE(purchase_currency_code) ON public.purchases FROM authenticated;
 
+-- All user-facing Purchase writes must pass through the SECURITY DEFINER RPC
+-- boundary. The current UI uses controlled RPCs; trusted database routines
+-- execute as postgres and retain the ability to write.
+REVOKE INSERT, UPDATE, DELETE ON public.purchases FROM PUBLIC,anon,authenticated;
+
 -- The existing draft-save wrapper may continue saving already-classified Purchases
 -- and newly-created Purchases, but it must never classify a legacy NULL row or
 -- change an already-assigned currency without the dedicated audited workflow.
