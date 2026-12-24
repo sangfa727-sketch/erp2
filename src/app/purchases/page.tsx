@@ -619,7 +619,7 @@ export default function PurchasesPage() {
                 <option value="THB">THB — Thai Baht</option>
                 <option value="CNY">CNY — Chinese Yuan</option>
               </ERPSelect>
-              {purchaseCurrencyCode && purchaseCurrencyCode!=='MMK' && <p className="mt-2 text-xs text-warning">Foreign Currency Purchase ကို သိမ်းဆည်းနိုင်သော်လည်း GRN Posting နှင့် Settlement ကို Functional Currency Recognition / Currency-aware Subledger မပြီးမချင်း ပိတ်ထားမည်။ ကြိုတင်ငွေကိုလည်း မလက်ခံပါ။</p>}
+              {purchaseCurrencyCode && purchaseCurrencyCode!=='MMK' && <p className="mt-2 text-xs text-warning">Foreign Currency Purchase မသိမ်းမီ Company Owner က Settings တွင် Functional Currency ကို တစ်ကြိမ် သတ်မှတ်ထားရပါမည်။ သတ်မှတ်ပြီးပါက Purchase ကို သိမ်းနိုင်သော်လည်း Functional Currency Recognition နှင့် Currency-aware Subledger မပြီးမချင်း GRN Posting၊ Settlement နှင့် ကြိုတင်ငွေကို ပိတ်ထားမည်။</p>}
               {!purchaseCurrencyCode && <p className="mt-2 text-xs text-danger">Legacy Currency မသိရှိပါ။ အတည်ပြုပြီးမှ ရွေးချယ်ပါ။</p>}
             </div>
 
