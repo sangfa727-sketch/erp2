@@ -219,28 +219,28 @@ DECLARE
  v_before public.purchases%rowtype;
 BEGIN
  SELECT * INTO v_before FROM public.purchases
- WHERE id='77777777-7777-4777-8777-777777777777';
+ WHERE id='70000000-0000-4000-8000-000000000001';
  -- Staff with Purchase access only must not gain classification implicitly.
  PERFORM set_config('test.user_id','dddddddd-dddd-4ddd-8ddd-ddddddddddde',false);
  BEGIN
    PERFORM public.rpc_classify_legacy_purchase_currency_v1(
-     '77777777-7777-4777-8777-777777777777','MMK','Invoice verified','INV-LEGACY-001',
+     '70000000-0000-4000-8000-000000000001','MMK','Invoice verified','INV-LEGACY-001',
      '71000000-0000-4000-8000-000000000001','classify-denied-001');
  EXCEPTION WHEN SQLSTATE '42501' THEN v_denied:=true;
  END;
  IF NOT v_denied OR (SELECT purchase_currency_code FROM public.purchases
-   WHERE id='77777777-7777-4777-8777-777777777777') IS NOT NULL THEN
+   WHERE id='70000000-0000-4000-8000-000000000001') IS NOT NULL THEN
    RAISE EXCEPTION 'Staff without classification permission was allowed to classify Purchase';
  END IF;
 
  -- Explicitly granted Staff may classify one eligible Purchase.
  PERFORM set_config('test.user_id','dddddddd-dddd-4ddd-8ddd-dddddddddddf',false);
  v_result:=public.rpc_classify_legacy_purchase_currency_v1(
-   '77777777-7777-4777-8777-777777777777','MMK','Invoice and supplier confirmation verified',
+   '70000000-0000-4000-8000-000000000001','MMK','Invoice and supplier confirmation verified',
    'Supplier invoice INV-LEGACY-001','71000000-0000-4000-8000-000000000002','classify-ok-001');
  IF coalesce((v_result->>'success')::boolean,false) IS NOT TRUE
     OR (SELECT purchase_currency_code FROM public.purchases
-        WHERE id='77777777-7777-4777-8777-777777777777')<>'MMK' THEN
+        WHERE id='70000000-0000-4000-8000-000000000001')<>'MMK' THEN
    RAISE EXCEPTION 'Eligible legacy Purchase currency classification failed';
  END IF;
  SELECT count(*) INTO v_audit_count FROM public.audit_events
@@ -250,7 +250,7 @@ BEGIN
 
  -- Exact retry must return stored response and create no duplicate audit.
  v_result:=public.rpc_classify_legacy_purchase_currency_v1(
-   '77777777-7777-4777-8777-777777777777','MMK','Invoice and supplier confirmation verified',
+   '70000000-0000-4000-8000-000000000001','MMK','Invoice and supplier confirmation verified',
    'Supplier invoice INV-LEGACY-001','71000000-0000-4000-8000-000000000002','classify-ok-001');
  IF coalesce((v_result->>'idempotent_replay')::boolean,false) IS NOT TRUE
     OR (SELECT count(*) FROM public.audit_events
@@ -263,7 +263,7 @@ BEGIN
  v_denied:=false;
  BEGIN
    PERFORM public.rpc_classify_legacy_purchase_currency_v1(
-     '77777777-7777-4777-8777-777777777777','MMK','Changed reason',
+     '70000000-0000-4000-8000-000000000001','MMK','Changed reason',
      'Supplier invoice INV-LEGACY-001','71000000-0000-4000-8000-000000000002','classify-ok-001');
  EXCEPTION WHEN SQLSTATE '22023' THEN v_denied:=true;
  END;
@@ -302,10 +302,10 @@ BEGIN
  IF NOT v_denied THEN RAISE EXCEPTION 'Cross-tenant Purchase classification was not blocked'; END IF;
 
  -- No unrelated Purchase business fields may change during classification.
- IF (SELECT items_total FROM public.purchases WHERE id='77777777-7777-4777-8777-777777777777') IS DISTINCT FROM v_before.items_total
-    OR (SELECT amount_paid FROM public.purchases WHERE id='77777777-7777-4777-8777-777777777777') IS DISTINCT FROM v_before.amount_paid
-    OR (SELECT prepaid_amount FROM public.purchases WHERE id='77777777-7777-4777-8777-777777777777') IS DISTINCT FROM v_before.prepaid_amount
-    OR (SELECT transport_fee FROM public.purchases WHERE id='77777777-7777-4777-8777-777777777777') IS DISTINCT FROM v_before.transport_fee THEN
+ IF (SELECT items_total FROM public.purchases WHERE id='70000000-0000-4000-8000-000000000001') IS DISTINCT FROM v_before.items_total
+    OR (SELECT amount_paid FROM public.purchases WHERE id='70000000-0000-4000-8000-000000000001') IS DISTINCT FROM v_before.amount_paid
+    OR (SELECT prepaid_amount FROM public.purchases WHERE id='70000000-0000-4000-8000-000000000001') IS DISTINCT FROM v_before.prepaid_amount
+    OR (SELECT transport_fee FROM public.purchases WHERE id='70000000-0000-4000-8000-000000000001') IS DISTINCT FROM v_before.transport_fee THEN
    RAISE EXCEPTION 'Classification changed unrelated Purchase business fields';
  END IF;
 END
