@@ -1285,17 +1285,7 @@ export default function SettingsPage() {
                         </label>
                       )
                     })}
-                        {SPECIAL_ACTION_PERMISSIONS.map(permission => (
-                          <label key={permission.key} className="flex items-center gap-2 rounded-lg bg-surface-1 px-3 py-2 text-sm">
-                            <input type="checkbox" checked={Array.isArray(company.admin_permission_ceiling) && company.admin_permission_ceiling.includes(permission.key)}
-                              onChange={event => {
-                                const current = Array.isArray(company.admin_permission_ceiling) ? company.admin_permission_ceiling : []
-                                const next = event.target.checked ? Array.from(new Set([...current, permission.key])) : current.filter((value: string) => value !== permission.key)
-                                setCompany({ ...company, admin_permission_ceiling: next })
-                              }} />
-                            <span>{permission.label}</span>
-                          </label>
-                        ))}
+
                   </div>
                   {menuControlMsg && <p className="text-sm text-success">{menuControlMsg}</p>}
                   <Button onClick={() => {
