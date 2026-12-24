@@ -12,7 +12,7 @@ BEGIN
      OR to_regclass('public.purchase_shipment_costs') IS NULL
      OR to_regclass('public.audit_events') IS NULL
      OR to_regclass('public.purchase_currency_classification_requests') IS NOT NULL
-     AND to_regprocedure('public.rpc_classify_legacy_purchase_currency_v1(uuid,text,text,text,uuid)') IS NOT NULL
+     OR to_regprocedure('public.rpc_classify_legacy_purchase_currency_v1(uuid,text,text,text,uuid,text)') IS NOT NULL
      OR to_regprocedure('public.current_company_id()') IS NULL
      OR to_regprocedure('public.fn_assert_manual_permission(text[])') IS NULL
      OR to_regprocedure('extensions.digest(bytea,text)') IS NULL THEN
