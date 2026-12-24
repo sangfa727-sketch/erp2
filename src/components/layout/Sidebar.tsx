@@ -63,6 +63,7 @@ const ERP_MENU_GROUPS = [
       { href: '/sales-return',          icon: RotateCcw, key: 'sales_return' },
       { href: '/reports/sales',         icon: TrendingUp, key: 'reports' },
       { href: '/audit',                 icon: ShieldCheck, key: 'audit_trail' },
+      { href: '/purchase-reconciliation', icon: ClipboardList, key: 'purchase_reconciliation' },
       { href: '/settings',              icon: Settings, key: 'settings' },
     ],
   },
@@ -273,7 +274,7 @@ export default function Sidebar({ onClose }: { onClose?: () => void }) {
   const can = (key: string) =>
     key === 'dashboard' ||
     (permissionsReady &&
-      (isOwner || permissions.includes('all') || permissions.includes(key) || (key === 'settings' && isAdmin && (permissions.includes('employees') || permissions.includes('finance')))) &&
+      (isOwner || permissions.includes('all') || (key === 'purchase_reconciliation' ? (permissions.includes('purchase_reconciliation_prepare') || permissions.includes('purchase_reconciliation_review')) : permissions.includes(key)) || (key === 'settings' && isAdmin && (permissions.includes('employees') || permissions.includes('finance')))) &&
       !hiddenMenuKeys.includes(key))
 
   const GROUP_LABELS: Record<string, string> = {
