@@ -1,0 +1,118 @@
+import { expect, test, type Page } from '@playwright/test'
+
+const credentials = { password: 'Currency-E2E-Only!' }
+const legacyPurchase = {
+  id: 'purchase-e2e-legacy-001',
+  company_id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+  supplier_id: 'supplier-e2e-001',
+  po_no: 'PO-LEGACY-E2E-001',
+  items_total: 100,
+  amount_paid: 0,
+  prepaid_amount: 0,
+  transport_fee: 0,
+  grand_total: 100,
+  is_received: false,
+  received_at: null,
+  created_at: '2026-12-20T10:00:00.000Z',
+  purchase_currency_code: null,
+  supplier: { contact_name: 'Legacy Supplier E2E' },
+  items: [],
+}
+
+async function login(page: Page, email: string) {
+  await page.goto('/login')
+  await page.getByPlaceholder('admin@company.com').fill(email)
+  await page.getByPlaceholder('••••••••').fill(credentials.password)
+  await page.getByRole('button', { name: /ဝင်မည်/ }).click()
+  await expect(page).toHaveURL(/\\/dashboard$/)
+  await page.locator('[data-stailla-transition="true"]').waitFor({ state: 'detached', timeout: 20000 })
+}
+
+async function installPurchaseApi(page: Page) {
+  const purchase = { ...legacyPurchase, supplier: { ...legacyPurchase.supplier }, items: [] as any[] }
+  const classificationCalls: Record<string, unknown>[] = []
+
+  await page.route('**/rest/v1/rpc/rpc_purchases_page_v1', async route => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ purchases: [purchase], total_count: 1 }),
+    })
+  })
+
+  await page.route('**/rest/v1/rpc/rpc_classify_legacy_purchase_currency_v1', async route => {
+    const body = route.request().postDataJSON() as Record<string, unknown>
+    classificationCalls.push(body)
+    if (
+      body.p_purchase_id !== purchase.id ||
+      !String(body.p_reason || '').trim() ||
+      !String(body.p_source_evidence || '').trim() ||
+      !String(body.p_request_id || '').trim() ||
+      !String(body.p_idempotency_key || '').trim()
+    ) {
+      await route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ message: 'Invalid classification request' }) })
+      return
+    }
+    purchase.purchase_currency_code = String(body.p_currency_code)
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: true, purchase_id: purchase.id, purchase_currency_code: purchase.purchase_currency_code }),
+    })
+  })
+
+  return { purchase, classificationCalls }
+}
+
+test.beforeEach(async ({ request }) => {
+  await request.post('http://127.0.0.1:54321/__test/reset')
+})
+
+test('Owner classifies one eligible legacy Purchase with evidence and without amount conversion', async ({ page }) => {
+  const api = await installPurchaseApi(page)
+  await login(page, 'owner@currency.test')
+  await page.goto('/purchases')
+
+  await expect(page.getByText('PO-LEGACY-E2E-001')).toBeVisible()
+  const classifyButton = page.getByRole('button', { name: 'Currency သတ်မှတ်', exact: true })
+  await expect(classifyButton).toBeVisible()
+  await classifyButton.click()
+
+  await expect(page.getByRole('heading', { name: 'Legacy Purchase Currency အတည်ပြုခြင်း' })).toBeVisible()
+  await page.locator('select').last().selectOption('MMK')
+  const confirmButton = page.getByRole('button', { name: 'အတည်ပြုပြီး သတ်မှတ်မည်' })
+  await confirmButton.click()
+  await expect(page.getByText('အကြောင်းပြချက်ကို စာလုံး ၁ မှ ၅၀၀ အတွင်း ဖြည့်ပါ။')).toBeVisible()
+
+  await page.getByPlaceholder('Invoice / PO အထောက်အထားအပေါ် အခြေခံ၍...').fill('  Verified supplier invoice  ')
+  await confirmButton.click()
+  await expect(page.getByText('အထောက်အထားရင်းမြစ်ကို ၁ မှ ၁၀၀၀ စာလုံးအတွင်း ဖြည့်ပါ။')).toBeVisible()
+
+  await page.getByPlaceholder('Invoice No, document reference, verified source...').fill('  Supplier invoice INV-E2E-001  ')
+  await confirmButton.click()
+
+  await expect(page.getByRole('heading', { name: 'Legacy Purchase Currency အတည်ပြုခြင်း' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Currency သတ်မှတ်', exact: true })).toHaveCount(0)
+  await expect(page.getByText(/MMK 100/)).toBeVisible()
+  expect(api.classificationCalls).toHaveLength(1)
+  expect(api.classificationCalls[0]).toMatchObject({
+    p_purchase_id: 'purchase-e2e-legacy-001',
+    p_currency_code: 'MMK',
+    p_reason: 'Verified supplier invoice',
+    p_source_evidence: 'Supplier invoice INV-E2E-001',
+  })
+  expect(String(api.classificationCalls[0].p_request_id)).toMatch(/^[0-9a-f-]{36}$/i)
+  expect(String(api.classificationCalls[0].p_idempotency_key)).toMatch(/^[0-9a-f-]{36}$/i)
+  expect(api.purchase.purchase_currency_code).toBe('MMK')
+  expect(api.purchase.grand_total).toBe(100)
+  expect(api.purchase.items_total).toBe(100)
+})
+
+test('Staff with Purchase permission but without classification permission does not see the action', async ({ page }) => {
+  await installPurchaseApi(page)
+  await login(page, 'staff-purchase@purchase.test')
+  await page.goto('/purchases')
+
+  await expect(page.getByText('PO-LEGACY-E2E-001')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Currency သတ်မှတ်', exact: true })).toHaveCount(0)
+})
