@@ -147,6 +147,7 @@ export default function PurchasesPage() {
       requestedCompanyId = initialCompanyId
       const rows = Array.isArray(purchasePage?.purchases) ? purchasePage.purchases : []
       setPurchases(rows)
+      setClassificationNotice('')
       setTotalCount(Number(purchasePage?.total_count || 0))
       setLoadedCompanyId(cid)
       if (rows.length === 0 && requestedPage > 1) setPage(requestedPage - 1)
