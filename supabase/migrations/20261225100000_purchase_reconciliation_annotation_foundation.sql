@@ -36,6 +36,7 @@ create table public.purchase_reconciliation_annotations (
   rationale text not null check (length(btrim(rationale)) between 1 and 4000),
   limitations text not null default '' check (length(limitations) <= 4000),
   preparer_profile_id uuid not null,
+  preparer_auth_user_id uuid not null,
   prepared_at timestamptz not null default clock_timestamp(),
   schema_version integer not null default 1 check (schema_version = 1),
   constraint purchase_recon_annotation_case_revision_uq unique(company_id,case_key,revision_no),
@@ -53,6 +54,7 @@ create table public.purchase_reconciliation_reviews (
   request_id uuid not null,
   payload_hash text not null check (payload_hash ~ '^[0-9a-f]{32}$'),
   reviewer_profile_id uuid not null,
+  reviewer_auth_user_id uuid not null,
   accounting_net_effect_decision text not null check (accounting_net_effect_decision in ('approved','rejected')),
   source_group_linkage_decision text not null check (source_group_linkage_decision in ('approved','rejected')),
   review_note text not null check (length(btrim(review_note)) between 1 and 4000),
@@ -117,6 +119,7 @@ as $function$
 declare
   v_company_id uuid := public.current_company_id();
   v_actor_id uuid;
+  v_auth_user_id uuid := auth.uid();
   v_po_no text;
   v_payload jsonb;
   v_hash text;
@@ -228,12 +231,12 @@ begin
     company_id,source_purchase_id,source_po_no,case_key,revision_no,
     supersedes_annotation_id,request_id,payload_hash,source_ledger_entry_ids,
     source_ledger_group_ids,evidence,accounting_net_effect_conclusion,
-    source_group_linkage_conclusion,rationale,limitations,preparer_profile_id
+    source_group_linkage_conclusion,rationale,limitations,preparer_profile_id,preparer_auth_user_id
   ) values (
     v_company_id,p_purchase_id,v_po_no,btrim(p_case_key),v_revision,
     p_supersedes_annotation_id,p_request_id,v_hash,p_source_ledger_entry_ids,
     p_source_ledger_group_ids,p_evidence,p_accounting_net_effect_conclusion,
-    p_source_group_linkage_conclusion,btrim(p_rationale),coalesce(p_limitations,''),v_actor_id
+    p_source_group_linkage_conclusion,btrim(p_rationale),coalesce(p_limitations,''),v_actor_id,v_auth_user_id
   ) returning id into v_id;
 
   insert into public.audit_events(company_id,user_id,request_id,event_name,payload_json)
@@ -263,7 +266,9 @@ as $function$
 declare
   v_company_id uuid := public.current_company_id();
   v_reviewer_id uuid;
+  v_reviewer_auth_user_id uuid := auth.uid();
   v_preparer_id uuid;
+  v_preparer_auth_user_id uuid;
   v_payload_hash text;
   v_existing public.purchase_reconciliation_reviews%rowtype;
   v_review_id uuid;
@@ -298,19 +303,19 @@ begin
     end if;
     return jsonb_build_object('success',true,'review_id',v_existing.id,'idempotent_replay',true);
   end if;
-  select a.preparer_profile_id into v_preparer_id
+  select a.preparer_profile_id,a.preparer_auth_user_id into v_preparer_id,v_preparer_auth_user_id
   from public.purchase_reconciliation_annotations a
   where a.id=p_annotation_id and a.company_id=v_company_id
   for update;
   if v_preparer_id is null then
     raise exception 'Annotation not found in the active company' using errcode='42501';
   end if;
-  if v_preparer_id=v_reviewer_id then
+  if v_preparer_id=v_reviewer_id or v_preparer_auth_user_id=v_reviewer_auth_user_id then
     raise exception 'Preparer cannot review their own annotation' using errcode='42501';
   end if;
   insert into public.purchase_reconciliation_reviews(
-    company_id,annotation_id,request_id,payload_hash,reviewer_profile_id,accounting_net_effect_decision,source_group_linkage_decision,review_note
-  ) values(v_company_id,p_annotation_id,p_request_id,v_payload_hash,v_reviewer_id,p_accounting_net_effect_decision,p_source_group_linkage_decision,btrim(p_review_note))
+    company_id,annotation_id,request_id,payload_hash,reviewer_profile_id,reviewer_auth_user_id,accounting_net_effect_decision,source_group_linkage_decision,review_note
+  ) values(v_company_id,p_annotation_id,p_request_id,v_payload_hash,v_reviewer_id,v_reviewer_auth_user_id,p_accounting_net_effect_decision,p_source_group_linkage_decision,btrim(p_review_note))
   returning id into v_review_id;
   insert into public.audit_events(company_id,user_id,request_id,event_name,payload_json)
   values(v_company_id,v_reviewer_id,p_request_id,'purchase_reconciliation_reviewed',
