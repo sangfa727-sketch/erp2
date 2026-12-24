@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 
 const migration = readFileSync('supabase/migrations/20261220235900_purchase_currency_foundation.sql', 'utf8')
+const classification = readFileSync('supabase/migrations/20261224130000_controlled_legacy_purchase_currency_classification.sql', 'utf8')
 const page = readFileSync('src/app/purchases/page.tsx', 'utf8')
 const grnPage = readFileSync('src/app/grn/page.tsx', 'utf8')
 const runtime = readFileSync('supabase/tests/purchase_grn_runtime.sql', 'utf8')
@@ -25,6 +26,15 @@ const checks = [
   ['legacy GRN page excludes unclassified and foreign Purchase rows', grnPage.includes("p.purchase_currency_code === 'MMK'") && page.includes('Legacy Currency မသတ်မှတ်ရသေး')],
   ['database blocks unclassified legacy Purchase posting', migration.includes('Legacy Purchase currency is unclassified; confirm its source currency before GRN') && migration.includes('Legacy Purchase currency is unclassified; AP settlement is blocked pending explicit review')],
   ['runtime verifies unknown legacy currency and foreign fail-closed paths', runtime.includes('Unknown legacy Purchase currency was silently classified') && runtime.includes('Foreign-currency GRN was not blocked atomically') && runtime.includes('Foreign-currency AP settlement was not blocked') && runtime.includes('Existing MMK prepayment was lost during currency reclassification')],
+  ['classification is a separate one-Purchase SECURITY DEFINER action', /rpc_classify_legacy_purchase_currency_v1[\\s\\S]*?LANGUAGE plpgsql SECURITY DEFINER[\\s\\S]*?SET search_path=pg_catalog,extensions,public,pg_temp/i.test(classification) && classification.includes("fn_assert_manual_permission(ARRAY['purchase_currency_classify']::text[])")],
+  ['classification requires reason and source evidence', classification.includes('Classification reason must contain 1 to 500 characters') && classification.includes('Source evidence reference must contain 1 to 1000 characters')],
+  ['classification rejects any prior receipt/payment/ledger activity', classification.includes('Purchase has receipt or historical accounting activity') && classification.includes('Purchase has paid or prepaid value')],
+  ['classification requires functional currency for non-MMK and blocks scalar freight', classification.includes('functional currency must be configured before foreign Purchase classification') && classification.includes('legacy scalar transport fee requires reconciliation')],
+  ['classification idempotency validates payload hash and serializes duplicate keys', classification.includes('extensions.digest') && classification.includes('pg_advisory_xact_lock') && classification.includes('idempotency key reused with different payload') && classification.includes('idempotent_replay')],
+  ['classification audit and request record are atomic and immutable', classification.includes("'purchase_currency_classified'") && classification.includes('purchase_currency_classification_requests_immutable') && classification.includes('request_id,p_request_id')],
+  ['direct Purchase currency updates are blocked outside the classification RPC', classification.includes('purchase_currency_classification_write_guard') && classification.includes('REVOKE UPDATE(purchase_currency_code) ON public.purchases FROM authenticated')],
+  ['Purchase UI exposes one-row classification with evidence and retry guard', page.includes('rpc_classify_legacy_purchase_currency_v1') && page.includes('classificationInFlightRef') && page.includes('classificationEvidence') && page.includes('Currency သတ်မှတ်')],
+
 ]
 
 let failed = 0
