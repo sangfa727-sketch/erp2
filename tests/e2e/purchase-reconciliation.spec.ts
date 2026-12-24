@@ -72,7 +72,7 @@ test('Prepare retries retain the same request ID and form data after a failed re
   await page.getByLabel('Evidence JSON array').fill(JSON.stringify([{ kind: 'ledger', source: 'General Ledger', reference: 'LEDGER-E2E-01', captured_at: '2026-12-25T00:00:00Z', description: 'Verified source evidence' }]))
   await page.getByLabel('Rationale').fill('Evidence-based historical reconciliation; no ledger mutation.')
   await page.getByRole('button', { name: 'Append annotation' }).click()
-  await expect(page.getByRole('alert')).toContainText('Temporary database failure')
+  await expect(page.getByText('Temporary database failure', { exact: true })).toBeVisible()
   await expect(page.getByLabel('Rationale')).toHaveValue('Evidence-based historical reconciliation; no ledger mutation.')
   await page.getByRole('button', { name: 'Append annotation' }).click()
   await expect(page.getByRole('heading', { name: 'Prepare immutable annotation' })).toHaveCount(0)
