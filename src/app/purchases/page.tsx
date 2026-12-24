@@ -45,6 +45,7 @@ export default function PurchasesPage() {
   const amountPaidInputRef = useRef<HTMLInputElement|null>(null)
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState('')
+  const [classificationNotice, setClassificationNotice] = useState('')
   const [classificationPurchase, setClassificationPurchase] = useState<any>(null)
   const [classificationCurrency, setClassificationCurrency] = useState('')
   const [classificationReason, setClassificationReason] = useState('')
@@ -377,7 +378,7 @@ export default function PurchasesPage() {
   const openClassification = (purchase:any) => {
     if (!canClassifyCurrency || !purchase?.id || purchase.purchase_currency_code) return
     if (activeCurrencies.length === 0) { setMsg('Active Currency စာရင်း မရရှိပါ။ ပြန်လည် Refresh လုပ်ပြီး စစ်ဆေးပါ။'); return }
-    setClassificationPurchase(purchase); setClassificationCurrency(''); setClassificationReason(''); setClassificationEvidence(''); setMsg('')
+    setClassificationPurchase(purchase); setClassificationCurrency(''); setClassificationReason(''); setClassificationEvidence(''); setMsg(''); setClassificationNotice('')
     classificationRequestRef.current = { purchaseId: purchase.id, requestId: crypto.randomUUID(), idempotencyKey: crypto.randomUUID() }
   }
 
@@ -403,7 +404,7 @@ export default function PurchasesPage() {
       const refreshed = await fetchAll(false, page, appliedSearch)
       if (!refreshed) {
         console.error('[Purchases] classification succeeded but list refresh failed')
-        setMsg('Currency ကို အတည်ပြုပြီး သတ်မှတ်ပြီးပါပြီ။ စာရင်းအသစ်ပြန်ဖတ်ရန် မအောင်မြင်ပါ။ Refresh ပြန်လုပ်ပါ။')
+        setClassificationNotice('Currency ကို အတည်ပြုပြီး သတ်မှတ်ပြီးပါပြီ။ စာရင်းအသစ်ပြန်ဖတ်ရန် မအောင်မြင်ပါ။ Refresh ပြန်လုပ်ပါ။')
       }
     } catch (error) {
       const dbError = error as { code?: string; message?: string }
@@ -510,6 +511,7 @@ export default function PurchasesPage() {
         <header className="mb-4"><div className="flex items-center justify-between gap-3"><div><h1 className="text-xl md:text-2xl font-bold tracking-tight text-ink">ဝယ်ယူမှု</h1></div><button onClick={openAdd} className="material-control min-h-[48px] px-4 rounded-xl text-sm font-semibold bg-[var(--color-primary)] text-white">{t.pur_add_btn}</button></div></header>
 
         {loadError && <div role="alert" className="mb-4 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger">{loadError}</div>}
+        {classificationNotice && <div role="status" className="mb-4 rounded-xl border border-warning-border bg-warning-bg px-4 py-3 text-sm text-warning">{classificationNotice}</div>}
 
         <div className="mb-4 flex flex-col sm:flex-row gap-2">
           <input
