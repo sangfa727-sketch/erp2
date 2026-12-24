@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 const proxy = readFileSync('src/proxy.ts', 'utf8')
 const sidebar = readFileSync('src/components/layout/Sidebar.tsx', 'utf8')
 const aiExecute = readFileSync('src/app/api/ai/execute/route.ts', 'utf8')
+const aiExecuteNormalized = aiExecute.replace(/\\s+/g, ' ')
 const supportRoutes = [
   'src/app/api/support/ai-config/route.ts',
   'src/app/api/support/message/route.ts',
@@ -24,11 +25,11 @@ const checks = [
   ['AI Execute route independently returns a non-cacheable 404', aiExecute.includes("status: 404") && aiExecute.includes("'Cache-Control': 'no-store'")],
   ['AI Execute route does not parse or execute request payloads', !aiExecute.includes('req.json()') && !aiExecute.includes('.rpc(')],
   ['AI Execute route contains no privileged key, tenant, or actor fallback', !/SUPABASE_SERVICE_ROLE_KEY|COMPANY_ID|DEFAULT_STAFF_ID|staff_id/.test(aiExecute)],
-  ['AI Execute route documents the security gates required before re-enablement', ['verified Supabase identity', 'server-derived company/actor context', 'per-action RBAC', 'database-side authorization'].every(term => aiExecute.includes(term))],
+  ['AI Execute route documents the security gates required before re-enablement', ['verified Supabase identity', 'server-derived company/actor context', 'per-action RBAC', 'database-side authorization'].every(term => aiExecuteNormalized.includes(term))],
   ['support APIs remain covered by the global proxy matcher', proxy.includes("matcher: ['/((?!_next/static|_next/image|favicon.ico).*)']")],
   ['AI config, inbound support message, and pending-order handlers still exist for controlled future re-enablement', supportRoutes.every(source => source.includes('export async function'))],
 ]
 
 const failed = checks.filter(([, ok]) => !ok)
-for (const [name, ok] of checks) process.stdout.write(`${ok ? 'PASS' : 'FAIL'} ${name}\n`)
+for (const [name, ok] of checks) process.stdout.write(`${ok ? 'PASS' : 'FAIL'} ${name}\\n`)
 if (failed.length) process.exit(1)
