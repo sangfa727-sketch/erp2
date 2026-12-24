@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 
 const proxy = readFileSync('src/proxy.ts', 'utf8')
 const sidebar = readFileSync('src/components/layout/Sidebar.tsx', 'utf8')
+const aiExecute = readFileSync('src/app/api/ai/execute/route.ts', 'utf8')
 const supportRoutes = [
   'src/app/api/support/ai-config/route.ts',
   'src/app/api/support/message/route.ts',
@@ -20,6 +21,10 @@ const checks = [
   ['disabled API responses are non-cacheable 404s', proxy.includes("status: 404, headers: { 'Cache-Control': 'no-store' }")],
   ['AI configuration and Voice POS pages are blocked before authenticated page routing', proxy.includes("const DISABLED_AI_PAGE_PREFIXES = ['/support/ai-config', '/voice-pos']") && pageBlockIndex >= 0 && pageBlockIndex < supabaseAuthIndex],
   ['AI configuration page is removed from the support navigation', !sidebar.includes("href: '/support/ai-config'")],
+  ['AI Execute route independently returns a non-cacheable 404', aiExecute.includes("status: 404") && aiExecute.includes("'Cache-Control': 'no-store'")],
+  ['AI Execute route does not parse or execute request payloads', !aiExecute.includes('req.json()') && !aiExecute.includes('.rpc(')],
+  ['AI Execute route contains no privileged key, tenant, or actor fallback', !/SUPABASE_SERVICE_ROLE_KEY|COMPANY_ID|DEFAULT_STAFF_ID|staff_id/.test(aiExecute)],
+  ['AI Execute route documents the security gates required before re-enablement', ['verified Supabase identity', 'server-derived company/actor context', 'per-action RBAC', 'database-side authorization'].every(term => aiExecute.includes(term))],
   ['support APIs remain covered by the global proxy matcher', proxy.includes("matcher: ['/((?!_next/static|_next/image|favicon.ico).*)']")],
   ['AI config, inbound support message, and pending-order handlers still exist for controlled future re-enablement', supportRoutes.every(source => source.includes('export async function'))],
 ]
