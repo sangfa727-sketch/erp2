@@ -31,6 +31,7 @@ const ALL_PAGES = [
   { key: 'customers', icon: User, label: 'Customers' },
   { key: 'suppliers', icon: Store, label: 'Suppliers' },
   { key: 'purchases', icon: ShoppingBag, label: 'Purchases' },
+  { key: 'purchase_currency_classify', icon: ShieldCheck, label: 'Legacy Purchase Currency Classification' },
   { key: 'grn', icon: PackagePlus, label: 'GRN' },
   { key: 'shipments', icon: Truck, label: 'Shipments' },
   { key: 'expenses', icon: Wallet, label: 'Expenses' },
