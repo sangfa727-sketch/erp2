@@ -29,7 +29,7 @@ begin
       '30000000-0000-4000-8000-000000000001',
       array['40000000-0000-4000-8000-000000000001'::uuid],
       array['50000000-0000-4000-8000-000000000001'::uuid],
-      '[{"kind":"source","ref":"fixture"}]'::jsonb,
+      '[{"kind":"source","source":"fixture","reference":"evidence-rollback","captured_at":"2026-12-25T00:00:00Z","description":"Rollback test evidence"}]'::jsonb,
       'unresolved','unresolved','Initial investigation');
     raise exception 'Unauthorized preparation unexpectedly succeeded';
   exception when sqlstate '42501' then null;
@@ -80,7 +80,7 @@ select public.rpc_prepare_purchase_reconciliation_v1(
     '50000000-0000-4000-8000-000000000003'::uuid,
     '50000000-0000-4000-8000-000000000004'::uuid
   ],
-  '[{"kind":"historical-ledger","reference":"evidence-001","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]'::jsonb,
+  '[{"kind":"historical-ledger","source":"fixture-ledger","reference":"evidence-001","captured_at":"2026-12-25T00:00:00Z","description":"Historical ledger extract","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]'::jsonb,
   'unresolved','unresolved','Aggregate arithmetic is known; source linkage remains unresolved.',
   'Do not infer target group from amount, time, or description.'
 );
@@ -122,7 +122,7 @@ begin
       '30000000-0000-4000-8000-000000000001',
       array['40000000-0000-4000-8000-000000000001'::uuid],
       array['50000000-0000-4000-8000-000000000001'::uuid],
-      '[{"kind":"source","ref":"different"}]'::jsonb,
+      '[{"kind":"source","source":"fixture","reference":"different","captured_at":"2026-12-25T00:00:00Z","description":"Different payload"}]'::jsonb,
       'unresolved','unresolved','Changed payload');
     raise exception 'Changed payload reused the same request ID';
   exception when sqlstate '22023' then null;
@@ -189,7 +189,7 @@ begin
       '30000000-0000-4000-8000-000000000001',
       array['40000000-0000-4000-8000-000000000001'::uuid],
       array['50000000-0000-4000-8000-000000000001'::uuid],
-      '[{"kind":"source","ref":"cross-tenant"}]'::jsonb,
+      '[{"kind":"source","source":"fixture","reference":"cross-tenant","captured_at":"2026-12-25T00:00:00Z","description":"Cross tenant"}]'::jsonb,
       'unresolved','unresolved','Cross tenant source attempt');
     raise exception 'Cross-tenant Purchase reference unexpectedly succeeded';
   exception when sqlstate '42501' then null;
