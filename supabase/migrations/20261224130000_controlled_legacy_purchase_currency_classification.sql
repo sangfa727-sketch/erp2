@@ -67,7 +67,10 @@ SET search_path=pg_catalog,public,pg_temp
 AS $fn$
 BEGIN
   IF NEW.purchase_currency_code IS DISTINCT FROM OLD.purchase_currency_code
-     AND coalesce(current_setting('app.purchase_currency_classification_rpc',true),'') <> 'on' THEN
+     AND (
+       coalesce(current_setting('app.purchase_currency_classification_rpc',true),'') <> 'on'
+       OR current_user <> 'postgres'
+     ) THEN
     RAISE EXCEPTION 'Purchase currency must be classified through the controlled classification workflow'
       USING ERRCODE='42501';
   END IF;
