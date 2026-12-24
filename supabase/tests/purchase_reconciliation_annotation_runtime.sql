@@ -281,6 +281,16 @@ begin
     raise exception 'Annotation DELETE unexpectedly succeeded';
   exception when sqlstate '55000' then null;
   end;
+  begin
+    truncate table public.purchase_reconciliation_annotations;
+    raise exception 'Annotation TRUNCATE unexpectedly succeeded';
+  exception when sqlstate '55000' then null;
+  end;
+  begin
+    truncate table public.purchase_reconciliation_reviews;
+    raise exception 'Review TRUNCATE unexpectedly succeeded';
+  exception when sqlstate '55000' then null;
+  end;
   if (select count(*) from public.ledger)<>7 then
     raise exception 'Ledger source rows were changed';
   end if;
