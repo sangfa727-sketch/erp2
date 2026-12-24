@@ -45,7 +45,7 @@ test('prepare RPC validates trusted actor, tenant source rows, evidence, and ide
   assert.match(migration, /reviewer_auth_user_id uuid not null/)
   assert.match(migration, /v_preparer_auth_user_id=v_reviewer_auth_user_id/)
   assert.match(migration, /l\.company_id=v_company_id and l\.ref_id=p_purchase_id/)
-  assert.match(migration, /jsonb_typeof\(p_evidence\)<>'array'/)
+  assert.match(migration, /jsonb_typeof\(p_evidence\)='array'/)
   assert.match(migration, /pg_advisory_xact_lock/)
   assert.match(migration, /Request ID reused with a different payload/)
   assert.match(migration, /purchase_reconciliation_prepared/)
