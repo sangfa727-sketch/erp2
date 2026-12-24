@@ -169,6 +169,12 @@ begin
   if (select count(*) from public.purchase_reconciliation_reviews where annotation_id=current_setting('test.annotation_id')::uuid)<>1 then
     raise exception 'Independent review was not recorded exactly once';
   end if;
+  if not exists(select 1 from public.purchase_reconciliation_reviews
+                where annotation_id=current_setting('test.annotation_id')::uuid
+                  and accounting_net_effect_decision='approved'
+                  and source_group_linkage_decision='rejected') then
+    raise exception 'Independent review did not preserve separate conclusion decisions';
+  end if;
 end
 $review_assert$;
 
@@ -243,11 +249,24 @@ $tenant$;
 reset role;
 
 -- Direct API table access is denied; owner-level mutation triggers reject changes.
+do $permission_patch$
+declare v_definition text;
+begin
+  v_definition := pg_get_functiondef('public.rpc_owner_set_admin_permissions(uuid,text[])'::regprocedure);
+  if position('purchase_reconciliation_prepare' in v_definition)=0
+     or position('purchase_reconciliation_review' in v_definition)=0 then
+    raise exception 'Owner Admin permission allow-list was not extended with both reconciliation actions';
+  end if;
+end
+$permission_patch$;
+
 do $immutability$
 declare v_id uuid;
 begin
   if has_table_privilege('authenticated','public.purchase_reconciliation_annotations','select')
      or has_table_privilege('authenticated','public.purchase_reconciliation_annotations','insert')
+     or has_table_privilege('anon','public.purchase_reconciliation_annotations','select')
+     or has_table_privilege('anon','public.purchase_reconciliation_reviews','insert')
      or has_table_privilege('service_role','public.purchase_reconciliation_reviews','select') then
     raise exception 'Direct API table privileges must remain revoked';
   end if;
@@ -266,7 +285,7 @@ begin
     raise exception 'Ledger source rows were changed';
   end if;
   if (select count(*) from public.audit_events where event_name like 'purchase_reconciliation_%')<>3 then
-    raise exception 'Expected one prepare and one review audit event';
+    raise exception 'Expected prepare, review, and superseding-annotation audit events';
   end if;
 end
 $immutability$;
@@ -278,7 +297,9 @@ begin
     raise exception 'Authenticated must execute the controlled RPCs';
   end if;
   if has_function_privilege('anon','public.rpc_prepare_purchase_reconciliation_v1(text,uuid,uuid,uuid[],uuid[],jsonb,text,text,text,text,uuid)','EXECUTE')
-     or has_function_privilege('service_role','public.rpc_review_purchase_reconciliation_v1(uuid,uuid,text,text,text)','EXECUTE') then
+     or has_function_privilege('service_role','public.rpc_review_purchase_reconciliation_v1(uuid,uuid,text,text,text)','EXECUTE')
+     or has_function_privilege('service_role','public.rpc_prepare_purchase_reconciliation_v1(text,uuid,uuid,uuid[],uuid[],jsonb,text,text,text,text,uuid)','EXECUTE')
+     or has_function_privilege('anon','public.rpc_review_purchase_reconciliation_v1(uuid,uuid,text,text,text)','EXECUTE') then
     raise exception 'anon and service_role must not execute the controlled RPCs';
   end if;
 end
