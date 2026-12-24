@@ -73,7 +73,9 @@ CREATE TABLE public.purchase_currency_classification_requests (
   request_hash text NOT NULL CHECK (request_hash ~ '^[0-9a-f]{64}$'),
   request_id uuid NOT NULL,
   response jsonb NOT NULL,
-  created_by uuid NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
+  -- Preserve the actor UUID even if the staff profile is later deleted.
+  -- Company deletion is the only supported lifecycle removal for these records.
+  created_by uuid NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY(company_id,idempotency_key),
   UNIQUE(company_id,request_id)
@@ -85,6 +87,14 @@ CREATE OR REPLACE FUNCTION public.fn_guard_purchase_currency_classification_requ
 RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp
 AS $fn$
 BEGIN
+  -- The Owner company-deletion workflow deletes the parent company after its
+  -- profiles. Permit only the resulting FK cascade; direct record deletion and
+  -- every UPDATE remain blocked.
+  IF TG_OP='DELETE'
+     AND current_user='postgres'
+     AND NOT EXISTS(SELECT 1 FROM public.companies c WHERE c.id=OLD.company_id) THEN
+    RETURN OLD;
+  END IF;
   RAISE EXCEPTION 'Purchase currency classification request records are immutable' USING ERRCODE='55000';
 END
 $fn$;
