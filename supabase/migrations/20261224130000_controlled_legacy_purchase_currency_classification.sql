@@ -5,6 +5,9 @@ BEGIN;
 DO $preflight$
 BEGIN
   IF to_regclass('public.purchases') IS NULL
+     OR to_regclass('public.purchase_items') IS NULL
+     OR NOT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='public.purchases'::regclass AND attname='purchase_currency_code' AND NOT attisdropped)
+     OR to_regprocedure('public.rpc_save_purchase_draft_currency_v1(uuid,uuid,jsonb,numeric,text)') IS NULL
      OR to_regclass('public.currency_master') IS NULL
      OR to_regclass('public.company_currency_settings') IS NULL
      OR to_regclass('public.grn') IS NULL
