@@ -144,16 +144,16 @@ begin
   end;
 end
 $self_review$;
+reset role;
 
 -- Independent actor in same company can review; review is append-only.
 select set_config('request.jwt.claim.sub','90000000-0000-4000-8000-000000000002',false);
+set role authenticated;
 do $independent_review$
 declare v_id uuid; v_count integer;
 begin
   v_id := current_setting('test.annotation_id')::uuid;
   perform public.rpc_review_purchase_reconciliation_v1(v_id,'70000000-0000-4000-8000-000000000002','approved','Independent review confirms evidence remains unresolved for source linkage.');
-  select count(*) into v_count from public.purchase_reconciliation_reviews where annotation_id=v_id;
-  if v_count<>1 then raise exception 'Independent review was not recorded exactly once'; end if;
   begin
     perform public.rpc_review_purchase_reconciliation_v1(v_id,'70000000-0000-4000-8000-000000000003','rejected','Duplicate review attempt');
     raise exception 'Second review unexpectedly succeeded';
@@ -161,10 +161,19 @@ begin
   end;
 end
 $independent_review$;
+reset role;
+do $review_assert$
+begin
+  if (select count(*) from public.purchase_reconciliation_reviews where annotation_id=current_setting('test.annotation_id')::uuid)<>1 then
+    raise exception 'Independent review was not recorded exactly once';
+  end if;
+end
+$review_assert$;
 
 -- Cross-tenant review must not disclose or approve the other company's case.
 select set_config('test.company_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false);
 select set_config('request.jwt.claim.sub','90000000-0000-4000-8000-000000000003',false);
+set role authenticated;
 do $tenant$
 begin
   begin
