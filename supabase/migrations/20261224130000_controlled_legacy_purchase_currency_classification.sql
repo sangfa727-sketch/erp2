@@ -348,8 +348,11 @@ BEGIN
   IF v_actor IS NULL THEN
     RAISE EXCEPTION 'Active staff profile not found' USING ERRCODE='42501';
   END IF;
-  RAISE NOTICE 'classification actor diagnostic: uid=% company=% actor=% role=% permissions=% role_permissions=%',
-    auth.uid(),v_company,v_actor,v_actor_role,v_actor_permissions,v_actor_role_permissions;
+  RAISE NOTICE 'classification actor diagnostic: uid=% company=% actor=% role=% permissions=% role_permissions=% action_allowed=%',
+    auth.uid(),v_company,v_actor,v_actor_role,v_actor_permissions,v_actor_role_permissions,
+    ((v_actor_permissions IS NOT NULL AND v_actor_permissions && ARRAY['all','purchase_currency_classify']::text[])
+      OR (v_actor_permissions IS NULL AND jsonb_typeof(v_actor_role_permissions)='array'
+          AND (v_actor_role_permissions ? 'all' OR v_actor_role_permissions ? 'purchase_currency_classify')));
 
   -- Keep the shared permission/ceiling policy authoritative, and independently
   -- require this sensitive action grant for every non-Owner actor. This avoids
@@ -357,15 +360,11 @@ BEGIN
   PERFORM public.fn_assert_manual_permission(ARRAY['purchase_currency_classify']::text[]);
   IF v_actor_role IS DISTINCT FROM 'owner'
      AND NOT (
-       (v_actor_permissions IS NOT NULL AND EXISTS (
-         SELECT 1 FROM unnest(v_actor_permissions) AS granted(permission)
-         WHERE lower(btrim(granted.permission)) IN ('all','purchase_currency_classify')
-       ))
+       (v_actor_permissions IS NOT NULL
+        AND v_actor_permissions && ARRAY['all','purchase_currency_classify']::text[])
        OR
-       (v_actor_permissions IS NULL AND jsonb_typeof(v_actor_role_permissions)='array' AND EXISTS (
-         SELECT 1 FROM jsonb_array_elements_text(v_actor_role_permissions) AS granted(permission)
-         WHERE lower(btrim(granted.permission)) IN ('all','purchase_currency_classify')
-       ))
+       (v_actor_permissions IS NULL AND jsonb_typeof(v_actor_role_permissions)='array'
+        AND (v_actor_role_permissions ? 'all' OR v_actor_role_permissions ? 'purchase_currency_classify'))
      ) THEN
     RAISE EXCEPTION 'Purchase currency classification permission is required' USING ERRCODE='42501';
   END IF;
