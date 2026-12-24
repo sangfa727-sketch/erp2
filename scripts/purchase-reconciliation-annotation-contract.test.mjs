@@ -67,7 +67,7 @@ test('annotation workflow does not mutate or post accounting source records', ()
 })
 
 test('PostgreSQL 17 runtime covers audit rollback, idempotency, self-review, tenant and immutability', () => {
-  assert.match(fixture, /purchase ledger/)
+  assert.match(fixture, /create table public\\.ledger/)
   assert.match(runtime, /audit failure/)
   assert.match(runtime, /Idempotent replay created a duplicate annotation/)
   assert.match(runtime, /Preparer self-review unexpectedly succeeded/)
