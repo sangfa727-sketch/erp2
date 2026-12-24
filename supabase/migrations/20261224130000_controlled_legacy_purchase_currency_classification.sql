@@ -17,6 +17,7 @@ BEGIN
      OR to_regclass('public.audit_events') IS NULL
      OR to_regclass('public.ledger') IS NULL
      OR NOT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='public.audit_events'::regclass AND attname='request_id' AND NOT attisdropped)
+     OR NOT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='public.purchase_items'::regclass AND attname='purchase_id' AND NOT attisdropped)
      OR NOT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='public.purchase_items'::regclass AND attname='received_qty' AND NOT attisdropped)
      OR NOT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='public.purchases'::regclass AND attname='is_received' AND NOT attisdropped)
      OR NOT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='public.purchases'::regclass AND attname='received_at' AND NOT attisdropped)
