@@ -429,6 +429,42 @@ $spoofed_guard$;
 RESET ROLE;
 SELECT set_config('app.purchase_currency_classification_rpc','off',false);
 
+-- Immutable request records reject direct UPDATE/DELETE but must not block the
+-- explicit Owner company-deletion cascade.
+INSERT INTO public.companies(id,name)
+VALUES('cccccccc-cccc-4ccc-8ccc-cccccccccd10','Classification Delete Test');
+INSERT INTO public.purchase_currency_classification_requests(
+ company_id,idempotency_key,request_hash,request_id,response,created_by
+) VALUES(
+ 'cccccccc-cccc-4ccc-8ccc-cccccccccd10','company-delete-test',repeat('a',64),
+ '71000000-0000-4000-8000-000000000008'::uuid,'{}'::jsonb,
+ 'cccccccc-cccc-4ccc-8ccc-cccccccccd11'::uuid
+);
+DO $request_immutability$
+DECLARE v_update_denied boolean:=false; v_delete_denied boolean:=false;
+BEGIN
+ BEGIN
+   UPDATE public.purchase_currency_classification_requests
+   SET response='{"tampered":true}'::jsonb
+   WHERE company_id='cccccccc-cccc-4ccc-8ccc-cccccccccd10';
+ EXCEPTION WHEN SQLSTATE '55000' THEN v_update_denied:=true;
+ END;
+ BEGIN
+   DELETE FROM public.purchase_currency_classification_requests
+   WHERE company_id='cccccccc-cccc-4ccc-8ccc-cccccccccd10';
+ EXCEPTION WHEN SQLSTATE '55000' THEN v_delete_denied:=true;
+ END;
+ IF NOT v_update_denied OR NOT v_delete_denied THEN
+   RAISE EXCEPTION 'Classification request immutability guard did not reject direct mutation';
+ END IF;
+END
+$request_immutability$;
+DELETE FROM public.companies WHERE id='cccccccc-cccc-4ccc-8ccc-cccccccccd10';
+IF EXISTS (SELECT 1 FROM public.purchase_currency_classification_requests
+           WHERE company_id='cccccccc-cccc-4ccc-8ccc-cccccccccd10') THEN
+  RAISE EXCEPTION 'Company deletion cascade left orphaned classification requests';
+END IF;
+
 DO $runtime$
 DECLARE
  v_po jsonb; v_purchase uuid; v_item uuid; v_free_item uuid; v_result jsonb; v_grn uuid; v_group uuid;
