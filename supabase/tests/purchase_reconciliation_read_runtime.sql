@@ -28,7 +28,7 @@ begin
   if (v_result->>'total_count')::integer <> 2 then
     raise exception 'Company-scoped read returned unexpected total';
   end if;
-  v_item := v_result->'items'->0;
+  select value into v_item\n  from jsonb_array_elements(v_result->'items')\n  where value->'review' <> 'null'::jsonb\n  limit 1;\n  if v_item is null then raise exception 'Reviewed annotation was not returned'; end if;
   if v_item->>'preparer_name' <> 'Preparer One' then
     raise exception 'Preparer attribution was not returned';
   end if;
