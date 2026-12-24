@@ -647,7 +647,8 @@ $runtime$;
 -- Purchase currency foundation: legacy currency stays unknown; new MMK remains
 -- backward compatible; foreign GRN and AP settlement fail closed.
 INSERT INTO public.company_currency_settings(company_id,functional_currency_code)
-VALUES('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','MMK');
+VALUES('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','MMK')
+ON CONFLICT(company_id) DO NOTHING;
 
 DO $purchase_currency$
 DECLARE
