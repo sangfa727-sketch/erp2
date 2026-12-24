@@ -5,6 +5,8 @@ on:
       - main
       - 'perf/purchases-server-pagination'
       - 'perf/purchase-bounded-lookups'
+      - 'fix/purchase-grn-read-permissions'
+  workflow_dispatch:
   pull_request:
     branches:
       - main
