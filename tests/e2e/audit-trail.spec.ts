@@ -8,7 +8,7 @@ async function login(page: Page, email = 'owner@currency.test') {
   await page.getByPlaceholder('admin@company.com').fill(email)
   await page.getByPlaceholder('••••••••').fill(password)
   await page.getByRole('button', { name: /ဝင်မည်/ }).click()
-  await expect(page).toHaveURL(/\\/dashboard$/)
+  await expect(page).toHaveURL(/\/dashboard$/)
   await page.locator('[data-stailla-transition="true"]').waitFor({ state: 'detached', timeout: 20000 })
 }
 
@@ -42,5 +42,5 @@ test('Owner can inspect read-only audit evidence', async ({ page }) => {
 test('Admin without audit_trail grant cannot open Audit Trail', async ({ page }) => {
   await login(page, 'limited@currency.test')
   await page.goto('/audit')
-  await expect(page).toHaveURL(/\\/unauthorized$/)
+  await expect(page).toHaveURL(/\/unauthorized$/)
 })
