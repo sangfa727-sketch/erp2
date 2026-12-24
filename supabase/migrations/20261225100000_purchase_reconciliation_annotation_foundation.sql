@@ -328,7 +328,7 @@ revoke all on function public.rpc_review_purchase_reconciliation_v1(uuid,uuid,te
   from public,anon,service_role;
 grant execute on function public.rpc_prepare_purchase_reconciliation_v1(text,uuid,uuid,uuid[],uuid[],jsonb,text,text,text,text,uuid)
   to authenticated;
-grant execute on function public.rpc_review_purchase_reconciliation_v1(uuid,uuid,text,text)
+grant execute on function public.rpc_review_purchase_reconciliation_v1(uuid,uuid,text,text,text)
   to authenticated;
 
 commit;
@@ -499,11 +499,11 @@ $function$;
 
 revoke all on function public.rpc_prepare_purchase_reconciliation_v1(text,uuid,uuid,uuid[],uuid[],jsonb,text,text,text,text,uuid)
   from public,anon,service_role;
-revoke all on function public.rpc_review_purchase_reconciliation_v1(uuid,uuid,text,text)
+revoke all on function public.rpc_review_purchase_reconciliation_v1(uuid,uuid,text,text,text)
   from public,anon,service_role;
 grant execute on function public.rpc_prepare_purchase_reconciliation_v1(text,uuid,uuid,uuid[],uuid[],jsonb,text,text,text,text,uuid)
   to authenticated;
-grant execute on function public.rpc_review_purchase_reconciliation_v1(uuid,uuid,text,text)
+grant execute on function public.rpc_review_purchase_reconciliation_v1(uuid,uuid,text,text,text)
   to authenticated;
 
 commit;
@@ -673,11 +673,11 @@ $function$;
 
 revoke all on function public.rpc_prepare_purchase_reconciliation_v1(text,uuid,uuid,uuid[],uuid[],jsonb,text,text,text,text,uuid)
   from public,anon,service_role;
-revoke all on function public.rpc_review_purchase_reconciliation_v1(uuid,uuid,text,text)
+revoke all on function public.rpc_review_purchase_reconciliation_v1(uuid,uuid,text,text,text)
   from public,anon,service_role;
 grant execute on function public.rpc_prepare_purchase_reconciliation_v1(text,uuid,uuid,uuid[],uuid[],jsonb,text,text,text,text,uuid)
   to authenticated;
-grant execute on function public.rpc_review_purchase_reconciliation_v1(uuid,uuid,text,text)
+grant execute on function public.rpc_review_purchase_reconciliation_v1(uuid,uuid,text,text,text)
   to authenticated;
 
 commit;
@@ -848,11 +848,11 @@ $function$;
 
 revoke all on function public.rpc_prepare_purchase_reconciliation_v1(text,uuid,uuid,uuid[],uuid[],jsonb,text,text,text,text,uuid)
   from public,anon,service_role;
-revoke all on function public.rpc_review_purchase_reconciliation_v1(uuid,uuid,text,text)
+revoke all on function public.rpc_review_purchase_reconciliation_v1(uuid,uuid,text,text,text)
   from public,anon,service_role;
 grant execute on function public.rpc_prepare_purchase_reconciliation_v1(text,uuid,uuid,uuid[],uuid[],jsonb,text,text,text,text,uuid)
   to authenticated;
-grant execute on function public.rpc_review_purchase_reconciliation_v1(uuid,uuid,text,text)
+grant execute on function public.rpc_review_purchase_reconciliation_v1(uuid,uuid,text,text,text)
   to authenticated;
 
 commit;
