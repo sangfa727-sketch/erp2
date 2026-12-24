@@ -281,9 +281,14 @@ BEGIN
   -- require this sensitive action grant for every non-Owner actor. This avoids
   -- accidental inheritance from a broad Purchase permission in any caller.
   PERFORM public.fn_assert_manual_permission(ARRAY['purchase_currency_classify']::text[]);
-  IF v_actor_role<>'owner'
-     AND NOT ('all'=ANY(SELECT lower(btrim(x)) FROM unnest(v_actor_permissions) AS granted(x))
-              OR 'purchase_currency_classify'=ANY(SELECT lower(btrim(x)) FROM unnest(v_actor_permissions) AS granted(x))) THEN
+  IF v_actor_role IS DISTINCT FROM 'owner'
+     AND NOT EXISTS (
+       SELECT 1
+       FROM public.profiles actor
+       CROSS JOIN LATERAL unnest(coalesce(actor.permissions,'{}'::text[])) AS granted(permission)
+       WHERE actor.id=v_actor
+         AND lower(btrim(granted.permission)) IN ('all','purchase_currency_classify')
+     ) THEN
     RAISE EXCEPTION 'Purchase currency classification permission is required' USING ERRCODE='42501';
   END IF;
 
