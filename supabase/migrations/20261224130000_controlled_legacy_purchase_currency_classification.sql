@@ -222,6 +222,8 @@ BEGIN
       USING ERRCODE='55000';
   END IF;
 
+  RAISE NOTICE 'currency wrapper input: purchase_id=% supplier_id=% company=% currency=%',
+    p_purchase_id,p_supplier_id,v_company,v_currency;
   IF p_purchase_id IS NOT NULL THEN
     SELECT * INTO v_existing
     FROM public.purchases p
@@ -231,6 +233,8 @@ BEGIN
       RAISE EXCEPTION 'Purchase not found in active company' USING ERRCODE='42501';
     END IF;
     v_previous_currency:=v_existing.purchase_currency_code;
+    RAISE NOTICE 'currency wrapper existing: id=% previous_currency=% amount_paid=% prepaid_amount=%',
+      v_existing.id,v_previous_currency,v_existing.amount_paid,v_existing.prepaid_amount;
     IF v_previous_currency IS NULL THEN
       RAISE EXCEPTION 'Legacy Purchase currency must use the controlled classification workflow with reason and source evidence'
         USING ERRCODE='55000';
