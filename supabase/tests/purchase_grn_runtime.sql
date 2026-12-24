@@ -689,14 +689,17 @@ BEGIN
    WHERE id='88888888-8888-4888-8888-888888888888') IS NOT NULL THEN
    RAISE EXCEPTION 'Currency RPC allowed reclassification after linked ledger activity';
  END IF;
- PERFORM set_config('app.purchase_currency_classification_rpc','on',true);
+ INSERT INTO public.purchase_currency_write_authorizations(transaction_id,backend_pid,purchase_id)
+ VALUES(txid_current(),pg_backend_pid(),'88888888-8888-4888-8888-888888888888');
  v_denied:=false;
  BEGIN
    UPDATE public.purchases SET purchase_currency_code='MMK'
    WHERE id='88888888-8888-4888-8888-888888888888';
  EXCEPTION WHEN SQLSTATE '55000' THEN v_denied:=true;
  END;
- PERFORM set_config('app.purchase_currency_classification_rpc','off',true);
+ DELETE FROM public.purchase_currency_write_authorizations
+ WHERE transaction_id=txid_current() AND backend_pid=pg_backend_pid()
+   AND purchase_id='88888888-8888-4888-8888-888888888888';
  IF NOT v_denied OR (SELECT purchase_currency_code FROM public.purchases
    WHERE id='88888888-8888-4888-8888-888888888888') IS NOT NULL THEN
    RAISE EXCEPTION 'Direct table update bypassed linked-ledger currency immutability';
@@ -710,7 +713,8 @@ BEGIN
   'aaaaaaaa-9998-4998-8998-999999999998','group-only legacy journal'),
  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','2100',0,200,NULL,
   'aaaaaaaa-9998-4998-8998-999999999998','group-only legacy journal');
- PERFORM set_config('app.purchase_currency_classification_rpc','on',true);
+ INSERT INTO public.purchase_currency_write_authorizations(transaction_id,backend_pid,purchase_id)
+ VALUES(txid_current(),pg_backend_pid(),'99999999-9999-4999-8999-999999999999');
  v_denied:=false;
  BEGIN
    UPDATE public.purchases
@@ -719,7 +723,9 @@ BEGIN
    WHERE id='99999999-9999-4999-8999-999999999999';
  EXCEPTION WHEN SQLSTATE '55000' THEN v_denied:=true;
  END;
- PERFORM set_config('app.purchase_currency_classification_rpc','off',true);
+ DELETE FROM public.purchase_currency_write_authorizations
+ WHERE transaction_id=txid_current() AND backend_pid=pg_backend_pid()
+   AND purchase_id='99999999-9999-4999-8999-999999999999';
  IF NOT v_denied
     OR (SELECT purchase_currency_code FROM public.purchases
         WHERE id='99999999-9999-4999-8999-999999999999') IS NOT NULL
@@ -905,25 +911,31 @@ BEGIN
    RAISE EXCEPTION 'Existing MMK prepayment was lost during currency reclassification';
  END IF;
 
- -- Exercise the underlying Foundation guards through the trusted RPC context;
- -- the classification boundary itself is tested separately with a spoofed GUC.
- PERFORM set_config('app.purchase_currency_classification_rpc','on',true);
+ -- Exercise Foundation eligibility guards with an explicit test-only capability;
+ -- authenticated callers cannot create these protected capability rows.
+ INSERT INTO public.purchase_currency_write_authorizations(transaction_id,backend_pid,purchase_id)
+ VALUES(txid_current(),pg_backend_pid(),v_purchase);
  v_denied:=false;
  BEGIN
    UPDATE public.purchases SET purchase_currency_code='USD' WHERE id=v_purchase;
  EXCEPTION WHEN SQLSTATE '55000' THEN v_denied:=true;
  END;
- PERFORM set_config('app.purchase_currency_classification_rpc','off',true);
+ DELETE FROM public.purchase_currency_write_authorizations
+ WHERE transaction_id=txid_current() AND backend_pid=pg_backend_pid()
+   AND purchase_id=v_purchase;
  IF NOT v_denied THEN RAISE EXCEPTION 'Purchase prepayment currency guard was not enforced'; END IF;
 
- PERFORM set_config('app.purchase_currency_classification_rpc','on',true);
+ INSERT INTO public.purchase_currency_write_authorizations(transaction_id,backend_pid,purchase_id)
+ SELECT txid_current(),pg_backend_pid(),id FROM public.purchases
+ WHERE is_received=true AND company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
  v_denied:=false;
  BEGIN
    UPDATE public.purchases SET purchase_currency_code='USD'
    WHERE is_received=true AND company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
  EXCEPTION WHEN SQLSTATE '55000' THEN v_denied:=true;
  END;
- PERFORM set_config('app.purchase_currency_classification_rpc','off',true);
+ DELETE FROM public.purchase_currency_write_authorizations
+ WHERE transaction_id=txid_current() AND backend_pid=pg_backend_pid();
  IF NOT v_denied THEN RAISE EXCEPTION 'Purchase currency update after GRN was not blocked'; END IF;
 
  -- A new MMK draft still uses the established Purchase workflow.
