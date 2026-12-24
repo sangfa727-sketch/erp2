@@ -240,6 +240,7 @@ begin
 
   v_payload := jsonb_build_object(
     'case_key',btrim(p_case_key),
+    'preparer_auth_user_id',v_auth_user_id,
     'purchase_id',p_purchase_id,
     'ledger_entry_ids',to_jsonb(p_source_ledger_entry_ids),
     'ledger_group_ids',to_jsonb(p_source_ledger_group_ids),
@@ -384,6 +385,7 @@ begin
       convert_to(
         jsonb_build_object(
           'annotation_id',p_annotation_id,
+          'reviewer_auth_user_id',v_reviewer_auth_user_id,
           'accounting_decision',p_accounting_net_effect_decision,
           'linkage_decision',p_source_group_linkage_decision,
           'note',btrim(p_review_note)
