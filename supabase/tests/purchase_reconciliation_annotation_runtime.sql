@@ -1,0 +1,227 @@
+-- Run after the fixture and migration in a disposable database only.
+set search_path=public,pg_temp;
+
+create or replace function public.test_fail_reconciliation_audit()
+returns trigger language plpgsql
+as $$
+begin
+  if current_setting('test.fail_audit',true)='true'
+     and new.event_name like 'purchase_reconciliation_%' then
+    raise exception 'injected audit failure';
+  end if;
+  return new;
+end
+$$;
+create trigger test_fail_reconciliation_audit
+before insert on public.audit_events
+for each row execute function public.test_fail_reconciliation_audit();
+
+-- Unauthorized preparation is rejected.
+select set_config('test.company_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
+select set_config('request.jwt.claim.sub','90000000-0000-4000-8000-000000000001',false);
+select set_config('test.permissions','',false);
+set role authenticated;
+do $unauthorized$
+begin
+  begin
+    perform public.rpc_prepare_purchase_reconciliation_v1(
+      'PO-000012','60000000-0000-4000-8000-000000000001',
+      '30000000-0000-4000-8000-000000000001',
+      array['40000000-0000-4000-8000-000000000001'::uuid],
+      array['50000000-0000-4000-8000-000000000001'::uuid],
+      '[{"kind":"source","ref":"fixture"}]'::jsonb,
+      'unresolved','unresolved','Initial investigation');
+    raise exception 'Unauthorized preparation unexpectedly succeeded';
+  exception when sqlstate '42501' then null;
+  end;
+end
+$unauthorized$;
+select set_config('test.permissions','purchase_reconciliation_prepare',false);
+
+-- Audit failure must roll back the annotation row atomically.
+do $audit_rollback$
+begin
+  perform set_config('test.fail_audit','true',true);
+  begin
+    perform public.rpc_prepare_purchase_reconciliation_v1(
+      'PO-000012','60000000-0000-4000-8000-000000000009',
+      '30000000-0000-4000-8000-000000000001',
+      array['40000000-0000-4000-8000-000000000001'::uuid,'40000000-0000-4000-8000-000000000002'::uuid],
+      array['50000000-0000-4000-8000-000000000001'::uuid],
+      '[{"kind":"source","ref":"fixture"}]'::jsonb,
+      'unresolved','unresolved','Audit rollback test');
+    raise exception 'Injected audit failure did not occur';
+  exception when others then
+    if sqlerrm='Injected audit failure did not occur' then raise; end if;
+  end;
+  perform set_config('test.fail_audit','false',true);
+  if exists(select 1 from public.purchase_reconciliation_annotations where request_id='60000000-0000-4000-8000-000000000009') then
+    raise exception 'Annotation survived audit failure';
+  end if;
+end
+$audit_rollback$;
+
+-- Prepare the annotation as actor 1.
+select public.rpc_prepare_purchase_reconciliation_v1(
+  'PO-000012','60000000-0000-4000-8000-000000000001',
+  '30000000-0000-4000-8000-000000000001',
+  array[
+    '40000000-0000-4000-8000-000000000001'::uuid,
+    '40000000-0000-4000-8000-000000000002'::uuid,
+    '40000000-0000-4000-8000-000000000003'::uuid,
+    '40000000-0000-4000-8000-000000000004'::uuid,
+    '40000000-0000-4000-8000-000000000005'::uuid,
+    '40000000-0000-4000-8000-000000000006'::uuid,
+    '40000000-0000-4000-8000-000000000007'::uuid
+  ],
+  array[
+    '50000000-0000-4000-8000-000000000001'::uuid,
+    '50000000-0000-4000-8000-000000000002'::uuid,
+    '50000000-0000-4000-8000-000000000003'::uuid,
+    '50000000-0000-4000-8000-000000000004'::uuid
+  ],
+  '[{"kind":"historical-ledger","reference":"evidence-001","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]'::jsonb,
+  'unresolved','unresolved','Aggregate arithmetic is known; source linkage remains unresolved.',
+  'Do not infer target group from amount, time, or description.'
+) as prepared \\gset
+
+-- Same request and payload returns the original row; changed payload is rejected.
+do $idempotency$
+declare v_count integer;
+begin
+  perform public.rpc_prepare_purchase_reconciliation_v1(
+    'PO-000012','60000000-0000-4000-8000-000000000001',
+    '30000000-0000-4000-8000-000000000001',
+    array[
+      '40000000-0000-4000-8000-000000000001'::uuid,
+      '40000000-0000-4000-8000-000000000002'::uuid,
+      '40000000-0000-4000-8000-000000000003'::uuid,
+      '40000000-0000-4000-8000-000000000004'::uuid,
+      '40000000-0000-4000-8000-000000000005'::uuid,
+      '40000000-0000-4000-8000-000000000006'::uuid,
+      '40000000-0000-4000-8000-000000000007'::uuid
+    ],
+    array[
+      '50000000-0000-4000-8000-000000000001'::uuid,
+      '50000000-0000-4000-8000-000000000002'::uuid,
+      '50000000-0000-4000-8000-000000000003'::uuid,
+      '50000000-0000-4000-8000-000000000004'::uuid
+    ],
+    '[{"kind":"historical-ledger","reference":"evidence-001","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]'::jsonb,
+    'unresolved','unresolved','Aggregate arithmetic is known; source linkage remains unresolved.',
+    'Do not infer target group from amount, time, or description.');
+  select count(*) into v_count from public.purchase_reconciliation_annotations;
+  if v_count<>1 then raise exception 'Idempotent replay created a duplicate annotation'; end if;
+  begin
+    perform public.rpc_prepare_purchase_reconciliation_v1(
+      'PO-000012','60000000-0000-4000-8000-000000000001',
+      '30000000-0000-4000-8000-000000000001',
+      array['40000000-0000-4000-8000-000000000001'::uuid],
+      array['50000000-0000-4000-8000-000000000001'::uuid],
+      '[{"kind":"source","ref":"different"}]'::jsonb,
+      'unresolved','unresolved','Changed payload');
+    raise exception 'Changed payload reused the same request ID';
+  exception when sqlstate '22023' then null;
+  end;
+end
+$idempotency$;
+
+-- Preparer cannot self-review.
+select set_config('test.permissions','purchase_reconciliation_review',false);
+do $self_review$
+declare v_id uuid;
+begin
+  select id into v_id from public.purchase_reconciliation_annotations limit 1;
+  begin
+    perform public.rpc_review_purchase_reconciliation_v1(v_id,'70000000-0000-4000-8000-000000000001','approved','Self approval attempt');
+    raise exception 'Preparer self-review unexpectedly succeeded';
+  exception when sqlstate '42501' then null;
+  end;
+end
+$self_review$;
+
+-- Independent actor in same company can review; review is append-only.
+select set_config('request.jwt.claim.sub','90000000-0000-4000-8000-000000000002',false);
+do $independent_review$
+declare v_id uuid; v_count integer;
+begin
+  select id into v_id from public.purchase_reconciliation_annotations limit 1;
+  perform public.rpc_review_purchase_reconciliation_v1(v_id,'70000000-0000-4000-8000-000000000002','approved','Independent review confirms evidence remains unresolved for source linkage.');
+  select count(*) into v_count from public.purchase_reconciliation_reviews where annotation_id=v_id;
+  if v_count<>1 then raise exception 'Independent review was not recorded exactly once'; end if;
+  begin
+    perform public.rpc_review_purchase_reconciliation_v1(v_id,'70000000-0000-4000-8000-000000000003','rejected','Duplicate review attempt');
+    raise exception 'Second review unexpectedly succeeded';
+  exception when unique_violation then null;
+  end;
+end
+$independent_review$;
+
+-- Cross-tenant review must not disclose or approve the other company's case.
+select set_config('test.company_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false);
+select set_config('request.jwt.claim.sub','90000000-0000-4000-8000-000000000003',false);
+do $tenant$
+begin
+  begin
+    perform public.rpc_review_purchase_reconciliation_v1(
+      (select id from public.purchase_reconciliation_annotations limit 1),
+      '70000000-0000-4000-8000-000000000004','approved','Cross tenant attempt');
+    raise exception 'Cross-tenant review unexpectedly succeeded';
+  exception when sqlstate '42501' then null;
+  end;
+  begin
+    perform public.rpc_prepare_purchase_reconciliation_v1(
+      'PO-OTHER','60000000-0000-4000-8000-000000000003',
+      '30000000-0000-4000-8000-000000000001',
+      array['40000000-0000-4000-8000-000000000001'::uuid],
+      array['50000000-0000-4000-8000-000000000001'::uuid],
+      '[{"kind":"source","ref":"cross-tenant"}]'::jsonb,
+      'unresolved','unresolved','Cross tenant source attempt');
+    raise exception 'Cross-tenant Purchase reference unexpectedly succeeded';
+  exception when sqlstate '42501' then null;
+  end;
+end
+$tenant$;
+reset role;
+
+-- Direct API table access is denied; owner-level mutation triggers reject changes.
+do $immutability$
+declare v_id uuid;
+begin
+  if has_table_privilege('authenticated','public.purchase_reconciliation_annotations','select')
+     or has_table_privilege('authenticated','public.purchase_reconciliation_annotations','insert')
+     or has_table_privilege('service_role','public.purchase_reconciliation_reviews','select') then
+    raise exception 'Direct API table privileges must remain revoked';
+  end if;
+  select id into v_id from public.purchase_reconciliation_annotations limit 1;
+  begin
+    update public.purchase_reconciliation_annotations set rationale='tampered' where id=v_id;
+    raise exception 'Annotation UPDATE unexpectedly succeeded';
+  exception when sqlstate '55000' then null;
+  end;
+  begin
+    delete from public.purchase_reconciliation_annotations where id=v_id;
+    raise exception 'Annotation DELETE unexpectedly succeeded';
+  exception when sqlstate '55000' then null;
+  end;
+  if (select count(*) from public.ledger)<>7 then
+    raise exception 'Ledger source rows were changed';
+  end if;
+  if (select count(*) from public.audit_events where event_name like 'purchase_reconciliation_%')<>2 then
+    raise exception 'Expected one prepare and one review audit event';
+  end if;
+end
+$immutability$;
+
+do $acl$
+begin
+  if not has_function_privilege('authenticated','public.rpc_prepare_purchase_reconciliation_v1(text,uuid,uuid,uuid[],uuid[],jsonb,text,text,text,text,uuid)','EXECUTE')
+     or not has_function_privilege('authenticated','public.rpc_review_purchase_reconciliation_v1(uuid,uuid,text,text)','EXECUTE') then
+    raise exception 'Authenticated must execute the controlled RPCs';
+  end if;
+  if has_function_privilege('anon','public.rpc_prepare_purchase_reconciliation_v1(text,uuid,uuid,uuid[],uuid[],jsonb,text,text,text,text,uuid)','EXECUTE')
+     or has_function_privilege('service_role','public.rpc_review_purchase_reconciliation_v1(uuid,uuid,text,text)','EXECUTE') then
+    raise exception 'anon and service_role must not execute the controlled RPCs';
+  end if;
+end
+$acl$;
