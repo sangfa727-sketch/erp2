@@ -194,6 +194,20 @@ GRANT EXECUTE ON FUNCTION public.rpc_create_grn_v2(text,uuid,date,text,text,text
 REVOKE ALL ON FUNCTION public.rpc_delete_grn_v2(uuid) FROM PUBLIC, anon, service_role;
 GRANT EXECUTE ON FUNCTION public.rpc_delete_grn_v2(uuid) TO authenticated;
 
+DO $purchase_write_acl$
+BEGIN
+  IF has_table_privilege('authenticated','public.purchases','INSERT')
+     OR has_table_privilege('authenticated','public.purchases','UPDATE')
+     OR has_table_privilege('authenticated','public.purchases','DELETE') THEN
+    RAISE EXCEPTION 'Authenticated role retains direct Purchase table write privileges';
+  END IF;
+  IF NOT has_function_privilege('authenticated','public.rpc_save_purchase_draft_v2(uuid,uuid,jsonb,numeric)','EXECUTE')
+     OR NOT has_function_privilege('authenticated','public.rpc_save_purchase_draft_currency_v1(uuid,uuid,jsonb,numeric,text)','EXECUTE') THEN
+    RAISE EXCEPTION 'Controlled Purchase save RPCs are not executable by authenticated users';
+  END IF;
+END
+$purchase_write_acl$;
+
 INSERT INTO public.companies(id,name) VALUES
  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Synthetic Company A'),
  ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','Synthetic Company B');
