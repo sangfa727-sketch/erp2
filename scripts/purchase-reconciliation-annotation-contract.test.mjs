@@ -50,7 +50,7 @@ test('prepare RPC validates trusted actor, tenant source rows, evidence, and ide
   assert.match(migration, /cardinality\(p_source_ledger_entry_ids\)>500/)
   assert.match(migration, /jsonb_array_length\(p_evidence\)>50/)
   assert.match(migration, /octet_length\(p_evidence::text\)>100000/)
-  assert.match(migration, /extensions\\.digest[\\s\\S]*sha256/)
+  assert.match(migration, /extensions\.digest[\s\S]*sha256/)
   assert.match(migration, /Request ID reused with a different payload/)
   assert.match(migration, /purchase_reconciliation_prepared/)
 })
