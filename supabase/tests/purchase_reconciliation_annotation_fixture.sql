@@ -36,9 +36,20 @@ as $$ select nullif(current_setting('test.company_id',true),'')::uuid $$;
 create or replace function public.fn_has_manual_permission(p_required_permissions text[])
 returns boolean language sql stable security definer
 set search_path=pg_catalog,public,pg_temp
-as $$
+as $
   select coalesce(string_to_array(current_setting('test.permissions',true),','),array[]::text[]) @> p_required_permissions
-$$;
+$;
+
+-- Minimal function-definition fixture for the Admin permission allow-list patch.
+create or replace function public.rpc_owner_set_admin_permissions(p_profile_id uuid,p_permissions text[])
+returns jsonb language plpgsql
+as $function$
+declare
+  v_allowed text[] := array['purchase_currency_classify']::text[];
+begin
+  return jsonb_build_object('profile_id',p_profile_id,'permissions',v_allowed);
+end;
+$function$;
 
 insert into public.companies values
  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
