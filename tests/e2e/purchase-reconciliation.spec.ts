@@ -66,7 +66,7 @@ test('Prepare retries retain the same request ID and form data after a failed re
   await page.goto('/purchase-reconciliation')
   await page.getByRole('button', { name: /Prepare annotation/ }).click()
   await page.getByLabel('Case key').fill('PO-000012-duplicate-posting')
-  await page.getByLabel('Purchase UUID').fill(purchaseId)
+  await page.getByLabel('Purchase UUID', { exact: true }).fill(purchaseId)
   await page.getByLabel('Ledger entry UUIDs (JSON array)').fill(JSON.stringify([entryId]))
   await page.getByLabel('Ledger group UUIDs (JSON array)').fill(JSON.stringify([groupId]))
   await page.getByLabel('Evidence JSON array').fill(JSON.stringify([{ kind: 'ledger', source: 'General Ledger', reference: 'LEDGER-E2E-01', captured_at: '2026-12-25T00:00:00Z', description: 'Verified source evidence' }]))
