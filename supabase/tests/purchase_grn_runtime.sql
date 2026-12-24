@@ -227,6 +227,17 @@ BEGIN
  WHERE id='70000000-0000-4000-8000-000000000001';
  -- Staff with Purchase access only must not gain classification implicitly.
  PERFORM set_config('test.user_id','dddddddd-dddd-4ddd-8ddd-ddddddddddde',false);
+ IF auth.uid() IS DISTINCT FROM 'dddddddd-dddd-4ddd-8ddd-ddddddddddde'::uuid
+    OR public.current_company_id() IS DISTINCT FROM 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'::uuid
+    OR NOT EXISTS(
+      SELECT 1 FROM public.profiles p
+      WHERE p.id='cccccccc-cccc-4ccc-8ccc-ccccccccccce'
+        AND p.auth_user_id=auth.uid()::text
+        AND lower(btrim(p.role))='staff'
+        AND NOT ('purchase_currency_classify'=ANY(coalesce(p.permissions,'{}'::text[])))
+    ) THEN
+   RAISE EXCEPTION 'Runtime fixture failed to switch into the unprivileged Staff actor context';
+ END IF;
  BEGIN
    PERFORM public.rpc_classify_legacy_purchase_currency_v1(
      '70000000-0000-4000-8000-000000000001','MMK','Invoice verified','INV-LEGACY-001',
