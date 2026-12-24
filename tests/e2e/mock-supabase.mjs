@@ -13,9 +13,19 @@ const currencyUsers = {
   'finance@currency.test': { id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', profileId: '22222222-2222-4222-8222-222222222222', role: 'admin', permissions: ['finance'], name: 'Finance Submitter' },
   'reviewer@currency.test': { id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', profileId: '33333333-3333-4333-8333-333333333333', role: 'admin', permissions: ['finance'], name: 'Finance Reviewer' },
   'limited@currency.test': { id: 'ffffffff-ffff-4fff-8fff-ffffffffffff', profileId: '44444444-4444-4444-8444-444444444444', role: 'admin', permissions: ['employees'], name: 'Limited Admin' },
+  'staff-purchase@purchase.test': { id: 'dddddddd-dddd-4ddd-8ddd-ddddddddddd0', profileId: '55555555-5555-4555-8555-555555555555', role: 'staff', permissions: ['purchases'], name: 'Purchase Staff' },
 }
 const currencyCompanyId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
-const currencies = ['MMK', 'USD', 'EUR', 'THB'].map((currency_code) => ({ currency_code, currency_name: ({ MMK: 'Myanmar Kyat', USD: 'US Dollar', EUR: 'Euro', THB: 'Thai Baht' })[currency_code], minor_unit: currency_code === 'MMK' ? 0 : 2, is_active: true }))
+const currencyCatalog = [
+  ['MMK', 'Myanmar Kyat', 2], ['USD', 'US Dollar', 2], ['THB', 'Thai Baht', 2],
+  ['SGD', 'Singapore Dollar', 2], ['CNY', 'Chinese Yuan', 2], ['EUR', 'Euro', 2],
+  ['GBP', 'Pound Sterling', 2], ['JPY', 'Japanese Yen', 0], ['INR', 'Indian Rupee', 2],
+  ['MYR', 'Malaysian Ringgit', 2], ['LAK', 'Lao Kip', 2], ['VND', 'Vietnamese Dong', 0],
+  ['IDR', 'Indonesian Rupiah', 2], ['AED', 'UAE Dirham', 2], ['KRW', 'South Korean Won', 0],
+]
+const currencies = currencyCatalog.map(([currency_code, currency_name, minor_unit]) => ({
+  currency_code, currency_name, minor_unit, is_active: true,
+}))
 function currentCurrencyUser(request) {
   const token = request.headers.authorization?.replace(/^Bearer /, '')
   return Object.values(currencyUsers).find(user => token === `ci-${user.role}-${user.id}`) || null
@@ -187,6 +197,21 @@ const server = createServer(async (request, response) => {
 
   if (url.pathname === '/rest/v1/companies' && request.method === 'GET') {
     sendJson(response, 200, [{ id: currencyCompanyId, name: 'Currency E2E Company', admin_permission_ceiling: ['finance', 'employees', 'settings'] }])
+    return
+  }
+
+  if (url.pathname === '/rest/v1/rpc/fn_has_manual_permission' && request.method === 'POST') {
+    const user = currentCurrencyUser(request)
+    const payload = await readJson(request)
+    const required = Array.isArray(payload?.p_required_permissions) ? payload.p_required_permissions.map(String) : []
+    const allowed = !!user && required.length > 0 && required.every(permission => {
+      if (user.role === 'owner' || user.permissions.includes('all')) return true
+      if (user.role === 'admin') {
+        return user.permissions.includes(permission) && ['finance', 'employees', 'settings'].includes(permission)
+      }
+      return user.permissions.includes(permission)
+    })
+    sendJson(response, 200, allowed)
     return
   }
 

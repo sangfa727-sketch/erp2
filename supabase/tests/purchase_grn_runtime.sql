@@ -24,9 +24,13 @@ CREATE TABLE public.companies(
  printer_auto_print boolean DEFAULT false, allow_price_edit boolean DEFAULT false, address text, phone text,
  email text, logo_url text, admin_permission_ceiling text[] NOT NULL DEFAULT '{}'
 );
+CREATE TABLE public.roles(
+ id uuid PRIMARY KEY, company_id uuid, name text NOT NULL, permissions jsonb NOT NULL DEFAULT '[]'::jsonb,
+ created_at timestamptz DEFAULT now()
+);
 CREATE TABLE public.profiles(
  id uuid PRIMARY KEY, auth_user_id text NOT NULL, company_id uuid NOT NULL, role text DEFAULT 'staff',
- permissions text[] DEFAULT '{}', is_active boolean DEFAULT true, is_deleted boolean DEFAULT false,
+ permissions text[] DEFAULT '{}', role_id uuid, is_active boolean DEFAULT true, is_deleted boolean DEFAULT false,
  created_at timestamptz DEFAULT now(), full_name text
 );
 CREATE OR REPLACE FUNCTION public.current_company_id()
@@ -39,12 +43,24 @@ CREATE OR REPLACE FUNCTION public.fn_assert_manual_permission(p_required_permiss
 RETURNS void LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,public,pg_temp AS $fn$
 BEGIN
  IF auth.uid() IS NULL OR public.current_company_id() IS NULL OR NOT EXISTS(
-   SELECT 1 FROM public.profiles p
+   SELECT 1
+   FROM public.profiles p
+   LEFT JOIN public.roles r ON r.id=p.role_id AND (r.company_id=p.company_id OR r.company_id IS NULL)
    WHERE p.auth_user_id=auth.uid()::text AND p.company_id=public.current_company_id()
      AND coalesce(p.is_active,true) AND NOT coalesce(p.is_deleted,false)
-     AND (lower(coalesce(p.role,''))='owner'
-       OR EXISTS(SELECT 1 FROM unnest(coalesce(p.permissions,'{}'::text[])) x
-         WHERE lower(x)='all' OR lower(x)=ANY(SELECT lower(y) FROM unnest(p_required_permissions) y)))
+     AND (
+       lower(coalesce(p.role,''))='owner'
+       OR (p.permissions IS NOT NULL AND EXISTS(
+         SELECT 1 FROM unnest(p.permissions) granted(permission)
+         JOIN unnest(p_required_permissions) required(permission)
+           ON lower(granted.permission)=lower(required.permission) OR lower(granted.permission)='all'
+       ))
+       OR (p.permissions IS NULL AND jsonb_typeof(r.permissions)='array' AND EXISTS(
+         SELECT 1 FROM jsonb_array_elements_text(r.permissions) granted(permission)
+         JOIN unnest(p_required_permissions) required(permission)
+           ON lower(granted.permission)=lower(required.permission) OR lower(granted.permission)='all'
+       ))
+     )
  ) THEN RAISE EXCEPTION 'Permission denied' USING ERRCODE='42501'; END IF;
 END
 $fn$;
@@ -54,7 +70,7 @@ CREATE TABLE public.company_accounting_period_locks(
 );
 CREATE TABLE public.audit_events(
  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, company_id uuid NOT NULL, user_id uuid,
- event_name text NOT NULL, payload_json jsonb NOT NULL DEFAULT '{}', created_at timestamptz DEFAULT now()
+ event_name text NOT NULL, payload_json jsonb NOT NULL DEFAULT '{}', created_at timestamptz DEFAULT now(), request_id uuid
 );
 CREATE TABLE public.contacts(
  id uuid PRIMARY KEY, company_id uuid NOT NULL, contact_type text, is_deleted boolean DEFAULT false,
@@ -74,6 +90,10 @@ CREATE TABLE public.purchases(
  is_received boolean NOT NULL DEFAULT false, received_at timestamptz, received_by text,
  ledger_entry_group_id uuid, recorded_by uuid
 );
+-- Simulate the existing broad and column-level grants found in Production;
+-- the classification migration must remove both before user-facing writes.
+GRANT INSERT, UPDATE, DELETE ON public.purchases TO authenticated;
+GRANT INSERT(id), UPDATE(id) ON public.purchases TO authenticated;
 -- Synthetic legacy Purchase inserted before the currency migration; its currency must remain NULL.
 INSERT INTO public.purchases(id,company_id,supplier_id,items_total,amount_paid,prepaid_amount,transport_fee,is_received)
 VALUES('77777777-7777-4777-8777-777777777777',
@@ -169,12 +189,33 @@ SET search_path=pg_catalog,extensions,public,pg_temp AS $stub$ SELECT '{}'::json
 \ir ../migrations/20261218193000_grn_accounting_period_enforcement.sql
 \ir ../migrations/20261218200000_company_accounting_timezone.sql
 \ir ../migrations/20261220235900_purchase_currency_foundation.sql
+\ir ../migrations/20261224120000_purchase_currency_classification_permission.sql
+\ir ../migrations/20261224130000_controlled_legacy_purchase_currency_classification.sql
 REVOKE ALL ON FUNCTION public.rpc_save_purchase_draft_v2(uuid,uuid,jsonb,numeric) FROM PUBLIC, anon, service_role;
 GRANT EXECUTE ON FUNCTION public.rpc_save_purchase_draft_v2(uuid,uuid,jsonb,numeric) TO authenticated;
 REVOKE ALL ON FUNCTION public.rpc_create_grn_v2(text,uuid,date,text,text,text,jsonb,uuid) FROM PUBLIC, anon, service_role;
 GRANT EXECUTE ON FUNCTION public.rpc_create_grn_v2(text,uuid,date,text,text,text,jsonb,uuid) TO authenticated;
 REVOKE ALL ON FUNCTION public.rpc_delete_grn_v2(uuid) FROM PUBLIC, anon, service_role;
 GRANT EXECUTE ON FUNCTION public.rpc_delete_grn_v2(uuid) TO authenticated;
+
+DO $purchase_write_acl$
+BEGIN
+  IF has_table_privilege('authenticated','public.purchases','INSERT')
+     OR has_table_privilege('authenticated','public.purchases','UPDATE')
+     OR has_table_privilege('authenticated','public.purchases','DELETE')
+     OR EXISTS (
+       SELECT 1 FROM information_schema.column_privileges
+       WHERE table_schema='public' AND table_name='purchases'
+         AND grantee='authenticated' AND privilege_type IN ('INSERT','UPDATE')
+     ) THEN
+    RAISE EXCEPTION 'Authenticated role retains direct Purchase table or column write privileges';
+  END IF;
+  IF NOT has_function_privilege('authenticated','public.rpc_save_purchase_draft_v2(uuid,uuid,jsonb,numeric)','EXECUTE')
+     OR NOT has_function_privilege('authenticated','public.rpc_save_purchase_draft_currency_v1(uuid,uuid,jsonb,numeric,text)','EXECUTE') THEN
+    RAISE EXCEPTION 'Controlled Purchase save RPCs are not executable by authenticated users';
+  END IF;
+END
+$purchase_write_acl$;
 
 INSERT INTO public.companies(id,name) VALUES
  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Synthetic Company A'),
@@ -193,6 +234,353 @@ INSERT INTO public.products(id,company_id,name,base_cost,landing_cost,selling_pr
  ('22222222-2222-4222-8222-222222222222','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','Tenant B Goods',0,0,150,0);
 
 SELECT set_config('test.user_id','dddddddd-dddd-4ddd-8ddd-dddddddddddd',false);
+
+-- Controlled legacy currency classification runtime: permissions, eligibility,
+-- audit atomicity, direct-write guard, and payload-bound idempotent replay.
+INSERT INTO public.profiles(id,auth_user_id,company_id,role,permissions,full_name) VALUES
+ ('cccccccc-cccc-4ccc-8ccc-ccccccccccce','dddddddd-dddd-4ddd-8ddd-ddddddddddde',
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','staff',ARRAY['purchases']::text[],'Classification Denied Staff'),
+ ('cccccccc-cccc-4ccc-8ccc-cccccccccccf','dddddddd-dddd-4ddd-8ddd-dddddddddddf',
+  'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','staff',ARRAY['purchases','purchase_currency_classify']::text[],'Classification Staff');
+INSERT INTO public.roles(id,company_id,name,permissions)
+VALUES('cccccccc-cccc-4ccc-8ccc-cccccccccd01','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+       'Purchase Currency Classifier','["purchases","purchase_currency_classify"]'::jsonb);
+INSERT INTO public.profiles(id,auth_user_id,company_id,role,permissions,full_name,role_id)
+VALUES('cccccccc-cccc-4ccc-8ccc-cccccccccd02','dddddddd-dddd-4ddd-8ddd-ddddddddddc0',
+       'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','staff',NULL,'Role Template Classifier',
+       'cccccccc-cccc-4ccc-8ccc-cccccccccd01');
+-- Seed true pre-migration legacy rows: the post-migration INSERT guard must not
+-- rewrite historical NULL currency into the new-purchase MMK default.
+ALTER TABLE public.purchases DISABLE TRIGGER purchase_currency_insert_guard;
+INSERT INTO public.purchases(id,company_id,supplier_id,items_total,amount_paid,prepaid_amount,transport_fee,is_received,purchase_currency_code)
+VALUES
+ ('70000000-0000-4000-8000-000000000001','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,0,false,NULL),
+ ('70000000-0000-4000-8000-000000000002','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,10,false,NULL),
+ ('70000000-0000-4000-8000-000000000003','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeef',100,0,0,0,false,NULL),
+ ('70000000-0000-4000-8000-000000000004','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,0,false,NULL),
+ ('70000000-0000-4000-8000-000000000005','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,0,false,NULL),
+ ('70000000-0000-4000-8000-000000000006','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,0,false,NULL),
+ ('70000000-0000-4000-8000-000000000007','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,0,false,NULL);
+ALTER TABLE public.purchases ENABLE TRIGGER purchase_currency_insert_guard;
+DO $legacy_currency_fixture$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM public.purchases
+    WHERE id IN (
+      '70000000-0000-4000-8000-000000000001','70000000-0000-4000-8000-000000000002',
+      '70000000-0000-4000-8000-000000000003','70000000-0000-4000-8000-000000000004',
+      '70000000-0000-4000-8000-000000000005','70000000-0000-4000-8000-000000000006',
+      '70000000-0000-4000-8000-000000000007'
+    ) AND purchase_currency_code IS NOT NULL
+  ) THEN
+    RAISE EXCEPTION 'Legacy Purchase fixture unexpectedly received a currency default';
+  END IF;
+END
+$legacy_currency_fixture$;
+INSERT INTO public.purchase_items(id,purchase_id,product_id,qty,unit_price,received_qty)
+VALUES('72000000-0000-4000-8000-000000000005','70000000-0000-4000-8000-000000000005','11111111-1111-4111-8111-111111111111',1,100,1);
+INSERT INTO public.company_currency_settings(company_id,functional_currency_code)
+VALUES('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','MMK')
+ON CONFLICT(company_id) DO UPDATE
+SET functional_currency_code=EXCLUDED.functional_currency_code;
+
+DO $classification_runtime$
+DECLARE
+ v_denied boolean:=false;
+ v_result jsonb;
+ v_audit_count bigint;
+ v_before public.purchases%rowtype;
+BEGIN
+ SELECT * INTO v_before FROM public.purchases
+ WHERE id='70000000-0000-4000-8000-000000000001';
+ -- Staff with Purchase access only must not gain classification implicitly.
+ PERFORM set_config('test.user_id','dddddddd-dddd-4ddd-8ddd-ddddddddddde',false);
+ IF auth.uid() IS DISTINCT FROM 'dddddddd-dddd-4ddd-8ddd-ddddddddddde'::uuid
+    OR public.current_company_id() IS DISTINCT FROM 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'::uuid
+    OR NOT EXISTS(
+      SELECT 1 FROM public.profiles p
+      WHERE p.id='cccccccc-cccc-4ccc-8ccc-ccccccccccce'
+        AND p.auth_user_id=auth.uid()::text
+        AND lower(btrim(p.role))='staff'
+        AND NOT ('purchase_currency_classify'=ANY(coalesce(p.permissions,'{}'::text[])))
+    ) THEN
+   RAISE EXCEPTION 'Runtime fixture failed to switch into the unprivileged Staff actor context';
+ END IF;
+ BEGIN
+   PERFORM public.rpc_classify_legacy_purchase_currency_v1(
+     '70000000-0000-4000-8000-000000000001','MMK','Invoice verified','INV-LEGACY-001',
+     '71000000-0000-4000-8000-000000000001','classify-denied-001');
+ EXCEPTION WHEN SQLSTATE '42501' THEN v_denied:=true;
+ END;
+ IF NOT v_denied OR (SELECT purchase_currency_code FROM public.purchases
+   WHERE id='70000000-0000-4000-8000-000000000001') IS NOT NULL THEN
+   RAISE EXCEPTION 'Staff without classification permission was allowed to classify Purchase';
+ END IF;
+
+ -- The ordinary Purchase save RPC cannot bypass reason/evidence classification.
+ PERFORM set_config('test.user_id','dddddddd-dddd-4ddd-8ddd-dddddddddddf',false);
+ v_denied:=false;
+ BEGIN
+   PERFORM public.rpc_save_purchase_draft_currency_v1(
+     '70000000-0000-4000-8000-000000000001','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+     jsonb_build_array(jsonb_build_object('product_id','11111111-1111-4111-8111-111111111111','qty',1,'unit_price',100)),
+     0,'MMK');
+ EXCEPTION WHEN SQLSTATE '55000' THEN v_denied:=true;
+ END;
+ IF NOT v_denied OR (SELECT purchase_currency_code FROM public.purchases
+   WHERE id='70000000-0000-4000-8000-000000000001') IS NOT NULL THEN
+   RAISE EXCEPTION 'Ordinary Purchase save RPC bypassed controlled legacy classification';
+ END IF;
+
+ -- Explicitly granted Staff may classify one eligible Purchase.
+ PERFORM set_config('test.user_id','dddddddd-dddd-4ddd-8ddd-dddddddddddf',false);
+ v_result:=public.rpc_classify_legacy_purchase_currency_v1(
+   '70000000-0000-4000-8000-000000000001','MMK','Invoice and supplier confirmation verified',
+   'Supplier invoice INV-LEGACY-001','71000000-0000-4000-8000-000000000002','classify-ok-001');
+ IF coalesce((v_result->>'success')::boolean,false) IS NOT TRUE
+    OR (SELECT purchase_currency_code FROM public.purchases
+        WHERE id='70000000-0000-4000-8000-000000000001')<>'MMK' THEN
+   RAISE EXCEPTION 'Eligible legacy Purchase currency classification failed';
+ END IF;
+ SELECT count(*) INTO v_audit_count FROM public.audit_events
+ WHERE event_name='purchase_currency_classified'
+   AND request_id='71000000-0000-4000-8000-000000000002';
+ IF v_audit_count<>1 THEN RAISE EXCEPTION 'Classification audit event missing or duplicated'; END IF;
+
+ -- Inject an audit failure and prove the currency update and idempotency record
+ -- roll back together; no successful classification may exist without its audit.
+ EXECUTE $ddl$
+   CREATE OR REPLACE FUNCTION public.fn_test_reject_currency_classification_audit()
+   RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $test$
+   BEGIN
+     IF NEW.event_name='purchase_currency_classified' THEN
+       RAISE EXCEPTION 'Injected classification audit failure' USING ERRCODE='P0001';
+     END IF;
+     RETURN NEW;
+   END
+   $test$
+ $ddl$;
+ EXECUTE 'CREATE TRIGGER test_reject_currency_classification_audit
+          BEFORE INSERT ON public.audit_events
+          FOR EACH ROW EXECUTE FUNCTION public.fn_test_reject_currency_classification_audit()';
+ v_denied:=false;
+ BEGIN
+   PERFORM public.rpc_classify_legacy_purchase_currency_v1(
+     '70000000-0000-4000-8000-000000000007','MMK','Rollback audit failure test',
+     'Supplier invoice INV-ROLLBACK-007','71000000-0000-4000-8000-000000000010','classify-rollback-007');
+ EXCEPTION WHEN SQLSTATE 'P0001' THEN v_denied:=true;
+ END;
+ EXECUTE 'DROP TRIGGER test_reject_currency_classification_audit ON public.audit_events';
+ EXECUTE 'DROP FUNCTION public.fn_test_reject_currency_classification_audit()';
+ IF NOT v_denied
+    OR (SELECT purchase_currency_code FROM public.purchases
+        WHERE id='70000000-0000-4000-8000-000000000007') IS NOT NULL
+    OR EXISTS(SELECT 1 FROM public.purchase_currency_classification_requests
+              WHERE company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+                AND idempotency_key='classify-rollback-007')
+    OR EXISTS(SELECT 1 FROM public.audit_events
+              WHERE request_id='71000000-0000-4000-8000-000000000010'
+                AND event_name='purchase_currency_classified') THEN
+   RAISE EXCEPTION 'Classification audit failure did not atomically roll back currency and idempotency record';
+ END IF;
+
+ -- The sensitive action grant alone is insufficient without Purchase module access.
+ UPDATE public.roles SET permissions='["purchase_currency_classify"]'::jsonb
+ WHERE id='cccccccc-cccc-4ccc-8ccc-cccccccccd01';
+ PERFORM set_config('test.user_id','dddddddd-dddd-4ddd-8ddd-ddddddddddc0',false);
+ v_denied:=false;
+ BEGIN
+   PERFORM public.rpc_classify_legacy_purchase_currency_v1(
+     '70000000-0000-4000-8000-000000000006','MMK','Action-only grant must be denied',
+     'Role Template RT-CLASSIFIER-001','71000000-0000-4000-8000-000000000009','classify-action-only-001');
+ EXCEPTION WHEN SQLSTATE '42501' THEN v_denied:=true;
+ END;
+ IF NOT v_denied OR (SELECT purchase_currency_code FROM public.purchases
+   WHERE id='70000000-0000-4000-8000-000000000006') IS NOT NULL THEN
+   RAISE EXCEPTION 'Classification action permission bypassed missing Purchases module permission';
+ END IF;
+ UPDATE public.roles SET permissions='["purchases","purchase_currency_classify"]'::jsonb
+ WHERE id='cccccccc-cccc-4ccc-8ccc-cccccccccd01';
+
+ -- A Staff actor with NULL individual permissions must inherit the action from
+ -- the active company Role Template, matching fn_has_manual_permission semantics.
+ PERFORM set_config('test.user_id','dddddddd-dddd-4ddd-8ddd-ddddddddddc0',false);
+ v_result:=public.rpc_classify_legacy_purchase_currency_v1(
+   '70000000-0000-4000-8000-000000000006','MMK','Verified role-template permission',
+   'Role Template RT-CLASSIFIER-001','71000000-0000-4000-8000-000000000007','classify-role-template-001');
+ IF coalesce((v_result->>'success')::boolean,false) IS NOT TRUE
+    OR (SELECT purchase_currency_code FROM public.purchases
+        WHERE id='70000000-0000-4000-8000-000000000006')<>'MMK' THEN
+   RAISE EXCEPTION 'Role Template classification permission was not honored';
+ END IF;
+ IF (SELECT count(*) FROM public.audit_events
+     WHERE event_name='purchase_currency_classified'
+       AND request_id='71000000-0000-4000-8000-000000000007')<>1 THEN
+   RAISE EXCEPTION 'Role Template classification audit event missing or duplicated';
+ END IF;
+ PERFORM set_config('test.user_id','dddddddd-dddd-4ddd-8ddd-dddddddddddf',false);
+
+ -- Exact retry must return stored response and create no duplicate audit.
+ v_result:=public.rpc_classify_legacy_purchase_currency_v1(
+   '70000000-0000-4000-8000-000000000001','MMK','Invoice and supplier confirmation verified',
+   'Supplier invoice INV-LEGACY-001','71000000-0000-4000-8000-000000000002','classify-ok-001');
+ IF coalesce((v_result->>'idempotent_replay')::boolean,false) IS NOT TRUE
+    OR (SELECT count(*) FROM public.audit_events
+        WHERE event_name='purchase_currency_classified'
+          AND request_id='71000000-0000-4000-8000-000000000002')<>1 THEN
+   RAISE EXCEPTION 'Classification idempotent replay duplicated side effects';
+ END IF;
+
+ -- Reusing a key with a changed payload must fail.
+ v_denied:=false;
+ BEGIN
+   PERFORM public.rpc_classify_legacy_purchase_currency_v1(
+     '70000000-0000-4000-8000-000000000001','MMK','Changed reason',
+     'Supplier invoice INV-LEGACY-001','71000000-0000-4000-8000-000000000002','classify-ok-001');
+ EXCEPTION WHEN SQLSTATE '22023' THEN v_denied:=true;
+ END;
+ IF NOT v_denied THEN RAISE EXCEPTION 'Changed payload reused the same classification idempotency key'; END IF;
+
+ -- Direct column updates are blocked even for otherwise eligible rows.
+ v_denied:=false;
+ BEGIN
+   UPDATE public.purchases SET purchase_currency_code='USD'
+   WHERE id='70000000-0000-4000-8000-000000000001';
+ EXCEPTION WHEN SQLSTATE '42501' THEN v_denied:=true;
+ END;
+ IF NOT v_denied THEN RAISE EXCEPTION 'Direct Purchase currency update bypassed classification RPC'; END IF;
+
+ -- Foreign currency is blocked until functional currency exists and scalar freight is zero.
+ v_denied:=false;
+ BEGIN
+   PERFORM public.rpc_classify_legacy_purchase_currency_v1(
+     '70000000-0000-4000-8000-000000000002','USD','Verified source','Invoice USD-001',
+     '71000000-0000-4000-8000-000000000003','classify-freight-001');
+ EXCEPTION WHEN SQLSTATE '55000' THEN v_denied:=true;
+ END;
+ IF NOT v_denied OR (SELECT purchase_currency_code FROM public.purchases
+   WHERE id='70000000-0000-4000-8000-000000000002') IS NOT NULL THEN
+   RAISE EXCEPTION 'Foreign classification with scalar transport fee was not blocked';
+ END IF;
+
+ -- Foreign classification succeeds only when functional currency is configured and scalar freight is zero.
+ v_result:=public.rpc_classify_legacy_purchase_currency_v1(
+   '70000000-0000-4000-8000-000000000004','USD','Verified foreign invoice',
+   'Supplier invoice USD-004','71000000-0000-4000-8000-000000000005','classify-usd-001');
+ IF coalesce((v_result->>'success')::boolean,false) IS NOT TRUE
+    OR (SELECT purchase_currency_code FROM public.purchases
+        WHERE id='70000000-0000-4000-8000-000000000004')<>'USD' THEN
+   RAISE EXCEPTION 'Eligible foreign Purchase classification failed despite configured functional currency';
+ END IF;
+
+ -- A legacy row with item-level received quantity is ineligible even if no GRN header exists.
+ v_denied:=false;
+ BEGIN
+   PERFORM public.rpc_classify_legacy_purchase_currency_v1(
+     '70000000-0000-4000-8000-000000000005','MMK','Verified receipt history','Legacy received item',
+     '71000000-0000-4000-8000-000000000006','classify-received-001');
+ EXCEPTION WHEN SQLSTATE '55000' THEN v_denied:=true;
+ END;
+ IF NOT v_denied OR (SELECT purchase_currency_code FROM public.purchases
+   WHERE id='70000000-0000-4000-8000-000000000005') IS NOT NULL THEN
+   RAISE EXCEPTION 'Item-level received quantity was not treated as historical receipt activity';
+ END IF;
+
+ -- A Purchase in another tenant is invisible to this actor.
+ v_denied:=false;
+ BEGIN
+   PERFORM public.rpc_classify_legacy_purchase_currency_v1(
+     '70000000-0000-4000-8000-000000000003','MMK','Verified source','Invoice TENANT-B',
+     '71000000-0000-4000-8000-000000000004','classify-tenant-001');
+ EXCEPTION WHEN SQLSTATE '42501' THEN v_denied:=true;
+ END;
+ IF NOT v_denied THEN RAISE EXCEPTION 'Cross-tenant Purchase classification was not blocked'; END IF;
+
+ -- No unrelated Purchase business fields may change during classification.
+ IF (SELECT items_total FROM public.purchases WHERE id='70000000-0000-4000-8000-000000000001') IS DISTINCT FROM v_before.items_total
+    OR (SELECT amount_paid FROM public.purchases WHERE id='70000000-0000-4000-8000-000000000001') IS DISTINCT FROM v_before.amount_paid
+    OR (SELECT prepaid_amount FROM public.purchases WHERE id='70000000-0000-4000-8000-000000000001') IS DISTINCT FROM v_before.prepaid_amount
+    OR (SELECT transport_fee FROM public.purchases WHERE id='70000000-0000-4000-8000-000000000001') IS DISTINCT FROM v_before.transport_fee THEN
+   RAISE EXCEPTION 'Classification changed unrelated Purchase business fields';
+ END IF;
+ PERFORM set_config('test.user_id','dddddddd-dddd-4ddd-8ddd-dddddddddddd',false);
+END
+$classification_runtime$;
+
+-- A caller cannot spoof the transaction-local GUC to bypass the trigger,
+-- even when a table-level UPDATE grant exists (which subsumes column revokes).
+GRANT UPDATE ON public.purchases TO authenticated;
+SET ROLE authenticated;
+SELECT set_config('app.purchase_currency_classification_rpc','on',false);
+DO $spoofed_guard$
+DECLARE
+  v_spoof_denied boolean:=false;
+  v_capability_insert_denied boolean:=false;
+BEGIN
+  IF has_table_privilege(current_user,'public.purchase_currency_write_authorizations','INSERT')
+     OR has_table_privilege(current_user,'public.purchase_currency_write_authorizations','SELECT') THEN
+    RAISE EXCEPTION 'Authenticated role unexpectedly has access to protected currency write capabilities';
+  END IF;
+  BEGIN
+    INSERT INTO public.purchase_currency_write_authorizations(transaction_id,backend_pid,purchase_id)
+    VALUES(txid_current(),pg_backend_pid(),'70000000-0000-4000-8000-000000000001');
+  EXCEPTION WHEN SQLSTATE '42501' THEN v_capability_insert_denied:=true;
+  END;
+  IF NOT v_capability_insert_denied THEN
+    RAISE EXCEPTION 'Authenticated caller inserted a protected currency write capability';
+  END IF;
+  BEGIN
+    UPDATE public.purchases SET purchase_currency_code='USD'
+    WHERE id='70000000-0000-4000-8000-000000000001';
+  EXCEPTION WHEN SQLSTATE '42501' THEN v_spoof_denied:=true;
+  END;
+  IF NOT v_spoof_denied THEN
+    RAISE EXCEPTION 'Authenticated caller spoofed the currency classification GUC and bypassed the write guard';
+  END IF;
+END
+$spoofed_guard$;
+RESET ROLE;
+SELECT set_config('app.purchase_currency_classification_rpc','off',false);
+
+-- Immutable request records reject direct UPDATE/DELETE but must not block the
+-- explicit Owner company-deletion cascade.
+INSERT INTO public.companies(id,name)
+VALUES('cccccccc-cccc-4ccc-8ccc-cccccccccd10','Classification Delete Test');
+INSERT INTO public.purchase_currency_classification_requests(
+ company_id,idempotency_key,request_hash,request_id,response,created_by
+) VALUES(
+ 'cccccccc-cccc-4ccc-8ccc-cccccccccd10','company-delete-test',repeat('a',64),
+ '71000000-0000-4000-8000-000000000008'::uuid,'{}'::jsonb,
+ 'cccccccc-cccc-4ccc-8ccc-cccccccccd11'::uuid
+);
+DO $request_immutability$
+DECLARE v_update_denied boolean:=false; v_delete_denied boolean:=false;
+BEGIN
+ BEGIN
+   UPDATE public.purchase_currency_classification_requests
+   SET response='{"tampered":true}'::jsonb
+   WHERE company_id='cccccccc-cccc-4ccc-8ccc-cccccccccd10';
+ EXCEPTION WHEN SQLSTATE '55000' THEN v_update_denied:=true;
+ END;
+ BEGIN
+   DELETE FROM public.purchase_currency_classification_requests
+   WHERE company_id='cccccccc-cccc-4ccc-8ccc-cccccccccd10';
+ EXCEPTION WHEN SQLSTATE '55000' THEN v_delete_denied:=true;
+ END;
+ IF NOT v_update_denied OR NOT v_delete_denied THEN
+   RAISE EXCEPTION 'Classification request immutability guard did not reject direct mutation';
+ END IF;
+END
+$request_immutability$;
+DELETE FROM public.companies WHERE id='cccccccc-cccc-4ccc-8ccc-cccccccccd10';
+DO $verify_company_cascade$
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.purchase_currency_classification_requests
+             WHERE company_id='cccccccc-cccc-4ccc-8ccc-cccccccccd10') THEN
+    RAISE EXCEPTION 'Company deletion cascade left orphaned classification requests';
+  END IF;
+END
+$verify_company_cascade$;
 
 DO $runtime$
 DECLARE
@@ -331,7 +719,9 @@ $runtime$;
 -- Purchase currency foundation: legacy currency stays unknown; new MMK remains
 -- backward compatible; foreign GRN and AP settlement fail closed.
 INSERT INTO public.company_currency_settings(company_id,functional_currency_code)
-VALUES('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','MMK');
+VALUES('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','MMK')
+ON CONFLICT(company_id) DO UPDATE
+SET functional_currency_code=EXCLUDED.functional_currency_code;
 
 DO $purchase_currency$
 DECLARE
@@ -370,12 +760,17 @@ BEGIN
    WHERE id='88888888-8888-4888-8888-888888888888') IS NOT NULL THEN
    RAISE EXCEPTION 'Currency RPC allowed reclassification after linked ledger activity';
  END IF;
+ INSERT INTO public.purchase_currency_write_authorizations(transaction_id,backend_pid,purchase_id)
+ VALUES(txid_current(),pg_backend_pid(),'88888888-8888-4888-8888-888888888888');
  v_denied:=false;
  BEGIN
    UPDATE public.purchases SET purchase_currency_code='MMK'
    WHERE id='88888888-8888-4888-8888-888888888888';
  EXCEPTION WHEN SQLSTATE '55000' THEN v_denied:=true;
  END;
+ DELETE FROM public.purchase_currency_write_authorizations
+ WHERE transaction_id=txid_current() AND backend_pid=pg_backend_pid()
+   AND purchase_id='88888888-8888-4888-8888-888888888888';
  IF NOT v_denied OR (SELECT purchase_currency_code FROM public.purchases
    WHERE id='88888888-8888-4888-8888-888888888888') IS NOT NULL THEN
    RAISE EXCEPTION 'Direct table update bypassed linked-ledger currency immutability';
@@ -389,6 +784,8 @@ BEGIN
   'aaaaaaaa-9998-4998-8998-999999999998','group-only legacy journal'),
  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','2100',0,200,NULL,
   'aaaaaaaa-9998-4998-8998-999999999998','group-only legacy journal');
+ INSERT INTO public.purchase_currency_write_authorizations(transaction_id,backend_pid,purchase_id)
+ VALUES(txid_current(),pg_backend_pid(),'99999999-9999-4999-8999-999999999999');
  v_denied:=false;
  BEGIN
    UPDATE public.purchases
@@ -397,6 +794,9 @@ BEGIN
    WHERE id='99999999-9999-4999-8999-999999999999';
  EXCEPTION WHEN SQLSTATE '55000' THEN v_denied:=true;
  END;
+ DELETE FROM public.purchase_currency_write_authorizations
+ WHERE transaction_id=txid_current() AND backend_pid=pg_backend_pid()
+   AND purchase_id='99999999-9999-4999-8999-999999999999';
  IF NOT v_denied
     OR (SELECT purchase_currency_code FROM public.purchases
         WHERE id='99999999-9999-4999-8999-999999999999') IS NOT NULL
@@ -447,19 +847,20 @@ BEGIN
  END;
  IF NOT v_denied THEN RAISE EXCEPTION 'Unclassified legacy Purchase accepted shipment cost'; END IF;
 
- -- Explicit user-selected MMK classification is permitted only while no
- -- receipt/payment/freight activity exists; it does not infer a historical value.
- v_result:=public.rpc_save_purchase_draft_currency_v1(
-   '77777777-7777-4777-8777-777777777777',
-   'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
-   jsonb_build_array(jsonb_build_object(
-     'product_id','11111111-1111-4111-8111-111111111111','qty',1,'unit_price',10
-   )),0,'MMK'
+ -- Explicit user-selected MMK classification must use the dedicated,
+ -- evidence-backed RPC; the ordinary draft-save wrapper must never classify legacy rows.
+ v_result:=public.rpc_classify_legacy_purchase_currency_v1(
+   '77777777-7777-4777-8777-777777777777','MMK',
+   'Verified historical supplier invoice currency',
+   'Original supplier invoice reviewed: INV-LEGACY-7777',
+   '71000000-0000-4000-8000-000000000008',
+   'classify-legacy-mmk-7777'
  );
- IF v_result->>'purchase_currency_code'<>'MMK'
+ IF coalesce((v_result->>'success')::boolean,false) IS NOT TRUE
+    OR v_result->>'purchase_currency_code'<>'MMK'
     OR (SELECT purchase_currency_code FROM public.purchases
         WHERE id='77777777-7777-4777-8777-777777777777')<>'MMK' THEN
-   RAISE EXCEPTION 'Explicit legacy Purchase currency classification failed';
+   RAISE EXCEPTION 'Evidence-backed legacy Purchase currency classification failed';
  END IF;
 
  -- Foreign Purchase is recorded in its source currency, but scalar prepayment
@@ -562,6 +963,9 @@ BEGIN
    )),5,'MMK'
  );
  v_purchase:=(v_result->>'purchase_id')::uuid;
+ IF (SELECT purchase_currency_code FROM public.purchases WHERE id=v_purchase) IS DISTINCT FROM 'MMK' THEN
+   RAISE EXCEPTION 'New MMK Purchase wrapper did not persist its currency';
+ END IF;
  v_denied:=false;
  BEGIN
    PERFORM public.rpc_save_purchase_draft_currency_v1(
@@ -578,20 +982,31 @@ BEGIN
    RAISE EXCEPTION 'Existing MMK prepayment was lost during currency reclassification';
  END IF;
 
- -- Direct table updates cannot bypass the receipt/prepayment currency guards.
+ -- Exercise Foundation eligibility guards with an explicit test-only capability;
+ -- authenticated callers cannot create these protected capability rows.
+ INSERT INTO public.purchase_currency_write_authorizations(transaction_id,backend_pid,purchase_id)
+ VALUES(txid_current(),pg_backend_pid(),v_purchase);
  v_denied:=false;
  BEGIN
    UPDATE public.purchases SET purchase_currency_code='USD' WHERE id=v_purchase;
  EXCEPTION WHEN SQLSTATE '55000' THEN v_denied:=true;
  END;
- IF NOT v_denied THEN RAISE EXCEPTION 'Direct Purchase currency update bypassed prepayment guard'; END IF;
+ DELETE FROM public.purchase_currency_write_authorizations
+ WHERE transaction_id=txid_current() AND backend_pid=pg_backend_pid()
+   AND purchase_id=v_purchase;
+ IF NOT v_denied THEN RAISE EXCEPTION 'Purchase prepayment currency guard was not enforced'; END IF;
 
+ INSERT INTO public.purchase_currency_write_authorizations(transaction_id,backend_pid,purchase_id)
+ SELECT txid_current(),pg_backend_pid(),id FROM public.purchases
+ WHERE is_received=true AND company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
  v_denied:=false;
  BEGIN
    UPDATE public.purchases SET purchase_currency_code='USD'
    WHERE is_received=true AND company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
  EXCEPTION WHEN SQLSTATE '55000' THEN v_denied:=true;
  END;
+ DELETE FROM public.purchase_currency_write_authorizations
+ WHERE transaction_id=txid_current() AND backend_pid=pg_backend_pid();
  IF NOT v_denied THEN RAISE EXCEPTION 'Purchase currency update after GRN was not blocked'; END IF;
 
  -- A new MMK draft still uses the established Purchase workflow.

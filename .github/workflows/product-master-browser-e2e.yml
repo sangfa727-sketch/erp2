@@ -6,6 +6,8 @@ on:
     branches: [main]
     paths:
       - 'src/app/admin/products/**'
+      - 'src/app/purchases/page.tsx'
+      - 'tests/e2e/purchase-currency-classification.spec.ts'
       - 'src/components/layout/**'
       - 'src/lib/getCompanyId.ts'
       - 'tests/e2e/product-master.spec.ts'
@@ -47,4 +49,4 @@ jobs:
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       - name: Run ERP2 browser security and workflow tests
-        run: npx playwright test tests/e2e/product-master.spec.ts tests/e2e/audit-trail.spec.ts --project=chromium
+        run: npx playwright test tests/e2e/product-master.spec.ts tests/e2e/audit-trail.spec.ts tests/e2e/purchase-currency-classification.spec.ts --project=chromium
