@@ -53,7 +53,7 @@ begin
       'unresolved','unresolved','Audit rollback test');
     raise exception 'Injected audit failure did not occur';
   exception when others then
-    if sqlerrm='Injected audit failure did not occur' then raise; end if;
+    if sqlerrm<>'injected audit failure' then raise; end if;
   end;
   perform set_config('test.fail_audit','false',true);
   if exists(select 1 from public.purchase_reconciliation_annotations where request_id='60000000-0000-4000-8000-000000000009') then
