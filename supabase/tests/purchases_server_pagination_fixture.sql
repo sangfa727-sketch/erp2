@@ -86,5 +86,5 @@ values('40000000-0000-0000-0000-000000000001','22222222-2222-2222-2222-222222222
 insert into public.purchase_items(id,purchase_id,product_id,qty,received_qty,unit_price)
 values('50000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000063',
  'cccccccc-cccc-cccc-cccc-cccccccccccc',10,4,10);
-insert into public.grn_items values
- ('60000000-0000-0000-0000-000000000001','50000000-0000-0000-0000-000000000001',4,3,1);
+insert into public.grn_items(id,purchase_item_id,qty_received,qty_good,qty_damaged,grn_id,product_id) values
+ ('60000000-0000-0000-0000-000000000001','50000000-0000-0000-0000-000000000001',4,3,1,null,'cccccccc-cccc-cccc-cccc-cccccccccccc');
