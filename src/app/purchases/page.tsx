@@ -102,11 +102,18 @@ export default function PurchasesPage() {
         setLines([{product_id:'',product_name:'',qty:'',unit_price:'',unit:'ခု'}])
         setLookupRefreshKey(current => current + 1)
       }
-      const { data: classifyPermission, error: classifyPermissionError } = await supabase.rpc('fn_has_manual_permission', {
-        p_required_permissions: ['purchase_currency_classify'],
-      })
+      let classificationPermissionGranted = false
+      try {
+        const { data: classifyPermission, error: classifyPermissionError } = await supabase.rpc('fn_has_manual_permission', {
+          p_required_permissions: ['purchase_currency_classify'],
+        })
+        classificationPermissionGranted = !classifyPermissionError && classifyPermission === true
+      } catch {
+        // Permission lookup failure must fail closed for the action, not block Purchase reads.
+        classificationPermissionGranted = false
+      }
       if (requestId !== fetchRequestRef.current) return
-      setCanClassifyCurrency(!classifyPermissionError && classifyPermission === true)
+      setCanClassifyCurrency(classificationPermissionGranted)
 
       const { data: purchasePage, error: purchaseError } = await supabase.rpc('rpc_purchases_page_v1', {
         p_company_id: cid,
