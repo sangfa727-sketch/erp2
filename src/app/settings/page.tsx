@@ -24,7 +24,11 @@ const ADMIN_PERMISSION_TEMPLATES: Record<string, { label: string; permissions: s
   custom: { label: 'Custom', permissions: [] },
 }
 
-const SPECIAL_ACTION_PERMISSIONS = [{ key: 'purchase_currency_classify', label: 'Purchase Currency Classification' }]
+const SPECIAL_ACTION_PERMISSIONS = [
+  { key: 'purchase_currency_classify', label: 'Purchase Currency Classification' },
+  { key: 'purchase_reconciliation_prepare', label: 'Purchase Reconciliation — Prepare' },
+  { key: 'purchase_reconciliation_review', label: 'Purchase Reconciliation — Independent Review' },
+]
 
 const ALL_PAGES = [
   { key: 'pos', icon: ShoppingCart, label: 'POS' },

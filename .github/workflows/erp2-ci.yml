@@ -67,6 +67,21 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261224100000_audit_trail_viewer.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/audit_trail_viewer_runtime.sql
 
+      - name: Purchase Reconciliation Annotation source security contract
+        run: node --test scripts/purchase-reconciliation-annotation-contract.test.mjs
+
+      - name: Purchase Reconciliation Annotation PostgreSQL 17 runtime
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/purchase_reconciliation_annotation_test
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          createdb -h localhost -U postgres purchase_reconciliation_annotation_test
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/purchase_reconciliation_annotation_fixture.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261225100000_purchase_reconciliation_annotation_foundation.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261225110000_purchase_reconciliation_permissions.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/purchase_reconciliation_annotation_runtime.sql
+
       - name: Sales Return Production migration history repair contract
         run: node --test scripts/sales-return-migration-history-repair.test.mjs
 
