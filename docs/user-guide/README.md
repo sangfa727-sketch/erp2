@@ -46,6 +46,11 @@ Guide တစ်ခုစီတွင် အောက်ပါ metadata ကို
 7. **စာရင်းကိုင်ဆိုင်ရာ သတိပြုရန်** — Duplicate၊ Return၊ Partial payment၊ Period lock စသည်။
 8. **ကန့်သတ်ချက်** — မရသေးသော၊ မစစ်ရသေးသော၊ Permission ပိတ်ထားသောအပိုင်း။
 
+## ဆက်စပ်မှတ်တမ်းများ
+
+- [Production Verification Status](./verification-status.md)
+- [Changelog](./CHANGELOG.md)
+
 ## 2026-12-24 စစ်ဆေးမှုရလဒ်
 
 ### Repository / Source
