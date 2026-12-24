@@ -897,20 +897,25 @@ BEGIN
    RAISE EXCEPTION 'Existing MMK prepayment was lost during currency reclassification';
  END IF;
 
- -- Direct table updates cannot bypass the receipt/prepayment currency guards.
+ -- Exercise the underlying Foundation guards through the trusted RPC context;
+ -- the classification boundary itself is tested separately with a spoofed GUC.
+ PERFORM set_config('app.purchase_currency_classification_rpc','on',true);
  v_denied:=false;
  BEGIN
    UPDATE public.purchases SET purchase_currency_code='USD' WHERE id=v_purchase;
  EXCEPTION WHEN SQLSTATE '55000' THEN v_denied:=true;
  END;
- IF NOT v_denied THEN RAISE EXCEPTION 'Direct Purchase currency update bypassed prepayment guard'; END IF;
+ PERFORM set_config('app.purchase_currency_classification_rpc','off',true);
+ IF NOT v_denied THEN RAISE EXCEPTION 'Purchase prepayment currency guard was not enforced'; END IF;
 
+ PERFORM set_config('app.purchase_currency_classification_rpc','on',true);
  v_denied:=false;
  BEGIN
    UPDATE public.purchases SET purchase_currency_code='USD'
    WHERE is_received=true AND company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
  EXCEPTION WHEN SQLSTATE '55000' THEN v_denied:=true;
  END;
+ PERFORM set_config('app.purchase_currency_classification_rpc','off',true);
  IF NOT v_denied THEN RAISE EXCEPTION 'Purchase currency update after GRN was not blocked'; END IF;
 
  -- A new MMK draft still uses the established Purchase workflow.
