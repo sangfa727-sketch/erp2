@@ -309,7 +309,9 @@ BEGIN
          WHERE l.company_id=NEW.company_id
            AND (l.ref_id=NEW.id
              OR (OLD.ledger_entry_group_id IS NOT NULL
-                 AND l.entry_group_id=OLD.ledger_entry_group_id))
+                 AND l.entry_group_id=OLD.ledger_entry_group_id)
+             OR (NEW.ledger_entry_group_id IS NOT NULL
+                 AND l.entry_group_id=NEW.ledger_entry_group_id))
        ) THEN
       RAISE EXCEPTION 'Purchase currency and prepayment are immutable after receipt, payment, shipment cost, or ledger activity'
         USING ERRCODE='55000';
