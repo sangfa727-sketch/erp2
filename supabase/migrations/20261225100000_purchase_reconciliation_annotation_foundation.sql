@@ -102,6 +102,14 @@ create trigger trg_purchase_recon_reviews_immutable
 before update or delete on public.purchase_reconciliation_reviews
 for each row execute function public.fn_reject_purchase_reconciliation_mutation();
 
+create trigger trg_purchase_recon_annotations_reject_truncate
+before truncate on public.purchase_reconciliation_annotations
+for each statement execute function public.fn_reject_purchase_reconciliation_mutation();
+
+create trigger trg_purchase_recon_reviews_reject_truncate
+before truncate on public.purchase_reconciliation_reviews
+for each statement execute function public.fn_reject_purchase_reconciliation_mutation();
+
 revoke all on function public.fn_reject_purchase_reconciliation_mutation()
   from public,anon,authenticated,service_role;
 
