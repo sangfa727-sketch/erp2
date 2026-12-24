@@ -53,6 +53,7 @@ export default function ShipmentsPage() {
   const STATUS_LABELS = getStatusLabels(t)
   const [shipments, setShipments] = useState<any[]>([])
   const [purchaseOrders, setPurchaseOrders] = useState<any[]>([])
+  const [purchaseLookupUnavailable, setPurchaseLookupUnavailable] = useState(false)
   const [currencies, setCurrencies] = useState<any[]>([])
   const [sales, setSales] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
@@ -106,12 +107,11 @@ export default function ShipmentsPage() {
           p_page: requestedPage,
           p_page_size: 50,
         }),
-        supabase.from('purchases').select('id,po_no').eq('company_id',cid).eq('is_received',false).order('created_at',{ascending:false}).limit(200),
+        supabase.rpc('rpc_shipment_purchase_lookup_v1', { p_company_id: cid, p_page_size: 200 }),
         supabase.from('transactions').select('id,trans_no').eq('company_id',cid).eq('is_posted',true).order('created_at',{ascending:false}).limit(200),
         supabase.from('currency_master').select('currency_code,currency_name,minor_unit').eq('is_active',true).order('currency_code'),
       ])
       if (error) throw error
-      if (poError) throw poError
       if (salesError) throw salesError
       if (currencyError) throw currencyError
       const activeCompanyId = await getCompanyId()
@@ -128,7 +128,8 @@ export default function ShipmentsPage() {
       setCurrencyTotals(data?.currency_totals || {})
       setHasMore(requestedPage * 50 < Number(data?.total_count || 0))
       setPage(requestedPage)
-      setPurchaseOrders(poData || [])
+      setPurchaseLookupUnavailable(Boolean(poError))
+      setPurchaseOrders(poError ? [] : poData || [])
       setCurrencies(currencyData || [])
       setSales(salesData || [])
     } catch (error) {
@@ -419,7 +420,8 @@ export default function ShipmentsPage() {
                       </option>
                     ))}
                   </ERPSelect>
-                  {modal.ref_type === 'purchase' && purchaseOrders.length === 0 && <p className="text-xs text-warning mt-1">Purchase Order မရှိသေးပါ</p>}
+                  {modal.ref_type === 'purchase' && purchaseLookupUnavailable && <p className="text-xs text-danger mt-1">Purchase reference ရယူ၍မရပါ။ Purchase permission ကို စစ်ဆေးပါ။</p>}
+                  {modal.ref_type === 'purchase' && !purchaseLookupUnavailable && purchaseOrders.length === 0 && <p className="text-xs text-warning mt-1">Purchase Order မရှိသေးပါ</p>}
                   {modal.ref_type === 'sale' && sales.length === 0 && <p className="text-xs text-warning mt-1">Posted Sale မရှိသေးပါ</p>}
                 </div>
               )}
