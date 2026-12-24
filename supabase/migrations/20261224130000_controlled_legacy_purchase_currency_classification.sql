@@ -348,21 +348,10 @@ BEGIN
   IF v_actor IS NULL THEN
     RAISE EXCEPTION 'Active staff profile not found' USING ERRCODE='42501';
   END IF;
-  RAISE NOTICE 'classification actor diagnostic: uid=% company=% actor=% role=% permissions=% role_permissions=% action_allowed=%',
-    auth.uid(),v_company,v_actor,v_actor_role,v_actor_permissions,v_actor_role_permissions,
-    ((v_actor_permissions IS NOT NULL AND v_actor_permissions && ARRAY['all','purchase_currency_classify']::text[])
-      OR (v_actor_permissions IS NULL AND jsonb_typeof(v_actor_role_permissions)='array'
-          AND (v_actor_role_permissions ? 'all' OR v_actor_role_permissions ? 'purchase_currency_classify')));
-
   -- Keep the shared permission/ceiling policy authoritative, and independently
   -- require this sensitive action grant for every non-Owner actor. This avoids
   -- accidental inheritance from a broad Purchase permission in any caller.
   PERFORM public.fn_assert_manual_permission(ARRAY['purchase_currency_classify']::text[]);
-  RAISE NOTICE 'classification guard diagnostic: role_not_owner=% action_allowed=%',
-    v_actor_role IS DISTINCT FROM 'owner',
-    ((v_actor_permissions IS NOT NULL AND v_actor_permissions && ARRAY['all','purchase_currency_classify']::text[])
-      OR (v_actor_permissions IS NULL AND jsonb_typeof(v_actor_role_permissions)='array'
-          AND (v_actor_role_permissions ? 'all' OR v_actor_role_permissions ? 'purchase_currency_classify')));
   IF v_actor_role IS DISTINCT FROM 'owner'
      AND NOT (
        (v_actor_permissions IS NOT NULL
