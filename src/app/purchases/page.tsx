@@ -343,7 +343,7 @@ export default function PurchasesPage() {
 
   const openClassification = (purchase:any) => {
     if (!purchase?.id || purchase.purchase_currency_code) return
-    setClassificationPurchase(purchase); setClassificationCurrency(''); setClassificationReason(''); setClassificationEvidence('')
+    setClassificationPurchase(purchase); setClassificationCurrency(''); setClassificationReason(''); setClassificationEvidence(''); setMsg('')
     classificationRequestRef.current = { purchaseId: purchase.id, requestId: crypto.randomUUID(), idempotencyKey: crypto.randomUUID() }
   }
 
@@ -515,7 +515,7 @@ export default function PurchasesPage() {
                     <span className="text-xs text-ink-muted">{(p.items||[]).length} မျိုး {expanded?'▲':'▼'}</span>
                     <div className="flex gap-2">
                       {!p.is_received && !p.purchase_currency_code && <span className="text-xs text-warning">Legacy Currency မသတ်မှတ်ရသေး</span>}
-                      {!p.purchase_currency_code && <button onClick={e=>{e.stopPropagation();openClassification(p)}} className="px-3 py-1 border border-warning-border bg-warning-bg text-warning rounded text-xs min-h-11">Currency သတ်မှတ်</button>}
+                      {!p.is_received && !(p.items||[]).some((it:any)=>Number(it.received_qty||0)>0) && Number(p.amount_paid||0)===0 && Number(p.prepaid_amount||0)===0 && !p.purchase_currency_code && <button onClick={e=>{e.stopPropagation();openClassification(p)}} className="px-3 py-1 border border-warning-border bg-warning-bg text-warning rounded text-xs min-h-11">Currency သတ်မှတ်</button>}
                       {!p.is_received && p.purchase_currency_code && p.purchase_currency_code!=='MMK' && <span className="text-xs text-warning">Foreign Currency GRN ပိတ်ထားသည်</span>}
                       {!p.is_received && p.purchase_currency_code==='MMK' && <a href="/grn" onClick={e=>e.stopPropagation()} className="material-control inline-flex items-center justify-center min-h-11 px-3 py-1 bg-green-600 text-white rounded-lg text-xs font-medium transition-transform active:scale-95">GRN ဖြင့်လက်ခံ</a>}
                       {!p.is_received && !hasReceipt && <button onClick={e=>{e.stopPropagation();openEdit(p)}} className="px-3 py-1 bg-yellow-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110">ပြင်</button>}
