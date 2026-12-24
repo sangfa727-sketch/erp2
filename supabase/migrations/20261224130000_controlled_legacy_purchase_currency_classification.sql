@@ -251,20 +251,31 @@ DECLARE
   v_old_hash text;
   v_response jsonb;
   v_functional_currency text;
+  v_actor_role text;
+  v_actor_permissions text[];
   v_purchase public.purchases%rowtype;
 BEGIN
   IF auth.uid() IS NULL OR v_company IS NULL THEN
     RAISE EXCEPTION 'Authenticated active company context required' USING ERRCODE='42501';
   END IF;
-  PERFORM public.fn_assert_manual_permission(ARRAY['purchase_currency_classify']::text[]);
-
-  SELECT p.id INTO v_actor
+  SELECT p.id,lower(btrim(coalesce(p.role,''))),coalesce(p.permissions,'{}'::text[])
+    INTO v_actor,v_actor_role,v_actor_permissions
   FROM public.profiles p
   WHERE p.auth_user_id=auth.uid()::text AND p.company_id=v_company
     AND coalesce(p.is_active,true) AND NOT coalesce(p.is_deleted,false)
   ORDER BY p.created_at NULLS LAST,p.id LIMIT 1;
   IF v_actor IS NULL THEN
     RAISE EXCEPTION 'Active staff profile not found' USING ERRCODE='42501';
+  END IF;
+
+  -- Keep the shared permission/ceiling policy authoritative, and independently
+  -- require this sensitive action grant for every non-Owner actor. This avoids
+  -- accidental inheritance from a broad Purchase permission in any caller.
+  PERFORM public.fn_assert_manual_permission(ARRAY['purchase_currency_classify']::text[]);
+  IF v_actor_role<>'owner'
+     AND NOT ('all'=ANY(SELECT lower(btrim(x)) FROM unnest(v_actor_permissions) AS granted(x))
+              OR 'purchase_currency_classify'=ANY(SELECT lower(btrim(x)) FROM unnest(v_actor_permissions) AS granted(x))) THEN
+    RAISE EXCEPTION 'Purchase currency classification permission is required' USING ERRCODE='42501';
   END IF;
 
   IF p_purchase_id IS NULL OR p_request_id IS NULL THEN
