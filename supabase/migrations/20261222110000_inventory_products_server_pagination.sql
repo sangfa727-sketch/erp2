@@ -2,7 +2,7 @@
 -- SECURITY INVOKER deliberately preserves products table grants and RLS policies.
 begin;
 
-create index if not exists products_company_name_order_active_idx
+create index if not exists products_company_name_id_active_idx
   on public.products (company_id, name, id)
   where not coalesce(is_deleted, false);
 
