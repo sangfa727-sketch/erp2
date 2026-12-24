@@ -30,7 +30,7 @@ test('Owner can inspect read-only audit evidence', async ({ page }) => {
   await expect.poll(() => rpcCalls.length).toBeGreaterThanOrEqual(2)
   expect(rpcCalls.at(-1)).toMatchObject({ p_search: 'sale', p_limit: 50, p_offset: 0 })
   await page.getByRole('button', { name: /POS_SALE_POSTED/ }).first().click()
-  await expect(page.getByText('E2E audit evidence')).toBeVisible()
+  await expect(page.getByText('E2E audit evidence', { exact: true }).first()).toBeVisible()
   await expect(page.getByText('TR-E2E-001')).toBeVisible()
   await expect(page.getByText('Asia/Yangon')).toBeVisible()
   await expect(page.getByText('Archived records')).toBeVisible()
