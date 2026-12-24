@@ -24,6 +24,8 @@ const ADMIN_PERMISSION_TEMPLATES: Record<string, { label: string; permissions: s
   custom: { label: 'Custom', permissions: [] },
 }
 
+const SPECIAL_ACTION_PERMISSIONS = [{ key: 'purchase_currency_classify', label: 'Purchase Currency Classification' }]
+
 const ALL_PAGES = [
   { key: 'pos', icon: ShoppingCart, label: 'POS' },
   { key: 'products', icon: Package, label: 'Products' },
@@ -1272,6 +1274,17 @@ export default function SettingsPage() {
                         </label>
                       )
                     })}
+                        {SPECIAL_ACTION_PERMISSIONS.map(permission => (
+                          <label key={permission.key} className="flex items-center gap-2 rounded-lg bg-surface-1 px-3 py-2 text-sm">
+                            <input type="checkbox" checked={Array.isArray(company.admin_permission_ceiling) && company.admin_permission_ceiling.includes(permission.key)}
+                              onChange={event => {
+                                const current = Array.isArray(company.admin_permission_ceiling) ? company.admin_permission_ceiling : []
+                                const next = event.target.checked ? Array.from(new Set([...current, permission.key])) : current.filter((value: string) => value !== permission.key)
+                                setCompany({ ...company, admin_permission_ceiling: next })
+                              }} />
+                            <span>{permission.label}</span>
+                          </label>
+                        ))}
                   </div>
                   {menuControlMsg && <p className="text-sm text-success">{menuControlMsg}</p>}
                   <Button onClick={() => {
@@ -1421,6 +1434,19 @@ export default function SettingsPage() {
                             </label>
                           )
                         })}
+                         {SPECIAL_ACTION_PERMISSIONS.map(permission => {
+                           const ceiling = Array.isArray(company?.admin_permission_ceiling) ? company.admin_permission_ceiling : []
+                           const selected = Array.isArray(userModal.permissions) ? userModal.permissions : []
+                           const allowed = actorIsOwner || ceiling.includes(permission.key)
+                           return <label key={permission.key} className={`flex items-center gap-2 rounded-lg border px-2 py-2 text-xs ${allowed ? 'bg-surface-1' : 'bg-surface-2 opacity-50'}`}>
+                             <input type="checkbox" disabled={!actorIsOwner || !allowed} checked={selected.includes(permission.key)}
+                               onChange={event => {
+                                 const next = event.target.checked ? [...selected, permission.key] : selected.filter((value: string) => value !== permission.key)
+                                 setUserModal({ ...userModal, permissions: Array.from(new Set(next)), admin_permission_template: 'custom' })
+                               }} />
+                             <span>{permission.label}</span>
+                           </label>
+                         })}
                       </div>
                     </div>
                   </div>
@@ -1442,6 +1468,20 @@ export default function SettingsPage() {
                         </label>
                       )
                     })}
+                     {SPECIAL_ACTION_PERMISSIONS.map(permission => {
+                       const perms = getEffectiveUserPermissions()
+                       const checked = perms.includes('all') || perms.includes(permission.key)
+                       const allowed = canAssignPermission(permission.key)
+                       return <label key={permission.key} className={`flex items-center gap-2 p-2 border rounded-lg ${allowed ? 'cursor-pointer hover:bg-surface-2' : 'opacity-50'}`}>
+                         <input type="checkbox" checked={checked} disabled={!allowed && !checked}
+                           onChange={() => {
+                             const current = getEffectiveUserPermissions()
+                             const updated = current.includes(permission.key) ? current.filter((value: string) => value !== permission.key) : [...current, permission.key]
+                             setUserModal({ ...userModal, permissions: updated })
+                           }} className="w-4 h-4" />
+                         <span className="text-xs">{permission.label}</span>
+                       </label>
+                     })}
                   </div>
                 )}
               </div>
@@ -1482,6 +1522,14 @@ export default function SettingsPage() {
                     </label>
                   )
                 })}
+                 {SPECIAL_ACTION_PERMISSIONS.map(permission => {
+                   const checked = (roleModal.permissions || []).includes(permission.key)
+                   const allowed = canAssignPermission(permission.key)
+                   return <label key={permission.key} className={`flex items-center gap-2 p-2 border rounded-lg ${allowed ? 'cursor-pointer hover:bg-surface-2' : 'opacity-50'}`}>
+                     <input type="checkbox" checked={checked} disabled={!allowed && !checked} onChange={() => togglePerm(permission.key)} className="w-4 h-4" />
+                     <span className="text-sm">{permission.label}</span>
+                   </label>
+                 })}
               </div>
             </div>
             <div className="flex gap-2">
