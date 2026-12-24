@@ -104,4 +104,21 @@ end
 $tenant$;
 reset role;
 
--- Reviewer-only permission also permits read access; source tables remain unchanged.
+-- Reviewer-only permission permits read access for an independent reviewer.
+select set_config('test.company_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
+select set_config('request.jwt.claim.sub','90000000-0000-4000-8000-000000000002',false);
+select set_config('test.permissions','purchase_reconciliation_review',false);
+set role authenticated;
+do $reviewer_only$
+declare v_result jsonb;
+begin
+  v_result := public.rpc_list_purchase_reconciliations_v1(1,25,null,null);
+  if (v_result->>'total_count')::integer <> 2
+     or jsonb_array_length(v_result->'items') <> 2 then
+    raise exception 'Reviewer-only permission did not allow company-scoped read';
+  end if;
+end
+$reviewer_only$;
+reset role;
+
+-- Source tables remain unchanged by the read-only RPC.
