@@ -31,6 +31,7 @@ async function login(page: Page, email: string) {
 async function installPurchaseApi(page: Page) {
   const purchase: Record<string, any> = { ...legacyPurchase, supplier: { ...legacyPurchase.supplier }, items: [] as any[] }
   const classificationCalls: Record<string, unknown>[] = []
+  let failFirstAttempt = true
 
   await page.route('**/rest/v1/rpc/rpc_purchases_page_v1', async route => {
     await route.fulfill({
@@ -51,6 +52,15 @@ async function installPurchaseApi(page: Page) {
       !String(body.p_idempotency_key || '').trim()
     ) {
       await route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ message: 'Invalid classification request' }) })
+      return
+    }
+    if (failFirstAttempt) {
+      failFirstAttempt = false
+      await route.fulfill({
+        status: 400,
+        contentType: 'application/json',
+        body: JSON.stringify({ code: '40001', message: 'Temporary database failure' }),
+      })
       return
     }
     purchase.purchase_currency_code = String(body.p_currency_code)
@@ -90,13 +100,18 @@ test('Owner classifies one eligible legacy Purchase with evidence and without am
   await confirmButton.click()
   await expect(page.getByText('အထောက်အထားရင်းမြစ်ကို ၁ မှ ၁၀၀၀ စာလုံးအတွင်း ဖြည့်ပါ။')).toBeVisible()
 
-  await page.getByPlaceholder('Invoice No, document reference, verified source...').fill('  Supplier invoice INV-E2E-001  ')
+  const evidenceInput = page.getByPlaceholder('Invoice No, document reference, verified source...')
+  await evidenceInput.fill('  Supplier invoice INV-E2E-001  ')
+  await confirmButton.click()
+  await expect(page.getByRole('alert')).toContainText('Currency Classification မအောင်မြင်ပါ')
+  await expect(page.getByPlaceholder('Invoice / PO အထောက်အထားအပေါ် အခြေခံ၍...')).toHaveValue('  Verified supplier invoice  ')
+  await expect(evidenceInput).toHaveValue('  Supplier invoice INV-E2E-001  ')
   await confirmButton.click()
 
   await expect(page.getByRole('heading', { name: 'Legacy Purchase Currency အတည်ပြုခြင်း' })).toHaveCount(0)
   await expect(row.getByRole('button', { name: 'Currency သတ်မှတ်', exact: true })).toHaveCount(0)
   await expect(row).toContainText('MMK 100')
-  expect(api.classificationCalls).toHaveLength(1)
+  expect(api.classificationCalls).toHaveLength(2)
   expect(api.classificationCalls[0]).toMatchObject({
     p_purchase_id: 'purchase-e2e-legacy-001',
     p_currency_code: 'MMK',
@@ -105,6 +120,8 @@ test('Owner classifies one eligible legacy Purchase with evidence and without am
   })
   expect(String(api.classificationCalls[0].p_request_id)).toMatch(/^[0-9a-f-]{36}$/i)
   expect(String(api.classificationCalls[0].p_idempotency_key)).toMatch(/^[0-9a-f-]{36}$/i)
+  expect(api.classificationCalls[1].p_request_id).toBe(api.classificationCalls[0].p_request_id)
+  expect(api.classificationCalls[1].p_idempotency_key).toBe(api.classificationCalls[0].p_idempotency_key)
   expect(api.purchase.purchase_currency_code).toBe('MMK')
   expect(api.purchase.grand_total).toBe(100)
   expect(api.purchase.items_total).toBe(100)
