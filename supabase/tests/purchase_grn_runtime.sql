@@ -169,6 +169,7 @@ SET search_path=pg_catalog,extensions,public,pg_temp AS $stub$ SELECT '{}'::json
 \ir ../migrations/20261218193000_grn_accounting_period_enforcement.sql
 \ir ../migrations/20261218200000_company_accounting_timezone.sql
 \ir ../migrations/20261220235900_purchase_currency_foundation.sql
+\ir ../migrations/20261224120000_purchase_currency_classify_permission.sql
 \ir ../migrations/20261224130000_controlled_legacy_purchase_currency_classification.sql
 REVOKE ALL ON FUNCTION public.rpc_save_purchase_draft_v2(uuid,uuid,jsonb,numeric) FROM PUBLIC, anon, service_role;
 GRANT EXECUTE ON FUNCTION public.rpc_save_purchase_draft_v2(uuid,uuid,jsonb,numeric) TO authenticated;
