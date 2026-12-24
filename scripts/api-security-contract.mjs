@@ -31,5 +31,5 @@ const checks = [
 ]
 
 const failed = checks.filter(([, ok]) => !ok)
-for (const [name, ok] of checks) process.stdout.write(`${ok ? 'PASS' : 'FAIL'} ${name}\\n`)
+process.stdout.write(checks.map(([name, ok]) => `${ok ? 'PASS' : 'FAIL'} ${name}`).join(String.fromCharCode(10)) + String.fromCharCode(10))
 if (failed.length) process.exit(1)
