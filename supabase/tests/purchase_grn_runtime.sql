@@ -456,8 +456,22 @@ GRANT UPDATE ON public.purchases TO authenticated;
 SET ROLE authenticated;
 SELECT set_config('app.purchase_currency_classification_rpc','on',false);
 DO $spoofed_guard$
-DECLARE v_spoof_denied boolean:=false;
+DECLARE
+  v_spoof_denied boolean:=false;
+  v_capability_insert_denied boolean:=false;
 BEGIN
+  IF has_table_privilege(current_user,'public.purchase_currency_write_authorizations','INSERT')
+     OR has_table_privilege(current_user,'public.purchase_currency_write_authorizations','SELECT') THEN
+    RAISE EXCEPTION 'Authenticated role unexpectedly has access to protected currency write capabilities';
+  END IF;
+  BEGIN
+    INSERT INTO public.purchase_currency_write_authorizations(transaction_id,backend_pid,purchase_id)
+    VALUES(txid_current(),pg_backend_pid(),'70000000-0000-4000-8000-000000000001');
+  EXCEPTION WHEN SQLSTATE '42501' THEN v_capability_insert_denied:=true;
+  END;
+  IF NOT v_capability_insert_denied THEN
+    RAISE EXCEPTION 'Authenticated caller inserted a protected currency write capability';
+  END IF;
   BEGIN
     UPDATE public.purchases SET purchase_currency_code='USD'
     WHERE id='70000000-0000-4000-8000-000000000001';
