@@ -198,6 +198,7 @@ begin
   );
   v_hash := md5(v_payload::text);
   perform pg_advisory_xact_lock(hashtextextended(v_company_id::text||':'||p_request_id::text,0));
+  perform pg_advisory_xact_lock(hashtextextended(v_company_id::text||':case:'||btrim(p_case_key),0));
   select * into v_existing from public.purchase_reconciliation_annotations
   where company_id=v_company_id and request_id=p_request_id;
   if found then
