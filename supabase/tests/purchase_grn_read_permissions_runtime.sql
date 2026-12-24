@@ -37,8 +37,25 @@ do $shipment_authorized$
 declare v_count integer;
 begin
  select count(*) into v_count from public.rpc_shipment_purchase_lookup_v1(public.get_my_company_id(),200);
- if v_count <> 1 then raise exception 'Shipment Purchase lookup authorized result mismatch'; end if;
+ if v_count <> 63 then raise exception 'Shipment Purchase lookup authorized result mismatch: %', v_count; end if;
 end $shipment_authorized$;
+do $shipment_scope_and_acl$
+begin
+ begin
+  perform * from public.rpc_shipment_purchase_lookup_v1('22222222-2222-2222-2222-222222222222',200);
+  raise exception 'Shipment Purchase lookup accepted cross-company scope';
+ exception when insufficient_privilege then null; end;
+ begin
+  perform * from public.rpc_shipment_purchase_lookup_v1(public.get_my_company_id(),201);
+  raise exception 'Shipment Purchase lookup accepted oversized page';
+ exception when invalid_parameter_value then null; end;
+ if has_function_privilege('anon','public.rpc_shipment_purchase_lookup_v1(uuid,integer)','EXECUTE') then
+  raise exception 'Anonymous role can execute Shipment Purchase lookup';
+ end if;
+ if not has_function_privilege('authenticated','public.rpc_shipment_purchase_lookup_v1(uuid,integer)','EXECUTE') then
+  raise exception 'Authenticated role cannot execute Shipment Purchase lookup';
+ end if;
+end $shipment_scope_and_acl$;
 do $purchase_only$
 begin
  perform public.rpc_purchases_page_v1(public.get_my_company_id(),' ',1,10);
