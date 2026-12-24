@@ -65,7 +65,7 @@ export default function PurchasesPage() {
   const showConfirm = (msg: string, cb: ()=>void) => setConfirmState({open:true,msg,cb})
   const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
 
-  const fetchAll = async (showLoading = true, requestedPage = page, requestedSearch = appliedSearch) => {
+  const fetchAll = async (showLoading = true, requestedPage = page, requestedSearch = appliedSearch): Promise<boolean> => {
     const requestId = ++fetchRequestRef.current
     if (showLoading) setLoading(true)
     setLoadError('')
@@ -74,7 +74,7 @@ export default function PurchasesPage() {
       const cid = await getCompanyId()
       requestedCompanyId = cid || null
       if (!cid) {
-        if (requestId !== fetchRequestRef.current) return
+        if (requestId !== fetchRequestRef.current) return false
         setUoms(['ခု'])
         setPurchases([])
         setTotalCount(0)
@@ -88,7 +88,7 @@ export default function PurchasesPage() {
         setModal(null)
         setLines([{product_id:'',product_name:'',qty:'',unit_price:'',unit:'ခု'}])
         setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
-        return
+        return false
       }
       if (loadedCompanyId && loadedCompanyId !== cid) {
         setCanClassifyCurrency(false)
@@ -112,7 +112,7 @@ export default function PurchasesPage() {
         // Permission lookup failure must fail closed for the action, not block Purchase reads.
         classificationPermissionGranted = false
       }
-      if (requestId !== fetchRequestRef.current) return
+      if (requestId !== fetchRequestRef.current) return false
       setCanClassifyCurrency(classificationPermissionGranted)
 
       const { data: purchasePage, error: purchaseError } = await supabase.rpc('rpc_purchases_page_v1', {
@@ -127,16 +127,17 @@ export default function PurchasesPage() {
       requestedCompanyId = null
       const confirmedCompanyId = await getCompanyId()
       if (confirmedCompanyId !== initialCompanyId) throw new Error('Active company changed during Purchase refresh')
-      if (requestId !== fetchRequestRef.current) return
+      if (requestId !== fetchRequestRef.current) return false
       requestedCompanyId = initialCompanyId
       const rows = Array.isArray(purchasePage?.purchases) ? purchasePage.purchases : []
       setPurchases(rows)
       setTotalCount(Number(purchasePage?.total_count || 0))
       setLoadedCompanyId(cid)
       if (rows.length === 0 && requestedPage > 1) setPage(requestedPage - 1)
+      return true
     } catch (error) {
       console.error('[Purchases] load failed:', error)
-      if (requestId !== fetchRequestRef.current) return
+      if (requestId !== fetchRequestRef.current) return false
       if (!requestedCompanyId || requestedCompanyId !== loadedCompanyId) {
         setPurchases([])
         setTotalCount(0)
@@ -145,6 +146,7 @@ export default function PurchasesPage() {
         setLoadedCompanyId(null)
       }
       setLoadError('ဝယ်ယူမှုအချက်အလက် ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
+      return false
     } finally {
       if (requestId === fetchRequestRef.current && showLoading) setLoading(false)
     }
@@ -380,12 +382,11 @@ export default function PurchasesPage() {
       })
       if (error) throw error
       if (!data?.success || data.purchase_id !== purchase.id || data.purchase_currency_code !== classificationCurrency) throw new Error('Purchase currency classification was not confirmed')
+      setPurchases(current => current.map(item => item.id === purchase.id ? { ...item, purchase_currency_code: classificationCurrency } : item))
       classificationRequestRef.current = null; setClassificationPurchase(null); setClassificationReason(''); setClassificationEvidence(''); setClassificationCurrency(''); setMsg('')
-      try {
-        await fetchAll(false, page, appliedSearch)
-      } catch (refreshError) {
-        const refresh = refreshError as { code?: string; message?: string }
-        console.error('[Purchases] classification succeeded but list refresh failed:', { code: refresh?.code || 'UNKNOWN', message: refresh?.message || 'Unknown error' })
+      const refreshed = await fetchAll(false, page, appliedSearch)
+      if (!refreshed) {
+        console.error('[Purchases] classification succeeded but list refresh failed')
         setMsg('Currency ကို အတည်ပြုပြီး သတ်မှတ်ပြီးပါပြီ။ စာရင်းအသစ်ပြန်ဖတ်ရန် မအောင်မြင်ပါ။ Refresh ပြန်လုပ်ပါ။')
       }
     } catch (error) {
