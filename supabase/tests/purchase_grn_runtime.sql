@@ -776,7 +776,7 @@ BEGIN
    '77777777-7777-4777-8777-777777777777','MMK',
    'Verified historical supplier invoice currency',
    'Original supplier invoice reviewed: INV-LEGACY-7777',
-   '71000000-0000-4000-8000-000000000007',
+   '71000000-0000-4000-8000-000000000008',
    'classify-legacy-mmk-7777'
  );
  IF coalesce((v_result->>'success')::boolean,false) IS NOT TRUE
