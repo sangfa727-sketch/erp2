@@ -664,15 +664,16 @@ begin
   end if;
 
   v_result := public.rpc_owner_set_admin_permissions(
-    '20000000-0000-4000-8000-000000000002',array['pos']::text[]
+    '20000000-0000-4000-8000-000000000002',array['pos','purchase_currency_classify']::text[]
   );
   if v_result->>'success' <> 'true' then
     raise exception 'RBAC: Owner Admin grant update failed with an independent Staff grant: %',v_result;
   end if;
   select admin_permission_ceiling into v_ceiling
   from public.companies where id='10000000-0000-4000-8000-000000000001';
-  if not ('products'=any(v_ceiling)) or not ('pos'=any(v_ceiling)) or not ('ar'=any(v_ceiling)) then
-    raise exception 'RBAC: Admin grant update discarded an Owner-only Staff permission: %',v_ceiling;
+  if not ('products'=any(v_ceiling)) or not ('pos'=any(v_ceiling)) or not ('ar'=any(v_ceiling))
+     or not ('purchase_currency_classify'=any(v_ceiling)) then
+    raise exception 'RBAC: Admin grant update discarded an Owner-only Staff permission or new special action: %',v_ceiling;
   end if;
 
   perform set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000002',false);
