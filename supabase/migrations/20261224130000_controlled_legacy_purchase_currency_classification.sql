@@ -318,6 +318,7 @@ BEGIN
   IF coalesce(v_purchase.is_received,false)
      OR v_purchase.received_at IS NOT NULL
      OR EXISTS(SELECT 1 FROM public.grn g WHERE g.purchase_id=v_purchase.id AND g.company_id=v_company)
+     OR EXISTS(SELECT 1 FROM public.purchase_items pi WHERE pi.purchase_id=v_purchase.id AND coalesce(pi.received_qty,0)>0)
      OR EXISTS(SELECT 1 FROM public.ap_payments ap WHERE ap.purchase_id=v_purchase.id AND ap.company_id=v_company)
      OR EXISTS(SELECT 1 FROM public.purchase_shipment_costs sc WHERE sc.purchase_id=v_purchase.id AND sc.company_id=v_company)
      OR EXISTS(
