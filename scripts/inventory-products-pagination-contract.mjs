@@ -21,7 +21,7 @@ assert.match(migration, /p_company_id is distinct from public\.get_my_company_id
 assert.match(migration, /p_page_size > 100/, 'Read RPC must cap page size');
 assert.match(migration, /limit 10/, 'Low-stock preview must be bounded');
 assert.match(migration, /'low_stock_count'[\s\S]*?count\(\*\)/, 'Low-stock count must be computed globally on the server');
-assert.match(migration, /products_company_name_order_active_idx/, 'Stable company/name ordering index must be installed');
+assert.match(migration, /products_company_name_id_active_idx/, 'Stable company/name ordering index must be installed');
 assert.match(migration, /position\(v_search in lower\(p\.sku\)\)/, 'SKU substring filtering must be performed in the server read model');
 assert.match(migration, /revoke all on function public\.rpc_inventory_products_page[\s\S]*?from public, anon/, 'RPC must not be executable by anonymous/public callers');
 assert.match(runtime, /Cross-tenant company scope was accepted/, 'Runtime suite must test cross-tenant access rejection');
