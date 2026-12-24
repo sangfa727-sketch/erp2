@@ -279,7 +279,8 @@ INSERT INTO public.purchase_items(id,purchase_id,product_id,qty,unit_price,recei
 VALUES('72000000-0000-4000-8000-000000000005','70000000-0000-4000-8000-000000000005','11111111-1111-4111-8111-111111111111',1,100,1);
 INSERT INTO public.company_currency_settings(company_id,functional_currency_code)
 VALUES('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','MMK')
-ON CONFLICT(company_id) DO NOTHING;
+ON CONFLICT(company_id) DO UPDATE
+SET functional_currency_code=EXCLUDED.functional_currency_code;
 
 DO $classification_runtime$
 DECLARE
@@ -648,7 +649,8 @@ $runtime$;
 -- backward compatible; foreign GRN and AP settlement fail closed.
 INSERT INTO public.company_currency_settings(company_id,functional_currency_code)
 VALUES('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','MMK')
-ON CONFLICT(company_id) DO NOTHING;
+ON CONFLICT(company_id) DO UPDATE
+SET functional_currency_code=EXCLUDED.functional_currency_code;
 
 DO $purchase_currency$
 DECLARE
