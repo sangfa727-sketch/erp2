@@ -259,7 +259,8 @@ VALUES
  ('70000000-0000-4000-8000-000000000003','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeef',100,0,0,0,false,NULL),
  ('70000000-0000-4000-8000-000000000004','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,0,false,NULL),
  ('70000000-0000-4000-8000-000000000005','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,0,false,NULL),
- ('70000000-0000-4000-8000-000000000006','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,0,false,NULL);
+ ('70000000-0000-4000-8000-000000000006','aaaaaaaa-aaaa-4aaa-8aaa-eeeeeeeeeeee', 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,0,false,NULL),
+ ('70000000-0000-4000-8000-000000000007','aaaaaaaa-aaaa-4aaa-8aaa-eeeeeeeeeeee', 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,0,false,NULL);
 ALTER TABLE public.purchases ENABLE TRIGGER purchase_currency_insert_guard;
 DO $legacy_currency_fixture$
 BEGIN
@@ -344,6 +345,41 @@ BEGIN
  WHERE event_name='purchase_currency_classified'
    AND request_id='71000000-0000-4000-8000-000000000002';
  IF v_audit_count<>1 THEN RAISE EXCEPTION 'Classification audit event missing or duplicated'; END IF;
+
+ -- Inject an audit failure and prove the currency update and idempotency record
+ -- roll back together; no successful classification may exist without its audit.
+ CREATE OR REPLACE FUNCTION public.fn_test_reject_currency_classification_audit()
+ RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $test$
+ BEGIN
+   IF NEW.event_name='purchase_currency_classified' THEN
+     RAISE EXCEPTION 'Injected classification audit failure' USING ERRCODE='P0001';
+   END IF;
+   RETURN NEW;
+ END
+ $test$;
+ CREATE TRIGGER test_reject_currency_classification_audit
+ BEFORE INSERT ON public.audit_events
+ FOR EACH ROW EXECUTE FUNCTION public.fn_test_reject_currency_classification_audit();
+ v_denied:=false;
+ BEGIN
+   PERFORM public.rpc_classify_legacy_purchase_currency_v1(
+     '70000000-0000-4000-8000-000000000007','MMK','Rollback audit failure test',
+     'Supplier invoice INV-ROLLBACK-007','71000000-0000-4000-8000-000000000010','classify-rollback-007');
+ EXCEPTION WHEN SQLSTATE 'P0001' THEN v_denied:=true;
+ END;
+ DROP TRIGGER test_reject_currency_classification_audit ON public.audit_events;
+ DROP FUNCTION public.fn_test_reject_currency_classification_audit();
+ IF NOT v_denied
+    OR (SELECT purchase_currency_code FROM public.purchases
+        WHERE id='70000000-0000-4000-8000-000000000007') IS NOT NULL
+    OR EXISTS(SELECT 1 FROM public.purchase_currency_classification_requests
+              WHERE company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+                AND idempotency_key='classify-rollback-007')
+    OR EXISTS(SELECT 1 FROM public.audit_events
+              WHERE request_id='71000000-0000-4000-8000-000000000010'
+                AND event_name='purchase_currency_classified') THEN
+   RAISE EXCEPTION 'Classification audit failure did not atomically roll back currency and idempotency record';
+ END IF;
 
  -- The sensitive action grant alone is insufficient without Purchase module access.
  UPDATE public.roles SET permissions='["purchase_currency_classify"]'::jsonb
