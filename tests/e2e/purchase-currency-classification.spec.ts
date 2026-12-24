@@ -150,7 +150,7 @@ test('Committed classification remains visible when the follow-up list refresh f
   await page.getByRole('button', { name: 'အတည်ပြုပြီး သတ်မှတ်မည်' }).click()
 
   await expect(page.getByRole('heading', { name: 'Legacy Purchase Currency အတည်ပြုခြင်း' })).toHaveCount(0)
-  await expect(page.locator('p[role="alert"]')).toContainText('သတ်မှတ်ပြီးပါပြီ။ စာရင်းအသစ်ပြန်ဖတ်ရန် မအောင်မြင်ပါ')
+  await expect(page.locator('[role="status"]')).toContainText('သတ်မှတ်ပြီးပါပြီ။ စာရင်းအသစ်ပြန်ဖတ်ရန် မအောင်မြင်ပါ')
   await expect(row).toContainText('MMK 100')
   await expect(row.getByRole('button', { name: 'Currency သတ်မှတ်', exact: true })).toHaveCount(0)
   expect(api.purchase.purchase_currency_code).toBe('MMK')
