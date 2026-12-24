@@ -45,6 +45,14 @@ export default function PurchasesPage() {
   const amountPaidInputRef = useRef<HTMLInputElement|null>(null)
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState('')
+  const [canClassifyLegacyCurrency, setCanClassifyLegacyCurrency] = useState(false)
+  const [classificationPurchase, setClassificationPurchase] = useState<any>(null)
+  const [classificationCurrency, setClassificationCurrency] = useState('')
+  const [classificationReason, setClassificationReason] = useState('')
+  const [classificationEvidence, setClassificationEvidence] = useState('')
+  const [classificationSaving, setClassificationSaving] = useState(false)
+  const [classificationMessage, setClassificationMessage] = useState('')
+  const classificationInFlightRef = useRef(false)
   const [supplierId, setSupplierId] = useState('')
   const [purchaseCurrencyCode, setPurchaseCurrencyCode] = useState('MMK')
   const [payType, setPayType] = useState<'cash'|'credit'>('cash')
@@ -109,6 +117,10 @@ export default function PurchasesPage() {
       const rows = Array.isArray(purchasePage?.purchases) ? purchasePage.purchases : []
       setPurchases(rows)
       setTotalCount(Number(purchasePage?.total_count || 0))
+      try {
+        const { data: classifyPermission, error: classifyPermissionError } = await supabase.rpc('fn_has_manual_permission', { p_required_permissions: ['purchase_currency_classify'] })
+        if (requestId === fetchRequestRef.current) setCanClassifyLegacyCurrency(!classifyPermissionError && classifyPermission === true)
+      } catch { if (requestId === fetchRequestRef.current) setCanClassifyLegacyCurrency(false) }
       setLoadedCompanyId(cid)
       if (rows.length === 0 && requestedPage > 1) setPage(requestedPage - 1)
     } catch (error) {
@@ -196,6 +208,31 @@ export default function PurchasesPage() {
     const timer = window.setTimeout(() => { void loadPurchaseLookup('uoms', uomSearch, lookupPages.uoms) }, 250)
     return () => window.clearTimeout(timer)
   }, [uomSearch, lookupPages.uoms, lookupRefreshKey])
+
+  const openCurrencyClassification = (purchase: any) => {
+    setClassificationPurchase(purchase); setClassificationCurrency(''); setClassificationReason(''); setClassificationEvidence(''); setClassificationMessage('')
+  }
+  const handleClassifyLegacyCurrency = async () => {
+    if (classificationInFlightRef.current || !classificationPurchase) return
+    const reason=classificationReason.trim(), evidence=classificationEvidence.trim()
+    if (!classificationCurrency || reason.length<1 || reason.length>500 || evidence.length<3 || evidence.length>1000) { setClassificationMessage('Currency၊ အကြောင်းပြချက် (၁–၅၀၀) နှင့် အထောက်အထား (၃–၁၀၀၀) ကို မှန်ကန်စွာ ဖြည့်ပါ။'); return }
+    classificationInFlightRef.current=true; setClassificationSaving(true); setClassificationMessage('')
+    try {
+      const cid=await getCompanyId(); if(!cid) throw new Error('Active company context မရရှိပါ။ ပြန်လည်ဝင်ရောက်ပါ။')
+      const requestId=crypto.randomUUID()
+      const {data,error}=await supabase.rpc('rpc_classify_legacy_purchase_currency_v1',{p_request_id:requestId,p_purchase_id:classificationPurchase.id,p_currency_code:classificationCurrency,p_reason:reason,p_source_evidence:evidence})
+      if(error) {
+        const message=String(error.message||'')
+        if(/Finance reconciliation|historical accounting activity|receipt or payment activity/i.test(message)) throw new Error('ဤ Purchase တွင် လက်ခံမှု၊ ငွေပေးချေမှု သို့မဟုတ် Accounting မှတ်တမ်းရှိနိုင်သောကြောင့် ပုံမှန် Classification မလုပ်နိုင်ပါ။ Finance Reconciliation လိုအပ်သည်။')
+        if(/functional currency must be configured/i.test(message)) throw new Error('Foreign Currency သတ်မှတ်ရန် Company Owner က Settings > Currency Settings တွင် Functional Currency ကို အရင်သတ်မှတ်ရပါမည်။')
+        throw new Error('Currency Classification မအောင်မြင်ပါ။ '+(message||'အချက်အလက်များကို စစ်ဆေးပါ။'))
+      }
+      const confirmed=await getCompanyId()
+      if(confirmed!==cid || data?.success!==true || data?.purchase_id!==classificationPurchase.id) throw new Error('Classification ရလဒ်ကို အတည်မပြုနိုင်ပါ။ စာရင်းကို ပြန်လည်စစ်ဆေးပါ။')
+      setClassificationPurchase(null); await fetchAll(false,page,appliedSearch)
+    } catch(error:any) { setClassificationMessage(error?.message||'Currency Classification မအောင်မြင်ပါ။') }
+    finally { classificationInFlightRef.current=false; setClassificationSaving(false) }
+  }
 
   const getReceiptBreakdown = (item: any) => {
     const orderedRaw = Number(item.qty ?? 0)
@@ -474,7 +511,8 @@ export default function PurchasesPage() {
                     </span>
                     <span className="text-xs text-ink-muted">{(p.items||[]).length} မျိုး {expanded?'▲':'▼'}</span>
                     <div className="flex gap-2">
-                      {!p.is_received && !p.purchase_currency_code && <span className="text-xs text-warning">Legacy Currency မသတ်မှတ်ရသေး</span>}
+                      {!p.purchase_currency_code && <span className="text-xs text-warning">Legacy Currency မသတ်မှတ်ရသေး</span>}
+                      {!p.purchase_currency_code && canClassifyLegacyCurrency && <button type="button" onClick={e=>{e.stopPropagation();openCurrencyClassification(p)}} className="px-3 py-1 bg-indigo-600 text-white rounded text-xs min-h-11">Currency သတ်မှတ်ရန်</button>}
                       {!p.is_received && p.purchase_currency_code && p.purchase_currency_code!=='MMK' && <span className="text-xs text-warning">Foreign Currency GRN ပိတ်ထားသည်</span>}
                       {!p.is_received && p.purchase_currency_code==='MMK' && <a href="/grn" onClick={e=>e.stopPropagation()} className="material-control inline-flex items-center justify-center min-h-11 px-3 py-1 bg-green-600 text-white rounded-lg text-xs font-medium transition-transform active:scale-95">GRN ဖြင့်လက်ခံ</a>}
                       {!p.is_received && !hasReceipt && <button onClick={e=>{e.stopPropagation();openEdit(p)}} className="px-3 py-1 bg-yellow-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110">ပြင်</button>}
@@ -578,7 +616,8 @@ export default function PurchasesPage() {
                       <div className="flex gap-1 justify-center">
                         {!p.is_received && !(p.items||[]).some((it:any)=>Number(it.received_qty||0)>0) && <button onClick={()=>openEdit(p)} className="px-2 py-1 bg-yellow-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110">ပြင်</button>}
                         {!p.is_received && !(p.items||[]).some((it:any)=>Number(it.received_qty||0)>0) && <button onClick={()=>handleDelete(p.id)} className="px-2 py-1 bg-red-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110">ဖျက်</button>}
-                        {!p.is_received && !p.purchase_currency_code && <span className="text-xs text-warning">Legacy Currency မသတ်မှတ်ရသေး</span>}
+                        {!p.purchase_currency_code && <span className="text-xs text-warning">Legacy Currency မသတ်မှတ်ရသေး</span>}
+                        {!p.purchase_currency_code && canClassifyLegacyCurrency && <button type="button" onClick={()=>openCurrencyClassification(p)} className="px-2 py-1 bg-indigo-600 text-white rounded text-xs min-h-11">Currency သတ်မှတ်ရန်</button>}
                         {!p.is_received && p.purchase_currency_code && p.purchase_currency_code!=='MMK' && <span className="text-xs text-warning">Foreign GRN ပိတ်ထားသည်</span>}
                         {!p.is_received && p.purchase_currency_code==='MMK' && <a href="/grn" className="material-control inline-flex items-center justify-center min-h-8 px-3 py-1 bg-green-600 text-white rounded-lg text-xs font-medium transition-transform active:scale-95">GRN လက်ခံ</a>}
                       </div>
@@ -773,6 +812,28 @@ export default function PurchasesPage() {
           </div>
         </div>
       )}
+      </ERPModal>
+      <ERPModal open={!!classificationPurchase}>
+        {classificationPurchase && <div className="fixed inset-0 z-[60] flex items-end md:items-center justify-center bg-black/50">
+          <div className="w-full md:max-w-lg max-h-[92vh] overflow-y-auto rounded-t-2xl md:rounded-xl bg-surface-1 p-5 shadow-xl">
+            <h2 className="text-lg font-bold mb-2">Legacy Purchase Currency Classification</h2>
+            <p className="text-sm text-ink-muted mb-3">PO: {classificationPurchase.po_no || '—'}</p>
+            <div className="rounded-lg border border-warning-border bg-warning-bg p-3 text-xs text-warning mb-4">မူရင်းဝယ်ယူငွေကြေးကို အထောက်အထားဖြင့် မှတ်တမ်းတင်ခြင်းသာဖြစ်သည်။ ငွေပမာဏပြောင်းလဲခြင်း၊ Ledger ပြင်ဆင်ခြင်း သို့မဟုတ် Foreign GRN/AP workflow ခွင့်ပြုခြင်း မဟုတ်ပါ။ Accounting လှုပ်ရှားမှုရှိသော Purchase များကို Finance Reconciliation သို့သာ ပို့ရမည်။</div>
+            <label className="block text-xs font-medium mb-1">အမှန်တကယ်ဝယ်ယူခဲ့သည့် Currency</label>
+            <ERPSelect value={classificationCurrency} onChange={e=>setClassificationCurrency(e.target.value)} className="w-full min-h-11 rounded-lg border p-2 mb-3">
+              <option value="">Currency ရွေးချယ်ပါ</option><option value="MMK">MMK — Myanmar Kyat</option><option value="USD">USD — US Dollar</option><option value="THB">THB — Thai Baht</option><option value="CNY">CNY — Chinese Yuan</option>
+            </ERPSelect>
+            <label className="block text-xs font-medium mb-1">အကြောင်းပြချက် (၁–၅၀၀)</label>
+            <textarea value={classificationReason} onChange={e=>setClassificationReason(e.target.value)} maxLength={500} rows={3} className="w-full rounded-lg border p-2 text-sm mb-3" placeholder="မူရင်း Invoice / PO အရ အတည်ပြုရသည့်အကြောင်း..." />
+            <label className="block text-xs font-medium mb-1">Source Evidence (၃–၁၀၀၀)</label>
+            <textarea value={classificationEvidence} onChange={e=>setClassificationEvidence(e.target.value)} maxLength={1000} rows={3} className="w-full rounded-lg border p-2 text-sm mb-3" placeholder="Invoice နံပါတ်၊ စာရွက်စာတမ်းအမျိုးအစား၊ အတည်ပြုသူ..." />
+            {classificationMessage && <p role="alert" className="text-sm text-danger mb-3">{classificationMessage}</p>}
+            <div className="flex gap-2">
+              <button type="button" disabled={classificationSaving} onClick={()=>setClassificationPurchase(null)} className="flex-1 min-h-11 rounded-lg border">မလုပ်တော့ပါ</button>
+              <button type="button" disabled={classificationSaving} onClick={handleClassifyLegacyCurrency} className="flex-1 min-h-11 rounded-lg bg-indigo-600 text-white disabled:opacity-50">{classificationSaving?'သိမ်းဆည်းနေသည်…':'အတည်ပြု Classification'}</button>
+            </div>
+          </div>
+        </div>}
       </ERPModal>
       <ConfirmModal open={confirmState.open} message={confirmState.msg}
         onConfirm={()=>{hideConfirm();confirmState.cb()}} onCancel={hideConfirm} />
