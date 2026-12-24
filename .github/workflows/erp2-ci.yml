@@ -79,6 +79,7 @@ jobs:
           createdb -h localhost -U postgres purchase_reconciliation_annotation_test
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/purchase_reconciliation_annotation_fixture.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261225100000_purchase_reconciliation_annotation_foundation.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261225110000_purchase_reconciliation_permissions.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/purchase_reconciliation_annotation_runtime.sql
 
       - name: Sales Return Production migration history repair contract
