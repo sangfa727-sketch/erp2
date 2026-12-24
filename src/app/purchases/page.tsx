@@ -50,6 +50,7 @@ export default function PurchasesPage() {
   const [classificationReason, setClassificationReason] = useState('')
   const [classificationEvidence, setClassificationEvidence] = useState('')
   const [classificationSaving, setClassificationSaving] = useState(false)
+  const [canClassifyCurrency, setCanClassifyCurrency] = useState(false)
   const classificationInFlightRef = useRef(false)
   const classificationRequestRef = useRef<{purchaseId:string;requestId:string;idempotencyKey:string}|null>(null)
   const [supplierId, setSupplierId] = useState('')
@@ -80,6 +81,7 @@ export default function PurchasesPage() {
         setProducts([])
         setSuppliers([])
         setLoadedCompanyId(null)
+        setCanClassifyCurrency(false)
         setSelectedProducts({})
         setSelectedSupplier(null)
         setSupplierId('')
@@ -99,6 +101,12 @@ export default function PurchasesPage() {
         setLines([{product_id:'',product_name:'',qty:'',unit_price:'',unit:'ခု'}])
         setLookupRefreshKey(current => current + 1)
       }
+      const { data: classifyPermission, error: classifyPermissionError } = await supabase.rpc('fn_has_manual_permission', {
+        p_required_permissions: ['purchase_currency_classify'],
+      })
+      if (requestId !== fetchRequestRef.current) return
+      setCanClassifyCurrency(!classifyPermissionError && classifyPermission === true)
+
       const { data: purchasePage, error: purchaseError } = await supabase.rpc('rpc_purchases_page_v1', {
         p_company_id: cid,
         p_search: requestedSearch,
@@ -342,7 +350,7 @@ export default function PurchasesPage() {
   }
 
   const openClassification = (purchase:any) => {
-    if (!purchase?.id || purchase.purchase_currency_code) return
+    if (!canClassifyCurrency || !purchase?.id || purchase.purchase_currency_code) return
     setClassificationPurchase(purchase); setClassificationCurrency(''); setClassificationReason(''); setClassificationEvidence(''); setMsg('')
     classificationRequestRef.current = { purchaseId: purchase.id, requestId: crypto.randomUUID(), idempotencyKey: crypto.randomUUID() }
   }
@@ -521,7 +529,7 @@ export default function PurchasesPage() {
                     <span className="text-xs text-ink-muted">{(p.items||[]).length} မျိုး {expanded?'▲':'▼'}</span>
                     <div className="flex gap-2">
                       {!p.is_received && !p.purchase_currency_code && <span className="text-xs text-warning">Legacy Currency မသတ်မှတ်ရသေး</span>}
-                      {!p.is_received && !(p.items||[]).some((it:any)=>Number(it.received_qty||0)>0) && Number(p.amount_paid||0)===0 && Number(p.prepaid_amount||0)===0 && !p.purchase_currency_code && <button onClick={e=>{e.stopPropagation();openClassification(p)}} className="px-3 py-1 border border-warning-border bg-warning-bg text-warning rounded text-xs min-h-11">Currency သတ်မှတ်</button>}
+                      {canClassifyCurrency && !p.is_received && !(p.items||[]).some((it:any)=>Number(it.received_qty||0)>0) && Number(p.amount_paid||0)===0 && Number(p.prepaid_amount||0)===0 && !p.purchase_currency_code && <button onClick={e=>{e.stopPropagation();openClassification(p)}} className="px-3 py-1 border border-warning-border bg-warning-bg text-warning rounded text-xs min-h-11">Currency သတ်မှတ်</button>}
                       {!p.is_received && p.purchase_currency_code && p.purchase_currency_code!=='MMK' && <span className="text-xs text-warning">Foreign Currency GRN ပိတ်ထားသည်</span>}
                       {!p.is_received && p.purchase_currency_code==='MMK' && <a href="/grn" onClick={e=>e.stopPropagation()} className="material-control inline-flex items-center justify-center min-h-11 px-3 py-1 bg-green-600 text-white rounded-lg text-xs font-medium transition-transform active:scale-95">GRN ဖြင့်လက်ခံ</a>}
                       {!p.is_received && !hasReceipt && <button onClick={e=>{e.stopPropagation();openEdit(p)}} className="px-3 py-1 bg-yellow-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110">ပြင်</button>}
@@ -626,7 +634,7 @@ export default function PurchasesPage() {
                         {!p.is_received && !(p.items||[]).some((it:any)=>Number(it.received_qty||0)>0) && <button onClick={()=>openEdit(p)} className="px-2 py-1 bg-yellow-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110">ပြင်</button>}
                         {!p.is_received && !(p.items||[]).some((it:any)=>Number(it.received_qty||0)>0) && <button onClick={()=>handleDelete(p.id)} className="px-2 py-1 bg-red-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110">ဖျက်</button>}
                         {!p.is_received && !p.purchase_currency_code && <span className="text-xs text-warning">Legacy Currency မသတ်မှတ်ရသေး</span>}
-                      {!p.is_received && !(p.items||[]).some((it:any)=>Number(it.received_qty||0)>0) && Number(p.amount_paid||0)===0 && Number(p.prepaid_amount||0)===0 && !p.purchase_currency_code && <button onClick={e=>{e.stopPropagation();openClassification(p)}} className="px-3 py-1 border border-warning-border bg-warning-bg text-warning rounded text-xs min-h-11">Currency သတ်မှတ်</button>}
+                      {canClassifyCurrency && !p.is_received && !(p.items||[]).some((it:any)=>Number(it.received_qty||0)>0) && Number(p.amount_paid||0)===0 && Number(p.prepaid_amount||0)===0 && !p.purchase_currency_code && <button onClick={e=>{e.stopPropagation();openClassification(p)}} className="px-3 py-1 border border-warning-border bg-warning-bg text-warning rounded text-xs min-h-11">Currency သတ်မှတ်</button>}
                         {!p.is_received && p.purchase_currency_code && p.purchase_currency_code!=='MMK' && <span className="text-xs text-warning">Foreign GRN ပိတ်ထားသည်</span>}
                         {!p.is_received && p.purchase_currency_code==='MMK' && <a href="/grn" className="material-control inline-flex items-center justify-center min-h-8 px-3 py-1 bg-green-600 text-white rounded-lg text-xs font-medium transition-transform active:scale-95">GRN လက်ခံ</a>}
                       </div>
