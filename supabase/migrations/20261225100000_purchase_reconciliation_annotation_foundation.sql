@@ -28,7 +28,7 @@ create table public.purchase_reconciliation_annotations (
   payload_hash text not null check (payload_hash ~ '^[0-9a-f]{32}$'),
   source_ledger_entry_ids uuid[] not null check (cardinality(source_ledger_entry_ids) > 0),
   source_ledger_group_ids uuid[] not null check (cardinality(source_ledger_group_ids) > 0),
-  evidence jsonb not null check (jsonb_typeof(evidence) = 'array' and jsonb_array_length(evidence) > 0),
+  evidence jsonb not null check (case when jsonb_typeof(evidence) = 'array' then jsonb_array_length(evidence) > 0 else false end),
   accounting_net_effect_conclusion text not null
     check (accounting_net_effect_conclusion in ('reconciled','not_reconciled','unresolved')),
   source_group_linkage_conclusion text not null
@@ -147,8 +147,8 @@ begin
      or p_purchase_id is null
      or coalesce(cardinality(p_source_ledger_entry_ids),0)=0
      or coalesce(cardinality(p_source_ledger_group_ids),0)=0
-     or p_evidence is null or jsonb_typeof(p_evidence)<>'array'
-     or jsonb_array_length(p_evidence)=0
+     or p_evidence is null
+     or case when jsonb_typeof(p_evidence)='array' then jsonb_array_length(p_evidence)=0 else true end
      or exists (
        select 1 from jsonb_array_elements(case when jsonb_typeof(p_evidence)='array' then p_evidence else '[]'::jsonb end) e
        where jsonb_typeof(e)<>'object'
