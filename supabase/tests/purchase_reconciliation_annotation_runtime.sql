@@ -172,7 +172,49 @@ begin
 end
 $review_assert$;
 
+-- A correction creates a new revision and preserves the reviewed original.
+select set_config('test.company_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
+select set_config('request.jwt.claim.sub','90000000-0000-4000-8000-000000000001',false);
+select set_config('test.permissions','purchase_reconciliation_prepare',false);
+set role authenticated;
+select public.rpc_prepare_purchase_reconciliation_v1(
+  'PO-000012','60000000-0000-4000-8000-000000000005',
+  '30000000-0000-4000-8000-000000000001',
+  array[
+    '40000000-0000-4000-8000-000000000001'::uuid,
+    '40000000-0000-4000-8000-000000000002'::uuid,
+    '40000000-0000-4000-8000-000000000003'::uuid,
+    '40000000-0000-4000-8000-000000000004'::uuid,
+    '40000000-0000-4000-8000-000000000005'::uuid,
+    '40000000-0000-4000-8000-000000000006'::uuid,
+    '40000000-0000-4000-8000-000000000007'::uuid
+  ],
+  array[
+    '50000000-0000-4000-8000-000000000001'::uuid,
+    '50000000-0000-4000-8000-000000000002'::uuid,
+    '50000000-0000-4000-8000-000000000003'::uuid,
+    '50000000-0000-4000-8000-000000000004'::uuid
+  ],
+  '[{"kind":"historical-ledger","source":"fixture-ledger","reference":"evidence-002","captured_at":"2026-12-25T00:00:00Z","description":"Supplemental historical evidence"}]'::jsonb,
+  'unresolved','unresolved','Supplemental evidence added; conclusion remains unresolved.',
+  'No inferred source-group mapping.',
+  current_setting('test.annotation_id')::uuid
+);
+reset role;
+do $revision$
+begin
+  if (select count(*) from public.purchase_reconciliation_annotations)<>2
+     or not exists(select 1 from public.purchase_reconciliation_annotations
+                   where supersedes_annotation_id=current_setting('test.annotation_id')::uuid and revision_no=2)
+     or not exists(select 1 from public.purchase_reconciliation_annotations
+                   where id=current_setting('test.annotation_id')::uuid and revision_no=1) then
+    raise exception 'Superseding annotation did not preserve append-only revision history';
+  end if;
+end
+$revision$;
+
 -- Cross-tenant review must not disclose or approve the other company's case.
+select set_config('test.permissions','purchase_reconciliation_prepare,purchase_reconciliation_review',false);
 select set_config('test.company_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false);
 select set_config('request.jwt.claim.sub','90000000-0000-4000-8000-000000000003',false);
 set role authenticated;
@@ -223,7 +265,7 @@ begin
   if (select count(*) from public.ledger)<>7 then
     raise exception 'Ledger source rows were changed';
   end if;
-  if (select count(*) from public.audit_events where event_name like 'purchase_reconciliation_%')<>2 then
+  if (select count(*) from public.audit_events where event_name like 'purchase_reconciliation_%')<>3 then
     raise exception 'Expected one prepare and one review audit event';
   end if;
 end
