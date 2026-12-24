@@ -76,5 +76,6 @@ test('PostgreSQL 17 runtime covers audit rollback, idempotency, self-review, ten
   assert.match(runtime, /Cross-tenant review unexpectedly succeeded/)
   assert.match(runtime, /Annotation UPDATE unexpectedly succeeded/)
   assert.match(runtime, /Ledger source rows were changed/)
+  assert.match(runtime, /Superseding annotation did not preserve append-only revision history/)
   assert.match(workflow, /Purchase Reconciliation Annotation PostgreSQL 17 runtime/)
 })
