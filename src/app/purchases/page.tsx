@@ -91,6 +91,7 @@ export default function PurchasesPage() {
         return
       }
       if (loadedCompanyId && loadedCompanyId !== cid) {
+        setCanClassifyCurrency(false)
         setProducts([])
         setSuppliers([])
         setUoms(['ခု'])
