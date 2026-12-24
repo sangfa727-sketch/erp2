@@ -89,7 +89,7 @@ begin
       and (p_annotation_id is null or a.id = p_annotation_id)
     order by a.prepared_at desc, a.id
     limit p_page_size
-    offset ((p_page - 1) * p_page_size)
+    offset ((p_page::bigint - 1) * p_page_size)
   ) result_row;
 
   return jsonb_build_object(
