@@ -119,8 +119,15 @@ BEGIN
     v_previous_currency:=v_existing.purchase_currency_code;
     IF EXISTS(SELECT 1 FROM public.grn g WHERE g.purchase_id=p_purchase_id AND g.company_id=v_company)
        OR EXISTS(SELECT 1 FROM public.ap_payments ap WHERE ap.purchase_id=p_purchase_id AND ap.company_id=v_company)
-       OR EXISTS(SELECT 1 FROM public.purchase_shipment_costs sc WHERE sc.purchase_id=p_purchase_id AND sc.company_id=v_company) THEN
-      RAISE EXCEPTION 'Purchase currency and commercial terms are immutable after any receipt or payment activity'
+       OR EXISTS(SELECT 1 FROM public.purchase_shipment_costs sc WHERE sc.purchase_id=p_purchase_id AND sc.company_id=v_company)
+       OR EXISTS(
+         SELECT 1 FROM public.ledger l
+         WHERE l.company_id=v_company
+           AND (l.ref_id=p_purchase_id
+             OR (v_existing.ledger_entry_group_id IS NOT NULL
+                 AND l.entry_group_id=v_existing.ledger_entry_group_id))
+       ) THEN
+      RAISE EXCEPTION 'Purchase currency and commercial terms are immutable after receipt, payment, shipment cost, or ledger activity'
         USING ERRCODE='55000';
     END IF;
     IF v_currency<>'MMK' AND coalesce(v_existing.amount_paid,0)<>0 THEN
@@ -296,8 +303,17 @@ BEGIN
     END IF;
     IF EXISTS(SELECT 1 FROM public.grn g WHERE g.purchase_id=NEW.id AND g.company_id=NEW.company_id)
        OR EXISTS(SELECT 1 FROM public.ap_payments ap WHERE ap.purchase_id=NEW.id AND ap.company_id=NEW.company_id)
-       OR EXISTS(SELECT 1 FROM public.purchase_shipment_costs sc WHERE sc.purchase_id=NEW.id AND sc.company_id=NEW.company_id) THEN
-      RAISE EXCEPTION 'Purchase currency and prepayment are immutable after receipt or payment activity'
+       OR EXISTS(SELECT 1 FROM public.purchase_shipment_costs sc WHERE sc.purchase_id=NEW.id AND sc.company_id=NEW.company_id)
+       OR EXISTS(
+         SELECT 1 FROM public.ledger l
+         WHERE l.company_id=NEW.company_id
+           AND (l.ref_id=NEW.id
+             OR (OLD.ledger_entry_group_id IS NOT NULL
+                 AND l.entry_group_id=OLD.ledger_entry_group_id)
+             OR (NEW.ledger_entry_group_id IS NOT NULL
+                 AND l.entry_group_id=NEW.ledger_entry_group_id))
+       ) THEN
+      RAISE EXCEPTION 'Purchase currency and prepayment are immutable after receipt, payment, shipment cost, or ledger activity'
         USING ERRCODE='55000';
     END IF;
     IF NEW.purchase_currency_code IS NOT NULL AND NEW.purchase_currency_code<>'MMK'

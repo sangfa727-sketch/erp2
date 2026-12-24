@@ -79,6 +79,16 @@ INSERT INTO public.purchases(id,company_id,supplier_id,items_total,amount_paid,p
 VALUES('77777777-7777-4777-8777-777777777777',
        'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
        'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',10,0,0,0,false);
+-- A second pre-migration legacy Purchase is reserved for ledger-link immutability.
+INSERT INTO public.purchases(id,company_id,supplier_id,items_total,amount_paid,prepaid_amount,transport_fee,is_received)
+VALUES('88888888-8888-4888-8888-888888888888',
+       'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+       'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,0,false);
+-- A third pre-migration row has journal entries linked only by entry_group_id.
+INSERT INTO public.purchases(id,company_id,supplier_id,items_total,amount_paid,prepaid_amount,transport_fee,is_received)
+VALUES('99999999-9999-4999-8999-999999999999',
+       'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+       'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',200,0,0,0,false);
 CREATE TABLE public.currency_master(
  currency_code text PRIMARY KEY, currency_name text NOT NULL, minor_unit smallint NOT NULL,
  is_active boolean NOT NULL DEFAULT true
@@ -332,6 +342,68 @@ DECLARE
  v_product_count integer;
 BEGIN
  PERFORM set_config('test.user_id','dddddddd-dddd-4ddd-8ddd-dddddddddddd',false);
+
+ -- A legacy Purchase with any linked journal must not be reclassified,
+ -- even when it has no GRN/AP/Shipment row and the ledger group is attached.
+ -- Attach a journal to a row that was created before the currency migration.
+ UPDATE public.purchases
+ SET ledger_entry_group_id='aaaaaaaa-9999-4999-8999-999999999999'
+ WHERE id='88888888-8888-4888-8888-888888888888';
+ INSERT INTO public.ledger(company_id,account_code,debit,credit,ref_id,entry_group_id,description)
+ VALUES
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','1300',100,0,
+  '88888888-8888-4888-8888-888888888888','aaaaaaaa-9999-4999-8999-999999999999','legacy purchase journal'),
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','2100',0,100,
+  '88888888-8888-4888-8888-888888888888','aaaaaaaa-9999-4999-8999-999999999999','legacy purchase journal');
+ v_denied:=false;
+ BEGIN
+   PERFORM public.rpc_save_purchase_draft_currency_v1(
+     '88888888-8888-4888-8888-888888888888',
+     'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+     jsonb_build_array(jsonb_build_object(
+       'product_id','11111111-1111-4111-8111-111111111111','qty',1,'unit_price',100
+     )),0,'MMK'
+   );
+ EXCEPTION WHEN SQLSTATE '55000' THEN v_denied:=true;
+ END;
+ IF NOT v_denied OR (SELECT purchase_currency_code FROM public.purchases
+   WHERE id='88888888-8888-4888-8888-888888888888') IS NOT NULL THEN
+   RAISE EXCEPTION 'Currency RPC allowed reclassification after linked ledger activity';
+ END IF;
+ v_denied:=false;
+ BEGIN
+   UPDATE public.purchases SET purchase_currency_code='MMK'
+   WHERE id='88888888-8888-4888-8888-888888888888';
+ EXCEPTION WHEN SQLSTATE '55000' THEN v_denied:=true;
+ END;
+ IF NOT v_denied OR (SELECT purchase_currency_code FROM public.purchases
+   WHERE id='88888888-8888-4888-8888-888888888888') IS NOT NULL THEN
+   RAISE EXCEPTION 'Direct table update bypassed linked-ledger currency immutability';
+ END IF;
+
+ -- A simultaneous currency + NEW ledger-group assignment must not bypass the trigger.
+ -- These journal rows deliberately have no ref_id; only the NEW group can identify them.
+ INSERT INTO public.ledger(company_id,account_code,debit,credit,ref_id,entry_group_id,description)
+ VALUES
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','1300',200,0,NULL,
+  'aaaaaaaa-9998-4998-8998-999999999998','group-only legacy journal'),
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','2100',0,200,NULL,
+  'aaaaaaaa-9998-4998-8998-999999999998','group-only legacy journal');
+ v_denied:=false;
+ BEGIN
+   UPDATE public.purchases
+   SET purchase_currency_code='MMK',
+       ledger_entry_group_id='aaaaaaaa-9998-4998-8998-999999999998'
+   WHERE id='99999999-9999-4999-8999-999999999999';
+ EXCEPTION WHEN SQLSTATE '55000' THEN v_denied:=true;
+ END;
+ IF NOT v_denied
+    OR (SELECT purchase_currency_code FROM public.purchases
+        WHERE id='99999999-9999-4999-8999-999999999999') IS NOT NULL
+    OR (SELECT ledger_entry_group_id FROM public.purchases
+        WHERE id='99999999-9999-4999-8999-999999999999') IS NOT NULL THEN
+   RAISE EXCEPTION 'Combined currency and NEW ledger-group update bypassed immutability guard';
+ END IF;
 
  -- A historical row created before migration remains unclassified.
  IF (SELECT purchase_currency_code FROM public.purchases
