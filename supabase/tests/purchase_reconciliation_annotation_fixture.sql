@@ -15,7 +15,7 @@ as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
 
 create table public.companies(id uuid primary key);
 create table public.profiles(
-  id uuid primary key, company_id uuid not null, auth_user_id text,
+  id uuid primary key, company_id uuid not null, auth_user_id text, full_name text,
   role text not null default 'staff', is_active boolean default true,
   is_deleted boolean default false, created_at timestamptz default now()
 );
@@ -54,10 +54,10 @@ $function$;
 insert into public.companies values
  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
  ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
-insert into public.profiles(id,company_id,auth_user_id,role) values
- ('10000000-0000-4000-8000-000000000001','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','90000000-0000-4000-8000-000000000001','staff'),
- ('10000000-0000-4000-8000-000000000002','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','90000000-0000-4000-8000-000000000002','staff'),
- ('20000000-0000-4000-8000-000000000001','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','90000000-0000-4000-8000-000000000003','staff');
+insert into public.profiles(id,company_id,auth_user_id,full_name,role) values
+ ('10000000-0000-4000-8000-000000000001','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','90000000-0000-4000-8000-000000000001','Preparer One','staff'),
+ ('10000000-0000-4000-8000-000000000002','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','90000000-0000-4000-8000-000000000002','Reviewer Two','staff'),
+ ('20000000-0000-4000-8000-000000000001','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','90000000-0000-4000-8000-000000000003','Tenant B User','staff');
 insert into public.purchases(id,company_id,po_no) values
  ('30000000-0000-4000-8000-000000000001','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','PO-000012'),
  ('30000000-0000-4000-8000-000000000002','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','PO-OTHER');
