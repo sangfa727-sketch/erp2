@@ -62,6 +62,23 @@ begin
 end
 $audit_rollback$;
 
+-- Ungrouped Ledger rows cannot be represented as a complete source-group set.
+do $ungrouped$
+begin
+  begin
+    perform public.rpc_prepare_purchase_reconciliation_v1(
+      'PO-000012','60000000-0000-4000-8000-000000000008',
+      '30000000-0000-4000-8000-000000000001',
+      array['40000000-0000-4000-8000-000000000008'::uuid],
+      array['50000000-0000-4000-8000-000000000001'::uuid],
+      '[{"kind":"source","source":"fixture","reference":"ungrouped","captured_at":"2026-12-25T00:00:00Z","description":"Ungrouped ledger row"}]'::jsonb,
+      'unresolved','unresolved','Ungrouped source test');
+    raise exception 'Ungrouped Ledger entry was accepted';
+  exception when sqlstate '22023' then null;
+  end;
+end
+$ungrouped$;
+
 -- Prepare the annotation as actor 1.
 set role authenticated;
 select public.rpc_prepare_purchase_reconciliation_v1(
@@ -313,7 +330,7 @@ begin
     raise exception 'Review TRUNCATE unexpectedly succeeded';
   exception when sqlstate '55000' then null;
   end;
-  if (select count(*) from public.ledger)<>7 then
+  if (select count(*) from public.ledger)<>8 then
     raise exception 'Ledger source rows were changed';
   end if;
   if (select count(*) from public.audit_events where event_name like 'purchase_reconciliation_%')<>3 then
