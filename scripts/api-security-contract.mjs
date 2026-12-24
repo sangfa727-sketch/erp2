@@ -25,7 +25,7 @@ const checks = [
   ['AI Execute route independently returns a non-cacheable 404', aiExecute.includes("status: 404") && aiExecute.includes("'Cache-Control': 'no-store'")],
   ['AI Execute route does not parse or execute request payloads', !aiExecute.includes('req.json()') && !aiExecute.includes('.rpc(')],
   ['AI Execute route contains no privileged key, tenant, or actor fallback', !/SUPABASE_SERVICE_ROLE_KEY|COMPANY_ID|DEFAULT_STAFF_ID|staff_id/.test(aiExecute)],
-  ['AI Execute route documents the security gates required before re-enablement', ['verified Supabase identity', 'server-derived company/actor context', 'per-action RBAC', 'database-side authorization'].every(term => aiExecuteNormalized.includes(term))],
+  ['AI Execute route documents the security gates required before re-enablement', ['verified Supabase identity', 'server-derived company/actor context', 'per-action RBAC', 'tenant-scoped data validation', 'database-side authorization'].every(term => aiExecuteNormalized.includes(term))],
   ['support APIs remain covered by the global proxy matcher', proxy.includes("matcher: ['/((?!_next/static|_next/image|favicon.ico).*)']")],
   ['AI config, inbound support message, and pending-order handlers still exist for controlled future re-enablement', supportRoutes.every(source => source.includes('export async function'))],
 ]
