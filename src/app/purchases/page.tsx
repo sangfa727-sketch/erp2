@@ -864,7 +864,7 @@ export default function PurchasesPage() {
               <div className="rounded-lg border border-warning-border bg-warning-bg p-3 text-xs text-warning mb-4">ဤလုပ်ဆောင်ချက်သည် Currency အမျိုးအစားကိုသာ သတ်မှတ်သည်။ ငွေပမာဏ၊ Unit Price၊ Stock သို့မဟုတ် Ledger ကို Convert မလုပ်ပါ။ Receipt၊ Prepayment၊ GRN၊ AP၊ Shipment Cost သို့မဟုတ် Ledger Activity ရှိသော Purchase များကို ပုံမှန် Classification မလုပ်နိုင်ပါ။</div>
               <label className="block text-xs font-medium mb-1">အတည်ပြုထားသော Source Currency</label>
               <ERPSelect value={classificationCurrency} onChange={e=>setClassificationCurrency(e.target.value)} className="w-full min-h-11 border rounded-lg p-2 mb-3">
-                <option value="">{`Currency ရွေးချယ်ပါ`}</option>{activeCurrencies.map(currency => <option key={currency.currency_code} value={currency.currency_code}>{currency.currency_code} — {currency.currency_name}</option>)}
+                <option value="">Currency ရွေးချယ်ပါ</option>{activeCurrencies.map(currency => <option key={currency.currency_code} value={currency.currency_code}>{currency.currency_code} — {currency.currency_name}</option>)}
               </ERPSelect>
               <label className="block text-xs font-medium mb-1">အကြောင်းပြချက် (၁–၅၀၀)</label>
               <textarea value={classificationReason} onChange={e=>setClassificationReason(e.target.value)} maxLength={500} rows={3} className="w-full border rounded-lg p-2 text-sm mb-3" placeholder="Invoice / PO အထောက်အထားအပေါ် အခြေခံ၍..."/>
