@@ -53,7 +53,8 @@ create table public.purchase_reconciliation_reviews (
   request_id uuid not null,
   payload_hash text not null check (payload_hash ~ '^[0-9a-f]{32}$'),
   reviewer_profile_id uuid not null,
-  decision text not null check (decision in ('approved','rejected')),
+  accounting_net_effect_decision text not null check (accounting_net_effect_decision in ('approved','rejected')),
+  source_group_linkage_decision text not null check (source_group_linkage_decision in ('approved','rejected')),
   review_note text not null check (length(btrim(review_note)) between 1 and 4000),
   reviewed_at timestamptz not null default clock_timestamp(),
   constraint purchase_recon_review_once_uq unique(company_id,annotation_id),
@@ -250,7 +251,8 @@ $function$;
 create or replace function public.rpc_review_purchase_reconciliation_v1(
   p_annotation_id uuid,
   p_request_id uuid,
-  p_decision text,
+  p_accounting_net_effect_decision text,
+  p_source_group_linkage_decision text,
   p_review_note text
 )
 returns jsonb
@@ -281,11 +283,12 @@ begin
     raise exception 'Active company profile not found' using errcode='42501';
   end if;
   if p_request_id is null or p_annotation_id is null
-     or p_decision is null or p_decision not in ('approved','rejected')
+     or p_accounting_net_effect_decision is null or p_accounting_net_effect_decision not in ('approved','rejected')
+     or p_source_group_linkage_decision is null or p_source_group_linkage_decision not in ('approved','rejected')
      or nullif(btrim(p_review_note),'') is null or length(p_review_note)>4000 then
     raise exception 'Invalid reconciliation review payload' using errcode='22023';
   end if;
-  v_payload_hash := md5(jsonb_build_object('annotation_id',p_annotation_id,'decision',p_decision,'note',btrim(p_review_note))::text);
+  v_payload_hash := md5(jsonb_build_object('annotation_id',p_annotation_id,'accounting_decision',p_accounting_net_effect_decision,'linkage_decision',p_source_group_linkage_decision,'note',btrim(p_review_note))::text);
   perform pg_advisory_xact_lock(hashtextextended(v_company_id::text||':'||p_request_id::text,0));
   select * into v_existing from public.purchase_reconciliation_reviews
   where company_id=v_company_id and request_id=p_request_id;
@@ -306,13 +309,14 @@ begin
     raise exception 'Preparer cannot review their own annotation' using errcode='42501';
   end if;
   insert into public.purchase_reconciliation_reviews(
-    company_id,annotation_id,request_id,payload_hash,reviewer_profile_id,decision,review_note
-  ) values(v_company_id,p_annotation_id,p_request_id,v_payload_hash,v_reviewer_id,p_decision,btrim(p_review_note))
+    company_id,annotation_id,request_id,payload_hash,reviewer_profile_id,accounting_net_effect_decision,source_group_linkage_decision,review_note
+  ) values(v_company_id,p_annotation_id,p_request_id,v_payload_hash,v_reviewer_id,p_accounting_net_effect_decision,p_source_group_linkage_decision,btrim(p_review_note))
   returning id into v_review_id;
   insert into public.audit_events(company_id,user_id,request_id,event_name,payload_json)
   values(v_company_id,v_reviewer_id,p_request_id,'purchase_reconciliation_reviewed',
     jsonb_build_object('annotation_id',p_annotation_id,'review_id',v_review_id,
-      'decision',p_decision,'preparer_profile_id',v_preparer_id,
+      'accounting_net_effect_decision',p_accounting_net_effect_decision,
+      'source_group_linkage_decision',p_source_group_linkage_decision,'preparer_profile_id',v_preparer_id,
       'financial_posting_created',false));
   return jsonb_build_object('success',true,'review_id',v_review_id,'idempotent_replay',false);
 end;
@@ -320,7 +324,7 @@ $function$;
 
 revoke all on function public.rpc_prepare_purchase_reconciliation_v1(text,uuid,uuid,uuid[],uuid[],jsonb,text,text,text,text,uuid)
   from public,anon,service_role;
-revoke all on function public.rpc_review_purchase_reconciliation_v1(uuid,uuid,text,text)
+revoke all on function public.rpc_review_purchase_reconciliation_v1(uuid,uuid,text,text,text)
   from public,anon,service_role;
 grant execute on function public.rpc_prepare_purchase_reconciliation_v1(text,uuid,uuid,uuid[],uuid[],jsonb,text,text,text,text,uuid)
   to authenticated;
