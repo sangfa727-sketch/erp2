@@ -352,15 +352,23 @@ BEGIN
   -- require this sensitive action grant for every non-Owner actor. This avoids
   -- accidental inheritance from a broad Purchase permission in any caller.
   PERFORM public.fn_assert_manual_permission(ARRAY['purchase_currency_classify']::text[]);
-  IF v_actor_role IS DISTINCT FROM 'owner'
-     AND NOT (
-       (v_actor_permissions IS NOT NULL
-        AND v_actor_permissions && ARRAY['all','purchase_currency_classify']::text[])
-       OR
-       (v_actor_permissions IS NULL AND jsonb_typeof(v_actor_role_permissions)='array'
-        AND (v_actor_role_permissions ? 'all' OR v_actor_role_permissions ? 'purchase_currency_classify'))
-     ) THEN
-    RAISE EXCEPTION 'Purchase currency classification permission is required' USING ERRCODE='42501';
+  IF v_actor_role IS DISTINCT FROM 'owner' THEN
+    IF v_actor_permissions IS NOT NULL THEN
+      IF NOT EXISTS (
+        SELECT 1 FROM unnest(v_actor_permissions) AS granted(permission)
+        WHERE lower(btrim(granted.permission)) IN ('all','purchase_currency_classify')
+      ) THEN
+        RAISE EXCEPTION 'Purchase currency classification permission is required' USING ERRCODE='42501';
+      END IF;
+    ELSE
+      IF jsonb_typeof(v_actor_role_permissions) IS DISTINCT FROM 'array'
+         OR NOT EXISTS (
+           SELECT 1 FROM jsonb_array_elements_text(v_actor_role_permissions) AS granted(permission)
+           WHERE lower(btrim(granted.permission)) IN ('all','purchase_currency_classify')
+         ) THEN
+        RAISE EXCEPTION 'Purchase currency classification permission is required' USING ERRCODE='42501';
+      END IF;
+    END IF;
   END IF;
 
   IF p_purchase_id IS NULL OR p_request_id IS NULL THEN
