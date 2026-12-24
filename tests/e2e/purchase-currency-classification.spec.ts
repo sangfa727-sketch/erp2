@@ -28,12 +28,18 @@ async function login(page: Page, email: string) {
   await page.locator('[data-stailla-transition="true"]').waitFor({ state: 'detached', timeout: 20000 })
 }
 
-async function installPurchaseApi(page: Page) {
+async function installPurchaseApi(page: Page, options: { failRefreshAfterClassify?: boolean } = {}) {
   const purchase: Record<string, any> = { ...legacyPurchase, supplier: { ...legacyPurchase.supplier }, items: [] as any[] }
   const classificationCalls: Record<string, unknown>[] = []
   let failFirstAttempt = true
+  let failNextListRefresh = false
 
   await page.route('**/rest/v1/rpc/rpc_purchases_page_v1', async route => {
+    if (failNextListRefresh) {
+      failNextListRefresh = false
+      await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ message: 'Temporary list refresh failure' }) })
+      return
+    }
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -64,6 +70,7 @@ async function installPurchaseApi(page: Page) {
       return
     }
     purchase.purchase_currency_code = String(body.p_currency_code)
+    if (options.failRefreshAfterClassify) failNextListRefresh = true
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -122,6 +129,30 @@ test('Owner classifies one eligible legacy Purchase with evidence and without am
   expect(String(api.classificationCalls[0].p_idempotency_key)).toMatch(/^[0-9a-f-]{36}$/i)
   expect(api.classificationCalls[1].p_request_id).toBe(api.classificationCalls[0].p_request_id)
   expect(api.classificationCalls[1].p_idempotency_key).toBe(api.classificationCalls[0].p_idempotency_key)
+  expect(api.purchase.purchase_currency_code).toBe('MMK')
+  expect(api.purchase.grand_total).toBe(100)
+  expect(api.purchase.items_total).toBe(100)
+})
+
+test('Committed classification remains visible when the follow-up list refresh fails', async ({ page }) => {
+  const api = await installPurchaseApi(page, { failRefreshAfterClassify: true })
+  await login(page, 'owner@currency.test')
+  await page.goto('/purchases')
+
+  const row = page.locator('table tbody tr').filter({ hasText: 'PO-LEGACY-E2E-001' })
+  await expect(row).toBeVisible()
+  await row.getByRole('button', { name: 'Currency သတ်မှတ်', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Legacy Purchase Currency အတည်ပြုခြင်း' })).toBeVisible()
+  await page.locator('.erp-select-trigger').last().click()
+  await page.getByRole('option', { name: 'MMK — Myanmar Kyat' }).click()
+  await page.getByPlaceholder('Invoice / PO အထောက်အထားအပေါ် အခြေခံ၍...').fill('Verified supplier invoice')
+  await page.getByPlaceholder('Invoice No, document reference, verified source...').fill('Supplier invoice INV-E2E-REFRESH')
+  await page.getByRole('button', { name: 'အတည်ပြုပြီး သတ်မှတ်မည်' }).click()
+
+  await expect(page.getByRole('heading', { name: 'Legacy Purchase Currency အတည်ပြုခြင်း' })).toHaveCount(0)
+  await expect(page.locator('p[role="alert"]')).toContainText('သတ်မှတ်ပြီးပါပြီ။ စာရင်းအသစ်ပြန်ဖတ်ရန် မအောင်မြင်ပါ')
+  await expect(row).toContainText('MMK 100')
+  await expect(row.getByRole('button', { name: 'Currency သတ်မှတ်', exact: true })).toHaveCount(0)
   expect(api.purchase.purchase_currency_code).toBe('MMK')
   expect(api.purchase.grand_total).toBe(100)
   expect(api.purchase.items_total).toBe(100)
