@@ -39,6 +39,7 @@ const checks = [
   ['direct Purchase currency updates are blocked outside the classification RPC', classification.includes('purchase_currency_classification_write_guard') && classification.includes('REVOKE UPDATE(purchase_currency_code) ON public.purchases FROM authenticated')],
   ['authenticated callers cannot spoof the classification GUC to bypass the trigger', classification.includes("current_user <> 'postgres'") && runtime.includes('Authenticated caller spoofed the currency classification GUC and bypassed the write guard')],
   ['Purchase UI exposes one-row classification with evidence and retry guard', page.includes('rpc_classify_legacy_purchase_currency_v1') && page.includes('classificationInFlightRef') && page.includes('classificationEvidence') && page.includes('Currency သတ်မှတ်')],
+  ['Purchase UI distinguishes committed classification from a later list-refresh failure', page.includes('classification succeeded but list refresh failed') && page.includes('Currency ကို အတည်ပြုပြီး သတ်မှတ်ပြီးပါပြီ')],
 
 ]
 
