@@ -16,7 +16,16 @@ const currencyUsers = {
   'staff-purchase@purchase.test': { id: 'dddddddd-dddd-4ddd-8ddd-ddddddddddd0', profileId: '55555555-5555-4555-8555-555555555555', role: 'staff', permissions: ['purchases'], name: 'Purchase Staff' },
 }
 const currencyCompanyId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
-const currencies = ['MMK', 'USD', 'EUR', 'THB'].map((currency_code) => ({ currency_code, currency_name: ({ MMK: 'Myanmar Kyat', USD: 'US Dollar', EUR: 'Euro', THB: 'Thai Baht' })[currency_code], minor_unit: currency_code === 'MMK' ? 0 : 2, is_active: true }))
+const currencyCatalog = [
+  ['MMK', 'Myanmar Kyat', 2], ['USD', 'US Dollar', 2], ['THB', 'Thai Baht', 2],
+  ['SGD', 'Singapore Dollar', 2], ['CNY', 'Chinese Yuan', 2], ['EUR', 'Euro', 2],
+  ['GBP', 'Pound Sterling', 2], ['JPY', 'Japanese Yen', 0], ['INR', 'Indian Rupee', 2],
+  ['MYR', 'Malaysian Ringgit', 2], ['LAK', 'Lao Kip', 2], ['VND', 'Vietnamese Dong', 0],
+  ['IDR', 'Indonesian Rupiah', 2], ['AED', 'UAE Dirham', 2], ['KRW', 'South Korean Won', 0],
+]
+const currencies = currencyCatalog.map(([currency_code, currency_name, minor_unit]) => ({
+  currency_code, currency_name, minor_unit, is_active: true,
+}))
 function currentCurrencyUser(request) {
   const token = request.headers.authorization?.replace(/^Bearer /, '')
   return Object.values(currencyUsers).find(user => token === `ci-${user.role}-${user.id}`) || null
