@@ -207,7 +207,10 @@ VALUES
  ('70000000-0000-4000-8000-000000000001','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,0,false),
  ('70000000-0000-4000-8000-000000000002','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,10,false),
  ('70000000-0000-4000-8000-000000000003','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeef',100,0,0,0,false),
- ('70000000-0000-4000-8000-000000000004','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,0,false);
+ ('70000000-0000-4000-8000-000000000004','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,0,false),
+ ('70000000-0000-4000-8000-000000000005','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,0,false);
+INSERT INTO public.purchase_items(id,purchase_id,product_id,qty,unit_price,received_qty)
+VALUES('72000000-0000-4000-8000-000000000005','70000000-0000-4000-8000-000000000005','11111111-1111-4111-8111-111111111111',1,100,1);
 INSERT INTO public.company_currency_settings(company_id,functional_currency_code)
 VALUES('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','MMK')
 ON CONFLICT(company_id) DO NOTHING;
@@ -315,6 +318,19 @@ BEGIN
     OR (SELECT purchase_currency_code FROM public.purchases
         WHERE id='70000000-0000-4000-8000-000000000004')<>'USD' THEN
    RAISE EXCEPTION 'Eligible foreign Purchase classification failed despite configured functional currency';
+ END IF;
+
+ -- A legacy row with item-level received quantity is ineligible even if no GRN header exists.
+ v_denied:=false;
+ BEGIN
+   PERFORM public.rpc_classify_legacy_purchase_currency_v1(
+     '70000000-0000-4000-8000-000000000005','MMK','Verified receipt history','Legacy received item',
+     '71000000-0000-4000-8000-000000000006','classify-received-001');
+ EXCEPTION WHEN SQLSTATE '55000' THEN v_denied:=true;
+ END;
+ IF NOT v_denied OR (SELECT purchase_currency_code FROM public.purchases
+   WHERE id='70000000-0000-4000-8000-000000000005') IS NOT NULL THEN
+   RAISE EXCEPTION 'Item-level received quantity was not treated as historical receipt activity';
  END IF;
 
  -- A Purchase in another tenant is invisible to this actor.
