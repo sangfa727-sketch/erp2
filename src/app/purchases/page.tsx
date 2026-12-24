@@ -45,6 +45,13 @@ export default function PurchasesPage() {
   const amountPaidInputRef = useRef<HTMLInputElement|null>(null)
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState('')
+  const [classificationPurchase, setClassificationPurchase] = useState<any>(null)
+  const [classificationCurrency, setClassificationCurrency] = useState('')
+  const [classificationReason, setClassificationReason] = useState('')
+  const [classificationEvidence, setClassificationEvidence] = useState('')
+  const [classificationSaving, setClassificationSaving] = useState(false)
+  const classificationInFlightRef = useRef(false)
+  const classificationRequestRef = useRef<{purchaseId:string;requestId:string;idempotencyKey:string}|null>(null)
   const [supplierId, setSupplierId] = useState('')
   const [purchaseCurrencyCode, setPurchaseCurrencyCode] = useState('MMK')
   const [payType, setPayType] = useState<'cash'|'credit'>('cash')
@@ -334,6 +341,39 @@ export default function PurchasesPage() {
     })
   }
 
+  const openClassification = (purchase:any) => {
+    if (!purchase?.id || purchase.purchase_currency_code) return
+    setClassificationPurchase(purchase); setClassificationCurrency(''); setClassificationReason(''); setClassificationEvidence('')
+    classificationRequestRef.current = { purchaseId: purchase.id, requestId: crypto.randomUUID(), idempotencyKey: crypto.randomUUID() }
+  }
+
+  const handleClassifyCurrency = async () => {
+    const purchase = classificationPurchase
+    if (!purchase?.id || classificationInFlightRef.current) return
+    const reason = classificationReason.trim(), evidence = classificationEvidence.trim()
+    if (!classificationCurrency) { setMsg('အတည်ပြုထားသော Purchase Currency ကို ရွေးချယ်ပါ။'); return }
+    if (!reason || reason.length > 500) { setMsg('အကြောင်းပြချက်ကို စာလုံး ၁ မှ ၅၀၀ အတွင်း ဖြည့်ပါ။'); return }
+    if (!evidence || evidence.length > 1000) { setMsg('အထောက်အထားရင်းမြစ်ကို ၁ မှ ၁၀၀၀ စာလုံးအတွင်း ဖြည့်ပါ။'); return }
+    const request = classificationRequestRef.current
+    if (!request || request.purchaseId !== purchase.id) { setMsg('Request identity မရှိပါ။ Modal ကို ပြန်ဖွင့်ပါ။'); return }
+    classificationInFlightRef.current = true; setClassificationSaving(true); setMsg('')
+    try {
+      const { data, error } = await supabase.rpc('rpc_classify_legacy_purchase_currency_v1', {
+        p_purchase_id: purchase.id, p_currency_code: classificationCurrency, p_reason: reason,
+        p_source_evidence: evidence, p_request_id: request.requestId, p_idempotency_key: request.idempotencyKey,
+      })
+      if (error) throw error
+      if (!data?.success || data.purchase_id !== purchase.id || data.purchase_currency_code !== classificationCurrency) throw new Error('Purchase currency classification was not confirmed')
+      classificationRequestRef.current = null; setClassificationPurchase(null); setClassificationReason(''); setClassificationEvidence(''); setClassificationCurrency(''); setMsg('')
+      await fetchAll(false, page, appliedSearch)
+    } catch (error) {
+      const dbError = error as { code?: string; message?: string }
+      console.error('[Purchases] currency classification failed:', { code: dbError?.code || 'UNKNOWN', message: dbError?.message || 'Unknown error' })
+      if (dbError?.code === '42501') setMsg('Currency Classification လုပ်ပိုင်ခွင့် မရှိပါ။ Owner/Admin Permission ကို စစ်ဆေးပါ။')
+      else if (dbError?.code === '55000') setMsg('ဤ Purchase တွင် လက်ခံမှု၊ ကြိုတင်ငွေ သို့မဟုတ် Accounting မှတ်တမ်း ရှိနိုင်သည်။ Reconciliation စစ်ဆေးမှု လိုအပ်ပါသည်။')
+      else setMsg('Currency Classification မအောင်မြင်ပါ။ ဖြည့်ထားသော အချက်အလက်များကို မပျောက်စေဘဲ ပြန်ကြိုးစားနိုင်ပါသည်။')
+    } finally { classificationInFlightRef.current = false; setClassificationSaving(false) }
+  }
   const handleSave = async()=>{
     // Capture the operation identity before any asynchronous work. An edit must
     // never fall through to the RPC's INSERT path with a null purchase id.
