@@ -1,7 +1,13 @@
 \set ON_ERROR_STOP on
 set role authenticated;
 select set_config('app.company_id','11111111-1111-1111-1111-111111111111',false);
-select set_config('test.permissions','',false);
+select set_config('test.permissions','',false);do $shipment_denied$
+begin
+ begin
+  perform * from public.rpc_shipment_purchase_lookup_v1(public.get_my_company_id(),200);
+  raise exception 'Shipment Purchase lookup accepted missing permission';
+ exception when insufficient_privilege then null; end;
+end $shipment_denied$;
 do $denied$
 begin
  begin
@@ -25,7 +31,12 @@ begin
   raise exception 'Purchase detail accepted missing permissions';
  exception when insufficient_privilege then null; end;
 end $denied$;
-select set_config('test.permissions','purchases',false);
+select set_config('test.permissions','purchases',false);do $shipment_authorized$
+declare v_count integer;
+begin
+ select count(*) into v_count from public.rpc_shipment_purchase_lookup_v1(public.get_my_company_id(),200);
+ if v_count <> 1 then raise exception 'Shipment Purchase lookup authorized result mismatch'; end if;
+end $shipment_authorized$;
 do $purchase_only$
 begin
  perform public.rpc_purchases_page_v1(public.get_my_company_id(),' ',1,10);
