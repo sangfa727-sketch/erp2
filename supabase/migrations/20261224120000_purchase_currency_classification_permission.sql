@@ -17,8 +17,8 @@ declare
   v_actor_role text;
   v_old_ceiling text[];
   v_requested text[];
-  v_target_effective text[];
   v_new_ceiling text[];
+  v_target_effective text[];
   v_allowed text[] := array[
     'pos','products','inventory','customers','suppliers','purchases','grn',
     'shipments','expenses','reports','sales_return','damaged_stock','ar','ap',
@@ -48,12 +48,11 @@ begin
 
   select c.admin_permission_ceiling into v_old_ceiling
   from public.companies c where c.id=v_company_id for update;
-
   if v_old_ceiling is null then
     raise exception 'Admin permission ceiling is not initialized' using errcode='55000';
   end if;
 
-  select p.company_id, lower(btrim(coalesce(p.role,'')))
+  select p.company_id,lower(btrim(coalesce(p.role,'')))
     into v_target_company,v_target_role
   from public.profiles p
   where p.id=p_profile_id
@@ -73,59 +72,43 @@ begin
 
   if exists (
     select 1 from unnest(v_requested) permission
-    where permission = 'all'
-       or not (permission = any(v_allowed))
+    where permission='all' or not (permission=any(v_allowed))
   ) then
     raise exception 'One or more Admin permissions are not valid system modules' using errcode='22023';
   end if;
 
-  -- Keep only grants that were already effective under the previous ceiling
-  -- for every other active Admin. This prevents dormant grants being revived.
+  -- Normalize peer Admin grants against the old ceiling before expanding it.
   update public.profiles p
-  set permissions = coalesce((
+  set permissions=coalesce((
     select array_agg(distinct granted order by granted)
     from unnest(coalesce(p.permissions,array[]::text[])) granted
-    where granted = any(v_old_ceiling)
-      and granted = any(v_allowed)
+    where granted=any(v_old_ceiling) and granted=any(v_allowed)
   ),array[]::text[])
   where p.company_id=v_company_id
     and lower(btrim(coalesce(p.role,'')))='admin'
     and coalesce(p.is_active,true)
-    and not coalesce(p.is_deleted,false);
+    and not coalesce(p.is_deleted,false)
+    and p.id<>p_profile_id;
 
-  -- Reduce the target to requested grants already allowed by the old ceiling
-  -- before changing the ceiling. This keeps the existing subset trigger valid.
+  -- Reduce the target to its currently effective grants before expanding the
+  -- ceiling. The helper preserves this target separately while normalizing peers.
   select coalesce(array_agg(distinct permission order by permission),array[]::text[])
     into v_target_effective
   from unnest(v_requested) permission
-  where permission = any(v_old_ceiling);
+  where exists (
+    select 1 from unnest(v_old_ceiling) old_grant
+    where lower(btrim(old_grant))=lower(btrim(permission))
+  );
 
   update public.profiles
   set permissions=v_target_effective
   where id=p_profile_id and company_id=v_company_id;
 
-  -- Recompute from requested grants plus effective peer grants. Dormant grants
-  -- on peer Admins were removed above.
-  select coalesce(array_agg(distinct permission order by permission),array[]::text[])
-    into v_new_ceiling
-  from (
-    select unnest(v_requested) permission
-    union
-    select unnest(coalesce(p.permissions,array[]::text[])) permission
-    from public.profiles p
-    where p.company_id=v_company_id
-      and lower(btrim(coalesce(p.role,'')))='admin'
-      and coalesce(p.is_active,true)
-      and not coalesce(p.is_deleted,false)
-      and p.id <> p_profile_id
-  ) grants;
+  v_new_ceiling := public.fn_recompute_admin_permission_ceiling(
+    v_company_id,p_profile_id,v_requested
+  );
 
-  update public.companies
-  set admin_permission_ceiling=v_new_ceiling
-  where id=v_company_id;
-
-  -- Apply newly requested grants after the ceiling expansion has committed
-  -- within this same transaction.
+  -- Apply newly requested permissions only after the expanded ceiling exists.
   update public.profiles
   set permissions=v_requested
   where id=p_profile_id and company_id=v_company_id;
