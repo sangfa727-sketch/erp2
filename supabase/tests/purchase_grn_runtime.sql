@@ -219,13 +219,21 @@ INSERT INTO public.profiles(id,auth_user_id,company_id,role,permissions,full_nam
   'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','staff',ARRAY['purchases']::text[],'Classification Denied Staff'),
  ('cccccccc-cccc-4ccc-8ccc-cccccccccccf','dddddddd-dddd-4ddd-8ddd-dddddddddddf',
   'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','staff',ARRAY['purchases','purchase_currency_classify']::text[],'Classification Staff');
+INSERT INTO public.roles(id,company_id,name,permissions)
+VALUES('cccccccc-cccc-4ccc-8ccc-cccccccccd01','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+       'Purchase Currency Classifier','["purchases","purchase_currency_classify"]'::jsonb);
+INSERT INTO public.profiles(id,auth_user_id,company_id,role,permissions,full_name,role_id)
+VALUES('cccccccc-cccc-4ccc-8ccc-cccccccccd02','dddddddd-dddd-4ddd-8ddd-ddddddddddc0',
+       'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','staff',NULL,'Role Template Classifier',
+       'cccccccc-cccc-4ccc-8ccc-cccccccccd01');
 INSERT INTO public.purchases(id,company_id,supplier_id,items_total,amount_paid,prepaid_amount,transport_fee,is_received)
 VALUES
  ('70000000-0000-4000-8000-000000000001','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,0,false),
  ('70000000-0000-4000-8000-000000000002','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,10,false),
  ('70000000-0000-4000-8000-000000000003','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeef',100,0,0,0,false),
  ('70000000-0000-4000-8000-000000000004','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,0,false),
- ('70000000-0000-4000-8000-000000000005','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,0,false);
+ ('70000000-0000-4000-8000-000000000005','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,0,false),
+ ('70000000-0000-4000-8000-000000000006','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',100,0,0,0,false);
 INSERT INTO public.purchase_items(id,purchase_id,product_id,qty,unit_price,received_qty)
 VALUES('72000000-0000-4000-8000-000000000005','70000000-0000-4000-8000-000000000005','11111111-1111-4111-8111-111111111111',1,100,1);
 INSERT INTO public.company_currency_settings(company_id,functional_currency_code)
@@ -294,6 +302,24 @@ BEGIN
  WHERE event_name='purchase_currency_classified'
    AND request_id='71000000-0000-4000-8000-000000000002';
  IF v_audit_count<>1 THEN RAISE EXCEPTION 'Classification audit event missing or duplicated'; END IF;
+
+ -- A Staff actor with NULL individual permissions must inherit the action from
+ -- the active company Role Template, matching fn_has_manual_permission semantics.
+ PERFORM set_config('test.user_id','dddddddd-dddd-4ddd-8ddd-ddddddddddc0',false);
+ v_result:=public.rpc_classify_legacy_purchase_currency_v1(
+   '70000000-0000-4000-8000-000000000006','MMK','Verified role-template permission',
+   'Role Template RT-CLASSIFIER-001','71000000-0000-4000-8000-000000000007','classify-role-template-001');
+ IF coalesce((v_result->>'success')::boolean,false) IS NOT TRUE
+    OR (SELECT purchase_currency_code FROM public.purchases
+        WHERE id='70000000-0000-4000-8000-000000000006')<>'MMK' THEN
+   RAISE EXCEPTION 'Role Template classification permission was not honored';
+ END IF;
+ IF (SELECT count(*) FROM public.audit_events
+     WHERE event_name='purchase_currency_classified'
+       AND request_id='71000000-0000-4000-8000-000000000007')<>1 THEN
+   RAISE EXCEPTION 'Role Template classification audit event missing or duplicated';
+ END IF;
+ PERFORM set_config('test.user_id','dddddddd-dddd-4ddd-8ddd-dddddddddddf',false);
 
  -- Exact retry must return stored response and create no duplicate audit.
  v_result:=public.rpc_classify_legacy_purchase_currency_v1(
