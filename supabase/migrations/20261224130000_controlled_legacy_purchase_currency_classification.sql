@@ -104,17 +104,29 @@ BEFORE UPDATE OR DELETE ON public.purchase_currency_classification_requests
 FOR EACH ROW EXECUTE FUNCTION public.fn_guard_purchase_currency_classification_request_immutable();
 REVOKE ALL ON FUNCTION public.fn_guard_purchase_currency_classification_request_immutable() FROM PUBLIC,anon,authenticated,service_role;
 
--- Prevent direct authenticated updates of the currency column. Only the
--- dedicated SECURITY DEFINER RPC may set the transaction-local guard flag.
+-- A caller-settable GUC is not an authorization boundary. Use a private,
+-- transaction/backend/Purchase-scoped capability row written only by the
+-- SECURITY DEFINER workflows. The caller has no table privileges.
+CREATE TABLE public.purchase_currency_write_authorizations (
+  transaction_id bigint NOT NULL,
+  backend_pid integer NOT NULL,
+  purchase_id uuid NOT NULL,
+  PRIMARY KEY(transaction_id,backend_pid,purchase_id)
+);
+ALTER TABLE public.purchase_currency_write_authorizations ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.purchase_currency_write_authorizations FROM PUBLIC,anon,authenticated,service_role;
+
 CREATE OR REPLACE FUNCTION public.fn_guard_purchase_currency_classification_write()
-RETURNS trigger LANGUAGE plpgsql
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp
 AS $fn$
 BEGIN
   IF NEW.purchase_currency_code IS DISTINCT FROM OLD.purchase_currency_code
-     AND (
-       coalesce(current_setting('app.purchase_currency_classification_rpc',true),'') <> 'on'
-       OR current_user <> 'postgres'
+     AND NOT EXISTS (
+       SELECT 1 FROM public.purchase_currency_write_authorizations a
+       WHERE a.transaction_id=txid_current()
+         AND a.backend_pid=pg_backend_pid()
+         AND a.purchase_id=NEW.id
      ) THEN
     RAISE EXCEPTION 'Purchase currency must be classified through the controlled classification workflow'
       USING ERRCODE='42501';
@@ -281,7 +293,8 @@ BEGIN
   END IF;
 
   IF p_purchase_id IS NULL THEN
-    PERFORM set_config('app.purchase_currency_classification_rpc','on',true);
+    INSERT INTO public.purchase_currency_write_authorizations(transaction_id,backend_pid,purchase_id)
+    VALUES(txid_current(),pg_backend_pid(),v_purchase_id);
     UPDATE public.purchases p
     SET purchase_currency_code=v_currency
     WHERE p.id=v_purchase_id AND p.company_id=v_company
@@ -293,7 +306,9 @@ BEGIN
       RAISE EXCEPTION 'Purchase currency cannot be changed after receiving or payment activity'
         USING ERRCODE='55000';
     END IF;
-    PERFORM set_config('app.purchase_currency_classification_rpc','off',true);
+    DELETE FROM public.purchase_currency_write_authorizations
+    WHERE transaction_id=txid_current() AND backend_pid=pg_backend_pid()
+      AND purchase_id=v_purchase_id;
   END IF;
 
   INSERT INTO public.audit_events(company_id,user_id,event_name,payload_json)
@@ -459,16 +474,17 @@ BEGIN
       USING ERRCODE='55000';
   END IF;
 
-  PERFORM set_config('app.purchase_currency_classification_rpc','on',true);
+  INSERT INTO public.purchase_currency_write_authorizations(transaction_id,backend_pid,purchase_id)
+  VALUES(txid_current(),pg_backend_pid(),v_purchase.id);
   UPDATE public.purchases
   SET purchase_currency_code=v_currency
   WHERE id=v_purchase.id AND company_id=v_company AND purchase_currency_code IS NULL;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Purchase currency classification lost its eligibility race' USING ERRCODE='40001';
   END IF;
-  -- Keep the privileged trigger flag scoped to the one protected UPDATE only,
-  -- even when the RPC is called inside a larger transaction/test harness.
-  PERFORM set_config('app.purchase_currency_classification_rpc','off',true);
+  DELETE FROM public.purchase_currency_write_authorizations
+  WHERE transaction_id=txid_current() AND backend_pid=pg_backend_pid()
+    AND purchase_id=v_purchase.id;
 
   v_response:=jsonb_build_object(
     'success',true,
