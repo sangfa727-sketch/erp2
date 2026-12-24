@@ -13,7 +13,7 @@ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]
 function uuidArray(s:string,label:string){let v:unknown;try{v=JSON.parse(s)}catch{throw Error(label+' သည် JSON array ဖြစ်ရပါမည်။')}if(!Array.isArray(v)||!v.length||v.length>500||v.some(x=>typeof x!=='string'||!uuid.test(x))||new Set(v).size!==v.length)throw Error(label+' တွင် မထပ်သော UUID ၁–၅၀၀ ခု ပါရပါမည်။');return v}
 function requestId(){if(!crypto.randomUUID)throw Error('Secure request ID မရနိုင်ပါ။');return crypto.randomUUID()}
 export default function PurchaseReconciliationPage(){
- const db=useMemo(()=>createClient(),[]),[permissions,setPermissions]=useState<string[]>([]),[ready,setReady]=useState(false)
+ const db=useMemo(()=>createClient(),[]),[permissions,setPermissions]=useState<string[]>([]),[ready,setReady]=useState(false),[owner,setOwner]=useState(false),[profileId,setProfileId]=useState('')
  const [items,setItems]=useState<Item[]>([]),[total,setTotal]=useState(0),[page,setPage]=useState(1),[loading,setLoading]=useState(true),[error,setError]=useState(''),[selected,setSelected]=useState<string|null>(null),[filter,setFilter]=useState('')
  const [prepare,setPrepare]=useState(false),[review,setReview]=useState<Item|null>(null),[saving,setSaving]=useState(false),[formError,setFormError]=useState('')
  const [caseKey,setCaseKey]=useState(''),[purchaseId,setPurchaseId]=useState(''),[entryIds,setEntryIds]=useState('[]'),[groupIds,setGroupIds]=useState('[]'),[evidence,setEvidence]=useState('[{"kind":"invoice","source":"Original document","reference":"[reference]","captured_at":"[ISO 8601 timestamp]","description":"[verified evidence]"}]')
