@@ -349,18 +349,20 @@ BEGIN
 
  -- Inject an audit failure and prove the currency update and idempotency record
  -- roll back together; no successful classification may exist without its audit.
- CREATE OR REPLACE FUNCTION public.fn_test_reject_currency_classification_audit()
- RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $test$
- BEGIN
-   IF NEW.event_name='purchase_currency_classified' THEN
-     RAISE EXCEPTION 'Injected classification audit failure' USING ERRCODE='P0001';
-   END IF;
-   RETURN NEW;
- END
- $test$;
- CREATE TRIGGER test_reject_currency_classification_audit
- BEFORE INSERT ON public.audit_events
- FOR EACH ROW EXECUTE FUNCTION public.fn_test_reject_currency_classification_audit();
+ EXECUTE $ddl$
+   CREATE OR REPLACE FUNCTION public.fn_test_reject_currency_classification_audit()
+   RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public,pg_temp AS $test$
+   BEGIN
+     IF NEW.event_name='purchase_currency_classified' THEN
+       RAISE EXCEPTION 'Injected classification audit failure' USING ERRCODE='P0001';
+     END IF;
+     RETURN NEW;
+   END
+   $test$
+ $ddl$;
+ EXECUTE 'CREATE TRIGGER test_reject_currency_classification_audit
+          BEFORE INSERT ON public.audit_events
+          FOR EACH ROW EXECUTE FUNCTION public.fn_test_reject_currency_classification_audit()';
  v_denied:=false;
  BEGIN
    PERFORM public.rpc_classify_legacy_purchase_currency_v1(
@@ -368,8 +370,8 @@ BEGIN
      'Supplier invoice INV-ROLLBACK-007','71000000-0000-4000-8000-000000000010','classify-rollback-007');
  EXCEPTION WHEN SQLSTATE 'P0001' THEN v_denied:=true;
  END;
- DROP TRIGGER test_reject_currency_classification_audit ON public.audit_events;
- DROP FUNCTION public.fn_test_reject_currency_classification_audit();
+ EXECUTE 'DROP TRIGGER test_reject_currency_classification_audit ON public.audit_events';
+ EXECUTE 'DROP FUNCTION public.fn_test_reject_currency_classification_audit()';
  IF NOT v_denied
     OR (SELECT purchase_currency_code FROM public.purchases
         WHERE id='70000000-0000-4000-8000-000000000007') IS NOT NULL
