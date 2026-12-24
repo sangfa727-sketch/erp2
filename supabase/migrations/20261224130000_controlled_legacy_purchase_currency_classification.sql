@@ -14,6 +14,15 @@ BEGIN
      OR to_regclass('public.ap_payments') IS NULL
      OR to_regclass('public.purchase_shipment_costs') IS NULL
      OR to_regclass('public.audit_events') IS NULL
+     OR to_regclass('public.ledger') IS NULL
+     OR NOT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='public.audit_events'::regclass AND attname='request_id' AND NOT attisdropped)
+     OR NOT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='public.purchase_items'::regclass AND attname='received_qty' AND NOT attisdropped)
+     OR NOT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='public.purchases'::regclass AND attname='is_received' AND NOT attisdropped)
+     OR NOT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='public.purchases'::regclass AND attname='received_at' AND NOT attisdropped)
+     OR NOT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='public.purchases'::regclass AND attname='amount_paid' AND NOT attisdropped)
+     OR NOT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='public.purchases'::regclass AND attname='prepaid_amount' AND NOT attisdropped)
+     OR NOT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='public.purchases'::regclass AND attname='transport_fee' AND NOT attisdropped)
+     OR NOT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='public.purchases'::regclass AND attname='ledger_entry_group_id' AND NOT attisdropped)
      OR to_regclass('public.purchase_currency_classification_requests') IS NOT NULL
      OR to_regprocedure('public.rpc_classify_legacy_purchase_currency_v1(uuid,text,text,text,uuid,text)') IS NOT NULL
      OR to_regprocedure('public.current_company_id()') IS NULL
