@@ -86,6 +86,6 @@ test('PostgreSQL 17 runtime covers audit rollback, idempotency, self-review, ten
   assert.match(runtime, /Superseding annotation did not preserve append-only revision history/)
   assert.match(fixture, /rpc_owner_set_admin_permissions/)
   assert.match(runtime, /Owner Admin permission allow-list was not extended/)
-  assert.match(workflow, /20261225110000_purchase_reconciliation_permissions\\.sql/)
+  assert.match(workflow, /20261225110000_purchase_reconciliation_permissions\.sql/)
   assert.match(workflow, /Purchase Reconciliation Annotation PostgreSQL 17 runtime/)
 })
