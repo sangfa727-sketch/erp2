@@ -159,10 +159,13 @@ begin
      or length(btrim(p_case_key))>120
      or p_purchase_id is null
      or coalesce(cardinality(p_source_ledger_entry_ids),0)=0
+     or cardinality(p_source_ledger_entry_ids)>500
      or coalesce(cardinality(p_source_ledger_group_ids),0)=0
+     or cardinality(p_source_ledger_group_ids)>500
      or p_evidence is null
      or case when jsonb_typeof(p_evidence)='array'
-          then jsonb_array_length(p_evidence)=0 else true end
+          then jsonb_array_length(p_evidence)=0 or jsonb_array_length(p_evidence)>50 else true end
+     or octet_length(p_evidence::text)>100000
      or exists (
        select 1
        from jsonb_array_elements(
