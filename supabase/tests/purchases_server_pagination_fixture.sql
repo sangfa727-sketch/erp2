@@ -9,13 +9,13 @@ create or replace function public.get_my_company_id() returns uuid language sql 
 $$;
 
 create or replace function public.fn_assert_manual_permission(p_permissions text[])
-returns void language plpgsql stable as $
+returns void language plpgsql stable as $function$
 declare v_allowed text[] := string_to_array(coalesce(current_setting('test.permissions',true),'*'), ',');
 begin
  if not ('*'=any(v_allowed) or exists(select 1 from unnest(p_permissions) p where p=any(v_allowed))) then
   raise exception 'Manual permission denied' using errcode='42501';
  end if;
-end; $;
+end; $function$;
 
 create table public.contacts(
  id uuid primary key, company_id uuid not null, contact_name text, contact_type text, phone text, current_balance numeric default 0, is_deleted boolean default false
