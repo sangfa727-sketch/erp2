@@ -371,6 +371,7 @@ BEGIN
   -- Keep the shared permission/ceiling policy authoritative, and independently
   -- require this sensitive action grant for every non-Owner actor. This avoids
   -- accidental inheritance from a broad Purchase permission in any caller.
+  PERFORM public.fn_assert_manual_permission(ARRAY['purchases']::text[]);
   PERFORM public.fn_assert_manual_permission(ARRAY['purchase_currency_classify']::text[]);
   IF v_actor_role IS DISTINCT FROM 'owner' THEN
     IF v_actor_permissions IS NOT NULL THEN
