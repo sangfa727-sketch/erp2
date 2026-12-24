@@ -515,6 +515,7 @@ export default function PurchasesPage() {
                     <span className="text-xs text-ink-muted">{(p.items||[]).length} မျိုး {expanded?'▲':'▼'}</span>
                     <div className="flex gap-2">
                       {!p.is_received && !p.purchase_currency_code && <span className="text-xs text-warning">Legacy Currency မသတ်မှတ်ရသေး</span>}
+                      {!p.purchase_currency_code && <button onClick={e=>{e.stopPropagation();openClassification(p)}} className="px-3 py-1 border border-warning-border bg-warning-bg text-warning rounded text-xs min-h-11">Currency သတ်မှတ်</button>}
                       {!p.is_received && p.purchase_currency_code && p.purchase_currency_code!=='MMK' && <span className="text-xs text-warning">Foreign Currency GRN ပိတ်ထားသည်</span>}
                       {!p.is_received && p.purchase_currency_code==='MMK' && <a href="/grn" onClick={e=>e.stopPropagation()} className="material-control inline-flex items-center justify-center min-h-11 px-3 py-1 bg-green-600 text-white rounded-lg text-xs font-medium transition-transform active:scale-95">GRN ဖြင့်လက်ခံ</a>}
                       {!p.is_received && !hasReceipt && <button onClick={e=>{e.stopPropagation();openEdit(p)}} className="px-3 py-1 bg-yellow-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110">ပြင်</button>}
@@ -619,6 +620,7 @@ export default function PurchasesPage() {
                         {!p.is_received && !(p.items||[]).some((it:any)=>Number(it.received_qty||0)>0) && <button onClick={()=>openEdit(p)} className="px-2 py-1 bg-yellow-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110">ပြင်</button>}
                         {!p.is_received && !(p.items||[]).some((it:any)=>Number(it.received_qty||0)>0) && <button onClick={()=>handleDelete(p.id)} className="px-2 py-1 bg-red-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110">ဖျက်</button>}
                         {!p.is_received && !p.purchase_currency_code && <span className="text-xs text-warning">Legacy Currency မသတ်မှတ်ရသေး</span>}
+                      {!p.purchase_currency_code && <button onClick={e=>{e.stopPropagation();openClassification(p)}} className="px-3 py-1 border border-warning-border bg-warning-bg text-warning rounded text-xs min-h-11">Currency သတ်မှတ်</button>}
                         {!p.is_received && p.purchase_currency_code && p.purchase_currency_code!=='MMK' && <span className="text-xs text-warning">Foreign GRN ပိတ်ထားသည်</span>}
                         {!p.is_received && p.purchase_currency_code==='MMK' && <a href="/grn" className="material-control inline-flex items-center justify-center min-h-8 px-3 py-1 bg-green-600 text-white rounded-lg text-xs font-medium transition-transform active:scale-95">GRN လက်ခံ</a>}
                       </div>
@@ -813,6 +815,30 @@ export default function PurchasesPage() {
           </div>
         </div>
       )}
+      </ERPModal>
+      <ERPModal open={!!classificationPurchase}>
+        {classificationPurchase && (
+          <div className="fixed inset-0 z-[60] flex items-end md:items-center justify-center bg-black/50">
+            <div className="w-full max-w-lg rounded-t-2xl md:rounded-xl bg-surface-1 p-5 shadow-xl max-h-[90vh] overflow-y-auto">
+              <h2 className="text-lg font-bold mb-2">Legacy Purchase Currency အတည်ပြုခြင်း</h2>
+              <p className="text-sm text-ink-secondary mb-3">PO: {classificationPurchase.po_no || classificationPurchase.id}</p>
+              <div className="rounded-lg border border-warning-border bg-warning-bg p-3 text-xs text-warning mb-4">ဤလုပ်ဆောင်ချက်သည် Currency အမျိုးအစားကိုသာ သတ်မှတ်သည်။ ငွေပမာဏ၊ Unit Price၊ Stock သို့မဟုတ် Ledger ကို Convert မလုပ်ပါ။ Receipt၊ Prepayment၊ GRN၊ AP၊ Shipment Cost သို့မဟုတ် Ledger Activity ရှိသော Purchase များကို ပုံမှန် Classification မလုပ်နိုင်ပါ။</div>
+              <label className="block text-xs font-medium mb-1">အတည်ပြုထားသော Source Currency</label>
+              <ERPSelect value={classificationCurrency} onChange={e=>setClassificationCurrency(e.target.value)} className="w-full min-h-11 border rounded-lg p-2 mb-3">
+                <option value="">Currency ရွေးချယ်ပါ</option><option value="MMK">MMK — Myanmar Kyat</option><option value="USD">USD — US Dollar</option><option value="THB">THB — Thai Baht</option><option value="CNY">CNY — Chinese Yuan</option>
+              </ERPSelect>
+              <label className="block text-xs font-medium mb-1">အကြောင်းပြချက် (၁–၅၀၀)</label>
+              <textarea value={classificationReason} onChange={e=>setClassificationReason(e.target.value)} maxLength={500} rows={3} className="w-full border rounded-lg p-2 text-sm mb-3" placeholder="Invoice / PO အထောက်အထားအပေါ် အခြေခံ၍..."/>
+              <label className="block text-xs font-medium mb-1">အထောက်အထားရင်းမြစ် (၁–၁၀၀၀)</label>
+              <textarea value={classificationEvidence} onChange={e=>setClassificationEvidence(e.target.value)} maxLength={1000} rows={3} className="w-full border rounded-lg p-2 text-sm mb-3" placeholder="Invoice No, document reference, verified source..."/>
+              {msg && <p role="alert" className="text-sm text-danger mb-3">{msg}</p>}
+              <div className="flex gap-2">
+                <button disabled={classificationSaving} onClick={()=>{setClassificationPurchase(null);classificationRequestRef.current=null;setMsg('')}} className="flex-1 min-h-11 border rounded-lg disabled:opacity-50">မလုပ်တော့ပါ</button>
+                <button disabled={classificationSaving} onClick={handleClassifyCurrency} className="flex-1 min-h-11 rounded-lg bg-[var(--color-primary)] text-white disabled:opacity-50">{classificationSaving?'လုပ်ဆောင်နေသည်…':'အတည်ပြုပြီး သတ်မှတ်မည်'}</button>
+              </div>
+            </div>
+          </div>
+        )}
       </ERPModal>
       <ConfirmModal open={confirmState.open} message={confirmState.msg}
         onConfirm={()=>{hideConfirm();confirmState.cb()}} onCancel={hideConfirm} />
