@@ -22,7 +22,11 @@ test('Owner Admin ceiling allow-list accepts both reconciliation actions without
   assert.match(permissionMigration, /pg_get_functiondef\('public\.rpc_owner_set_admin_permissions/)
   assert.match(permissionMigration, /purchase_reconciliation_prepare/)
   assert.match(permissionMigration, /purchase_reconciliation_review/)
-  assert.match(permissionMigration, /raise exception 'Expected current Admin permission allow-list was not found'/)
+  assert.match(permissionMigration, /support_contacts/)
+  assert.match(permissionMigration, /purchase_currency_classify/)
+  assert.match(permissionMigration, /Expected current Admin permission allow-list marker was not found/)
+  assert.match(fixture, /v_allowed text\[\] := array\['support_contacts'\]/)
+  assert.match(runtime, /purchase_currency_classify/)
 })
 
 test('annotation and review history are append-only and API tables are closed', () => {
