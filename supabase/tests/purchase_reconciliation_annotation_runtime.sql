@@ -37,6 +37,7 @@ begin
 end
 $unauthorized$;
 select set_config('test.permissions','purchase_reconciliation_prepare',false);
+reset role;
 
 -- Audit failure must roll back the annotation row atomically.
 do $audit_rollback$
@@ -62,6 +63,7 @@ end
 $audit_rollback$;
 
 -- Prepare the annotation as actor 1.
+set role authenticated;
 select public.rpc_prepare_purchase_reconciliation_v1(
   'PO-000012','60000000-0000-4000-8000-000000000001',
   '30000000-0000-4000-8000-000000000001',
