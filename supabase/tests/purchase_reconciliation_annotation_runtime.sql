@@ -83,7 +83,11 @@ select public.rpc_prepare_purchase_reconciliation_v1(
   '[{"kind":"historical-ledger","reference":"evidence-001","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]'::jsonb,
   'unresolved','unresolved','Aggregate arithmetic is known; source linkage remains unresolved.',
   'Do not infer target group from amount, time, or description.'
-) as prepared \\gset
+);
+
+-- Switch to the fixture owner for direct assertions; the application role has no table SELECT.
+reset role;
+select set_config('test.annotation_id',(select id::text from public.purchase_reconciliation_annotations where request_id='60000000-0000-4000-8000-000000000001'),false);
 
 -- Same request and payload returns the original row; changed payload is rejected.
 do $idempotency$
@@ -128,10 +132,11 @@ $idempotency$;
 
 -- Preparer cannot self-review.
 select set_config('test.permissions','purchase_reconciliation_review',false);
+set role authenticated;
 do $self_review$
 declare v_id uuid;
 begin
-  select id into v_id from public.purchase_reconciliation_annotations limit 1;
+  v_id := current_setting('test.annotation_id')::uuid;
   begin
     perform public.rpc_review_purchase_reconciliation_v1(v_id,'70000000-0000-4000-8000-000000000001','approved','Self approval attempt');
     raise exception 'Preparer self-review unexpectedly succeeded';
@@ -145,7 +150,7 @@ select set_config('request.jwt.claim.sub','90000000-0000-4000-8000-000000000002'
 do $independent_review$
 declare v_id uuid; v_count integer;
 begin
-  select id into v_id from public.purchase_reconciliation_annotations limit 1;
+  v_id := current_setting('test.annotation_id')::uuid;
   perform public.rpc_review_purchase_reconciliation_v1(v_id,'70000000-0000-4000-8000-000000000002','approved','Independent review confirms evidence remains unresolved for source linkage.');
   select count(*) into v_count from public.purchase_reconciliation_reviews where annotation_id=v_id;
   if v_count<>1 then raise exception 'Independent review was not recorded exactly once'; end if;
@@ -164,7 +169,7 @@ do $tenant$
 begin
   begin
     perform public.rpc_review_purchase_reconciliation_v1(
-      (select id from public.purchase_reconciliation_annotations limit 1),
+      current_setting('test.annotation_id')::uuid,
       '70000000-0000-4000-8000-000000000004','approved','Cross tenant attempt');
     raise exception 'Cross-tenant review unexpectedly succeeded';
   exception when sqlstate '42501' then null;
