@@ -689,12 +689,14 @@ BEGIN
    WHERE id='88888888-8888-4888-8888-888888888888') IS NOT NULL THEN
    RAISE EXCEPTION 'Currency RPC allowed reclassification after linked ledger activity';
  END IF;
+ PERFORM set_config('app.purchase_currency_classification_rpc','on',true);
  v_denied:=false;
  BEGIN
    UPDATE public.purchases SET purchase_currency_code='MMK'
    WHERE id='88888888-8888-4888-8888-888888888888';
  EXCEPTION WHEN SQLSTATE '55000' THEN v_denied:=true;
  END;
+ PERFORM set_config('app.purchase_currency_classification_rpc','off',true);
  IF NOT v_denied OR (SELECT purchase_currency_code FROM public.purchases
    WHERE id='88888888-8888-4888-8888-888888888888') IS NOT NULL THEN
    RAISE EXCEPTION 'Direct table update bypassed linked-ledger currency immutability';
@@ -708,6 +710,7 @@ BEGIN
   'aaaaaaaa-9998-4998-8998-999999999998','group-only legacy journal'),
  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','2100',0,200,NULL,
   'aaaaaaaa-9998-4998-8998-999999999998','group-only legacy journal');
+ PERFORM set_config('app.purchase_currency_classification_rpc','on',true);
  v_denied:=false;
  BEGIN
    UPDATE public.purchases
@@ -716,6 +719,7 @@ BEGIN
    WHERE id='99999999-9999-4999-8999-999999999999';
  EXCEPTION WHEN SQLSTATE '55000' THEN v_denied:=true;
  END;
+ PERFORM set_config('app.purchase_currency_classification_rpc','off',true);
  IF NOT v_denied
     OR (SELECT purchase_currency_code FROM public.purchases
         WHERE id='99999999-9999-4999-8999-999999999999') IS NOT NULL
