@@ -29,7 +29,7 @@ async function login(page: Page, email: string) {
 }
 
 async function installPurchaseApi(page: Page) {
-  const purchase = { ...legacyPurchase, supplier: { ...legacyPurchase.supplier }, items: [] as any[] }
+  const purchase: Record<string, any> = { ...legacyPurchase, supplier: { ...legacyPurchase.supplier }, items: [] as any[] }
   const classificationCalls: Record<string, unknown>[] = []
 
   await page.route('**/rest/v1/rpc/rpc_purchases_page_v1', async route => {
