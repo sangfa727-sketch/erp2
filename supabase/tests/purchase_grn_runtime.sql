@@ -308,6 +308,7 @@ BEGIN
     OR (SELECT transport_fee FROM public.purchases WHERE id='70000000-0000-4000-8000-000000000001') IS DISTINCT FROM v_before.transport_fee THEN
    RAISE EXCEPTION 'Classification changed unrelated Purchase business fields';
  END IF;
+ PERFORM set_config('test.user_id','dddddddd-dddd-4ddd-8ddd-dddddddddddd',false);
 END
 $classification_runtime$;
 
