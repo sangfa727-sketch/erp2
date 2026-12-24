@@ -224,6 +224,18 @@ begin
       using errcode='42501';
   end if;
 
+  if exists (
+    select 1
+    from public.ledger l
+    where l.company_id=v_company_id
+      and l.ref_id=p_purchase_id
+      and l.id=any(p_source_ledger_entry_ids)
+      and l.entry_group_id is null
+  ) then
+    raise exception 'Every selected Ledger entry must have an entry group'
+      using errcode='22023';
+  end if;
+
   select array_agg(distinct l.entry_group_id order by l.entry_group_id)
     into v_groups
   from public.ledger l
