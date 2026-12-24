@@ -358,6 +358,11 @@ BEGIN
   -- require this sensitive action grant for every non-Owner actor. This avoids
   -- accidental inheritance from a broad Purchase permission in any caller.
   PERFORM public.fn_assert_manual_permission(ARRAY['purchase_currency_classify']::text[]);
+  RAISE NOTICE 'classification guard diagnostic: role_not_owner=% action_allowed=%',
+    v_actor_role IS DISTINCT FROM 'owner',
+    ((v_actor_permissions IS NOT NULL AND v_actor_permissions && ARRAY['all','purchase_currency_classify']::text[])
+      OR (v_actor_permissions IS NULL AND jsonb_typeof(v_actor_role_permissions)='array'
+          AND (v_actor_role_permissions ? 'all' OR v_actor_role_permissions ? 'purchase_currency_classify')));
   IF v_actor_role IS DISTINCT FROM 'owner'
      AND NOT (
        (v_actor_permissions IS NOT NULL
