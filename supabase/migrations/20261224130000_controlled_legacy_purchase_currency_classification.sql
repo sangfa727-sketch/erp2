@@ -25,8 +25,13 @@ BEGIN
      OR NOT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='public.purchases'::regclass AND attname='transport_fee' AND NOT attisdropped)
      OR to_regclass('public.companies') IS NULL
      OR to_regclass('public.profiles') IS NULL
+     OR to_regclass('public.roles') IS NULL
      OR NOT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='public.companies'::regclass AND attname='id' AND NOT attisdropped)
      OR NOT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='public.profiles'::regclass AND attname='id' AND NOT attisdropped)
+     OR NOT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='public.profiles'::regclass AND attname='role_id' AND NOT attisdropped)
+     OR NOT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='public.roles'::regclass AND attname='id' AND NOT attisdropped)
+     OR NOT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='public.roles'::regclass AND attname='company_id' AND NOT attisdropped)
+     OR NOT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='public.roles'::regclass AND attname='permissions' AND NOT attisdropped)
      OR NOT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='public.profiles'::regclass AND attname='auth_user_id' AND NOT attisdropped)
      OR NOT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='public.profiles'::regclass AND attname='company_id' AND NOT attisdropped)
      OR NOT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='public.profiles'::regclass AND attname='role' AND NOT attisdropped)
