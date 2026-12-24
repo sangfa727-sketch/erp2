@@ -140,7 +140,7 @@ declare v_id uuid;
 begin
   v_id := current_setting('test.annotation_id')::uuid;
   begin
-    perform public.rpc_review_purchase_reconciliation_v1(v_id,'70000000-0000-4000-8000-000000000001','approved','Self approval attempt');
+    perform public.rpc_review_purchase_reconciliation_v1(v_id,'70000000-0000-4000-8000-000000000001','approved','approved','Self approval attempt');
     raise exception 'Preparer self-review unexpectedly succeeded';
   exception when sqlstate '42501' then null;
   end;
@@ -155,9 +155,9 @@ do $independent_review$
 declare v_id uuid; v_count integer;
 begin
   v_id := current_setting('test.annotation_id')::uuid;
-  perform public.rpc_review_purchase_reconciliation_v1(v_id,'70000000-0000-4000-8000-000000000002','approved','Independent review confirms evidence remains unresolved for source linkage.');
+  perform public.rpc_review_purchase_reconciliation_v1(v_id,'70000000-0000-4000-8000-000000000002','approved','rejected','Independent review confirms net arithmetic only; source linkage remains unresolved.');
   begin
-    perform public.rpc_review_purchase_reconciliation_v1(v_id,'70000000-0000-4000-8000-000000000003','rejected','Duplicate review attempt');
+    perform public.rpc_review_purchase_reconciliation_v1(v_id,'70000000-0000-4000-8000-000000000003','rejected','rejected','Duplicate review attempt');
     raise exception 'Second review unexpectedly succeeded';
   exception when unique_violation then null;
   end;
@@ -181,7 +181,7 @@ begin
   begin
     perform public.rpc_review_purchase_reconciliation_v1(
       current_setting('test.annotation_id')::uuid,
-      '70000000-0000-4000-8000-000000000004','approved','Cross tenant attempt');
+      '70000000-0000-4000-8000-000000000004','approved','approved','Cross tenant attempt');
     raise exception 'Cross-tenant review unexpectedly succeeded';
   exception when sqlstate '42501' then null;
   end;
@@ -232,7 +232,7 @@ $immutability$;
 do $acl$
 begin
   if not has_function_privilege('authenticated','public.rpc_prepare_purchase_reconciliation_v1(text,uuid,uuid,uuid[],uuid[],jsonb,text,text,text,text,uuid)','EXECUTE')
-     or not has_function_privilege('authenticated','public.rpc_review_purchase_reconciliation_v1(uuid,uuid,text,text)','EXECUTE') then
+     or not has_function_privilege('authenticated','public.rpc_review_purchase_reconciliation_v1(uuid,uuid,text,text,text)','EXECUTE') then
     raise exception 'Authenticated must execute the controlled RPCs';
   end if;
   if has_function_privilege('anon','public.rpc_prepare_purchase_reconciliation_v1(text,uuid,uuid,uuid[],uuid[],jsonb,text,text,text,text,uuid)','EXECUTE')
