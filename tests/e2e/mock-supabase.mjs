@@ -8,6 +8,12 @@ let pinUpgradeRequests = 0
 let currencyConfigured = ''
 let fxRates = []
 let activeAdmin = null
+let concurrentFirstLogin = false
+let concurrentCreateRequests = 0
+let concurrentCreatedUsers = new Map()
+let concurrentCreateBarrierResolve = null
+let concurrentCreateBarrier = null
+let concurrentProfile = null
 const currencyUsers = {
   'owner@currency.test': { id: 'aaaaaaaa-1111-4aaa-8aaa-aaaaaaaaaaaa', profileId: '11111111-1111-4111-8111-111111111111', role: 'owner', permissions: ['all'], name: 'Test Owner' },
   'finance@currency.test': { id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', profileId: '22222222-2222-4222-8222-222222222222', role: 'admin', permissions: ['finance'], name: 'Finance Submitter' },
@@ -55,6 +61,7 @@ const staffProfile = {
   is_active: true,
   is_deleted: false,
 }
+concurrentProfile = { ...staffProfile }
 
 async function readJson(request) {
   let body = ''
@@ -99,6 +106,12 @@ const server = createServer(async (request, response) => {
     currencyConfigured = ''
     fxRates = []
     activeAdmin = null
+    concurrentFirstLogin = false
+    concurrentCreateRequests = 0
+    concurrentCreatedUsers = new Map()
+    concurrentCreateBarrierResolve = null
+    concurrentCreateBarrier = null
+    concurrentProfile = { ...staffProfile }
     response.writeHead(204).end()
     return
   }
@@ -111,6 +124,15 @@ const server = createServer(async (request, response) => {
 
   if (url.pathname === '/__test/enable-valid-staff-login' && request.method === 'POST') {
     allowValidStaffLogin = true
+    response.writeHead(204).end()
+    return
+  }
+
+  if (url.pathname === '/__test/enable-concurrent-first-login' && request.method === 'POST') {
+    concurrentFirstLogin = true
+    allowValidStaffLogin = true
+    concurrentProfile = { ...staffProfile, auth_user_id: null }
+    concurrentCreateBarrier = new Promise(resolve => { concurrentCreateBarrierResolve = resolve })
     response.writeHead(204).end()
     return
   }
@@ -191,7 +213,22 @@ const server = createServer(async (request, response) => {
       sendJson(response, 200, [{ id: user.profileId, auth_user_id: user.id, company_id: currencyCompanyId, full_name: user.name, role: user.role, role_id: null, permissions: user.permissions, is_active: true, is_deleted: false, created_at: '2026-01-01T00:00:00Z' }])
       return
     }
-    sendJson(response, 200, staffProfile)
+    sendJson(response, 200, concurrentFirstLogin ? concurrentProfile : staffProfile)
+    return
+  }
+
+  if (url.pathname === '/rest/v1/profiles' && request.method === 'PATCH' && concurrentFirstLogin) {
+    const payload = await readJson(request)
+    const params = url.searchParams
+    const matches = params.get('id') === `eq.${staffProfileId}` &&
+      params.get('company_id') === `eq.${staffCompanyId}` &&
+      params.get('auth_user_id') === 'is.null' && concurrentProfile.auth_user_id === null
+    if (!matches || !payload?.auth_user_id) {
+      sendJson(response, 200, [])
+      return
+    }
+    concurrentProfile = { ...concurrentProfile, auth_user_id: payload.auth_user_id }
+    sendJson(response, 200, [{ auth_user_id: concurrentProfile.auth_user_id }])
     return
   }
 
@@ -293,14 +330,44 @@ const server = createServer(async (request, response) => {
     return
   }
 
+  if (url.pathname === '/auth/v1/admin/users' && request.method === 'POST' && concurrentFirstLogin) {
+    const payload = await readJson(request)
+    concurrentCreateRequests += 1
+    if (concurrentCreateRequests === 2) concurrentCreateBarrierResolve?.()
+    await concurrentCreateBarrier
+    const email = String(payload?.email || '')
+    if (concurrentCreatedUsers.has(email)) {
+      sendJson(response, 422, { code: 'email_exists', message: 'User with this email address has already been registered' })
+      return
+    }
+    const id = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'
+    const user = {
+      id, aud: 'authenticated', role: 'authenticated', email,
+      app_metadata: { erp2_staff_login: true },
+      user_metadata: { erp2_staff_profile_id: staffProfileId },
+    }
+    concurrentCreatedUsers.set(email, user)
+    sendJson(response, 200, { user })
+    return
+  }
+
   if (url.pathname === '/auth/v1/admin/users/' + staffAuthUserId && request.method === 'GET') {
     sendJson(response, 200, { user: staffUser })
+    return
+  }
+  if (url.pathname.startsWith('/auth/v1/admin/users/') && request.method === 'GET' && concurrentFirstLogin) {
+    const id = url.pathname.split('/').pop()
+    const user = [...concurrentCreatedUsers.values()].find(item => item.id === id)
+    sendJson(response, user ? 200 : 404, user ? { user } : { code: 'user_not_found' })
     return
   }
 
   if (url.pathname === '/auth/v1/admin/generate_link' && request.method === 'POST') {
     const payload = await readJson(request)
-    if (payload?.type !== 'magiclink' || payload?.email !== staffUser.email) {
+    const generatedUser = concurrentFirstLogin
+      ? concurrentCreatedUsers.get(String(payload?.email || ''))
+      : staffUser
+    if (payload?.type !== 'magiclink' || !generatedUser || (!concurrentFirstLogin && payload?.email !== staffUser.email)) {
       sendJson(response, 400, { message: 'Invalid magic link request' })
       return
     }
@@ -312,7 +379,7 @@ const server = createServer(async (request, response) => {
       hashed_token: 'ci-valid-staff-otp',
       redirect_to: '',
       verification_type: 'magiclink',
-      ...staffUser,
+      ...generatedUser,
     })
     return
   }
