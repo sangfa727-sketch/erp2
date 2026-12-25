@@ -93,7 +93,7 @@ const server = createServer(async (request, response) => {
   }
 
   if (url.pathname === '/__test/requests') {
-    sendJson(response, 200, { authUserRequests, loginVerifierRequests, pinUpgradeRequests })
+    sendJson(response, 200, { authUserRequests, loginVerifierRequests, pinUpgradeRequests, concurrentCreateRequests, concurrentCreatedUserCount: concurrentCreatedUsers.size, concurrentLinkedAuthUserId: concurrentProfile?.auth_user_id || null, concurrentCompanyId: concurrentProfile?.company_id || null })
     return
   }
 
