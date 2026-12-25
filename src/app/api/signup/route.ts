@@ -1,4 +1,5 @@
 import { createHash } from 'crypto'
+import { isIP } from 'net'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { readBoundedRequestBody } from '@/lib/read-bounded-request-body'
@@ -19,11 +20,14 @@ function hashKey(value: string) {
   return createHash('sha256').update(value).digest('hex')
 }
 
-function getClientIp(req: NextRequest) {
-  // Vercel overwrites these forwarding headers at the trusted edge.
-  return req.headers.get('x-real-ip')
-    || req.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
-    || 'unknown'
+function getClientIp(req: NextRequest): string | null {
+  // Never trust forwarding headers unless the deployment explicitly guarantees
+  // that its edge/reverse proxy strips client-supplied values and overwrites x-real-ip.
+  const trustedProxy =
+    process.env.VERCEL === '1' || process.env.ERP2_TRUSTED_PROXY_HEADERS === 'true'
+  if (!trustedProxy) return null
+  const candidate = req.headers.get('x-real-ip')?.trim() || ''
+  return isIP(candidate) ? candidate : null
 }
 
 function isValidEmail(value: string) {
@@ -131,8 +135,15 @@ export async function POST(req: NextRequest) {
     }
 
     const ip = getClientIp(req)
+    // Production signup must have a verified client IP so rotating email addresses
+    // cannot bypass the endpoint-wide network rate limit. Self-hosted deployments
+    // must set ERP2_TRUSTED_PROXY_HEADERS=true only behind a proxy that overwrites x-real-ip.
+    if (process.env.NODE_ENV === 'production' && !ip) {
+      console.error('[signup] trusted client IP unavailable; refusing public signup')
+      return json({ error: 'Signup ဝန်ဆောင်မှုကို လုံခြုံစွာ အတည်ပြု၍မရပါ' }, 503)
+    }
     const rateKeys = [hashKey('company-signup-email:' + email)]
-    if (ip !== 'unknown') rateKeys.push(hashKey('company-signup-ip:' + ip))
+    if (ip) rateKeys.push(hashKey('company-signup-ip:' + ip))
 
     const { data: limit, error: limitError } = await admin.rpc('rpc_staff_login_rate_limit', {
       p_keys: rateKeys,
