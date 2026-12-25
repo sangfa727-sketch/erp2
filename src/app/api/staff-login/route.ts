@@ -435,7 +435,9 @@ export async function POST(req: NextRequest) {
       return json({ error: 'Secure session ဖန်တီး၍မရပါ' }, 503)
     }
 
-    await admin.rpc('rpc_reset_staff_login_rate_limit', { p_keys: rateKeys })
+    // Reset only this identity's counter. Keep the shared IP counter intact so a
+    // successful login from one account cannot clear failed attempts by other users.
+    await admin.rpc('rpc_reset_staff_login_rate_limit', { p_keys: [identityKey] })
 
     return json({
       success: true,

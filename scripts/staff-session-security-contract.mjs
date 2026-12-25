@@ -19,6 +19,10 @@ assert.match(login, /staff-company-lookup-email:/,
   'Company lookup must have a durable identity-based rate-limit key')
 assert.match(login, /const rateKeys = \[identityKey\]/,
   'Staff login must always rate-limit the company+username identity')
+assert.match(login, /rpc_reset_staff_login_rate_limit', \{ p_keys: \[identityKey\] \}/,
+  'Successful login may reset only its own identity counter')
+assert.doesNotMatch(login, /rpc_reset_staff_login_rate_limit', \{ p_keys: rateKeys \}/,
+  'Successful login must not clear the shared IP counter for other users')
 assert.match(login, /p_company_id: verified\.company_id/,
   'PIN hash upgrade must remain bound to the company returned by credential verification')
 assert.match(pinMigration, /p\.company_id = p_company_id/,
