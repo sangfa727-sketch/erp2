@@ -30,6 +30,8 @@ const checks = [
   ['AI Execute route documents the security gates required before re-enablement', ['verified Supabase identity', 'server-derived company/actor context', 'per-action RBAC', 'tenant-scoped data validation', 'database-side authorization'].every(term => aiExecuteNormalized.includes(term))],
   ['support APIs remain covered by the global proxy matcher', proxy.includes("matcher: ['/((?!_next/static|_next/image|favicon.ico).*)']")],
   ['AI config, inbound support message, and pending-order handlers still exist for controlled future re-enablement', supportRoutes.every(source => source.includes('export async function'))],
+  ['support handlers independently fail closed with non-cacheable 404 responses', supportRoutes.every(source => source.includes("status: 404") && source.includes("'Cache-Control': 'no-store'"))],
+  ['retired support handlers contain no service-role client, database access, or request parsing', supportRoutes.every(source => !/SUPABASE_SERVICE_ROLE_KEY|createClient\\(|\\.from\\(|\\.rpc\\(|req\\.json\\(/.test(source))],
 ]
 
 const failed = checks.filter(([, ok]) => !ok)
