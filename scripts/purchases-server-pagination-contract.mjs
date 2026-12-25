@@ -66,7 +66,10 @@ for (const [rpc, signature] of [
  ['rpc_grn_purchase_detail_v1','uuid,uuid'],
  ['rpc_shipment_purchase_lookup_v1','uuid,integer']
 ]) {
- const escaped = signature.replace(/[.*+?^${}()|[\\]\\\\]/g,'\\\\assert.match(permissionMigration,/security invoker/ig);');
+ assert.ok(permissionMigration.includes(`revoke all on function public.${rpc}(${signature}) from public, anon;`), `Missing PUBLIC/anon EXECUTE revoke for ${rpc}`);
+ assert.ok(permissionMigration.includes(`grant execute on function public.${rpc}(${signature}) to authenticated;`), `Missing authenticated EXECUTE grant for ${rpc}`);
+}
+assert.match(permissionMigration,/security invoker/ig);');
  assert.match(permissionMigration,new RegExp('revoke all on function public\\\\.'+rpc+'\\\\('+escaped+'\\\\) from public, anon','i'),`Missing PUBLIC/anon EXECUTE revoke for ${rpc}`);
  assert.match(permissionMigration,new RegExp('grant execute on function public\\\\.'+rpc+'\\\\('+escaped+'\\\\) to authenticated','i'),`Missing authenticated EXECUTE grant for ${rpc}`);
 }
