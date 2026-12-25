@@ -58,6 +58,18 @@ for (const [rpc, permission] of [
  assert.ok(start >= 0 && end > start, `Permission migration missing ${rpc}`);
  assert.ok(permissionMigration.slice(start,end).includes('fn_assert_manual_permission(' + permission + ')'), `Missing ${permission} guard for ${rpc}`);
 }
+for (const [rpc, signature] of [
+ ['rpc_purchases_page_v1','uuid,text,integer,integer'],
+ ['rpc_purchase_lookup_v1','uuid,text,text,text,integer,integer'],
+ ['rpc_grn_page_v1','uuid,text,integer,integer'],
+ ['rpc_grn_pending_purchases_v1','uuid,text,integer,integer'],
+ ['rpc_grn_purchase_detail_v1','uuid,uuid'],
+ ['rpc_shipment_purchase_lookup_v1','uuid,integer']
+]) {
+ const escaped = signature.replace(/[.*+?^${}()|[\\]\\\\]/g,'\\\\assert.match(permissionMigration,/security invoker/ig);');
+ assert.match(permissionMigration,new RegExp('revoke all on function public\\\\.'+rpc+'\\\\('+escaped+'\\\\) from public, anon','i'),`Missing PUBLIC/anon EXECUTE revoke for ${rpc}`);
+ assert.match(permissionMigration,new RegExp('grant execute on function public\\\\.'+rpc+'\\\\('+escaped+'\\\\) to authenticated','i'),`Missing authenticated EXECUTE grant for ${rpc}`);
+}
 assert.match(permissionMigration,/security invoker/ig);
 const lookupReplacement = permissionMigration.slice(permissionMigration.indexOf('function public.rpc_purchase_lookup_v1'));
 assert.doesNotMatch(lookupReplacement,/current_balance/);
