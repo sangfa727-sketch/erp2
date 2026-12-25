@@ -45,10 +45,7 @@ jobs:
 
       - name: Validate Caddy reverse-proxy configuration
         run: |
-          docker run --rm \\
-            --env ERP2_DOMAIN=erp2.example.com \\
-            --volume "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" \\
-            caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+          docker run --rm -e ERP2_DOMAIN=erp2.example.com -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine validate --config /etc/caddy/Caddyfile --adapter caddyfile
 
       - name: Build production container
         run: |
