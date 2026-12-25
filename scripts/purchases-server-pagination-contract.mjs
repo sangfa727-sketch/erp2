@@ -70,10 +70,10 @@ for (const [rpc, signature] of [
  assert.ok(permissionMigration.includes(`grant execute on function public.${rpc}(${signature}) to authenticated;`), `Missing authenticated EXECUTE grant for ${rpc}`);
 }
 assert.match(permissionMigration,/security invoker/ig);
-assert.doesNotMatch(permissionMigration, /\\b(?:p|p0)\\.purchase_currency_code\\b/);
-assert.match(permissionMigration,/to_jsonb\\(p0\\)->>'purchase_currency_code' = 'MMK'/);
-assert.match(permissionMigration,/to_jsonb\\(p\\)->>'purchase_currency_code' = 'MMK'/);
-assert.match(permissionMigration,/'purchase_currency_code', to_jsonb\\(p\\)->>'purchase_currency_code'/);
+assert.doesNotMatch(permissionMigration, /\b(?:p|p0)\.purchase_currency_code\b/);
+assert.match(permissionMigration,/to_jsonb\(p0\)->>'purchase_currency_code' = 'MMK'/);
+assert.match(permissionMigration,/to_jsonb\(p\)->>'purchase_currency_code' = 'MMK'/);
+assert.match(permissionMigration,/'purchase_currency_code', to_jsonb\(p\)->>'purchase_currency_code'/);
 const lookupReplacement = permissionMigration.slice(permissionMigration.indexOf('function public.rpc_purchase_lookup_v1'));
 assert.doesNotMatch(lookupReplacement,/current_balance/);
 assert.match(lookupRuntime,/Supplier balance must not be exposed/);
