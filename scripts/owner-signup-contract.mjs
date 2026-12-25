@@ -21,6 +21,8 @@ const checks = [
   ['signup validates request Origin', /req\.headers\.get\('origin'\)/.test(signupRoute)],
   ['signup bounds the request body before JSON parsing', /readBoundedRequestBody\(req,\s*4096\)/.test(signupRoute)],
   ['signup is protected by persistent database rate limiting', /rpc\('rpc_staff_login_rate_limit'/.test(signupRoute)],
+  ['signup trusts client IP only behind an explicitly trusted proxy', /process\.env\.VERCEL === '1' \|\| process\.env\.ERP2_TRUSTED_PROXY_HEADERS === 'true'/.test(signupRoute) && /req\.headers\.get\('x-real-ip'\)/.test(signupRoute) && !/x-forwarded-for/.test(signupRoute) && /return isIP\(candidate\) \? candidate : null/.test(signupRoute)],
+  ['production signup fails closed without a verified proxy IP', /process\.env\.NODE_ENV === 'production' && !ip/.test(signupRoute) && /refusing public signup/.test(signupRoute)],
   ['signup does not enumerate the entire Auth user list', !/auth\.admin\.listUsers\(/.test(signupRoute)],
   ['API signup uses a trusted app-metadata marker', /app_metadata:\s*\{\s*erp2_signup_flow:\s*'api'\s*\}/.test(signupRoute)],
   ['API signup atomically provisions Company and Owner through RPC', /rpc\('fn_signup_create_company'/.test(signupRoute) && /p_owner_username: ownerUsername/.test(signupRoute)],
