@@ -16,7 +16,7 @@ let concurrentCreateBarrier = null
 let concurrentProfile = null
 const currencyUsers = {
   'owner@currency.test': { id: 'aaaaaaaa-1111-4aaa-8aaa-aaaaaaaaaaaa', profileId: '11111111-1111-4111-8111-111111111111', role: 'owner', permissions: ['all'], name: 'Test Owner' },
-  'finance@currency.test': { id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', profileId: '22222222-2222-4222-8222-222222222222', role: 'admin', permissions: ['finance'], name: 'Finance Submitter' },
+  'finance@currency.test': { id: '99999999-9999-4999-8999-999999999999', profileId: '22222222-2222-4222-8222-222222222222', role: 'admin', permissions: ['finance'], name: 'Finance Submitter' },
   'reviewer@currency.test': { id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', profileId: '33333333-3333-4333-8333-333333333333', role: 'admin', permissions: ['finance'], name: 'Finance Reviewer' },
   'limited@currency.test': { id: 'ffffffff-ffff-4fff-8fff-ffffffffffff', profileId: '44444444-4444-4444-8444-444444444444', role: 'admin', permissions: ['employees'], name: 'Limited Admin' },
   'staff-purchase@purchase.test': { id: 'dddddddd-dddd-4ddd-8ddd-ddddddddddd0', profileId: '55555555-5555-4555-8555-555555555555', role: 'staff', permissions: ['purchases'], name: 'Purchase Staff' },
@@ -340,7 +340,7 @@ const server = createServer(async (request, response) => {
       sendJson(response, 422, { code: 'email_exists', message: 'User with this email address has already been registered' })
       return
     }
-    const id = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'
+    const id = '99999999-9999-4999-8999-999999999999'
     const user = {
       id, aud: 'authenticated', role: 'authenticated', email,
       app_metadata: { erp2_staff_login: true },
