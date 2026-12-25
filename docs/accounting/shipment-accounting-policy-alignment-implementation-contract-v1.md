@@ -132,3 +132,11 @@ Required correction before enabling the workflow:
 - Do not change stored historical actor IDs or infer missing actors.
 
 This correction must cover both `app.shipment_cost_approval_rpc` and `app.shipment_cost_posting_rpc` branches, and should be tested against the real legacy-source path as well as the existing Trip-source regression path.
+
+## 10. Read-only Production confirmation (2026-12-25)
+
+A read-only query of `supabase_migrations.schema_migrations` confirms Production has already applied `20261219250000_shipment_cost_approval_lifecycle`, `20261220200000_shipment_cost_ap_payable_lifecycle`, and `20261220220000_foreign_currency_shipment_cost_ap_recognition`. The later proposed Shipment currency/pending capture/GRN allocation/Finance queue migrations (`20261221150000` through `20261221210000`) are not present in the returned recent history; only the source-foundation migration was applied later as Production version `20261225160525`.
+
+A read-only `pg_get_functiondef` inspection of the live Production database confirms the deployed `fn_guard_shipment_cost_approval_transition()` initializes `v_actor := auth.uid()` and compares it to `submitted_by`, `reviewed_by`, and `recognized_by`, while the deployed `fn_shipment_cost_assert_finance_access()` explicitly resolves Auth UUID to `profiles.id` and the RPCs write that Profile UUID. Therefore the identity mismatch described in Section 9 is present in the currently deployed function definitions, not only in an un-applied migration file.
+
+No Production data rows were selected or changed to establish this finding. No Production SQL writes, migration apply, permission changes, or function replacement were performed. Treat this as a Production code-path risk requiring a new additive corrective migration and a PG17 regression test with deliberately distinct Auth/Profile UUIDs. Do not edit the already-applied migration files or attempt an in-place Production patch.
