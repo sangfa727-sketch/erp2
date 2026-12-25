@@ -1,101 +1,60 @@
 # Stailla Accounting Control — Beginner User Guide
 
-ဤနေရာသည် Stailla ကို လုပ်ငန်းရှင်၊ စာရင်းကိုင်နှင့် ဝန်ထမ်းများ ကိုယ်တိုင်အသုံးပြုနိုင်ရန် မြန်မာဘာသာဖြင့် လမ်းညွှန်ပေးမည့် အဓိက documentation ဖြစ်သည်။
+ဤစာတမ်းသည် Stailla Accounting Control ကို လုပ်ငန်းရှင်၊ စာရင်းကိုင်နှင့် ဝန်ထမ်းများ အသုံးပြုရာတွင် အထောက်အကူပြုရန် မြန်မာဘာသာဖြင့် ပြုစုထားသော User Guide ၏ အညွှန်းဖြစ်သည်။
 
-> **အရေးကြီး:** Production Application ထဲတွင် အမှန်တကယ်ဝင်ရောက်နိုင်ပြီး၊ workflow ကို သက်သေအထောက်အထားဖြင့် စမ်းသပ်အတည်ပြုထားသော လုပ်ဆောင်ချက်များကိုသာ အသုံးပြုနည်းအဖြစ် ထည့်သွင်းမည်။ Menu/Page source ရှိရုံ၊ Database routine ရှိရုံ၊ CI Green ဖြစ်ရုံဖြင့် Production feature အဖြစ် မသတ်မှတ်ပါ။
+> **အရေးကြီး:** Repository source၊ Database routine သို့မဟုတ် migration ရှိရုံဖြင့် Production အသုံးပြုနိုင်သော feature ဟု မသတ်မှတ်ပါ။ Production UI ကို ဝင်ရောက်စစ်ဆေးပြီး UI label၊ role/permission၊ persistence၊ stock/ledger effect နှင့် error path ကို အတည်ပြုပြီးမှ လုပ်ဆောင်နည်းအဆင့်ဆင့်ကို ထုတ်ပြန်မည်။
 
-## Guide ရေးသားခြင်းနှင့် အတည်ပြုခြင်း
+## လက်ရှိအခြေအနေ — 2026-12-25
 
-Guide တစ်ခုစီတွင် အောက်ပါ metadata ကို ထည့်ပါ။
+**Production end-to-end workflow အဖြစ် အတည်ပြုပြီးသော guide မရှိသေးပါ။** ယနေ့ repository နှင့် RetailERP Supabase Production project ကို read-only စစ်ဆေးနိုင်ခဲ့သော်လည်း authenticated Production UI ကို မဖွင့်နိုင်သေးပါ။ အောက်ပါအချက်များသည် source/database evidence သာဖြစ်ပြီး user လက်တွေ့လုပ်ဆောင်နည်း မဟုတ်ပါ။
 
-```md
-<!-- covers: /pos, /sales -->
-<!-- guide-status: partial -->
-<!-- verified-commit: <commit-sha> -->
-```
+| Module | လက်ရှိတွေ့ရှိချက် | Guide အခြေအနေ |
+|---|---|---|
+| Product Master | UI source တွင် create/update/archive နှင့် Opening Stock UI ပါရှိသည်။ DB တွင် manual product၊ opening-stock routines ရှိသည်။ | UI/E2E မစစ်ရသေး |
+| Inventory Adjustment | UI/DB routines ရှိကြောင်း ယခင် source inventory တွင်တွေ့ရှိထားသည်။ ယနေ့ runtime workflow မစစ်ရသေး။ | မအတည်ပြုရသေး |
+| Purchase | UI သည် page/lookup/delete/classification နှင့် save အတွက် RPC များခေါ်သည်။ Source က rpc_save_purchase_draft_currency_v1 ကိုခေါ်သော်လည်း Production DB တွင် အမည်တူ routine မတွေ့ပါ။ DB တွင် rpc_save_purchase_draft_v2 ရှိခြင်းက အစားထိုးအသုံးပြုနိုင်ကြောင်း မသက်သေပြပါ။ | Save workflow blocker; မရေးရသေး |
+| GRN | UI သည် bounded read RPC များနှင့် rpc_create_grn_v2 ကိုခေါ်သည်။ Production DB တွင် ဆက်စပ် routine များရှိသည်။ Foreign-currency Purchase အတွက် GRN ကို UI source က ပိတ်ထားသည်။ | UI/E2E မစစ်ရသေး |
+| POS Sales | POS UI နှင့် posting routine ရှိသည်။ | Runtime/ledger မစစ်ရသေး |
+| Purchase Reconciliation | /purchase-reconciliation page source နှင့် DB prepare/review/list routines ရှိသည်။ သီးခြား permission လိုအပ်ပြီး annotation/review သည် Ledger၊ Stock၊ Payment ကို မပြင်ဆင်ကြောင်း page က ဖော်ပြသည်။ | Production route visibility/access မစစ်ရသေး |
+| AR / AP / Expenses / Money Flow | Source routes နှင့် အချို့ DB routines ရှိသည်။ | End-to-end မစစ်ရသေး |
+| Audit Trail | Page source နှင့် rpc_list_audit_trail ရှိသည်။ | Role/access နှင့် data presentation မစစ်ရသေး |
 
-- `verified`: Production UI၊ role/permission၊ data persistence နှင့် သက်ဆိုင်ရာ business workflow ကို စမ်းသပ်ပြီး stock/ledger effect အပါအဝင် အတည်ပြုထားသည်။
-- `partial`: အချို့အဆင့်သာ အလုပ်လုပ်သည်။ အတည်ပြုထားသည့် scope နှင့် ကန့်သတ်ချက်ကို ရှင်းလင်းစွာ ဖော်ပြရမည်။
-- `unavailable`: UI ရှိသော်လည်း လုပ်ဆောင်ချက်ကို အသုံးမပြုနိုင်သေးပါ။ အသုံးပြုနည်းအဖြစ် မရေးရ။
-- Metadata မရှိပါက `unverified` ဟု သတ်မှတ်သည်။
+## Guide စာမျက်နှာများ
 
-## ကဏ္ဍအလိုက် Guide အညွှန်း
+ယခုအချိန်တွင် Production workflow ကို အတည်ပြုပြီးသော procedure များ မရှိသေးသဖြင့် မစစ်ရသေးသော screen များအတွက် ခန့်မှန်းလမ်းညွှန် မထည့်ထားပါ။
 
-အောက်ပါအချက်များသည် စစ်ဆေးရမည့် candidate များဖြစ်ပြီး Production အသုံးပြုနိုင်ကြောင်း အတည်ပြုချက် မဟုတ်ပါ။
+- [Production Verification Status](./verification-status.md) — လက်ရှိ source/DB စစ်ဆေးမှု၊ blocker နှင့် မသေချာမှုများ။
+- [Changelog](./CHANGELOG.md) — စစ်ဆေးမှုတစ်ကြိမ်ချင်း ပြောင်းလဲမှုမှတ်တမ်း။
 
-| ကဏ္ဍ | လက်ရှိအခြေအနေ |
-|---|---|
-| Login / Signup / Staff Login | Source တွင် UI flow တွေ့ရှိ; Production UI စမ်းသပ်မှု မပြီးသေး |
-| Dashboard | Source တွင် dashboard data loading နှင့် KPI UI တွေ့ရှိ; runtime result မစစ်ရသေး |
-| Product Master / Category | Source နှင့် DB routine အမည်တချို့ ကိုက်ညီ; Production UI/E2E မစစ်ရသေး |
-| Opening Stock | Source နှင့် DB post/reverse routine တွေ့ရှိ; posting result မစမ်းသပ်ရသေး |
-| Inventory Adjustment | Source နှင့် DB post/reverse routine တွေ့ရှိ; posting result မစမ်းသပ်ရသေး |
-| Purchase / GRN | Source တွင် UI/RPC calls တွေ့ရှိ; Production DB parity ကို အပြည့်အဝ မအတည်ပြုနိုင်သေး |
-| POS Sales | Source နှင့် DB posting routine တွေ့ရှိ; Production UI/posting မစမ်းသပ်ရသေး |
-| AR / AP / Expenses / Money Flow | Source routes တွေ့ရှိ; Production UI နှင့် ledger reconciliation မပြီးသေး |
-| Reports / Audit / Settings | Source routes/navigation တွေ့ရှိ; role-specific Production access မစစ်ရသေး |
+## အတည်ပြုမှုအဆင့် သတ်မှတ်ချက်
 
-### Guide တစ်ခု၏ ပုံစံ
+- **verified:** Production UI၊ role/permission၊ persistence၊ stock/ledger impact၊ duplicate/partial/reversal နှင့် သက်ဆိုင်ရာ failure paths ကို စမ်းသပ်အတည်ပြုပြီး။
+- **partial:** သတ်မှတ်ထားသော အပိုင်းတချို့သာ အတည်ပြုပြီး၊ မအတည်ပြုရသေးသည့်အပိုင်းကို ထင်ရှားစွာဖော်ပြထား။
+- **unavailable:** UI ရှိသော်လည်း အသုံးပြု၍မရကြောင်း အထောက်အထားရှိ။
+- **unverified:** Production runtime evidence မလုံလောက်သေး။
 
-1. **ရည်ရွယ်ချက်** — ဒီအပိုင်းကို ဘာအတွက်သုံးသလဲ။
-2. **မစတင်မီ** — လိုအပ်သော Role၊ Permission နှင့် အချက်အလက်များ။
-3. **အဆင့်လိုက်လုပ်ဆောင်ပုံ** — Production UI မှ အတည်ပြုထားသော Menu၊ Button၊ Field များကိုသာ အသုံးပြုရန်။
-4. **စာရင်းထည့်သွင်းပုံ** — Field တစ်ခုချင်းနှင့် မှန်ကန်သော ဥပမာ။
-5. **အောင်မြင်ကြောင်းစစ်ဆေးပုံ** — သိမ်းဆည်းမှု၊ လက်ကျန်နှင့် ဆက်စပ်စာရင်းများ။
-6. **မှားယွင်းမှုဖြေရှင်းပုံ** — Error message နှင့် လုံခြုံသော ပြန်လည်ပြင်ဆင်နည်း။
-7. **စာရင်းကိုင်ဆိုင်ရာ သတိပြုရန်** — Duplicate၊ Return၊ Partial payment၊ Period lock စသည်။
-8. **ကန့်သတ်ချက်** — မရသေးသော၊ မစစ်ရသေးသော၊ Permission ပိတ်ထားသောအပိုင်း။
+## Guide တစ်ခုစီတွင် ပါဝင်ရမည့်အချက်များ
 
-## ဆက်စပ်မှတ်တမ်းများ
+1. ရည်ရွယ်ချက်နှင့် အသုံးပြုခွင့်လိုအပ်ချက်။
+2. မစတင်မီ ပြင်ဆင်ရန်အချက်များ။
+3. Production UI မှ အတည်ပြုထားသော menu၊ button၊ field အမည်များဖြင့် အဆင့်လိုက်လုပ်ဆောင်ပုံ။
+4. အောင်မြင်မှုကို စစ်ဆေးရန် expected result။
+5. Error message၊ ဖြစ်နိုင်သည့်အကြောင်းရင်းနှင့် လုံခြုံသော troubleshooting။
+6. Stock၊ Cash/Bank၊ AR/AP၊ Ledger နှင့် Accounting Period အပေါ် သက်ရောက်မှု။
+7. မရရှိသေးသော၊ မစစ်ရသေးသော သို့မဟုတ် permission ကန့်သတ်ထားသောအပိုင်း။
 
-- [Production Verification Status](./verification-status.md)
-- [Changelog](./CHANGELOG.md)
+## 2026-12-25 စစ်ဆေးမှုမှတ်တမ်း
 
-## 2026-12-24 စစ်ဆေးမှုရလဒ်
+- Main source commit: c95483f7a26ce3d784a11eeb527eac09bdfc471e။
+- RetailERP Supabase project cyxunjciqhwifogxvehy သည် ACTIVE_HEALTHY ဖြစ်သည်။
+- Production migration history တွင် Purchase Reconciliation annotation foundation၊ permission၊ read RPC နှင့် Purchase/GRN read permission enforcement migration များအထိ ရောက်ရှိနေသည်။
+- Purchase lookup RPC သည် Production DB တွင် ရှိကြောင်း ယနေ့ပြန်စစ်ပြီး အတည်ပြုခဲ့သည်။ ယခင် checkpoint တွင် မတွေ့ဟု ရေးထားခြင်းကို ပြင်ဆင်ရမည်။ သို့သော် Purchase draft save အတွက် source ကခေါ်သော rpc_save_purchase_draft_currency_v1 နှင့် DB ရှိ rpc_save_purchase_draft_v2 သည် အမည်မတူသဖြင့် save parity blocker ဆက်ရှိသည်။
+- Production app URL https://erp2-seven.vercel.app ကို ယနေ့ web access ဖြင့် မဖွင့်နိုင်ခဲ့ပါ။ Authenticated session မရှိသဖြင့် Production UI/role-specific workflows ကို မစမ်းသပ်နိုင်ခဲ့ပါ။
 
-### Repository / Source
+## Documentation-only လုံခြုံရေးစည်းမျဉ်း
 
-- Repository: [sangfa727-sketch/erp2](https://github.com/sangfa727-sketch/erp2)
-- စစ်ဆေးခဲ့သော main source commit: `82d5aa88801c9338409da697d04df7f13f4fb5c6`
-- Stack: Next.js App Router, React, TypeScript, Supabase။
-- Sidebar source တွင် Dashboard, POS, Products, Inventory, GRN, Customers, Suppliers, Employees, Purchases, Shipments, Damaged Stock, Bank Accounts, Money Flow, AR, AP, Expenses, Sales Return, Sales Reports, Audit နှင့် Settings navigation entries တွေ့ရှိသည်။ Permission နှင့် hidden-menu filtering ရှိသဖြင့် user တိုင်းမြင်ရမည်ဟု မဆိုနိုင်ပါ။
-- Product, Inventory Adjustment, Opening Stock, Purchase, GRN, POS, AR/AP, Expenses နှင့် Money Flow page source များကို ဖတ်ရှုစစ်ဆေးခဲ့သည်။
-
-### Production Database — Read-only
-
-- Supabase project: `RetailERP` (`cyxunjciqhwifogxvehy`), status `ACTIVE_HEALTHY`။
-- Migration history ထိပ်ဆုံး version များတွင် `20261224042222`, `20261224042131`, `20261223100000` ပါဝင်သည်။
-- စစ်ဆေးခဲ့သော table များထဲတွင် `companies`, `products`, `purchases`, `purchase_items`, `contacts`, `transactions`, `bank_accounts`, `inventory_adjustment_entries` တို့ကို တွေ့ရှိသည်။
-- တွေ့ရှိသော routine များ: `rpc_create_product_manual`, `rpc_update_product_manual`, `rpc_post_opening_stock`, `rpc_reverse_opening_stock`, `rpc_post_inventory_adjustment`, `rpc_reverse_inventory_adjustment`, `rpc_post_pos_sale_from_draft_v2`။
-- ထို query တွင် မတွေ့ရှိသော routine များ: `rpc_save_purchase_draft_currency_v1`, `rpc_purchase_lookup_v1`။ သို့သော် Purchase page source က အဆိုပါ RPC များကို ခေါ်ဆိုထားသည်။ ထို့ကြောင့် Purchase workflow ကို Production အတွက် အသုံးပြုနိုင်သည်ဟု မကြေညာသေးပါ။ ဤအချက်သည် schema parity စစ်ဆေးမှုလိုအပ်သည့် blocker ဖြစ်သည်။
-
-### Production UI access အကန့်အသတ်
-
-ယခု run တွင် လက်ရှိ Production application ၏ အတည်ပြုထားသော URL ကို မရရှိခဲ့ပါ။ ယခင်သိရှိထားသော `https://erp2-seven.vercel.app` ကို web access ဖြင့် မဖွင့်နိုင်ခဲ့ပြီး ချိတ်ဆက်ထားသော Vercel account ၏ repository-filtered project list တွင်လည်း project မတွေ့ရှိခဲ့ပါ။ Authorized test account/session မရှိသဖြင့် authenticated UI၊ role-specific menu နှင့် end-to-end workflow ကို မစမ်းသပ်နိုင်ခဲ့ပါ။
-
-**ထို့ကြောင့် ယခု README သည် verification checkpoint သာဖြစ်ပြီး၊ Product/Purchase/GRN/POS အတွက် လက်တွေ့အသုံးပြုနည်းအဆင့်ဆင့်ကို အတည်ပြုပြီးဟု မဆိုပါ။** Production UI ကို စစ်ဆေးနိုင်သည့်အခါ feature တစ်ခုချင်းစီအတွက် သက်သေပြပြီးမှ သီးခြား guide page များ ထည့်သွင်းမည်။
-
-## AI-assisted Guide Update နှင့် Nightly Audit
-
-Workflow: `.github/workflows/stailla-user-guide-audit.yml`
-
-Schedule: `30 15 * * *` UTC = **22:00 Myanmar Time (UTC+06:30)**။
-
-ဤ GitHub Actions workflow သည် route inventory နှင့် guide coverage ကို static source inspection ဖြင့် စစ်ဆေးပြီး report artifact ထုတ်ပေးခြင်းသာ လုပ်သည်။ **LLM က Guide ကို ကိုယ်တိုင်ရေးသားခြင်း၊ Production UI စမ်းသပ်ခြင်း သို့မဟုတ် Production workflow အလုပ်လုပ်ကြောင်း အတည်ပြုခြင်း မဟုတ်ပါ။** GitHub scheduled run သည် load အလိုက် နောက်ကျနိုင်သည်။ Report ကို artifact အဖြစ် 30 ရက် ထိန်းသိမ်းသည်။
-
-## လုံခြုံရေးနှင့် Documentation-only စည်းမျဉ်း
-
-- Production customer data၊ password၊ token၊ API key သို့မဟုတ် personal data ကို Guide ထဲ မထည့်ရ။
-- ဤ Guide maintenance run တွင် Production DB ကို read-only ဖြင့်သာ စစ်ဆေးရန်။ CRUD test မလုပ်ရ။
-- Schema၊ data၊ migration၊ RPC၊ RLS၊ production settings၊ deployment နှင့် GitHub Actions schedule မပြောင်းရ။
-- ငွေစာရင်း၊ Stock၊ AR/AP နှင့် Bank/Cash အတွက် happy path သာမက failure၊ duplicate၊ partial၊ reversal/return နှင့် period-lock behavior ကိုပါ စစ်ဆေးပြီးမှ workflow verified ဟု သတ်မှတ်ရမည်။
-- CI Green တစ်ခုတည်းဖြင့် Production workflow verified မသတ်မှတ်ရ။
-- Documentation-only ပြောင်းလဲမှုကို repository permission နှင့် branch protection ခွင့်ပြုပါက တိုက်ရိုက် commit လုပ်ရန်။ PR မဖန်တီးရ၊ merge approval မတောင်းရ။ Direct commit ပိတ်ထားပါက blocker ကို report လုပ်ပြီး draft ကိုသာ ပြင်ဆင်ထားရန်။
-
-## Changelog
-
-### 2026-12-24
-- လက်ရှိ main source နှင့် RetailERP Production Supabase metadata ကို read-only စစ်ဆေးခဲ့သည်။
-- Navigation နှင့် အဓိက module source files များကို inventory လုပ်ခဲ့သည်။
-- Purchase source/Production DB RPC parity မကိုက်ညီနိုင်သည့်အချက်ကို မှတ်တမ်းတင်ခဲ့သည်။
-- Production UI access မရသေးသောကြောင့် workflow guides ကို verified ဟု မထုတ်ပြန်ခဲ့ပါ။
+- Production DB ကို read-only စစ်ဆေးရန်။ Customer data၊ password၊ token၊ API key သို့မဟုတ် personal data ကို Guide ထဲ မထည့်ရ။
+- Application code၊ DB schema/data၊ migrations၊ RPC၊ RLS၊ production settings၊ deployment နှင့် GitHub Actions schedule မပြောင်းရ။
+- CI Green သို့မဟုတ် source inspection တစ်ခုတည်းဖြင့် Production workflow verified မသတ်မှတ်ရ။
+- Markdown သည် editable source of truth ဖြစ်သည်။ Verified procedural content မရှိသေးလျှင် PDF ကို အတည်ပြုပြီးသား guide ကဲ့သို့ မထုတ်ရ။
+- Documentation-only ပြင်ဆင်ချက်ကို permission ခွင့်ပြုပါက main သို့ တိုက်ရိုက် commit လုပ်ရန်။ PR မဖန်တီးရ။
