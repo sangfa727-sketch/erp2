@@ -1,0 +1,11 @@
+{
+  email {$ERP2_ACME_EMAIL}
+}
+
+{$ERP2_DOMAIN} {
+  encode zstd gzip
+  reverse_proxy app:3000 {
+    # Replace, do not trust, client-supplied forwarding identity.
+    header_up X-Real-IP {remote_host}
+  }
+}
