@@ -1,6 +1,16 @@
 name: Self-host Deployment Smoke
 
 on:
+  push:
+    branches: [feature/self-host-deployment-foundation]
+    paths:
+      - 'Dockerfile'
+      - '.dockerignore'
+      - '.env.example'
+      - 'compose.yaml'
+      - 'Caddyfile'
+      - 'src/app/api/health/**'
+      - '.github/workflows/self-host-deployment-smoke.yml'
   pull_request:
     branches: [main]
     paths:
