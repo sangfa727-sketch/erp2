@@ -1,0 +1,95 @@
+# Shipment Accounting Policy Alignment — Implementation Contract
+
+**Status:** Audit/design gate; no Production change authorized.  
+**Baseline:** Approved Cash/Bank Accounting Policy (2026-12-21), Shipment Cost AP Integration Design, and current Main migrations inspected 2026-12-25.  
+**Scope:** Legacy Shipment currency capture, delivery cost capture, Purchase GRN capitalization bridge, Finance classification/read queue.  
+**Out of scope:** Purchase Currency feature, historical backfill/repair, AP settlement implementation, Cash/Bank multi-currency enablement.
+
+## 1. Source of truth
+
+The approved Accounting Policy is authoritative. A shipment delivery is a logistics milestone only. It must not create an Expense, AP settlement, Cash movement, Bank movement, or GL posting. Recognition, settlement, and inventory capitalization are separate controlled events.
+
+Preserve historical rows and legacy `purchase_shipment_costs` links. Do not infer missing historical currency, rewrite historical ledger/Expense/AP/GRN data, or dual-count old and new shipment-cost sources.
+
+## 2. Audited source facts
+
+| Source | Current finding | Required disposition |
+|---|---|---|
+| `20261221150000_shipment_transaction_currency_capture.sql` | Adds currency capture/precision/immutability and 18-arg save RPC, but Delivery still calls `rpc_record_expense_v2(...,'cash',...)`. It also requires company functional currency settings at Delivery. | Do not apply standalone. Retain currency safeguards; remove delivery-time finance side effects and functional-currency dependency. |
+| `20261221180000_legacy_shipment_pending_cost_capture.sql` | Captures one pending `legacy_shipment` cost line and immutable capture event; no AP/GL/Cash/Bank/GRN posting. | Use as the target delivery behavior, preserving its actor, timezone, source, idempotency, company and historical guards. |
+| `20261221170000_legacy_shipment_cost_grn_allocation_foundation.sql` | Creates immutable allocation table/trigger. Runtime test inserts allocations directly. It does not replace or integrate `rpc_create_grn_v2`. | Foundation alone is insufficient. Integrate allocation creation atomically into GRN RPC or do not enable its GRN-blocking guard. |
+| Existing `rpc_create_grn_v2` in `20261218200000_company_accounting_timezone.sql` | Computes shipment freight from `purchase_shipment_costs`; posts Inventory Dr / Freight clearing Cr for that aggregate. It does not read `shipment_cost_lines` or create `legacy_shipment_cost_grn_allocations`. | Replace the old-source-only freight calculation with a reconciled, source-aware total; do not add new freight on top of an already represented legacy amount. |
+| `20261221200000_legacy_shipment_finance_classification.sql` | Finance-only classification, explicit supplier, FX snapshot, immutable event/request history; no AP/GL/settlement/GRN posting. | Keep separation. Audit validator patch and permissions under PG17. |
+| `20261221210000_legacy_shipment_finance_queue_read_model.sql` | Finance-scoped queue, bounded supplier and FX lookup, keyset pagination; read-only. | Keep read-only; verify access helper, tenant isolation, cursor stability, query plans and UI company-switch behavior. |
+
+## 3. Migration strategy
+
+Do not expose an intermediate state in which the new 18-argument shipment RPC still creates Cash Expenses.
+
+Preferred sequence, subject to migration-history verification:
+
+1. Create one atomic prospective shipment-currency + pending-cost-capture migration. It must install the currency column/constraints and the final 18-argument `rpc_save_shipment_v2` in the same transaction.
+2. The final RPC must retain the currency precision and immutability checks, safe legacy idempotency replay, reference ownership checks, purchase lock, no-delivery-after-GRN guard, delivered-field immutability, and historical-unclassified block.
+3. Delivery creates exactly one pending source cost line/event for a positive delivered charge; zero-charge delivery creates neither. Delivery must not require Finance permission or functional-currency settings and must not create Expense, ledger, AP, Cash, Bank, or GRN allocation rows.
+4. Retire the duplicate later RPC replacement in Migration 4 without deleting or renumbering migration history. Decide whether to keep it as a guarded compatibility/no-op migration or consolidate un-applied migrations only after checking remote migration history and every supported deployment path.
+5. Keep GRN allocation as a separate atomic feature migration only when the GRN RPC, allocation records, accounting journal, reversal/deletion behavior, and tests are all integrated. Do not apply the current allocation foundation by itself if it introduces a GRN block without a completing path.
+6. Keep Finance classification and queue migrations sequenced after their schema/RPC prerequisites. They do not complete AP recognition or settlement.
+
+## 4. GRN allocation integration contract
+
+For each Purchase-linked GRN, within the existing Purchase -> GRN lock order and one database transaction:
+
+- Lock the Purchase, relevant delivered Purchase shipments, cost lines, and prior allocation rows deterministically.
+- Select only source cost lines with `source_kind='legacy_shipment'`, exact Purchase linkage, delivered source shipment, matching source amount/currency, and Finance state `capitalizable / approved / posted` with verified functional amount/currency/FX snapshot.
+- Use Purchase-value proportional allocation. Snapshot total ordered value and cumulative received value before/after. On final receipt allocate the exact unallocated remainder to eliminate rounding drift.
+- Create the balanced Inventory / Freight clearing journal and immutable allocation event/row in the same transaction. The allocation trigger must validate the same GRN, source event, journal group, actor, tenant, cumulative basis and exact amount.
+- Prevent double counting: a given freight source must be represented once in the GRN freight total. Existing `purchase_shipment_costs` rows and new `shipment_cost_lines` must be reconciled by explicit source identity, not simply summed. If a legacy source has already been represented by the old bridge, it must not be added again.
+- Operating expenses are not inventory freight and must not block GRN. Pending/draft/unclassified capitalizable freight must block GRN with an actionable Finance classification reason.
+- Partial GRNs must allocate proportionally; final GRN must consume the exact remainder. Concurrent GRNs must serialize on the Purchase and cost source.
+- GRN reversal/deletion must not leave immutable allocations pointing to a deleted/reversed GRN or leave freight capitalized twice. Design a controlled reversal event/ledger reversal path before enabling allocation immutability in production. Do not bypass immutability with direct deletes.
+
+## 5. Required regression and runtime tests
+
+### Shipment save / delivery
+- New shipment requires active currency; currency precision for 0/2 minor units; reject unsupported/inactive currency and >2 minor units.
+- Currency immutable after assignment; historical NULL currency remains NULL and cannot be guessed.
+- Safe pre-currency idempotency replay remains compatible; reused key with changed payload rejects.
+- Same-company Purchase/Sale reference checks; tenant-crossing references reject.
+- Delivery with positive cost creates exactly one pending source line and one capture event.
+- Repeated delivery/replay does not duplicate line/event.
+- Zero-cost delivery creates no line/event.
+- Delivery creates no Expense, ledger, AP, Cash/Bank, or GRN allocation rows and does not require Finance permission or company functional currency configuration.
+- Existing Trip/Cargo shipment-cost workflow remains functional after nullable `trip_id` foundation and validator changes.
+
+### Finance configuration
+- Finance-only authorization; no access for Logistics-only, other tenant, anon, service_role, or unauthenticated callers.
+- Explicit active same-company supplier; capitalizable requires Purchase source.
+- Functional currency and FX rate must be approved and valid for company-local transaction date; snapshot must be immutable and source-bound.
+- Configuration idempotency, changed-payload rejection, event evidence, and retry behavior.
+- Validator allows only the narrow payee/configuration transition and blocks all other source mutation.
+
+### GRN and accounting
+- Legacy-only, new-only, mixed-source and zero-freight receipts.
+- Explicit reconciliation prevents old/new duplicate freight.
+- Pending capitalizable cost blocks GRN; approved operating expense does not.
+- Partial and final receipt rounding; final remainder exact.
+- Concurrent partial/final GRNs; retry idempotency; rollback atomicity.
+- Same-company Purchase/GRN/cost/event/actor/journal checks; cross-tenant attempts reject.
+- Journal balanced; Inventory debit and Freight clearing credit reconcile exactly to allocated amount.
+- Reversal/deletion creates controlled accounting reversal and preserves immutable source/allocation evidence.
+- Existing GRN, stock, AP, supplier balance, and ledger regressions remain green.
+
+### Runtime / CI
+- Execute migrations and SQL runtime tests on PostgreSQL 17, not just static parsing.
+- Run relevant existing shipment, GRN, purchase, inventory, accounting, RLS and permission test suites.
+- Run authenticated UI E2E for Logistics -> Finance classification -> GRN -> stock and verify persisted records and balances.
+- Verify grants, RLS policies, `SECURITY DEFINER` ownership, pinned `search_path`, actor/company derivation and period guards.
+- CI Green is necessary but not sufficient; perform a full diff and accounting/security audit before merge.
+
+## 6. Production safety gates
+
+- First perform read-only Production migration-history/schema preflight. Do not infer migration application state from repository order.
+- No historical backfill, inferred currency, ledger/AP/Expense rewrite, or existing GRN repair.
+- No Production apply until preflight passes and the user explicitly approves the exact migration.
+- One PR at a time. Exact PR HEAD CI Green -> full diff/accounting/security audit -> explicit user approval -> merge. After merge, repeat read-only Production preflight before requesting migration approval.
+- This document and any PR containing it do not authorize merge, deployment, or Production migration.
