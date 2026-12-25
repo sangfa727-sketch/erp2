@@ -24,7 +24,7 @@ Run the same ERP2 Next.js standalone application on Vercel, a Docker-compatible 
 
 1. Check out the approved ERP2 release/tag on the server; do not deploy an arbitrary feature branch.
 2. Copy `.env.example` to `.env` and fill in the real values using a secret manager or a root-readable file. Do not commit `.env`.
-3. Set `ERP2_DOMAIN` to the DNS name and configure `ERP2_ACME_EMAIL` in the Caddyfile or remove the global email block if not required by local policy.
+3. Set `ERP2_DOMAIN` to the DNS name. Caddy obtains and renews HTTPS certificates automatically; ensure public DNS and inbound ports 80/443 are correctly configured.
 4. Build and start with `docker compose up -d --build`.
 5. Verify `docker compose ps`, `docker compose logs --tail=100 app proxy`, and `https://YOUR_DOMAIN/api/health`.
 6. Run authenticated smoke tests for owner/staff login, logout, session refresh, tenant switching, permissions, and the critical POS/purchase/GRN/finance flows before routing users.
