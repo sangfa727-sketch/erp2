@@ -85,6 +85,40 @@ test('valid Staff OTP is verified server-side and issues an Auth cookie', async 
   expect(authRequests.authUserRequests).toBe(1)
 })
 
+test('concurrent first Staff logins provision one identity and link only the matching tenant profile', async ({ request }) => {
+  await request.post(`${supabaseMock}/__test/enable-concurrent-first-login`)
+
+  const login = () => request.post('http://localhost:3000/api/staff-login', {
+    headers: { 'content-type': 'application/json' },
+    data: {
+      action: 'login',
+      adminEmail: 'owner@example.invalid',
+      username: 'Q',
+      pin: '1234',
+    },
+  })
+
+  const [first, second] = await Promise.all([login(), login()])
+  expect([first.status(), second.status()]).toEqual([200, 200])
+
+  const firstBody = await first.json()
+  const secondBody = await second.json()
+  for (const body of [firstBody, secondBody]) {
+    expect(body.success).toBe(true)
+    expect(body.profile).toMatchObject({
+      id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      company_id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+    })
+    expect(body.tokenHash).toBe('ci-valid-staff-otp')
+  }
+
+  const state = await request.get(`${supabaseMock}/__test/requests`).then(response => response.json())
+  expect(state.concurrentCreateRequests).toBe(2)
+  expect(state.concurrentCreatedUserCount).toBe(1)
+  expect(state.concurrentLinkedAuthUserId).toBe('99999999-9999-4999-8999-999999999999')
+  expect(state.concurrentCompanyId).toBe('cccccccc-cccc-4ccc-8ccc-cccccccccccc')
+})
+
 test('Staff Username + PIN login verifies credentials, calls PIN upgrade, and establishes a browser session', async ({ page, request }) => {
   await request.post(`${supabaseMock}/__test/enable-valid-staff-login`)
   await request.post(`${supabaseMock}/__test/enable-valid-otp`)
