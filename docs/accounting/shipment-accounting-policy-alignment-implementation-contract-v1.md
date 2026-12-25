@@ -155,3 +155,13 @@ A subsequent source-order audit resolved why the approval migration's current Ma
 **Regression requirements:** run the complete migration chain in PostgreSQL 17 in source order, then test deliberately distinct Auth/Profile UUIDs for Draft -> Submitted, Submitted -> Approved/Rejected, and Approved/Unposted -> Posted. Assert submitted_by, reviewed_by, recognized_by, and immutable event actor IDs equal the expected Profile UUIDs; assert creator self-review, cross-company switching, direct table writes, unauthenticated calls, and changed-payload idempotency are rejected. Keep the existing same-UUID fixture as a separate compatibility case.
 
 **Tooling gate:** no repository shell or Supabase CLI environment is currently connected to this session, and no existing disposable development box is available. A new migration filename has therefore not been fabricated and no corrective SQL was written or applied. Establish a controlled repository checkout with Supabase CLI, verify its version/help, and run supabase migration new <descriptive-name> before authoring the additive migration. Production remains read-only until a specific migration is reviewed and explicitly approved.
+
+## 12. Test-scope correction after inspecting both runtime fixtures
+
+The statement in Section 9 that the runtime fixtures generally set Profile UUID equal to Auth UUID was too broad and is corrected here:
+
+- `shipment_cost_approval_lifecycle_runtime.sql` does deliberately make `profiles.id` differ from `profiles.auth_user_id` (200… profile UUIDs versus 210… Auth UUIDs) and exercises submit/review. It runs the FX integration and approval lifecycle migrations, but does **not** apply the later AP payable migration that replaces the trigger.
+- `shipment_cost_ap_payable_lifecycle_runtime.sql` applies the AP payable migration (and later read-model / foreign-currency migrations) and exercises submit, independent review and Credit posting, but its fixture keeps `profiles.id = auth_user_id`. It therefore masks the regression introduced by the AP migration.
+- The combined test gap is precise: the distinct-UUID test validates the pre-AP trigger; the AP test validates the later posting trigger only with matching UUIDs. The complete ordered migration chain has not been tested with distinct Auth/Profile UUIDs.
+
+Accordingly, the corrective PG17 regression must run the AP payable migration after the approval migration and then exercise both approval and posting with deliberately different Auth/Profile UUIDs. Keep both existing suites as separate compatibility/regression tests; do not describe the earlier approval test as missing distinct-UUID coverage.
