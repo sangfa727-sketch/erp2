@@ -212,7 +212,7 @@ begin
       select jsonb_agg(
         jsonb_build_object(
           'id', p.id, 'po_no', p.po_no, 'supplier_id', p.supplier_id,
-          'purchase_currency_code', p.purchase_currency_code, 'is_received', p.is_received,
+          'purchase_currency_code', to_jsonb(p)->>'purchase_currency_code', 'is_received', p.is_received,
           'supplier', case when c.id is null then null else jsonb_build_object('contact_name', c.contact_name) end
         ) order by p.created_at desc, p.id desc
       )
@@ -222,7 +222,7 @@ begin
         left join public.contacts c0 on c0.id = p0.supplier_id and c0.company_id = p_company_id
         where p0.company_id = p_company_id
           and p0.is_received = false
-          and p0.purchase_currency_code = 'MMK'
+          and to_jsonb(p0)->>'purchase_currency_code' = 'MMK'
           and p0.supplier_id is not null
           and exists (
             select 1 from public.purchase_items pi
@@ -244,7 +244,7 @@ begin
       left join public.contacts c0 on c0.id = p0.supplier_id and c0.company_id = p_company_id
       where p0.company_id = p_company_id
         and p0.is_received = false
-        and p0.purchase_currency_code = 'MMK'
+        and to_jsonb(p0)->>'purchase_currency_code' = 'MMK'
         and p0.supplier_id is not null
         and exists (
           select 1 from public.purchase_items pi
@@ -296,7 +296,7 @@ begin
   from public.purchases p
   left join public.contacts c on c.id = p.supplier_id and c.company_id = p_company_id
   where p.id = p_purchase_id and p.company_id = p_company_id
-    and p.is_received = false and p.purchase_currency_code = 'MMK' and p.supplier_id is not null
+    and p.is_received = false and to_jsonb(p)->>'purchase_currency_code' = 'MMK' and p.supplier_id is not null
     and exists (
       select 1 from public.purchase_items pi
       where pi.purchase_id = p.id and pi.qty > coalesce(pi.received_qty, 0)
@@ -449,6 +449,16 @@ begin
 end;
 $function$;
 
+revoke all on function public.rpc_purchases_page_v1(uuid,text,integer,integer) from public, anon;
+grant execute on function public.rpc_purchases_page_v1(uuid,text,integer,integer) to authenticated;
+revoke all on function public.rpc_purchase_lookup_v1(uuid,text,text,text,integer,integer) from public, anon;
+grant execute on function public.rpc_purchase_lookup_v1(uuid,text,text,text,integer,integer) to authenticated;
+revoke all on function public.rpc_grn_page_v1(uuid,text,integer,integer) from public, anon;
+grant execute on function public.rpc_grn_page_v1(uuid,text,integer,integer) to authenticated;
+revoke all on function public.rpc_grn_pending_purchases_v1(uuid,text,integer,integer) from public, anon;
+grant execute on function public.rpc_grn_pending_purchases_v1(uuid,text,integer,integer) to authenticated;
+revoke all on function public.rpc_grn_purchase_detail_v1(uuid,uuid) from public, anon;
+grant execute on function public.rpc_grn_purchase_detail_v1(uuid,uuid) to authenticated;
 revoke all on function public.rpc_shipment_purchase_lookup_v1(uuid,integer) from public, anon;
 grant execute on function public.rpc_shipment_purchase_lookup_v1(uuid,integer) to authenticated;
 commit;

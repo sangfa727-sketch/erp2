@@ -58,7 +58,22 @@ for (const [rpc, permission] of [
  assert.ok(start >= 0 && end > start, `Permission migration missing ${rpc}`);
  assert.ok(permissionMigration.slice(start,end).includes('fn_assert_manual_permission(' + permission + ')'), `Missing ${permission} guard for ${rpc}`);
 }
+for (const [rpc, signature] of [
+ ['rpc_purchases_page_v1','uuid,text,integer,integer'],
+ ['rpc_purchase_lookup_v1','uuid,text,text,text,integer,integer'],
+ ['rpc_grn_page_v1','uuid,text,integer,integer'],
+ ['rpc_grn_pending_purchases_v1','uuid,text,integer,integer'],
+ ['rpc_grn_purchase_detail_v1','uuid,uuid'],
+ ['rpc_shipment_purchase_lookup_v1','uuid,integer']
+]) {
+ assert.ok(permissionMigration.includes(`revoke all on function public.${rpc}(${signature}) from public, anon;`), `Missing PUBLIC/anon EXECUTE revoke for ${rpc}`);
+ assert.ok(permissionMigration.includes(`grant execute on function public.${rpc}(${signature}) to authenticated;`), `Missing authenticated EXECUTE grant for ${rpc}`);
+}
 assert.match(permissionMigration,/security invoker/ig);
+assert.doesNotMatch(permissionMigration, /\b(?:p|p0)\.purchase_currency_code\b/);
+assert.match(permissionMigration,/to_jsonb\(p0\)->>'purchase_currency_code' = 'MMK'/);
+assert.match(permissionMigration,/to_jsonb\(p\)->>'purchase_currency_code' = 'MMK'/);
+assert.match(permissionMigration,/'purchase_currency_code', to_jsonb\(p\)->>'purchase_currency_code'/);
 const lookupReplacement = permissionMigration.slice(permissionMigration.indexOf('function public.rpc_purchase_lookup_v1'));
 assert.doesNotMatch(lookupReplacement,/current_balance/);
 assert.match(lookupRuntime,/Supplier balance must not be exposed/);
