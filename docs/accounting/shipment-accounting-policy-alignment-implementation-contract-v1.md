@@ -118,3 +118,17 @@ These are implementation blockers, not reasons to discard the approved policy or
 7. **The approved policy still leaves some account ownership/mapping decisions unresolved.** Do not assume that 5200/2100 and supplier scalar balance are universally correct for every company or every shipment-cost class. Verify the approved company COA mapping and payable owner before enabling capitalizable recognition. The cash settlement route remains blocked until Drawer/custody integration; FX payable settlement remains fail-closed.
 
 These findings mean the existing approval machinery is reusable, but the Legacy Shipment Finance-to-GRN workflow is not complete. The next implementation unit must add and test a source-aware capitalizable recognition path before GRN allocation is enabled.
+
+## 9. Critical Auth UUID versus Profile UUID mismatch in the existing approval/posting guard
+
+The AP lifecycle migration replaces `fn_guard_shipment_cost_approval_transition()` and initializes its local `v_actor` directly from `auth.uid()`. However, the submit/review/recognition RPCs call `fn_shipment_cost_assert_finance_access()`, which deliberately resolves `auth.uid()` to the active company's `profiles.id`, then writes that profile UUID into `submitted_by`, `reviewed_by`, and `recognized_by`. The trigger compares those profile UUID columns to the raw Auth UUID.
+
+The runtime fixtures currently set `profiles.id` equal to the Auth user UUID, so they do not expose this mismatch. In deployments where `profiles.id <> auth.uid()` (which the helper explicitly anticipates), valid Finance submit/review/post transitions can fail with the immutable-transition guard. This is a functional blocker and the tests currently mask it.
+
+Required correction before enabling the workflow:
+- Resolve the active company profile UUID inside the trigger through the same trusted helper used by the RPC, rather than comparing profile metadata to raw `auth.uid()`.
+- Keep `auth.uid()` as the authentication-presence check and keep company/Finance permission validation server-derived.
+- Add PG17 adversarial fixtures where Auth UUID and Profile UUID are intentionally different, and verify submit, independent review, posting, actor attribution, tenant switching and direct-write denial.
+- Do not change stored historical actor IDs or infer missing actors.
+
+This correction must cover both `app.shipment_cost_approval_rpc` and `app.shipment_cost_posting_rpc` branches, and should be tested against the real legacy-source path as well as the existing Trip-source regression path.
