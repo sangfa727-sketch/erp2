@@ -347,7 +347,8 @@ const server = createServer(async (request, response) => {
       user_metadata: { erp2_staff_profile_id: staffProfileId },
     }
     concurrentCreatedUsers.set(email, user)
-    sendJson(response, 200, { user })
+    // GoTrue create-user returns the user object directly; auth-js wraps it.
+    sendJson(response, 200, user)
     return
   }
 
