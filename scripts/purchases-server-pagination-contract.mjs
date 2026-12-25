@@ -69,10 +69,6 @@ for (const [rpc, signature] of [
  assert.ok(permissionMigration.includes(`revoke all on function public.${rpc}(${signature}) from public, anon;`), `Missing PUBLIC/anon EXECUTE revoke for ${rpc}`);
  assert.ok(permissionMigration.includes(`grant execute on function public.${rpc}(${signature}) to authenticated;`), `Missing authenticated EXECUTE grant for ${rpc}`);
 }
-assert.match(permissionMigration,/security invoker/ig);');
- assert.match(permissionMigration,new RegExp('revoke all on function public\\\\.'+rpc+'\\\\('+escaped+'\\\\) from public, anon','i'),`Missing PUBLIC/anon EXECUTE revoke for ${rpc}`);
- assert.match(permissionMigration,new RegExp('grant execute on function public\\\\.'+rpc+'\\\\('+escaped+'\\\\) to authenticated','i'),`Missing authenticated EXECUTE grant for ${rpc}`);
-}
 assert.match(permissionMigration,/security invoker/ig);
 const lookupReplacement = permissionMigration.slice(permissionMigration.indexOf('function public.rpc_purchase_lookup_v1'));
 assert.doesNotMatch(lookupReplacement,/current_balance/);
