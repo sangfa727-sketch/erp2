@@ -449,6 +449,16 @@ begin
 end;
 $function$;
 
+revoke all on function public.rpc_purchases_page_v1(uuid,text,integer,integer) from public, anon;
+grant execute on function public.rpc_purchases_page_v1(uuid,text,integer,integer) to authenticated;
+revoke all on function public.rpc_purchase_lookup_v1(uuid,text,text,text,integer,integer) from public, anon;
+grant execute on function public.rpc_purchase_lookup_v1(uuid,text,text,text,integer,integer) to authenticated;
+revoke all on function public.rpc_grn_page_v1(uuid,text,integer,integer) from public, anon;
+grant execute on function public.rpc_grn_page_v1(uuid,text,integer,integer) to authenticated;
+revoke all on function public.rpc_grn_pending_purchases_v1(uuid,text,integer,integer) from public, anon;
+grant execute on function public.rpc_grn_pending_purchases_v1(uuid,text,integer,integer) to authenticated;
+revoke all on function public.rpc_grn_purchase_detail_v1(uuid,uuid) from public, anon;
+grant execute on function public.rpc_grn_purchase_detail_v1(uuid,uuid) to authenticated;
 revoke all on function public.rpc_shipment_purchase_lookup_v1(uuid,integer) from public, anon;
 grant execute on function public.rpc_shipment_purchase_lookup_v1(uuid,integer) to authenticated;
 commit;
