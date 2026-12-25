@@ -1,5 +1,5 @@
 {
-  email {$ERP2_ACME_EMAIL}
+  # Caddy manages HTTPS certificates automatically for the configured domain.
 }
 
 {$ERP2_DOMAIN} {
