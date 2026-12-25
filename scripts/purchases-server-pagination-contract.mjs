@@ -41,3 +41,35 @@ assert.match(lookupRuntime,/Supplier phone search mismatch/);
 assert.match(lookupRuntime,/UOM bounded page\/count mismatch/);
 assert.match(lookupRuntime,/Cross-tenant lookup accepted/);
 console.log('Purchase bounded lookup source/runtime contract: passed');
+
+const permissionMigration = fs.readFileSync('supabase/migrations/20261225150000_enforce_purchase_grn_read_permissions.sql','utf8');
+const permissionRuntime = fs.readFileSync('supabase/tests/purchase_grn_read_permissions_runtime.sql','utf8');
+for (const [rpc, permission] of [
+ ['rpc_purchases_page_v1', "array['purchases']"],
+ ['rpc_purchase_lookup_v1', "array['purchases']"],
+ ['rpc_grn_page_v1', "array['grn']"],
+ ['rpc_grn_pending_purchases_v1', "array['grn']"],
+ ['rpc_grn_pending_purchases_v1', "array['purchases']"],
+ ['rpc_grn_purchase_detail_v1', "array['grn']"],
+ ['rpc_grn_purchase_detail_v1', "array['purchases']"]
+]) {
+ const start = permissionMigration.indexOf('function public.' + rpc);
+ const end = permissionMigration.indexOf('$function$;', start);
+ assert.ok(start >= 0 && end > start, `Permission migration missing ${rpc}`);
+ assert.ok(permissionMigration.slice(start,end).includes('fn_assert_manual_permission(' + permission + ')'), `Missing ${permission} guard for ${rpc}`);
+}
+assert.match(permissionMigration,/security invoker/ig);
+const lookupReplacement = permissionMigration.slice(permissionMigration.indexOf('function public.rpc_purchase_lookup_v1'));
+assert.doesNotMatch(lookupReplacement,/current_balance/);
+assert.match(lookupRuntime,/Supplier balance must not be exposed/);
+for (const assertion of ['Purchase page accepted missing permission','GRN page accepted missing permission','Pending Purchase accepted without GRN permission','Purchase detail accepted without Purchase permission','Purchase and GRN read permission runtime: passed']) assert.ok(permissionRuntime.includes(assertion), `Missing permission runtime case: ${assertion}`);
+
+const shipmentPage = fs.readFileSync('src/app/shipments/page.tsx','utf8');
+assert.match(permissionMigration,/function public\.rpc_shipment_purchase_lookup_v1[\s\S]*?fn_assert_manual_permission\(array\['purchases'\]\)/i);
+assert.match(permissionMigration,/revoke all on function public\.rpc_shipment_purchase_lookup_v1\(uuid,integer\)[\s\S]*?from public, anon/i);
+assert.match(shipmentPage,/rpc\('rpc_shipment_purchase_lookup_v1'/);
+assert.doesNotMatch(shipmentPage,/from\('purchases'\)\.select\('id,po_no'\)/);
+assert.match(shipmentPage,/purchaseLookupUnavailable/);
+assert.ok(permissionRuntime.includes('Shipment Purchase lookup accepted missing permission'));
+assert.ok(permissionRuntime.includes('Shipment Purchase lookup authorized result mismatch'));
+console.log('Purchase/GRN read permission contract: passed');

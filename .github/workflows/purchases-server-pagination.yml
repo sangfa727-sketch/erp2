@@ -5,6 +5,8 @@ on:
       - main
       - 'perf/purchases-server-pagination'
       - 'perf/purchase-bounded-lookups'
+      - 'fix/purchase-grn-read-permissions'
+  workflow_dispatch:
   pull_request:
     branches:
       - main
@@ -38,5 +40,7 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/purchases_server_pagination_fixture.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261222160000_purchases_server_pagination.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261222170000_purchase_bounded_lookups.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261225150000_enforce_purchase_grn_read_permissions.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/purchases_server_pagination_runtime.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/purchase_bounded_lookups_runtime.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/purchase_grn_read_permissions_runtime.sql
