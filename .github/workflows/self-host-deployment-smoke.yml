@@ -1,0 +1,72 @@
+name: Self-host Deployment Smoke
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'Dockerfile'
+      - '.dockerignore'
+      - '.env.example'
+      - 'compose.yaml'
+      - 'Caddyfile'
+      - 'src/app/api/health/**'
+      - '.github/workflows/self-host-deployment-smoke.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: self-host-deployment-smoke-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  container-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate Docker Compose configuration
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+
+      - name: Build production container
+        run: |
+          docker build \
+            --build-arg NEXT_PUBLIC_SUPABASE_URL=https://example.supabase.co \
+            --build-arg NEXT_PUBLIC_SUPABASE_ANON_KEY=ci-placeholder-public-anon-key \
+            --tag erp2:self-host-smoke .
+
+      - name: Verify non-root runtime and health endpoint
+        shell: bash
+        run: |
+          set -euo pipefail
+          cleanup() {
+            docker logs erp2-self-host-smoke 2>/dev/null || true
+            docker rm -f erp2-self-host-smoke 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          image_user="$(docker image inspect erp2:self-host-smoke --format '{{.Config.User}}')"
+          test "$image_user" = "10001:10001"
+
+          docker run --detach \
+            --name erp2-self-host-smoke \
+            --publish 127.0.0.1:3000:3000 \
+            --env NEXT_PUBLIC_SUPABASE_URL=https://example.supabase.co \
+            --env NEXT_PUBLIC_SUPABASE_ANON_KEY=ci-placeholder-public-anon-key \
+            --env ERP2_TRUSTED_PROXY_HEADERS=true \
+            erp2:self-host-smoke
+
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:3000/api/health | grep -q '"status":"ok"'; then
+              exit 0
+            fi
+            sleep 2
+          done
+
+          echo "Container health endpoint did not become ready"
+          exit 1
