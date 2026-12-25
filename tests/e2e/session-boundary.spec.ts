@@ -85,8 +85,6 @@ test('valid Staff OTP is verified server-side and issues an Auth cookie', async 
   expect(authRequests.authUserRequests).toBe(1)
 })
 
-
-
 test('concurrent first Staff logins provision one identity and link only the matching tenant profile', async ({ request }) => {
   await request.post(`${supabaseMock}/__test/enable-concurrent-first-login`)
 
@@ -117,7 +115,7 @@ test('concurrent first Staff logins provision one identity and link only the mat
   const state = await request.get(`${supabaseMock}/__test/requests`).then(response => response.json())
   expect(state.concurrentCreateRequests).toBe(2)
   expect(state.concurrentCreatedUserCount).toBe(1)
-  expect(state.concurrentLinkedAuthUserId).toBe('dddddddd-dddd-4ddd-8ddd-dddddddddddd')
+  expect(state.concurrentLinkedAuthUserId).toBe('99999999-9999-4999-8999-999999999999')
   expect(state.concurrentCompanyId).toBe('cccccccc-cccc-4ccc-8ccc-cccccccccccc')
 })
 
