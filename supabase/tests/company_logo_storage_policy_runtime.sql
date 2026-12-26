@@ -53,6 +53,7 @@ BEGIN
     SELECT 1 FROM storage.objects
     WHERE bucket_id = 'company-logos'
       AND name = '22222222-2222-4222-8222-222222222222.png'
+      AND owner_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
   ) THEN
     RAISE EXCEPTION 'Cross-tenant logo object was modified or deleted';
   END IF;
