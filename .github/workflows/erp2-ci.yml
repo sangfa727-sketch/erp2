@@ -1300,3 +1300,36 @@ jobs:
         run: |
           set -euo pipefail
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/sales_return_duplicate_product_lines_runtime.sql
+
+  pos-manual-posting-integrity-postgres17:
+    name: POS and Manual AR Posting Integrity PostgreSQL 17 runtime
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: posting_integrity_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d posting_integrity_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Posting integrity source and security contract
+        run: node --test scripts/pos-manual-posting-integrity-contract.test.mjs
+      - name: Execute isolated PostgreSQL 17 posting integrity runtime
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/posting_integrity_test
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/pos_manual_posting_integrity_runtime.sql
