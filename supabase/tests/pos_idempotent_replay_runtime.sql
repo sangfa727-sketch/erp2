@@ -67,6 +67,7 @@ SELECT set_config('test.user_id', '20000000-0000-4000-8000-000000000002', false)
 SELECT set_config('app.current_company_id', '', false);
 
 \ir ../migrations/20261226100000_pos_idempotent_replay_recovery.sql
+\ir ../migrations/20261227010000_pos_ledger_zero_value_guard_compatibility.sql
 
 DO $replay_tests$
 DECLARE
@@ -214,6 +215,39 @@ BEGIN
     RAISE EXCEPTION 'Credit replay duplicated AR or ledger effects: %', v_replay;
   END IF;
 
-  RAISE NOTICE 'POS v2 idempotency replay runtime assertions passed for cash, bank, split-bank, credit, payload binding, changed price, and soft deletion.';
+  -- Zero-COGS cash sale: only nonzero cash and revenue legs are written;
+  -- the production ledger guard rejects any attempted zero-value row.
+  UPDATE public.products SET landing_cost=0
+  WHERE id='30000000-0000-4000-8000-000000000001';
+  v_draft := jsonb_set(v_draft, '{totals,amount_paid}', '50'::jsonb);
+  v_draft := jsonb_set(v_draft, '{payment,payment_type}', '"cash"'::jsonb);
+  v_draft := jsonb_set(v_draft, '{payment,bank_account_id}', '""'::jsonb);
+  v_draft := jsonb_set(v_draft, '{parties,customer_id}', '""'::jsonb);
+  v_first := public.rpc_post_pos_sale_from_draft_v2(
+    '70000000-0000-4000-8000-000000000005',
+    'pos-v2-zero-cogs-0005',
+    v_draft
+  );
+  IF v_first->>'status' <> 'POSTED' OR (v_first->>'cogs')::numeric <> 0 THEN
+    RAISE EXCEPTION 'Zero-COGS POS sale failed: %', v_first;
+  END IF;
+  v_tx := (v_first->>'transaction_id')::uuid;
+  SELECT count(*) INTO v_ledger_count FROM public.ledger WHERE ref_id=v_tx;
+  IF v_ledger_count <> 2
+     OR EXISTS (SELECT 1 FROM public.ledger WHERE ref_id=v_tx AND (debit=0 AND credit=0)) THEN
+    RAISE EXCEPTION 'Zero-COGS sale must contain exactly two positive ledger legs';
+  END IF;
+  v_replay := public.rpc_post_pos_sale_from_draft_v2(
+    '70000000-0000-4000-8000-000000000005',
+    'pos-v2-zero-cogs-0005',
+    v_draft
+  );
+  IF v_replay->>'status' <> 'POSTED'
+     OR coalesce((v_replay->>'replayed')::boolean,false) IS NOT TRUE
+     OR (v_replay->>'transaction_id')::uuid IS DISTINCT FROM v_tx THEN
+    RAISE EXCEPTION 'Zero-COGS sale replay failed semantic ledger validation: %', v_replay;
+  END IF;
+
+  RAISE NOTICE 'POS v2 replay runtime assertions passed with production ledger guard: cash, bank, split-bank, credit, zero-COGS, payload binding, changed price, soft deletion.';
 END
 $replay_tests$;
