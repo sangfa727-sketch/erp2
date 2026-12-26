@@ -55,6 +55,14 @@ BEGIN
       USING ERRCODE='23514';
   END IF;
 
+  IF v_tx.bank_account_id IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM public.bank_accounts b
+    WHERE b.id=v_tx.bank_account_id AND b.company_id=v_tx.company_id
+  ) THEN
+    RAISE EXCEPTION 'Posted transaction % references a missing or cross-company bank account', p_transaction_id
+      USING ERRCODE='23514';
+  END IF;
+
   SELECT count(*),
          round(coalesce(sum(quantity * unit_price),0),2),
          round(coalesce(sum(quantity * coalesce(cost_at_sale,0)),0),2)
