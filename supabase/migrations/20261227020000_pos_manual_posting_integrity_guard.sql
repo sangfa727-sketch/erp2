@@ -174,6 +174,15 @@ BEGIN
     RAISE EXCEPTION 'Invalid posting_source'
       USING ERRCODE='23514';
   END IF;
+  IF NEW.posting_source IS NOT NULL AND (
+       NEW.amount_received IS NULL
+       OR NEW.amount_received < 0
+       OR NEW.amount_received > NEW.total_amount
+       OR NEW.amount_received::text IN ('NaN','Infinity','-Infinity')
+  ) THEN
+    RAISE EXCEPTION 'Source-scoped posted received amount must be finite and within the transaction total'
+      USING ERRCODE='23514';
+  END IF;
 
   IF TG_OP='UPDATE' AND OLD.posting_source IS NOT NULL AND OLD.is_posted IS TRUE THEN
     IF NEW.posting_source IS DISTINCT FROM OLD.posting_source
