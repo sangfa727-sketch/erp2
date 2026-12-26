@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 
 const source = readFileSync('src/app/settings/page.tsx', 'utf8')
+const migration = readFileSync('supabase/migrations/20261227040000_company_logo_storage_tenant_permissions.sql', 'utf8')
 const checks = [
   ['logo preview uses a large contain-fit image instead of a 64px thumbnail', /Company logo preview[\s\S]*?className="block w-full h-48 object-contain"/.test(source)],
   ['logo input accepts only PNG, JPEG, and WEBP', /accept="image\/png,image\/jpeg,image\/webp"/.test(source)],
@@ -16,6 +17,10 @@ const checks = [
   ['old extension objects are cleaned only after company update succeeds', /savedCompany[\s\S]*?staleLogoPaths[\s\S]*?storage\.from\('company-logos'\)\.remove\(staleLogoPaths\)/.test(source)],
   ['upload and remove controls are disabled while a request is active', /disabled=\{logoUploading \|\| logoRemoving\}/.test(source)],
   ['temporary object URLs are revoked on replacement or unmount', /URL\.revokeObjectURL\(logoPreviewUrl\)/.test(source)],
+  ['Storage upload policy is authenticated and scoped to the active company key', migration.includes('for insert') && migration.includes('to authenticated') && migration.includes("public.current_company_id()::text || '.%'")],
+  ['Storage update policy has tenant-scoped USING and WITH CHECK predicates', migration.includes('for update') && migration.includes('with check') && migration.includes('current_company_id')],
+  ['Storage delete policy is tenant-scoped and authenticated-only', migration.includes('for delete') && migration.includes('to authenticated') && migration.includes('current_company_id')],
+  ['Storage bucket enforces a 5 MB image MIME allowlist', migration.includes('file_size_limit = 5242880') && migration.includes('image/png') && migration.includes('image/jpeg') && migration.includes('image/webp')],
 ]
 for (const [name, passed] of checks) {
   process.stdout.write(`${passed ? 'PASS' : 'FAIL'} ${name}\\n`)
