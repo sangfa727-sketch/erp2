@@ -126,6 +126,26 @@ BEGIN
   END;
   IF NOT v_failed THEN RAISE EXCEPTION 'Missing Manual AR journal unexpectedly committed'; END IF;
 
+  -- Manual AR cannot link a customer owned by another company.
+  v_failed := false;
+  BEGIN
+    BEGIN
+      INSERT INTO public.transactions(id,company_id,customer_id,total_amount,is_posted,posting_source,ledger_entry_group_id)
+      VALUES('80000000-0000-4000-8000-000000000008',
+        'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        '50000000-0000-4000-8000-000000000002',12,true,'manual_ar',
+        '80000000-0000-4000-8000-000000000018');
+      INSERT INTO public.ledger(company_id,account_code,debit,credit,entry_group_id,ref_id)
+      VALUES('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','1100',12,0,
+        '80000000-0000-4000-8000-000000000018','80000000-0000-4000-8000-000000000008'),
+        ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','4000',0,12,
+        '80000000-0000-4000-8000-000000000018','80000000-0000-4000-8000-000000000008');
+      SET CONSTRAINTS ALL IMMEDIATE;
+    EXCEPTION WHEN check_violation THEN v_failed := true;
+    END;
+  END;
+  IF NOT v_failed THEN RAISE EXCEPTION 'Cross-company Manual AR customer unexpectedly passed'; END IF;
+
   -- A balanced journal cannot hide a POS item-total mismatch.
   v_failed := false;
   BEGIN
