@@ -1058,18 +1058,24 @@ export default function SettingsPage() {
                                   ? { ...current, logo_url: null }
                                   : current)
                                 setLogoPreviewUrl(null)
-                                setLogoCleanupPaths([])
                                 window.dispatchEvent(new CustomEvent('company-updated'))
-                                const objectPath = getCompanyLogoStoragePath(previousLogoUrl, company.id)
-                                if (objectPath) {
-                                  const { error: storageError } = await supabase.storage.from('company-logos').remove([objectPath])
+                                const currentObjectPath = getCompanyLogoStoragePath(previousLogoUrl, company.id)
+                                const objectPaths = Array.from(new Set([
+                                  ...(currentObjectPath ? [currentObjectPath] : []),
+                                  ...logoCleanupPaths,
+                                ]))
+                                if (objectPaths.length) {
+                                  const { error: storageError } = await supabase.storage.from('company-logos').remove(objectPaths)
                                   if (storageError) {
                                     console.error('[Settings] company logo Storage cleanup failed:', storageError)
+                                    setLogoCleanupPaths(objectPaths)
                                     setMsg('✓ Company မှ Logo ဖယ်ရှားပြီးပါပြီ။ Storage file cleanup မအောင်မြင်ပါ။')
                                   } else {
+                                    setLogoCleanupPaths([])
                                     setMsg('✓ Logo ကို ဖယ်ရှားပြီးပါပြီ။')
                                   }
                                 } else {
+                                  setLogoCleanupPaths([])
                                   setMsg('✓ Company မှ Logo ဖယ်ရှားပြီးပါပြီ။ Storage path ကို အတည်မပြုနိုင်သဖြင့် file ကို မဖျက်ခဲ့ပါ။')
                                 }
                               } catch (error) {
