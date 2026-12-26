@@ -55,6 +55,7 @@ CREATE TABLE public.transactions (
   company_id uuid NOT NULL,
   customer_id uuid,
   staff_id uuid,
+  trans_no text,
   total_amount numeric(18,2) NOT NULL,
   amount_received numeric(18,2) NOT NULL,
   is_posted boolean NOT NULL,
@@ -398,6 +399,60 @@ EXCEPTION
 END;
 $function$;
 
+
+-- Minimal legacy/Manual AR writer definitions let the posting-integrity migration
+-- patch every production transaction-creation path in this isolated fixture.
+CREATE OR REPLACE FUNCTION public.rpc_record_sale(
+  p_company_id uuid, p_customer_id uuid, p_staff_id uuid,
+  p_items jsonb, p_payment_type text, p_amount_received numeric
+) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,extensions,public,pg_temp
+AS $writer$
+DECLARE
+  v_trans_id uuid := uuid_generate_v4();
+  v_entry_group uuid := uuid_generate_v4();
+  v_trans_no text := 'LEGACY-FIXTURE';
+  v_total_amount numeric(18,2) := 1;
+BEGIN
+  INSERT INTO transactions (
+    id, company_id, customer_id, staff_id, trans_no,
+    total_amount, amount_received, is_posted, ledger_entry_group_id, created_at
+  ) VALUES (
+    v_trans_id, p_company_id, p_customer_id, p_staff_id, v_trans_no,
+    v_total_amount,
+    CASE WHEN p_payment_type = 'cash' THEN v_total_amount ELSE COALESCE(p_amount_received, 0) END,
+    true, v_entry_group, now()
+  );
+  RETURN jsonb_build_object('transaction_id',v_trans_id);
+END;
+$writer$;
+
+CREATE OR REPLACE FUNCTION public.rpc_create_manual_ar(
+  p_idempotency_key text, p_customer_id uuid, p_amount numeric,
+  p_transaction_date date DEFAULT CURRENT_DATE, p_notes text DEFAULT NULL
+) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,extensions,public,pg_temp
+AS $writer$
+DECLARE
+  v_transaction_id uuid := uuid_generate_v4();
+  v_entry_group_id uuid := uuid_generate_v4();
+  v_company_id uuid := '10000000-0000-4000-8000-000000000001';
+  v_profile_id uuid;
+  v_created_at timestamptz := now();
+  v_request_hash text := 'fixture-hash';
+BEGIN
+  INSERT INTO public.transactions(
+    id, company_id, customer_id, staff_id, total_amount, amount_received,
+    is_posted, created_at, ledger_entry_group_id, payment_type, idempotency_key, request_hash
+  ) VALUES (
+    v_transaction_id, v_company_id, p_customer_id, v_profile_id, p_amount, 0,
+    true, v_created_at, v_entry_group_id, 'credit', p_idempotency_key, v_request_hash
+  );
+  RETURN jsonb_build_object('transaction_id',v_transaction_id);
+END;
+$writer$;
 
 -- Install the original replay helper in this isolated fixture so the forward
 -- compatibility migration exercises both canonical posting and replay patches.
