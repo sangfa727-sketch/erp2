@@ -197,6 +197,21 @@ BEGIN
     RETURN OLD;
   END IF;
 
+  IF NEW.posting_integrity_finalized IS TRUE
+     AND (NEW.posting_source IS NULL OR NEW.is_posted IS DISTINCT FROM true) THEN
+    RAISE EXCEPTION 'Only a validated posted transaction can be finalized'
+      USING ERRCODE='23514';
+  END IF;
+  IF TG_OP='INSERT' AND NEW.posting_integrity_finalized IS TRUE THEN
+    RAISE EXCEPTION 'Posting integrity finalization is internal-only'
+      USING ERRCODE='23514';
+  END IF;
+  IF TG_OP='UPDATE' AND NEW.posting_integrity_finalized IS DISTINCT FROM OLD.posting_integrity_finalized
+     AND (NEW.posting_integrity_finalized IS NOT TRUE OR pg_trigger_depth() <= 1) THEN
+    RAISE EXCEPTION 'Posting integrity finalization is internal-only'
+      USING ERRCODE='23514';
+  END IF;
+
   IF NEW.is_posted IS TRUE AND NEW.posting_source IS NULL
      AND (TG_OP='INSERT' OR OLD.is_posted IS DISTINCT FROM true) THEN
     RAISE EXCEPTION 'New posted transactions require posting_source'
