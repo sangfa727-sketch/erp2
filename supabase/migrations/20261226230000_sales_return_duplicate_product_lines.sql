@@ -18,7 +18,6 @@ declare
  v_input_price numeric;
  v_original_qty numeric;
  v_already_returned numeric;
- v_source_line_count bigint;
  v_source_price_count bigint;
  v_source_cost_count bigint;
  v_cost numeric;
@@ -135,7 +134,6 @@ begin
    from public.transaction_items ti
    where ti.transaction_id=p_original_transaction_id and ti.product_id=v_product;
 
-   get diagnostics v_source_line_count = row_count;
    if v_original_qty is null or v_original_qty<=0 then
      raise exception 'Product was not sold on original transaction';
    end if;
