@@ -1011,12 +1011,13 @@ export default function SettingsPage() {
                               if (error) throw error
                               const { data: urlData } = supabase.storage.from('company-logos').getPublicUrl(fileName)
                               if (!urlData?.publicUrl) throw new Error('Logo public URL မရရှိပါ။')
+                              const versionedPublicUrl = new URL(urlData.publicUrl)
+                              versionedPublicUrl.searchParams.set('v', String(Date.now()))
+                              const savedLogoUrl = versionedPublicUrl.toString()
                               setCompany((current: any) => current?.id === company.id
-                                ? { ...current, logo_url: urlData.publicUrl }
+                                ? { ...current, logo_url: savedLogoUrl }
                                 : current)
-                              const previewUrl = new URL(urlData.publicUrl)
-                              previewUrl.searchParams.set('v', String(Date.now()))
-                              setLogoPreviewUrl(previewUrl.toString())
+                              setLogoPreviewUrl(savedLogoUrl)
                               if (previousPath && previousPath !== fileName) {
                                 setLogoCleanupPaths(current => Array.from(new Set([...current, previousPath])))
                               }
