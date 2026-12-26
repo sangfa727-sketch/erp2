@@ -137,6 +137,14 @@ SECURITY DEFINER
 SET search_path = pg_catalog, extensions, public, pg_temp
 AS $function$
 BEGIN
+  IF TG_OP='DELETE' THEN
+    IF OLD.is_posted IS TRUE AND OLD.posting_source IS NOT NULL THEN
+      RAISE EXCEPTION 'Source-scoped posted transactions cannot be deleted; use reversal or void workflow'
+        USING ERRCODE='23514';
+    END IF;
+    RETURN OLD;
+  END IF;
+
   IF NEW.is_posted IS TRUE AND NEW.posting_source IS NULL THEN
     RAISE EXCEPTION 'New posted transactions require posting_source'
       USING ERRCODE='23514';
@@ -145,7 +153,28 @@ BEGIN
     RAISE EXCEPTION 'Invalid posting_source'
       USING ERRCODE='23514';
   END IF;
-  IF TG_OP='UPDATE' AND OLD.posting_source IS NOT NULL
+
+  IF TG_OP='UPDATE' AND OLD.posting_source IS NOT NULL AND OLD.is_posted IS TRUE THEN
+    IF NEW.posting_source IS DISTINCT FROM OLD.posting_source
+       OR NEW.is_posted IS DISTINCT FROM true
+       OR NEW.company_id IS DISTINCT FROM OLD.company_id
+       OR NEW.customer_id IS DISTINCT FROM OLD.customer_id
+       OR NEW.staff_id IS DISTINCT FROM OLD.staff_id
+       OR NEW.created_at IS DISTINCT FROM OLD.created_at
+       OR NEW.total_amount IS DISTINCT FROM OLD.total_amount
+       OR NEW.ledger_entry_group_id IS DISTINCT FROM OLD.ledger_entry_group_id THEN
+      RAISE EXCEPTION 'Posted transaction source and financial header fields are immutable'
+        USING ERRCODE='23514';
+    END IF;
+    IF OLD.is_reversed IS TRUE AND NEW.is_reversed IS DISTINCT FROM true THEN
+      RAISE EXCEPTION 'A reversed posted transaction cannot be un-reversed'
+        USING ERRCODE='23514';
+    END IF;
+    IF NEW.amount_received < OLD.amount_received THEN
+      RAISE EXCEPTION 'Posted transaction received amount cannot decrease'
+        USING ERRCODE='23514';
+    END IF;
+  ELSIF TG_OP='UPDATE' AND OLD.posting_source IS NOT NULL
      AND NEW.posting_source IS DISTINCT FROM OLD.posting_source THEN
     RAISE EXCEPTION 'posting_source is immutable after assignment'
       USING ERRCODE='23514';
@@ -231,7 +260,7 @@ $function$;
 
 DROP TRIGGER IF EXISTS trg_guard_posting_source ON public.transactions;
 CREATE TRIGGER trg_guard_posting_source
-BEFORE INSERT OR UPDATE OF is_posted, posting_source ON public.transactions
+BEFORE INSERT OR UPDATE OR DELETE ON public.transactions
 FOR EACH ROW EXECUTE FUNCTION public.fn_guard_posting_source();
 
 DROP TRIGGER IF EXISTS trg_lock_posted_transaction_item ON public.transaction_items;
