@@ -55,6 +55,18 @@ BEGIN
       USING ERRCODE='23514';
   END IF;
 
+  IF v_tx.customer_id IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM public.contacts c
+    WHERE c.id=v_tx.customer_id AND c.company_id=v_tx.company_id
+  ) THEN
+    RAISE EXCEPTION 'Posted transaction % references a missing or cross-company customer', p_transaction_id
+      USING ERRCODE='23514';
+  END IF;
+  IF v_tx.posting_source='manual_ar' AND v_tx.customer_id IS NULL THEN
+    RAISE EXCEPTION 'Manual AR transaction % requires a customer', p_transaction_id
+      USING ERRCODE='23514';
+  END IF;
+
   IF v_tx.bank_account_id IS NOT NULL AND NOT EXISTS (
     SELECT 1 FROM public.bank_accounts b
     WHERE b.id=v_tx.bank_account_id AND b.company_id=v_tx.company_id
