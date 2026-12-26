@@ -63,6 +63,26 @@ $old$;
     select 1 from public.ledger l
     where l.company_id = p_company_id
       and l.entry_group_id = v_group
+      and l.ref_id is distinct from v_tx
+  )
+     or (v_bank is not null and v_paid > 0 and (
+       (select count(*) from public.ledger l
+        where l.company_id=p_company_id and l.entry_group_id=v_group and l.ref_id=v_tx
+          and l.description in ('POS Bank Reclassification - reverse cash',
+            'POS Split Reclassification - reverse cash',
+            'POS Bank Reclassification - bank receipt',
+            'POS Split Reclassification - bank receipt')) <> 2
+       or not exists (select 1 from public.ledger l
+         where l.company_id=p_company_id and l.entry_group_id=v_group and l.ref_id=v_tx
+           and l.account_code='1001' and l.bank_account_id is null
+           and l.debit=0 and l.credit=v_paid
+           and l.description in ('POS Bank Reclassification - reverse cash',
+                                 'POS Split Reclassification - reverse cash'))
+     ))
+     or exists (
+    select 1 from public.ledger l
+    where l.company_id = p_company_id
+      and l.entry_group_id = v_group
       and l.ref_id = v_tx
       and (l.account_code not in ('1001','1100','4000','5000','1200')
         or l.debit < 0 or l.credit < 0
