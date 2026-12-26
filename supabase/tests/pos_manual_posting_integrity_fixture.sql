@@ -14,7 +14,8 @@ CREATE TABLE public.contacts (
   company_id uuid NOT NULL
 );
 INSERT INTO public.contacts(id,company_id)
-VALUES ('50000000-0000-4000-8000-000000000001','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+VALUES ('50000000-0000-4000-8000-000000000001','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
+       ('50000000-0000-4000-8000-000000000002','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
 
 CREATE TABLE public.bank_accounts (
   id uuid PRIMARY KEY,
