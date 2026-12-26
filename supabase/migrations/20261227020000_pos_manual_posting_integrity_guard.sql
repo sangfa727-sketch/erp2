@@ -1,0 +1,324 @@
+-- Source-scoped, commit-time financial integrity for new POS and Manual AR postings.
+-- Existing transactions remain NULL-scoped and are not backfilled or revalidated.
+ALTER TABLE public.transactions
+  ADD COLUMN IF NOT EXISTS posting_source text;
+
+DO $constraint$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid='public.transactions'::regclass
+      AND conname='transactions_posting_source_check'
+  ) THEN
+    ALTER TABLE public.transactions
+      ADD CONSTRAINT transactions_posting_source_check
+      CHECK (posting_source IS NULL OR posting_source IN ('pos_sale','manual_ar'));
+  END IF;
+END
+$constraint$;
+
+CREATE OR REPLACE FUNCTION public.fn_assert_posted_transaction_integrity(p_transaction_id uuid)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, extensions, public, pg_temp
+AS $function$
+DECLARE
+  v_tx public.transactions%ROWTYPE;
+  v_item_count bigint;
+  v_item_total numeric(18,2);
+  v_item_cogs numeric(18,2);
+  v_ledger_count bigint;
+  v_debit numeric(18,2);
+  v_credit numeric(18,2);
+  v_revenue numeric(18,2);
+  v_ar_debit numeric(18,2);
+  v_cogs_debit numeric(18,2);
+  v_inventory_credit numeric(18,2);
+BEGIN
+  IF p_transaction_id IS NULL THEN RETURN; END IF;
+
+  SELECT * INTO v_tx
+  FROM public.transactions
+  WHERE id = p_transaction_id
+  FOR UPDATE;
+
+  IF NOT FOUND OR NOT coalesce(v_tx.is_posted, false) OR v_tx.posting_source IS NULL THEN
+    RETURN; -- Preserve legacy rows and unposted drafts.
+  END IF;
+
+  IF v_tx.posting_source NOT IN ('pos_sale','manual_ar')
+     OR v_tx.ledger_entry_group_id IS NULL
+     OR v_tx.total_amount IS NULL
+     OR v_tx.total_amount::text IN ('NaN','Infinity','-Infinity') THEN
+    RAISE EXCEPTION 'Posted transaction % has invalid source or header evidence', p_transaction_id
+      USING ERRCODE='23514';
+  END IF;
+
+  SELECT count(*),
+         round(coalesce(sum(quantity * unit_price),0),2),
+         round(coalesce(sum(quantity * coalesce(cost_at_sale,0)),0),2)
+  INTO v_item_count, v_item_total, v_item_cogs
+  FROM public.transaction_items
+  WHERE transaction_id = p_transaction_id;
+
+  SELECT count(*),
+         round(coalesce(sum(debit),0),2),
+         round(coalesce(sum(credit),0),2),
+         round(coalesce(sum(credit) FILTER (WHERE account_code='4000'),0),2),
+         round(coalesce(sum(debit) FILTER (WHERE account_code='1100'),0),2),
+         round(coalesce(sum(debit) FILTER (WHERE account_code='5000'),0),2),
+         round(coalesce(sum(credit) FILTER (WHERE account_code='1200'),0),2)
+  INTO v_ledger_count, v_debit, v_credit, v_revenue, v_ar_debit,
+       v_cogs_debit, v_inventory_credit
+  FROM public.ledger
+  WHERE entry_group_id = v_tx.ledger_entry_group_id
+    AND reversal_of_entry_group_id IS NULL;
+
+  IF EXISTS (
+    SELECT 1 FROM public.ledger l
+    WHERE l.entry_group_id = v_tx.ledger_entry_group_id
+      AND l.reversal_of_entry_group_id IS NULL
+      AND (l.company_id IS DISTINCT FROM v_tx.company_id
+        OR l.ref_id IS DISTINCT FROM p_transaction_id)
+  ) THEN
+    RAISE EXCEPTION 'Posted transaction % has cross-tenant or unlinked original ledger rows', p_transaction_id
+      USING ERRCODE='23514';
+  END IF;
+
+  IF v_tx.posting_source = 'pos_sale' THEN
+    IF v_item_count = 0 OR abs(v_item_total - v_tx.total_amount) > 0.05 THEN
+      RAISE EXCEPTION 'POS transaction % item lines do not reconcile to total', p_transaction_id
+        USING ERRCODE='23514';
+    END IF;
+    IF v_ledger_count = 0 AND (v_tx.total_amount <> 0 OR v_item_cogs <> 0) THEN
+      RAISE EXCEPTION 'POS transaction % is missing original ledger evidence', p_transaction_id
+        USING ERRCODE='23514';
+    END IF;
+    IF v_revenue <> round(v_tx.total_amount,2)
+       OR v_ar_debit < 0 OR v_ar_debit > round(v_tx.total_amount,2)
+       OR v_cogs_debit <> v_item_cogs
+       OR v_inventory_credit <> v_item_cogs
+       OR abs(v_debit - v_credit) > 0.01 THEN
+      RAISE EXCEPTION 'POS transaction % ledger totals do not reconcile', p_transaction_id
+        USING ERRCODE='23514';
+    END IF;
+    IF EXISTS (
+      SELECT 1 FROM public.ledger l
+      WHERE l.entry_group_id=v_tx.ledger_entry_group_id
+        AND l.reversal_of_entry_group_id IS NULL
+        AND l.account_code NOT IN ('1001','1100','1200','4000','5000')
+    ) THEN
+      RAISE EXCEPTION 'POS transaction % contains an unexpected original ledger account', p_transaction_id
+        USING ERRCODE='23514';
+    END IF;
+  ELSIF v_tx.posting_source = 'manual_ar' THEN
+    IF v_item_count <> 0 OR v_ledger_count <> 2
+       OR v_ar_debit <> round(v_tx.total_amount,2)
+       OR v_revenue <> round(v_tx.total_amount,2)
+       OR abs(v_debit - v_credit) > 0.01
+       OR EXISTS (
+         SELECT 1 FROM public.ledger l
+         WHERE l.entry_group_id=v_tx.ledger_entry_group_id
+           AND l.reversal_of_entry_group_id IS NULL
+           AND l.account_code NOT IN ('1100','4000')
+       ) THEN
+      RAISE EXCEPTION 'Manual AR transaction % does not reconcile to its AR/revenue journal', p_transaction_id
+        USING ERRCODE='23514';
+    END IF;
+  END IF;
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.fn_guard_posting_source()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, extensions, public, pg_temp
+AS $function$
+BEGIN
+  IF NEW.is_posted IS TRUE AND NEW.posting_source IS NULL THEN
+    RAISE EXCEPTION 'New posted transactions require posting_source'
+      USING ERRCODE='23514';
+  END IF;
+  IF NEW.posting_source IS NOT NULL AND NEW.posting_source NOT IN ('pos_sale','manual_ar') THEN
+    RAISE EXCEPTION 'Invalid posting_source'
+      USING ERRCODE='23514';
+  END IF;
+  IF TG_OP='UPDATE' AND OLD.posting_source IS NOT NULL
+     AND NEW.posting_source IS DISTINCT FROM OLD.posting_source THEN
+    RAISE EXCEPTION 'posting_source is immutable after assignment'
+      USING ERRCODE='23514';
+  END IF;
+  RETURN NEW;
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.fn_lock_posted_transaction_child()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, extensions, public, pg_temp
+AS $function$
+DECLARE
+  v_transaction_id uuid;
+BEGIN
+  IF TG_TABLE_NAME='transaction_items' THEN
+    IF TG_OP <> 'INSERT' THEN
+      PERFORM 1 FROM public.transactions WHERE id=OLD.transaction_id FOR UPDATE;
+    END IF;
+    IF TG_OP <> 'DELETE' THEN
+      PERFORM 1 FROM public.transactions WHERE id=NEW.transaction_id FOR UPDATE;
+    END IF;
+  ELSIF TG_TABLE_NAME='ledger' AND TG_OP='INSERT' THEN
+    PERFORM 1 FROM public.transactions WHERE id=NEW.ref_id FOR UPDATE;
+  END IF;
+  IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+  RETURN NEW;
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.fn_validate_posted_transaction_integrity_trigger()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, extensions, public, pg_temp
+AS $function$
+BEGIN
+  IF TG_TABLE_NAME='transactions' THEN
+    IF TG_OP <> 'INSERT' THEN
+      PERFORM public.fn_assert_posted_transaction_integrity(OLD.id);
+    END IF;
+    IF TG_OP <> 'DELETE' THEN
+      PERFORM public.fn_assert_posted_transaction_integrity(NEW.id);
+    END IF;
+  ELSIF TG_TABLE_NAME='transaction_items' THEN
+    IF TG_OP <> 'INSERT' THEN
+      PERFORM public.fn_assert_posted_transaction_integrity(OLD.transaction_id);
+    END IF;
+    IF TG_OP <> 'DELETE' THEN
+      PERFORM public.fn_assert_posted_transaction_integrity(NEW.transaction_id);
+    END IF;
+  ELSIF TG_TABLE_NAME='ledger' THEN
+    PERFORM public.fn_assert_posted_transaction_integrity(NEW.ref_id);
+  END IF;
+  IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+  RETURN NEW;
+END;
+$function$;
+
+DROP TRIGGER IF EXISTS trg_guard_posting_source ON public.transactions;
+CREATE TRIGGER trg_guard_posting_source
+BEFORE INSERT OR UPDATE OF is_posted, posting_source ON public.transactions
+FOR EACH ROW EXECUTE FUNCTION public.fn_guard_posting_source();
+
+DROP TRIGGER IF EXISTS trg_lock_posted_transaction_item ON public.transaction_items;
+CREATE TRIGGER trg_lock_posted_transaction_item
+BEFORE INSERT OR UPDATE OR DELETE ON public.transaction_items
+FOR EACH ROW EXECUTE FUNCTION public.fn_lock_posted_transaction_child();
+
+DROP TRIGGER IF EXISTS trg_lock_posted_transaction_ledger ON public.ledger;
+CREATE TRIGGER trg_lock_posted_transaction_ledger
+BEFORE INSERT ON public.ledger
+FOR EACH ROW EXECUTE FUNCTION public.fn_lock_posted_transaction_child();
+
+DROP TRIGGER IF EXISTS trg_validate_posted_transaction ON public.transactions;
+CREATE CONSTRAINT TRIGGER trg_validate_posted_transaction
+AFTER INSERT OR UPDATE OR DELETE ON public.transactions
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION public.fn_validate_posted_transaction_integrity_trigger();
+
+DROP TRIGGER IF EXISTS trg_validate_posted_transaction_items ON public.transaction_items;
+CREATE CONSTRAINT TRIGGER trg_validate_posted_transaction_items
+AFTER INSERT OR UPDATE OR DELETE ON public.transaction_items
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION public.fn_validate_posted_transaction_integrity_trigger();
+
+DROP TRIGGER IF EXISTS trg_validate_posted_transaction_ledger ON public.ledger;
+CREATE CONSTRAINT TRIGGER trg_validate_posted_transaction_ledger
+AFTER INSERT ON public.ledger
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION public.fn_validate_posted_transaction_integrity_trigger();
+
+REVOKE ALL ON FUNCTION public.fn_assert_posted_transaction_integrity(uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION public.fn_guard_posting_source() FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION public.fn_lock_posted_transaction_child() FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION public.fn_validate_posted_transaction_integrity_trigger() FROM PUBLIC, anon, authenticated, service_role;
+
+-- Patch each supported posted-transaction writer exactly once. Fail closed if its
+-- body differs from the audited definition; this also makes re-application safe.
+DO $patch$
+DECLARE
+  v_signature text;
+  v_definition text;
+  v_old text;
+  v_new text;
+  v_old_count integer;
+  v_new_count integer;
+BEGIN
+  FOREACH v_signature IN ARRAY ARRAY[
+    'public.rpc_post_pos_sale_from_draft(uuid,text,jsonb)',
+    'public.rpc_record_sale(uuid,uuid,uuid,jsonb,text,numeric)',
+    'public.rpc_create_manual_ar(text,uuid,numeric,date,text)'
+  ]
+  LOOP
+    IF to_regprocedure(v_signature) IS NULL THEN
+      RAISE EXCEPTION 'Posting integrity prerequisite missing: %', v_signature;
+    END IF;
+
+    IF v_signature='public.rpc_post_pos_sale_from_draft(uuid,text,jsonb)' THEN
+      v_old := $old$INSERT INTO public.transactions(id, company_id, customer_id, staff_id, total_amount, amount_received, is_posted, created_at, ledger_entry_group_id)
+  VALUES (v_trans_id, v_company_id, v_customer_id, v_staff_id, v_grand_total, v_amount_paid, true, v_occurred_at, v_entry_group_id);$old$;
+      v_new := $new$INSERT INTO public.transactions(id, company_id, customer_id, staff_id, total_amount, amount_received, is_posted, created_at, ledger_entry_group_id, posting_source)
+  VALUES (v_trans_id, v_company_id, v_customer_id, v_staff_id, v_grand_total, v_amount_paid, true, v_occurred_at, v_entry_group_id, 'pos_sale');$new$;
+    ELSIF v_signature='public.rpc_record_sale(uuid,uuid,uuid,jsonb,text,numeric)' THEN
+      v_old := $old$INSERT INTO transactions (
+    id, company_id, customer_id, staff_id, trans_no,
+    total_amount, amount_received, is_posted, ledger_entry_group_id, created_at
+  ) VALUES (
+    v_trans_id, p_company_id, p_customer_id, p_staff_id, v_trans_no,
+    v_total_amount,
+    CASE WHEN p_payment_type = 'cash' THEN v_total_amount ELSE COALESCE(p_amount_received, 0) END,
+    true, v_entry_group, now()
+  );$old$;
+      v_new := $new$INSERT INTO transactions (
+    id, company_id, customer_id, staff_id, trans_no,
+    total_amount, amount_received, is_posted, ledger_entry_group_id, created_at, posting_source
+  ) VALUES (
+    v_trans_id, p_company_id, p_customer_id, p_staff_id, v_trans_no,
+    v_total_amount,
+    CASE WHEN p_payment_type = 'cash' THEN v_total_amount ELSE COALESCE(p_amount_received, 0) END,
+    true, v_entry_group, now(), 'pos_sale'
+  );$new$;
+    ELSE
+      v_old := $old$INSERT INTO public.transactions(
+    id, company_id, customer_id, staff_id, total_amount, amount_received,
+    is_posted, created_at, ledger_entry_group_id, payment_type, idempotency_key, request_hash
+  ) VALUES (
+    v_transaction_id, v_company_id, p_customer_id, v_profile_id, p_amount, 0,
+    true, v_created_at, v_entry_group_id, 'credit', p_idempotency_key, v_request_hash
+  );$old$;
+      v_new := $new$INSERT INTO public.transactions(
+    id, company_id, customer_id, staff_id, total_amount, amount_received,
+    is_posted, created_at, ledger_entry_group_id, payment_type, idempotency_key, request_hash, posting_source
+  ) VALUES (
+    v_transaction_id, v_company_id, p_customer_id, v_profile_id, p_amount, 0,
+    true, v_created_at, v_entry_group_id, 'credit', p_idempotency_key, v_request_hash, 'manual_ar'
+  );$new$;
+    END IF;
+
+    v_definition := replace(pg_get_functiondef(to_regprocedure(v_signature)), E'\r\n', E'\n');
+    v_old_count := (length(v_definition)-length(replace(v_definition,v_old,''))) / length(v_old);
+    v_new_count := (length(v_definition)-length(replace(v_definition,v_new,''))) / length(v_new);
+
+    IF v_old_count=1 AND v_new_count=0 THEN
+      EXECUTE replace(v_definition,v_old,v_new);
+    ELSIF v_old_count=0 AND v_new_count=1 THEN
+      NULL; -- Already patched.
+    ELSE
+      RAISE EXCEPTION 'Posting writer patch is ambiguous or already drifted: %, old %, new %',
+        v_signature, v_old_count, v_new_count;
+    END IF;
+  END LOOP;
+END;
+$patch$;
