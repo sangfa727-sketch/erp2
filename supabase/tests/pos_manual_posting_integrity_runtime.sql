@@ -27,6 +27,10 @@ BEGIN
     RAISE EXCEPTION 'Canonical POS writer did not set posting_source';
   END IF;
 
+  IF (SELECT posting_integrity_finalized FROM public.transactions WHERE id=v_pos_id) IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'POS posting did not finalize after deferred integrity validation';
+  END IF;
+
   -- Manual AR is valid without transaction_items and has exactly its AR/revenue journal.
   v_ar := public.rpc_create_manual_ar(
     'manual-ar-fixture-001','50000000-0000-4000-8000-000000000001',80,current_date,'fixture'
@@ -245,6 +249,30 @@ BEGIN
   EXCEPTION WHEN check_violation THEN v_failed := true;
   END;
   IF NOT v_failed THEN RAISE EXCEPTION 'posting_source mutation unexpectedly succeeded'; END IF;
+
+  -- Finalized item evidence cannot be edited, deleted, or appended after commit.
+  v_failed := false;
+  BEGIN
+    UPDATE public.transaction_items SET unit_price=unit_price+1 WHERE transaction_id=v_pos_id;
+  EXCEPTION WHEN check_violation THEN v_failed := true;
+  END;
+  IF NOT v_failed THEN RAISE EXCEPTION 'Finalized POS item mutation unexpectedly succeeded'; END IF;
+
+  v_failed := false;
+  BEGIN
+    INSERT INTO public.transaction_items(transaction_id,product_id,quantity,unit_price,cost_at_sale)
+    VALUES(v_pos_id,'20000000-0000-4000-8000-000000000001',1,0,0);
+  EXCEPTION WHEN check_violation THEN v_failed := true;
+  END;
+  IF NOT v_failed THEN RAISE EXCEPTION 'Finalized POS item append unexpectedly succeeded'; END IF;
+
+  v_failed := false;
+  BEGIN
+    INSERT INTO public.ledger(company_id,account_code,debit,credit,entry_group_id,ref_id)
+    VALUES('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','1001',1,0,v_pos_group,v_pos_id);
+  EXCEPTION WHEN check_violation THEN v_failed := true;
+  END;
+  IF NOT v_failed THEN RAISE EXCEPTION 'Finalized original ledger append unexpectedly succeeded'; END IF;
 
   -- Source-scoped posted headers cannot be deleted, unposted or financially rewritten.
   v_failed := false;
