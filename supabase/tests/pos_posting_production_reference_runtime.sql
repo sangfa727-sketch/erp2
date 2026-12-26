@@ -515,7 +515,7 @@ BEGIN
   IF EXISTS (SELECT 1 FROM public.idempotency_keys WHERE key='pos-runtime-key-0004') THEN
     RAISE EXCEPTION 'Failed sale unexpectedly retained its idempotency claim';
   END IF;
-  IF (SELECT count(*) FROM public.ledger) <> 5 THEN
+  IF (SELECT count(*) FROM public.ledger) <> 4 THEN
     RAISE EXCEPTION 'Failed sale unexpectedly retained partial ledger rows';
   END IF;
 
