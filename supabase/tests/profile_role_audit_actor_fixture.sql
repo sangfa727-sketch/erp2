@@ -50,6 +50,7 @@ BEGIN
   RETURN NEW;
 END;
 $function$;
+REVOKE ALL ON FUNCTION public.fn_audit_profile_role_change() FROM PUBLIC, anon, authenticated, service_role;
 
 CREATE TRIGGER trg_profiles_audit_role_change
 AFTER INSERT OR UPDATE OF role ON public.profiles
