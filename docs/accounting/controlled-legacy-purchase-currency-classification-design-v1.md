@@ -41,7 +41,7 @@ Rows with any receipt, payment/prepayment, AP payment, shipment cost, ledger ref
 
 ## RPC contract
 
-Implement a dedicated SECURITY DEFINER RPC only after confirming the repository's current permission and idempotency helper semantics. The RPC must:
+Implement a dedicated RPC only after confirming the repository's current permission and idempotency helper semantics. Prefer SECURITY INVOKER. Use SECURITY DEFINER only if a documented privilege/RLS requirement makes it necessary; in that case place the function in a non-exposed schema, explicitly require a non-null auth.uid(), derive the active Profile and company from trusted server-side context, enforce the permission check inside the function, pin search_path, and prove that the definer owner cannot widen tenant access. The RPC must:
 
 1. Derive company and actor from authenticated context; never accept company or actor IDs from the client.
 2. Require a non-null request UUID, active currency code, non-empty reason (1–500 trimmed characters), and source-evidence reference/description (bounded length; no secrets or bank-account numbers).
@@ -51,7 +51,7 @@ Implement a dedicated SECURITY DEFINER RPC only after confirming the repository'
 6. Insert `purchase_currency_classified` into `audit_events` in the same transaction, including actor profile, request ID, Purchase ID/PO number, previous NULL currency, selected currency, reason, source evidence, and classification path.
 7. Return the Purchase ID, PO number, currency code, and idempotent result.
 8. Keep all failures atomic: failed audit insert or any later validation must roll back the currency update.
-9. Revoke execution from PUBLIC, anon, and service_role; grant only to authenticated users who pass the RPC's internal permission checks. Pin `search_path`.
+9. Revoke execution from PUBLIC, anon, and service_role; grant only to authenticated users who pass the RPC's internal permission checks. If SECURITY DEFINER is justified, keep the function outside exposed schemas and explicitly test that unauthenticated callers, cross-company IDs, and unauthorized authenticated roles are denied.
 
 The exact permission name and idempotency helper behavior must be verified against source and isolated runtime tests before implementation. Do not guess either contract.
 
@@ -74,7 +74,7 @@ Run against an isolated disposable database fixture after both migrations are pr
 - MMK and supported foreign currency paths; foreign currency requires functional currency.
 - Missing/invalid/inactive currency, blank/oversized reason, missing evidence, and missing request ID are rejected.
 - Cross-company Purchase ID is denied without leaking row existence.
-- Unauthorized role is denied.
+- Unauthorized role is denied; anon and service_role cannot execute the RPC, and SECURITY DEFINER (if justified) cannot bypass tenant or actor checks.
 - Received, GRN-linked, AP-paid, prepayment-positive, shipment-cost-linked, ledger-ref-linked, and foreign/non-zero-transport-fee rows are rejected.
 - Concurrent duplicate submissions serialize and produce one classification/audit event.
 - Same idempotency key with a different payload is rejected.
