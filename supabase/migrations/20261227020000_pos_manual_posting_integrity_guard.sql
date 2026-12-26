@@ -78,7 +78,6 @@ BEGIN
   IF EXISTS (
     SELECT 1 FROM public.ledger l
     WHERE l.entry_group_id = v_tx.ledger_entry_group_id
-      AND l.reversal_of_entry_group_id IS NULL
       AND (l.company_id IS DISTINCT FROM v_tx.company_id
         OR l.ref_id IS DISTINCT FROM p_transaction_id
         OR l.reversal_of_entry_group_id IS NOT NULL)
