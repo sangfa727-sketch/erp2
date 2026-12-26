@@ -3,6 +3,7 @@ BEGIN;
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', true);
 SELECT set_config('test.current_company_id', '11111111-1111-4111-8111-111111111111', true);
+SELECT set_config('test.has_settings', 'true', true);
 
 -- Active tenant can create and update its own company logo.
 INSERT INTO storage.objects(bucket_id, name, owner_id)
@@ -25,6 +26,24 @@ BEGIN
   END;
 END;
 $test$;
+
+-- A same-tenant user without Settings permission must not upload or remove logos.
+SELECT set_config('test.has_settings', 'false', true);
+DO $permission$
+BEGIN
+  BEGIN
+    INSERT INTO storage.objects(bucket_id, name, owner_id)
+    VALUES ('company-logos', '11111111-1111-4111-8111-111111111111-denied.png', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+    RAISE EXCEPTION 'Logo upload without Settings permission unexpectedly succeeded';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END;
+$permission$;
+DELETE FROM storage.objects
+WHERE bucket_id = 'company-logos'
+  AND name = '11111111-1111-4111-8111-111111111111.png';
+SELECT set_config('test.has_settings', 'true', true);
 
 -- Cross-tenant update/delete must affect zero rows; own-tenant delete must work.
 UPDATE storage.objects
