@@ -20,6 +20,7 @@ const checks = [
   ['Storage upload policy is authenticated and scoped to the active company key', migration.includes('for insert') && migration.includes('to authenticated') && migration.includes("public.current_company_id()::text || '.%'")],
   ['Storage update policy has tenant-scoped USING and WITH CHECK predicates', migration.includes('for update') && migration.includes('with check') && migration.includes('current_company_id')],
   ['Storage delete policy is tenant-scoped and authenticated-only', migration.includes('for delete') && migration.includes('to authenticated') && migration.includes('current_company_id')],
+  ['All logo write policies require the Settings permission', (migration.match(/fn_has_manual_permission\(ARRAY\['settings'\]::text\[\]\)/g) || []).length === 4],
   ['Storage bucket enforces a 5 MB image MIME allowlist', migration.includes('file_size_limit = 5242880') && migration.includes('image/png') && migration.includes('image/jpeg') && migration.includes('image/webp')],
 ]
 for (const [name, passed] of checks) {
