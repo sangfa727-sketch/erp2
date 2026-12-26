@@ -46,6 +46,7 @@ CREATE TABLE public.transactions (
   created_at timestamptz NOT NULL DEFAULT now(),
   ledger_entry_group_id uuid,
   payment_type text,
+  bank_account_id uuid,
   idempotency_key text,
   request_hash text
 );
