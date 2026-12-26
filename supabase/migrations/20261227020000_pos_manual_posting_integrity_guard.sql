@@ -34,6 +34,7 @@ DECLARE
   v_credit numeric(18,2);
   v_revenue numeric(18,2);
   v_ar_debit numeric(18,2);
+  v_cash_net numeric(18,2);
   v_cogs_debit numeric(18,2);
   v_inventory_credit numeric(18,2);
 BEGIN
@@ -88,10 +89,11 @@ BEGIN
          round(coalesce(sum(credit),0),2),
          round(coalesce(sum(credit) FILTER (WHERE account_code='4000'),0),2),
          round(coalesce(sum(debit) FILTER (WHERE account_code='1100'),0),2),
+         round(coalesce(sum(debit-credit) FILTER (WHERE account_code='1001'),0),2),
          round(coalesce(sum(debit) FILTER (WHERE account_code='5000'),0),2),
          round(coalesce(sum(credit) FILTER (WHERE account_code='1200'),0),2)
   INTO v_ledger_count, v_debit, v_credit, v_revenue, v_ar_debit,
-       v_cogs_debit, v_inventory_credit
+       v_cash_net, v_cogs_debit, v_inventory_credit
   FROM public.ledger
   WHERE entry_group_id = v_tx.ledger_entry_group_id
     AND reversal_of_entry_group_id IS NULL;
@@ -140,6 +142,7 @@ BEGIN
     END IF;
     IF v_revenue <> round(v_tx.total_amount,2)
        OR v_ar_debit < 0 OR v_ar_debit > round(v_tx.total_amount,2)
+       OR v_cash_net + v_ar_debit <> round(v_tx.total_amount,2)
        OR v_cogs_debit <> v_item_cogs
        OR v_inventory_credit <> v_item_cogs
        OR abs(v_debit - v_credit) > 0.01 THEN
