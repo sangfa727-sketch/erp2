@@ -1,6 +1,8 @@
 \set ON_ERROR_STOP on
 \ir pos_manual_posting_integrity_fixture.sql
 \ir ../migrations/20261227020000_pos_manual_posting_integrity_guard.sql
+-- Reapplication must be idempotent and preserve the patched RPC bodies.
+\ir ../migrations/20261227020000_pos_manual_posting_integrity_guard.sql
 
 DO $runtime$
 DECLARE
