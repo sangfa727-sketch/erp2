@@ -33,10 +33,21 @@ $old$;
 $new$;
 BEGIN
   v_definition := replace(pg_get_functiondef('public.rpc_post_pos_sale_from_draft(uuid,text,jsonb)'::regprocedure), E'\r\n', E'\n');
-  IF length(v_definition) - length(replace(v_definition, v_old, '')) <> length(v_old) THEN
-    RAISE EXCEPTION 'Expected exactly one canonical POS five-row ledger insert; refusing unsafe migration';
-  END IF;
-  v_definition := replace(v_definition, v_old, v_new);
+  DECLARE
+    v_old_count integer;
+    v_new_count integer;
+  BEGIN
+    v_old_count := (length(v_definition) - length(replace(v_definition, v_old, ''))) / length(v_old);
+    v_new_count := (length(v_definition) - length(replace(v_definition, v_new, ''))) / length(v_new);
+
+    IF v_old_count = 1 AND v_new_count = 0 THEN
+      v_definition := replace(v_definition, v_old, v_new);
+    ELSIF v_old_count = 0 AND v_new_count = 1 THEN
+      NULL; -- Already patched by an earlier isolated runtime entry point.
+    ELSE
+      RAISE EXCEPTION 'Canonical POS ledger body is unknown or ambiguous; refusing unsafe migration';
+    END IF;
+  END;
   EXECUTE v_definition;
 END;
 $migration$;
@@ -109,10 +120,21 @@ $old$;
 $new$;
 BEGIN
   v_definition := replace(pg_get_functiondef('public.fn_replay_pos_sale_from_idempotency(uuid,uuid,text,jsonb)'::regprocedure), E'\r\n', E'\n');
-  IF length(v_definition) - length(replace(v_definition, v_old, '')) <> length(v_old) THEN
-    RAISE EXCEPTION 'Expected exactly one POS replay five-row threshold; refusing unsafe migration';
-  END IF;
-  v_definition := replace(v_definition, v_old, v_new);
+  DECLARE
+    v_old_count integer;
+    v_new_count integer;
+  BEGIN
+    v_old_count := (length(v_definition) - length(replace(v_definition, v_old, ''))) / length(v_old);
+    v_new_count := (length(v_definition) - length(replace(v_definition, v_new, ''))) / length(v_new);
+
+    IF v_old_count = 1 AND v_new_count = 0 THEN
+      v_definition := replace(v_definition, v_old, v_new);
+    ELSIF v_old_count = 0 AND v_new_count = 1 THEN
+      NULL; -- Already patched by an earlier isolated runtime entry point.
+    ELSE
+      RAISE EXCEPTION 'POS replay validation body is unknown or ambiguous; refusing unsafe migration';
+    END IF;
+  END;
   EXECUTE v_definition;
 END;
 $replay$;
