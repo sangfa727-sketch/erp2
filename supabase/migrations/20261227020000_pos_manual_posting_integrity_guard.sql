@@ -145,7 +145,8 @@ BEGIN
     RETURN OLD;
   END IF;
 
-  IF NEW.is_posted IS TRUE AND NEW.posting_source IS NULL THEN
+  IF NEW.is_posted IS TRUE AND NEW.posting_source IS NULL
+     AND (TG_OP='INSERT' OR OLD.is_posted IS DISTINCT FROM true) THEN
     RAISE EXCEPTION 'New posted transactions require posting_source'
       USING ERRCODE='23514';
   END IF;
