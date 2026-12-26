@@ -32,7 +32,7 @@ CREATE TABLE public.damaged_stock_dispositions (
   transaction_id uuid NOT NULL,
   action text NOT NULL
 );
-CREATE TABLE public.bank_accounts (
+CREATE TABLE IF NOT EXISTS public.bank_accounts (
   id uuid PRIMARY KEY,
   company_id uuid NOT NULL,
   current_balance numeric(18,2) NOT NULL DEFAULT 0
