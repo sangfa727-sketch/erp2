@@ -327,22 +327,15 @@ BEGIN
       AND company_id = v_company_id;
   END IF;
 
-  -- Match the forward migration: never insert zero-value ledger legs.
+  -- Match the source RPC's original five-leg journal. The forward compatibility
+  -- migration is applied by each runtime entry point before exercising this RPC.
   INSERT INTO public.ledger(company_id, account_code, debit, credit, entry_group_id, ref_id, description)
-  SELECT v_company_id, '1001', v_amount_paid, 0, v_entry_group_id, v_trans_id, 'POS Sale - Cash received'
-  WHERE v_amount_paid > 0;
-  INSERT INTO public.ledger(company_id, account_code, debit, credit, entry_group_id, ref_id, description)
-  SELECT v_company_id, '1100', v_ar, 0, v_entry_group_id, v_trans_id, 'POS Sale - Accounts receivable'
-  WHERE v_ar > 0;
-  INSERT INTO public.ledger(company_id, account_code, debit, credit, entry_group_id, ref_id, description)
-  SELECT v_company_id, '4000', 0, v_grand_total, v_entry_group_id, v_trans_id, 'POS Sale - Revenue'
-  WHERE v_grand_total > 0;
-  INSERT INTO public.ledger(company_id, account_code, debit, credit, entry_group_id, ref_id, description)
-  SELECT v_company_id, '5000', v_cogs, 0, v_entry_group_id, v_trans_id, 'POS Sale - COGS'
-  WHERE v_cogs > 0;
-  INSERT INTO public.ledger(company_id, account_code, debit, credit, entry_group_id, ref_id, description)
-  SELECT v_company_id, '1200', 0, v_cogs, v_entry_group_id, v_trans_id, 'POS Sale - Inventory reduction'
-  WHERE v_cogs > 0;
+  VALUES
+    (v_company_id, '1001', v_amount_paid, 0, v_entry_group_id, v_trans_id, 'POS Sale - Cash received'),
+    (v_company_id, '1100', v_ar, 0, v_entry_group_id, v_trans_id, 'POS Sale - Accounts receivable'),
+    (v_company_id, '4000', 0, v_grand_total, v_entry_group_id, v_trans_id, 'POS Sale - Revenue'),
+    (v_company_id, '5000', v_cogs, 0, v_entry_group_id, v_trans_id, 'POS Sale - COGS'),
+    (v_company_id, '1200', 0, v_cogs, v_entry_group_id, v_trans_id, 'POS Sale - Inventory reduction');
 
   INSERT INTO public.audit_events(company_id, user_id, request_id, event_name, payload_json)
   VALUES (
