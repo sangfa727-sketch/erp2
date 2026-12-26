@@ -148,6 +148,28 @@ BEGIN
   END;
   IF NOT v_failed THEN RAISE EXCEPTION 'POS item-total mismatch unexpectedly passed'; END IF;
 
+  -- POS items cannot reference another company's product.
+  v_failed := false;
+  BEGIN
+    BEGIN
+      INSERT INTO public.transactions(id,company_id,total_amount,is_posted,posting_source,ledger_entry_group_id)
+      VALUES('80000000-0000-4000-8000-000000000007',
+        'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',10,true,'pos_sale',
+        '80000000-0000-4000-8000-000000000017');
+      INSERT INTO public.transaction_items(transaction_id,product_id,quantity,unit_price,cost_at_sale)
+      VALUES('80000000-0000-4000-8000-000000000007',
+        '20000000-0000-4000-8000-000000000002',1,10,0);
+      INSERT INTO public.ledger(company_id,account_code,debit,credit,entry_group_id,ref_id)
+      VALUES('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','1001',10,0,
+        '80000000-0000-4000-8000-000000000017','80000000-0000-4000-8000-000000000007'),
+        ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','4000',0,10,
+        '80000000-0000-4000-8000-000000000017','80000000-0000-4000-8000-000000000007');
+      SET CONSTRAINTS ALL IMMEDIATE;
+    EXCEPTION WHEN check_violation THEN v_failed := true;
+    END;
+  END;
+  IF NOT v_failed THEN RAISE EXCEPTION 'Cross-company POS product reference unexpectedly passed'; END IF;
+
   -- Manual AR must not be reclassified to POS by adding transaction items.
   v_failed := false;
   BEGIN
