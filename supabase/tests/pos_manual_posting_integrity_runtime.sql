@@ -169,9 +169,9 @@ BEGIN
   IF (SELECT count(*) FROM public.transactions WHERE posting_source='pos_sale') <> 3 THEN
     RAISE EXCEPTION 'Expected canonical, legacy and zero-total POS transactions';
   END IF;
-  IF NOT has_function_privilege('anon','public.fn_assert_posted_transaction_integrity(uuid)','EXECUTE') IS FALSE
-     OR NOT has_function_privilege('authenticated','public.fn_assert_posted_transaction_integrity(uuid)','EXECUTE') IS FALSE
-     OR NOT has_function_privilege('service_role','public.fn_assert_posted_transaction_integrity(uuid)','EXECUTE') IS FALSE THEN
+  IF has_function_privilege('anon','public.fn_assert_posted_transaction_integrity(uuid)','EXECUTE')
+     OR has_function_privilege('authenticated','public.fn_assert_posted_transaction_integrity(uuid)','EXECUTE')
+     OR has_function_privilege('service_role','public.fn_assert_posted_transaction_integrity(uuid)','EXECUTE') THEN
     RAISE EXCEPTION 'Internal integrity function is executable by API roles';
   END IF;
 END
