@@ -11,6 +11,7 @@ const checks = [
   ['upload has a visible animated busy state', /logoUploading \? <><span[\s\S]*?animate-spin[\s\S]*?Uploading\.\.\./.test(source)],
   ['upload exposes accessible live status', /role="status" aria-live="polite"[\s\S]*?Logo upload လုပ်နေပါသည်/.test(source)],
   ['same file can be selected again after upload attempt', /input\.value = ''/.test(source)],
+  ['new logo URL is versioned to invalidate browser and sidebar caches', source.includes('versionedPublicUrl.searchParams.set') && source.includes('logo_url: savedLogoUrl')],
   ['logo removal persists NULL to the company row before cleanup', /update\(\{ logo_url: null \}\)[\s\S]*?\.select\('id'\)[\s\S]*?\.maybeSingle\(\)/.test(source)],
   ['logo removal calls the Storage API for the current and pending company logo objects', /storage\.from\('company-logos'\)\.remove\(objectPaths\)/.test(source)],
   ['Storage cleanup is restricted to company-prefixed public bucket URLs', /storage\/v1\/object\/public\/company-logos\/[\s\S]*?objectPath\.startsWith\(\x60\$\{companyId\}\./.test(source)],
