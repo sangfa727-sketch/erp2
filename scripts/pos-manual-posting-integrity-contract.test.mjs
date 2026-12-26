@@ -61,6 +61,6 @@ test('runtime fixture covers legacy, AR payments, reversal, bypass and deferred 
     'AR payment',
     'POS reversal',
     'Cross-tenant ledger row',
-    'posting_source mutation',\n    'Posted financial header mutation',\n    'Cross-company POS product reference',\n    'service_role direct posted NULL-source insert',
+    'posting_source mutation',\n    'Posted financial header mutation',\n    'Cross-company POS product reference',\n    'service_role direct posted NULL-source insert',\n    'Finalized POS item mutation',\n    'Finalized POS item append',\n    'Finalized original ledger append',
   ]) assert.ok(runtime.includes(evidence), `runtime missing: ${evidence}`)
 })
