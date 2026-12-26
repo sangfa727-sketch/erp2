@@ -188,6 +188,15 @@ jobs:
           grep -q "Stock out for product" /tmp/pos-posting-second.log
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/pos_posting_concurrency_assert.sql
 
+      - name: POS v2 idempotent replay PostgreSQL 17 runtime
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/pos_v2_replay_test
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          createdb -h localhost -U postgres pos_v2_replay_test
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/pos_idempotent_replay_runtime.sql
+
       - name: Purchase permission migration contract
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/stailla_test

@@ -1,0 +1,219 @@
+\ir pos_posting_production_reference_runtime.sql
+
+-- Extend the canonical fixture with the authenticated v2 wrapper's dependencies.
+DO $roles$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN CREATE ROLE anon NOLOGIN; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN CREATE ROLE service_role NOLOGIN; END IF;
+END
+$roles$;
+
+ALTER TABLE public.companies ADD COLUMN allow_price_edit boolean NOT NULL DEFAULT false;
+ALTER TABLE public.products ADD COLUMN selling_price numeric(18,2);
+ALTER TABLE public.contacts ADD COLUMN contact_type text;
+ALTER TABLE public.contacts ADD COLUMN is_deleted boolean NOT NULL DEFAULT false;
+ALTER TABLE public.transactions ADD COLUMN payment_type text;
+ALTER TABLE public.transactions ADD COLUMN bank_account_id uuid;
+ALTER TABLE public.transactions ADD COLUMN is_reversed boolean NOT NULL DEFAULT false;
+ALTER TABLE public.ledger ADD COLUMN bank_account_id uuid;
+
+CREATE TABLE public.bank_accounts (
+  id uuid PRIMARY KEY,
+  company_id uuid NOT NULL,
+  is_active boolean NOT NULL DEFAULT true,
+  is_deleted boolean NOT NULL DEFAULT false,
+  current_balance numeric(18,2) NOT NULL DEFAULT 0
+);
+
+CREATE OR REPLACE FUNCTION public.fn_assert_manual_permission(p_modules text[])
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER
+AS $stub$
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION 'Authentication required' USING ERRCODE = '42501';
+  END IF;
+END
+$stub$;
+
+UPDATE public.products
+SET selling_price = 50
+WHERE id = '30000000-0000-4000-8000-000000000001';
+
+INSERT INTO public.profiles(id, auth_user_id, company_id, role, is_active, is_deleted)
+VALUES (
+  '20000000-0000-4000-8000-000000000002',
+  '20000000-0000-4000-8000-000000000002',
+  '10000000-0000-4000-8000-000000000001',
+  'staff', true, false
+);
+
+INSERT INTO public.contacts(id, company_id, current_balance, contact_type, is_deleted)
+VALUES (
+  '50000000-0000-4000-8000-000000000001',
+  '10000000-0000-4000-8000-000000000001',
+  0, 'customer', false
+);
+
+INSERT INTO public.bank_accounts(id, company_id, current_balance)
+VALUES (
+  '60000000-0000-4000-8000-000000000001',
+  '10000000-0000-4000-8000-000000000001',
+  0
+);
+
+SELECT set_config('test.jwt_role', 'authenticated', false);
+SELECT set_config('test.user_id', '20000000-0000-4000-8000-000000000002', false);
+SELECT set_config('app.current_company_id', '', false);
+
+\ir ../migrations/20261226100000_pos_idempotent_replay_recovery.sql
+
+DO $replay_tests$
+DECLARE
+  v_first jsonb;
+  v_replay jsonb;
+  v_tx uuid;
+  v_stock numeric;
+  v_ledger_count integer;
+  v_bank_balance numeric;
+  v_customer_balance numeric;
+  v_draft jsonb;
+BEGIN
+  -- Cash: response-loss retry survives both a changed price and soft deletion.
+  v_draft := '{
+    "parties":{"customer_id":"","staff_profile_id":""},
+    "totals":{"grand_total":50,"amount_paid":50},
+    "payment":{"payment_type":"cash","bank_account_id":""},
+    "lines":[{"product_id":"30000000-0000-4000-8000-000000000001","qty":1,"unit_price":50}]
+  }'::jsonb;
+  v_first := public.rpc_post_pos_sale_from_draft_v2(
+    '70000000-0000-4000-8000-000000000001',
+    'pos-v2-cash-replay-0001',
+    v_draft
+  );
+  IF v_first->>'status' <> 'POSTED' THEN RAISE EXCEPTION 'Cash initial post failed: %', v_first; END IF;
+  v_tx := (v_first->>'transaction_id')::uuid;
+  SELECT stock_qty INTO v_stock FROM public.products
+  WHERE id='30000000-0000-4000-8000-000000000001';
+  SELECT count(*) INTO v_ledger_count FROM public.ledger;
+  UPDATE public.products SET selling_price=999, is_deleted=true
+  WHERE id='30000000-0000-4000-8000-000000000001';
+
+  v_replay := public.rpc_post_pos_sale_from_draft_v2(
+    '70000000-0000-4000-8000-000000000001',
+    'pos-v2-cash-replay-0001',
+    v_draft
+  );
+  IF v_replay->>'status' <> 'POSTED'
+     OR coalesce((v_replay->>'replayed')::boolean,false) IS NOT TRUE
+     OR (v_replay->>'transaction_id')::uuid IS DISTINCT FROM v_tx THEN
+    RAISE EXCEPTION 'Cash replay did not recover the original transaction: %', v_replay;
+  END IF;
+  IF (SELECT stock_qty FROM public.products WHERE id='30000000-0000-4000-8000-000000000001') IS DISTINCT FROM v_stock
+     OR (SELECT count(*) FROM public.ledger) <> v_ledger_count
+     OR (SELECT count(*) FROM public.transactions) <> 2 THEN
+    RAISE EXCEPTION 'Cash replay changed stock, ledger, or transaction count';
+  END IF;
+  UPDATE public.products SET selling_price=50, is_deleted=false
+  WHERE id='30000000-0000-4000-8000-000000000001';
+
+  -- A key cannot be rebound to another request or another payload.
+  BEGIN
+    PERFORM public.rpc_post_pos_sale_from_draft_v2(
+      '70000000-0000-4000-8000-000000000099',
+      'pos-v2-cash-replay-0001',
+      v_draft
+    );
+    RAISE EXCEPTION 'Different request id unexpectedly reused a POS key';
+  EXCEPTION WHEN SQLSTATE '22023' THEN NULL;
+  END;
+  BEGIN
+    v_draft := jsonb_set(v_draft, '{lines,0,unit_price}', '49'::jsonb);
+    PERFORM public.rpc_post_pos_sale_from_draft_v2(
+      '70000000-0000-4000-8000-000000000001',
+      'pos-v2-cash-replay-0001',
+      v_draft
+    );
+    RAISE EXCEPTION 'Different payload unexpectedly reused a POS key';
+  EXCEPTION WHEN SQLSTATE '22023' THEN NULL;
+  END;
+  v_draft := jsonb_set(v_draft, '{lines,0,unit_price}', '50'::jsonb);
+
+  -- Bank: replay must not append a second reclassification or increment balance.
+  v_draft := jsonb_set(v_draft, '{payment,payment_type}', '"bank"'::jsonb);
+  v_draft := jsonb_set(v_draft, '{payment,bank_account_id}', '"60000000-0000-4000-8000-000000000001"'::jsonb);
+  v_first := public.rpc_post_pos_sale_from_draft_v2(
+    '70000000-0000-4000-8000-000000000002',
+    'pos-v2-bank-replay-0002',
+    v_draft
+  );
+  v_tx := (v_first->>'transaction_id')::uuid;
+  SELECT current_balance INTO v_bank_balance FROM public.bank_accounts
+  WHERE id='60000000-0000-4000-8000-000000000001';
+  SELECT count(*) INTO v_ledger_count FROM public.ledger;
+  v_replay := public.rpc_post_pos_sale_from_draft_v2(
+    '70000000-0000-4000-8000-000000000002',
+    'pos-v2-bank-replay-0002',
+    v_draft
+  );
+  IF v_replay->>'status' <> 'POSTED' OR (v_replay->>'transaction_id')::uuid IS DISTINCT FROM v_tx
+     OR coalesce((v_replay->>'replayed')::boolean,false) IS NOT TRUE
+     OR (SELECT current_balance FROM public.bank_accounts WHERE id='60000000-0000-4000-8000-000000000001') IS DISTINCT FROM v_bank_balance
+     OR (SELECT count(*) FROM public.ledger) <> v_ledger_count THEN
+    RAISE EXCEPTION 'Bank replay duplicated ledger or bank balance effects: %', v_replay;
+  END IF;
+
+  -- Split-bank: only the paid portion is attributed to the bank, exactly once.
+  v_draft := jsonb_set(v_draft, '{totals,grand_total}', '50'::jsonb);
+  v_draft := jsonb_set(v_draft, '{totals,amount_paid}', '20'::jsonb);
+  v_draft := jsonb_set(v_draft, '{payment,payment_type}', '"split"'::jsonb);
+  v_draft := jsonb_set(v_draft, '{parties,customer_id}', '"50000000-0000-4000-8000-000000000001"'::jsonb);
+  v_first := public.rpc_post_pos_sale_from_draft_v2(
+    '70000000-0000-4000-8000-000000000003',
+    'pos-v2-split-replay-0003',
+    v_draft
+  );
+  v_tx := (v_first->>'transaction_id')::uuid;
+  SELECT current_balance INTO v_bank_balance FROM public.bank_accounts
+  WHERE id='60000000-0000-4000-8000-000000000001';
+  SELECT count(*) INTO v_ledger_count FROM public.ledger;
+  v_replay := public.rpc_post_pos_sale_from_draft_v2(
+    '70000000-0000-4000-8000-000000000003',
+    'pos-v2-split-replay-0003',
+    v_draft
+  );
+  IF v_replay->>'status' <> 'POSTED' OR (v_replay->>'transaction_id')::uuid IS DISTINCT FROM v_tx
+     OR coalesce((v_replay->>'replayed')::boolean,false) IS NOT TRUE
+     OR (SELECT current_balance FROM public.bank_accounts WHERE id='60000000-0000-4000-8000-000000000001') IS DISTINCT FROM v_bank_balance
+     OR (SELECT count(*) FROM public.ledger) <> v_ledger_count THEN
+    RAISE EXCEPTION 'Split replay duplicated ledger or bank balance effects: %', v_replay;
+  END IF;
+
+  -- Credit: AR is increased once; replay must not create a second receivable.
+  v_draft := jsonb_set(v_draft, '{totals,amount_paid}', '0'::jsonb);
+  v_draft := jsonb_set(v_draft, '{payment,payment_type}', '"credit"'::jsonb);
+  v_draft := jsonb_set(v_draft, '{payment,bank_account_id}', '""'::jsonb);
+  v_first := public.rpc_post_pos_sale_from_draft_v2(
+    '70000000-0000-4000-8000-000000000004',
+    'pos-v2-credit-replay-0004',
+    v_draft
+  );
+  v_tx := (v_first->>'transaction_id')::uuid;
+  SELECT current_balance INTO v_customer_balance FROM public.contacts
+  WHERE id='50000000-0000-4000-8000-000000000001';
+  SELECT count(*) INTO v_ledger_count FROM public.ledger;
+  v_replay := public.rpc_post_pos_sale_from_draft_v2(
+    '70000000-0000-4000-8000-000000000004',
+    'pos-v2-credit-replay-0004',
+    v_draft
+  );
+  IF v_replay->>'status' <> 'POSTED' OR (v_replay->>'transaction_id')::uuid IS DISTINCT FROM v_tx
+     OR coalesce((v_replay->>'replayed')::boolean,false) IS NOT TRUE
+     OR (SELECT current_balance FROM public.contacts WHERE id='50000000-0000-4000-8000-000000000001') IS DISTINCT FROM v_customer_balance
+     OR (SELECT count(*) FROM public.ledger) <> v_ledger_count THEN
+    RAISE EXCEPTION 'Credit replay duplicated AR or ledger effects: %', v_replay;
+  END IF;
+
+  RAISE NOTICE 'POS v2 idempotency replay runtime assertions passed for cash, bank, split-bank, credit, payload binding, changed price, and soft deletion.';
+END
+$replay_tests$;
