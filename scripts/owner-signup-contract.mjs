@@ -32,6 +32,8 @@ const checks = [
   ['Owner can use the existing Staff PIN login flow', /Owner, Admin, and Staff share the company-email \+ username \+ PIN flow/.test(staffLoginRoute) && !/Owner အကောင့်သည် Company Email နှင့် Password/.test(staffLoginRoute)],
   ['Owner login receives full permission marker', /normalizedRole === 'owner'\s*\? \['all'\]/.test(staffLoginRoute)],
   ['Staff management requires and edits Owner username', /const requiresUsername = true/.test(settingsPage) && /Login ဝင်ရန် Username \*/.test(settingsPage) && /Owner PIN Login/.test(settingsPage)],
+  ['Staff Management loads company and global role templates', settingsPage.includes(".or(`company_id.is.null,company_id.eq.${cid}`)")],
+  ['Global role templates are read-only in Role Management', settingsPage.includes('r.company_id === company?.id') && settingsPage.includes('Global Template · Read-only')],
   ['future Auth trigger skips API-provisioned identities', signupProvisioningMigration.includes("new.raw_app_meta_data->>'erp2_signup_flow'")],
   ['signup route does not create a new company profile as Admin', !/role:\s*'Admin'/.test(signupRoute)],
 ]
