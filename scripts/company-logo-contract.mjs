@@ -23,6 +23,6 @@ const checks = [
   ['Storage bucket enforces a 5 MB image MIME allowlist', migration.includes('file_size_limit = 5242880') && migration.includes('image/png') && migration.includes('image/jpeg') && migration.includes('image/webp')],
 ]
 for (const [name, passed] of checks) {
-  process.stdout.write(`${passed ? 'PASS' : 'FAIL'} ${name}\n`)
+  process.stdout.write((passed ? 'PASS' : 'FAIL') + ' ' + name + '\n')
   assert.ok(passed, name)
 }
