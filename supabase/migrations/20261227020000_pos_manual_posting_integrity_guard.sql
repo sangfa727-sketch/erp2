@@ -86,6 +86,25 @@ BEGIN
       USING ERRCODE='23514';
   END IF;
 
+  IF v_tx.posting_source = 'pos_sale' AND EXISTS (
+    SELECT 1
+    FROM public.transaction_items ti
+    LEFT JOIN public.products p
+      ON p.id = ti.product_id
+     AND p.company_id = v_tx.company_id
+    WHERE ti.transaction_id = p_transaction_id
+      AND (p.id IS NULL
+        OR ti.quantity <= 0
+        OR ti.quantity::text IN ('NaN','Infinity','-Infinity')
+        OR ti.unit_price < 0
+        OR ti.unit_price::text IN ('NaN','Infinity','-Infinity')
+        OR coalesce(ti.cost_at_sale,0) < 0
+        OR coalesce(ti.cost_at_sale,0)::text IN ('NaN','Infinity','-Infinity'))
+  ) THEN
+    RAISE EXCEPTION 'POS transaction % contains invalid or cross-company item evidence', p_transaction_id
+      USING ERRCODE='23514';
+  END IF;
+
   IF v_tx.posting_source = 'pos_sale' THEN
     IF v_item_count = 0 OR abs(v_item_total - v_tx.total_amount) > 0.05 THEN
       RAISE EXCEPTION 'POS transaction % item lines do not reconcile to total', p_transaction_id
