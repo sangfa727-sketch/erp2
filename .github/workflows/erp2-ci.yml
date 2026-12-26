@@ -54,6 +54,20 @@ jobs:
       - name: Dependency security audit
         run: npm audit --audit-level=low
 
+      - name: Profile role audit actor source contract
+        run: node scripts/profile-role-audit-actor-contract.mjs
+
+      - name: Profile role audit actor PostgreSQL 17 runtime
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/profile_role_audit_actor_test
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          createdb -h localhost -U postgres profile_role_audit_actor_test
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/profile_role_audit_actor_fixture.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261227060000_fix_profile_audit_actor_profile_fk.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/profile_role_audit_actor_runtime.sql
+
       - name: Audit Trail Viewer source contract
         run: node --test scripts/audit-trail-viewer-contract.mjs
 
