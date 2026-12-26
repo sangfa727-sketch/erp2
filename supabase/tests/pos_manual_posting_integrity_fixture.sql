@@ -9,6 +9,13 @@ BEGIN
 END
 $roles$;
 
+CREATE TABLE public.bank_accounts (
+  id uuid PRIMARY KEY,
+  company_id uuid NOT NULL,
+  is_active boolean NOT NULL DEFAULT true,
+  is_deleted boolean NOT NULL DEFAULT false
+);
+
 CREATE TABLE public.products (
   id uuid PRIMARY KEY,
   company_id uuid NOT NULL,
