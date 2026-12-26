@@ -58,6 +58,11 @@ CREATE TABLE public.transactions (
   total_amount numeric(18,2) NOT NULL,
   amount_received numeric(18,2) NOT NULL,
   is_posted boolean NOT NULL,
+  is_reversed boolean NOT NULL DEFAULT false,
+  payment_type text,
+  bank_account_id uuid,
+  idempotency_key text,
+  request_hash text,
   created_at timestamptz NOT NULL,
   ledger_entry_group_id uuid NOT NULL
 );
@@ -77,7 +82,31 @@ CREATE TABLE public.ledger (
   credit numeric(18,2) NOT NULL DEFAULT 0,
   entry_group_id uuid NOT NULL,
   ref_id uuid,
-  description text
+  description text,
+  bank_account_id uuid,
+  reversal_of_entry_group_id uuid,
+  reversal_reason text
+);
+CREATE TABLE public.bank_accounts (
+  id uuid PRIMARY KEY,
+  company_id uuid NOT NULL,
+  current_balance numeric(18,2) NOT NULL DEFAULT 0
+);
+CREATE TABLE public.chart_of_accounts (
+  code text PRIMARY KEY,
+  account_type text NOT NULL
+);
+CREATE TABLE public.company_chart_of_accounts (
+  company_id uuid NOT NULL,
+  code text NOT NULL,
+  account_type text NOT NULL,
+  is_active boolean NOT NULL DEFAULT true,
+  PRIMARY KEY(company_id, code)
+);
+CREATE TABLE public.grn (
+  id uuid PRIMARY KEY,
+  company_id uuid NOT NULL,
+  ledger_entry_group_id uuid
 );
 CREATE TABLE public.audit_events (
   id uuid PRIMARY KEY DEFAULT extensions.uuid_generate_v4(),
@@ -309,13 +338,23 @@ BEGIN
       AND company_id = v_company_id;
   END IF;
 
+  -- The central ledger guard rejects zero-value rows. Omit absent legs;
+  -- preserve exact account totals and the balanced journal.
   INSERT INTO public.ledger(company_id, account_code, debit, credit, entry_group_id, ref_id, description)
-  VALUES
-    (v_company_id, '1001', v_amount_paid, 0, v_entry_group_id, v_trans_id, 'POS Sale - Cash received'),
-    (v_company_id, '1100', v_ar, 0, v_entry_group_id, v_trans_id, 'POS Sale - Accounts receivable'),
-    (v_company_id, '4000', 0, v_grand_total, v_entry_group_id, v_trans_id, 'POS Sale - Revenue'),
-    (v_company_id, '5000', v_cogs, 0, v_entry_group_id, v_trans_id, 'POS Sale - COGS'),
-    (v_company_id, '1200', 0, v_cogs, v_entry_group_id, v_trans_id, 'POS Sale - Inventory reduction');
+  SELECT v_company_id, '1001', v_amount_paid, 0, v_entry_group_id, v_trans_id, 'POS Sale - Cash received'
+  WHERE v_amount_paid > 0;
+  INSERT INTO public.ledger(company_id, account_code, debit, credit, entry_group_id, ref_id, description)
+  SELECT v_company_id, '1100', v_ar, 0, v_entry_group_id, v_trans_id, 'POS Sale - Accounts receivable'
+  WHERE v_ar > 0;
+  INSERT INTO public.ledger(company_id, account_code, debit, credit, entry_group_id, ref_id, description)
+  SELECT v_company_id, '4000', 0, v_grand_total, v_entry_group_id, v_trans_id, 'POS Sale - Revenue'
+  WHERE v_grand_total > 0;
+  INSERT INTO public.ledger(company_id, account_code, debit, credit, entry_group_id, ref_id, description)
+  SELECT v_company_id, '5000', v_cogs, 0, v_entry_group_id, v_trans_id, 'POS Sale - COGS'
+  WHERE v_cogs > 0;
+  INSERT INTO public.ledger(company_id, account_code, debit, credit, entry_group_id, ref_id, description)
+  SELECT v_company_id, '1200', 0, v_cogs, v_entry_group_id, v_trans_id, 'POS Sale - Inventory reduction'
+  WHERE v_cogs > 0;
 
   INSERT INTO public.audit_events(company_id, user_id, request_id, event_name, payload_json)
   VALUES (
@@ -360,9 +399,19 @@ END;
 $function$;
 
 
+-- Install the original replay helper in this isolated fixture so the forward
+-- compatibility migration exercises both canonical posting and replay patches.
+\ir ../migrations/20261226100000_pos_idempotent_replay_recovery.sql
+
 INSERT INTO public.companies(id, allow_negative_stock) VALUES
  ('10000000-0000-4000-8000-000000000001', false),
  ('10000000-0000-4000-8000-000000000002', false);
+INSERT INTO public.chart_of_accounts(code, account_type) VALUES
+ ('1001','asset'),('1100','asset'),('1200','asset'),('4000','income'),('5000','expense');
+INSERT INTO public.company_chart_of_accounts(company_id, code, account_type)
+SELECT '10000000-0000-4000-8000-000000000001', code, account_type
+FROM public.chart_of_accounts;
+\ir ../migrations/20261218120000_ledger_insert_reversal_integrity.sql
 INSERT INTO public.profiles(id, auth_user_id, company_id, role) VALUES
  ('20000000-0000-4000-8000-000000000001', 'test-auth-user', '10000000-0000-4000-8000-000000000001', 'staff');
 INSERT INTO public.products(id, company_id, stock_qty, landing_cost) VALUES
@@ -436,7 +485,7 @@ BEGIN
   END;
   IF (SELECT count(*) FROM public.transactions) <> 1 OR
      (SELECT stock_qty FROM public.products WHERE id='30000000-0000-4000-8000-000000000001') <> 8 OR
-     (SELECT count(*) FROM public.ledger) <> 5 OR
+     (SELECT count(*) FROM public.ledger) <> 4 OR
      EXISTS (SELECT 1 FROM public.idempotency_keys WHERE key='pos-runtime-key-0002') THEN
     RAISE EXCEPTION 'Rejected total mismatch left transaction, stock, ledger, or idempotency changes';
   END IF;
@@ -482,7 +531,7 @@ BEGIN
   IF EXISTS (SELECT 1 FROM public.idempotency_keys WHERE key='pos-runtime-key-0004') THEN
     RAISE EXCEPTION 'Failed sale unexpectedly retained its idempotency claim';
   END IF;
-  IF (SELECT count(*) FROM public.ledger) <> 5 THEN
+  IF (SELECT count(*) FROM public.ledger) <> 4 THEN
     RAISE EXCEPTION 'Failed sale unexpectedly retained partial ledger rows';
   END IF;
 
