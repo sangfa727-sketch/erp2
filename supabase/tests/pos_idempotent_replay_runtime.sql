@@ -71,6 +71,7 @@ SELECT set_config('app.current_company_id', '', false);
 
 \ir ../migrations/20261226100000_pos_idempotent_replay_recovery.sql
 \ir ../migrations/20261227010000_pos_ledger_zero_value_guard_compatibility.sql
+\ir ../migrations/20261227020000_pos_manual_posting_integrity_guard.sql
 
 DO $replay_tests$
 DECLARE
