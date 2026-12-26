@@ -570,6 +570,9 @@ jobs:
       - name: Owner signup source contract
         run: node scripts/owner-signup-contract.mjs
 
+      - name: Company logo upload and removal source contract
+        run: node scripts/company-logo-contract.mjs
+
       - name: Mandatory Owner PIN gate source contract
         run: node scripts/owner-pin-gate-contract.mjs
 
