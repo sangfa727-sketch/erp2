@@ -158,6 +158,7 @@ export default function SettingsPage() {
   const [actorAssignedPermissions, setActorAssignedPermissions] = useState<string[]>([])
   const [actorPermissionCeiling, setActorPermissionCeiling] = useState<string[]>([])
   const [ceilingSaving, setCeilingSaving] = useState(false)
+  const [activeAdminCount, setActiveAdminCount] = useState<number | null>(null)
   const [compSaving, setCompSaving] = useState(false)
   const [timezoneSaving, setTimezoneSaving] = useState(false)
   const [users, setUsers] = useState<any[]>([])
@@ -327,6 +328,19 @@ export default function SettingsPage() {
         if (error) throw error
         if (requestId !== settingsLoadRequestRef.current) return
         setCompany(data)
+        if (requestedTab === 'company') {
+          const { data: adminProfiles, error: adminProfilesError } = await supabaseClient
+            .from('profiles')
+            .select('role,is_active,is_deleted')
+            .eq('company_id', cid)
+          if (adminProfilesError) throw adminProfilesError
+          if (requestId !== settingsLoadRequestRef.current) return
+          setActiveAdminCount((adminProfiles || []).filter((profile: any) =>
+            String(profile.role || '').trim().toLowerCase() === 'admin'
+            && profile.is_active !== false
+            && profile.is_deleted !== true
+          ).length)
+        }
       }
     } catch (e) {
       if (requestId !== settingsLoadRequestRef.current) return
@@ -1171,7 +1185,18 @@ export default function SettingsPage() {
                       <div>
                         <h3 className="text-sm font-semibold text-[color:var(--color-violet)]">Admin Permission Ceiling</h3>
                         <p className="mt-1 text-xs text-[color:var(--color-violet)]">Admin အားလုံးအတွက် Owner က သတ်မှတ်ပေးသော တူညီသည့် အများဆုံးလုပ်ပိုင်ခွင့်ဖြစ်သည်။ Dashboard ကို အလိုအလျောက် ခွင့်ပြုထားသည်။</p>
+                        <p className="mt-2 text-xs text-[color:var(--color-violet)]">ဤ Ceiling သည် Admin ကို Permission ပေးခြင်းမဟုတ်ပါ။ Admin တစ်ဦးချင်းစီ ရရှိထားသော Permission နှင့် ဆုံသည့်အပိုင်းကိုသာ အသုံးပြုခွင့်ရှိသည်။ Owner နှင့် Staff ၏ လက်ရှိလုပ်ပိုင်ခွင့်ကို တိုက်ရိုက်မပြောင်းလဲပါ။</p>
                       </div>
+                      {activeAdminCount !== null && (
+                        <div role="status" aria-live="polite" className="rounded-lg border border-[color:var(--color-violet-border)] bg-surface-1 px-3 py-2 text-xs">
+                          <p className="font-semibold">လက်ရှိ အသက်ဝင်သော Admin — {activeAdminCount} ဦး</p>
+                          {activeAdminCount === 0 ? (
+                            <p className="mt-1 text-ink-muted">Admin အကောင့်မရှိသေးသောကြောင့် ယခု Ceiling ပြောင်းလဲမှုသည် လက်ရှိအသုံးပြုသူတစ်ဦး၏ Access ကို မပြောင်းလဲပါ။ နောင် Admin တစ်ဦး ဖန်တီးပြီး Permission သတ်မှတ်သည့်အခါမှ အများဆုံးကန့်သတ်ချက်အဖြစ် သက်ရောက်ပါမည်။</p>
+                          ) : (
+                            <p className="mt-1 text-ink-muted">လက်ရှိ Ceiling တွင် Module {Array.isArray(company.admin_permission_ceiling) ? company.admin_permission_ceiling.length : 0} ခု ခွင့်ပြုထားသည်။ Admin တစ်ဦးချင်းစီအတွက် သတ်မှတ်ထားသော Permission ကိုလည်း သီးခြားပေးရန် လိုအပ်သည်။</p>
+                          )}
+                        </div>
+                      )}
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         {ALL_PAGES.filter(page => !['dashboard','support_ai'].includes(page.key)).map(page => (
                           <label key={page.key} className="flex items-center gap-2 rounded-lg bg-surface-1 px-3 py-2 text-sm">
@@ -1201,7 +1226,7 @@ export default function SettingsPage() {
                           </label>
                         ))}
                       </div>
-                      <Button onClick={saveAdminCeiling} disabled={ceilingSaving} className="w-full">
+                      <Button onClick={saveAdminCeiling} disabled={ceilingSaving || !Array.isArray(company.admin_permission_ceiling)} className="w-full">
                         {ceilingSaving ? t.settings_saving : 'Admin Permission Ceiling သိမ်းမည်'}
                       </Button>
                     </section>
