@@ -95,3 +95,40 @@ Production DB routine inventory တွင် rpc_create_product_manual, rpc_upda
 2. Purchase save RPC source/Production DB name mismatch ကို သီးခြား engineering investigation လုပ်ရန်။ ဤ Guide task အတွင်း migration apply မလုပ်ရန်။
 3. Product Master နှင့် Opening Stock ကို role/permission၊ persistence၊ stock ledger၊ reverse နှင့် accounting-period behavior အထိ အတည်ပြုပြီးမှ ပထမဆုံး beginner procedure ရေးရန်။
 4. GRN/Purchase/POS workflow များကို partial receipt၊ damaged/good split၊ duplicate၊ reversal နှင့် ledger effects အထိ စမ်းသပ်ရန်။
+
+## 2026-12-26 ပြန်လည်စစ်ဆေးမှု — လက်ရှိ main နှင့် Production
+
+### GitHub main
+
+- Main HEAD: `93d272a9399703b499d1e6da036348ebb94ca685` (2026-12-26 09:29:11 UTC)။
+- နောက်ဆုံး main commit သည် controlled legacy Purchase currency classification ၏ design contract၊ security boundary နှင့် documentation ကို ထည့်သွင်းထားသည်။ Design contract ကို Production feature ဟု မယူဆရ။
+- Purchase page source တွင် `rpc_classify_legacy_purchase_currency_v1` ကိုခေါ်သည့် per-Purchase classification UI path ပါဝင်သည်။ သို့သော် UI source ရှိခြင်းတစ်ခုတည်းဖြင့် Production တွင် လုပ်ဆောင်နိုင်သည်ဟု မဆိုနိုင်။
+- Bank Accounts page source တွင် account list၊ add/edit၊ account type management နှင့် soft-delete UI path တွေ့ရှိသည်။ New account creation သည် `rpc_create_bank_account_v1` ကိုခေါ်သည်။ Source contract စစ်ဆေးချက်အရ controlled creation သည် opening/current balance ကို zero ဖြင့် စတင်စေပြီး creation form တွင် opening-balance input မပြသရန် သတ်မှတ်ထားသည်။ လက်ရှိ Production UI ကို မစမ်းသပ်နိုင်သေးပါ။
+- Shipment page source ရှိပြီး Production DB တွင် shipment/trip/cost lifecycle routines များစွာရှိသည်။ User workflow၊ permission၊ posting နှင့် balance effects များကို မစမ်းသပ်ရသေးပါ။
+
+### RetailERP Production Supabase — read-only
+
+- Project ID: `cyxunjciqhwifogxvehy`; status `ACTIVE_HEALTHY`; PostgreSQL 17.11.0.003။
+- Migration history တွင် 2026-12-25 ရက် migration အသစ်များအဖြစ် `20261225154827_controlled_bank_account_creation`, `20261225155437_bank_reconciliation_server_aggregate`, `20261225160525_shipment_cost_legacy_source_foundation` ပါဝင်သည်။
+- Routine inventory တွင် `rpc_create_bank_account_v1`, `rpc_get_bank_reconciliation_v1`, shipment/trip cost routines၊ `rpc_purchase_lookup_v1`, `rpc_save_purchase_draft_v2` နှင့် `rpc_classify_legacy_purchase_currency_v1` များကို တွေ့ရှိသည်။ Routine ရှိခြင်းသည် role အလိုက် အသုံးပြုနိုင်မှု၊ UI exposure သို့မဟုတ် E2E success ကို သက်သေမပြုပါ။
+- Production migration history တွင် `20261220235900_purchase_currency_foundation` နှင့် `20261224130000_controlled_legacy_purchase_currency_classification` မတွေ့ရှိပါ။ Main source တွင် classification flow ပါသော်လည်း Production DB rollout မရှိသေးသဖြင့် **Legacy Purchase Currency Classification ကို Production unavailable/unverified** ဟု သတ်မှတ်ပါ။
+- Production DB တွင် `rpc_save_purchase_draft_currency_v1` ကို မတွေ့ရှိပါ။ `rpc_save_purchase_draft_v2` ရှိနေခြင်းသည် အစားထိုးနိုင်ကြောင်း မသက်သေပြပါ။ Purchase save parity blocker ဆက်ရှိသည်။
+- Table inventory တွင် လုပ်ငန်းဆိုင်ရာ tables များ RLS enabled ဖြစ်ကြောင်း တွေ့ရှိသည်။ Row counts ကို guide ထဲ မထည့်ထားပါ။ RLS enabled ဖြစ်ခြင်းတစ်ခုတည်းသည် tenant isolation အပြည့်အဝမှန်ကန်ကြောင်း မဆိုလိုပါ။
+
+### Live Production UI
+
+- `https://erp2-seven.vercel.app` ကို ယခု run တွင် web access ဖြင့်ဖွင့်ရာ internal access error ပြန်လာသည်။ Authenticated Production session မရရှိပါ။
+- ထို့ကြောင့် လက်ရှိ Production UI label၊ sidebar/menu visibility၊ role permission၊ form validation၊ successful save/post၊ stock/cash/bank/AR/AP/ledger effect တို့ကို မအတည်ပြုနိုင်ပါ။ လုပ်ငန်းစဉ်ဆိုင်ရာ User Guide procedure အသစ် မထုတ်ပြန်ပါ။
+
+### မပြုလုပ်ခဲ့သောအရာများ
+
+- Supabase စစ်ဆေးမှုအားလုံး read-only SELECT/catalog inspection သာဖြစ်သည်။ INSERT/UPDATE/DELETE/DDL၊ migration apply မလုပ်ခဲ့ပါ။
+- App code၊ production settings၊ deployment နှင့် GitHub Actions schedule မပြောင်းခဲ့ပါ။
+- PR မဖန်တီးခဲ့ပါ။ Documentation update များသာ main သို့ တိုက်ရိုက် commit လုပ်မည်။
+
+### နောက်တစ်ဆင့်
+
+1. Authenticated Production UI access ဖြင့် Bank Accounts၊ Bank Reconciliation၊ Product Master၊ Purchase၊ GRN နှင့် POS ကို role တစ်ခုချင်းစီ စစ်ဆေးရန်။
+2. Purchase Currency Foundation/Classification migrations များကို Guide task မှ apply မလုပ်ရ။ သီးခြား migration preflight နှင့် explicit approval လိုအပ်သည်။
+3. Purchase save RPC mismatch ကို engineering blocker အဖြစ် သီးခြားဖြေရှင်းရန်။
+4. Shipment cost၊ trip၊ payable နှင့် settlement workflows ကို source/DB/Production UI တစ်ပြိုင်နက်စစ်ပြီးမှ procedure ရေးရန်။
