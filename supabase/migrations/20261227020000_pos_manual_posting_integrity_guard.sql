@@ -285,38 +285,63 @@ SET search_path = pg_catalog, extensions, public, pg_temp
 AS $function$
 DECLARE
   v_source text;
+  v_finalized boolean;
+  v_group uuid;
 BEGIN
   IF TG_TABLE_NAME='transaction_items' THEN
     IF TG_OP='UPDATE' AND OLD.transaction_id IS DISTINCT FROM NEW.transaction_id THEN
-      SELECT posting_source INTO v_source
-      FROM public.transactions WHERE id=OLD.transaction_id AND posting_source IS NOT NULL
-      FOR UPDATE;
+      SELECT posting_source, posting_integrity_finalized
+        INTO v_source, v_finalized
+      FROM public.transactions WHERE id=OLD.transaction_id FOR UPDATE;
       IF v_source IS NOT NULL THEN
         RAISE EXCEPTION 'A source-scoped transaction item cannot be reassigned'
           USING ERRCODE='23514';
       END IF;
-      SELECT posting_source INTO v_source
-      FROM public.transactions WHERE id=NEW.transaction_id AND posting_source IS NOT NULL
-      FOR UPDATE;
+      SELECT posting_source, posting_integrity_finalized
+        INTO v_source, v_finalized
+      FROM public.transactions WHERE id=NEW.transaction_id FOR UPDATE;
       IF v_source IS NOT NULL THEN
         RAISE EXCEPTION 'A source-scoped transaction item cannot be reassigned'
           USING ERRCODE='23514';
       END IF;
     END IF;
+
     IF TG_OP <> 'INSERT' THEN
-      SELECT posting_source INTO v_source
-      FROM public.transactions WHERE id=OLD.transaction_id AND posting_source IS NOT NULL
-      FOR UPDATE;
+      SELECT posting_source, posting_integrity_finalized
+        INTO v_source, v_finalized
+      FROM public.transactions WHERE id=OLD.transaction_id FOR UPDATE;
+      IF v_source IS NOT NULL AND v_finalized IS TRUE
+         AND current_setting('app.audit_archive_reason', true) IS DISTINCT FROM 'company_deletion' THEN
+        RAISE EXCEPTION 'Finalized POS item evidence is immutable'
+          USING ERRCODE='23514';
+      END IF;
     END IF;
     IF TG_OP <> 'DELETE' THEN
-      SELECT posting_source INTO v_source
-      FROM public.transactions WHERE id=NEW.transaction_id AND posting_source IS NOT NULL
-      FOR UPDATE;
+      SELECT posting_source, posting_integrity_finalized
+        INTO v_source, v_finalized
+      FROM public.transactions WHERE id=NEW.transaction_id FOR UPDATE;
+      IF v_source IS NOT NULL AND v_finalized IS TRUE
+         AND current_setting('app.audit_archive_reason', true) IS DISTINCT FROM 'company_deletion' THEN
+        RAISE EXCEPTION 'Finalized POS item evidence is immutable'
+          USING ERRCODE='23514';
+      END IF;
     END IF;
   ELSIF TG_TABLE_NAME='ledger' AND TG_OP='INSERT' THEN
-    PERFORM 1 FROM public.transactions
+    SELECT posting_source, posting_integrity_finalized, ledger_entry_group_id
+      INTO v_source, v_finalized, v_group
+    FROM public.transactions
     WHERE id=NEW.ref_id AND posting_source IS NOT NULL
     FOR UPDATE;
+    IF v_source IS NOT NULL AND v_finalized IS TRUE
+       AND NEW.reversal_of_entry_group_id IS DISTINCT FROM v_group THEN
+      RAISE EXCEPTION 'Finalized posting ledger group is immutable; only its linked reversal group may reference the transaction'
+        USING ERRCODE='23514';
+    END IF;
+    IF v_source IS NOT NULL AND v_finalized IS TRUE
+       AND NEW.entry_group_id=v_group THEN
+      RAISE EXCEPTION 'Finalized original posting ledger group is immutable'
+        USING ERRCODE='23514';
+    END IF;
   END IF;
   IF TG_OP='DELETE' THEN RETURN OLD; END IF;
   RETURN NEW;
