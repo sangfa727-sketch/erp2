@@ -3,8 +3,8 @@
 **Status:** Initial source-grounded inventory; not a production AI enablement specification.  
 **Product:** Stailla ERP2 / Staillstock POS & Accounting Control  
 **Repository:** `sangfa727-sketch/erp2`  
-**Baseline branch/commit:** `main` / `93d272a9399703b499d1e6da036348ebb94ca685` (2026-12-26)  
-**Production database inspected:** Supabase project `cyxunjciqhwifogxvehy`, read-only; latest applied migration reported by the connected migration history: `20261225160525_shipment_cost_legacy_source_foundation`.  
+**Baseline branch/commit:** `main` / `7b9375718d8823352d601099258241e720cd62ef` (refreshed 2026-12-27; original inventory baseline `93d272a`, 2026-12-26)  
+**Production database inspected:** Supabase project `cyxunjciqhwifogxvehy`, read-only on 2026-12-26 (not re-inspected in the 2026-12-27 refresh); latest applied migration then reported: `20261225160525_shipment_cost_legacy_source_foundation`.  
 **Review boundary:** Repository and database source/history only. Authenticated Production UI workflows were not exercised in this run.
 
 > This registry records what source and migration evidence support. A UI component, RPC, migration file, green CI run, or design document alone does not prove that an end-to-end Production workflow is available. Unknown behavior remains explicitly unknown. This document does not authorize a model connection, AI Bubble enablement, Production migration, data repair, financial posting, or deployment.
@@ -39,12 +39,12 @@ Do not convert standard accounting theory into a Stailla-specific rule. Company-
 
 | Domain / workflow | Manual source evidence at baseline | Roles / access boundary | Verified accounting or workflow rule | AI maturity | Remaining evidence / blocker |
 |---|---|---|---|---:|---|
-| Purchase draft and currency | Purchase UI/source and Purchase currency design contract; Main includes currency-save guidance. | Exact Production role matrix and save parity must be rechecked. | Currency is not freely mutable after accounting activity; historical NULL currency must not be guessed or bulk-defaulted. | 0 | Source calls `rpc_save_purchase_draft_currency_v1`; Production guide records a routine-name mismatch against `rpc_save_purchase_draft_v2`. Verify current source/DB parity before any AI guide. |
+| Purchase draft and currency | Purchase UI/source and Purchase currency design contract; Main includes currency-save guidance. The 2026-12-26 user-guide verification refresh (`34f8289`–`a57ee62`) re-recorded the same parity blocker; no Purchase source change landed after the original baseline. | Exact Production role matrix and save parity must be rechecked. | Currency is not freely mutable after accounting activity; historical NULL currency must not be guessed or bulk-defaulted. | 0 | Source calls `rpc_save_purchase_draft_currency_v1`; Production guide records a routine-name mismatch against `rpc_save_purchase_draft_v2`. Verify current source/DB parity before any AI guide. |
 | Legacy Purchase currency classification | `docs/accounting/controlled-legacy-purchase-currency-classification-design-v1.md`. | Dedicated Finance classification permission is a design requirement, not yet treated as verified implementation. | One Purchase at a time; evidence and reason; no inferred MMK; no rewrite of amounts, stock, payments, balances, or ledger; historical activity routes to reconciliation. | 0 | Design-only. Foundation migration absent from the live migration list inspected on 2026-12-26; do not run classification. |
 | GRN / receiving | GRN UI/RPC and migration lineage; Purchase/GRN read permission enforcement appears in Production history. | Purchase/GRN read permissions and RPC ACL migration are present in source/history; runtime role matrix still needs tests. | Receiving is period-guarded; GRN, stock and freight recognition must not be inferred from logistics delivery. | 0 | Need role-specific E2E, good/damaged quantity and reversal coverage, exact current API/RPC mapping. |
 | Inventory adjustment / valuation | Migrations include opening-stock period controls and inventory-adjustment ledger posting. | Role/warehouse permissions require current source-to-RLS mapping. | Stock quantity and stock value are different measures; valuation must use deterministic ERP logic. | 0 | Verify valuation method, exact posting paths, negative-stock behavior and reversal invariants before AI analysis. |
-| POS / Sales | POS UI and posting workflow; CI includes POS search and Sales period-lock workflows. | Authenticated staff/company context remains a critical cross-cutting concern. | POS totals must reconcile to payment allocation and ledger; period lock applies. | 0 | AI POS route is retired/closed; no AI posting. Need manual E2E and trusted staff session before authorized AI reads. |
-| Sales returns / refunds | Sales return history/selectors migrations and cash-bank policy baseline. | Refund source account must be authorized and same-company. | Cash refund uses Cash Drawer; bank refund uses Bank Account; source, ledger and balance mutation must agree. | 0 | Verify current refund execution, reversal and settlement paths; do not infer from history pagination. |
+| POS / Sales | POS UI and posting workflow; CI includes POS search and Sales period-lock workflows. Since the original baseline: committed-sale recovery on idempotent retry (`df8f4eb`), concurrent v2 idempotent-retry runtime test (#233, `e6b6003`), and canonical posting omitting zero-value journal legs under the existing ledger guard (#235, `7b93757`), each with PostgreSQL 17 runtime regression coverage in source/CI. | Authenticated staff/company context remains a critical cross-cutting concern. | POS totals must reconcile to payment allocation and ledger; period lock applies; a retry of a committed sale recovers the original instead of double-posting; zero-value legs are omitted, never plugged. | 0 | AI POS route is retired/closed; no AI posting. Merged source + runtime tests are not Production migration, deployment, or authenticated E2E proof (PR #235 recorded no Production migration applied at PR time). Need manual E2E and trusted staff session before authorized AI reads. |
+| Sales returns / refunds | Sales return history/selectors migrations and cash-bank policy baseline. Since the original baseline: repeated POS product lines are aggregated before return processing, with PostgreSQL 17 duplicate-line runtime regression (`8e40481`). | Refund source account must be authorized and same-company. | Cash refund uses Cash Drawer; bank refund uses Bank Account; source, ledger and balance mutation must agree; duplicate product lines on one sale return as one aggregated line. | 0 | Verify current refund execution, reversal and settlement paths in Production; merged source/tests are not deployment or E2E proof. Do not infer from history pagination. |
 | Cash / Bank | Approved policy baseline; controlled bank-account creation and bank reconciliation server aggregate migrations appear in Production history. | Finance permissions, cash drawer custody and account ownership must be proven. | Cash and Bank subledgers remain separate; transfer is not revenue/expense; settlement remains MMK-only until approved currency-aware subledgers exist. | 0 | Exact Cash Drawer model, opening balance cutover and reconciliation exceptions need source/runtime matrix. |
 | Bank reconciliation | `20261225155437_bank_reconciliation_server_aggregate` appears in live migration history. | Finance-scoped access must be verified for each role and company. | Aggregate is read-oriented; no automatic balancing plug or silent write-off. | 0 | Need exact RPC contract, source rows, date scope, pagination, stale-data behavior and tenant-negative tests. |
 | Accounts Receivable / Payable | AR source-detail and AP/AR reconciliation migrations appear in source/history; period guards exist. | Separate read, payment and reconciliation permissions. | Outstanding receivable/payable is not cash; settlement and recognition are separate. | 0 | Verify allocations, partial payment, aging, reversal, FX and report reconciliation before live analysis. |
@@ -142,8 +142,16 @@ Stailla ERP rules from the start. **No model is connected or authorized by
 this addendum**, and no workflow maturity changes: every workflow remains
 maturity 0 until its acceptance evidence exists.
 
-Baseline note: Main advanced beyond this registry's `93d272a` baseline after
-2026-12-26 (observed at `8e40481` on 2026-12-27, with PR #235 open), so the
-§3 matrix rows and §8 run evidence must be refreshed against current Main
-before this registry is treated as current. Section 8 remains the record of
+Refresh note (2026-12-27): the §3 matrix was refreshed against Main
+`7b93757`. Commits since the original `93d272a` baseline were the
+2026-12-26 user-guide verification refresh (`34f8289`, `1f9a6cb`,
+`a57ee62`), POS idempotent-retry recovery (`df8f4eb`), concurrent-retry
+runtime tests (#233, `e6b6003`), sales-return duplicate-line aggregation
+(`8e40481`), and POS zero-value ledger-leg omission (#235, `7b93757`).
+Only the Purchase, POS / Sales, and Sales returns rows changed; all other
+rows had no Main change in that range and stand as originally recorded.
+Security issues #13, #14, and #15 were rechecked open on 2026-12-27, and
+`AI_FEATURES_ENABLED = false` was reconfirmed in Main source. The
+Production database was **not** re-inspected in this refresh, so Production
+parity statements remain as of 2026-12-26. Section 8 remains the record of
 the original 2026-12-26 run and is not rewritten.
