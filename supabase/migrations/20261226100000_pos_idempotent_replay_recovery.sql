@@ -35,6 +35,7 @@ declare
   v_cogs_debit numeric(18,2);
   v_inventory_credit numeric(18,2);
   v_cogs numeric(18,2);
+  v_items_cogs numeric(18,2);
 begin
   select ik.first_request_id
     into v_first_request_id
@@ -170,6 +171,16 @@ begin
   end if;
 
   v_cogs := nullif(v_audit->>'cogs', '')::numeric(18,2);
+  select coalesce(sum(ti.quantity * coalesce(ti.cost_at_sale, 0)), 0)::numeric(18,2)
+    into v_items_cogs
+  from public.transaction_items ti
+  where ti.transaction_id = v_tx;
+
+  if v_items_cogs is distinct from v_cogs then
+    raise exception 'POS idempotency replay COGS snapshot does not match ledger evidence'
+      using errcode = '40001';
+  end if;
+
   if v_cogs is null
      or nullif(v_audit->>'grand_total', '')::numeric(18,2) is distinct from v_total
      or nullif(v_audit->>'amount_paid', '')::numeric(18,2) is distinct from v_paid
