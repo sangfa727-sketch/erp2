@@ -138,7 +138,8 @@ SET search_path = pg_catalog, extensions, public, pg_temp
 AS $function$
 BEGIN
   IF TG_OP='DELETE' THEN
-    IF OLD.is_posted IS TRUE AND OLD.posting_source IS NOT NULL THEN
+    IF OLD.is_posted IS TRUE AND OLD.posting_source IS NOT NULL
+       AND current_setting('app.audit_archive_reason', true) IS DISTINCT FROM 'company_deletion' THEN
       RAISE EXCEPTION 'Source-scoped posted transactions cannot be deleted; use reversal or void workflow'
         USING ERRCODE='23514';
     END IF;
