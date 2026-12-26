@@ -57,4 +57,4 @@ GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.current_company_id() TO authenticated;
 
 INSERT INTO storage.objects(bucket_id, name, owner_id)
-VALUES ('company-logos', '22222222-2222-4222-8222-222222222222.png', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+VALUES ('company-logos', '22222222-2222-4222-8222-222222222222.png', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
