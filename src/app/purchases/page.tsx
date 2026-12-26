@@ -493,8 +493,12 @@ export default function PurchasesPage() {
         setMsg('ရွေးချယ်ထားသော Supplier သို့မဟုတ် Product အချက်အလက် မမှန်ကန်ပါ။ (23503)')
       } else if (errorCode === '55000' && /functional currency must be configured/i.test(dbError?.message || '')) {
         setMsg('Foreign Currency Purchase မသိမ်းမီ Company Owner က Settings → Currency Settings တွင် Functional Currency ကို တစ်ကြိမ်သတ်မှတ်ပေးရပါမည်။ မူရင်း Purchase Currency ကို မခန့်မှန်းပါနှင့်။')
+      } else if (errorCode === '55000' && /immutable after receipt, payment, shipment cost, or ledger activity/i.test(dbError?.message || '')) {
+        setMsg('ဤ Purchase တွင် GRN၊ ငွေပေးချေမှု၊ Shipment Cost သို့မဟုတ် Ledger မှတ်တမ်းရှိနေသောကြောင့် Currency ကို ပြောင်းလဲ၍မရပါ။ မူရင်းစာရင်းကို မပြောင်းဘဲ Finance/Admin ဖြင့် စစ်ဆေးပါ။')
       } else if (errorCode === '55000' && /foreign-currency Purchase prepayment is disabled/i.test(dbError?.message || '')) {
         setMsg('Foreign Currency Purchase အတွက် လက်ရှိ Cash/Bank Subledger တွင် ကြိုတင်ငွေပေးချေမှု မထောက်ပံ့သေးပါ။ Credit အဖြစ်သာ ဆက်လက်လုပ်ဆောင်ပါ။')
+      } else if (errorCode === '55000') {
+        setMsg('ဤ Purchase လုပ်ဆောင်မှုကို Accounting ကာကွယ်မှုကြောင့် ပိတ်ထားပါသည်။ မူရင်း Currency နှင့် စာရင်းချိတ်ဆက်မှုများကို စစ်ဆေးပါ။')
       } else if (errorCode === 'P0001' && /Supplier does not belong to the active company/i.test(dbError?.message || '')) {
         setMsg('ရွေးချယ်ထားသော Supplier ကို ဖျက်ထားခြင်း သို့မဟုတ် လက်ရှိ Company နှင့် မသက်ဆိုင်ခြင်းကြောင့် ဝယ်ယူမှု သိမ်း၍မရပါ။ Supplier စာရင်းကို စစ်ဆေးပါ။')
       } else {
