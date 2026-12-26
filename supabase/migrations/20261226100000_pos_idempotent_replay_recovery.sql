@@ -53,8 +53,11 @@ begin
       using errcode = '22023';
   end if;
 
-  if jsonb_typeof(p_draft->'lines') is distinct from 'array'
-     or jsonb_array_length(p_draft->'lines') = 0
+  if jsonb_typeof(p_draft->'lines') is distinct from 'array' then
+    raise exception 'POS idempotency replay payload lines must be an array'
+      using errcode = '22023';
+  end if;
+  if jsonb_array_length(p_draft->'lines') = 0
      or v_total is null or v_paid is null
      or v_total <= 0 or v_paid < 0 or v_paid > v_total then
     raise exception 'POS idempotency replay payload is invalid'
@@ -286,9 +289,13 @@ begin
   if p_request_id is null or p_idempotency_key is null or length(p_idempotency_key) < 8 then
     raise exception 'Missing/invalid POS request identity';
   end if;
-  if jsonb_typeof(p_draft) is distinct from 'object'
-     or jsonb_typeof(p_draft->'lines') is distinct from 'array'
-     or jsonb_array_length(p_draft->'lines') = 0 then
+  if jsonb_typeof(p_draft) is distinct from 'object' then
+    raise exception 'POS draft must be an object';
+  end if;
+  if jsonb_typeof(p_draft->'lines') is distinct from 'array' then
+    raise exception 'Draft.lines must be an array';
+  end if;
+  if jsonb_array_length(p_draft->'lines') = 0 then
     raise exception 'Draft must contain at least one sale line';
   end if;
 
