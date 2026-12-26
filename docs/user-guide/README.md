@@ -58,3 +58,12 @@
 - CI Green သို့မဟုတ် source inspection တစ်ခုတည်းဖြင့် Production workflow verified မသတ်မှတ်ရ။
 - Markdown သည် editable source of truth ဖြစ်သည်။ Verified procedural content မရှိသေးလျှင် PDF ကို အတည်ပြုပြီးသား guide ကဲ့သို့ မထုတ်ရ။
 - Documentation-only ပြင်ဆင်ချက်ကို permission ခွင့်ပြုပါက main သို့ တိုက်ရိုက် commit လုပ်ရန်။ PR မဖန်တီးရ။
+
+## နောက်ဆုံးပြန်လည်စစ်ဆေးမှု — 2026-12-26
+
+လက်ရှိ main commit: `93d272a9399703b499d1e6da036348ebb94ca685`။ ဒီနေ့ RetailERP Production project ကို Supabase connector မှတစ်ဆင့် read-only စစ်ဆေးခဲ့သည်။ Project သည် `ACTIVE_HEALTHY` ဖြစ်ပြီး PostgreSQL 17.11 ကို အသုံးပြုနေသည်။ Migration history တွင် 2026-12-25 ရက် Bank Account creation၊ server-side Bank Reconciliation aggregate နှင့် Shipment legacy-source foundation migrations အသစ်များ ပါဝင်လာသည်။
+
+- Bank Accounts page source နှင့် `rpc_create_bank_account_v1` Production routine ကို တွေ့ရှိသည်။ သို့သော် live UI/role access နှင့် လုပ်ဆောင်မှုကို မစမ်းသပ်ရသေးပါ။
+- Shipment page source နှင့် shipment/trip/cost ဆိုင်ရာ Production routines များကို တွေ့ရှိသည်။ အသုံးပြုသူလုပ်ငန်းစဉ်အဖြစ် မအတည်ပြုရသေးပါ။
+- Purchase legacy currency classification ကို main source တွင် UI/RPC integration ပါဝင်လာသော်လည်း သက်ဆိုင်ရာ Purchase Currency Foundation နှင့် classification migrations များကို Production migration history တွင် မတွေ့ရပါ။ ထို့ကြောင့် Production အသုံးပြုနိုင်သည်ဟု မရေးရ။
+- Production UI URL ကို web access ဖြင့် မဖွင့်နိုင်ခဲ့သဖြင့် authenticated screen နှင့် workflow များအားလုံး unverified အဖြစ် ဆက်လက်ထားသည်။
