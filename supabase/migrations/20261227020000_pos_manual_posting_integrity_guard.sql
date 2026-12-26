@@ -102,6 +102,9 @@ BEGIN
      AND p.company_id = v_tx.company_id
     WHERE ti.transaction_id = p_transaction_id
       AND (p.id IS NULL
+        OR ti.quantity IS NULL
+        OR ti.unit_price IS NULL
+        OR ti.cost_at_sale IS NULL
         OR ti.quantity <= 0
         OR ti.quantity::text IN ('NaN','Infinity','-Infinity')
         OR ti.unit_price < 0
