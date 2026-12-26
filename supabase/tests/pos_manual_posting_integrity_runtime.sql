@@ -204,6 +204,48 @@ BEGIN
   END;
   IF NOT v_failed THEN RAISE EXCEPTION 'posting_source mutation unexpectedly succeeded'; END IF;
 
+  -- Source-scoped posted headers cannot be deleted, unposted or financially rewritten.
+  v_failed := false;
+  BEGIN
+    DELETE FROM public.transactions WHERE id=v_pos_id;
+  EXCEPTION WHEN check_violation THEN v_failed := true;
+  END;
+  IF NOT v_failed OR NOT EXISTS (SELECT 1 FROM public.transactions WHERE id=v_pos_id) THEN
+    RAISE EXCEPTION 'Source-scoped posted transaction deletion unexpectedly succeeded';
+  END IF;
+
+  v_failed := false;
+  BEGIN
+    UPDATE public.transactions SET total_amount=total_amount+1 WHERE id=v_pos_id;
+  EXCEPTION WHEN check_violation THEN v_failed := true;
+  END;
+  IF NOT v_failed THEN RAISE EXCEPTION 'Posted financial header mutation unexpectedly succeeded'; END IF;
+
+  v_failed := false;
+  BEGIN
+    UPDATE public.transactions SET is_posted=false WHERE id=v_pos_id;
+  EXCEPTION WHEN check_violation THEN v_failed := true;
+  END;
+  IF NOT v_failed THEN RAISE EXCEPTION 'Posted transaction unposting unexpectedly succeeded'; END IF;
+
+  v_failed := false;
+  BEGIN
+    UPDATE public.transactions SET amount_received=amount_received-1 WHERE id=v_pos_id;
+  EXCEPTION WHEN check_violation THEN v_failed := true;
+  END;
+  IF NOT v_failed THEN RAISE EXCEPTION 'Posted received-amount decrease unexpectedly succeeded'; END IF;
+
+  v_failed := false;
+  BEGIN
+    UPDATE public.transactions SET is_reversed=false WHERE id=v_pos_id;
+  EXCEPTION WHEN check_violation THEN v_failed := true;
+  END;
+  IF NOT v_failed THEN RAISE EXCEPTION 'POS reversal flag rollback unexpectedly succeeded'; END IF;
+
+  -- Existing legacy posted rows remain updatable under their previous semantics.
+  UPDATE public.transactions SET amount_received=1
+  WHERE id='10000000-0000-4000-8000-000000000001';
+
   -- Zero-value sale remains valid when item/COGS evidence is present and balanced.
   -- This fixture's canonical writer has positive COGS, so total=0 posts only COGS/inventory.
   PERFORM public.rpc_post_pos_sale_from_draft(
