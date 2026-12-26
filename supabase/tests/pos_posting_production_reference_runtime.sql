@@ -77,7 +77,25 @@ CREATE TABLE public.ledger (
   credit numeric(18,2) NOT NULL DEFAULT 0,
   entry_group_id uuid NOT NULL,
   ref_id uuid,
-  description text
+  description text,
+  reversal_of_entry_group_id uuid,
+  reversal_reason text
+);
+CREATE TABLE public.chart_of_accounts (
+  code text PRIMARY KEY,
+  account_type text NOT NULL
+);
+CREATE TABLE public.company_chart_of_accounts (
+  company_id uuid NOT NULL,
+  code text NOT NULL,
+  account_type text NOT NULL,
+  is_active boolean NOT NULL DEFAULT true,
+  PRIMARY KEY(company_id, code)
+);
+CREATE TABLE public.grn (
+  id uuid PRIMARY KEY,
+  company_id uuid NOT NULL,
+  ledger_entry_group_id uuid
 );
 CREATE TABLE public.audit_events (
   id uuid PRIMARY KEY DEFAULT extensions.uuid_generate_v4(),
@@ -363,6 +381,12 @@ $function$;
 INSERT INTO public.companies(id, allow_negative_stock) VALUES
  ('10000000-0000-4000-8000-000000000001', false),
  ('10000000-0000-4000-8000-000000000002', false);
+INSERT INTO public.chart_of_accounts(code, account_type) VALUES
+ ('1001','asset'),('1100','asset'),('1200','asset'),('4000','income'),('5000','expense');
+INSERT INTO public.company_chart_of_accounts(company_id, code, account_type)
+SELECT '10000000-0000-4000-8000-000000000001', code, account_type
+FROM public.chart_of_accounts;
+\ir ../migrations/20261218120000_ledger_insert_reversal_integrity.sql
 INSERT INTO public.profiles(id, auth_user_id, company_id, role) VALUES
  ('20000000-0000-4000-8000-000000000001', 'test-auth-user', '10000000-0000-4000-8000-000000000001', 'staff');
 INSERT INTO public.products(id, company_id, stock_qty, landing_cost) VALUES
