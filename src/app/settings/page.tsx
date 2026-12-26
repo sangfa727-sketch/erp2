@@ -59,6 +59,22 @@ const ALL_PAGES = [
   { key: 'support_contacts', icon: Contact, label: 'Support Contacts' },
 ]
 
+const getCompanyLogoStoragePath = (logoUrl: string | null | undefined, companyId: string) => {
+  if (!logoUrl || !companyId) return null
+  try {
+    const url = new URL(logoUrl)
+    const marker = '/storage/v1/object/public/company-logos/'
+    const markerIndex = url.pathname.indexOf(marker)
+    if (markerIndex < 0) return null
+    const objectPath = decodeURIComponent(url.pathname.slice(markerIndex + marker.length))
+    // Only delete the flat, company-prefixed object keys used by this feature.
+    if (!objectPath || objectPath.includes('..') || objectPath.startsWith('/') || !objectPath.startsWith(`${companyId}.`)) return null
+    return objectPath
+  } catch {
+    return null
+  }
+}
+
 export default function SettingsPage() {
   const { t } = useI18n()
   const [appTheme, setAppTheme] = useState<{mode:string;primaryColor:string;fontSize:string}>({mode:'light',primaryColor:'blue',fontSize:'medium'})
@@ -129,6 +145,13 @@ export default function SettingsPage() {
   const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
 
   const [company, setCompany] = useState<any>(null)
+  const [logoUploading, setLogoUploading] = useState(false)
+  const [logoRemoving, setLogoRemoving] = useState(false)
+  const [logoPreviewUrl, setLogoPreviewUrl] = useState<string | null>(null)
+  const [logoCleanupPaths, setLogoCleanupPaths] = useState<string[]>([])
+  useEffect(() => () => {
+    if (logoPreviewUrl?.startsWith('blob:')) URL.revokeObjectURL(logoPreviewUrl)
+  }, [logoPreviewUrl])
   const [actorIsOwner, setActorIsOwner] = useState(false)
   const [actorIsAdmin, setActorIsAdmin] = useState(false)
   const [actorPermissions, setActorPermissions] = useState<string[]>([])
@@ -378,16 +401,31 @@ export default function SettingsPage() {
     setCompSaving(true)
     setMsg('')
     try {
-      const { error } = await supabase.from('companies').update({
+      const { data: savedCompany, error } = await supabase.from('companies').update({
         name: company.name, address: company.address, phone: company.phone,
         email: company.email, allow_price_edit: company.allow_price_edit || false,
         logo_url: company.logo_url || null,
-      }).eq('id', company.id)
+      }).eq('id', company.id).select('id').maybeSingle()
       if (error) throw error
-      // Sidebar caches the company profile by company ID. Notify the persistent
-      // shell only after the database confirms the update.
+      if (!savedCompany?.id) throw new Error('Company update could not be confirmed')
+      // Clean up only old, company-prefixed logo objects after the DB points at
+      // the new logo. A cleanup failure must not undo the saved company profile.
+      const currentLogoPath = getCompanyLogoStoragePath(company.logo_url, company.id)
+      const staleLogoPaths = logoCleanupPaths.filter(path => path !== currentLogoPath)
+      if (staleLogoPaths.length) {
+        const { error: cleanupError } = await supabase.storage.from('company-logos').remove(staleLogoPaths)
+        if (cleanupError) {
+          setMsg('✓ Company အချက်အလက် သိမ်းပြီးပါပြီ။ Logo အဟောင်း Storage cleanup မအောင်မြင်ပါ။')
+        } else {
+          setLogoCleanupPaths([])
+          setMsg('✓ ' + t.save)
+        }
+      } else {
+        setLogoCleanupPaths([])
+        setMsg('✓ ' + t.save)
+      }
+      // Sidebar caches the company profile by company ID. Notify only after DB confirmation.
       window.dispatchEvent(new CustomEvent('company-updated'))
-      setMsg('✓ ' + t.save)
     } catch (error) {
       console.error('[Settings] company update failed:', error)
       setMsg('ကုမ္ပဏီအချက်အလက် သိမ်းဆည်း၍မရပါ။ ပြန်ကြိုးစားပါ။')
@@ -908,26 +946,159 @@ export default function SettingsPage() {
                 <div className="space-y-4">
                   <div>
                     <label className="block text-xs font-medium text-ink-secondary mb-2">{t.settings_logo}</label>
-                    <div className="flex items-center gap-4">
-                      {company.logo_url && <Image src={company.logo_url} alt="Logo" width={64} height={64} unoptimized className="w-16 h-16 object-contain rounded-lg border" />}
-                      <div className="flex-1">
-                        <input type="file" accept="image/*" id="logo_upload" className="hidden"
-                          onChange={async (e) => {
-                            const file = e.target.files?.[0]; if (!file) return
-                            const fileExt = file.name.split('.').pop()
-                            const fileName = `${company.id}.${fileExt}`
-                            const { error } = await supabase.storage.from('company-logos').upload(fileName, file, { upsert: true })
-                            if (error) { setMsg('✗ ' + error.message); return }
-                            const { data: urlData } = supabase.storage.from('company-logos').getPublicUrl(fileName)
-                            setCompany({ ...company, logo_url: urlData.publicUrl })
-                            setMsg('✓ Logo — ' + t.btn_save); setTimeout(() => setMsg(''), 3000)
-                          }} />
-                        <label htmlFor="logo_upload" className="cursor-pointer px-4 py-2 bg-surface-3 hover:bg-surface-3 text-ink-secondary rounded-lg text-sm inline-block">{t.settings_logo_select}</label>
-                        {company.logo_url && (
-                          <button onClick={() => setCompany({ ...company, logo_url: null })} className="ml-2 px-3 py-2 bg-danger-bg text-danger rounded-lg text-sm min-h-11">{t.settings_logo_delete}</button>
+                    <div className="space-y-3">
+                      <div className="w-full min-h-44 max-h-56 rounded-xl border border-line bg-surface-2 p-3 flex items-center justify-center overflow-hidden">
+                        {(logoPreviewUrl || company.logo_url) ? (
+                          <Image
+                            key={logoPreviewUrl || company.logo_url}
+                            src={logoPreviewUrl || company.logo_url}
+                            alt="Company logo preview"
+                            width={640}
+                            height={320}
+                            unoptimized
+                            className="block w-full h-48 object-contain"
+                          />
+                        ) : (
+                          <div className="text-center text-ink-muted">
+                            <Building2 className="mx-auto mb-2 h-10 w-10 opacity-50" />
+                            <p className="text-xs">Logo မရွေးရသေးပါ</p>
+                          </div>
                         )}
-                        <p className="text-xs text-ink-muted mt-1">{t.settings_logo_hint}</p>
                       </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          id="logo_upload"
+                          className="hidden"
+                          disabled={logoUploading || logoRemoving}
+                          onChange={async (event) => {
+                            const input = event.currentTarget
+                            const file = input.files?.[0]
+                            if (!file) return
+                            const allowedTypes: Record<string, string> = {
+                              'image/png': 'png',
+                              'image/jpeg': 'jpg',
+                              'image/webp': 'webp',
+                            }
+                            if (!allowedTypes[file.type]) {
+                              setMsg('✗ PNG, JPG သို့မဟုတ် WEBP ပုံဖိုင်သာ ထည့်နိုင်ပါသည်။')
+                              input.value = ''
+                              return
+                            }
+                            if (file.size > 5 * 1024 * 1024) {
+                              setMsg('✗ Logo ဖိုင်အရွယ်အစားသည် 5 MB ထက် မကျော်ရပါ။')
+                              input.value = ''
+                              return
+                            }
+                            if (!company?.id) {
+                              setMsg('✗ Company အချက်အလက် မရရှိပါ။')
+                              input.value = ''
+                              return
+                            }
+                            const previewObjectUrl = URL.createObjectURL(file)
+                            setLogoPreviewUrl(previewObjectUrl)
+                            setLogoUploading(true)
+                            setMsg('Logo upload လုပ်နေပါသည်...')
+                            try {
+                              const fileName = `${company.id}.${allowedTypes[file.type]}`
+                              const previousPath = getCompanyLogoStoragePath(company.logo_url, company.id)
+                              const { error } = await supabase.storage.from('company-logos').upload(fileName, file, {
+                                upsert: true,
+                                cacheControl: '3600',
+                                contentType: file.type,
+                              })
+                              if (error) throw error
+                              const { data: urlData } = supabase.storage.from('company-logos').getPublicUrl(fileName)
+                              if (!urlData?.publicUrl) throw new Error('Logo public URL မရရှိပါ။')
+                              const versionedPublicUrl = new URL(urlData.publicUrl)
+                              versionedPublicUrl.searchParams.set('v', String(Date.now()))
+                              const savedLogoUrl = versionedPublicUrl.toString()
+                              setCompany((current: any) => current?.id === company.id
+                                ? { ...current, logo_url: savedLogoUrl }
+                                : current)
+                              setLogoPreviewUrl(savedLogoUrl)
+                              if (previousPath && previousPath !== fileName) {
+                                setLogoCleanupPaths(current => Array.from(new Set([...current, previousPath])))
+                              }
+                              setMsg('✓ Logo upload ပြီးပါပြီ။ Company အချက်အလက်များနှင့်အတူ Save လုပ်ပါ။')
+                            } catch (error) {
+                              console.error('[Settings] company logo upload failed:', error)
+                              setMsg('✗ Logo upload မအောင်မြင်ပါ။ ဖိုင်အမျိုးအစား၊ Storage permission နှင့် Internet ကို စစ်ဆေးပြီး ပြန်ကြိုးစားပါ။')
+                            } finally {
+                              setLogoUploading(false)
+                              input.value = ''
+                            }
+                          }}
+                        />
+                        <label
+                          htmlFor="logo_upload"
+                          aria-disabled={logoUploading || logoRemoving}
+                          className={`px-4 py-2 rounded-lg text-sm inline-flex items-center gap-2 ${logoUploading || logoRemoving ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer bg-surface-3 text-ink-secondary hover:bg-surface-2'}`}
+                        >
+                          {logoUploading ? <><span className="h-4 w-4 rounded-full border-2 border-current border-t-transparent animate-spin" /> Uploading...</> : t.settings_logo_select}
+                        </label>
+                        {company.logo_url && (
+                          <button
+                            type="button"
+                            disabled={logoUploading || logoRemoving}
+                            onClick={async () => {
+                              if (!company?.id || !company.logo_url || logoRemoving || logoUploading) return
+                              setLogoRemoving(true)
+                              setMsg('')
+                              const previousLogoUrl = company.logo_url
+                              try {
+                                const { data, error } = await supabase.from('companies')
+                                  .update({ logo_url: null })
+                                  .eq('id', company.id)
+                                  .select('id')
+                                  .maybeSingle()
+                                if (error) throw error
+                                if (!data?.id) throw new Error('Company logo removal could not be confirmed')
+                                setCompany((current: any) => current?.id === company.id
+                                  ? { ...current, logo_url: null }
+                                  : current)
+                                setLogoPreviewUrl(null)
+                                window.dispatchEvent(new CustomEvent('company-updated'))
+                                const currentObjectPath = getCompanyLogoStoragePath(previousLogoUrl, company.id)
+                                const objectPaths = Array.from(new Set([
+                                  ...(currentObjectPath ? [currentObjectPath] : []),
+                                  ...logoCleanupPaths,
+                                ]))
+                                if (objectPaths.length) {
+                                  const { error: storageError } = await supabase.storage.from('company-logos').remove(objectPaths)
+                                  if (storageError) {
+                                    console.error('[Settings] company logo Storage cleanup failed:', storageError)
+                                    setLogoCleanupPaths(objectPaths)
+                                    setMsg('✓ Company မှ Logo ဖယ်ရှားပြီးပါပြီ။ Storage file cleanup မအောင်မြင်ပါ။')
+                                  } else {
+                                    setLogoCleanupPaths([])
+                                    setMsg('✓ Logo ကို ဖယ်ရှားပြီးပါပြီ။')
+                                  }
+                                } else {
+                                  setLogoCleanupPaths([])
+                                  setMsg('✓ Company မှ Logo ဖယ်ရှားပြီးပါပြီ။ Storage path ကို အတည်မပြုနိုင်သဖြင့် file ကို မဖျက်ခဲ့ပါ။')
+                                }
+                              } catch (error) {
+                                console.error('[Settings] company logo removal failed:', error)
+                                setMsg('✗ Logo ဖယ်ရှား၍မရပါ။ Database နှင့် Storage permission ကို စစ်ဆေးပါ။')
+                              } finally {
+                                setLogoRemoving(false)
+                              }
+                            }}
+                            className="px-3 py-2 bg-danger-bg text-danger rounded-lg text-sm min-h-11 disabled:opacity-50"
+                          >
+                            {logoRemoving ? <><span className="inline-block h-4 w-4 mr-1 rounded-full border-2 border-current border-t-transparent animate-spin" /> Removing...</> : t.settings_logo_delete}
+                          </button>
+                        )}
+                      </div>
+                      {logoUploading || logoRemoving ? (
+                        <p role="status" aria-live="polite" className="text-xs text-info flex items-center gap-2">
+                          <span className="h-3.5 w-3.5 rounded-full border-2 border-current border-t-transparent animate-spin" />
+                          {logoUploading ? 'Logo upload လုပ်နေပါသည်...' : 'Logo ဖယ်ရှားနေပါသည်...'}
+                        </p>
+                      ) : null}
+                      <p className="text-xs text-ink-muted">{t.settings_logo_hint} PNG/JPG/WEBP · Max 5 MB</p>
                     </div>
                   </div>
                   <div>

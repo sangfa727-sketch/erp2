@@ -570,6 +570,20 @@ jobs:
       - name: Owner signup source contract
         run: node scripts/owner-signup-contract.mjs
 
+      - name: Company logo upload and removal source contract
+        run: node scripts/company-logo-contract.mjs
+
+      - name: Company logo Storage tenant policy PostgreSQL 17 runtime
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/company_logo_storage_test
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          createdb -h localhost -U postgres company_logo_storage_test
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/company_logo_storage_policy_fixture.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261227040000_company_logo_storage_tenant_permissions.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/company_logo_storage_policy_runtime.sql
+
       - name: Mandatory Owner PIN gate source contract
         run: node scripts/owner-pin-gate-contract.mjs
 
