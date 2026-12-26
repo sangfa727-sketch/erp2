@@ -327,8 +327,8 @@ BEGIN
       AND company_id = v_company_id;
   END IF;
 
-  -- Match the forward-migrated POS journal: omit zero-value account legs because
-  -- the central ledger integrity guard rejects zero-value rows.
+  -- The central ledger guard rejects zero-value rows. Omit absent legs;
+  -- preserve exact account totals and the balanced journal.
   INSERT INTO public.ledger(company_id, account_code, debit, credit, entry_group_id, ref_id, description)
   SELECT v_company_id, '1001', v_amount_paid, 0, v_entry_group_id, v_trans_id, 'POS Sale - Cash received'
   WHERE v_amount_paid > 0;
