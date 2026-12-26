@@ -1,7 +1,8 @@
 -- Source-scoped, commit-time financial integrity for new POS and Manual AR postings.
 -- Existing transactions remain NULL-scoped and are not backfilled or revalidated.
 ALTER TABLE public.transactions
-  ADD COLUMN IF NOT EXISTS posting_source text;
+  ADD COLUMN IF NOT EXISTS posting_source text,
+  ADD COLUMN IF NOT EXISTS posting_integrity_finalized boolean NOT NULL DEFAULT false;
 
 DO $constraint$
 BEGIN
@@ -168,6 +169,14 @@ BEGIN
       RAISE EXCEPTION 'Manual AR transaction % does not reconcile to its AR/revenue journal', p_transaction_id
         USING ERRCODE='23514';
     END IF;
+  END IF;
+
+  -- Finalize the immutable source evidence only after every deferred check passes.
+  -- This prevents later item/ledger inserts from rewriting an already-committed sale.
+  IF NOT v_tx.posting_integrity_finalized THEN
+    UPDATE public.transactions
+    SET posting_integrity_finalized=true
+    WHERE id=p_transaction_id AND posting_integrity_finalized=false;
   END IF;
 END;
 $function$;
