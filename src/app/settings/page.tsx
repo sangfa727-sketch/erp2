@@ -238,7 +238,7 @@ export default function SettingsPage() {
         const [companyRes, usrsRes, rolesRes, templateRes] = await Promise.all([
           companyQuery,
           supabaseClient.from('profiles').select('id,full_name,username,role,role_id,permissions,auth_user_id,is_active,company_id').eq('company_id', cid).eq('is_deleted', false).order('full_name'),
-          supabaseClient.from('roles').select('*').eq('company_id', cid).order('name'),
+          supabaseClient.from('roles').select('*').or(`company_id.is.null,company_id.eq.${cid}`).order('name'),
           supabaseClient.from('profiles').select('id,admin_permission_template').eq('company_id', cid).eq('is_deleted', false),
         ])
         if (companyRes.error) throw companyRes.error
@@ -1319,9 +1319,15 @@ export default function SettingsPage() {
                           ))}
                         </div>
                       </div>
-                      <div className="flex gap-2 ml-4">
-                        <button onClick={() => setRoleModal({...r, permissions: r.permissions || []})} className="px-3 py-1 bg-yellow-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110">{t.settings_role_edit}</button>
-                        <button onClick={() => deleteRole(r.id)} className="px-3 py-1 bg-red-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110">{t.settings_role_delete}</button>
+                      <div className="flex gap-2 ml-4 items-center">
+                        {r.company_id === company?.id ? (
+                          <>
+                            <button onClick={() => setRoleModal({...r, permissions: r.permissions || []})} className="px-3 py-1 bg-yellow-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110">{t.settings_role_edit}</button>
+                            <button onClick={() => deleteRole(r.id)} className="px-3 py-1 bg-red-500 text-white rounded text-xs min-h-11 active:scale-95 hover:brightness-110">{t.settings_role_delete}</button>
+                          </>
+                        ) : (
+                          <span className="text-xs text-ink-muted border border-line rounded-lg px-2 py-1">Global Template · Read-only</span>
+                        )}
                       </div>
                     </div>
                   ))}
