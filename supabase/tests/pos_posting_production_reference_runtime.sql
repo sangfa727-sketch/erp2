@@ -58,6 +58,11 @@ CREATE TABLE public.transactions (
   total_amount numeric(18,2) NOT NULL,
   amount_received numeric(18,2) NOT NULL,
   is_posted boolean NOT NULL,
+  is_reversed boolean NOT NULL DEFAULT false,
+  payment_type text,
+  bank_account_id uuid,
+  idempotency_key text,
+  request_hash text,
   created_at timestamptz NOT NULL,
   ledger_entry_group_id uuid NOT NULL
 );
@@ -78,8 +83,14 @@ CREATE TABLE public.ledger (
   entry_group_id uuid NOT NULL,
   ref_id uuid,
   description text,
+  bank_account_id uuid,
   reversal_of_entry_group_id uuid,
   reversal_reason text
+);
+CREATE TABLE public.bank_accounts (
+  id uuid PRIMARY KEY,
+  company_id uuid NOT NULL,
+  current_balance numeric(18,2) NOT NULL DEFAULT 0
 );
 CREATE TABLE public.chart_of_accounts (
   code text PRIMARY KEY,
@@ -387,6 +398,10 @@ EXCEPTION
 END;
 $function$;
 
+
+-- Install the original replay helper in this isolated fixture so the forward
+-- compatibility migration exercises both canonical posting and replay patches.
+\ir ../migrations/20261226100000_pos_idempotent_replay_recovery.sql
 
 INSERT INTO public.companies(id, allow_negative_stock) VALUES
  ('10000000-0000-4000-8000-000000000001', false),
