@@ -13,18 +13,21 @@ ALTER TABLE public.companies ADD COLUMN allow_price_edit boolean NOT NULL DEFAUL
 ALTER TABLE public.products ADD COLUMN selling_price numeric(18,2);
 ALTER TABLE public.contacts ADD COLUMN contact_type text;
 ALTER TABLE public.contacts ADD COLUMN is_deleted boolean NOT NULL DEFAULT false;
-ALTER TABLE public.transactions ADD COLUMN payment_type text;
-ALTER TABLE public.transactions ADD COLUMN bank_account_id uuid;
-ALTER TABLE public.transactions ADD COLUMN is_reversed boolean NOT NULL DEFAULT false;
-ALTER TABLE public.ledger ADD COLUMN bank_account_id uuid;
+ALTER TABLE public.transactions ADD COLUMN IF NOT EXISTS payment_type text;
+ALTER TABLE public.transactions ADD COLUMN IF NOT EXISTS bank_account_id uuid;
+ALTER TABLE public.transactions ADD COLUMN IF NOT EXISTS is_reversed boolean NOT NULL DEFAULT false;
+ALTER TABLE public.ledger ADD COLUMN IF NOT EXISTS bank_account_id uuid;
 
-CREATE TABLE public.bank_accounts (
+CREATE TABLE IF NOT EXISTS public.bank_accounts (
   id uuid PRIMARY KEY,
   company_id uuid NOT NULL,
   is_active boolean NOT NULL DEFAULT true,
   is_deleted boolean NOT NULL DEFAULT false,
   current_balance numeric(18,2) NOT NULL DEFAULT 0
 );
+ALTER TABLE public.bank_accounts
+  ADD COLUMN IF NOT EXISTS is_active boolean NOT NULL DEFAULT true,
+  ADD COLUMN IF NOT EXISTS is_deleted boolean NOT NULL DEFAULT false;
 
 CREATE OR REPLACE FUNCTION public.fn_assert_manual_permission(p_modules text[])
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER
