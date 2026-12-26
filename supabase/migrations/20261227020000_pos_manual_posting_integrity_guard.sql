@@ -166,8 +166,20 @@ DECLARE
 BEGIN
   IF TG_TABLE_NAME='transaction_items' THEN
     IF TG_OP='UPDATE' AND OLD.transaction_id IS DISTINCT FROM NEW.transaction_id THEN
-      RAISE EXCEPTION 'A posted transaction item cannot be reassigned to another transaction'
-        USING ERRCODE='23514';
+      SELECT posting_source INTO v_source
+      FROM public.transactions WHERE id=OLD.transaction_id AND posting_source IS NOT NULL
+      FOR UPDATE;
+      IF v_source IS NOT NULL THEN
+        RAISE EXCEPTION 'A source-scoped transaction item cannot be reassigned'
+          USING ERRCODE='23514';
+      END IF;
+      SELECT posting_source INTO v_source
+      FROM public.transactions WHERE id=NEW.transaction_id AND posting_source IS NOT NULL
+      FOR UPDATE;
+      IF v_source IS NOT NULL THEN
+        RAISE EXCEPTION 'A source-scoped transaction item cannot be reassigned'
+          USING ERRCODE='23514';
+      END IF;
     END IF;
     IF TG_OP <> 'INSERT' THEN
       SELECT posting_source INTO v_source
