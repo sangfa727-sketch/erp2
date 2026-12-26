@@ -299,6 +299,13 @@ BEGIN
 
   v_failed := false;
   BEGIN
+    UPDATE public.transactions SET posting_integrity_finalized=false WHERE id=v_pos_id;
+  EXCEPTION WHEN check_violation THEN v_failed := true;
+  END;
+  IF NOT v_failed THEN RAISE EXCEPTION 'Posting finalization reset unexpectedly succeeded'; END IF;
+
+  v_failed := false;
+  BEGIN
     UPDATE public.transactions SET is_posted=false WHERE id=v_pos_id;
   EXCEPTION WHEN check_violation THEN v_failed := true;
   END;
