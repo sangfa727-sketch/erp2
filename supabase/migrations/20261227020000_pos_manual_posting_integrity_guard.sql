@@ -80,7 +80,8 @@ BEGIN
     WHERE l.entry_group_id = v_tx.ledger_entry_group_id
       AND l.reversal_of_entry_group_id IS NULL
       AND (l.company_id IS DISTINCT FROM v_tx.company_id
-        OR l.ref_id IS DISTINCT FROM p_transaction_id)
+        OR l.ref_id IS DISTINCT FROM p_transaction_id
+        OR l.reversal_of_entry_group_id IS NOT NULL)
   ) THEN
     RAISE EXCEPTION 'Posted transaction % has cross-tenant or unlinked original ledger rows', p_transaction_id
       USING ERRCODE='23514';
@@ -161,17 +162,27 @@ SECURITY DEFINER
 SET search_path = pg_catalog, extensions, public, pg_temp
 AS $function$
 DECLARE
-  v_transaction_id uuid;
+  v_source text;
 BEGIN
   IF TG_TABLE_NAME='transaction_items' THEN
+    IF TG_OP='UPDATE' AND OLD.transaction_id IS DISTINCT FROM NEW.transaction_id THEN
+      RAISE EXCEPTION 'A posted transaction item cannot be reassigned to another transaction'
+        USING ERRCODE='23514';
+    END IF;
     IF TG_OP <> 'INSERT' THEN
-      PERFORM 1 FROM public.transactions WHERE id=OLD.transaction_id FOR UPDATE;
+      SELECT posting_source INTO v_source
+      FROM public.transactions WHERE id=OLD.transaction_id AND posting_source IS NOT NULL
+      FOR UPDATE;
     END IF;
     IF TG_OP <> 'DELETE' THEN
-      PERFORM 1 FROM public.transactions WHERE id=NEW.transaction_id FOR UPDATE;
+      SELECT posting_source INTO v_source
+      FROM public.transactions WHERE id=NEW.transaction_id AND posting_source IS NOT NULL
+      FOR UPDATE;
     END IF;
   ELSIF TG_TABLE_NAME='ledger' AND TG_OP='INSERT' THEN
-    PERFORM 1 FROM public.transactions WHERE id=NEW.ref_id FOR UPDATE;
+    PERFORM 1 FROM public.transactions
+    WHERE id=NEW.ref_id AND posting_source IS NOT NULL
+    FOR UPDATE;
   END IF;
   IF TG_OP='DELETE' THEN RETURN OLD; END IF;
   RETURN NEW;
