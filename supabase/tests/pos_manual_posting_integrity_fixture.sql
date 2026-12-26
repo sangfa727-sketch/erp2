@@ -9,6 +9,13 @@ BEGIN
 END
 $roles$;
 
+CREATE TABLE public.contacts (
+  id uuid PRIMARY KEY,
+  company_id uuid NOT NULL
+);
+INSERT INTO public.contacts(id,company_id)
+VALUES ('50000000-0000-4000-8000-000000000001','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+
 CREATE TABLE public.bank_accounts (
   id uuid PRIMARY KEY,
   company_id uuid NOT NULL,
