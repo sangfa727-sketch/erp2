@@ -182,6 +182,11 @@ BEGIN
     RAISE EXCEPTION 'Invalid posting_source'
       USING ERRCODE='23514';
   END IF;
+  IF NEW.posting_source IS NOT NULL AND NEW.payment_type IS NOT NULL
+     AND NEW.payment_type NOT IN ('cash','bank','credit','split') THEN
+    RAISE EXCEPTION 'Invalid posted transaction payment type'
+      USING ERRCODE='23514';
+  END IF;
   IF NEW.posting_source IS NOT NULL AND (
        NEW.amount_received IS NULL
        OR NEW.amount_received < 0
