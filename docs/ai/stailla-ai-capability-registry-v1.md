@@ -98,23 +98,24 @@ Each function requires a purpose/caller/grant/RLS/tenant review. Do not bulk-rev
 
 | Asset | Status at v1 |
 |---|---|
-| Accounting Knowledge Base | Source documents identified; versioned article schema and verified operator guidance not yet implemented |
+| Foundation Charter | `README.md` — purpose, layers, non-negotiable principles, maintenance rule (added 2026-12-27) |
+| Accounting Knowledge Base | Structure, taxonomy, article schema, template and seed terminology in `knowledge-base/` (added 2026-12-27); verified operator articles not yet written — they follow workflow verification |
 | ERP Workflow Registry | **This document is the initial registry baseline**; many rows remain source-only and incomplete |
-| Accounting Rules Registry | Approved Cash/Bank baseline reused; unresolved company rules explicitly remain unresolved |
+| Accounting Rules Registry | `rules/stailla-erp-rules-registry-v1.md` — numbered rules R-001… with rationale, confidence label and source (added 2026-12-27); unresolved company rules explicitly remain unresolved |
 | Tool / Action Catalog | Not started; no AI tool may call RPCs directly |
 | Role & Company Context Contract | Blocked by identity/tenant security issues #13–#15 |
 | Model Adapter Interface | Not started; keep provider-neutral; do not connect a provider |
 | Deterministic Accounting Engine | Existing ERP calculations must be inventoried and tested before wrapping; do not duplicate arithmetic in model prompts |
-| AI Evaluation Suite | Not started; build Burmese/English grounded, permission, tenant, accounting-invariant and failure tests |
+| AI Evaluation Suite | `evals/` — scoring gates plus v1 Burmese/English case set (grounding, money/scope, tenant/permission, workflow, discrepancy, approval/injection, communication) drafted 2026-12-27; no provider run yet |
 
 ## 7. Next acceptance sequence
 
 1. Complete the Main-to-Production workflow parity matrix for Purchase, GRN, Bank Reconciliation, Audit Trail, Shipment Cost and FX; capture exact UI, RPC, permission, migration and runtime evidence.
 2. Resolve staff session / tenant identity and inventory all service-role API routes. Retired AI routes must remain closed until this gate passes.
-3. Convert verified source facts into small versioned Burmese-first Knowledge Base articles, each with source commit, module, verification label, owner/role, last-verified date and unresolved questions.
+3. Convert verified source facts into small versioned Burmese-first Knowledge Base articles using the `knowledge-base/` schema (source commit, module, verification label, owner/role, last-verified date, unresolved questions), and keep rules-registry labels current in the same change.
 4. Define provider-neutral read-only Tool Catalog contracts only after the trusted identity contract is approved and negative tests pass.
 5. Add deterministic calculation wrappers around existing tested ERP logic; never let the model calculate authoritative money values.
-6. Build a Burmese/English evaluation suite with unauthorized, cross-tenant, stale-context, ambiguous-period, duplicate and accounting-invariant cases.
+6. Extend the `evals/` suite as workflows verify (unauthorized, cross-tenant, stale-context, ambiguous-period, duplicate and accounting-invariant cases); every candidate provider must pass its critical gates before connection.
 7. Only then consider a provider adapter. Provider selection and connection require separate explicit user approval.
 
 ## 8. Run evidence and limitations
@@ -128,3 +129,21 @@ Each function requires a purpose/caller/grant/RLS/tenant review. Do not bulk-rev
 - No authenticated Production UI session was available; no UI/E2E claim is made.
 - No code, schema, Production data, migration, deployment, AI provider, or Bubble setting was changed by this document.
 - This document itself is a first-pass inventory and requires review before being treated as an authoritative operator knowledge base.
+
+## 9. Addendum 2026-12-27 — foundation structure
+
+At the owner's direction, this branch now also carries the knowledge-layer
+structure around this registry: the foundation charter (`README.md`), the
+numbered rules registry (`rules/`), the Burmese-first knowledge-base schema
+and article template (`knowledge-base/`), and the provider-neutral
+evaluation suite v1 (`evals/`). The purpose is that a future AI — connected
+one day via n8n, a direct API, or an offline model — understands and obeys
+Stailla ERP rules from the start. **No model is connected or authorized by
+this addendum**, and no workflow maturity changes: every workflow remains
+maturity 0 until its acceptance evidence exists.
+
+Baseline note: Main advanced beyond this registry's `93d272a` baseline after
+2026-12-26 (observed at `8e40481` on 2026-12-27, with PR #235 open), so the
+§3 matrix rows and §8 run evidence must be refreshed against current Main
+before this registry is treated as current. Section 8 remains the record of
+the original 2026-12-26 run and is not rewritten.
