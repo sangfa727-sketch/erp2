@@ -41,7 +41,7 @@ test('commit-time validation covers transaction, item and ledger mutations', () 
 test('POS and Manual AR semantics remain distinct', () => {
   assert.match(migration, /v_tx\.posting_source = 'pos_sale'/)
   assert.match(migration, /v_tx\.posting_source = 'manual_ar'/)
-  assert.match(migration, /v_item_count = 0 OR v_ledger_count <> 2/)
+  assert.match(migration, /v_item_count <> 0 OR v_ledger_count <> 2/)
   assert.match(migration, /v_cogs_debit <> v_item_cogs/)
   const validator = migration.slice(migration.indexOf('CREATE OR REPLACE FUNCTION public.fn_assert_posted_transaction_integrity'), migration.indexOf('CREATE OR REPLACE FUNCTION public.fn_guard_posting_source'))
   assert.doesNotMatch(validator, /amount_received/)
