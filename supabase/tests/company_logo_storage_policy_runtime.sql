@@ -43,6 +43,17 @@ $permission$;
 DELETE FROM storage.objects
 WHERE bucket_id = 'company-logos'
   AND name = '11111111-1111-4111-8111-111111111111.png';
+DO $permission_assertion$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM storage.objects
+    WHERE bucket_id = 'company-logos'
+      AND name = '11111111-1111-4111-8111-111111111111.png'
+  ) THEN
+    RAISE EXCEPTION 'Logo was removed without Settings permission';
+  END IF;
+END;
+$permission_assertion$;
 SELECT set_config('test.has_settings', 'true', true);
 
 -- Cross-tenant update/delete must affect zero rows; own-tenant delete must work.
