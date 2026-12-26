@@ -28,6 +28,7 @@ with check (
   bucket_id = 'company-logos'
   and auth.uid() is not null
   and public.current_company_id() is not null
+  and public.fn_has_manual_permission(ARRAY['settings']::text[])
   and name like (public.current_company_id()::text || '.%')
 );
 
@@ -40,12 +41,14 @@ using (
   bucket_id = 'company-logos'
   and auth.uid() is not null
   and public.current_company_id() is not null
+  and public.fn_has_manual_permission(ARRAY['settings']::text[])
   and name like (public.current_company_id()::text || '.%')
 )
 with check (
   bucket_id = 'company-logos'
   and auth.uid() is not null
   and public.current_company_id() is not null
+  and public.fn_has_manual_permission(ARRAY['settings']::text[])
   and name like (public.current_company_id()::text || '.%')
 );
 
@@ -58,6 +61,7 @@ using (
   bucket_id = 'company-logos'
   and auth.uid() is not null
   and public.current_company_id() is not null
+  and public.fn_has_manual_permission(ARRAY['settings']::text[])
   and name like (public.current_company_id()::text || '.%')
 );
 
