@@ -1,0 +1,180 @@
+\set ON_ERROR_STOP on
+\ir pos_manual_posting_integrity_fixture.sql
+\ir ../migrations/20261227020000_pos_manual_posting_integrity_guard.sql
+
+DO $runtime$
+DECLARE
+  v_pos jsonb;
+  v_legacy jsonb;
+  v_ar jsonb;
+  v_pos_id uuid;
+  v_legacy_id uuid;
+  v_ar_id uuid;
+  v_pos_group uuid;
+  v_failed boolean;
+BEGIN
+  -- Canonical POS writer must stamp the source and commit a reconciled journal.
+  v_pos := public.rpc_post_pos_sale_from_draft(
+    '40000000-0000-4000-8000-000000000001',
+    'pos-integrity-fixture-001',
+    '{"total":100,"paid":60}'::jsonb
+  );
+  v_pos_id := (v_pos->>'transaction_id')::uuid;
+  SELECT ledger_entry_group_id INTO v_pos_group FROM public.transactions WHERE id=v_pos_id;
+  IF (SELECT posting_source FROM public.transactions WHERE id=v_pos_id) <> 'pos_sale' THEN
+    RAISE EXCEPTION 'Canonical POS writer did not set posting_source';
+  END IF;
+
+  -- Manual AR is valid without transaction_items and has exactly its AR/revenue journal.
+  v_ar := public.rpc_create_manual_ar(
+    'manual-ar-fixture-001','50000000-0000-4000-8000-000000000001',80,current_date,'fixture'
+  );
+  v_ar_id := (v_ar->>'transaction_id')::uuid;
+  IF (SELECT posting_source FROM public.transactions WHERE id=v_ar_id) <> 'manual_ar'
+     OR EXISTS (SELECT 1 FROM public.transaction_items WHERE transaction_id=v_ar_id)
+     OR (SELECT count(*) FROM public.ledger WHERE ref_id=v_ar_id) <> 2 THEN
+    RAISE EXCEPTION 'Manual AR source / no-items / journal contract failed';
+  END IF;
+
+  -- Server-only legacy POS writer remains valid but is now covered by the same guard.
+  v_legacy := public.rpc_record_sale(
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',NULL,NULL,'[]'::jsonb,'cash',30
+  );
+  v_legacy_id := (v_legacy->>'transaction_id')::uuid;
+  IF (SELECT posting_source FROM public.transactions WHERE id=v_legacy_id) <> 'pos_sale' THEN
+    RAISE EXCEPTION 'Legacy POS writer was not covered by source guard';
+  END IF;
+
+  -- AR payment may update amount_received without changing the original AR recognition journal.
+  UPDATE public.transactions SET amount_received=25 WHERE id=v_ar_id;
+  INSERT INTO public.ledger(company_id,account_code,debit,credit,entry_group_id,ref_id)
+  VALUES
+    ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','1001',25,0,
+      '60000000-0000-4000-8000-000000000001','60000000-0000-4000-8000-000000000002'),
+    ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','1100',0,25,
+      '60000000-0000-4000-8000-000000000001','60000000-0000-4000-8000-000000000002');
+
+  -- POS reversal writes a separate linked group; original posted proof remains immutable.
+  UPDATE public.transactions SET is_reversed=true WHERE id=v_pos_id;
+  INSERT INTO public.ledger(company_id,account_code,debit,credit,entry_group_id,ref_id,reversal_of_entry_group_id)
+  SELECT company_id,account_code,credit,debit,
+         '70000000-0000-4000-8000-000000000001',ref_id,v_pos_group
+  FROM public.ledger
+  WHERE entry_group_id=v_pos_group;
+
+  -- Existing legacy posted row with NULL source and incomplete evidence remains untouched.
+  UPDATE public.transactions SET is_reversed=true
+  WHERE id='10000000-0000-4000-8000-000000000001';
+  IF (SELECT posting_source FROM public.transactions
+      WHERE id='10000000-0000-4000-8000-000000000001') IS NOT NULL THEN
+    RAISE EXCEPTION 'Legacy row was backfilled unexpectedly';
+  END IF;
+
+  -- Direct service-role/table writes cannot create a new posted transaction without source.
+  v_failed := false;
+  BEGIN
+    INSERT INTO public.transactions(id,company_id,total_amount,is_posted)
+    VALUES('80000000-0000-4000-8000-000000000001',
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',10,true);
+  EXCEPTION WHEN check_violation THEN v_failed := true;
+  END;
+  IF NOT v_failed THEN RAISE EXCEPTION 'Posted NULL-source bypass unexpectedly succeeded'; END IF;
+
+  v_failed := false;
+  BEGIN
+    INSERT INTO public.transactions(id,company_id,total_amount,is_posted,posting_source)
+    VALUES('80000000-0000-4000-8000-000000000002',
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',10,true,'other');
+  EXCEPTION WHEN check_violation THEN v_failed := true;
+  END;
+  IF NOT v_failed THEN RAISE EXCEPTION 'Invalid posting_source unexpectedly succeeded'; END IF;
+
+  -- A POS header with no items must fail at deferred commit validation.
+  v_failed := false;
+  BEGIN
+    BEGIN
+      INSERT INTO public.transactions(id,company_id,total_amount,is_posted,posting_source,ledger_entry_group_id)
+      VALUES('80000000-0000-4000-8000-000000000003',
+        'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',10,true,'pos_sale',
+        '80000000-0000-4000-8000-000000000013');
+      INSERT INTO public.ledger(company_id,account_code,debit,credit,entry_group_id,ref_id)
+      VALUES('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','1001',10,0,
+        '80000000-0000-4000-8000-000000000013','80000000-0000-4000-8000-000000000003'),
+        ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','4000',0,10,
+        '80000000-0000-4000-8000-000000000013','80000000-0000-4000-8000-000000000003');
+      SET CONSTRAINTS ALL IMMEDIATE;
+    EXCEPTION WHEN check_violation THEN v_failed := true;
+    END;
+  END;
+  IF NOT v_failed OR EXISTS (SELECT 1 FROM public.transactions WHERE id='80000000-0000-4000-8000-000000000003') THEN
+    RAISE EXCEPTION 'Deferred missing-item integrity guard did not rollback invalid POS';
+  END IF;
+
+  -- A Manual AR source with missing / incorrect journal must fail at commit.
+  v_failed := false;
+  BEGIN
+    BEGIN
+      INSERT INTO public.transactions(id,company_id,total_amount,is_posted,posting_source,ledger_entry_group_id)
+      VALUES('80000000-0000-4000-8000-000000000004',
+        'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',12,true,'manual_ar',
+        '80000000-0000-4000-8000-000000000014');
+      SET CONSTRAINTS ALL IMMEDIATE;
+    EXCEPTION WHEN check_violation THEN v_failed := true;
+    END;
+  END;
+  IF NOT v_failed THEN RAISE EXCEPTION 'Missing Manual AR journal unexpectedly committed'; END IF;
+
+  -- A posted POS item cannot be removed while leaving its header and ledger behind.
+  v_failed := false;
+  BEGIN
+    BEGIN
+      DELETE FROM public.transaction_items
+      WHERE transaction_id=v_pos_id;
+      SET CONSTRAINTS ALL IMMEDIATE;
+    EXCEPTION WHEN check_violation THEN v_failed := true;
+    END;
+  END;
+  IF NOT v_failed OR (SELECT count(*) FROM public.transaction_items WHERE transaction_id=v_pos_id)=0 THEN
+    RAISE EXCEPTION 'Deferred item-deletion guard did not preserve POS evidence';
+  END IF;
+
+  -- Cross-company ledger rows cannot be attached to a tenant's posting group.
+  v_failed := false;
+  BEGIN
+    BEGIN
+      INSERT INTO public.ledger(company_id,account_code,debit,credit,entry_group_id,ref_id)
+      VALUES('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','1001',1,0,v_pos_group,v_pos_id);
+      SET CONSTRAINTS ALL IMMEDIATE;
+    EXCEPTION WHEN check_violation THEN v_failed := true;
+    END;
+  END;
+  IF NOT v_failed THEN RAISE EXCEPTION 'Cross-tenant ledger row unexpectedly passed'; END IF;
+
+  -- Source classification is immutable after assignment.
+  v_failed := false;
+  BEGIN
+    UPDATE public.transactions SET posting_source='manual_ar' WHERE id=v_pos_id;
+  EXCEPTION WHEN check_violation THEN v_failed := true;
+  END;
+  IF NOT v_failed THEN RAISE EXCEPTION 'posting_source mutation unexpectedly succeeded'; END IF;
+
+  -- Zero-value sale remains valid when item/COGS evidence is present and balanced.
+  -- This fixture's canonical writer has positive COGS, so total=0 posts only COGS/inventory.
+  PERFORM public.rpc_post_pos_sale_from_draft(
+    '40000000-0000-4000-8000-000000000009',
+    'pos-integrity-zero-total-001',
+    '{"total":0,"paid":0}'::jsonb
+  );
+
+  IF (SELECT count(*) FROM public.transactions WHERE posting_source='pos_sale') <> 3 THEN
+    RAISE EXCEPTION 'Expected canonical, legacy and zero-total POS transactions';
+  END IF;
+  IF NOT has_function_privilege('anon','public.fn_assert_posted_transaction_integrity(uuid)','EXECUTE') IS FALSE
+     OR NOT has_function_privilege('authenticated','public.fn_assert_posted_transaction_integrity(uuid)','EXECUTE') IS FALSE
+     OR NOT has_function_privilege('service_role','public.fn_assert_posted_transaction_integrity(uuid)','EXECUTE') IS FALSE THEN
+    RAISE EXCEPTION 'Internal integrity function is executable by API roles';
+  END IF;
+END
+$runtime$;
+
+SELECT 'POS + Manual AR posting integrity runtime assertions passed' AS result;
