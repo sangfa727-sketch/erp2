@@ -79,6 +79,14 @@ $old$;
            and l.description in ('POS Bank Reclassification - reverse cash',
                                  'POS Split Reclassification - reverse cash'))
      ))
+     or ((v_bank is null or v_paid = 0) and exists (
+       select 1 from public.ledger l
+       where l.company_id=p_company_id and l.entry_group_id=v_group and l.ref_id=v_tx
+         and l.description in ('POS Bank Reclassification - reverse cash',
+           'POS Split Reclassification - reverse cash',
+           'POS Bank Reclassification - bank receipt',
+           'POS Split Reclassification - bank receipt')
+     ))
      or exists (
     select 1 from public.ledger l
     where l.company_id = p_company_id
