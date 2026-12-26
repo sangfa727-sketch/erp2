@@ -126,6 +126,50 @@ BEGIN
   END;
   IF NOT v_failed THEN RAISE EXCEPTION 'Missing Manual AR journal unexpectedly committed'; END IF;
 
+  -- A balanced journal cannot hide a POS item-total mismatch.
+  v_failed := false;
+  BEGIN
+    BEGIN
+      INSERT INTO public.transactions(id,company_id,total_amount,is_posted,posting_source,ledger_entry_group_id)
+      VALUES('80000000-0000-4000-8000-000000000005',
+        'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',10,true,'pos_sale',
+        '80000000-0000-4000-8000-000000000015');
+      INSERT INTO public.transaction_items(transaction_id,product_id,quantity,unit_price,cost_at_sale)
+      VALUES('80000000-0000-4000-8000-000000000005',
+        '20000000-0000-4000-8000-000000000001',1,9,0);
+      INSERT INTO public.ledger(company_id,account_code,debit,credit,entry_group_id,ref_id)
+      VALUES('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','1001',10,0,
+        '80000000-0000-4000-8000-000000000015','80000000-0000-4000-8000-000000000005'),
+        ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','4000',0,10,
+        '80000000-0000-4000-8000-000000000015','80000000-0000-4000-8000-000000000005');
+      SET CONSTRAINTS ALL IMMEDIATE;
+    EXCEPTION WHEN check_violation THEN v_failed := true;
+    END;
+  END;
+  IF NOT v_failed THEN RAISE EXCEPTION 'POS item-total mismatch unexpectedly passed'; END IF;
+
+  -- Manual AR must not be reclassified to POS by adding transaction items.
+  v_failed := false;
+  BEGIN
+    BEGIN
+      INSERT INTO public.transactions(id,company_id,total_amount,is_posted,posting_source,ledger_entry_group_id)
+      VALUES('80000000-0000-4000-8000-000000000006',
+        'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',12,true,'manual_ar',
+        '80000000-0000-4000-8000-000000000016');
+      INSERT INTO public.transaction_items(transaction_id,product_id,quantity,unit_price,cost_at_sale)
+      VALUES('80000000-0000-4000-8000-000000000006',
+        '20000000-0000-4000-8000-000000000001',1,12,0);
+      INSERT INTO public.ledger(company_id,account_code,debit,credit,entry_group_id,ref_id)
+      VALUES('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','1100',12,0,
+        '80000000-0000-4000-8000-000000000016','80000000-0000-4000-8000-000000000006'),
+        ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','4000',0,12,
+        '80000000-0000-4000-8000-000000000016','80000000-0000-4000-8000-000000000006');
+      SET CONSTRAINTS ALL IMMEDIATE;
+    EXCEPTION WHEN check_violation THEN v_failed := true;
+    END;
+  END;
+  IF NOT v_failed THEN RAISE EXCEPTION 'Manual AR with transaction items unexpectedly passed'; END IF;
+
   -- A posted POS item cannot be removed while leaving its header and ledger behind.
   v_failed := false;
   BEGIN
@@ -178,5 +222,28 @@ BEGIN
   END IF;
 END
 $runtime$;
+
+
+-- Repeat the NULL-source bypass as the actual privileged application role.
+GRANT USAGE ON SCHEMA public, extensions TO service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.transactions, public.transaction_items, public.ledger TO service_role;
+BEGIN;
+SET LOCAL ROLE service_role;
+DO $service_role$
+DECLARE
+  v_failed boolean := false;
+BEGIN
+  BEGIN
+    INSERT INTO public.transactions(id,company_id,total_amount,is_posted)
+    VALUES('90000000-0000-4000-8000-000000000001',
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',5,true);
+  EXCEPTION WHEN check_violation THEN v_failed := true;
+  END;
+  IF NOT v_failed THEN
+    RAISE EXCEPTION 'service_role direct posted NULL-source insert unexpectedly succeeded';
+  END IF;
+END
+$service_role$;
+ROLLBACK;
 
 SELECT 'POS + Manual AR posting integrity runtime assertions passed' AS result;
