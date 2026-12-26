@@ -12,7 +12,7 @@ const checks = [
   ['upload exposes accessible live status', /role="status" aria-live="polite"[\s\S]*?Logo upload လုပ်နေပါသည်/.test(source)],
   ['same file can be selected again after upload attempt', /input\.value = ''/.test(source)],
   ['logo removal persists NULL to the company row before cleanup', /update\(\{ logo_url: null \}\)[\s\S]*?\.select\('id'\)[\s\S]*?\.maybeSingle\(\)/.test(source)],
-  ['logo removal calls the Storage API for the current and pending company logo objects', /storage\\.from\\('company-logos'\\)\\.remove\\(objectPaths\\)/.test(source)],
+  ['logo removal calls the Storage API for the current and pending company logo objects', /storage\.from\('company-logos'\)\.remove\(objectPaths\)/.test(source)],
   ['Storage cleanup is restricted to company-prefixed public bucket URLs', /storage\/v1\/object\/public\/company-logos\/[\s\S]*?objectPath\.startsWith\(\x60\$\{companyId\}\./.test(source)],
   ['old extension objects are cleaned only after company update succeeds', /savedCompany[\s\S]*?staleLogoPaths[\s\S]*?storage\.from\('company-logos'\)\.remove\(staleLogoPaths\)/.test(source)],
   ['upload and remove controls are disabled while a request is active', /disabled=\{logoUploading \|\| logoRemoving\}/.test(source)],
