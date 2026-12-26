@@ -188,6 +188,9 @@ jobs:
           grep -q "Stock out for product" /tmp/pos-posting-second.log
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/pos_posting_concurrency_assert.sql
 
+      - name: Sales Return duplicate POS product source contract
+        run: node --test scripts/sales-return-duplicate-product-contract.test.mjs
+
       - name: POS v2 idempotent replay PostgreSQL 17 runtime
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/pos_v2_replay_test
@@ -1269,3 +1272,30 @@ jobs:
         run: |
           set -euo pipefail
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/legacy_shipment_finance_classification_runtime.sql
+
+  sales-return-duplicate-product-lines-postgres17:
+    name: Duplicate POS product lines Sales Return PostgreSQL 17 runtime
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: sales_return_duplicate_lines_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d sales_return_duplicate_lines_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Execute isolated Sales Return duplicate-line financial runtime regression
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/sales_return_duplicate_lines_test
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/sales_return_duplicate_product_lines_runtime.sql
