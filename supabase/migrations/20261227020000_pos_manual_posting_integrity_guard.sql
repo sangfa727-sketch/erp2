@@ -187,6 +187,7 @@ BEGIN
   IF TG_OP='UPDATE' AND OLD.posting_source IS NOT NULL AND OLD.is_posted IS TRUE THEN
     IF NEW.posting_source IS DISTINCT FROM OLD.posting_source
        OR NEW.is_posted IS DISTINCT FROM true
+       OR NEW.id IS DISTINCT FROM OLD.id
        OR NEW.company_id IS DISTINCT FROM OLD.company_id
        OR NEW.customer_id IS DISTINCT FROM OLD.customer_id
        OR NEW.staff_id IS DISTINCT FROM OLD.staff_id
@@ -194,6 +195,17 @@ BEGIN
        OR NEW.total_amount IS DISTINCT FROM OLD.total_amount
        OR NEW.ledger_entry_group_id IS DISTINCT FROM OLD.ledger_entry_group_id THEN
       RAISE EXCEPTION 'Posted transaction source and financial header fields are immutable'
+        USING ERRCODE='23514';
+    END IF;
+    IF OLD.payment_type IS NOT NULL AND (
+         NEW.payment_type IS DISTINCT FROM OLD.payment_type
+         OR NEW.bank_account_id IS DISTINCT FROM OLD.bank_account_id
+       ) THEN
+      RAISE EXCEPTION 'Posted transaction payment source metadata is immutable after assignment'
+        USING ERRCODE='23514';
+    END IF;
+    IF OLD.bank_account_id IS NOT NULL AND NEW.bank_account_id IS DISTINCT FROM OLD.bank_account_id THEN
+      RAISE EXCEPTION 'Posted transaction bank account is immutable after assignment'
         USING ERRCODE='23514';
     END IF;
     IF OLD.is_reversed IS TRUE AND NEW.is_reversed IS DISTINCT FROM true THEN
