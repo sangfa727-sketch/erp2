@@ -9,6 +9,15 @@ BEGIN
 END
 $roles$;
 
+CREATE TABLE public.products (
+  id uuid PRIMARY KEY,
+  company_id uuid NOT NULL,
+  is_deleted boolean NOT NULL DEFAULT false
+);
+INSERT INTO public.products(id,company_id) VALUES
+ ('20000000-0000-4000-8000-000000000001','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
+ ('20000000-0000-4000-8000-000000000002','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
+
 CREATE TABLE public.transactions (
   id uuid PRIMARY KEY,
   company_id uuid NOT NULL,
