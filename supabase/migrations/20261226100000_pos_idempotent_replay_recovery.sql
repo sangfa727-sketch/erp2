@@ -178,7 +178,7 @@ begin
   select count(*),
          coalesce(sum(l.debit), 0),
          coalesce(sum(l.credit), 0),
-         coalesce(sum(l.debit) filter (where l.account_code = '1001'), 0),
+         coalesce(sum(l.debit - l.credit) filter (where l.account_code = '1001'), 0),
          coalesce(sum(l.debit) filter (where l.account_code = '1100'), 0),
          coalesce(sum(l.credit) filter (where l.account_code = '4000'), 0),
          coalesce(sum(l.debit) filter (where l.account_code = '5000'), 0),
