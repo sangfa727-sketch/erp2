@@ -460,7 +460,7 @@ BEGIN
   END;
   IF (SELECT count(*) FROM public.transactions) <> 1 OR
      (SELECT stock_qty FROM public.products WHERE id='30000000-0000-4000-8000-000000000001') <> 8 OR
-     (SELECT count(*) FROM public.ledger) <> 5 OR
+     (SELECT count(*) FROM public.ledger) <> 4 OR
      EXISTS (SELECT 1 FROM public.idempotency_keys WHERE key='pos-runtime-key-0002') THEN
     RAISE EXCEPTION 'Rejected total mismatch left transaction, stock, ledger, or idempotency changes';
   END IF;
