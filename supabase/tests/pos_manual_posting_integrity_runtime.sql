@@ -22,6 +22,8 @@ BEGIN
     '{"total":100,"paid":60}'::jsonb
   );
   v_pos_id := (v_pos->>'transaction_id')::uuid;
+  SET CONSTRAINTS ALL IMMEDIATE;
+  SET CONSTRAINTS ALL DEFERRED;
   SELECT ledger_entry_group_id INTO v_pos_group FROM public.transactions WHERE id=v_pos_id;
   IF (SELECT posting_source FROM public.transactions WHERE id=v_pos_id) <> 'pos_sale' THEN
     RAISE EXCEPTION 'Canonical POS writer did not set posting_source';
@@ -36,6 +38,8 @@ BEGIN
     'manual-ar-fixture-001','50000000-0000-4000-8000-000000000001',80,current_date,'fixture'
   );
   v_ar_id := (v_ar->>'transaction_id')::uuid;
+  SET CONSTRAINTS ALL IMMEDIATE;
+  SET CONSTRAINTS ALL DEFERRED;
   IF (SELECT posting_source FROM public.transactions WHERE id=v_ar_id) <> 'manual_ar'
      OR EXISTS (SELECT 1 FROM public.transaction_items WHERE transaction_id=v_ar_id)
      OR (SELECT count(*) FROM public.ledger WHERE ref_id=v_ar_id) <> 2 THEN
@@ -47,6 +51,8 @@ BEGIN
     'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',NULL,NULL,'[]'::jsonb,'cash',30
   );
   v_legacy_id := (v_legacy->>'transaction_id')::uuid;
+  SET CONSTRAINTS ALL IMMEDIATE;
+  SET CONSTRAINTS ALL DEFERRED;
   IF (SELECT posting_source FROM public.transactions WHERE id=v_legacy_id) <> 'pos_sale' THEN
     RAISE EXCEPTION 'Legacy POS writer was not covered by source guard';
   END IF;
@@ -323,6 +329,8 @@ BEGIN
     'pos-integrity-zero-total-001',
     '{"total":0,"paid":0}'::jsonb
   );
+  SET CONSTRAINTS ALL IMMEDIATE;
+  SET CONSTRAINTS ALL DEFERRED;
 
   IF (SELECT count(*) FROM public.transactions WHERE posting_source='pos_sale') <> 3 THEN
     RAISE EXCEPTION 'Expected canonical, legacy and zero-total POS transactions';
