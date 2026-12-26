@@ -20,7 +20,10 @@ CREATE TABLE public.transactions (
   is_posted boolean NOT NULL DEFAULT false,
   is_reversed boolean NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL DEFAULT now(),
-  ledger_entry_group_id uuid
+  ledger_entry_group_id uuid,
+  payment_type text,
+  idempotency_key text,
+  request_hash text
 );
 CREATE TABLE public.transaction_items (
   id uuid PRIMARY KEY DEFAULT extensions.uuid_generate_v4(),
