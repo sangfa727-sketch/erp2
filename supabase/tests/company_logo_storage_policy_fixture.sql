@@ -15,7 +15,11 @@ AS $$ SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$
 
 CREATE OR REPLACE FUNCTION public.current_company_id()
 RETURNS uuid LANGUAGE sql STABLE
-AS $$ SELECT nullif(current_setting('test.current_company_id', true), '')::uuid $$;
+AS $ SELECT nullif(current_setting('test.current_company_id', true), '')::uuid $;
+
+CREATE OR REPLACE FUNCTION public.fn_has_manual_permission(p_required_permissions text[])
+RETURNS boolean LANGUAGE sql STABLE
+AS $ SELECT coalesce(current_setting('test.has_settings', true), 'false')::boolean $;
 
 CREATE TABLE storage.buckets (
   id text PRIMARY KEY,
@@ -55,6 +59,7 @@ GRANT SELECT ON storage.buckets TO authenticated;
 GRANT USAGE, SELECT ON SEQUENCE storage.objects_id_seq TO authenticated;
 GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.current_company_id() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_has_manual_permission(text[]) TO authenticated;
 
 INSERT INTO storage.objects(bucket_id, name, owner_id)
 VALUES ('company-logos', '22222222-2222-4222-8222-222222222222.png', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
