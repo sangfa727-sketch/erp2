@@ -1,5 +1,5 @@
 'use client'
-import { usePagePermission } from '@/lib/use-page-permission'
+import { usePagePermission, usePageRequestGuard } from '@/lib/use-page-permission'
 import ERPModal from '@/components/ui/ERPModal'
 import ERPDatePicker from '@/components/ui/ERPDatePicker'
 import ERPSelect from '@/components/ui/ERPSelect'
@@ -100,6 +100,7 @@ const getARReviewLabel = (status: string, t: any) => ({
 
 export default function ARPage() {
   const pageAccess = usePagePermission('ar')
+  const requestGuard = usePageRequestGuard()
   const { t } = useI18n()
   const supabase = createClient() // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS
   const [creditSales, setCreditSales] = useState<CreditSale[]>([])
@@ -247,6 +248,7 @@ export default function ARPage() {
       try {
         batchKey = await getPendingRequestKey('erp2:ar:batch-idempotency', requestFingerprintPayload)
       } catch (error) {
+      if (!requestGuard.isCurrent(requestId)) return
         setMsg(error instanceof Error ? error.message : 'Secure request key unavailable')
         setBatchSaving(false); return
       }
@@ -326,6 +328,7 @@ export default function ARPage() {
 
   const fetchAll = async () => {
     if (!pageAccess.ready || !pageAccess.allowed) { setLoading(false); return }
+    const requestId = requestGuard.begin()
     setLoading(true)
     setLoadError('')
     let requestedCompanyId: string | null = null
@@ -378,6 +381,7 @@ export default function ARPage() {
       const initialCompanyId = cid
       requestedCompanyId = null
       const confirmedCompanyId = await getCompanyId()
+      if (!requestGuard.isCurrent(requestId) || !pageAccess.ready || !pageAccess.allowed) return
       if (confirmedCompanyId !== initialCompanyId) throw new Error('Active company changed during AR refresh')
       requestedCompanyId = initialCompanyId
       setCreditSales(credits)
@@ -417,7 +421,7 @@ export default function ARPage() {
       }
       setLoadError(`ရရန်ရှိငွေစာရင်း ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။ (Error Code: ${errorCode})`)
     } finally {
-      setLoading(false)
+      if (requestGuard.isCurrent(requestId)) setLoading(false)
     }
   }
 
@@ -475,7 +479,11 @@ export default function ARPage() {
   }
 
   useEffect(() => {
-    if (!pageAccess.ready || !pageAccess.allowed) return
+    if (!pageAccess.ready || !pageAccess.allowed) {
+      requestGuard.invalidate()
+      setCreditSales([]); setReviewRows([]); setCustomerReconciliation([]); setBankAccounts([]); setPayments([]); setAllCustomers([]); setLoadedCompanyId(null); setLoading(false)
+      return
+    }
     void fetchAll()
     try {
       const raw = sessionStorage.getItem('erp2:ar:batch-pending')
