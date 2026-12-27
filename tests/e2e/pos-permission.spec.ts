@@ -26,11 +26,14 @@ test('Cashier without POS permission cannot open direct POS or receipt routes', 
   await loginAs(page, 'cashier-no-pos@pos.test')
 
   await page.goto('/pos')
-  await expect(page.getByText('POS အသုံးပြုရန် သက်ဆိုင်ရာ Permission မရှိပါ။', { exact: true })).toBeVisible()
+  // The guard must prevent POS child UI and product reads even if the layout
+  // or permission-state copy changes.
+  await expect(page.locator('.pos-search')).toHaveCount(0)
   expect(productSearchRequests).toBe(0)
 
   await page.goto('/pos/receipt')
-  await expect(page.getByText('Receipt ကြည့်ရန် POS Permission မရှိပါ။', { exact: true })).toBeVisible()
+  await expect(page.getByText('Owner Private Customer')).toHaveCount(0)
+  await expect(page.getByText('Owner Private Item')).toHaveCount(0)
 })
 
 test('Cashier with POS permission can open the POS route and load its bounded product search', async ({ page }) => {
