@@ -427,7 +427,7 @@ export default function MoneyFlowLedgerPage() {
   }, [from, to, pageAccess.ready, pageAccess.allowed])
 
   const restrictedSources = [
-    ['ar', 'AR Payments'], ['ap', 'AP Payments'], ['expenses', 'Expenses'],
+    ['reports', 'Sales Reports'], ['ar', 'AR Payments'], ['ap', 'AP Payments'], ['expenses', 'Expenses'],
     ['sales_return', 'Sales Returns'], ['bank_accounts', 'Bank Reconciliation'],
   ].filter(([permission]) => !pageAccess.permissions.includes(permission) && !pageAccess.permissions.includes('all'))
     .map(([, label]) => label)
