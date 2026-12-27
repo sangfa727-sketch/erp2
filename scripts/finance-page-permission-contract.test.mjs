@@ -57,10 +57,11 @@ const salesReturn = read('src/app/sales-return/page.tsx')
 checks.push(['Sales Return page resolves the exact sales_return permission', salesReturn.includes("usePagePermission('sales_return')")])
 checks.push(['Sales Return list loader fails closed before company and RPC reads', salesReturn.includes('if (!pageAccess.ready || !pageAccess.allowed) { setLoading(false); return }')])
 checks.push(['Sales Return direct URL renders a permission-denied state', salesReturn.includes('ဤစာမျက်နှာကို ကြည့်ရှုရန် သက်ဆိုင်ရာ Permission မရှိပါ။')])
-checks.push(['Sales Return permission loss invalidates list and lookup requests', salesReturn.includes('fetchRequestRef.current += 1') && salesReturn.includes('customerLookupRequestRef.current += 1') && salesReturn.includes('bankLookupRequestRef.current += 1')])
+checks.push(['Sales Return permission loss invalidates list and lookup requests', salesReturn.includes('fetchRequestRef.current += 1') && salesReturn.includes('customerLookupRequestRef.current += 1') && salesReturn.includes('bankLookupRequestRef.current += 1') && salesReturn.includes('txnRequestRef.current += 1')])
 checks.push(['Sales Return permission loss clears private rows, lookups, and open form state', salesReturn.includes('setReturns([]); setTotalCount(0); setCustomers([]); setBanks([])') && salesReturn.includes('setModal(null); setTxnResult(null); setRequestKey(null)')])
 checks.push(['Sales Return customer and bank lookups require resolved permission and active modal', salesReturn.includes('!pageAccess.ready || !pageAccess.allowed || !modalOpen')])
 checks.push(['Sales Return transaction lookup and write action fail closed without permission', salesReturn.includes('if (!pageAccess.ready || !pageAccess.allowed || !txnSearch.trim()') && salesReturn.includes('if (!pageAccess.ready || !pageAccess.allowed || !modal || saving) return')])
+checks.push(['Sales Return stale voucher lookup cannot update state after permission loss', salesReturn.includes('const requestId = ++txnRequestRef.current') && salesReturn.includes('requestId !== txnRequestRef.current || !pageAccess.ready || !pageAccess.allowed')])
 
 let failed = false
 for (const [name, ok] of checks) {
