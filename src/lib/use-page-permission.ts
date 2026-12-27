@@ -4,11 +4,11 @@ import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { getAuthProfileContext } from '@/lib/auth-profile-context'
 
-type PagePermissionState = { ready: boolean; allowed: boolean }
+type PagePermissionState = { ready: boolean; allowed: boolean; permissions: string[] }
 
 /** Client-side page/data visibility guard. RLS and RPC authorization remain the security boundary. */
 export function usePagePermission(permission: string): PagePermissionState {
-  const [state, setState] = useState<PagePermissionState>({ ready: false, allowed: false })
+  const [state, setState] = useState<PagePermissionState>({ ready: false, allowed: false, permissions: [] })
 
   useEffect(() => {
     const supabase = createClient()
@@ -17,11 +17,11 @@ export function usePagePermission(permission: string): PagePermissionState {
 
     const refresh = async () => {
       const currentRequest = ++requestId
-      setState({ ready: false, allowed: false })
+      setState({ ready: false, allowed: false, permissions: [] })
       const context = await getAuthProfileContext(true)
       if (!active || currentRequest !== requestId) return
       const allowed = Boolean(context && (context.isOwner || context.permissions.includes('all') || context.permissions.includes(permission)))
-      setState({ ready: true, allowed })
+      setState({ ready: true, allowed, permissions: context?.permissions || [] })
     }
 
     const onPermissionsUpdated = () => { void refresh() }
