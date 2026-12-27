@@ -9,7 +9,13 @@ const runtime = fs.readFileSync('supabase/tests/contacts_server_pagination_runti
 for (const [name, page] of [['supplier', supplier], ['customer', customer]]) {
   assert.match(page, /rpc\('rpc_contacts_page_v1'/, name + ' must use the server read RPC');
   assert.match(page, /p_page_size: 50/, name + ' must request bounded pages');
-  assert.match(page, /fetchRequestRef\.current/, name + ' must guard stale requests');
+  if (name === 'supplier') {
+    assert.match(page, /requestGuard\.begin\(\)/, name + ' must register guarded reads');
+    assert.match(page, /requestGuard\.isCurrent\(requestId\)/, name + ' must reject stale responses');
+    assert.match(page, /requestGuard\.invalidate\(\)/, name + ' must invalidate reads on permission loss');
+  } else {
+    assert.match(page, /fetchRequestRef\.current/, name + ' must guard stale requests');
+  }
   assert.match(page, /activeCompanyId !== cid/, name + ' must revalidate active company');
   assert.match(page, /နောက်ထပ် 50 ခု ကြည့်ရန်/, name + ' must expose incremental loading');
   assert.doesNotMatch(page, /from\('contacts'\)\.select\('\*'\)/, name + ' must not load all contacts');

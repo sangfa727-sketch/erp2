@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase'
 import { getDb } from '@/lib/db'
 import { toEnglishNumber } from '@/lib/utils'
 import AppLayout from '@/components/layout/AppLayout'
+import { usePagePermission, usePageRequestGuard } from '@/lib/use-page-permission'
 import { useI18n } from '@/lib/i18n'
 import { Store, Pencil } from 'lucide-react'
 import Button from '@/components/ui/Button'
@@ -14,6 +15,10 @@ import ConfirmModal from '@/components/ui/ConfirmModal'
 const EMPTY = { id: '', contact_name: '', phone: '', address: '', current_balance: 0, credit_limit: 0, internal_remarks: '' }
 
 export default function SuppliersPage() {
+  const pageAccess = usePagePermission('suppliers')
+  const requestGuard = usePageRequestGuard()
+  const pageAccessRef = useRef(pageAccess)
+  pageAccessRef.current = pageAccess
   const { t } = useI18n()
   const supabase = createClient()
   const [contacts, setContacts] = useState<any[]>([])
@@ -26,7 +31,6 @@ export default function SuppliersPage() {
   const [totalWithDebt, setTotalWithDebt] = useState(0)
   const [page, setPage] = useState(1)
   const [hasMore, setHasMore] = useState(false)
-  const fetchRequestRef = useRef(0)
   const createRequestKeyRef = useRef<string | null>(null)
   const [modal, setModal] = useState<any>(null)
   const [saving, setSaving] = useState(false)
@@ -36,12 +40,13 @@ export default function SuppliersPage() {
   const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
 
   const fetchAll = async (requestedPage = 1, append = false, searchTerm = search) => {
-    const requestId = ++fetchRequestRef.current
+    if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
+    const requestId = requestGuard.begin()
     setLoading(true)
     setLoadError('')
     try {
       const cid = await getCompanyId()
-      if (requestId !== fetchRequestRef.current) return
+      if (!requestGuard.isCurrent(requestId) || !pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
       if (!cid) {
         setCompanyId('')
         setContacts([])
@@ -59,7 +64,7 @@ export default function SuppliersPage() {
       })
       if (error) throw error
       const activeCompanyId = await getCompanyId()
-      if (requestId !== fetchRequestRef.current || activeCompanyId !== cid) return
+      if (!requestGuard.isCurrent(requestId) || !pageAccessRef.current.ready || !pageAccessRef.current.allowed || activeCompanyId !== cid) return
       const rows = Array.isArray(data?.contacts) ? data.contacts : []
       setContacts(previous => append ? [...previous.filter(row => !rows.some((item:any) => item.id === row.id)), ...rows] : rows)
       setTotalCount(Number(data?.total_count || 0))
@@ -68,19 +73,26 @@ export default function SuppliersPage() {
       setPage(requestedPage)
       setHasMore(requestedPage * 50 < Number(data?.total_count || 0))
     } catch (error) {
-      if (requestId !== fetchRequestRef.current) return
+      if (!requestGuard.isCurrent(requestId) || !pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
       console.error('[Suppliers] load failed:', error)
       setLoadError('Supplier အချက်အလက် ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
     } finally {
-      if (requestId === fetchRequestRef.current) setLoading(false)
+      if (requestGuard.isCurrent(requestId)) setLoading(false)
     }
   }
   useEffect(() => {
+    if (!pageAccess.ready || !pageAccess.allowed) {
+      requestGuard.invalidate()
+      setContacts([]); setTotalCount(0); setTotalBalance(0); setTotalWithDebt(0)
+      setHasMore(false); setCompanyId(''); setModal(null); setConfirmState(state => ({...state, open:false})); setMsg(''); setLoading(false)
+      return
+    }
     const timer = setTimeout(() => { void fetchAll(1, false, search) }, 250)
-    return () => { clearTimeout(timer); fetchRequestRef.current += 1 }
-  }, [search])
+    return () => { clearTimeout(timer); requestGuard.invalidate() }
+  }, [search, pageAccess.ready, pageAccess.allowed])
 
   const handleSave = async () => {
+    if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
     if (!String(modal?.contact_name || '').trim()) { setMsg('နာမည် ထည့်ပါ'); return }
     setSaving(true)
     setMsg('')
@@ -125,12 +137,15 @@ export default function SuppliersPage() {
   }
 
   const handleDelete = (id: string) => {
+    if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
     showConfirm('Supplier ဖျက်မှာ သေချာလား?', async () => {
+      if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
       try {
         if (!companyId) throw new Error('Missing company context')
         const { data, error } = await supabase.from('contacts').update({ is_deleted: true })
           .eq('id', id).eq('company_id', companyId).eq('is_deleted', false).select('id').maybeSingle()
         if (error) throw error
+        if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
         if (!data) throw new Error('Supplier record was not found or was already deleted')
         setContacts(previous => previous.filter(contact => contact.id !== id))
         await fetchAll()
@@ -142,6 +157,9 @@ export default function SuppliersPage() {
   }
 
   const filtered = contacts
+
+  if (!pageAccess.ready) return <AppLayout><div role="status" className="p-6 text-sm text-ink-muted">လုပ်ပိုင်ခွင့် စစ်ဆေးနေပါသည်…</div></AppLayout>
+  if (!pageAccess.allowed) return <AppLayout><div role="alert" className="p-6 text-sm text-danger">ဤစာမျက်နှာကို ကြည့်ရှုရန် သက်ဆိုင်ရာ Permission မရှိပါ။</div></AppLayout>
 
   return (
     <AppLayout>
