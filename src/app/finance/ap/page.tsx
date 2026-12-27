@@ -1,5 +1,5 @@
 'use client'
-import { usePagePermission } from '@/lib/use-page-permission'
+import { usePagePermission, usePageRequestGuard } from '@/lib/use-page-permission'
 import ERPModal from '@/components/ui/ERPModal'
 import ERPDatePicker from '@/components/ui/ERPDatePicker'
 import ERPSelect from '@/components/ui/ERPSelect'
@@ -54,6 +54,7 @@ interface APPayment {
 
 export default function APPage() {
   const pageAccess = usePagePermission('ap')
+  const requestGuard = usePageRequestGuard()
   const { t } = useI18n()
   const supabase = createClient() // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS
   const [creditPurchases, setCreditPurchases] = useState<CreditPurchase[]>([])
@@ -82,6 +83,7 @@ export default function APPage() {
 
   const fetchAll = async () => {
     if (!pageAccess.ready || !pageAccess.allowed) { setLoading(false); return }
+    const requestId = requestGuard.begin()
     setLoading(true)
     setLoadError('')
     let requestedCompanyId: string | null = null
@@ -135,6 +137,7 @@ export default function APPage() {
       const initialCompanyId = cid
       requestedCompanyId = null
       const confirmedCompanyId = await getCompanyId()
+      if (!requestGuard.isCurrent(requestId) || !pageAccess.ready || !pageAccess.allowed) return
       if (confirmedCompanyId !== initialCompanyId) throw new Error('Active company changed during AP refresh')
       requestedCompanyId = initialCompanyId
       // Commit the refreshed snapshot only after every required source has loaded.
@@ -147,6 +150,7 @@ export default function APPage() {
       setPurchasePage(1)
       setPaymentPage(1)
     } catch (error) {
+      if (!requestGuard.isCurrent(requestId)) return
       const diagnostic = error as { code?: unknown; message?: unknown; details?: unknown; hint?: unknown }
       const errorCode = typeof diagnostic?.code === 'string' && diagnostic.code.trim() ? diagnostic.code : 'UNKNOWN'
       console.error('[AP] load failed:', {
@@ -167,11 +171,18 @@ export default function APPage() {
       }
       setLoadError(`ပေးရန်ရှိငွေစာရင်း ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။ (Error Code: ${errorCode})`)
     } finally {
-      setLoading(false)
+      if (requestGuard.isCurrent(requestId)) setLoading(false)
     }
   }
 
-  useEffect(() => { if (pageAccess.ready && pageAccess.allowed) void fetchAll() }, [pageAccess.ready, pageAccess.allowed])
+  useEffect(() => {
+    if (!pageAccess.ready || !pageAccess.allowed) {
+      requestGuard.invalidate(); setCreditPurchases([]); setUnresolvedPurchases([]); setOpenCommitments([]); setBankAccounts([]); setPayments([]); setLoadedCompanyId(null); setLoading(false)
+      return
+    }
+    void fetchAll()
+    return () => requestGuard.invalidate()
+  }, [pageAccess.ready, pageAccess.allowed])
 
   // Group by supplier
   const supplierMap = new Map<string, { name: string; purchases: CreditPurchase[]; totalDebt: number; supplierBalance: number }>()
