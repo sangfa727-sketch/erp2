@@ -3,10 +3,27 @@
 begin;
 
 -- Replace every permissive SELECT policy on these tables: PostgreSQL ORs permissive policies.
-do $$
+do $
 declare
   v_policy record;
 begin
+  -- An ALL policy can also authorize SELECT and may carry write rules. Fail closed
+  -- instead of silently dropping unrelated INSERT/UPDATE/DELETE authorization.
+  if exists (
+    select 1 from pg_policies
+    where schemaname = 'public'
+      and tablename = any(array[
+        'products','contacts','purchases','purchase_items',
+        'transactions','transaction_items','shipments',
+        'damaged_stock','damage_inventory','employees'
+      ])
+      and cmd = 'ALL'
+      and permissive = 'PERMISSIVE'
+  ) then
+    raise exception 'Unexpected permissive ALL policy on a protected module table; review before migration';
+  end if;
+
+  -- Drop only permissive SELECT policies. Preserve restrictive policies and all write policies.
   for v_policy in
     select schemaname, tablename, policyname
     from pg_policies
@@ -16,13 +33,14 @@ begin
         'transactions','transaction_items','shipments',
         'damaged_stock','damage_inventory','employees'
       ])
-      and cmd in ('SELECT','ALL')
+      and cmd = 'SELECT'
+      and permissive = 'PERMISSIVE'
   loop
     execute format('drop policy %I on %I.%I',
       v_policy.policyname, v_policy.schemaname, v_policy.tablename);
   end loop;
 end;
-$$;
+$;
 
 -- Product master is a reference dependency for these existing modules.
 create policy products_select on public.products
