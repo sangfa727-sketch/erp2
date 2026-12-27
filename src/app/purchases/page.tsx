@@ -56,7 +56,7 @@ export default function PurchasesPage() {
   const classificationInFlightRef = useRef(false)
   const classificationRequestRef = useRef<{purchaseId:string;requestId:string;idempotencyKey:string}|null>(null)
   const [supplierId, setSupplierId] = useState('')
-  const [purchaseCurrencyCode, setPurchaseCurrencyCode] = useState('MMK')
+  const [purchaseCurrencyCode, setPurchaseCurrencyCode] = useState('')
   const [payType, setPayType] = useState<'cash'|'credit'>('cash')
   const [amountPaid, setAmountPaid] = useState('')
   const [amountPaidTouched, setAmountPaidTouched] = useState(false)
@@ -319,12 +319,39 @@ export default function PurchasesPage() {
     setLines(prev=>prev.map((item,idx)=>idx===i?{...item,[field]:value}:item))
   }
 
-  const openAdd = ()=>{
+  const openAdd = async ()=>{
     setEditingPurchaseId(null)
     setSelectedSupplier(null)
-    setSupplierId('');setPurchaseCurrencyCode('MMK');setPayType('cash');setAmountPaid('');setAmountPaidTouched(false);setAmountPaidEditing(false)
+    setSupplierId('')
+    setPurchaseCurrencyCode('')
+    setPayType('credit')
+    setAmountPaid('');setAmountPaidTouched(false);setAmountPaidEditing(false)
     setLines([{product_id:'',product_name:'',qty:'',unit_price:'',unit:'ခု'}])
-    setMsg('');setModal({mode:'add'})
+    setMsg('')
+    try {
+      const companyId = await getCompanyId()
+      if (!companyId) throw new Error('Active company is unavailable')
+      const { data, error } = await supabase
+        .from('company_currency_settings')
+        .select('functional_currency_code')
+        .eq('company_id', companyId)
+        .maybeSingle()
+      if (error) throw error
+      const confirmedCompanyId = await getCompanyId()
+      if (confirmedCompanyId !== companyId) throw new Error('Active company changed while loading functional currency')
+      const functionalCurrency = typeof data?.functional_currency_code === 'string'
+        ? data.functional_currency_code.trim().toUpperCase()
+        : ''
+      setPurchaseCurrencyCode(functionalCurrency)
+      if (!functionalCurrency) {
+        setMsg('Company Functional Currency မသတ်မှတ်ရသေးပါ။ Purchase Currency ကို အထောက်အထားအရ ကိုယ်တိုင်ရွေးချယ်ပါ။')
+      }
+    } catch (error) {
+      console.error('[Purchases] functional currency lookup failed:', error)
+      setPurchaseCurrencyCode('')
+      setMsg('Company Functional Currency ကို မဖတ်နိုင်ပါ။ မှားယွင်းသော Currency ကို အလိုအလျောက်မရွေးထားပါ။')
+    }
+    setModal({mode:'add'})
   }
 
   const openEdit = (p: any)=>{
