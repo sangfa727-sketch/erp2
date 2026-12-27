@@ -22,6 +22,16 @@ export default function ReceiptPage() {
   const router = useRouter()
 
   useEffect(() => {
+    const supabase = createClient()
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(event => {
+      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'USER_UPDATED' || event === 'PASSWORD_RECOVERY') {
+        setReceipt(null)
+      }
+    })
+    return () => subscription.unsubscribe()
+  }, [])
+
+  useEffect(() => {
     if (!pageAccess.ready) return
     if (!pageAccess.allowed) {
       setReceipt(null)
