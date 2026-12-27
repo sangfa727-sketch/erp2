@@ -118,6 +118,8 @@ select set_config('app.permissions','shipments',true);
 do $shipments$
 declare n integer; v_id uuid; v_no text;
 begin
+  select count(*) into n from public.shipments;
+  if n <> 1 then raise exception 'Shipments permission should expose shipment records'; end if;
   select count(*) into n from public.transactions;
   if n <> 0 then raise exception 'Shipments-only user can read Transactions table'; end if;
   select count(*) into n from public.purchases;
