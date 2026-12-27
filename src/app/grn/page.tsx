@@ -3,6 +3,7 @@ import ERPModal from '@/components/ui/ERPModal'
 import ERPDatePicker from '@/components/ui/ERPDatePicker'
 import ERPSelect from '@/components/ui/ERPSelect'
 import { getCompanyId } from '@/lib/getCompanyId'
+import { getAuthProfileContext } from '@/lib/auth-profile-context'
 import { useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { getDb } from '@/lib/db'
@@ -47,6 +48,9 @@ export default function GRNPage() {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [loadedCompanyId, setLoadedCompanyId] = useState<string | null>(null)
+  const [permissions, setPermissions] = useState<string[]>([])
+  const [isOwner, setIsOwner] = useState(false)
+  const [permissionsReady, setPermissionsReady] = useState(false)
   const [modal, setModal] = useState(false)
   const [saving, setSaving] = useState(false)
   const [purchaseDetailLoading, setPurchaseDetailLoading] = useState(false)
@@ -56,6 +60,36 @@ export default function GRNPage() {
   const showConfirm = (msg: string, cb: ()=>void) => setConfirmState({open:true,msg,cb})
   const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
   const supabase = createClient() // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS
+  const hasPermission = (key: string) => isOwner || permissions.includes('all') || permissions.includes(key)
+  const canViewGrn = hasPermission('grn')
+  const canLoadPurchases = canViewGrn && hasPermission('purchases')
+  const canCreateGrn = canLoadPurchases && hasPermission('products')
+  const canDeleteGrn = canLoadPurchases
+
+  useEffect(() => {
+    let cancelled = false
+    const loadPermissions = async () => {
+      setPermissionsReady(false)
+      const context = await getAuthProfileContext(true)
+      if (cancelled) return
+      setPermissions(context?.permissions || [])
+      setIsOwner(context?.isOwner === true)
+      setPermissionsReady(true)
+    }
+    const refreshPermissions = () => { void loadPermissions() }
+    void loadPermissions()
+    window.addEventListener('permissions-updated', refreshPermissions)
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'USER_UPDATED') {
+        window.setTimeout(refreshPermissions, 0)
+      }
+    })
+    return () => {
+      cancelled = true
+      window.removeEventListener('permissions-updated', refreshPermissions)
+      subscription.unsubscribe()
+    }
+  }, [])
 
   const [receivedDate, setReceivedDate] = useState(getLocalDateInput())
   const [vehicleNo, setVehicleNo] = useState('')
@@ -89,9 +123,11 @@ export default function GRNPage() {
         supabase.rpc('rpc_grn_page_v1', {
           p_company_id: cid, p_search: grnSearch, p_page: grnPage, p_page_size: 50,
         }),
-        supabase.rpc('rpc_grn_pending_purchases_v1', {
-          p_company_id: cid, p_search: purchaseSearch, p_page: purchasePage, p_page_size: 50,
-        }),
+        canLoadPurchases
+          ? supabase.rpc('rpc_grn_pending_purchases_v1', {
+              p_company_id: cid, p_search: purchaseSearch, p_page: purchasePage, p_page_size: 50,
+            })
+          : Promise.resolve({ data: { purchases: [], total_count: 0 }, error: null }),
       ])
       if (grnResponse.error) throw grnResponse.error
       if (purchaseResponse.error) throw purchaseResponse.error
@@ -137,7 +173,10 @@ export default function GRNPage() {
     }
   }
 
-  useEffect(() => { void fetchAll() }, [grnSearch, grnPage, purchaseSearch, purchasePage])
+  useEffect(() => {
+    if (!permissionsReady) return
+    void fetchAll()
+  }, [grnSearch, grnPage, purchaseSearch, purchasePage, permissionsReady, canLoadPurchases])
 
   const removeLine = (i: number) => setLines(lines.filter((_, idx) => idx !== i))
   const updateLine = (i: number, field: string, value: any) => {
@@ -159,6 +198,7 @@ export default function GRNPage() {
   const totalCost = lines.reduce((s, l) => s + (Number(l.qty_received || 0) * Number(l.unit_cost || 0)), 0)
 
   const openModal = () => {
+    if (!canCreateGrn) return
     selectedPurchaseRequestRef.current += 1
     setPurchaseDetailLoading(false)
     setPurchaseId(''); setReceivedDate(getLocalDateInput())
@@ -211,6 +251,7 @@ export default function GRNPage() {
   }
 
   const handleSave = async () => {
+    if (!canCreateGrn) { setMsg('GRN လက်ခံရန် grn, purchases နှင့် products Permission လိုအပ်ပါသည်။'); return }
     if (!purchaseId) { setMsg('GRN လက်ခံရန် Purchase Order ကို မဖြစ်မနေ ရွေးချယ်ပါ'); return }
     const receiptLines = lines.filter(l => String(l.qty_received).trim() !== '' && Number(l.qty_received) > 0)
     if (receiptLines.length === 0) { setMsg(t.grn_err_qty); return }
@@ -301,6 +342,7 @@ export default function GRNPage() {
   }
 
   const handleDelete = (id: string) => {
+    if (!canDeleteGrn) return
     showConfirm(t.grn_delete_confirm, async () => {
       try {
         const { error } = await supabase.rpc('rpc_delete_grn_v2', { p_grn_id: id })
@@ -318,10 +360,15 @@ export default function GRNPage() {
       <div className="px-3 py-4 md:p-6 max-w-5xl mx-auto">
         <div className="flex items-center justify-between gap-3 mb-4">
           <h1 className="text-xl font-bold text-ink"><Package className="inline w-6 h-6 mr-1.5 align-[-3px]" />{t.page_grn}</h1>
-          <button onClick={openModal} className="text-sm px-4 py-2 rounded-lg font-medium text-white bg-[var(--color-primary)] min-h-11">{t.grn_add_btn}</button>
+          {canCreateGrn && <button onClick={openModal} className="text-sm px-4 py-2 rounded-lg font-medium text-white bg-[var(--color-primary)] min-h-11">{t.grn_add_btn}</button>}
         </div>
 
         {loadError && <div role="alert" className="mb-4 rounded-xl border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger">{loadError}</div>}
+        {permissionsReady && canViewGrn && !canLoadPurchases && (
+          <div role="status" className="mb-4 rounded-xl border border-info-border bg-info-bg px-4 py-3 text-sm text-info">
+            GRN မှတ်တမ်းကို ကြည့်ရှုနိုင်ပါသည်။ PO ရွေးချယ်ပြီး လက်ခံခြင်းနှင့် GRN ပြန်လည်ဖျက်သိမ်းခြင်းအတွက် Purchases Permission လိုအပ်ပါသည်။ GRN အသစ်လက်ခံရန် Products Permission လည်း လိုအပ်ပါသည်။
+          </div>
+        )}
 
         <div className="mb-3">
           <label className="block text-xs font-medium text-ink-secondary mb-1">GRN Search</label>
@@ -362,7 +409,7 @@ export default function GRNPage() {
                   </div>
                   {g.notes && <p className="text-xs text-ink-muted mt-2 ml-2"><StickyNote className="inline w-3.5 h-3.5 mr-1" />{g.notes}</p>}
                 </div>
-                {!g.purchase?.is_received && <button onClick={() => handleDelete(g.id)} className="ml-4 px-3 py-1 rounded text-xs text-white bg-red-500 min-h-11 active:scale-95 hover:brightness-110">{t.btn_delete}</button>}
+                {canDeleteGrn && !g.purchase?.is_received && <button onClick={() => handleDelete(g.id)} className="ml-4 px-3 py-1 rounded text-xs text-white bg-red-500 min-h-11 active:scale-95 hover:brightness-110">{t.btn_delete}</button>}
               </div>
             </div>
           ))}
