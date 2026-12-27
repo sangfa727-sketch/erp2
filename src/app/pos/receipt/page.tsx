@@ -18,6 +18,7 @@ export default function ReceiptPage() {
   const pageAccess = usePagePermission('pos')
   const { t } = useI18n()
   const [receipt, setReceipt] = useState<ReceiptData | null>(null)
+  const [receiptLoading, setReceiptLoading] = useState(true)
   const [printSize, setPrintSize] = useState('receipt')
   const router = useRouter()
 
@@ -26,6 +27,7 @@ export default function ReceiptPage() {
     const { data: { subscription } } = supabase.auth.onAuthStateChange(event => {
       if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'USER_UPDATED' || event === 'PASSWORD_RECOVERY') {
         setReceipt(null)
+        setReceiptLoading(true)
       }
     })
     return () => subscription.unsubscribe()
@@ -35,9 +37,11 @@ export default function ReceiptPage() {
     if (!pageAccess.ready) return
     if (!pageAccess.allowed) {
       setReceipt(null)
+      setReceiptLoading(false)
       return
     }
     let active = true
+    setReceiptLoading(true)
     const loadReceipt = async () => {
       try {
         const supabase = createClient()
@@ -49,12 +53,14 @@ export default function ReceiptPage() {
         const data = localStorage.getItem('pos_last_receipt')
         if (!data) {
           setReceipt(null)
+          setReceiptLoading(false)
           return
         }
         const parsed = JSON.parse(data)
         if (!user?.id || !companyId || parsed?.authUserId !== user.id || parsed?.companyId !== companyId) {
           localStorage.removeItem('pos_last_receipt')
           setReceipt(null)
+          setReceiptLoading(false)
           return
         }
         if (parsed && Array.isArray(parsed.items) && typeof parsed.totalAmount === 'number') {
@@ -74,8 +80,12 @@ export default function ReceiptPage() {
           setReceipt(null)
         }
         setPrintSize(localStorage.getItem('print_size') || 'receipt')
+        setReceiptLoading(false)
       } catch {
-        if (active) setReceipt(null)
+        if (active) {
+          setReceipt(null)
+          setReceiptLoading(false)
+        }
       }
     }
     void loadReceipt()
@@ -87,6 +97,10 @@ export default function ReceiptPage() {
   }
   if (!pageAccess.allowed) {
     return <div role="alert" className="min-h-screen flex items-center justify-center text-danger">Receipt ကြည့်ရန် POS Permission မရှိပါ။</div>
+  }
+
+  if (receiptLoading) {
+    return <div role="status" className="min-h-screen flex items-center justify-center">Receipt အချက်အလက် စစ်ဆေးနေပါသည်…</div>
   }
 
   if (!receipt) {
