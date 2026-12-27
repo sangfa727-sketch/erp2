@@ -1,6 +1,7 @@
 \set ON_ERROR_STOP on
 set role authenticated;
 select set_config('app.company_id', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', false);
+select set_config('app.permissions', 'pos', false);
 do $tests$
 declare v jsonb;
 begin
@@ -21,6 +22,13 @@ begin
     raise exception 'Cross-tenant company scope was accepted';
   exception when insufficient_privilege then null;
   end;
+  perform set_config('app.permissions', 'customers', true);
+  begin
+    perform public.rpc_pos_products_search_v1('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '', 1, 50, false);
+    raise exception 'Missing POS permission was accepted';
+  exception when insufficient_privilege then null;
+  end;
+  perform set_config('app.permissions', 'pos', true);
   begin
     perform public.rpc_pos_products_search_v1('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '', 1, 101, false);
     raise exception 'Oversized page size was accepted';

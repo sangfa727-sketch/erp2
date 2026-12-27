@@ -44,6 +44,7 @@ console.log('Purchase bounded lookup source/runtime contract: passed');
 
 const permissionMigration = fs.readFileSync('supabase/migrations/20261225150000_enforce_purchase_grn_read_permissions.sql','utf8');
 const permissionRuntime = fs.readFileSync('supabase/tests/purchase_grn_read_permissions_runtime.sql','utf8');
+const moduleReadMigration = fs.readFileSync('supabase/migrations/20261227070000_enforce_module_read_permissions.sql','utf8');
 for (const [rpc, permission] of [
  ['rpc_purchases_page_v1', "array['purchases']"],
  ['rpc_purchase_lookup_v1', "array['purchases']"],
@@ -87,4 +88,12 @@ assert.doesNotMatch(shipmentPage,/from\('purchases'\)\.select\('id,po_no'\)/);
 assert.match(shipmentPage,/purchaseLookupUnavailable/);
 assert.ok(permissionRuntime.includes('Shipment Purchase lookup accepted missing permission'));
 assert.ok(permissionRuntime.includes('Shipment Purchase lookup authorized result mismatch'));
+assert.match(moduleReadMigration,/rpc_grn_page_v1\([\s\S]*?security definer/i);
+assert.match(moduleReadMigration,/rpc_grn_page_v1\([\s\S]*?fn_assert_manual_permission\(array\['grn'\]\)/i);
+assert.match(moduleReadMigration,/rpc_shipment_purchase_lookup_v1\([\s\S]*?fn_has_manual_permission\(array\['purchases','shipments'\]/i);
+assert.match(moduleReadMigration,/rpc_shipment_transaction_lookup_v1\([\s\S]*?fn_assert_manual_permission\(array\['shipments'\]\)/i);
+assert.match(moduleReadMigration,/set search_path = pg_catalog, public, pg_temp/i);
+assert.match(shipmentPage,/rpc\('rpc_shipment_transaction_lookup_v1'/);
+assert.doesNotMatch(shipmentPage,/from\('transactions'\)/);
+
 console.log('Purchase/GRN read permission contract: passed');

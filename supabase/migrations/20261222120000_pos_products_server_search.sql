@@ -15,6 +15,7 @@ begin
   if p_company_id is null or p_company_id is distinct from public.get_my_company_id() then
     raise exception 'POS company scope mismatch' using errcode = '42501';
   end if;
+  perform public.fn_assert_manual_permission(array['pos']);
   if p_page is null or p_page < 1 or p_page > 10000 then
     raise exception 'POS page is outside the supported range' using errcode = '22023';
   end if;
