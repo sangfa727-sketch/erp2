@@ -426,10 +426,12 @@ export default function ARPage() {
   }
 
   const loadMoreRows = async () => {
-    if (!hasMoreRows || loadingMore) return
+    if (!pageAccess.ready || !pageAccess.allowed || !hasMoreRows || loadingMore) return
+    const requestId = requestGuard.begin()
     setLoadingMore(true)
     try {
       const cid = await getCompanyId()
+      if (!requestGuard.isCurrent(requestId) || !pageAccess.ready || !pageAccess.allowed) return
       if (!cid) {
         // Reuse the full refresh's no-company path to clear any prior tenant snapshot.
         await fetchAll()
@@ -444,6 +446,7 @@ export default function ARPage() {
         p_offset: loadedRows,
       })
       if (reconciliationError) throw reconciliationError
+      if (!requestGuard.isCurrent(requestId) || !pageAccess.ready || !pageAccess.allowed) return
       const rows = ((reconciliation as any)?.rows || []) as ARReconciliationRow[]
       const verifiedRows = rows.filter(row => row.status === 'verified' && Number(row.outstanding_balance) > 0.01)
       const transactionIds = verifiedRows.map(row => row.transaction_id)
@@ -460,6 +463,7 @@ export default function ARPage() {
         } : null
       }).filter(Boolean) as CreditSale[]
       const confirmedCompanyId = await getCompanyId()
+      if (!requestGuard.isCurrent(requestId) || !pageAccess.ready || !pageAccess.allowed) return
       if (confirmedCompanyId !== cid || confirmedCompanyId !== loadedCompanyId) {
         await fetchAll()
         return
@@ -471,10 +475,11 @@ export default function ARPage() {
       setLoadedRows(previous => previous + rows.length)
       setHasMoreRows(Boolean((reconciliation as any)?.has_more))
     } catch (error) {
+      if (!requestGuard.isCurrent(requestId)) return
       console.error('[AR] load more failed:', error)
       setLoadError('နောက်ထပ် AR စာရင်းများ ရယူ၍မရပါ။ ပြန်ကြိုးစားပါ။')
     } finally {
-      setLoadingMore(false)
+      if (requestGuard.isCurrent(requestId)) setLoadingMore(false)
     }
   }
 
