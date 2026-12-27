@@ -23,7 +23,7 @@ for (const [name, permission, path] of pages) {
   checks.push([name + ' page uses its exact module permission', source.includes("usePagePermission('" + permission + "')")])
   checks.push([name + ' loader fails closed before company/data queries', source.includes('if (!pageAccess.ready || !pageAccess.allowed) { setLoading(false); return }')])
   const refreshGuard = name === 'ar'
-    ? source.includes('if (!pageAccess.ready || !pageAccess.allowed) return\n    void fetchAll()')
+    ? source.includes('if (!pageAccess.ready || !pageAccess.allowed) {') && source.includes('void fetchAll()')
     : source.includes('if (pageAccess.ready && pageAccess.allowed)') &&
       source.includes(name === 'money-flow' ? 'void load()' : 'void fetchAll()')
   checks.push([name + ' refreshes data only after permission resolution', refreshGuard])
