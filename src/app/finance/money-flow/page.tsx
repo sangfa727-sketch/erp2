@@ -407,6 +407,12 @@ export default function MoneyFlowLedgerPage() {
     }
   }, [from, to])
 
+  const restrictedSources = [
+    ['ar', 'AR Payments'], ['ap', 'AP Payments'], ['expenses', 'Expenses'],
+    ['sales_return', 'Sales Returns'], ['bank_accounts', 'Bank Reconciliation'],
+  ].filter(([permission]) => !pageAccess.permissions.includes(permission) && !pageAccess.permissions.includes('all'))
+    .map(([, label]) => label)
+
   const filtered = useMemo(() => entries.filter(x => (filter === 'all' || x.direction === filter) && (source === 'all' || x.source === source) && (!issueFilter || auditIssues.some(i => i.toLowerCase().includes(x.source.toLowerCase()) || i.includes(x.reference) || i.includes(x.id.slice(0,8))))), [entries, filter, source, issueFilter, auditIssues])
   const totalIn = filtered.filter(x=>x.direction==='in').reduce((s,x)=>s+x.amount,0)
   const totalOut = filtered.filter(x=>x.direction==='out').reduce((s,x)=>s+x.amount,0)
@@ -684,6 +690,12 @@ export default function MoneyFlowLedgerPage() {
           </div>
           <Button variant="primary" size="sm" onClick={load}><RefreshCw className="inline w-3.5 h-3.5 mr-1" />Refresh</Button>
         </div>
+
+        {restrictedSources.length > 0 && (
+          <div role="status" className="rounded-xl border border-warning-border bg-warning-bg px-3 py-2 mb-4 text-xs text-warning">
+            Partial view: {restrictedSources.join(', ')} data is excluded because the corresponding module permissions are not assigned.
+          </div>
+        )}
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
           <div className="rounded-2xl p-4 bg-surface-1 border border-line">
