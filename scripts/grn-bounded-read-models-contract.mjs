@@ -9,6 +9,7 @@ assert.ok(!page.includes("from('grn').select('*'"), 'Unbounded GRN history query
 assert.ok(!page.includes("from('purchases').select('id,po_no"), 'Unbounded pending Purchase query remains');
 assert.ok(page.includes("import { getAuthProfileContext } from '@/lib/auth-profile-context'"), 'GRN page must resolve effective staff permissions');
 assert.ok(page.includes('setPermissions([])') && page.includes('setIsOwner(false)'), 'Permission refresh must fail closed while effective permissions reload');
+assert.ok(page.includes('requestId !== permissionRequest'), 'Stale permission refresh responses must not overwrite the latest session context');
 assert.ok(page.includes('const canLoadPurchases = canViewGrn && hasPermission(\'purchases\')'), 'GRN Purchase lookup must require both GRN and Purchases permissions');
 assert.ok(page.includes('const canCreateGrn = canLoadPurchases && hasPermission(\'products\')'), 'GRN create must reflect backend GRN + Purchases + Products requirements');
 assert.ok(page.includes('canLoadPurchases\n          ? supabase.rpc(\'rpc_grn_pending_purchases_v1\''), 'GRN-only staff must not fail the page on an unauthorized Purchase lookup');
