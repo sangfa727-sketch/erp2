@@ -98,7 +98,10 @@ begin
   foreach t in array array['products','contacts','purchases','purchase_items','transactions',
     'transaction_items','shipments','damaged_stock','damage_inventory','employees'] loop
     execute format('alter table public.%I enable row level security', t);
-    if t = 'purchase_items' then
+    if t in ('products','contacts') then
+      execute format('create policy %I on public.%I for select to public using (company_id = public.get_my_company_id())',
+        t || '_legacy_select', t);
+    elsif t = 'purchase_items' then
       execute format('create policy %I on public.%I for select to authenticated using (exists (select 1 from public.purchases p where p.id = purchase_items.purchase_id and p.company_id = public.get_my_company_id()))',
         t || '_legacy_select', t);
     elsif t = 'transaction_items' then
