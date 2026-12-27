@@ -1,5 +1,5 @@
 'use client'
-import { usePagePermission } from '@/lib/use-page-permission'
+import { usePagePermission, usePageRequestGuard } from '@/lib/use-page-permission'
 import ERPModal from '@/components/ui/ERPModal'
 import Button from '@/components/ui/Button'
 import ERPDatePicker from '@/components/ui/ERPDatePicker'
@@ -35,6 +35,7 @@ const EMPTY = {
 
 export default function ExpensesPage() {
   const pageAccess = usePagePermission('expenses')
+  const requestGuard = usePageRequestGuard()
   const { t } = useI18n()
 
   const CATEGORIES = [
@@ -64,6 +65,7 @@ export default function ExpensesPage() {
 
   const fetchAll = async () => {
     if (!pageAccess.ready || !pageAccess.allowed) { setLoading(false); return }
+    const requestId = requestGuard.begin()
     setLoading(true)
     setLoadError('')
     try {
@@ -86,19 +88,26 @@ export default function ExpensesPage() {
       ])
       if (error) throw error
       if (bankError) throw bankError
+      const confirmedCompanyId = await getCompanyId()
+      if (!requestGuard.isCurrent(requestId) || !pageAccess.ready || !pageAccess.allowed || confirmedCompanyId !== cid) return
       setExpenses(data || [])
       setBankAccounts(banks || [])
     } catch (error) {
+      if (!requestGuard.isCurrent(requestId)) return
       console.error('[Expenses] load failed:', error)
       setExpenses([])
       setBankAccounts([])
       setLoadError('အသုံးစရိတ် အချက်အလက် ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
     } finally {
-      setLoading(false)
+      if (requestGuard.isCurrent(requestId)) setLoading(false)
     }
   }
 
-  useEffect(() => { if (pageAccess.ready && pageAccess.allowed) void fetchAll() }, [filterMonth, pageAccess.ready, pageAccess.allowed])
+  useEffect(() => {
+    if (!pageAccess.ready || !pageAccess.allowed) { requestGuard.invalidate(); setExpenses([]); setBankAccounts([]); setLoading(false); return }
+    void fetchAll()
+    return () => requestGuard.invalidate()
+  }, [filterMonth, pageAccess.ready, pageAccess.allowed])
 
   const totalExpenses = expenses.reduce((s, e) => s + Number(e.amount), 0)
 
