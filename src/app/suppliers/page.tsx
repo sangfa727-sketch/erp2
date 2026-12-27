@@ -84,7 +84,7 @@ export default function SuppliersPage() {
     if (!pageAccess.ready || !pageAccess.allowed) {
       requestGuard.invalidate()
       setContacts([]); setTotalCount(0); setTotalBalance(0); setTotalWithDebt(0)
-      setHasMore(false); setModal(null); setLoading(false)
+      setHasMore(false); setCompanyId(''); setModal(null); setConfirmState(state => ({...state, open:false})); setMsg(''); setLoading(false)
       return
     }
     const timer = setTimeout(() => { void fetchAll(1, false, search) }, 250)
