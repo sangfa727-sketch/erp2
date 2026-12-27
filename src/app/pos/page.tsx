@@ -121,6 +121,7 @@ export default function POSPage() {
     // The RPC derives company context from the authenticated Supabase user.
     const { getCompanyId } = await import('@/lib/getCompanyId')
     const posCompanyId = await getCompanyId()
+    if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
     if (!posCompanyId) {
       showToast('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပါ။', 'error')
       return
@@ -147,6 +148,7 @@ export default function POSPage() {
       const { data: rpcResult, error } = await supabase.rpc('rpc_post_pos_sale_from_draft_v2', {
         p_request_id: requestId, p_idempotency_key: requestId + '-pos', p_draft: draft
       })
+      if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
       if (error) throw error
       if (rpcResult?.status !== 'POSTED' || !rpcResult?.transaction_id) {
         throw new Error('POS posting was not confirmed by the database')
@@ -173,6 +175,7 @@ export default function POSPage() {
     try {
       const { data: companyInfo } = await supabase.from('companies')
         .select('name,address,phone').eq('id', posCompanyId).maybeSingle()
+      if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
       localStorage.setItem('pos_last_receipt', JSON.stringify({
         transactionId: postedTransactionId || requestId,
         items: cartItems.map(i => ({ name: i.name, quantity: i.quantity, unit_price: i.selling_price, subtotal: i.selling_price * i.quantity })),
