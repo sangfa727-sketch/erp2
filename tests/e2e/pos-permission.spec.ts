@@ -46,7 +46,7 @@ test('Cashier without POS permission reaches explicit denied states on direct PO
   }))
   // The server proxy is the first authorization boundary and redirects denied users
   // before the client page can render its defensive permission-denied state.
-  await expect(page).toHaveURL(/\\/unauthorized$/)
+  await expect(page).toHaveURL(/\/unauthorized$/)
   await expect(page.getByRole('heading', { name: 'လုပ်ပိုင်ခွင့် မရှိပါ' })).toBeVisible()
   await expect(page.locator('.pos-search')).toHaveCount(0)
   expect(productSearchRequests).toBe(0)
@@ -66,7 +66,7 @@ test('Cashier without POS permission reaches explicit denied states on direct PO
   await page.evaluate(payload => localStorage.setItem('pos_last_receipt', JSON.stringify(payload)), deniedReceipt)
 
   await page.goto('/pos/receipt')
-  await expect(page).toHaveURL(/\\/unauthorized$/)
+  await expect(page).toHaveURL(/\/unauthorized$/)
   await expect(page.getByRole('heading', { name: 'လုပ်ပိုင်ခွင့် မရှိပါ' })).toBeVisible()
   await expect(page.getByText('No POS Private Customer')).toHaveCount(0)
   await expect(page.getByText('No POS Private Item')).toHaveCount(0)
