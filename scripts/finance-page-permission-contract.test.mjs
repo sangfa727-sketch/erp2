@@ -12,7 +12,7 @@ const pages = [
 ]
 
 const checks = [
-  ['permission resolver fails closed until effective auth context resolves', hook.includes("useState<PagePermissionState>({ ready: false, allowed: false })") && hook.includes('getAuthProfileContext(true)')],
+  ['permission resolver fails closed until effective auth context resolves', hook.includes("useState<PagePermissionState>({ ready: false, allowed: false, permissions: [] })") && hook.includes('getAuthProfileContext(true)')],
   ['permission changes trigger a fresh context lookup', hook.includes("window.addEventListener('permissions-updated', onPermissionsUpdated)")],
   ['auth identity changes trigger a fresh context lookup', hook.includes("event === 'SIGNED_IN'") && hook.includes("event === 'SIGNED_OUT'") && hook.includes('subscription.unsubscribe()')],
   ['stale permission lookups cannot overwrite newer auth state', hook.includes('currentRequest !== requestId') && hook.includes('active = false')],
