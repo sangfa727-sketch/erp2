@@ -2,6 +2,7 @@
 import ERPModal from '@/components/ui/ERPModal'
 import ERPSelect from '@/components/ui/ERPSelect'
 import { useEffect, useRef, useState } from 'react'
+import { usePagePermission } from '@/lib/use-page-permission'
 import { createClient } from '@/lib/supabase'
 import { getCompanyId } from '@/lib/getCompanyId'
 import { getDb } from '@/lib/db'
@@ -13,6 +14,7 @@ import { clearPendingRequest, discardUnsubmittedRequest, getPendingRequestKey, m
 import { MoneyFlowMethodPicker, MoneyFlowImpact } from '@/components/finance/MoneyFlowUX'
 
 export default function SalesReturnPage() {
+  const pageAccess = usePagePermission('sales_return')
   const supabase = createClient() // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS
   const { t } = useI18n()
   const tAny = t as any
@@ -34,6 +36,7 @@ export default function SalesReturnPage() {
   const [bankLookupLoading, setBankLookupLoading] = useState(false)
   const customerLookupRequestRef = useRef(0)
   const bankLookupRequestRef = useRef(0)
+  const txnRequestRef = useRef(0)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [modal, setModal] = useState<any>(null)
@@ -49,6 +52,7 @@ export default function SalesReturnPage() {
   const refundMethod = modal?.refund_method || ''
 
   const fetchAll = async (showLoading = true, requestedPage = page, requestedSearch = appliedSearch) => {
+    if (!pageAccess.ready || !pageAccess.allowed) { setLoading(false); return }
     const requestId = ++fetchRequestRef.current
     if (showLoading) setLoading(true)
     setLoadError('')
@@ -84,10 +88,23 @@ export default function SalesReturnPage() {
     return () => window.clearTimeout(timer)
   }, [searchInput])
 
-  useEffect(() => { void fetchAll(true, page, appliedSearch) }, [page, appliedSearch])
+  useEffect(() => {
+    if (!pageAccess.ready || !pageAccess.allowed) {
+      fetchRequestRef.current += 1
+      customerLookupRequestRef.current += 1
+      bankLookupRequestRef.current += 1
+      txnRequestRef.current += 1
+      setReturns([]); setTotalCount(0); setCustomers([]); setBanks([])
+      setModal(null); setTxnResult(null); setRequestKey(null)
+      setLoading(false); setCustomerLookupLoading(false); setBankLookupLoading(false); setTxnLoading(false)
+      setLoadError(''); setMsg('')
+      return
+    }
+    void fetchAll(true, page, appliedSearch)
+  }, [page, appliedSearch, pageAccess.ready, pageAccess.allowed])
 
   useEffect(() => {
-    if (!modalOpen) return
+    if (!pageAccess.ready || !pageAccess.allowed || !modalOpen) return
     const timer = window.setTimeout(async () => {
       const requestId = ++customerLookupRequestRef.current
       setCustomerLookupLoading(true)
@@ -118,10 +135,10 @@ export default function SalesReturnPage() {
       }
     }, 250)
     return () => { window.clearTimeout(timer); customerLookupRequestRef.current += 1 }
-  }, [modalOpen, customerLookupSearch, customerLookupPage, selectedCustomerId])
+  }, [pageAccess.ready, pageAccess.allowed, modalOpen, customerLookupSearch, customerLookupPage, selectedCustomerId])
 
   useEffect(() => {
-    if (!modalOpen || refundMethod !== 'cash') return
+    if (!pageAccess.ready || !pageAccess.allowed || !modalOpen || refundMethod !== 'cash') return
     const timer = window.setTimeout(async () => {
       const requestId = ++bankLookupRequestRef.current
       setBankLookupLoading(true)
@@ -152,10 +169,11 @@ export default function SalesReturnPage() {
       }
     }, 250)
     return () => { window.clearTimeout(timer); bankLookupRequestRef.current += 1 }
-  }, [modalOpen, refundMethod, selectedBankAccountId, bankLookupSearch, bankLookupPage])
+  }, [pageAccess.ready, pageAccess.allowed, modalOpen, refundMethod, selectedBankAccountId, bankLookupSearch, bankLookupPage])
 
   const searchTxn = async () => {
-    if (!txnSearch.trim() || txnLoading) return
+    if (!pageAccess.ready || !pageAccess.allowed || !txnSearch.trim() || txnLoading) return
+    const requestId = ++txnRequestRef.current
     setTxnLoading(true)
     setTxnResult(null)
     setMsg('')
@@ -169,6 +187,7 @@ export default function SalesReturnPage() {
         .ilike('id', txnSearch.trim()+'%')
         .maybeSingle()
       if (error) throw error
+      if (requestId !== txnRequestRef.current || !pageAccess.ready || !pageAccess.allowed) return
       setTxnResult(data)
       if (data) {
         setModal((prev: any) => ({
@@ -190,13 +209,18 @@ export default function SalesReturnPage() {
       }
     } catch (error) {
       console.error('[Sales Return] transaction lookup failed:', error)
-      setMsg('Sale မှတ်တမ်း ရှာမတွေ့ပါ။ နံပါတ်ကို စစ်ဆေးပြီး ပြန်ကြိုးစားပါ။')
+      if (requestId === txnRequestRef.current && pageAccess.ready && pageAccess.allowed) {
+        setMsg('Sale မှတ်တမ်း ရှာမတွေ့ပါ။ နံပါတ်ကို စစ်ဆေးပြီး ပြန်ကြိုးစားပါ။')
+      }
     } finally {
-      setTxnLoading(false)
+      if (requestId === txnRequestRef.current && pageAccess.ready && pageAccess.allowed) {
+        setTxnLoading(false)
+      }
     }
   }
 
   const openNew = () => {
+    if (!pageAccess.ready || !pageAccess.allowed) return
     setTxnSearch(''); setTxnResult(null)
     setCustomers([]); setBanks([])
     setCustomerLookupSearch(''); setCustomerLookupPage(1)
@@ -209,6 +233,7 @@ export default function SalesReturnPage() {
     items.reduce((s:number,i:any) => s+(Number(i.return_qty)*Number(i.unit_price)),0)
 
   const save = async () => {
+    if (!pageAccess.ready || !pageAccess.allowed || !modal || saving) return
     if (!modal.customer_id || modal.items.length === 0) {
       setMsg('✗ ' + tAny.sr_customer_required); return
     }
@@ -252,6 +277,9 @@ export default function SalesReturnPage() {
       setSaving(false)
     }
   }
+
+  if (!pageAccess.ready) return <AppLayout><div role="status" className="p-6 text-sm text-ink-muted">လုပ်ပိုင်ခွင့် စစ်ဆေးနေပါသည်…</div></AppLayout>
+  if (!pageAccess.allowed) return <AppLayout><div role="alert" className="p-6 text-sm text-danger">ဤစာမျက်နှာကို ကြည့်ရှုရန် သက်ဆိုင်ရာ Permission မရှိပါ။</div></AppLayout>
 
   return (
     <AppLayout>
