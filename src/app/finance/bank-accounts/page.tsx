@@ -1,5 +1,5 @@
 'use client'
-import { usePagePermission } from '@/lib/use-page-permission'
+import { usePagePermission, usePageRequestGuard } from '@/lib/use-page-permission'
 import ERPModal from '@/components/ui/ERPModal'
 import ERPSelect from '@/components/ui/ERPSelect'
 import { useEffect, useState } from 'react'
@@ -33,6 +33,7 @@ function createBankAccountRequestKey(): string {
 
 export default function BankAccountsPage() {
   const pageAccess = usePagePermission('bank_accounts')
+  const requestGuard = usePageRequestGuard()
   const { t } = useI18n()
   const supabase = createClient() // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS
   const [accounts, setAccounts] = useState<BankAccount[]>([])
@@ -54,6 +55,7 @@ export default function BankAccountsPage() {
 
   const fetchAll = async () => {
     if (!pageAccess.ready || !pageAccess.allowed) { setLoading(false); return }
+    const requestId = requestGuard.begin()
     setLoading(true)
     setLoadError('')
     try {
@@ -72,19 +74,26 @@ export default function BankAccountsPage() {
       ])
       if (accountError) throw accountError
       if (typeError) throw typeError
+      const confirmedCompanyId = await getCompanyId()
+      if (!requestGuard.isCurrent(requestId) || !pageAccess.ready || !pageAccess.allowed || confirmedCompanyId !== companyId) return
       setAccounts((accs as any) || [])
       setTypes(tps || [])
     } catch (error) {
+      if (!requestGuard.isCurrent(requestId)) return
       console.error('[Bank Accounts] load failed:', error)
       setAccounts([])
       setTypes([])
       setLoadError('ဘဏ်စာရင်းအချက်အလက် ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
     } finally {
-      setLoading(false)
+      if (requestGuard.isCurrent(requestId)) setLoading(false)
     }
   }
 
-  useEffect(() => { if (pageAccess.ready && pageAccess.allowed) void fetchAll() }, [pageAccess.ready, pageAccess.allowed])
+  useEffect(() => {
+    if (!pageAccess.ready || !pageAccess.allowed) { requestGuard.invalidate(); setAccounts([]); setTypes([]); setLoading(false); return }
+    void fetchAll()
+    return () => requestGuard.invalidate()
+  }, [pageAccess.ready, pageAccess.allowed])
 
   const totalBalance = accounts.reduce((s, a) => s + Number(a.current_balance || 0), 0)
 
