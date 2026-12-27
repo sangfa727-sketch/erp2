@@ -159,15 +159,37 @@ $reports$;
 
 reset role;
 do $acl$
+declare
+  v_table text;
+  v_count integer;
 begin
-  if has_table_privilege('anon','public.products','SELECT')
-     or has_table_privilege('anon','public.contacts','SELECT') then
-    raise exception 'Anonymous SELECT grant remains on products or contacts';
-  end if;
+  foreach v_table in array array[
+    'products','contacts','purchases','purchase_items','transactions',
+    'transaction_items','shipments','damaged_stock','damage_inventory','employees'
+  ] loop
+    select count(*) into v_count
+    from pg_policies
+    where schemaname='public' and tablename=v_table and cmd in ('SELECT','ALL');
+    if v_count <> 1 then
+      raise exception 'Expected exactly one non-bypass SELECT policy for %, found %', v_table, v_count;
+    end if;
+    if has_table_privilege('anon', format('public.%I',v_table), 'SELECT') then
+      raise exception 'Anonymous SELECT grant remains on %', v_table;
+    end if;
+  end loop;
   if has_function_privilege('anon','public.rpc_grn_page_v1(uuid,text,integer,integer)','EXECUTE')
      or has_function_privilege('anon','public.rpc_shipment_transaction_lookup_v1(uuid,integer)','EXECUTE')
      or has_function_privilege('anon','public.rpc_shipment_purchase_lookup_v1(uuid,integer)','EXECUTE') then
     raise exception 'Anonymous role can execute a bounded reference RPC';
+  end if;
+  if not exists (
+    select 1 from pg_proc p
+    where p.oid='public.rpc_grn_page_v1(uuid,text,integer,integer)'::regprocedure
+      and p.prosecdef
+      and p.proowner=(select oid from pg_roles where rolname='postgres')
+      and p.proconfig @> array['search_path=pg_catalog, public, pg_temp']
+  ) then
+    raise exception 'GRN bounded RPC security definer owner/search_path contract failed';
   end if;
 end
 $acl$;
