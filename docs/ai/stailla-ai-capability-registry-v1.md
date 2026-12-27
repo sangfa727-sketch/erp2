@@ -3,8 +3,8 @@
 **Status:** Initial source-grounded inventory; not a production AI enablement specification.  
 **Product:** Stailla ERP2 / Staillstock POS & Accounting Control  
 **Repository:** `sangfa727-sketch/erp2`  
-**Baseline branch/commit:** `main` / `7b9375718d8823352d601099258241e720cd62ef` (refreshed 2026-12-27; original inventory baseline `93d272a`, 2026-12-26)  
-**Production database inspected:** Supabase project `cyxunjciqhwifogxvehy`, read-only on 2026-12-26 (not re-inspected in the 2026-12-27 refresh); latest applied migration then reported: `20261225160525_shipment_cost_legacy_source_foundation`.  
+**Baseline branch/commit:** `main` / `ea8c15abe2a5fd9dcc3371543561d46091f5aa79` (refreshed 2026-12-27; prior refresh `7b93757`)  
+**Production database inspected:** Supabase project `cyxunjciqhwifogxvehy`, read-only on 2026-12-27; latest applied migration: `20261227130552_controlled_legacy_purchase_currency_classification`.  
 **Review boundary:** Repository and database source/history only. Authenticated Production UI workflows were not exercised in this run.
 
 > This registry records what source and migration evidence support. A UI component, RPC, migration file, green CI run, or design document alone does not prove that an end-to-end Production workflow is available. Unknown behavior remains explicitly unknown. This document does not authorize a model connection, AI Bubble enablement, Production migration, data repair, financial posting, or deployment.
@@ -155,3 +155,44 @@ Security issues #13, #14, and #15 were rechecked open on 2026-12-27, and
 Production database was **not** re-inspected in this refresh, so Production
 parity statements remain as of 2026-12-26. Section 8 remains the record of
 the original 2026-12-26 run and is not rewritten.
+
+## 10. Addendum 2026-12-27 — latest Main and Production parity refresh
+
+**Evidence boundary:** Main commit `ea8c15abe2a5fd9dcc3371543561d46091f5aa79` (merge PR #245), Supabase project read-only migration history, GitHub Actions runs for that exact Main SHA, and current AI gate/endpoint source. No authenticated Production UI session or financial transaction was used.
+
+### Manual ERP changes since the previous registry refresh (`7b93757`)
+
+| Source | Verified change | AI knowledge / maturity consequence |
+|---|---|---|
+| PR #242, commit `73e14b2` | Staff Auth identity provisioning was isolated into a narrow adapter and gained runtime tests for provisioning races, retry recovery, Auth outages, and metadata isolation. | Useful identity-provisioning reliability evidence; **does not resolve** the broader server-verifiable staff-session/company-context finding in Issue #13. Do not trust browser-supplied company context. |
+| PR #243, commit `13e0b2b` | Module-level read permission enforcement: permission-aware RLS/RPC boundaries, anonymous table/column grant revocation, POS product-search permission checks, scoped shipment transaction lookup, and PostgreSQL runtime tests for allowed/denied module reads. | Update role/module read rules. This is not proof of the full staff-session trust boundary or Company A/B E2E across all routes. |
+| PR #244, commit `606a450` | POS barcode scanner input isolation and camera stream cleanup; source-contract regression coverage. | POS operator guidance may mention scanner behavior only after UI verification; no accounting maturity change. |
+| PR #245, merge commit `ea8c15a` | GRN UI now derives effective permissions, fails closed during refresh, ignores stale permission responses, and gates Purchase lookups/create/delete actions on the required GRN/Purchases/Products permissions. | GRN role guidance must distinguish GRN history read from Purchase lookup and GRN create/delete actions. Backend/database enforcement remains authoritative. |
+
+### Updated workflow deltas
+
+- **Staff identity:** provisioning path has dedicated runtime tests, but issue #13 remains open. Browser-controlled `localStorage` / `staff_session` company context must not be treated as trusted identity. AI read/search remains blocked.
+- **Module read permissions:** Main now contains module-level permission enforcement and tests. This improves least-privilege evidence for specific module/RPC paths, but does not satisfy tenant-wide identity acceptance. No AI workflow advances to maturity 3.
+- **GRN / receiving:** UI permission dependencies are now explicit: GRN history access is distinct from Purchase reference lookup; creating GRN requires the GRN, Purchases, and Products permission combination in the UI contract; deleting GRN is separately gated. Do not infer role assignment or actual user's permission from UI visibility alone.
+- **POS / Sales:** scanner input/camera lifecycle reliability improved. Existing idempotent replay and ledger zero-value guard evidence remains; scanner changes do not prove sales accounting or refund E2E.
+- **Purchase currency:** Production migration history now includes `20261227123830_purchase_currency_foundation`, `20261227125847_purchase_currency_classification_permission`, and `20261227130552_controlled_legacy_purchase_currency_classification`. This proves these migration versions are recorded as applied; it does **not** prove the complete Purchase UI + permission + historical classification workflow in Production. Classification remains one-record-at-a-time with evidence/reason and no inferred currency or silent rewrite.
+
+### Current verification snapshot
+
+- Main exact SHA: `ea8c15abe2a5fd9dcc3371543561d46091f5aa79`.
+- GitHub Actions for that exact push SHA: 25 runs returned; all 25 completed with `success`, including ERP2 CI, module read permissions, GRN bounded reads, POS search, Bank Reconciliation aggregate, and ledger guard coverage.
+- No open PRs were returned by the repository-scoped open-PR search at this refresh. PR #231 is merged; this registry update is a source refresh, not a request to merge PR #231 again.
+- Supabase: `ACTIVE_HEALTHY`, PostgreSQL 17.11; live migration history ends at `20261227130552`.
+- Vercel latest returned Production deployment is READY but built from Main commit `1c0b9f8`, behind current Main `ea8c15a`. Vercel remains preview/test infrastructure only; no deployment was triggered.
+- `AI_FEATURES_ENABLED = false` remains in `src/components/ai/ChatBubbleGate.tsx`.
+- `src/app/api/ai/execute/route.ts` returns HTTP 404 with `Cache-Control: no-store`; the legacy service-role executor is not restored.
+- Security Issues #13, #14, and #15 remain open. In particular, the staff-session trust boundary and service-role route inventory are not accepted as resolved by the module-read-permission changes.
+- All workflow AI maturity levels remain **0**. Foundation documents/eval cases exist, but no provider has been run against the eval suite and no live AI data access is enabled.
+- No Production schema, data, migration, setting, deployment, or AI provider was changed during this refresh.
+
+### Next acceptance work
+
+1. Resolve and test the server-verifiable staff identity/company context boundary (Issue #13), without breaking existing staff login.
+2. Complete the service-role API inventory and route-by-route authenticated/signed-webhook review (Issue #15); keep AI POS retired until Issue #14 acceptance tests pass.
+3. Capture role-specific Production UI evidence for GRN, Purchase currency and POS before promoting any KB article to verified operator guidance.
+4. Keep Tool/Action Catalog and authorized live search blocked until identity and tenant negative tests pass.
