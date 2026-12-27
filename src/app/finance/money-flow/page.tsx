@@ -142,7 +142,9 @@ export default function MoneyFlowLedgerPage() {
       : { data: [] as any[], error: null }
 
     if (requestId !== loadSequence.current) return
-    const bankReconciliationResult = await supabase.rpc('rpc_get_bank_reconciliation_v1')
+    const bankReconciliationResult = pageAccess.permissions.includes('bank_accounts') || pageAccess.permissions.includes('all')
+      ? await supabase.rpc('rpc_get_bank_reconciliation_v1')
+      : { data: { accounts: [] }, error: null }
     if (requestId !== loadSequence.current) return
     const reconciliationAccounts = (bankReconciliationResult.data as any)?.accounts
     const queryResults = [sales, reversedSales, ar, ap, expenses, returns, banks, ledger, bankReconciliationResult]
