@@ -25,6 +25,7 @@ for (const handler of ['handleAddToCart', 'handleRemoveFromCart', 'handleUpdateP
 assert.match(page, /setCartItems\(\[\]\)/, 'permission loss must clear cart data');
 assert.match(page, /setShowPaymentModal\(false\)/, 'permission loss must close the payment modal');
 
+assert.match(page, /auth_user_id: posAuthUserId/, 'pending POS idempotency fingerprint must be bound to the submitting Auth user');
 assert.match(page, /authUserId: posAuthUserId/, 'POS receipt must be bound to the authenticated checkout user');
 assert.match(page, /companyId: posCompanyId/, 'POS receipt must be bound to the active company');
 assert.match(receipt, /usePagePermission\('pos'\)/, 'receipt route must require POS permission');
