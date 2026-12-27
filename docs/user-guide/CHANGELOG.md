@@ -25,3 +25,14 @@
 - Attempted live app access at https://erp2-seven.vercel.app; web access returned an internal access error. Production UI labels, role-specific availability, and end-to-end effects remain unverified.
 - Updated README index and verification status to reflect the newer evidence and blockers. No new procedural guide or PDF was published.
 - No Production writes, schema changes, migrations, app changes, deployments, or Actions schedule changes were made.
+
+
+## 2026-12-27
+- Re-read the current main user-guide pages and repository README.
+- Confirmed main HEAD ea8c15abe2a5fd9dcc3371543561d46091f5aa79 and identified the READY Vercel Production deployment at commit 1c0b9f886015f9612b077a83fdedc4f529b9cd26.
+- Compared deployed commit with main: main is 13 commits ahead; the newer GRN permission-aware UI and related auth/POS changes are not present in the deployed app.
+- Fetched the Production deployment and /login, /admin/products, /inventory, /pos routes. All returned HTTP 200, but only client-rendered shell HTML was available; authenticated UI behavior remains unverified.
+- Rechecked Production migration history and pg_proc catalog. Purchase Currency migrations and rpc_save_purchase_draft_currency_v1, rpc_purchase_lookup_v1, rpc_classify_legacy_purchase_currency_v1 now exist. Marked the former Purchase save RPC absence as resolved at catalog parity only.
+- Updated README and verification status. No procedural guide or PDF was published because authenticated Production UI/E2E testing remains unavailable.
+- Attempted direct main commit; GitHub rejected it with HTTP 409: “Changes must be made through a pull request. Required status check build is expected.” Per instruction, no PR was created. Prepared and committed the documentation-only changes on branch docs/stailla-guide-2026-12-27 instead.
+- No Production data writes, DDL, migration apply, app code changes, deployment changes, or GitHub Actions schedule changes were made.
