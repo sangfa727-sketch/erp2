@@ -417,9 +417,19 @@ export default function MoneyFlowLedgerPage() {
       caseTimelineSequence.current += 1
       caseActionSequence.current += 1
       setEntries([])
+      setOpeningBalances({})
+      setAuditIssues([])
+      setIntegritySummary(null)
+      setLastRefreshed(null)
       setDiscrepancyCases([])
+      setSelectedCaseId(null)
       setCaseEvents([])
+      setCaseError(null)
+      setLedgerDetails([])
+      setDetailGroup(null)
       setBankReconciliation([])
+      setCaseLoading(false)
+      setCaseEvidenceUploading(false)
     }
     return () => {
       loadSequence.current += 1
