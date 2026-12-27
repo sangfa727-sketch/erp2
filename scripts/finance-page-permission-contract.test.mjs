@@ -62,6 +62,7 @@ checks.push(['Sales Return permission loss clears private rows, lookups, and ope
 checks.push(['Sales Return customer and bank lookups require resolved permission and active modal', salesReturn.includes('!pageAccess.ready || !pageAccess.allowed || !modalOpen')])
 checks.push(['Sales Return transaction lookup and write action fail closed without permission', salesReturn.includes('if (!pageAccess.ready || !pageAccess.allowed || !txnSearch.trim()') && salesReturn.includes('if (!pageAccess.ready || !pageAccess.allowed || !modal || saving) return')])
 checks.push(['Sales Return stale voucher lookup cannot update state after permission loss', salesReturn.includes('const requestId = ++txnRequestRef.current') && salesReturn.includes('requestId !== txnRequestRef.current || !pageAccess.ready || !pageAccess.allowed')])
+checks.push(['Sales Return stale voucher lookup errors cannot update state after permission loss', salesReturn.includes('requestId === txnRequestRef.current && pageAccess.ready && pageAccess.allowed')])
 
 let failed = false
 for (const [name, ok] of checks) {
