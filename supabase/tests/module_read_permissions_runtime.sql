@@ -199,8 +199,17 @@ begin
     if v_count <> 1 then
       raise exception 'Expected exactly one non-bypass SELECT policy for %, found %', v_table, v_count;
     end if;
-    if has_table_privilege('anon', format('public.%I',v_table), 'SELECT') then
-      raise exception 'Anonymous SELECT grant remains on %', v_table;
+    if has_table_privilege('anon', format('public.%I',v_table), 'SELECT')
+       or has_table_privilege('anon', format('public.%I',v_table), 'INSERT')
+       or has_table_privilege('anon', format('public.%I',v_table), 'UPDATE')
+       or has_table_privilege('anon', format('public.%I',v_table), 'DELETE') then
+      raise exception 'Anonymous table-level privilege remains on %', v_table;
+    end if;
+    if exists (
+      select 1 from information_schema.column_privileges cp
+      where cp.table_schema='public' and cp.table_name=v_table and cp.grantee='anon'
+    ) then
+      raise exception 'Anonymous column-level privilege remains on %', v_table;
     end if;
   end loop;
   if has_function_privilege('anon','public.rpc_grn_page_v1(uuid,text,integer,integer)','EXECUTE')
