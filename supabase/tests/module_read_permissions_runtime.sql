@@ -1,0 +1,133 @@
+\set ON_ERROR_STOP on
+begin;
+select set_config('app.user_id','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',true);
+select set_config('app.company_id','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',true);
+set local role authenticated;
+
+-- POS Cashier: POS product and customer references work; unrelated module tables do not.
+select set_config('app.permissions','pos,customers,products',true);
+do $tests$
+declare n integer; v jsonb;
+begin
+  select count(*) into n from public.products;
+  if n <> 63 then raise exception 'POS product reference access failed: %', n; end if;
+  select count(*) into n from public.contacts where contact_type='Customer';
+  if n <> 1 then raise exception 'POS customer reference access failed: %', n; end if;
+  select count(*) into n from public.contacts where contact_type='Supplier';
+  if n <> 0 then raise exception 'POS Cashier can read Supplier contacts'; end if;
+  select count(*) into n from public.purchases;
+  if n <> 0 then raise exception 'POS Cashier can read Purchases'; end if;
+  select count(*) into n from public.purchase_items;
+  if n <> 0 then raise exception 'POS Cashier can read Purchase Items'; end if;
+  select count(*) into n from public.transactions;
+  if n <> 0 then raise exception 'POS Cashier can read Transactions'; end if;
+  select count(*) into n from public.transaction_items;
+  if n <> 0 then raise exception 'POS Cashier can read Transaction Items'; end if;
+  select count(*) into n from public.shipments;
+  if n <> 0 then raise exception 'POS Cashier can read Shipments'; end if;
+  select count(*) into n from public.damaged_stock;
+  if n <> 0 then raise exception 'POS Cashier can read Damaged Stock'; end if;
+  select count(*) into n from public.damage_inventory;
+  if n <> 0 then raise exception 'POS Cashier can read Damage Inventory'; end if;
+  select count(*) into n from public.employees;
+  if n <> 0 then raise exception 'POS Cashier can read Employees'; end if;
+  v := public.rpc_pos_products_search_v1('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','',1,50,false);
+  if jsonb_array_length(v->'products') <> 50 then raise exception 'POS product search RPC failed'; end if;
+end
+$tests$;
+
+-- POS product search RPC is independently permission-guarded, not just UI-gated.
+select set_config('app.permissions','customers',true);
+do $denied$
+begin
+  begin
+    perform public.rpc_pos_products_search_v1('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','',1,50,false);
+    raise exception 'POS product search accepted a user without POS permission';
+  exception when insufficient_privilege then null;
+  end;
+end
+$denied$;
+
+-- GRN-only Cashier can use GRN and see only its bounded PO/supplier/product projection.
+select set_config('app.permissions','grn',true);
+do $grn$
+declare n integer; v jsonb;
+begin
+  select count(*) into n from public.products;
+  if n <> 63 then raise exception 'GRN product reference access failed'; end if;
+  select count(*) into n from public.contacts where contact_type='Supplier';
+  if n <> 1 then raise exception 'GRN supplier reference access failed'; end if;
+  select count(*) into n from public.purchases;
+  if n <> 0 then raise exception 'GRN-only user can read full Purchases table'; end if;
+  v := public.rpc_grn_page_v1('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','',1,50);
+  if jsonb_array_length(v->'grns') <> 1
+     or v->'grns'->0->'purchase'->>'po_no' <> 'PO-001'
+     or v->'grns'->0->'supplier'->>'contact_name' <> 'GRN Supplier'
+     or v->'grns'->0->'items'->0->'product'->>'name' <> 'Product 0001' then
+    raise exception 'GRN bounded display projection failed: %', v;
+  end if;
+end
+$grn$;
+
+-- Shipments-only Cashier receives narrow transaction and PO references, not base tables.
+select set_config('app.permissions','shipments',true);
+do $shipments$
+declare n integer; v_id uuid; v_no text;
+begin
+  select count(*) into n from public.transactions;
+  if n <> 0 then raise exception 'Shipments-only user can read Transactions table'; end if;
+  select count(*) into n from public.purchases;
+  if n <> 0 then raise exception 'Shipments-only user can read Purchases table'; end if;
+  select l.id,l.trans_no into v_id,v_no
+  from public.rpc_shipment_transaction_lookup_v1('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',200) l;
+  if v_id is distinct from '40000000-0000-0000-0000-000000000001'::uuid or v_no <> 'TR-001' then
+    raise exception 'Shipment transaction reference RPC failed';
+  end if;
+  select l.id,l.po_no into v_id,v_no
+  from public.rpc_shipment_purchase_lookup_v1('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',200) l;
+  if v_id is distinct from '20000000-0000-0000-0000-000000000001'::uuid or v_no <> 'PO-001' then
+    raise exception 'Shipment purchase reference RPC failed';
+  end if;
+end
+$shipments$;
+
+-- Purchases permission continues to expose purchase records and supplier/product references.
+select set_config('app.permissions','purchases',true);
+do $purchases$
+declare n integer;
+begin
+  select count(*) into n from public.purchases;
+  if n <> 1 then raise exception 'Purchases read permission failed'; end if;
+  select count(*) into n from public.purchase_items;
+  if n <> 1 then raise exception 'Purchase items read permission failed'; end if;
+  select count(*) into n from public.contacts where contact_type='Supplier';
+  if n <> 1 then raise exception 'Purchase supplier reference read failed'; end if;
+end
+$purchases$;
+
+-- Employees and damaged-stock records remain module-specific.
+select set_config('app.permissions','employees',true);
+do $employees$
+declare n integer;
+begin
+  select count(*) into n from public.employees;
+  if n <> 0 then raise exception 'Employees fixture should be empty'; end if;
+end
+$employees$;
+
+reset role;
+do $acl$
+begin
+  if has_table_privilege('anon','public.products','SELECT')
+     or has_table_privilege('anon','public.contacts','SELECT') then
+    raise exception 'Anonymous SELECT grant remains on products or contacts';
+  end if;
+  if has_function_privilege('anon','public.rpc_grn_page_v1(uuid,text,integer,integer)','EXECUTE')
+     or has_function_privilege('anon','public.rpc_shipment_transaction_lookup_v1(uuid,integer)','EXECUTE')
+     or has_function_privilege('anon','public.rpc_shipment_purchase_lookup_v1(uuid,integer)','EXECUTE') then
+    raise exception 'Anonymous role can execute a bounded reference RPC';
+  end if;
+end
+$acl$;
+rollback;
+select 'Module read permissions PostgreSQL 17 runtime: passed' as result;
