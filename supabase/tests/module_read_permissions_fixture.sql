@@ -4,6 +4,7 @@ do $roles$
 begin
   if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated nologin; end if;
   if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon nologin; end if;
+  if not exists (select 1 from pg_roles where rolname = 'service_role') then create role service_role nologin; end if;
 end
 $roles$;
 
@@ -113,6 +114,12 @@ insert into public.purchase_items(id,purchase_id,product_id,qty,received_qty)
 values ('30000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000001',1,0);
 insert into public.transactions(id,company_id,trans_no,is_posted)
 values ('40000000-0000-0000-0000-000000000001','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','TR-001',true);
+insert into public.transaction_items(id,transaction_id)
+values ('41000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000001');
+insert into public.shipments(id,company_id) values ('42000000-0000-0000-0000-000000000001','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
+insert into public.damaged_stock(id,company_id) values ('43000000-0000-0000-0000-000000000001','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
+insert into public.damage_inventory(id,company_id) values ('44000000-0000-0000-0000-000000000001','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
+insert into public.employees(id,company_id) values ('45000000-0000-0000-0000-000000000001','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
 insert into public.grn(id,company_id,grn_no,supplier_id,purchase_id)
 values ('50000000-0000-0000-0000-000000000001','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','GRN-001',
 '10000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000001');
