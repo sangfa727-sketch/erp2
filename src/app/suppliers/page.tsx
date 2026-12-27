@@ -34,6 +34,7 @@ export default function SuppliersPage() {
   const createRequestKeyRef = useRef<string | null>(null)
   const [modal, setModal] = useState<any>(null)
   const [saving, setSaving] = useState(false)
+  const saveRequestRef = useRef(0)
   const [msg, setMsg] = useState('')
   const [confirmState, setConfirmState] = useState<{open:boolean;msg:string;cb:()=>void}>({open:false,msg:'',cb:()=>{}})
   const showConfirm = (msg: string, cb: ()=>void) => setConfirmState({open:true,msg,cb})
@@ -83,6 +84,8 @@ export default function SuppliersPage() {
   useEffect(() => {
     if (!pageAccess.ready || !pageAccess.allowed) {
       requestGuard.invalidate()
+      saveRequestRef.current += 1
+      setSaving(false)
       setContacts([]); setTotalCount(0); setTotalBalance(0); setTotalWithDebt(0)
       setHasMore(false); setCompanyId(''); setModal(null); setConfirmState(state => ({...state, open:false})); setMsg(''); setLoading(false)
       return
@@ -94,10 +97,12 @@ export default function SuppliersPage() {
   const handleSave = async () => {
     if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
     if (!String(modal?.contact_name || '').trim()) { setMsg('နာမည် ထည့်ပါ'); return }
+    const saveRequestId = ++saveRequestRef.current
     setSaving(true)
     setMsg('')
     try {
       const cid = await getCompanyId()
+      if (saveRequestId !== saveRequestRef.current || !pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
       if (!cid) throw new Error('Missing company context')
       const payload = {
         contact_name: String(modal.contact_name).trim(), contact_type: 'Supplier',
@@ -106,9 +111,11 @@ export default function SuppliersPage() {
         internal_remarks: modal.internal_remarks || null,
       }
       if (modal.id) {
+        if (saveRequestId !== saveRequestRef.current || !pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
         const result = await supabase.from('contacts').update(payload).eq('id', modal.id).eq('company_id', cid)
         if (result.error) throw result.error
       } else {
+        if (saveRequestId !== saveRequestRef.current || !pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
         const requestKey = createRequestKeyRef.current || crypto.randomUUID()
         createRequestKeyRef.current = requestKey
         const { data, error } = await supabase.rpc('rpc_create_contact_v1', {
@@ -125,14 +132,16 @@ export default function SuppliersPage() {
         if (!data?.success || !data?.contact?.id) throw new Error('Contact creation did not return a saved record')
         createRequestKeyRef.current = null
       }
+      if (saveRequestId !== saveRequestRef.current || !pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
       setModal(null)
       setMsg('')
       void fetchAll()
     } catch (error) {
+      if (saveRequestId !== saveRequestRef.current || !pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
       console.error('[Suppliers] save failed:', error)
       setMsg('Supplier အချက်အလက် သိမ်းဆည်း၍မရပါ။ ပြန်လည်ကြိုးစားပါ။')
     } finally {
-      setSaving(false)
+      if (saveRequestId === saveRequestRef.current) setSaving(false)
     }
   }
 
