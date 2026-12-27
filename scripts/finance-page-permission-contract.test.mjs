@@ -39,6 +39,18 @@ checks.push(['Money Flow automatic discrepancy persistence remains behind the pe
 checks.push(['Money Flow reconciliation RPC retains its backend money_flow permission guard', moneyFlowGuardMigration.includes("fn_assert_manual_permission(array['money_flow']::text[])")])
 checks.push(['bank reconciliation RPC retains its backend bank_accounts permission guard', bankReconciliationMigration.includes("fn_assert_manual_permission(ARRAY['bank_accounts']::text[])")])
 
+
+const requestGuard = read('src/lib/use-page-permission.ts')
+checks.push(['shared request guard invalidates stale async page reads', requestGuard.includes('usePageRequestGuard') && requestGuard.includes('sequence.current === requestId') && requestGuard.includes('return { begin, isCurrent, invalidate }')])
+for (const [name, , path] of pages.filter(([name]) => ['ar', 'ap', 'bank_accounts', 'expenses'].includes(name))) {
+  const source = read(path)
+  checks.push([name + ' loader generation-checks async results before state commit', source.includes('requestGuard.begin()') && source.includes('requestGuard.isCurrent(requestId)')])
+  checks.push([name + ' permission loss invalidates pending requests and clears private data', source.includes('requestGuard.invalidate()') && source.includes('setLoading(false)')])
+  if (name === 'ar') checks.push(['AR pagination also checks current permission and request generation', source.includes('const loadMoreRows') && source.includes('!pageAccess.ready || !pageAccess.allowed || !hasMoreRows') && source.includes('requestGuard.isCurrent(requestId)')])
+  if (name === 'bank_accounts' || name === 'expenses') checks.push([name + ' revalidates active company immediately before state commit', source.includes('const confirmedCompanyId = await getCompanyId()') && source.includes('confirmedCompanyId !== companyId') || source.includes('confirmedCompanyId !== cid')])
+}
+checks.push(['Money Flow skips AR/AP/Expense/Return reads without the matching module permission', moneyFlow.includes("hasSourcePermission('ar') ? supabase.from('ar_payments')") && moneyFlow.includes("hasSourcePermission('ap') ? supabase.from('ap_payments')") && moneyFlow.includes("hasSourcePermission('expenses') ? supabase.from('expenses')") && moneyFlow.includes("hasSourcePermission('sales_return') ? supabase.from('sales_returns')")])
+
 let failed = false
 for (const [name, ok] of checks) {
   console.log((ok ? 'PASS ' : 'FAIL ') + name)
