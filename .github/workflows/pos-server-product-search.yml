@@ -4,6 +4,7 @@ on:
     branches:
       - main
       - 'feature/pos-server-product-search-phase1'
+      - 'fix/cashier-module-read-permissions'
   pull_request:
     branches:
       - main
