@@ -57,7 +57,12 @@ export default function ReceiptPage() {
           return
         }
         const parsed = JSON.parse(data)
-        if (!user?.id || !companyId || parsed?.authUserId !== user.id || parsed?.companyId !== companyId) {
+        if (!user?.id || !companyId) {
+          setReceipt(null)
+          setReceiptLoading(false)
+          return
+        }
+        if (parsed?.authUserId !== user.id || parsed?.companyId !== companyId) {
           localStorage.removeItem('pos_last_receipt')
           setReceipt(null)
           setReceiptLoading(false)
