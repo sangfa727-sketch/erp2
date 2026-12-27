@@ -3,13 +3,14 @@ import { expect, test, type Page } from '@playwright/test'
 const password = 'Currency-E2E-Only!'
 const companyId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
 const ownerAuthUserId = 'aaaaaaaa-1111-4aaa-8aaa-aaaaaaaaaaaa'
+const noPosAuthUserId = 'bbbbbbbb-3333-4bbb-8bbb-bbbbbbbbbbbb'
 
 async function loginAs(page: Page, email: string) {
   await page.goto('/login')
   await page.getByPlaceholder('admin@company.com').fill(email)
   await page.getByPlaceholder('••••••••').fill(password)
   await page.getByRole('button', { name: /ဝင်မည်/ }).click()
-  await expect(page).toHaveURL(/\/dashboard$/)
+  await expect(page).toHaveURL(/\\/dashboard$/)
   await page.locator('[data-stailla-transition="true"]').waitFor({ state: 'detached', timeout: 20000 })
 }
 
@@ -17,7 +18,7 @@ test.beforeEach(async ({ request }) => {
   await request.post('http://127.0.0.1:54321/__test/reset')
 })
 
-test('Cashier without POS permission cannot open direct POS or receipt routes', async ({ page }) => {
+test('Cashier without POS permission reaches explicit denied states on direct POS and receipt routes', async ({ page }) => {
   let productSearchRequests = 0
   page.on('request', request => {
     if (request.url().includes('/rest/v1/rpc/rpc_pos_products_search_v1')) productSearchRequests += 1
@@ -26,14 +27,30 @@ test('Cashier without POS permission cannot open direct POS or receipt routes', 
   await loginAs(page, 'cashier-no-pos@pos.test')
 
   await page.goto('/pos')
-  // The guard must prevent POS child UI and product reads even if the layout
-  // or permission-state copy changes.
+  await expect(page.getByText('POS အသုံးပြုရန် သက်ဆိုင်ရာ Permission မရှိပါ။')).toBeVisible()
   await expect(page.locator('.pos-search')).toHaveCount(0)
   expect(productSearchRequests).toBe(0)
 
+  const deniedReceipt = {
+    transactionId: 'TR-NO-POS-PRIVATE',
+    companyId,
+    authUserId: noPosAuthUserId,
+    companyName: 'Private E2E Company',
+    items: [{ name: 'No POS Private Item', quantity: 1, unit_price: 1000, subtotal: 1000 }],
+    totalAmount: 1000,
+    amountPaid: 1000,
+    customerName: 'No POS Private Customer',
+    paymentType: 'cash',
+    createdAt: '2026-12-28T00:00:00.000Z',
+  }
+  await page.evaluate(payload => localStorage.setItem('pos_last_receipt', JSON.stringify(payload)), deniedReceipt)
+
   await page.goto('/pos/receipt')
-  await expect(page.getByText('Owner Private Customer')).toHaveCount(0)
-  await expect(page.getByText('Owner Private Item')).toHaveCount(0)
+  await expect(page.getByText('Receipt ကြည့်ရန် POS Permission မရှိပါ။')).toBeVisible()
+  await expect(page.getByText('No POS Private Customer')).toHaveCount(0)
+  await expect(page.getByText('No POS Private Item')).toHaveCount(0)
+  expect(await page.evaluate(() => localStorage.getItem('pos_last_receipt'))).toBe(JSON.stringify(deniedReceipt))
+  expect(productSearchRequests).toBe(0)
 })
 
 test('Cashier with POS permission can open the POS route and load its bounded product search', async ({ page }) => {
