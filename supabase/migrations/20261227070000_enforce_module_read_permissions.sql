@@ -31,7 +31,7 @@ using (
   company_id = public.current_company_id()
   and not coalesce(is_deleted, false)
   and public.fn_has_manual_permission(array[
-    'products','pos','inventory','purchases','grn',
+    'products','pos','inventory','purchases',
     'sales_return','damaged_stock','reports','ar'
   ]::text[])
 );
@@ -49,12 +49,12 @@ using (
     )
     or (
       lower(btrim(coalesce(contact_type, ''))) = 'supplier'
-      and public.fn_has_manual_permission(array['suppliers','purchases','grn','ap','damaged_stock']::text[])
+      and public.fn_has_manual_permission(array['suppliers','purchases','ap','damaged_stock']::text[])
     )
     or (
       lower(btrim(coalesce(contact_type, ''))) = 'both'
       and public.fn_has_manual_permission(array[
-        'customers','pos','sales_return','ar','suppliers','purchases','grn','ap','damaged_stock'
+        'customers','pos','sales_return','ar','suppliers','purchases','ap','damaged_stock'
       ]::text[])
     )
   )
