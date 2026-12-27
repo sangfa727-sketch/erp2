@@ -122,7 +122,7 @@ values ('00000000-0000-0000-0000-000000000201','bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbb
 insert into public.products(id,company_id,name,unit,sku,stock_qty,selling_price,base_cost,is_deleted)
 values ('00000000-0000-0000-0000-000000000202','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','Deleted product','pcs','DEL-1',1,100,50,true);
 
-insert into public.contacts values
+insert into public.contacts(id,company_id,contact_name,contact_type,is_deleted) values
 ('10000000-0000-0000-0000-000000000001','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','POS Customer','Customer',false),
 ('10000000-0000-0000-0000-000000000002','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','GRN Supplier','Supplier',false),
 ('10000000-0000-0000-0000-000000000003','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','Deleted Supplier','Supplier',true);
