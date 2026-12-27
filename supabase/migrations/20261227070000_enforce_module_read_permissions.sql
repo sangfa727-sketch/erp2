@@ -198,6 +198,7 @@ begin
             from public.grn_items gi
             left join public.products pr
               on pr.id = gi.product_id and pr.company_id = v_company_id
+              and not coalesce(pr.is_deleted, false)
             where gi.grn_id = g.id
           ), '[]'::jsonb)
         ) order by g.received_date desc, g.id desc
@@ -207,6 +208,7 @@ begin
         from public.grn g0
         left join public.contacts c0
           on c0.id = g0.supplier_id and c0.company_id = v_company_id
+          and not coalesce(c0.is_deleted, false)
         left join public.purchases p0
           on p0.id = g0.purchase_id and p0.company_id = v_company_id
         where g0.company_id = v_company_id
@@ -221,6 +223,7 @@ begin
       ) g
       left join public.contacts c
         on c.id = g.supplier_id and c.company_id = v_company_id
+          and not coalesce(c.is_deleted, false)
       left join public.purchases p
         on p.id = g.purchase_id and p.company_id = v_company_id
     ), '[]'::jsonb),
