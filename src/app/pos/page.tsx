@@ -155,8 +155,11 @@ export default function POSPage() {
       const { data: rpcResult, error } = await supabase.rpc('rpc_post_pos_sale_from_draft_v2', {
         p_request_id: requestId, p_idempotency_key: requestId + '-pos', p_draft: draft
       })
-      const { data: { user: confirmedAuthUser } } = await supabase.auth.getUser()
-      if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed || confirmedAuthUser?.id !== posAuthUserId) return
+      const [{ data: { user: confirmedAuthUser } }, confirmedCompanyId] = await Promise.all([
+        supabase.auth.getUser(),
+        getCompanyId(),
+      ])
+      if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed || confirmedAuthUser?.id !== posAuthUserId || confirmedCompanyId !== posCompanyId) return
       if (error) throw error
       if (rpcResult?.status !== 'POSTED' || !rpcResult?.transaction_id) {
         throw new Error('POS posting was not confirmed by the database')
@@ -183,8 +186,11 @@ export default function POSPage() {
     try {
       const { data: companyInfo } = await supabase.from('companies')
         .select('name,address,phone').eq('id', posCompanyId).maybeSingle()
-      const { data: { user: receiptAuthUser } } = await supabase.auth.getUser()
-      if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed || receiptAuthUser?.id !== posAuthUserId) return
+      const [{ data: { user: receiptAuthUser } }, receiptCompanyId] = await Promise.all([
+        supabase.auth.getUser(),
+        getCompanyId(),
+      ])
+      if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed || receiptAuthUser?.id !== posAuthUserId || receiptCompanyId !== posCompanyId) return
       localStorage.setItem('pos_last_receipt', JSON.stringify({
         transactionId: postedTransactionId || requestId,
         companyId: posCompanyId,
