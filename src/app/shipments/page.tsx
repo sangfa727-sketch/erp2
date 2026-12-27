@@ -109,7 +109,7 @@ export default function ShipmentsPage() {
           p_page_size: 50,
         }),
         supabase.rpc('rpc_shipment_purchase_lookup_v1', { p_company_id: cid, p_page_size: 200 }),
-        supabase.from('transactions').select('id,trans_no').eq('company_id',cid).eq('is_posted',true).order('created_at',{ascending:false}).limit(200),
+        supabase.rpc('rpc_shipment_transaction_lookup_v1', { p_company_id: cid, p_page_size: 200 }),
         supabase.from('currency_master').select('currency_code,currency_name,minor_unit').eq('is_active',true).order('currency_code'),
       ])
       if (error) throw error
