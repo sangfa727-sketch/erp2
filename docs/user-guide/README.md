@@ -4,7 +4,7 @@
 
 > **အရေးကြီး:** Repository source၊ Database routine သို့မဟုတ် migration ရှိရုံဖြင့် Production အသုံးပြုနိုင်သော feature ဟု မသတ်မှတ်ပါ။ Production UI ကို ဝင်ရောက်စစ်ဆေးပြီး UI label၊ role/permission၊ persistence၊ stock/ledger effect နှင့် error path ကို အတည်ပြုပြီးမှ လုပ်ဆောင်နည်းအဆင့်ဆင့်ကို ထုတ်ပြန်မည်။
 
-## လက်ရှိအခြေအနေ — 2026-12-25
+## လက်ရှိအခြေအနေ — 2026-12-27
 
 **Production end-to-end workflow အဖြစ် အတည်ပြုပြီးသော guide မရှိသေးပါ။** ယနေ့ repository နှင့် RetailERP Supabase Production project ကို read-only စစ်ဆေးနိုင်ခဲ့သော်လည်း authenticated Production UI ကို မဖွင့်နိုင်သေးပါ။ အောက်ပါအချက်များသည် source/database evidence သာဖြစ်ပြီး user လက်တွေ့လုပ်ဆောင်နည်း မဟုတ်ပါ။
 
@@ -12,8 +12,8 @@
 |---|---|---|
 | Product Master | UI source တွင် create/update/archive နှင့် Opening Stock UI ပါရှိသည်။ DB တွင် manual product၊ opening-stock routines ရှိသည်။ | UI/E2E မစစ်ရသေး |
 | Inventory Adjustment | UI/DB routines ရှိကြောင်း ယခင် source inventory တွင်တွေ့ရှိထားသည်။ ယနေ့ runtime workflow မစစ်ရသေး။ | မအတည်ပြုရသေး |
-| Purchase | UI သည် page/lookup/delete/classification နှင့် save အတွက် RPC များခေါ်သည်။ Source က rpc_save_purchase_draft_currency_v1 ကိုခေါ်သော်လည်း Production DB တွင် အမည်တူ routine မတွေ့ပါ။ DB တွင် rpc_save_purchase_draft_v2 ရှိခြင်းက အစားထိုးအသုံးပြုနိုင်ကြောင်း မသက်သေပြပါ။ | Save workflow blocker; မရေးရသေး |
-| GRN | UI သည် bounded read RPC များနှင့် rpc_create_grn_v2 ကိုခေါ်သည်။ Production DB တွင် ဆက်စပ် routine များရှိသည်။ Foreign-currency Purchase အတွက် GRN ကို UI source က ပိတ်ထားသည်။ | UI/E2E မစစ်ရသေး |
+| Purchase | Production deployment source နှင့် main source နှစ်ခုစလုံးတွင် currency save RPC call ပါရှိသည်။ 2026-12-27 Production DB တွင် rpc_save_purchase_draft_currency_v1 နှင့် classification RPC ကို တွေ့ရှိပြီး Purchase Currency migrations လည်း apply ဖြစ်နေသည်။ | RPC/migration parity ပြန်လည်အတည်ပြုပြီး; authenticated UI/E2E မစစ်ရသေး |
+| GRN | Production deployment source တွင် GRN page ရှိသည်။ Current main တွင် GRN/Purchases/Products permission dependency ကို UI က ထပ်မံ enforce လုပ်ထားသော်လည်း ယင်းပြင်ဆင်ချက်သည် လက်ရှိ Production deployment ထဲ မပါသေးပါ။ | Production E2E မစစ်ရသေး; main/deployment ကွာဟချက်ရှိ |
 | POS Sales | POS UI နှင့် posting routine ရှိသည်။ | Runtime/ledger မစစ်ရသေး |
 | Purchase Reconciliation | /purchase-reconciliation page source နှင့် DB prepare/review/list routines ရှိသည်။ သီးခြား permission လိုအပ်ပြီး annotation/review သည် Ledger၊ Stock၊ Payment ကို မပြင်ဆင်ကြောင်း page က ဖော်ပြသည်။ | Production route visibility/access မစစ်ရသေး |
 | AR / AP / Expenses / Money Flow | Source routes နှင့် အချို့ DB routines ရှိသည်။ | End-to-end မစစ်ရသေး |
@@ -67,3 +67,16 @@
 - Shipment page source နှင့် shipment/trip/cost ဆိုင်ရာ Production routines များကို တွေ့ရှိသည်။ အသုံးပြုသူလုပ်ငန်းစဉ်အဖြစ် မအတည်ပြုရသေးပါ။
 - Purchase legacy currency classification ကို main source တွင် UI/RPC integration ပါဝင်လာသော်လည်း သက်ဆိုင်ရာ Purchase Currency Foundation နှင့် classification migrations များကို Production migration history တွင် မတွေ့ရပါ။ ထို့ကြောင့် Production အသုံးပြုနိုင်သည်ဟု မရေးရ။
 - Production UI URL ကို web access ဖြင့် မဖွင့်နိုင်ခဲ့သဖြင့် authenticated screen နှင့် workflow များအားလုံး unverified အဖြစ် ဆက်လက်ထားသည်။
+
+
+## နောက်ဆုံး Production alignment checkpoint — 2026-12-27
+
+ဤ checkpoint သည် အထက်ပါ 2026-12-25 နှင့် 2026-12-26 checkpoint များတွင် ဖော်ပြထားသော ယခင်အခြေအနေများကို လက်ရှိစစ်ဆေးချက်အရ အစားထိုးသည်။
+
+- GitHub main HEAD: ea8c15abe2a5fd9dcc3371543561d46091f5aa79 (2026-12-27 11:18:40 UTC)။
+- Vercel Production deployment: dpl_3jPXzADr1sJqHM7xPWTtK1k8hySS, READY, deployed commit 1c0b9f886015f9612b077a83fdedc4f529b9cd26 (2026-12-26 22:44:15 UTC)။
+- GitHub compare အရ Production deployment သည် main ထက် 13 commits နောက်ကျနေသည်။ ကွာဟချက်တွင် GRN role/permission-aware UI gating၊ staff-login၊ POS product search နှင့် module read permission ဆိုင်ရာ ပြင်ဆင်ချက်များ ပါဝင်သည်။
+- Production DB migration history တွင် Purchase Currency Foundation နှင့် classification permission migrations များ ပါဝင်သည်။ Read-only catalog query တွင် rpc_save_purchase_draft_currency_v1, rpc_purchase_lookup_v1 နှင့် rpc_classify_legacy_purchase_currency_v1 ရှိကြောင်း အတည်ပြုခဲ့သည်။ ယခင် Purchase Save RPC absence blocker ကို catalog-parity အဆင့်တွင် ပိတ်နိုင်သည်။ Runtime success နှင့် accounting/stock effect ကို E2E သက်သေမပြုပါ။
+- Production deployment URL နှင့် erp2-seven.vercel.app တို့သည် HTTP 200 ပြန်ပေးသည်။ /login, /admin/products, /inventory, /pos routes များလည်း HTTP 200 ဖြစ်သော်လည်း response သည် client-rendered Next.js shell ဖြစ်သည်။ Authenticated browser session မရှိသဖြင့် form controls၊ menu visibility၊ live data နှင့် transaction behavior ကို မစမ်းသပ်နိုင်ခဲ့ပါ။
+- ထို့ကြောင့် Production UI/E2E verified procedure မရှိသေးပါ။ PDF မထုတ်သေးပါ။
+- DB SELECT/catalog inspection နှင့် Vercel deployment inspection သာပြုလုပ်ခဲ့သည်။ App code၊ DB data/schema၊ migration၊ deployment သို့မဟုတ် Actions schedule မပြောင်းခဲ့ပါ။
