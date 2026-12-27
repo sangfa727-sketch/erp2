@@ -32,10 +32,11 @@ for (const [name, permission, path] of pages) {
     name + ' refreshes data only after permission resolution',
     source.includes('if (pageAccess.ready && pageAccess.allowed) void ' + (name === 'money-flow' ? 'load()' : 'fetchAll()')),
   ])
+  const effects = [...source.matchAll(/useEffect\\(\\(\\) => \\{([\\s\\S]*?)\\}, \\[[^\\]]*\\]\\)/g)].map(match => match[1])
   checks.push([
-    name + ' has no unguarded initial data-fetch effect',
-    !(/useEffect\\(\\(\\)\\s*=>\\s*fetchAll\\(\\)/.test(source)) &&
-      !(/useEffect\\(\\(\\)\\s*=>\\s*\\{\\s*fetchAll\\(\\)/.test(source)),
+    name + ' every data-fetch effect checks the effective permission first',
+    effects.filter(body => body.includes('fetchAll()')).every(body => body.includes('pageAccess.ready && pageAccess.allowed')) &&
+      (name !== 'money-flow' || effects.filter(body => body.includes('load()')).every(body => body.includes('pageAccess.ready && pageAccess.allowed'))),
   ])
   checks.push([
     name + ' renders a permission-denied state for direct URL access',
