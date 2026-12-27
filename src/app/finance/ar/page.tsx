@@ -1,4 +1,5 @@
 'use client'
+import { usePagePermission, usePageRequestGuard } from '@/lib/use-page-permission'
 import ERPModal from '@/components/ui/ERPModal'
 import ERPDatePicker from '@/components/ui/ERPDatePicker'
 import ERPSelect from '@/components/ui/ERPSelect'
@@ -98,6 +99,8 @@ const getARReviewLabel = (status: string, t: any) => ({
 }[status] || status.replace(/_/g, ' '))
 
 export default function ARPage() {
+  const pageAccess = usePagePermission('ar')
+  const requestGuard = usePageRequestGuard()
   const { t } = useI18n()
   const supabase = createClient() // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS
   const [creditSales, setCreditSales] = useState<CreditSale[]>([])
@@ -323,11 +326,15 @@ export default function ARPage() {
   }
 
   const fetchAll = async () => {
+    if (!pageAccess.ready || !pageAccess.allowed) { setLoading(false); return }
+    const requestId = requestGuard.begin()
+    setLoadingMore(false)
     setLoading(true)
     setLoadError('')
     let requestedCompanyId: string | null = null
     try {
       const cid = await getCompanyId()
+      if (!requestGuard.isCurrent(requestId) || !pageAccess.ready || !pageAccess.allowed) return
       requestedCompanyId = cid || null
       if (!cid) {
         setCreditSales([])
@@ -375,6 +382,7 @@ export default function ARPage() {
       const initialCompanyId = cid
       requestedCompanyId = null
       const confirmedCompanyId = await getCompanyId()
+      if (!requestGuard.isCurrent(requestId) || !pageAccess.ready || !pageAccess.allowed) return
       if (confirmedCompanyId !== initialCompanyId) throw new Error('Active company changed during AR refresh')
       requestedCompanyId = initialCompanyId
       setCreditSales(credits)
@@ -390,6 +398,7 @@ export default function ARPage() {
       setAllCustomers((custs as any)||[])
       setLoadedCompanyId(cid)
     } catch (error) {
+      if (!requestGuard.isCurrent(requestId)) return
       const diagnostic = error as { code?: unknown; message?: unknown; details?: unknown; hint?: unknown }
       const errorCode = typeof diagnostic?.code === 'string' && diagnostic.code.trim() ? diagnostic.code : 'UNKNOWN'
       console.error('[AR] load failed:', {
@@ -414,21 +423,25 @@ export default function ARPage() {
       }
       setLoadError(`ရရန်ရှိငွေစာရင်း ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။ (Error Code: ${errorCode})`)
     } finally {
-      setLoading(false)
+      if (requestGuard.isCurrent(requestId)) setLoading(false)
     }
   }
 
   const loadMoreRows = async () => {
-    if (!hasMoreRows || loadingMore) return
+    if (!pageAccess.ready || !pageAccess.allowed || !hasMoreRows || loadingMore) return
+    const requestId = requestGuard.begin()
     setLoadingMore(true)
     try {
       const cid = await getCompanyId()
+      if (!requestGuard.isCurrent(requestId) || !pageAccess.ready || !pageAccess.allowed) return
       if (!cid) {
         // Reuse the full refresh's no-company path to clear any prior tenant snapshot.
+        setLoadingMore(false)
         await fetchAll()
         return
       }
       if (cid !== loadedCompanyId) {
+        setLoadingMore(false)
         await fetchAll()
         return
       }
@@ -437,6 +450,7 @@ export default function ARPage() {
         p_offset: loadedRows,
       })
       if (reconciliationError) throw reconciliationError
+      if (!requestGuard.isCurrent(requestId) || !pageAccess.ready || !pageAccess.allowed) return
       const rows = ((reconciliation as any)?.rows || []) as ARReconciliationRow[]
       const verifiedRows = rows.filter(row => row.status === 'verified' && Number(row.outstanding_balance) > 0.01)
       const transactionIds = verifiedRows.map(row => row.transaction_id)
@@ -453,6 +467,7 @@ export default function ARPage() {
         } : null
       }).filter(Boolean) as CreditSale[]
       const confirmedCompanyId = await getCompanyId()
+      if (!requestGuard.isCurrent(requestId) || !pageAccess.ready || !pageAccess.allowed) return
       if (confirmedCompanyId !== cid || confirmedCompanyId !== loadedCompanyId) {
         await fetchAll()
         return
@@ -464,15 +479,22 @@ export default function ARPage() {
       setLoadedRows(previous => previous + rows.length)
       setHasMoreRows(Boolean((reconciliation as any)?.has_more))
     } catch (error) {
+      if (!requestGuard.isCurrent(requestId)) return
       console.error('[AR] load more failed:', error)
       setLoadError('နောက်ထပ် AR စာရင်းများ ရယူ၍မရပါ။ ပြန်ကြိုးစားပါ။')
     } finally {
-      setLoadingMore(false)
+      if (requestGuard.isCurrent(requestId)) setLoadingMore(false)
     }
   }
 
   useEffect(() => {
-    fetchAll()
+    if (!pageAccess.ready || !pageAccess.allowed) {
+      requestGuard.invalidate()
+      setLoadingMore(false)
+      setCreditSales([]); setReviewRows([]); setCustomerReconciliation([]); setBankAccounts([]); setPayments([]); setAllCustomers([]); setLoadedCompanyId(null); setLoading(false)
+      return
+    }
+    void fetchAll()
     try {
       const raw = sessionStorage.getItem('erp2:ar:batch-pending')
       if (raw) {
@@ -488,7 +510,7 @@ export default function ARPage() {
         }
       }
     } catch {}
-  }, [])
+  }, [pageAccess.ready, pageAccess.allowed])
 
   // Group credit sales by customer
   const customerMap = new Map<string, { name: string; sales: CreditSale[]; totalDebt: number }>()
@@ -616,6 +638,10 @@ export default function ARPage() {
       setSaving(false)
     }
   }
+
+
+  if (!pageAccess.ready) return <AppLayout><div role="status" className="p-6 text-sm text-ink-muted">လုပ်ပိုင်ခွင့် စစ်ဆေးနေပါသည်…</div></AppLayout>
+  if (!pageAccess.allowed) return <AppLayout><div role="alert" className="p-6 text-sm text-danger">ဤစာမျက်နှာကို ကြည့်ရှုရန် သက်ဆိုင်ရာ Permission မရှိပါ။</div></AppLayout>
 
   return (
     <AppLayout>

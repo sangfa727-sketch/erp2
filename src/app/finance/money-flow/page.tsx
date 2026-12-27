@@ -1,4 +1,5 @@
 'use client'
+import { usePagePermission } from '@/lib/use-page-permission'
 
 import ERPDatePicker from '@/components/ui/ERPDatePicker'
 import Button from '@/components/ui/Button'
@@ -32,6 +33,7 @@ const localDateISO = (date = new Date()) => {
 }
 
 export default function MoneyFlowLedgerPage() {
+  const pageAccess = usePagePermission('money_flow')
   const supabase = createClient()
   const [entries, setEntries] = useState<Entry[]>([])
   const [loading, setLoading] = useState(true)
@@ -60,6 +62,7 @@ export default function MoneyFlowLedgerPage() {
   const [bankReconciliation, setBankReconciliation] = useState<any[]>([])
 
   const load = async () => {
+    if (!pageAccess.ready || !pageAccess.allowed) { setLoading(false); return }
     const requestId = ++loadSequence.current
     setLoading(true)
     setSelectedCaseId(null)
@@ -115,12 +118,14 @@ export default function MoneyFlowLedgerPage() {
       return
     }
 
+    const hasSourcePermission = (permission: string) => pageAccess.permissions.includes(permission) || pageAccess.permissions.includes('all')
+    const emptyResult = { data: [] as any[], error: null as any }
     const [sales, ar, ap, expenses, returns, banks, ledger] = await Promise.all([
       supabase.from('transactions').select('id,total_amount,amount_received,created_at,trans_no,is_posted,is_reversed,ledger_entry_group_id,payment_type,bank_account_id').eq('company_id', companyId).eq('is_posted', true).gte('created_at', from+'T00:00:00').lt('created_at', nextDateISO(to)+'T00:00:00'),
-      supabase.from('ar_payments').select('id,amount,payment_date,payment_method,transaction_id,bank_account_id').eq('company_id', companyId).gte('payment_date', from).lte('payment_date', to),
-      supabase.from('ap_payments').select('id,amount,payment_date,payment_method,purchase_id,bank_account_id').eq('company_id', companyId).gte('payment_date', from).lte('payment_date', to),
-      supabase.from('expenses').select('id,amount,expense_date,category,paid_by,bank_account_id,ref_id').eq('company_id', companyId).eq('is_voided', false).gte('expense_date', from).lte('expense_date', to),
-      supabase.from('sales_returns').select('id,total_amount,return_date,refund_method,bank_account_id,reason').eq('company_id', companyId).eq('is_voided', false).gte('return_date', from).lte('return_date', to),
+      hasSourcePermission('ar') ? supabase.from('ar_payments').select('id,amount,payment_date,payment_method,transaction_id,bank_account_id').eq('company_id', companyId).gte('payment_date', from).lte('payment_date', to) : Promise.resolve(emptyResult),
+      hasSourcePermission('ap') ? supabase.from('ap_payments').select('id,amount,payment_date,payment_method,purchase_id,bank_account_id').eq('company_id', companyId).gte('payment_date', from).lte('payment_date', to) : Promise.resolve(emptyResult),
+      hasSourcePermission('expenses') ? supabase.from('expenses').select('id,amount,expense_date,category,paid_by,bank_account_id,ref_id').eq('company_id', companyId).eq('is_voided', false).gte('expense_date', from).lte('expense_date', to) : Promise.resolve(emptyResult),
+      hasSourcePermission('sales_return') ? supabase.from('sales_returns').select('id,total_amount,return_date,refund_method,bank_account_id,reason').eq('company_id', companyId).eq('is_voided', false).gte('return_date', from).lte('return_date', to) : Promise.resolve(emptyResult),
       supabase.from('bank_accounts').select('id,account_name,opening_balance,current_balance').eq('company_id', companyId).eq('is_deleted', false),
       supabase.from('ledger').select('id,entry_group_id,debit,credit,ref_id,description,created_at,reversal_of_entry_group_id,bank_account_id').eq('company_id', companyId).gte('created_at', from+'T00:00:00').lt('created_at', nextDateISO(to)+'T00:00:00'),
     ])
@@ -139,7 +144,9 @@ export default function MoneyFlowLedgerPage() {
       : { data: [] as any[], error: null }
 
     if (requestId !== loadSequence.current) return
-    const bankReconciliationResult = await supabase.rpc('rpc_get_bank_reconciliation_v1')
+    const bankReconciliationResult = pageAccess.permissions.includes('bank_accounts') || pageAccess.permissions.includes('all')
+      ? await supabase.rpc('rpc_get_bank_reconciliation_v1')
+      : { data: { accounts: [] }, error: null }
     if (requestId !== loadSequence.current) return
     const reconciliationAccounts = (bankReconciliationResult.data as any)?.accounts
     const queryResults = [sales, reversedSales, ar, ap, expenses, returns, banks, ledger, bankReconciliationResult]
@@ -250,7 +257,13 @@ export default function MoneyFlowLedgerPage() {
       if (seen.has(key)) issues.push('Potential duplicate ledger row for ' + x.source + ' ' + x.reference + ' — review matching date, amount and reference')
       seen.add(key)
     })
-    const { data: integrity, error: integrityError } = await supabase.rpc('rpc_reconcile_company_money_flow')
+    const reconciliationPermissions = ['purchases', 'ar', 'ap', 'expenses', 'sales_return', 'bank_accounts']
+    const canRunFullReconciliation = reconciliationPermissions.every(permission =>
+      pageAccess.permissions.includes(permission) || pageAccess.permissions.includes('all')
+    )
+    const { data: integrity, error: integrityError } = canRunFullReconciliation
+      ? await supabase.rpc('rpc_reconcile_company_money_flow')
+      : { data: null, error: null }
     if (requestId !== loadSequence.current) return
     if (integrityError) {
       setIntegritySummary(null)
@@ -266,8 +279,8 @@ export default function MoneyFlowLedgerPage() {
     const uniqueIssues = Array.from(new Set(issues))
     setCaseError(null)
     setAuditIssues(uniqueIssues)
-    // Persist findings with explicit provenance. Historical pre-issue state is never fabricated.
-    try {
+    // Persist findings only when every source module is visible; partial datasets must never create false reconciliation cases.
+    if (canRunFullReconciliation) try {
       for (const issue of uniqueIssues) {
         if (requestId !== loadSequence.current || await getCompanyId() !== companyId) return
         const category = /ledger|journal|debit|credit/i.test(issue) ? 'ledger'
@@ -387,6 +400,10 @@ export default function MoneyFlowLedgerPage() {
       setSelectedCaseId(null)
       setCaseEvents([])
       setCaseError('Discrepancy Case များကို သိမ်းဆည်း/ဖတ်ရှု၍မရပါ။ Permission နှင့် DB migration ကို စစ်ဆေးပါ။ ' + (caseLoadError?.message || ''))
+    } else {
+      setDiscrepancyCases([])
+      setCaseEvents([])
+      setCaseError('အချက်အလက်ရင်းမြစ်အားလုံးအတွက် Permission မပြည့်စုံသေးပါ။ Full reconciliation နှင့် အလိုအလျောက် Discrepancy Case သိမ်းဆည်းမှုကို ပိတ်ထားသည်။')
     }
     setEntries(rows)
     setLastRefreshed(new Date().toLocaleString())
@@ -394,13 +411,38 @@ export default function MoneyFlowLedgerPage() {
   }
 
   useEffect(() => {
-    void load()
+    if (pageAccess.ready && pageAccess.allowed) void load()
+    else {
+      loadSequence.current += 1
+      caseTimelineSequence.current += 1
+      caseActionSequence.current += 1
+      setEntries([])
+      setOpeningBalances({})
+      setAuditIssues([])
+      setIntegritySummary(null)
+      setLastRefreshed(null)
+      setDiscrepancyCases([])
+      setSelectedCaseId(null)
+      setCaseEvents([])
+      setCaseError(null)
+      setLedgerDetails([])
+      setDetailGroup(null)
+      setBankReconciliation([])
+      setCaseLoading(false)
+      setCaseEvidenceUploading(false)
+    }
     return () => {
       loadSequence.current += 1
       caseTimelineSequence.current += 1
       caseActionSequence.current += 1
     }
-  }, [from, to])
+  }, [from, to, pageAccess.ready, pageAccess.allowed])
+
+  const restrictedSources = [
+    ['purchases', 'Purchases'], ['ar', 'AR Payments'], ['ap', 'AP Payments'], ['expenses', 'Expenses'],
+    ['sales_return', 'Sales Returns'], ['bank_accounts', 'Bank Reconciliation'],
+  ].filter(([permission]) => !pageAccess.permissions.includes(permission) && !pageAccess.permissions.includes('all'))
+    .map(([, label]) => label)
 
   const filtered = useMemo(() => entries.filter(x => (filter === 'all' || x.direction === filter) && (source === 'all' || x.source === source) && (!issueFilter || auditIssues.some(i => i.toLowerCase().includes(x.source.toLowerCase()) || i.includes(x.reference) || i.includes(x.id.slice(0,8))))), [entries, filter, source, issueFilter, auditIssues])
   const totalIn = filtered.filter(x=>x.direction==='in').reduce((s,x)=>s+x.amount,0)
@@ -660,6 +702,10 @@ export default function MoneyFlowLedgerPage() {
     window.location.href = routes[x.source] || '/finance/money-flow'
   }
 
+
+  if (!pageAccess.ready) return <AppLayout><div role="status" className="p-6 text-sm text-ink-muted">လုပ်ပိုင်ခွင့် စစ်ဆေးနေပါသည်…</div></AppLayout>
+  if (!pageAccess.allowed) return <AppLayout><div role="alert" className="p-6 text-sm text-danger">ဤစာမျက်နှာကို ကြည့်ရှုရန် သက်ဆိုင်ရာ Permission မရှိပါ။</div></AppLayout>
+
   return (
     <AppLayout>
       <div className="p-4 md:p-6 max-w-6xl mx-auto">
@@ -671,6 +717,12 @@ export default function MoneyFlowLedgerPage() {
           </div>
           <Button variant="primary" size="sm" onClick={load}><RefreshCw className="inline w-3.5 h-3.5 mr-1" />Refresh</Button>
         </div>
+
+        {restrictedSources.length > 0 && (
+          <div role="status" className="rounded-xl border border-warning-border bg-warning-bg px-3 py-2 mb-4 text-xs text-warning">
+            Partial view: {restrictedSources.join(', ')} data is excluded because the corresponding module permissions are not assigned.
+          </div>
+        )}
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
           <div className="rounded-2xl p-4 bg-surface-1 border border-line">
