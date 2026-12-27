@@ -36,6 +36,7 @@ export default function SalesReturnPage() {
   const [bankLookupLoading, setBankLookupLoading] = useState(false)
   const customerLookupRequestRef = useRef(0)
   const bankLookupRequestRef = useRef(0)
+  const txnRequestRef = useRef(0)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [modal, setModal] = useState<any>(null)
@@ -92,6 +93,7 @@ export default function SalesReturnPage() {
       fetchRequestRef.current += 1
       customerLookupRequestRef.current += 1
       bankLookupRequestRef.current += 1
+      txnRequestRef.current += 1
       setReturns([]); setTotalCount(0); setCustomers([]); setBanks([])
       setModal(null); setTxnResult(null); setRequestKey(null)
       setLoading(false); setCustomerLookupLoading(false); setBankLookupLoading(false)
@@ -171,6 +173,7 @@ export default function SalesReturnPage() {
 
   const searchTxn = async () => {
     if (!pageAccess.ready || !pageAccess.allowed || !txnSearch.trim() || txnLoading) return
+    const requestId = ++txnRequestRef.current
     setTxnLoading(true)
     setTxnResult(null)
     setMsg('')
@@ -184,6 +187,7 @@ export default function SalesReturnPage() {
         .ilike('id', txnSearch.trim()+'%')
         .maybeSingle()
       if (error) throw error
+      if (requestId !== txnRequestRef.current || !pageAccess.ready || !pageAccess.allowed) return
       setTxnResult(data)
       if (data) {
         setModal((prev: any) => ({
