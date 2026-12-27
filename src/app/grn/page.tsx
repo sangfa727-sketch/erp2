@@ -70,6 +70,8 @@ export default function GRNPage() {
     let cancelled = false
     const loadPermissions = async () => {
       setPermissionsReady(false)
+      setPermissions([])
+      setIsOwner(false)
       const context = await getAuthProfileContext(true)
       if (cancelled) return
       setPermissions(context?.permissions || [])
