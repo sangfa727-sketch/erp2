@@ -8,7 +8,7 @@ assert.match(page, /if \(!pageAccess\.ready\)[\s\S]*?POS လုပ်ပို�
 assert.match(page, /if \(!pageAccess\.allowed\)[\s\S]*?POS အသုံးပြုရန် သက်ဆိုင်ရာ Permission မရှိပါ/, 'POS route must render denied UI without mounting POS children');
 
 const accessGate = page.indexOf('if (!pageAccess.allowed)');
-for (const child of [/<ProductGrid\\s/, /<Cart\\s/, /<PaymentModal\\s/]) {
+for (const child of [/<ProductGrid\s/, /<Cart\s/, /<PaymentModal\s/]) {
   const match = page.match(child);
   assert.ok(accessGate >= 0 && match && match.index > accessGate, String(child) + ' must only mount after the permission gate');
 }
