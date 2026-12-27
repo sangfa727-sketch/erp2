@@ -33,6 +33,11 @@ for (const [name, permission, path] of pages) {
     source.includes('if (pageAccess.ready && pageAccess.allowed) void ' + (name === 'money-flow' ? 'load()' : 'fetchAll()')),
   ])
   checks.push([
+    name + ' has no unguarded initial data-fetch effect',
+    !(/useEffect\\(\\(\\)\\s*=>\\s*fetchAll\\(\\)/.test(source)) &&
+      !(/useEffect\\(\\(\\)\\s*=>\\s*\\{\\s*fetchAll\\(\\)/.test(source)),
+  ])
+  checks.push([
     name + ' renders a permission-denied state for direct URL access',
     source.includes('ဤစာမျက်နှာကို ကြည့်ရှုရန် သက်ဆိုင်ရာ Permission မရှိပါ။'),
   ])
