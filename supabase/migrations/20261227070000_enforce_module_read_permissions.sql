@@ -209,6 +209,7 @@ begin
         left join public.contacts c0
           on c0.id = g0.supplier_id and c0.company_id = v_company_id
           and not coalesce(c0.is_deleted, false)
+          and not coalesce(c0.is_deleted, false)
         left join public.purchases p0
           on p0.id = g0.purchase_id and p0.company_id = v_company_id
         where g0.company_id = v_company_id
@@ -232,6 +233,7 @@ begin
       from public.grn g0
       left join public.contacts c0
         on c0.id = g0.supplier_id and c0.company_id = v_company_id
+          and not coalesce(c0.is_deleted, false)
       left join public.purchases p0
         on p0.id = g0.purchase_id and p0.company_id = v_company_id
       where g0.company_id = v_company_id
