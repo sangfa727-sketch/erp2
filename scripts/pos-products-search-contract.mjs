@@ -30,7 +30,7 @@ assert.match(runtime, /Substring search failed/);
 assert.match(runtime, /Missing POS permission was accepted/);
 assert.match(moduleMigration, /create policy purchases_select[\s\S]*?fn_has_manual_permission\(array\['purchases'\]/i);
 assert.match(moduleMigration, /create policy transactions_select[\s\S]*?reports[\s\S]*?sales_return[\s\S]*?money_flow/i);
-assert.match(moduleMigration, /security definer[\s\S]*?rpc_grn_page_v1/i);
+assert.match(moduleMigration, /rpc_grn_page_v1\([\s\S]*?security definer/i);
 assert.match(moduleMigration, /rpc_shipment_transaction_lookup_v1[\s\S]*?fn_assert_manual_permission\(array\['shipments'\]\)/i);
 assert.match(moduleMigration, /rpc_shipment_purchase_lookup_v1[\s\S]*?purchases','shipments/i);
 assert.match(shipments, /rpc\('rpc_shipment_transaction_lookup_v1'/);
