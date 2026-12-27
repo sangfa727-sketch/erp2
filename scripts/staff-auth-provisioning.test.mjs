@@ -119,11 +119,11 @@ test('concurrent first login recovers the identity created by the winning reques
 
 test('retry recovers an Auth identity left behind when the first profile link failed', async () => {
   const { state, adapter } = fixture()
-  let failFirstLink = true
+  let failedLinks = 0
   adapter.linkProfileAuthUserId = async (profileId, companyId, oldId, newId) => {
     state.links++
-    if (failFirstLink) {
-      failFirstLink = false
+    if (failedLinks < 2) {
+      failedLinks++
       return { data: null, error: { code: 'temporary_db_failure' } }
     }
     if (profileId !== PROFILE.id || companyId !== PROFILE.company_id || state.profileAuthUserId !== oldId) {
