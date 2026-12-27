@@ -328,6 +328,7 @@ export default function ARPage() {
   const fetchAll = async () => {
     if (!pageAccess.ready || !pageAccess.allowed) { setLoading(false); return }
     const requestId = requestGuard.begin()
+    setLoadingMore(false)
     setLoading(true)
     setLoadError('')
     let requestedCompanyId: string | null = null
