@@ -20,6 +20,7 @@ export default function ReceiptPage() {
   const [receipt, setReceipt] = useState<ReceiptData | null>(null)
   const [receiptLoading, setReceiptLoading] = useState(true)
   const [printSize, setPrintSize] = useState('receipt')
+  const [authRevision, setAuthRevision] = useState(0)
   const router = useRouter()
 
   useEffect(() => {
@@ -28,6 +29,7 @@ export default function ReceiptPage() {
       if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'USER_UPDATED' || event === 'PASSWORD_RECOVERY') {
         setReceipt(null)
         setReceiptLoading(true)
+        setAuthRevision(revision => revision + 1)
       }
     })
     return () => subscription.unsubscribe()
@@ -95,7 +97,7 @@ export default function ReceiptPage() {
     }
     void loadReceipt()
     return () => { active = false }
-  }, [pageAccess.ready, pageAccess.allowed])
+  }, [pageAccess.ready, pageAccess.allowed, authRevision])
 
   if (!pageAccess.ready) {
     return <div role="status" className="min-h-screen flex items-center justify-center">POS လုပ်ပိုင်ခွင့် စစ်ဆေးနေပါသည်…</div>
