@@ -1,4 +1,5 @@
 name: ERP2 CI
+# Staff Auth provisioning runtime coverage is executed in the main CI job.
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
