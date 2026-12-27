@@ -142,11 +142,38 @@ using (
   and public.fn_has_manual_permission(array['employees']::text[])
 );
 
--- These tables are authenticated application data, never anonymous API surfaces.
-revoke select on public.products, public.contacts, public.purchases, public.purchase_items,
+-- These are authenticated application tables, never anonymous API surfaces.
+-- REVOKE ALL removes table-level privileges; PostgreSQL column grants need separate revocation.
+revoke all privileges on table
+  public.products, public.contacts, public.purchases, public.purchase_items,
   public.transactions, public.transaction_items, public.shipments,
   public.damaged_stock, public.damage_inventory, public.employees
 from anon;
+
+do $
+declare
+  v_grant record;
+begin
+  for v_grant in
+    select table_name, privilege_type,
+      string_agg(quote_ident(column_name), ', ' order by column_name) as column_list
+    from information_schema.column_privileges
+    where table_schema = 'public'
+      and grantee = 'anon'
+      and table_name = any(array[
+        'products','contacts','purchases','purchase_items','transactions',
+        'transaction_items','shipments','damaged_stock','damage_inventory','employees'
+      ])
+      and privilege_type in ('SELECT','INSERT','UPDATE','REFERENCES')
+    group by table_name, privilege_type
+  loop
+    execute format(
+      'revoke %s (%s) on table public.%I from anon',
+      v_grant.privilege_type, v_grant.column_list, v_grant.table_name
+    );
+  end loop;
+end;
+$;
 
 -- GRN history needs only GRN permission. It returns GRN rows and a bounded PO/supplier/product
 -- display projection without granting GRN-only users direct access to full Purchase records.
