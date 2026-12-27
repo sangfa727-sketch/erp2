@@ -60,6 +60,7 @@ export default function BankAccountsPage() {
     setLoadError('')
     try {
       const companyId = await getCompanyId()
+      if (!requestGuard.isCurrent(requestId) || !pageAccess.ready || !pageAccess.allowed) return
       if (!companyId) {
         setAccounts([])
         setTypes([])
