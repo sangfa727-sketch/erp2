@@ -1,4 +1,5 @@
 name: ERP2 CI
+# Staff Auth provisioning runtime coverage is executed in the main CI job.
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
@@ -139,6 +140,9 @@ jobs:
 
       - name: Staff session security source contract
         run: node scripts/staff-session-security-contract.mjs
+
+      - name: Staff Auth provisioning runtime tests
+        run: node --test scripts/staff-auth-provisioning.test.mjs
 
       - name: Company tenant isolation source contract
         run: node scripts/company-tenant-isolation-contract.mjs
