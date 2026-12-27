@@ -106,7 +106,7 @@ values ('00000000-0000-0000-0000-000000000201','bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbb
 
 insert into public.contacts values
 ('10000000-0000-0000-0000-000000000001','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','POS Customer','Customer',false),
-('10000000-0000-0000-0000-000000000002','aaaaaaaa-aaaa-0000-0000-000000000002','GRN Supplier','Supplier',false);
+('10000000-0000-0000-0000-000000000002','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','GRN Supplier','Supplier',false);
 insert into public.purchases(id,company_id,po_no,is_received)
 values ('20000000-0000-0000-0000-000000000001','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','PO-001',false);
 insert into public.purchase_items(id,purchase_id,product_id,qty,received_qty)
