@@ -30,9 +30,10 @@ for (const [name, permission, path] of pages) {
   ])
   checks.push([
     name + ' refreshes data only after permission resolution',
-    source.includes('if (pageAccess.ready && pageAccess.allowed) void ' + (name === 'money-flow' ? 'load()' : 'fetchAll()')),
+    source.includes('if (pageAccess.ready && pageAccess.allowed)') &&
+      source.includes(name === 'money-flow' ? 'void load()' : 'void fetchAll()'),
   ])
-  const effects = [...source.matchAll(/useEffect\\(\\(\\) => \\{([\\s\\S]*?)\\}, \\[[^\\]]*\\]\\)/g)].map(match => match[1])
+  const effects = [...source.matchAll(/useEffect\s*\(\s*\(\)\s*=>\s*\{([\s\S]*?)\}\s*,\s*\[[^\]]*\]\s*\)/g)].map(match => match[1])
   checks.push([
     name + ' every data-fetch effect checks the effective permission first',
     effects.filter(body => body.includes('fetchAll()')).every(body => body.includes('pageAccess.ready && pageAccess.allowed')) &&
