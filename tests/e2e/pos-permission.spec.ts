@@ -46,7 +46,7 @@ test('Cashier with POS permission can open the POS route and load its bounded pr
 
   await loginAs(page, 'cashier@pos.test')
   await page.goto('/pos')
-  await expect(page.getByText('POS', { exact: true })).toBeVisible()
+  await expect(page.locator('.pos-search').first()).toBeVisible()
   await expect.poll(() => searchPayload).not.toBeNull()
   expect(searchPayload).toMatchObject({
     p_company_id: companyId,
