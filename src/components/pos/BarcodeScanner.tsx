@@ -21,6 +21,9 @@ export default function BarcodeScanner({ onScan, onClose }: BarcodeScannerProps)
   const [error, setError] = useState('')
   const streamRef = useRef<MediaStream | null>(null)
   const scannerRef = useRef<any>(null)
+  const onScanRef = useRef(onScan)
+
+  useEffect(() => { onScanRef.current = onScan }, [onScan])
 
   // USB scanner — rapid keypress detection
   useEffect(() => {
@@ -29,11 +32,21 @@ export default function BarcodeScanner({ onScan, onClose }: BarcodeScannerProps)
     let timer: NodeJS.Timeout
 
     const handleKey = (e: KeyboardEvent) => {
+      const target = e.target
+      const isEditable = target instanceof HTMLElement && (
+        target.isContentEditable
+        || target.matches('input, textarea, select, [role="textbox"]')
+      )
+      if (isEditable || e.ctrlKey || e.altKey || e.metaKey) {
+        buffer = ''
+        clearTimeout(timer)
+        return
+      }
       if (e.key === 'Enter') {
-        if (buffer.length > 3) {
-          onScan(buffer)
-          buffer = ''
-        }
+        const scanned = buffer.trim()
+        buffer = ''
+        clearTimeout(timer)
+        if (scanned.length > 3) onScanRef.current(scanned)
         return
       }
       if (e.key.length === 1) {
@@ -45,7 +58,7 @@ export default function BarcodeScanner({ onScan, onClose }: BarcodeScannerProps)
 
     window.addEventListener('keydown', handleKey)
     return () => { window.removeEventListener('keydown', handleKey); clearTimeout(timer) }
-  }, [mode, onScan])
+  }, [mode])
 
   // Camera scanner
   useEffect(() => {
@@ -57,23 +70,29 @@ export default function BarcodeScanner({ onScan, onClose }: BarcodeScannerProps)
         setScanning(true)
         setError('')
         const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
+        if (!active) {
+          stream.getTracks().forEach(track => track.stop())
+          return
+        }
         streamRef.current = stream
-        if (videoRef.current && active) videoRef.current.srcObject = stream
+        if (videoRef.current) videoRef.current.srcObject = stream
 
         // Dynamic import zxing
         const { BrowserMultiFormatReader } = await import('@zxing/browser')
+        if (!active) return
         const reader = new BrowserMultiFormatReader()
         scannerRef.current = reader
 
-        if (videoRef.current && active) {
-          reader.decodeFromVideoElement(videoRef.current, (result, err) => {
+        if (videoRef.current) {
+          reader.decodeFromVideoElement(videoRef.current, (result) => {
             if (result && active) {
-              onScan(result.getText())
               active = false
+              onScanRef.current(result.getText())
             }
           })
         }
       } catch (e: any) {
+        if (!active) return
         setError('Camera မရနိုင်ပါ: ' + e.message)
         setScanning(false)
       }
@@ -82,7 +101,10 @@ export default function BarcodeScanner({ onScan, onClose }: BarcodeScannerProps)
 
     return () => {
       active = false
+      scannerRef.current?.reset?.()
+      scannerRef.current = null
       streamRef.current?.getTracks().forEach(t => t.stop())
+      streamRef.current = null
     }
   }, [mode])
 
