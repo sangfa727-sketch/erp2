@@ -3,6 +3,7 @@ import { isIP } from 'net'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { readBoundedRequestBody } from '@/lib/read-bounded-request-body'
+import { provisionStaffAuthIdentity } from '@/lib/staff-auth-provisioning.mjs'
 
 export const runtime = 'nodejs'
 
@@ -225,182 +226,55 @@ export async function POST(req: NextRequest) {
         ? ['dashboard', ...assignedPermissions.filter(permission => ceiling.includes(permission))]
         : ['dashboard', ...assignedPermissions]
 
-    // Ensure each active staff profile has its own Supabase Auth identity.
-    // Legacy profiles without an auth.users row receive a non-deliverable internal identity.
-    let authUserId = profile.auth_user_id
-    let authUser: any = null
-    if (authUserId && isAuthUserUuid(authUserId)) {
-      const { data: existing, error: existingError } = await admin.auth.admin.getUserById(authUserId)
-      // Do not replace an existing identity during a transient Auth API failure.
-      const missingUser = existingError?.status === 404 || existingError?.code === 'user_not_found'
-      if (existingError && !missingUser) {
-        return json({ error: 'Auth identity ကို စစ်ဆေး၍မရပါ။ ပြန်ကြိုးစားပါ' }, 503)
-      }
-      authUser = existing?.user || null
-    }
-    // Invalid legacy text references are treated as orphaned links, not passed to
-    // getUserById (which rejects non-UUID values and previously blocked staff login).
-
-    let preGeneratedMagicLink: any = null
-    if (!authUser?.email) {
-      const oldAuthUserId = authUserId
-      const internalEmail = 'staff-' + profile.id + '@staff.erp2.invalid'
-      const temporaryPassword = randomBytes(48).toString('base64url')
-      const { data: created, error: createError } = await admin.auth.admin.createUser({
-        email: internalEmail,
-        password: temporaryPassword,
-        email_confirm: true,
-        user_metadata: { erp2_staff_profile_id: profile.id },
-        app_metadata: { erp2_staff_login: true },
-      })
-
-      if (createError || !created?.user) {
-        // A concurrent first login may already have provisioned and linked this identity.
-        const { data: latestProfile, error: latestProfileError } = await admin
+    // Provisioning is isolated behind a narrow adapter so concurrency and
+    // recovery behavior can be exercised in free GitHub CI without Production Auth.
+    const provisioning = await provisionStaffAuthIdentity({
+      profile,
+      adapter: {
+        getUserById: id => admin.auth.admin.getUserById(id),
+        createUser: input => admin.auth.admin.createUser(input),
+        getProfileAuthUserId: (profileId: string, companyId: string) => admin
           .from('profiles')
           .select('auth_user_id')
-          .eq('id', profile.id)
-          .eq('company_id', profile.company_id)
-          .maybeSingle()
-        if (
-          latestProfile?.auth_user_id &&
-          latestProfile.auth_user_id !== oldAuthUserId &&
-          isAuthUserUuid(latestProfile.auth_user_id)
-        ) {
-          const { data: latestAuth, error: latestAuthError } = await admin.auth.admin.getUserById(latestProfile.auth_user_id)
-          if (!latestAuthError) {
-            authUser = latestAuth?.user || null
-            authUserId = latestProfile.auth_user_id
-          }
-        }
-
-        // Recover an Auth user created by a prior/concurrent request that failed
-        // before persisting profiles.auth_user_id. Only accept the exact profile
-        // metadata written by this trusted provisioning route.
-        if (!authUser?.email && isDuplicateAuthIdentityError(createError)) {
-          const { data: recoveredLink, error: recoverError } = await admin.auth.admin.generateLink({
-            type: 'magiclink',
-            email: internalEmail,
-          })
-          const recoveredUser = recoveredLink?.user
-          if (
-            !recoverError &&
-            recoveredUser?.id &&
-            recoveredUser.user_metadata?.erp2_staff_profile_id === profile.id &&
-            recoveredUser.app_metadata?.erp2_staff_login === true
-          ) {
-            const recoveryQuery = admin
-              .from('profiles')
-              .update({ auth_user_id: recoveredUser.id })
-              .eq('id', profile.id)
-              .eq('company_id', profile.company_id)
-            const guardedRecovery = oldAuthUserId === null
-              ? recoveryQuery.is('auth_user_id', null)
-              : recoveryQuery.eq('auth_user_id', oldAuthUserId)
-            const { data: recoveredProfile } = await guardedRecovery
-              .select('auth_user_id')
-              .maybeSingle()
-
-            if (recoveredProfile?.auth_user_id === recoveredUser.id) {
-              authUser = recoveredUser
-              authUserId = recoveredUser.id
-              preGeneratedMagicLink = recoveredLink
-            } else {
-              const { data: latestAfterRecovery, error: latestAfterRecoveryError } = await admin
-                .from('profiles')
-                .select('auth_user_id')
-                .eq('id', profile.id)
-                .eq('company_id', profile.company_id)
-                .maybeSingle()
-              if (latestAfterRecovery?.auth_user_id === recoveredUser.id) {
-                authUser = recoveredUser
-                authUserId = recoveredUser.id
-                preGeneratedMagicLink = recoveredLink
-              } else if (
-                !latestAfterRecoveryError &&
-                latestAfterRecovery?.auth_user_id &&
-                isAuthUserUuid(latestAfterRecovery.auth_user_id)
-              ) {
-                const { data: latestAuth, error: latestAuthError } = await admin.auth.admin.getUserById(latestAfterRecovery.auth_user_id)
-                if (!latestAuthError) {
-                  authUser = latestAuth?.user || null
-                  authUserId = latestAfterRecovery.auth_user_id
-                }
-              }
-            }
-          }
-        }
-
-        if (!authUser?.email) {
-          // A failed read is not evidence that the new Auth user is unlinked;
-          // leave it recoverable by the deterministic internal email on retry.
-          console.error('[staff-login] identity provisioning recovery pending:', latestProfileError?.code || createError?.code || 'unknown')
-          return json({ error: 'Staff Auth identity ဖန်တီး၍မရပါ။ ပြန်ကြိုးစားပါ' }, 503)
-        }
-      } else {
-        const linkQuery = admin
-          .from('profiles')
-          .update({ auth_user_id: created.user.id })
-          .eq('id', profile.id)
-          .eq('company_id', profile.company_id)
-        // PostgREST requires IS NULL, not EQ NULL, for legacy unlinked profiles.
-        const guardedLinkQuery = oldAuthUserId === null
-          ? linkQuery.is('auth_user_id', null)
-          : linkQuery.eq('auth_user_id', oldAuthUserId)
-        const { data: linkedProfile, error: linkError } = await guardedLinkQuery
-          .select('auth_user_id')
-          .maybeSingle()
-
-        if (linkError || !linkedProfile) {
-          const { data: latestProfile, error: latestProfileError } = await admin
+          .eq('id', profileId)
+          .eq('company_id', companyId)
+          .maybeSingle(),
+        linkProfileAuthUserId: (profileId: string, companyId: string, oldId: string | null, newId: string) => {
+          const query = admin
             .from('profiles')
-            .select('auth_user_id')
-            .eq('id', profile.id)
-            .eq('company_id', profile.company_id)
-            .maybeSingle()
+            .update({ auth_user_id: newId })
+            .eq('id', profileId)
+            .eq('company_id', companyId)
+          const guarded = oldId === null
+            ? query.is('auth_user_id', null)
+            : query.eq('auth_user_id', oldId)
+          return guarded.select('auth_user_id').maybeSingle()
+        },
+        generateMagicLink: (email: string) => admin.auth.admin.generateLink({
+          type: 'magiclink',
+          email,
+        }),
+        deleteUser: (id: string) => admin.auth.admin.deleteUser(id),
+      },
+      isAuthUserUuid,
+      isDuplicateAuthIdentityError,
+      createTemporaryPassword: () => randomBytes(48).toString('base64url'),
+    })
 
-          if (latestProfile?.auth_user_id === created.user.id) {
-            // The guarded update committed but its response was lost; keep the linked user.
-            authUser = created.user
-            authUserId = created.user.id
-          } else if (
-            latestProfile?.auth_user_id &&
-            latestProfile.auth_user_id !== oldAuthUserId &&
-            isAuthUserUuid(latestProfile.auth_user_id)
-          ) {
-            const { data: latestAuth } = await admin.auth.admin.getUserById(latestProfile.auth_user_id)
-            authUser = latestAuth?.user || null
-            authUserId = latestProfile.auth_user_id
-          } else if (!latestProfileError && latestProfile?.auth_user_id === oldAuthUserId) {
-            // Retry once when the profile still has the exact legacy link we read earlier.
-            const retryQuery = admin
-              .from('profiles')
-              .update({ auth_user_id: created.user.id })
-              .eq('id', profile.id)
-              .eq('company_id', profile.company_id)
-            const guardedRetry = oldAuthUserId === null
-              ? retryQuery.is('auth_user_id', null)
-              : retryQuery.eq('auth_user_id', oldAuthUserId)
-            const { data: retryLinked } = await guardedRetry.select('auth_user_id').maybeSingle()
-            if (retryLinked?.auth_user_id === created.user.id) {
-              authUser = created.user
-              authUserId = created.user.id
-            }
-          }
-
-          if (!authUser?.email) {
-            // Do not delete the new Auth user if the DB read failed: it may already be linked.
-            if (!latestProfileError && latestProfile?.auth_user_id !== created.user.id) {
-              await admin.auth.admin.deleteUser(created.user.id)
-            }
-            return json({ error: 'Staff Auth identity ချိတ်ဆက်၍မရပါ။ ပြန်ကြိုးစားပါ' }, 503)
-          }
-        } else {
-          authUserId = created.user.id
-          authUser = created.user
-        }
-      }
+    if (!provisioning.ok) {
+      console.error('[staff-login] identity provisioning failed:', {
+        reason: provisioning.reason,
+        diagnostic: provisioning.diagnostic || 'unknown',
+      })
+      const message = provisioning.reason === 'lookup_unavailable'
+        ? 'Auth identity ကို စစ်ဆေး၍မရပါ။ ပြန်ကြိုးစားပါ'
+        : provisioning.reason === 'profile_link_failed'
+          ? 'Staff Auth identity ချိတ်ဆက်၍မရပါ။ ပြန်ကြိုးစားပါ'
+          : 'Staff Auth identity ဖန်တီး၍မရပါ။ ပြန်ကြိုးစားပါ'
+      return json({ error: message }, 503)
     }
+
+    const { authUser, authUserId, preGeneratedMagicLink } = provisioning
 
     if (!authUser?.email || (authUser.banned_until && new Date(authUser.banned_until).getTime() > Date.now())) {
       return json({ error: 'အကောင့်ကို အသုံးပြု၍မရပါ' }, 403)
