@@ -24,9 +24,26 @@ test('Cashier without POS permission reaches explicit denied states on direct PO
     if (request.url().includes('/rest/v1/rpc/rpc_pos_products_search_v1')) productSearchRequests += 1
   })
 
+  const permissionResponses: Array<{ url: string; status: number; body: string }> = []
+  page.on('response', async response => {
+    const url = response.url()
+    if (url.includes('/auth/v1/user') || url.includes('/rest/v1/profiles') || url.includes('fn_is_initial_owner_pin_change_required')) {
+      let body = ''
+      try { body = (await response.text()).slice(0, 1200) } catch {}
+      permissionResponses.push({ url, status: response.status(), body })
+    }
+  })
+  page.on('pageerror', error => console.log('[POS permission E2E] pageerror:', error.message))
+
   await loginAs(page, 'cashier-no-pos@pos.test')
 
   await page.goto('/pos')
+  console.log('[POS permission E2E] denied user diagnostics:', JSON.stringify({
+    url: page.url(),
+    bodyText: (await page.locator('body').innerText()).slice(0, 3000),
+    permissionResponses,
+    productSearchRequests,
+  }))
   await expect(page.getByText('POS အသုံးပြုရန် သက်ဆိုင်ရာ Permission မရှိပါ။')).toBeVisible()
   await expect(page.locator('.pos-search')).toHaveCount(0)
   expect(productSearchRequests).toBe(0)
