@@ -47,7 +47,7 @@ create table public.products (
 );
 create table public.contacts (
   id uuid primary key, company_id uuid not null, contact_name text not null,
-  contact_type text not null, is_deleted boolean default false
+  contact_type text not null, is_deleted boolean default false, internal_remarks text
 );
 create table public.purchases (
   id uuid primary key, company_id uuid not null, po_no text not null,
@@ -67,7 +67,7 @@ create table public.transaction_items (
 create table public.shipments (id uuid primary key, company_id uuid not null);
 create table public.damaged_stock (id uuid primary key, company_id uuid not null);
 create table public.damage_inventory (id uuid primary key, company_id uuid not null);
-create table public.employees (id uuid primary key, company_id uuid not null);
+create table public.employees (id uuid primary key, company_id uuid not null, full_name text, base_salary numeric);
 create table public.grn (
   id uuid primary key, company_id uuid not null, grn_no text not null,
   supplier_id uuid, purchase_id uuid, received_date timestamptz default now()
@@ -83,7 +83,14 @@ to authenticated;
 grant select on public.products, public.contacts, public.purchases, public.purchase_items,
   public.transactions, public.transaction_items, public.shipments, public.damaged_stock,
   public.damage_inventory, public.employees, public.grn, public.grn_items to authenticated;
-grant select on public.products, public.contacts to anon;
+grant select on public.products, public.contacts, public.purchases, public.purchase_items to anon;
+grant select (base_cost) on public.products to anon;
+grant select (internal_remarks) on public.contacts to anon;
+grant select (qty) on public.purchase_items to anon;
+grant select (id) on public.damage_inventory to anon;
+grant select (base_salary) on public.employees to anon;
+grant insert (full_name, base_salary) on public.employees to anon;
+grant update (base_salary) on public.employees to anon;
 
 do $rls$
 declare t text;
