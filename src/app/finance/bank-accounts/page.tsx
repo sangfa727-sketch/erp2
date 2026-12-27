@@ -1,4 +1,5 @@
 'use client'
+import { usePagePermission } from '@/lib/use-page-permission'
 import ERPModal from '@/components/ui/ERPModal'
 import ERPSelect from '@/components/ui/ERPSelect'
 import { useEffect, useState } from 'react'
@@ -31,6 +32,7 @@ function createBankAccountRequestKey(): string {
 }
 
 export default function BankAccountsPage() {
+  const pageAccess = usePagePermission('bank_accounts')
   const { t } = useI18n()
   const supabase = createClient() // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS
   const [accounts, setAccounts] = useState<BankAccount[]>([])
@@ -51,6 +53,7 @@ export default function BankAccountsPage() {
   const [showTypes, setShowTypes] = useState(false)
 
   const fetchAll = async () => {
+    if (!pageAccess.ready || !pageAccess.allowed) { setLoading(false); return }
     setLoading(true)
     setLoadError('')
     try {
@@ -192,6 +195,14 @@ export default function BankAccountsPage() {
   }
 
   const d = modal.data
+
+  useEffect(() => {
+    if (pageAccess.ready && pageAccess.allowed) void fetchAll()
+  }, [pageAccess.ready, pageAccess.allowed])
+
+
+  if (!pageAccess.ready) return <AppLayout><div role="status" className="p-6 text-sm text-ink-muted">လုပ်ပိုင်ခွင့် စစ်ဆေးနေပါသည်…</div></AppLayout>
+  if (!pageAccess.allowed) return <AppLayout><div role="alert" className="p-6 text-sm text-danger">ဤစာမျက်နှာကို ကြည့်ရှုရန် သက်ဆိုင်ရာ Permission မရှိပါ။</div></AppLayout>
 
   return (
     <AppLayout>
