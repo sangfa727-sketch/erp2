@@ -126,6 +126,13 @@ export default function POSPage() {
       showToast('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပါ။', 'error')
       return
     }
+    const { data: { user: posAuthUser } } = await supabase.auth.getUser()
+    if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
+    if (!posAuthUser?.id) {
+      showToast('Login session မရှိပါ။ ပြန်လည် Login ဝင်ပါ။', 'error')
+      return
+    }
+    const posAuthUserId = posAuthUser.id
 
     const idempotencyPayload = {
       company_id: posCompanyId,
@@ -148,7 +155,8 @@ export default function POSPage() {
       const { data: rpcResult, error } = await supabase.rpc('rpc_post_pos_sale_from_draft_v2', {
         p_request_id: requestId, p_idempotency_key: requestId + '-pos', p_draft: draft
       })
-      if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
+      const { data: { user: confirmedAuthUser } } = await supabase.auth.getUser()
+      if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed || confirmedAuthUser?.id !== posAuthUserId) return
       if (error) throw error
       if (rpcResult?.status !== 'POSTED' || !rpcResult?.transaction_id) {
         throw new Error('POS posting was not confirmed by the database')
@@ -175,9 +183,12 @@ export default function POSPage() {
     try {
       const { data: companyInfo } = await supabase.from('companies')
         .select('name,address,phone').eq('id', posCompanyId).maybeSingle()
-      if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
+      const { data: { user: receiptAuthUser } } = await supabase.auth.getUser()
+      if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed || receiptAuthUser?.id !== posAuthUserId) return
       localStorage.setItem('pos_last_receipt', JSON.stringify({
         transactionId: postedTransactionId || requestId,
+        companyId: posCompanyId,
+        authUserId: posAuthUserId,
         items: cartItems.map(i => ({ name: i.name, quantity: i.quantity, unit_price: i.selling_price, subtotal: i.selling_price * i.quantity })),
         totalAmount: cartItems.reduce((s,i) => s + i.selling_price * i.quantity, 0),
         amountPaid: amountPaid,
