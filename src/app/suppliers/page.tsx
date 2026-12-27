@@ -66,7 +66,7 @@ export default function SuppliersPage() {
       })
       if (error) throw error
       const activeCompanyId = await getCompanyId()
-      if (requestId !== fetchRequestRef.current || activeCompanyId !== cid) return
+      if (!requestGuard.isCurrent(requestId) || !pageAccessRef.current.ready || !pageAccessRef.current.allowed || activeCompanyId !== cid) return
       const rows = Array.isArray(data?.contacts) ? data.contacts : []
       setContacts(previous => append ? [...previous.filter(row => !rows.some((item:any) => item.id === row.id)), ...rows] : rows)
       setTotalCount(Number(data?.total_count || 0))
@@ -75,7 +75,7 @@ export default function SuppliersPage() {
       setPage(requestedPage)
       setHasMore(requestedPage * 50 < Number(data?.total_count || 0))
     } catch (error) {
-      if (requestId !== fetchRequestRef.current) return
+      if (!requestGuard.isCurrent(requestId) || !pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
       console.error('[Suppliers] load failed:', error)
       setLoadError('Supplier အချက်အလက် ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
     } finally {
@@ -142,11 +142,13 @@ export default function SuppliersPage() {
   const handleDelete = (id: string) => {
     if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
     showConfirm('Supplier ဖျက်မှာ သေချာလား?', async () => {
+      if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
       try {
         if (!companyId) throw new Error('Missing company context')
         const { data, error } = await supabase.from('contacts').update({ is_deleted: true })
           .eq('id', id).eq('company_id', companyId).eq('is_deleted', false).select('id').maybeSingle()
         if (error) throw error
+        if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
         if (!data) throw new Error('Supplier record was not found or was already deleted')
         setContacts(previous => previous.filter(contact => contact.id !== id))
         await fetchAll()
