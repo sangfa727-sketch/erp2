@@ -1,0 +1,90 @@
+import { expect, test, type Page } from '@playwright/test'
+
+const password = 'Currency-E2E-Only!'
+const companyId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+const ownerAuthUserId = 'aaaaaaaa-1111-4aaa-8aaa-aaaaaaaaaaaa'
+
+async function loginAs(page: Page, email: string) {
+  await page.goto('/login')
+  await page.getByPlaceholder('admin@company.com').fill(email)
+  await page.getByPlaceholder('••••••••').fill(password)
+  await page.getByRole('button', { name: /ဝင်မည်/ }).click()
+  await expect(page).toHaveURL(/\/dashboard$/)
+  await page.locator('[data-stailla-transition="true"]').waitFor({ state: 'detached', timeout: 20000 })
+}
+
+test.beforeEach(async ({ request }) => {
+  await request.post('http://127.0.0.1:54321/__test/reset')
+})
+
+test('Cashier without POS permission cannot open direct POS or receipt routes', async ({ page }) => {
+  let productSearchRequests = 0
+  page.on('request', request => {
+    if (request.url().includes('/rest/v1/rpc/rpc_pos_products_search_v1')) productSearchRequests += 1
+  })
+
+  await loginAs(page, 'limited@currency.test')
+
+  await page.goto('/pos')
+  await expect(page.getByRole('alert')).toContainText('POS အသုံးပြုရန် သက်ဆိုင်ရာ Permission မရှိပါ။')
+  expect(productSearchRequests).toBe(0)
+
+  await page.goto('/pos/receipt')
+  await expect(page.getByRole('alert')).toContainText('Receipt ကြည့်ရန် POS Permission မရှိပါ။')
+})
+
+test('Cashier with POS permission can open the POS route and load its bounded product search', async ({ page }) => {
+  let searchPayload: Record<string, unknown> | null = null
+  await page.route('**/rest/v1/rpc/rpc_pos_products_search_v1', async route => {
+    searchPayload = route.request().postDataJSON() as Record<string, unknown>
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ products: [], total_count: 0 }),
+    })
+  })
+
+  await loginAs(page, 'cashier@pos.test')
+  await page.goto('/pos')
+  await expect(page.getByText('POS', { exact: true })).toBeVisible()
+  await expect.poll(() => searchPayload).not.toBeNull()
+  expect(searchPayload).toMatchObject({
+    p_company_id: companyId,
+    p_page: 1,
+    p_page_size: 50,
+    p_exact_match: false,
+  })
+})
+
+test('Receipt from another POS-enabled account in the same company is not exposed', async ({ page, context }) => {
+  await loginAs(page, 'owner@currency.test')
+  await page.evaluate(({ companyId, ownerAuthUserId }) => {
+    localStorage.setItem('pos_last_receipt', JSON.stringify({
+      transactionId: 'TR-OWNER-PRIVATE',
+      companyId,
+      authUserId: ownerAuthUserId,
+      companyName: 'Currency E2E Company',
+      items: [{ name: 'Owner Private Item', quantity: 1, unit_price: 1000, subtotal: 1000 }],
+      totalAmount: 1000,
+      amountPaid: 1000,
+      customerName: 'Owner Private Customer',
+      paymentType: 'cash',
+      createdAt: '2026-12-28T00:00:00.000Z',
+      createdAtMs: Date.now(),
+    }))
+  }, { companyId, ownerAuthUserId })
+
+  await context.clearCookies()
+  await page.evaluate(() => {
+    for (const key of Object.keys(localStorage)) {
+      if (key !== 'pos_last_receipt' && key !== 'print_size') localStorage.removeItem(key)
+    }
+  })
+
+  await loginAs(page, 'cashier@pos.test')
+  await page.goto('/pos/receipt')
+  await expect(page.locator('a[href="/pos"]')).toBeVisible()
+  await expect(page.getByText('Owner Private Customer')).toHaveCount(0)
+  await expect(page.getByText('Owner Private Item')).toHaveCount(0)
+  expect(await page.evaluate(() => localStorage.getItem('pos_last_receipt'))).toBeNull()
+})
