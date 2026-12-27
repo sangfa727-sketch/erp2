@@ -64,7 +64,7 @@ begin
   select count(*) into n from public.contacts where contact_type='Supplier';
   if n <> 0 then raise exception 'Cashier mgmg can read Supplier contacts without permission'; end if;
   v := public.rpc_grn_page_v1('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','',1,50);
-  if jsonb_array_length(v->'grns') <> 1 then raise exception 'Cashier mgmg GRN history access failed'; end if;
+  if jsonb_array_length(v->'grns') <> 2 then raise exception 'Cashier mgmg GRN history access failed'; end if;
 end
 $cashier_mgmg$;
 
@@ -80,11 +80,20 @@ begin
   select count(*) into n from public.purchases;
   if n <> 0 then raise exception 'GRN-only user can read full Purchases table'; end if;
   v := public.rpc_grn_page_v1('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','',1,50);
-  if jsonb_array_length(v->'grns') <> 1
-     or v->'grns'->0->'purchase'->>'po_no' <> 'PO-001'
-     or v->'grns'->0->'supplier'->>'contact_name' <> 'GRN Supplier'
-     or v->'grns'->0->'items'->0->'product'->>'name' <> 'Product 0001' then
+  if jsonb_array_length(v->'grns') <> 2
+     or v->'grns'->1->'purchase'->>'po_no' <> 'PO-001'
+     or v->'grns'->1->'supplier'->>'contact_name' <> 'GRN Supplier'
+     or v->'grns'->1->'items'->0->'product'->>'name' <> 'Product 0001' then
     raise exception 'GRN bounded display projection failed: %', v;
+  end if;
+  if v->'grns'->0->>'grn_no' <> 'GRN-DELETED'
+     or v->'grns'->0->'supplier' is distinct from 'null'::jsonb
+     or v->'grns'->0->'items'->0->'product' is distinct from 'null'::jsonb then
+    raise exception 'GRN projection exposed a soft-deleted supplier or product: %', v;
+  end if;
+  v := public.rpc_grn_page_v1('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','Deleted Supplier',1,50);
+  if (v->>'total_count')::integer <> 0 or jsonb_array_length(v->'grns') <> 0 then
+    raise exception 'GRN search exposed a soft-deleted supplier';
   end if;
 end
 $grn$;
