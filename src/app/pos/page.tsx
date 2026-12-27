@@ -135,6 +135,9 @@ export default function POSPage() {
     const posAuthUserId = posAuthUser.id
 
     const idempotencyPayload = {
+      // Keep ambiguous pending requests bound to the Auth identity that submitted them.
+      // A different user in the same company must never inherit/replay this request key.
+      auth_user_id: posAuthUserId,
       company_id: posCompanyId,
       items: itemsToSend,
       customer_id: finalCustomerId || null,
