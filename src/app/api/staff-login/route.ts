@@ -233,13 +233,13 @@ export async function POST(req: NextRequest) {
       adapter: {
         getUserById: id => admin.auth.admin.getUserById(id),
         createUser: input => admin.auth.admin.createUser(input),
-        getProfileAuthUserId: (profileId: string, companyId: string) => admin
+        getProfileAuthUserId: async (profileId: string, companyId: string) => await admin
           .from('profiles')
           .select('auth_user_id')
           .eq('id', profileId)
           .eq('company_id', companyId)
           .maybeSingle(),
-        linkProfileAuthUserId: (profileId: string, companyId: string, oldId: string | null, newId: string) => {
+        linkProfileAuthUserId: async (profileId: string, companyId: string, oldId: string | null, newId: string) => {
           const query = admin
             .from('profiles')
             .update({ auth_user_id: newId })
