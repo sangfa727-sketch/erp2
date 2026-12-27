@@ -111,9 +111,31 @@ do $employees$
 declare n integer;
 begin
   select count(*) into n from public.employees;
-  if n <> 0 then raise exception 'Employees fixture should be empty'; end if;
+  if n <> 1 then raise exception 'Employees permission should expose the company directory'; end if;
 end
 $employees$;
+
+select set_config('app.permissions','damaged_stock',true);
+do $damage$
+declare n integer;
+begin
+  select count(*) into n from public.damaged_stock;
+  if n <> 1 then raise exception 'Damaged Stock permission should expose damage records'; end if;
+  select count(*) into n from public.damage_inventory;
+  if n <> 1 then raise exception 'Damaged Stock permission should expose damage inventory'; end if;
+end
+$damage$;
+
+select set_config('app.permissions','reports',true);
+do $reports$
+declare n integer;
+begin
+  select count(*) into n from public.transactions;
+  if n <> 1 then raise exception 'Reports permission should expose posted transaction rows'; end if;
+  select count(*) into n from public.transaction_items;
+  if n <> 1 then raise exception 'Reports permission should expose transaction item rows'; end if;
+end
+$reports$;
 
 reset role;
 do $acl$
