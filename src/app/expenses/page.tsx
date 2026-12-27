@@ -98,7 +98,7 @@ export default function ExpensesPage() {
     }
   }
 
-  useEffect(() => { fetchAll() }, [filterMonth])
+  useEffect(() => { if (pageAccess.ready && pageAccess.allowed) void fetchAll() }, [filterMonth, pageAccess.ready, pageAccess.allowed])
 
   const totalExpenses = expenses.reduce((s, e) => s + Number(e.amount), 0)
 
@@ -206,10 +206,6 @@ export default function ExpensesPage() {
 
   const d = modal.data
   const filteredTotal = filtered.reduce((s, e) => s + Number(e.amount), 0)
-
-  useEffect(() => {
-    if (pageAccess.ready && pageAccess.allowed) void fetchAll()
-  }, [pageAccess.ready, pageAccess.allowed])
 
 
   if (!pageAccess.ready) return <AppLayout><div role="status" className="p-6 text-sm text-ink-muted">လုပ်ပိုင်ခွင့် စစ်ဆေးနေပါသည်…</div></AppLayout>
