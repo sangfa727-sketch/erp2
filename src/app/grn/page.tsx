@@ -68,12 +68,14 @@ export default function GRNPage() {
 
   useEffect(() => {
     let cancelled = false
+    let permissionRequest = 0
     const loadPermissions = async () => {
+      const requestId = ++permissionRequest
       setPermissionsReady(false)
       setPermissions([])
       setIsOwner(false)
       const context = await getAuthProfileContext(true)
-      if (cancelled) return
+      if (cancelled || requestId !== permissionRequest) return
       setPermissions(context?.permissions || [])
       setIsOwner(context?.isOwner === true)
       setPermissionsReady(true)
@@ -88,6 +90,7 @@ export default function GRNPage() {
     })
     return () => {
       cancelled = true
+      permissionRequest += 1
       window.removeEventListener('permissions-updated', refreshPermissions)
       subscription.unsubscribe()
     }
