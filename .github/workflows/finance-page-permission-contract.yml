@@ -1,0 +1,36 @@
+name: Finance Page Permission Contract
+
+on:
+  pull_request:
+    paths:
+      - 'src/lib/use-page-permission.ts'
+      - 'src/app/finance/**'
+      - 'src/app/expenses/page.tsx'
+      - 'scripts/finance-page-permission-contract.test.mjs'
+      - 'supabase/migrations/20261213081926_20261210100000_owner_admin_permission_ceiling.sql'
+      - 'supabase/migrations/20261221020000_bank_reconciliation_server_aggregate.sql'
+      - '.github/workflows/finance-page-permission-contract.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'src/lib/use-page-permission.ts'
+      - 'src/app/finance/**'
+      - 'src/app/expenses/page.tsx'
+      - 'scripts/finance-page-permission-contract.test.mjs'
+      - 'supabase/migrations/20261213081926_20261210100000_owner_admin_permission_ceiling.sql'
+      - 'supabase/migrations/20261221020000_bank_reconciliation_server_aggregate.sql'
+      - '.github/workflows/finance-page-permission-contract.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  finance-page-permission-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Verify finance page permission guards
+        run: node scripts/finance-page-permission-contract.test.mjs
