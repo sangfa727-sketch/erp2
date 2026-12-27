@@ -27,6 +27,7 @@ function fixture(overrides = {}) {
   const state = { profileAuthUserId: PROFILE.auth_user_id, users: new Map(), creates: 0, deletes: [], links: 0 }
   const adapter = {
     async getUserById(id) {
+      if (overrides.getUserById) return overrides.getUserById(id, state)
       const user = state.users.get(id)
       return user ? { data: { user }, error: null } : { data: null, error: { status: 404 } }
     },
@@ -172,6 +173,28 @@ test('cross-tenant profile lookup cannot be linked and Auth failure is fail-clos
   const failed = await provision(PROFILE, outage.adapter)
   assert.equal(failed.ok, false)
   assert.equal(failed.reason, 'create_or_recovery_failed')
+})
+
+test('Auth lookup outage is fail-closed and mismatched recovery metadata is never linked', async () => {
+  const linkedProfile = { ...PROFILE, auth_user_id: USER_ID }
+  const lookup = fixture({
+    getUserById: async () => ({ data: null, error: { status: 503, code: 'service_unavailable' } }),
+  })
+  const unavailable = await provision(linkedProfile, lookup.adapter)
+  assert.equal(unavailable.ok, false)
+  assert.equal(unavailable.reason, 'lookup_unavailable')
+  assert.equal(lookup.state.creates, 0)
+
+  const wrongIdentity = userFor(USER_ID, 'another-profile-2222-4222-8222-222222222222')
+  const mismatch = fixture({
+    createUser: async () => ({ data: null, error: { code: 'email_exists' } }),
+    generateMagicLink: async () => ({ data: magicLinkFor(wrongIdentity), error: null }),
+  })
+  const rejected = await provision(PROFILE, mismatch.adapter)
+  assert.equal(rejected.ok, false)
+  assert.equal(rejected.reason, 'create_or_recovery_failed')
+  assert.equal(mismatch.state.profileAuthUserId, null)
+  assert.equal(mismatch.state.links, 0)
 })
 
 test('a failed profile read never deletes an identity that may already be linked', async () => {
