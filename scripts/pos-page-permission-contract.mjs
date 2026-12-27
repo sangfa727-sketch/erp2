@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import assert from 'node:assert/strict';
 
 const page = fs.readFileSync('src/app/pos/page.tsx', 'utf8');
+const receipt = fs.readFileSync('src/app/pos/receipt/page.tsx', 'utf8');
 
 assert.match(page, /usePagePermission\('pos'\)/, 'POS route must check the POS page permission');
 assert.match(page, /if \(!pageAccess\.ready\)[\s\S]*?POS လုပ်ပိုင်ခွင့် စစ်ဆေးနေပါသည်/, 'POS route must fail closed while permission is pending');
@@ -23,4 +24,12 @@ for (const handler of ['handleAddToCart', 'handleRemoveFromCart', 'handleUpdateP
 
 assert.match(page, /setCartItems\(\[\]\)/, 'permission loss must clear cart data');
 assert.match(page, /setShowPaymentModal\(false\)/, 'permission loss must close the payment modal');
+
+assert.match(page, /authUserId: posAuthUserId/, 'POS receipt must be bound to the authenticated checkout user');
+assert.match(page, /companyId: posCompanyId/, 'POS receipt must be bound to the active company');
+assert.match(receipt, /usePagePermission\('pos'\)/, 'receipt route must require POS permission');
+assert.match(receipt, /if \(!pageAccess\.ready\) return[\s\S]*?localStorage\.getItem\('pos_last_receipt'\)/, 'receipt data must not be read before permission is ready');
+assert.match(receipt, /if \(!pageAccess\.allowed\)[\s\S]*?Receipt ကြည့်ရန် POS Permission မရှိပါ/, 'receipt route must deny users without POS permission');
+assert.match(receipt, /parsed\?\.authUserId !== user\.id/, 'receipt must reject data belonging to another Auth user');
+assert.match(receipt, /parsed\?\.companyId !== companyId/, 'receipt must reject data belonging to another company');
 console.log('POS page permission source contract: passed');
