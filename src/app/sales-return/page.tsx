@@ -96,7 +96,7 @@ export default function SalesReturnPage() {
       txnRequestRef.current += 1
       setReturns([]); setTotalCount(0); setCustomers([]); setBanks([])
       setModal(null); setTxnResult(null); setRequestKey(null)
-      setLoading(false); setCustomerLookupLoading(false); setBankLookupLoading(false)
+      setLoading(false); setCustomerLookupLoading(false); setBankLookupLoading(false); setTxnLoading(false)
       setLoadError(''); setMsg('')
       return
     }
@@ -213,7 +213,9 @@ export default function SalesReturnPage() {
         setMsg('Sale မှတ်တမ်း ရှာမတွေ့ပါ။ နံပါတ်ကို စစ်ဆေးပြီး ပြန်ကြိုးစားပါ။')
       }
     } finally {
-      setTxnLoading(false)
+      if (requestId === txnRequestRef.current && pageAccess.ready && pageAccess.allowed) {
+        setTxnLoading(false)
+      }
     }
   }
 
