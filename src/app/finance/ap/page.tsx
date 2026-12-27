@@ -89,6 +89,7 @@ export default function APPage() {
     let requestedCompanyId: string | null = null
     try {
       const cid = await getCompanyId()
+      if (!requestGuard.isCurrent(requestId) || !pageAccess.ready || !pageAccess.allowed) return
       requestedCompanyId = cid || null
       if (!cid) {
         setCreditPurchases([])
