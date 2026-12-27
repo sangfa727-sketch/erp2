@@ -84,7 +84,7 @@ export default function BankAccountsPage() {
     }
   }
 
-  useEffect(() => { fetchAll() }, [])
+  useEffect(() => { if (pageAccess.ready && pageAccess.allowed) void fetchAll() }, [pageAccess.ready, pageAccess.allowed])
 
   const totalBalance = accounts.reduce((s, a) => s + Number(a.current_balance || 0), 0)
 
@@ -195,10 +195,6 @@ export default function BankAccountsPage() {
   }
 
   const d = modal.data
-
-  useEffect(() => {
-    if (pageAccess.ready && pageAccess.allowed) void fetchAll()
-  }, [pageAccess.ready, pageAccess.allowed])
 
 
   if (!pageAccess.ready) return <AppLayout><div role="status" className="p-6 text-sm text-ink-muted">လုပ်ပိုင်ခွင့် စစ်ဆေးနေပါသည်…</div></AppLayout>
