@@ -54,7 +54,7 @@ create table public.purchases (
   is_received boolean default false, created_at timestamptz default now()
 );
 create table public.purchase_items (
-  id uuid primary key, company_id uuid not null, purchase_id uuid not null, product_id uuid,
+  id uuid primary key, purchase_id uuid not null, product_id uuid,
   qty numeric default 1, received_qty numeric default 0
 );
 create table public.transactions (
@@ -62,7 +62,7 @@ create table public.transactions (
   is_posted boolean default true, created_at timestamptz default now()
 );
 create table public.transaction_items (
-  id uuid primary key, company_id uuid not null, transaction_id uuid not null
+  id uuid primary key, transaction_id uuid not null
 );
 create table public.shipments (id uuid primary key, company_id uuid not null);
 create table public.damaged_stock (id uuid primary key, company_id uuid not null);
@@ -91,8 +91,16 @@ begin
   foreach t in array array['products','contacts','purchases','purchase_items','transactions',
     'transaction_items','shipments','damaged_stock','damage_inventory','employees'] loop
     execute format('alter table public.%I enable row level security', t);
-    execute format('create policy %I on public.%I for select to authenticated using (company_id = public.get_my_company_id())',
-      t || '_legacy_select', t);
+    if t = 'purchase_items' then
+      execute format('create policy %I on public.%I for select to authenticated using (exists (select 1 from public.purchases p where p.id = purchase_items.purchase_id and p.company_id = public.get_my_company_id()))',
+        t || '_legacy_select', t);
+    elsif t = 'transaction_items' then
+      execute format('create policy %I on public.%I for select to authenticated using (exists (select 1 from public.transactions tx where tx.id = transaction_items.transaction_id and tx.company_id = public.get_my_company_id()))',
+        t || '_legacy_select', t);
+    else
+      execute format('create policy %I on public.%I for select to authenticated using (company_id = public.get_my_company_id())',
+        t || '_legacy_select', t);
+    end if;
   end loop;
 end
 $rls$;
@@ -113,12 +121,12 @@ insert into public.contacts values
 ('10000000-0000-0000-0000-000000000003','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','Deleted Supplier','Supplier',true);
 insert into public.purchases(id,company_id,po_no,is_received)
 values ('20000000-0000-0000-0000-000000000001','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','PO-001',false);
-insert into public.purchase_items(id,company_id,purchase_id,product_id,qty,received_qty)
-values ('30000000-0000-0000-0000-000000000001','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','20000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000001',1,0);
+insert into public.purchase_items(id,purchase_id,product_id,qty,received_qty)
+values ('30000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000001',1,0);
 insert into public.transactions(id,company_id,trans_no,is_posted)
 values ('40000000-0000-0000-0000-000000000001','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','TR-001',true);
-insert into public.transaction_items(id,company_id,transaction_id)
-values ('41000000-0000-0000-0000-000000000001','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','40000000-0000-0000-0000-000000000001');
+insert into public.transaction_items(id,transaction_id)
+values ('41000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000001');
 insert into public.shipments(id,company_id) values ('42000000-0000-0000-0000-000000000001','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
 insert into public.damaged_stock(id,company_id) values ('43000000-0000-0000-0000-000000000001','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
 insert into public.damage_inventory(id,company_id) values ('44000000-0000-0000-0000-000000000001','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
