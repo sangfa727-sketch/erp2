@@ -62,6 +62,7 @@ function fixture(overrides = {}) {
     },
     async deleteUser(id) {
       state.deletes.push(id)
+      if (overrides.deleteUser) return overrides.deleteUser(id, state)
       state.users.delete(id)
       return { data: {}, error: null }
     },
@@ -118,7 +119,7 @@ test('concurrent first login recovers the identity created by the winning reques
 })
 
 test('retry recovers an Auth identity left behind when the first profile link failed', async () => {
-  const { state, adapter } = fixture()
+  const { state, adapter } = fixture({ deleteUser: async () => ({ data: null, error: { code: 'temporary_auth_failure' } }) })
   let failedLinks = 0
   adapter.linkProfileAuthUserId = async (profileId, companyId, oldId, newId) => {
     state.links++
