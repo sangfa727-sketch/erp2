@@ -48,6 +48,26 @@ begin
 end
 $denied$;
 
+-- Cashier mgmg has reports/sales_return/GRN but no Purchases permission.
+select set_config('app.permissions','pos,customers,reports,sales_return,expenses,grn,dashboard',true);
+do $cashier_mgmg$
+declare n integer; v jsonb;
+begin
+  select count(*) into n from public.transactions;
+  if n <> 1 then raise exception 'Cashier mgmg Reports transaction read failed'; end if;
+  select count(*) into n from public.transaction_items;
+  if n <> 1 then raise exception 'Cashier mgmg Reports transaction item read failed'; end if;
+  select count(*) into n from public.purchases;
+  if n <> 0 then raise exception 'Cashier mgmg can read Purchases without permission'; end if;
+  select count(*) into n from public.purchase_items;
+  if n <> 0 then raise exception 'Cashier mgmg can read Purchase Items without permission'; end if;
+  select count(*) into n from public.contacts where contact_type='Supplier';
+  if n <> 0 then raise exception 'Cashier mgmg can read Supplier contacts without permission'; end if;
+  v := public.rpc_grn_page_v1('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','',1,50);
+  if jsonb_array_length(v->'grns') <> 1 then raise exception 'Cashier mgmg GRN history access failed'; end if;
+end
+$cashier_mgmg$;
+
 -- GRN-only Cashier can use GRN and see only its bounded PO/supplier/product projection.
 select set_config('app.permissions','grn',true);
 do $grn$
