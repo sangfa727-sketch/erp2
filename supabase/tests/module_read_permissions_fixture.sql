@@ -103,11 +103,14 @@ select ('00000000-0000-0000-0000-'||lpad(i::text,12,'0'))::uuid,
   'SKU-'||lpad(i::text,4,'0'),20,100,50
 from generate_series(1,63) g(i);
 insert into public.products(id,company_id,name,unit,sku,stock_qty,selling_price,base_cost)
-values ('00000000-0000-0000-0000-000000000201','bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb','Other tenant product','pcs','OTHER-1',1,100,50);
+values
+('00000000-0000-0000-0000-000000000201','bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb','Other tenant product','pcs','OTHER-1',1,100,50),
+('00000000-0000-0000-0000-000000000202','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','Deleted product','pcs','DEL-1',1,100,50,true);
 
 insert into public.contacts values
 ('10000000-0000-0000-0000-000000000001','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','POS Customer','Customer',false),
-('10000000-0000-0000-0000-000000000002','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','GRN Supplier','Supplier',false);
+('10000000-0000-0000-0000-000000000002','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','GRN Supplier','Supplier',false),
+('10000000-0000-0000-0000-000000000003','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','Deleted Supplier','Supplier',true);
 insert into public.purchases(id,company_id,po_no,is_received)
 values ('20000000-0000-0000-0000-000000000001','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','PO-001',false);
 insert into public.purchase_items(id,company_id,purchase_id,product_id,qty,received_qty)
@@ -123,6 +126,10 @@ insert into public.employees(id,company_id) values ('45000000-0000-0000-0000-000
 insert into public.grn(id,company_id,grn_no,supplier_id,purchase_id)
 values ('50000000-0000-0000-0000-000000000001','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','GRN-001',
 '10000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000001');
+insert into public.grn(id,company_id,grn_no,supplier_id,purchase_id,received_date)
+values ('50000000-0000-0000-0000-000000000002','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','GRN-DELETED',
+'10000000-0000-0000-0000-000000000003',null,now() + interval '1 second');
 insert into public.grn_items(id,grn_id,product_id,qty_received)
-values ('60000000-0000-0000-0000-000000000001','50000000-0000-0000-0000-000000000001',
-'00000000-0000-0000-0000-000000000001',1);
+values
+('60000000-0000-0000-0000-000000000001','50000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000001',1),
+('60000000-0000-0000-0000-000000000002','50000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000202',1);
