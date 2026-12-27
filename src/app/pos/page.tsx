@@ -1,5 +1,6 @@
 'use client'
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
+import { usePagePermission } from '@/lib/use-page-permission'
 import AppLayout from '@/components/layout/AppLayout'
 import ERPModal from '@/components/ui/ERPModal'
 import { ShoppingCart, CheckCircle2, XCircle, Info } from 'lucide-react'
@@ -12,6 +13,9 @@ import { getDb } from '@/lib/db'
 import { getPendingRequestKey, getPendingRequestCreatedAt, markPendingRequestAttempted, clearPendingRequest } from '@/lib/idempotency'
 
 export default function POSPage() {
+  const pageAccess = usePagePermission('pos')
+  const pageAccessRef = useRef(pageAccess)
+  pageAccessRef.current = pageAccess
   const [cartItems, setCartItems] = useState<CartItem[]>([])
   const [showPaymentModal, setShowPaymentModal] = useState(false)
   const [selectedCustomerId, setSelectedCustomerId] = useState<string|undefined>()
@@ -24,7 +28,19 @@ export default function POSPage() {
   const [showMobileCart, setShowMobileCart] = useState(false)
   const [posPendingAttempted, setPosPendingAttempted] = useState(false)
 
+  useEffect(() => {
+    if (pageAccess.ready && pageAccess.allowed) return
+    setCartItems([])
+    setSelectedCustomerId(undefined)
+    setSelectedCustomerName(undefined)
+    setShowPaymentModal(false)
+    setShowMobileCart(false)
+    setPosPendingAttempted(false)
+    setNotification(null)
+  }, [pageAccess.ready, pageAccess.allowed])
+
   const handleAddToCart = (product: any) => {
+    if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
     setCartItems(prev => {
       const existing = prev.find(i => i.id === product.id)
       if (existing) {
@@ -35,19 +51,23 @@ export default function POSPage() {
   }
 
   const handleRemoveFromCart = (id: string) => {
+    if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
     setCartItems(prev => prev.filter(i => i.id !== id))
   }
 
   const handleUpdatePrice = (id: string, price: number) => {
+    if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
     setCartItems(prev => prev.map(i => i.id === id ? { ...i, selling_price: price } : i))
   }
 
   const handleUpdateQuantity = (id: string, qty: number) => {
+    if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
     if (qty <= 0) { handleRemoveFromCart(id); return }
     setCartItems(prev => prev.map(i => i.id === id ? { ...i, quantity: qty } : i))
   }
 
   const handleCheckout = (customerId?: string, customerName?: string) => {
+    if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
     if (cartItems.length === 0) { showToast('Cart ထဲတွင် ကုန်ပစ္စည်း မရှိပါ', 'error'); return }
     setSelectedCustomerId(customerId)
     setSelectedCustomerName(customerName)
@@ -59,6 +79,7 @@ export default function POSPage() {
     paymentType: string; amountReceived: number; payments?: { method: string; amount: number; bankAccountId?: string }[]
     customerId?: string; customerName?: string; bankAccountId?: string
   }) => {
+    if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
     // PaymentModal ကနေ customer ရွေးထားရင် override လုပ်မယ်
     if (paymentData.customerId) {
       setSelectedCustomerId(paymentData.customerId)
@@ -179,6 +200,13 @@ export default function POSPage() {
 
   const totalAmount = cartItems.reduce((acc, item) => acc + item.selling_price * item.quantity, 0)
   const cartCount = cartItems.reduce((acc, item) => acc + item.quantity, 0)
+
+  if (!pageAccess.ready) {
+    return <AppLayout><div role="status" className="p-6 text-sm text-ink-muted">POS လုပ်ပိုင်ခွင့် စစ်ဆေးနေပါသည်…</div></AppLayout>
+  }
+  if (!pageAccess.allowed) {
+    return <AppLayout><div role="alert" className="p-6 text-sm text-danger">POS အသုံးပြုရန် သက်ဆိုင်ရာ Permission မရှိပါ။</div></AppLayout>
+  }
 
   return (
     <AppLayout>
