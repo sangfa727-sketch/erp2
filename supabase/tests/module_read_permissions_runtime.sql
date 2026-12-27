@@ -199,6 +199,13 @@ begin
     if v_count <> 1 then
       raise exception 'Expected exactly one non-bypass SELECT policy for %, found %', v_table, v_count;
     end if;
+    if exists (
+      select 1 from pg_policies
+      where schemaname='public' and tablename=v_table
+        and cmd in ('SELECT','ALL') and 'public'::name = any(roles)
+    ) then
+      raise exception 'PUBLIC SELECT policy remains on %', v_table;
+    end if;
     if has_table_privilege('anon', format('public.%I',v_table), 'SELECT')
        or has_table_privilege('anon', format('public.%I',v_table), 'INSERT')
        or has_table_privilege('anon', format('public.%I',v_table), 'UPDATE')
@@ -228,5 +235,27 @@ begin
   end if;
 end
 $acl$;
+
+set local role anon;
+do $anon$
+begin
+  begin
+    perform 1 from public.products limit 1;
+    raise exception 'Anonymous role can read Products';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform 1 from public.contacts limit 1;
+    raise exception 'Anonymous role can read Contacts';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform 1 from public.employees limit 1;
+    raise exception 'Anonymous role can read Employees';
+  exception when insufficient_privilege then null;
+  end;
+end
+$anon$;
+reset role;
 rollback;
 select 'Module read permissions PostgreSQL 17 runtime: passed' as result;
