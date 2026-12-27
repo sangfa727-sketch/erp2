@@ -248,7 +248,6 @@ export default function ARPage() {
       try {
         batchKey = await getPendingRequestKey('erp2:ar:batch-idempotency', requestFingerprintPayload)
       } catch (error) {
-      if (!requestGuard.isCurrent(requestId)) return
         setMsg(error instanceof Error ? error.message : 'Secure request key unavailable')
         setBatchSaving(false); return
       }
@@ -397,6 +396,7 @@ export default function ARPage() {
       setAllCustomers((custs as any)||[])
       setLoadedCompanyId(cid)
     } catch (error) {
+      if (!requestGuard.isCurrent(requestId)) return
       const diagnostic = error as { code?: unknown; message?: unknown; details?: unknown; hint?: unknown }
       const errorCode = typeof diagnostic?.code === 'string' && diagnostic.code.trim() ? diagnostic.code : 'UNKNOWN'
       console.error('[AR] load failed:', {
