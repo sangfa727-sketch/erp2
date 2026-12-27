@@ -255,7 +255,7 @@ export default function MoneyFlowLedgerPage() {
       if (seen.has(key)) issues.push('Potential duplicate ledger row for ' + x.source + ' ' + x.reference + ' — review matching date, amount and reference')
       seen.add(key)
     })
-    const reconciliationPermissions = ['reports', 'ar', 'ap', 'expenses', 'sales_return', 'bank_accounts']
+    const reconciliationPermissions = ['ar', 'ap', 'expenses', 'sales_return', 'bank_accounts']
     const canRunFullReconciliation = reconciliationPermissions.every(permission =>
       pageAccess.permissions.includes(permission) || pageAccess.permissions.includes('all')
     )
@@ -427,7 +427,7 @@ export default function MoneyFlowLedgerPage() {
   }, [from, to, pageAccess.ready, pageAccess.allowed])
 
   const restrictedSources = [
-    ['reports', 'Sales Reports'], ['ar', 'AR Payments'], ['ap', 'AP Payments'], ['expenses', 'Expenses'],
+    ['ar', 'AR Payments'], ['ap', 'AP Payments'], ['expenses', 'Expenses'],
     ['sales_return', 'Sales Returns'], ['bank_accounts', 'Bank Reconciliation'],
   ].filter(([permission]) => !pageAccess.permissions.includes(permission) && !pageAccess.permissions.includes('all'))
     .map(([, label]) => label)
