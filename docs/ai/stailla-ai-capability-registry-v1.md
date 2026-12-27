@@ -3,7 +3,7 @@
 **Status:** Initial source-grounded inventory; not a production AI enablement specification.  
 **Product:** Stailla ERP2 / Staillstock POS & Accounting Control  
 **Repository:** `sangfa727-sketch/erp2`  
-**Baseline branch/commit:** `main` / `ea8c15abe2a5fd9dcc3371543561d46091f5aa79` (refreshed 2026-12-27; prior refresh `7b93757`)  
+**Baseline branch/commit:** `main` / `38d0b2876ae97fec8e5b897597e102c4ca966bea` (refreshed 2026-12-28; prior refresh `ea8c15a`)  
 **Production database inspected:** Supabase project `cyxunjciqhwifogxvehy`, read-only on 2026-12-27; latest applied migration: `20261227130552_controlled_legacy_purchase_currency_classification`.  
 **Review boundary:** Repository and database source/history only. Authenticated Production UI workflows were not exercised in this run.
 
@@ -156,7 +156,7 @@ Production database was **not** re-inspected in this refresh, so Production
 parity statements remain as of 2026-12-26. Section 8 remains the record of
 the original 2026-12-26 run and is not rewritten.
 
-## 10. Addendum 2026-12-27 — latest Main and Production parity refresh
+## 10. Addendum 2026-12-27 — Main and Production parity refresh through PR #245
 
 **Evidence boundary:** Main commit `ea8c15abe2a5fd9dcc3371543561d46091f5aa79` (merge PR #245), Supabase project read-only migration history, GitHub Actions runs for that exact Main SHA, and current AI gate/endpoint source. No authenticated Production UI session or financial transaction was used.
 
@@ -196,3 +196,48 @@ the original 2026-12-26 run and is not rewritten.
 2. Complete the service-role API inventory and route-by-route authenticated/signed-webhook review (Issue #15); keep AI POS retired until Issue #14 acceptance tests pass.
 3. Capture role-specific Production UI evidence for GRN, Purchase currency and POS before promoting any KB article to verified operator guidance.
 4. Keep Tool/Action Catalog and authorized live search blocked until identity and tenant negative tests pass.
+
+
+## 11. Addendum 2026-12-28 — current Main parity refresh through PR #251
+
+**Evidence boundary:** Main merge commit `38d0b2876ae97fec8e5b897597e102c4ca966bea`; PRs #247–#251 source/diff and exact-commit CI evidence; read-only Production context carried forward from the 2026-12-27 migration inspection. This refresh did not perform authenticated Production UI E2E, financial posting, migration, data repair, or deployment.
+
+### Manual ERP changes since Main `ea8c15a`
+
+| Source | Verified change | AI knowledge / maturity consequence |
+|---|---|---|
+| PR #247 | Purchase form now obtains the active company's functional currency instead of silently defaulting to MMK. | Document the configured functional-currency rule; merged source is not proof of deployed UI or historical Purchase classification. |
+| PR #248 | Page-level permission guards added for Money Flow, AR, AP, Bank Accounts and Expenses, including request invalidation on permission changes. | Reinforces least-privilege UI behavior; backend RLS/RPC remains authoritative. |
+| PR #249 | Sales Return page now guards direct access and async data/actions against missing or revoked permission. | Sales Return guidance must distinguish UI guard evidence from backend authorization and Production E2E. |
+| PR #250 | Suppliers page permission guard added, with stale request protection. | Supplier page access is guarded; no claim of full supplier workflow E2E. |
+| PR #251 | Customers page permission guard and Customer/Supplier async save-race protections added; stale saves/results are invalidated on permission loss. | Contact UI access and save lifecycle improved; does not resolve the separate `Both` contact RLS semantics risk below. |
+
+### Current verification snapshot
+
+- Main exact merge commit: `38d0b2876ae97fec8e5b897597e102c4ca966bea` (PR #251).
+- PR #251 exact post-merge Main CI: **44/44 Success**, 0 failed, 0 pending.
+- PRs #247–#251 did not enable AI features or authorize a model/provider connection. AI workflow maturity remains **0** across all domains.
+- `AI_FEATURES_ENABLED = false` and the AI Execute route shutdown remain the required safety posture; re-verify these source gates before any future AI enablement decision.
+- Production migration history last verified through `20261227130552_controlled_legacy_purchase_currency_classification`; no migration or Production data change was part of PRs #247–#251.
+- No deployment was triggered. Source merged to Main does not imply the Vercel test deployment or any Production UI is current.
+
+### Cashier permission audit — additional findings (not AI enablement evidence)
+
+- The POS route `src/app/pos/page.tsx` lacks a page-level `usePagePermission('pos')` guard in the audited source snapshot. POS product search and sale-posting RPCs still enforce POS permission server-side. Add a fail-closed route/UI guard as defense in depth; do not weaken backend checks.
+- The `Both` contact RLS policies use `fn_has_manual_permission(text[])`, whose semantics are ANY/intersection, not strict AND. A single Customer or Supplier grant can satisfy a Both-policy permission array. No active or deleted Both contacts were found in the Production companies inspected, so this is a latent authorization/design risk, not a demonstrated row exposure.
+- Do not change Both policies by simply replacing OR with AND. First map intended cross-module read/write semantics and all POS, Sales Return, AR, AP and GRN consumers; consider narrow read projections and strict authorization for cross-module mutations/type changes/deletes.
+- Cashier role audit remains in progress. No Production policy changes, synthetic writes, migration, or account provisioning were performed for these findings.
+
+### Foundation and security gate
+
+The AI foundation established in this PR remains the purpose of this registry refresh. Preserve the foundation charter, accounting rules registry, Burmese-first Knowledge Base schema, evaluation suite, and provider-neutral design. Keep all workflow maturity at 0 until workflow-specific source, permission, tenant, UI and persistence acceptance evidence exists.
+
+Security issues #13 (server-verifiable staff identity/company context), #14 (AI POS authorization) and #15 (service-role API inventory/protection) remain unresolved in the current audit context. No AI read/search/action, provider connection, or AI Bubble enablement is authorized by this documentation refresh.
+
+### Next acceptance work
+
+1. Continue the manual Cashier audit: resolve POS direct-route guard, inspect POS child data paths and async permission revocation.
+2. Design and test the `Both` contact authorization model across Customer-only, Supplier-only, dual-granted, Owner and Admin-ceiling cases before any Production policy migration.
+3. Complete role-specific authenticated Production UI evidence and tenant-negative tests without synthetic financial writes.
+4. Resolve staff-session/company-context and service-role route security issues before considering any AI read or action capability.
+5. Keep the AI foundation provider-neutral and disabled; do not promote maturity levels from merged source or CI alone.
