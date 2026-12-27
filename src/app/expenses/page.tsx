@@ -1,4 +1,5 @@
 'use client'
+import { usePagePermission } from '@/lib/use-page-permission'
 import ERPModal from '@/components/ui/ERPModal'
 import Button from '@/components/ui/Button'
 import ERPDatePicker from '@/components/ui/ERPDatePicker'
@@ -33,6 +34,7 @@ const EMPTY = {
 }
 
 export default function ExpensesPage() {
+  const pageAccess = usePagePermission('expenses')
   const { t } = useI18n()
 
   const CATEGORIES = [
@@ -61,6 +63,7 @@ export default function ExpensesPage() {
   const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
 
   const fetchAll = async () => {
+    if (!pageAccess.ready || !pageAccess.allowed) { setLoading(false); return }
     setLoading(true)
     setLoadError('')
     try {
@@ -203,6 +206,14 @@ export default function ExpensesPage() {
 
   const d = modal.data
   const filteredTotal = filtered.reduce((s, e) => s + Number(e.amount), 0)
+
+  useEffect(() => {
+    if (pageAccess.ready && pageAccess.allowed) void fetchAll()
+  }, [pageAccess.ready, pageAccess.allowed])
+
+
+  if (!pageAccess.ready) return <AppLayout><div role="status" className="p-6 text-sm text-ink-muted">လုပ်ပိုင်ခွင့် စစ်ဆေးနေပါသည်…</div></AppLayout>
+  if (!pageAccess.allowed) return <AppLayout><div role="alert" className="p-6 text-sm text-danger">ဤစာမျက်နှာကို ကြည့်ရှုရန် သက်ဆိုင်ရာ Permission မရှိပါ။</div></AppLayout>
 
   return (
     <AppLayout>
