@@ -70,6 +70,7 @@ export default function ExpensesPage() {
     setLoadError('')
     try {
       const cid = await getCompanyId()
+      if (!requestGuard.isCurrent(requestId) || !pageAccess.ready || !pageAccess.allowed) return
       if (!cid) {
         setExpenses([])
         setBankAccounts([])
