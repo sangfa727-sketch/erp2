@@ -343,6 +343,7 @@ export default function PurchasesPage() {
         ? data.functional_currency_code.trim().toUpperCase()
         : ''
       setPurchaseCurrencyCode(functionalCurrency)
+      setPayType(functionalCurrency === 'MMK' ? 'cash' : 'credit')
       if (!functionalCurrency) {
         setMsg('Company Functional Currency မသတ်မှတ်ရသေးပါ။ Purchase Currency ကို အထောက်အထားအရ ကိုယ်တိုင်ရွေးချယ်ပါ။')
       }
