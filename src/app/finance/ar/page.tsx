@@ -434,10 +434,12 @@ export default function ARPage() {
       if (!requestGuard.isCurrent(requestId) || !pageAccess.ready || !pageAccess.allowed) return
       if (!cid) {
         // Reuse the full refresh's no-company path to clear any prior tenant snapshot.
+        setLoadingMore(false)
         await fetchAll()
         return
       }
       if (cid !== loadedCompanyId) {
+        setLoadingMore(false)
         await fetchAll()
         return
       }
@@ -486,6 +488,7 @@ export default function ARPage() {
   useEffect(() => {
     if (!pageAccess.ready || !pageAccess.allowed) {
       requestGuard.invalidate()
+      setLoadingMore(false)
       setCreditSales([]); setReviewRows([]); setCustomerReconciliation([]); setBankAccounts([]); setPayments([]); setAllCustomers([]); setLoadedCompanyId(null); setLoading(false)
       return
     }
