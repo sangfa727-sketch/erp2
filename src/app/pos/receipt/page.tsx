@@ -1,5 +1,8 @@
 'use client'
 import { useEffect, useState } from 'react'
+import { usePagePermission } from '@/lib/use-page-permission'
+import { createClient } from '@/lib/supabase'
+import { getCompanyId } from '@/lib/getCompanyId'
 import { useRouter } from 'next/navigation'
 import { useI18n } from '@/lib/i18n'
 import Button from '@/components/ui/Button'
@@ -7,21 +10,43 @@ import { Printer } from 'lucide-react'
 
 interface ReceiptItem { name: string; quantity: number; unit_price: number; subtotal: number }
 interface ReceiptData {
-  transactionId: string; companyName: string; companyAddress?: string; companyPhone?: string
+  transactionId: string; companyId: string; authUserId: string; companyName: string; companyAddress?: string; companyPhone?: string
   items: ReceiptItem[]; totalAmount: number; amountPaid: number; paymentType?: string; customerName?: string; createdAt: string; createdAtMs?: number
 }
 
 export default function ReceiptPage() {
+  const pageAccess = usePagePermission('pos')
   const { t } = useI18n()
   const [receipt, setReceipt] = useState<ReceiptData | null>(null)
   const [printSize, setPrintSize] = useState('receipt')
   const router = useRouter()
 
   useEffect(() => {
-    try {
-      const data = localStorage.getItem('pos_last_receipt')
-      if (data) {
+    if (!pageAccess.ready) return
+    if (!pageAccess.allowed) {
+      setReceipt(null)
+      return
+    }
+    let active = true
+    const loadReceipt = async () => {
+      try {
+        const supabase = createClient()
+        const [{ data: { user } }, companyId] = await Promise.all([
+          supabase.auth.getUser(),
+          getCompanyId(),
+        ])
+        if (!active) return
+        const data = localStorage.getItem('pos_last_receipt')
+        if (!data) {
+          setReceipt(null)
+          return
+        }
         const parsed = JSON.parse(data)
+        if (!user?.id || !companyId || parsed?.authUserId !== user.id || parsed?.companyId !== companyId) {
+          localStorage.removeItem('pos_last_receipt')
+          setReceipt(null)
+          return
+        }
         if (parsed && Array.isArray(parsed.items) && typeof parsed.totalAmount === 'number') {
           setReceipt({
             ...parsed,
@@ -34,12 +59,25 @@ export default function ReceiptPage() {
             totalAmount: Number(parsed.totalAmount) || 0,
             amountPaid: Number(parsed.amountPaid) || 0,
           })
+        } else {
+          localStorage.removeItem('pos_last_receipt')
+          setReceipt(null)
         }
+        setPrintSize(localStorage.getItem('print_size') || 'receipt')
+      } catch {
+        if (active) setReceipt(null)
       }
-    } catch { /* corrupted receipt data: show the empty state */ }
-    const size = localStorage.getItem('print_size') || 'receipt'
-    setPrintSize(size)
-  }, [])
+    }
+    void loadReceipt()
+    return () => { active = false }
+  }, [pageAccess.ready, pageAccess.allowed])
+
+  if (!pageAccess.ready) {
+    return <div role="status" className="min-h-screen flex items-center justify-center">POS လုပ်ပိုင်ခွင့် စစ်ဆေးနေပါသည်…</div>
+  }
+  if (!pageAccess.allowed) {
+    return <div role="alert" className="min-h-screen flex items-center justify-center text-danger">Receipt ကြည့်ရန် POS Permission မရှိပါ။</div>
+  }
 
   if (!receipt) {
     return (
