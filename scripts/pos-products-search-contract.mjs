@@ -21,7 +21,7 @@ assert.match(scanner, /target\.matches\('input, textarea, select, \[role="textbo
 assert.match(scanner, /if \(isEditable \|\| e\.ctrlKey \|\| e\.altKey \|\| e\.metaKey\)/);
 assert.match(scanner, /onScanRef\.current\(scanned\)/);
 assert.match(scanner, /if \(!active\) \{[\s\S]*?stream\.getTracks\(\)\.forEach\(track => track\.stop\(\)\)/);
-assert.match(scanner, /if \(!active\) return;[\s\S]*?setError\('Camera မရနိုင်ပါ:/);
+assert.match(scanner, /if \(!active\) return[\s\S]*?setError\('Camera မရနိုင်ပါ:/);
 assert.match(scanner, /scannerRef\.current\?\.reset\?\.\(\)/);
 assert.doesNotMatch(page, /from\('products'\)/);
 assert.doesNotMatch(page, /products\.filter\(/);
