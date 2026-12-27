@@ -49,7 +49,6 @@ export default function CustomersPage() {
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState('')
   const [confirmState, setConfirmState] = useState<{open:boolean;msg:string;cb:()=>void}>({open:false,msg:'',cb:()=>{}})
-  const fetchRequestRef = useRef(0)
   const saveRequestRef = useRef(0)
   const createRequestKeyRef = useRef<string | null>(null)
   const showConfirm = (msg: string, cb: ()=>void) => setConfirmState({open:true,msg,cb})
@@ -174,8 +173,10 @@ export default function CustomersPage() {
         const { error } = await supabase.from('contacts').update({ is_blacklisted: !c.is_blacklisted })
           .eq('id', c.id).eq('company_id', companyId)
         if (error) throw error
+        if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
         await fetchAll()
       } catch (error) {
+        if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
         console.error('[Customers] blacklist update failed:', error)
         setLoadError('Blacklist အခြေအနေ ပြောင်းလဲ၍မရပါ။ ပြန်ကြိုးစားပါ။')
       }
@@ -191,10 +192,12 @@ export default function CustomersPage() {
         const { data, error } = await supabase.from('contacts').update({ is_deleted: true })
           .eq('id', id).eq('company_id', companyId).eq('is_deleted', false).select('id').maybeSingle()
         if (error) throw error
+        if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
         if (!data) throw new Error('Customer record was not found or was already deleted')
         setContacts(previous => previous.filter(contact => contact.id !== id))
         await fetchAll()
       } catch (error) {
+        if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
         console.error('[Customers] delete failed:', error)
         setLoadError('Customer ကို ဖျက်၍မရပါ။ ပြန်ကြိုးစားပါ။')
       }
