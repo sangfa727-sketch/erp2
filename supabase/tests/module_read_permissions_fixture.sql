@@ -103,9 +103,9 @@ select ('00000000-0000-0000-0000-'||lpad(i::text,12,'0'))::uuid,
   'SKU-'||lpad(i::text,4,'0'),20,100,50
 from generate_series(1,63) g(i);
 insert into public.products(id,company_id,name,unit,sku,stock_qty,selling_price,base_cost)
-values
-('00000000-0000-0000-0000-000000000201','bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb','Other tenant product','pcs','OTHER-1',1,100,50),
-('00000000-0000-0000-0000-000000000202','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','Deleted product','pcs','DEL-1',1,100,50,true);
+values ('00000000-0000-0000-0000-000000000201','bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb','Other tenant product','pcs','OTHER-1',1,100,50);
+insert into public.products(id,company_id,name,unit,sku,stock_qty,selling_price,base_cost,is_deleted)
+values ('00000000-0000-0000-0000-000000000202','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','Deleted product','pcs','DEL-1',1,100,50,true);
 
 insert into public.contacts values
 ('10000000-0000-0000-0000-000000000001','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','POS Customer','Customer',false),
