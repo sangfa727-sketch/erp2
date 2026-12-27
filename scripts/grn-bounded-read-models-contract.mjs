@@ -7,6 +7,14 @@ for (const rpc of ['rpc_grn_page_v1','rpc_grn_pending_purchases_v1','rpc_grn_pur
 for (const text of ['GRN Search','Pending PO','Previous page','Next page']) assert.ok(page.includes(text), `${text} UI control missing`);
 assert.ok(!page.includes("from('grn').select('*'"), 'Unbounded GRN history query remains');
 assert.ok(!page.includes("from('purchases').select('id,po_no"), 'Unbounded pending Purchase query remains');
+assert.ok(page.includes("import { getAuthProfileContext } from '@/lib/auth-profile-context'"), 'GRN page must resolve effective staff permissions');
+assert.ok(page.includes('setPermissions([])') && page.includes('setIsOwner(false)'), 'Permission refresh must fail closed while effective permissions reload');
+assert.ok(page.includes('requestId !== permissionRequest'), 'Stale permission refresh responses must not overwrite the latest session context');
+assert.ok(page.includes('const canLoadPurchases = canViewGrn && hasPermission(\'purchases\')'), 'GRN Purchase lookup must require both GRN and Purchases permissions');
+assert.ok(page.includes('const canCreateGrn = canLoadPurchases && hasPermission(\'products\')'), 'GRN create must reflect backend GRN + Purchases + Products requirements');
+assert.ok(page.includes('canLoadPurchases\n          ? supabase.rpc(\'rpc_grn_pending_purchases_v1\''), 'GRN-only staff must not fail the page on an unauthorized Purchase lookup');
+assert.ok(page.includes('{canCreateGrn && <button onClick={openModal}'), 'GRN create action must be hidden without required permissions');
+assert.ok(page.includes('{canDeleteGrn && !g.purchase?.is_received && <button'), 'GRN delete action must be hidden without required permissions');
 assert.match(migration,/security invoker/ig);
 assert.ok(migration.includes('is distinct from public.get_my_company_id()'));
 assert.ok(migration.includes('p_page_size > 100'));
