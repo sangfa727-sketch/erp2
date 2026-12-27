@@ -118,12 +118,14 @@ export default function MoneyFlowLedgerPage() {
       return
     }
 
+    const hasSourcePermission = (permission: string) => pageAccess.permissions.includes(permission) || pageAccess.permissions.includes('all')
+    const emptyResult = { data: [] as any[], error: null as any }
     const [sales, ar, ap, expenses, returns, banks, ledger] = await Promise.all([
       supabase.from('transactions').select('id,total_amount,amount_received,created_at,trans_no,is_posted,is_reversed,ledger_entry_group_id,payment_type,bank_account_id').eq('company_id', companyId).eq('is_posted', true).gte('created_at', from+'T00:00:00').lt('created_at', nextDateISO(to)+'T00:00:00'),
-      supabase.from('ar_payments').select('id,amount,payment_date,payment_method,transaction_id,bank_account_id').eq('company_id', companyId).gte('payment_date', from).lte('payment_date', to),
-      supabase.from('ap_payments').select('id,amount,payment_date,payment_method,purchase_id,bank_account_id').eq('company_id', companyId).gte('payment_date', from).lte('payment_date', to),
-      supabase.from('expenses').select('id,amount,expense_date,category,paid_by,bank_account_id,ref_id').eq('company_id', companyId).eq('is_voided', false).gte('expense_date', from).lte('expense_date', to),
-      supabase.from('sales_returns').select('id,total_amount,return_date,refund_method,bank_account_id,reason').eq('company_id', companyId).eq('is_voided', false).gte('return_date', from).lte('return_date', to),
+      hasSourcePermission('ar') ? supabase.from('ar_payments').select('id,amount,payment_date,payment_method,transaction_id,bank_account_id').eq('company_id', companyId).gte('payment_date', from).lte('payment_date', to) : Promise.resolve(emptyResult),
+      hasSourcePermission('ap') ? supabase.from('ap_payments').select('id,amount,payment_date,payment_method,purchase_id,bank_account_id').eq('company_id', companyId).gte('payment_date', from).lte('payment_date', to) : Promise.resolve(emptyResult),
+      hasSourcePermission('expenses') ? supabase.from('expenses').select('id,amount,expense_date,category,paid_by,bank_account_id,ref_id').eq('company_id', companyId).eq('is_voided', false).gte('expense_date', from).lte('expense_date', to) : Promise.resolve(emptyResult),
+      hasSourcePermission('sales_return') ? supabase.from('sales_returns').select('id,total_amount,return_date,refund_method,bank_account_id,reason').eq('company_id', companyId).eq('is_voided', false).gte('return_date', from).lte('return_date', to) : Promise.resolve(emptyResult),
       supabase.from('bank_accounts').select('id,account_name,opening_balance,current_balance').eq('company_id', companyId).eq('is_deleted', false),
       supabase.from('ledger').select('id,entry_group_id,debit,credit,ref_id,description,created_at,reversal_of_entry_group_id,bank_account_id').eq('company_id', companyId).gte('created_at', from+'T00:00:00').lt('created_at', nextDateISO(to)+'T00:00:00'),
     ])
