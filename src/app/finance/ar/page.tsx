@@ -1,4 +1,5 @@
 'use client'
+import { usePagePermission } from '@/lib/use-page-permission'
 import ERPModal from '@/components/ui/ERPModal'
 import ERPDatePicker from '@/components/ui/ERPDatePicker'
 import ERPSelect from '@/components/ui/ERPSelect'
@@ -98,6 +99,7 @@ const getARReviewLabel = (status: string, t: any) => ({
 }[status] || status.replace(/_/g, ' '))
 
 export default function ARPage() {
+  const pageAccess = usePagePermission('ar')
   const { t } = useI18n()
   const supabase = createClient() // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS
   const [creditSales, setCreditSales] = useState<CreditSale[]>([])
@@ -323,6 +325,7 @@ export default function ARPage() {
   }
 
   const fetchAll = async () => {
+    if (!pageAccess.ready || !pageAccess.allowed) { setLoading(false); return }
     setLoading(true)
     setLoadError('')
     let requestedCompanyId: string | null = null
@@ -616,6 +619,14 @@ export default function ARPage() {
       setSaving(false)
     }
   }
+
+  useEffect(() => {
+    if (pageAccess.ready && pageAccess.allowed) void fetchAll()
+  }, [pageAccess.ready, pageAccess.allowed])
+
+
+  if (!pageAccess.ready) return <AppLayout><div role="status" className="p-6 text-sm text-ink-muted">လုပ်ပိုင်ခွင့် စစ်ဆေးနေပါသည်…</div></AppLayout>
+  if (!pageAccess.allowed) return <AppLayout><div role="alert" className="p-6 text-sm text-danger">ဤစာမျက်နှာကို ကြည့်ရှုရန် သက်ဆိုင်ရာ Permission မရှိပါ။</div></AppLayout>
 
   return (
     <AppLayout>
