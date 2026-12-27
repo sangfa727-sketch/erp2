@@ -255,7 +255,13 @@ export default function MoneyFlowLedgerPage() {
       if (seen.has(key)) issues.push('Potential duplicate ledger row for ' + x.source + ' ' + x.reference + ' — review matching date, amount and reference')
       seen.add(key)
     })
-    const { data: integrity, error: integrityError } = await supabase.rpc('rpc_reconcile_company_money_flow')
+    const reconciliationPermissions = ['reports', 'ar', 'ap', 'expenses', 'sales_return', 'bank_accounts']
+    const canRunFullReconciliation = reconciliationPermissions.every(permission =>
+      pageAccess.permissions.includes(permission) || pageAccess.permissions.includes('all')
+    )
+    const { data: integrity, error: integrityError } = canRunFullReconciliation
+      ? await supabase.rpc('rpc_reconcile_company_money_flow')
+      : { data: null, error: null }
     if (requestId !== loadSequence.current) return
     if (integrityError) {
       setIntegritySummary(null)
@@ -271,8 +277,8 @@ export default function MoneyFlowLedgerPage() {
     const uniqueIssues = Array.from(new Set(issues))
     setCaseError(null)
     setAuditIssues(uniqueIssues)
-    // Persist findings with explicit provenance. Historical pre-issue state is never fabricated.
-    try {
+    // Persist findings only when every source module is visible; partial datasets must never create false reconciliation cases.
+    if (canRunFullReconciliation) try {
       for (const issue of uniqueIssues) {
         if (requestId !== loadSequence.current || await getCompanyId() !== companyId) return
         const category = /ledger|journal|debit|credit/i.test(issue) ? 'ledger'
@@ -392,6 +398,10 @@ export default function MoneyFlowLedgerPage() {
       setSelectedCaseId(null)
       setCaseEvents([])
       setCaseError('Discrepancy Case များကို သိမ်းဆည်း/ဖတ်ရှု၍မရပါ။ Permission နှင့် DB migration ကို စစ်ဆေးပါ။ ' + (caseLoadError?.message || ''))
+    } else {
+      setDiscrepancyCases([])
+      setCaseEvents([])
+      setCaseError('အချက်အလက်ရင်းမြစ်အားလုံးအတွက် Permission မပြည့်စုံသေးပါ။ Full reconciliation နှင့် အလိုအလျောက် Discrepancy Case သိမ်းဆည်းမှုကို ပိတ်ထားသည်။')
     }
     setEntries(rows)
     setLastRefreshed(new Date().toLocaleString())
