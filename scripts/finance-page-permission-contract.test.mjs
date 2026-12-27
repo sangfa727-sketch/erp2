@@ -50,6 +50,7 @@ for (const [name, , path] of pages.filter(([name]) => ['ar', 'ap', 'bank_account
   if (name === 'bank_accounts' || name === 'expenses') checks.push([name + ' revalidates active company immediately before state commit', source.includes('const confirmedCompanyId = await getCompanyId()') && source.includes('confirmedCompanyId !== companyId') || source.includes('confirmedCompanyId !== cid')])
 }
 checks.push(['Money Flow skips AR/AP/Expense/Return reads without the matching module permission', moneyFlow.includes("hasSourcePermission('ar') ? supabase.from('ar_payments')") && moneyFlow.includes("hasSourcePermission('ap') ? supabase.from('ap_payments')") && moneyFlow.includes("hasSourcePermission('expenses') ? supabase.from('expenses')") && moneyFlow.includes("hasSourcePermission('sales_return') ? supabase.from('sales_returns')")])
+checks.push(['Money Flow clears all cached financial snapshots when permission is unavailable', moneyFlow.includes('setOpeningBalances({})') && moneyFlow.includes('setAuditIssues([])') && moneyFlow.includes('setIntegritySummary(null)') && moneyFlow.includes('setSelectedCaseId(null)') && moneyFlow.includes('setLedgerDetails([])')])
 
 let failed = false
 for (const [name, ok] of checks) {
