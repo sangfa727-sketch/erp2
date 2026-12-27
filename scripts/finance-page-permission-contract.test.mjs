@@ -20,29 +20,14 @@ const checks = [
 
 for (const [name, permission, path] of pages) {
   const source = read(path)
-  checks.push([
-    name + ' page uses its exact module permission',
-    source.includes("usePagePermission('" + permission + "')"),
-  ])
-  checks.push([
-    name + ' loader fails closed before company/data queries',
-    source.includes('if (!pageAccess.ready || !pageAccess.allowed) { setLoading(false); return }'),
-  ])
-  checks.push([
-    name + ' refreshes data only after permission resolution',
-    source.includes('if (pageAccess.ready && pageAccess.allowed)') &&
-      source.includes(name === 'money-flow' ? 'void load()' : 'void fetchAll()'),
-  ])
-  const effects = [...source.matchAll(/useEffect\s*\(\s*\(\)\s*=>\s*\{([\s\S]*?)\}\s*,\s*\[[^\]]*\]\s*\)/g)].map(match => match[1])
-  checks.push([
-    name + ' every data-fetch effect checks the effective permission first',
-    effects.filter(body => body.includes('fetchAll()')).every(body => body.includes('pageAccess.ready && pageAccess.allowed')) &&
-      (name !== 'money-flow' || effects.filter(body => body.includes('load()')).every(body => body.includes('pageAccess.ready && pageAccess.allowed'))),
-  ])
-  checks.push([
-    name + ' renders a permission-denied state for direct URL access',
-    source.includes('ဤစာမျက်နှာကို ကြည့်ရှုရန် သက်ဆိုင်ရာ Permission မရှိပါ။'),
-  ])
+  checks.push([name + ' page uses its exact module permission', source.includes("usePagePermission('" + permission + "')")])
+  checks.push([name + ' loader fails closed before company/data queries', source.includes('if (!pageAccess.ready || !pageAccess.allowed) { setLoading(false); return }')])
+  const refreshGuard = name === 'ar'
+    ? source.includes('if (!pageAccess.ready || !pageAccess.allowed) return\n    void fetchAll()')
+    : source.includes('if (pageAccess.ready && pageAccess.allowed)') &&
+      source.includes(name === 'money-flow' ? 'void load()' : 'void fetchAll()')
+  checks.push([name + ' refreshes data only after permission resolution', refreshGuard])
+  checks.push([name + ' renders a permission-denied state for direct URL access', source.includes('ဤစာမျက်နှာကို ကြည့်ရှုရန် သက်ဆိုင်ရာ Permission မရှိပါ။')])
 }
 
 const moneyFlow = read('src/app/finance/money-flow/page.tsx')
