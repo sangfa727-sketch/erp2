@@ -3,7 +3,7 @@
 begin;
 
 -- Replace every permissive SELECT policy on these tables: PostgreSQL ORs permissive policies.
-do $
+do $policy_cleanup$
 declare
   v_policy record;
 begin
@@ -40,7 +40,7 @@ begin
       v_policy.policyname, v_policy.schemaname, v_policy.tablename);
   end loop;
 end;
-$;
+$policy_cleanup$;
 
 -- Product master is a reference dependency for these existing modules.
 create policy products_select on public.products
@@ -150,7 +150,7 @@ revoke all privileges on table
   public.damaged_stock, public.damage_inventory, public.employees
 from anon;
 
-do $
+do $anon_column_grants$
 declare
   v_grant record;
 begin
@@ -173,7 +173,7 @@ begin
     );
   end loop;
 end;
-$;
+$anon_column_grants$;
 
 -- GRN history needs only GRN permission. It returns GRN rows and a bounded PO/supplier/product
 -- display projection without granting GRN-only users direct access to full Purchase records.
