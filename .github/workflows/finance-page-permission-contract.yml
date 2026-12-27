@@ -6,6 +6,7 @@ on:
       - 'src/lib/use-page-permission.ts'
       - 'src/app/finance/**'
       - 'src/app/expenses/page.tsx'
+      - 'src/app/sales-return/page.tsx'
       - 'scripts/finance-page-permission-contract.test.mjs'
       - 'supabase/migrations/20261213081926_20261210100000_owner_admin_permission_ceiling.sql'
       - 'supabase/migrations/20261221020000_bank_reconciliation_server_aggregate.sql'
