@@ -19,6 +19,7 @@ const currencyUsers = {
   'finance@currency.test': { id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', profileId: '22222222-2222-4222-8222-222222222222', role: 'admin', permissions: ['finance'], name: 'Finance Submitter' },
   'reviewer@currency.test': { id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', profileId: '33333333-3333-4333-8333-333333333333', role: 'admin', permissions: ['finance'], name: 'Finance Reviewer' },
   'limited@currency.test': { id: 'ffffffff-ffff-4fff-8fff-ffffffffffff', profileId: '44444444-4444-4444-8444-444444444444', role: 'admin', permissions: ['employees'], name: 'Limited Admin' },
+  'cashier@pos.test': { id: 'bbbbbbbb-2222-4bbb-8bbb-bbbbbbbbbbbb', profileId: '55555555-5555-4555-8555-555555555555', role: 'staff', permissions: ['pos', 'customers', 'products'], name: 'POS Cashier' },
   'staff-purchase@purchase.test': { id: 'dddddddd-dddd-4ddd-8ddd-ddddddddddd0', profileId: '55555555-5555-4555-8555-555555555555', role: 'staff', permissions: ['purchases'], name: 'Purchase Staff' },
 }
 const currencyCompanyId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
