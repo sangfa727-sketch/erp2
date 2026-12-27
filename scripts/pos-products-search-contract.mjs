@@ -42,5 +42,6 @@ assert.doesNotMatch(shipments, /from\('transactions'\)/);
 assert.match(moduleRuntime, /POS Cashier can read Purchases/);
 assert.match(moduleRuntime, /GRN-only user can read full Purchases table/);
 assert.match(moduleRuntime, /GRN projection exposed a soft-deleted supplier or product/);
+assert.match(moduleRuntime, /POS-only Cashier was allowed to call GRN history/);
 assert.match(moduleRuntime, /Shipment purchase reference RPC failed/);
 console.log('POS server product search source contract: passed');
