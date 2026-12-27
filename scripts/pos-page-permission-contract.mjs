@@ -34,5 +34,7 @@ assert.match(receipt, /parsed\?\.authUserId !== user\.id/, 'receipt must reject 
 assert.match(receipt, /parsed\?\.companyId !== companyId/, 'receipt must reject data belonging to another company');
 assert.match(receipt, /if \(!user\?\.id \|\| !companyId\)[\s\S]*?setReceiptLoading\(false\)/, 'receipt must preserve local data when identity context is temporarily unavailable');
 assert.match(receipt, /onAuthStateChange\(event[\s\S]*?setReceipt\(null\)/, 'receipt view must clear immediately on account changes');
+assert.match(receipt, /setAuthRevision\(revision => revision \+ 1\)/, 'receipt must reload identity validation after auth changes');
+assert.match(receipt, /\[pageAccess\.ready, pageAccess\.allowed, authRevision\]/, 'receipt loader must rerun after auth identity changes');
 assert.match(receipt, /if \(receiptLoading\)[\s\S]*?if \(!receipt\)/, 'receipt empty state must wait for identity validation to finish');
 console.log('POS page permission source contract: passed');
