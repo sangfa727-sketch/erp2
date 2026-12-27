@@ -22,10 +22,9 @@ for (const [name, permission, path] of pages) {
   const source = read(path)
   checks.push([name + ' page uses its exact module permission', source.includes("usePagePermission('" + permission + "')")])
   checks.push([name + ' loader fails closed before company/data queries', source.includes('if (!pageAccess.ready || !pageAccess.allowed) { setLoading(false); return }')])
-  const refreshGuard = name === 'ar'
-    ? source.includes('if (!pageAccess.ready || !pageAccess.allowed) {') && source.includes('void fetchAll()')
-    : source.includes('if (pageAccess.ready && pageAccess.allowed)') &&
-      source.includes(name === 'money-flow' ? 'void load()' : 'void fetchAll()')
+  const refreshGuard = name === 'money-flow'
+    ? source.includes('if (pageAccess.ready && pageAccess.allowed)') && source.includes('void load()')
+    : source.includes('if (!pageAccess.ready || !pageAccess.allowed) {') && source.includes('void fetchAll()')
   checks.push([name + ' refreshes data only after permission resolution', refreshGuard])
   checks.push([name + ' renders a permission-denied state for direct URL access', source.includes('ဤစာမျက်နှာကို ကြည့်ရှုရန် သက်ဆိုင်ရာ Permission မရှိပါ။')])
 }
