@@ -23,7 +23,7 @@ test('Cashier without POS permission cannot open direct POS or receipt routes', 
     if (request.url().includes('/rest/v1/rpc/rpc_pos_products_search_v1')) productSearchRequests += 1
   })
 
-  await loginAs(page, 'limited@currency.test')
+  await loginAs(page, 'cashier-no-pos@pos.test')
 
   await page.goto('/pos')
   await expect(page.getByRole('alert')).toContainText('POS အသုံးပြုရန် သက်ဆိုင်ရာ Permission မရှိပါ။')
