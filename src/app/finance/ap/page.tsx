@@ -171,7 +171,7 @@ export default function APPage() {
     }
   }
 
-  useEffect(() => { fetchAll() }, [])
+  useEffect(() => { if (pageAccess.ready && pageAccess.allowed) void fetchAll() }, [pageAccess.ready, pageAccess.allowed])
 
   // Group by supplier
   const supplierMap = new Map<string, { name: string; purchases: CreditPurchase[]; totalDebt: number; supplierBalance: number }>()
@@ -254,10 +254,6 @@ export default function APPage() {
       setSaving(false)
     }
   }
-
-  useEffect(() => {
-    if (pageAccess.ready && pageAccess.allowed) void fetchAll()
-  }, [pageAccess.ready, pageAccess.allowed])
 
 
   if (!pageAccess.ready) return <AppLayout><div role="status" className="p-6 text-sm text-ink-muted">လုပ်ပိုင်ခွင့် စစ်ဆေးနေပါသည်…</div></AppLayout>
