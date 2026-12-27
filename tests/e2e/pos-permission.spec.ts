@@ -44,7 +44,10 @@ test('Cashier without POS permission reaches explicit denied states on direct PO
     permissionResponses,
     productSearchRequests,
   }))
-  await expect(page.getByText('POS အသုံးပြုရန် သက်ဆိုင်ရာ Permission မရှိပါ။')).toBeVisible()
+  // The server proxy is the first authorization boundary and redirects denied users
+  // before the client page can render its defensive permission-denied state.
+  await expect(page).toHaveURL(/\\/unauthorized$/)
+  await expect(page.getByRole('heading', { name: 'လုပ်ပိုင်ခွင့် မရှိပါ' })).toBeVisible()
   await expect(page.locator('.pos-search')).toHaveCount(0)
   expect(productSearchRequests).toBe(0)
 
@@ -63,7 +66,8 @@ test('Cashier without POS permission reaches explicit denied states on direct PO
   await page.evaluate(payload => localStorage.setItem('pos_last_receipt', JSON.stringify(payload)), deniedReceipt)
 
   await page.goto('/pos/receipt')
-  await expect(page.getByText('Receipt ကြည့်ရန် POS Permission မရှိပါ။')).toBeVisible()
+  await expect(page).toHaveURL(/\\/unauthorized$/)
+  await expect(page.getByRole('heading', { name: 'လုပ်ပိုင်ခွင့် မရှိပါ' })).toBeVisible()
   await expect(page.getByText('No POS Private Customer')).toHaveCount(0)
   await expect(page.getByText('No POS Private Item')).toHaveCount(0)
   expect(await page.evaluate(() => localStorage.getItem('pos_last_receipt'))).toBe(JSON.stringify(deniedReceipt))
