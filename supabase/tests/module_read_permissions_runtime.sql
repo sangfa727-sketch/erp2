@@ -33,6 +33,21 @@ begin
   if n <> 0 then raise exception 'POS Cashier can read Employees'; end if;
   v := public.rpc_pos_products_search_v1('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','',1,50,false);
   if jsonb_array_length(v->'products') <> 50 then raise exception 'POS product search RPC failed'; end if;
+  begin
+    perform public.rpc_grn_page_v1('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','',1,50);
+    raise exception 'POS-only Cashier was allowed to call GRN history';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.rpc_shipment_transaction_lookup_v1('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',200);
+    raise exception 'POS-only Cashier was allowed to call Shipment transaction lookup';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.rpc_shipment_purchase_lookup_v1('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',200);
+    raise exception 'POS-only Cashier was allowed to call Shipment purchase lookup';
+  exception when insufficient_privilege then null;
+  end;
 end
 $tests$;
 
