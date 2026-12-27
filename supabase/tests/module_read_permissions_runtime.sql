@@ -74,9 +74,9 @@ do $grn$
 declare n integer; v jsonb;
 begin
   select count(*) into n from public.products;
-  if n <> 63 then raise exception 'GRN product reference access failed'; end if;
+  if n <> 0 then raise exception 'GRN-only user can read the full Products table'; end if;
   select count(*) into n from public.contacts where contact_type='Supplier';
-  if n <> 1 then raise exception 'GRN supplier reference access failed'; end if;
+  if n <> 0 then raise exception 'GRN-only user can read full Supplier contacts'; end if;
   select count(*) into n from public.purchases;
   if n <> 0 then raise exception 'GRN-only user can read full Purchases table'; end if;
   v := public.rpc_grn_page_v1('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','',1,50);
