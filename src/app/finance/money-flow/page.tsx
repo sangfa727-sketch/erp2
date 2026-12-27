@@ -1,4 +1,5 @@
 'use client'
+import { usePagePermission } from '@/lib/use-page-permission'
 
 import ERPDatePicker from '@/components/ui/ERPDatePicker'
 import Button from '@/components/ui/Button'
@@ -32,6 +33,7 @@ const localDateISO = (date = new Date()) => {
 }
 
 export default function MoneyFlowLedgerPage() {
+  const pageAccess = usePagePermission('money_flow')
   const supabase = createClient()
   const [entries, setEntries] = useState<Entry[]>([])
   const [loading, setLoading] = useState(true)
@@ -60,6 +62,7 @@ export default function MoneyFlowLedgerPage() {
   const [bankReconciliation, setBankReconciliation] = useState<any[]>([])
 
   const load = async () => {
+    if (!pageAccess.ready || !pageAccess.allowed) { setLoading(false); return }
     const requestId = ++loadSequence.current
     setLoading(true)
     setSelectedCaseId(null)
@@ -659,6 +662,14 @@ export default function MoneyFlowLedgerPage() {
     }
     window.location.href = routes[x.source] || '/finance/money-flow'
   }
+
+  useEffect(() => {
+    if (pageAccess.ready && pageAccess.allowed) void load()
+  }, [pageAccess.ready, pageAccess.allowed])
+
+
+  if (!pageAccess.ready) return <AppLayout><div role="status" className="p-6 text-sm text-ink-muted">လုပ်ပိုင်ခွင့် စစ်ဆေးနေပါသည်…</div></AppLayout>
+  if (!pageAccess.allowed) return <AppLayout><div role="alert" className="p-6 text-sm text-danger">ဤစာမျက်နှာကို ကြည့်ရှုရန် သက်ဆိုင်ရာ Permission မရှိပါ။</div></AppLayout>
 
   return (
     <AppLayout>
