@@ -399,13 +399,22 @@ export default function MoneyFlowLedgerPage() {
   }
 
   useEffect(() => {
-    void load()
+    if (pageAccess.ready && pageAccess.allowed) void load()
+    else {
+      loadSequence.current += 1
+      caseTimelineSequence.current += 1
+      caseActionSequence.current += 1
+      setEntries([])
+      setDiscrepancyCases([])
+      setCaseEvents([])
+      setBankReconciliation([])
+    }
     return () => {
       loadSequence.current += 1
       caseTimelineSequence.current += 1
       caseActionSequence.current += 1
     }
-  }, [from, to])
+  }, [from, to, pageAccess.ready, pageAccess.allowed])
 
   const restrictedSources = [
     ['ar', 'AR Payments'], ['ap', 'AP Payments'], ['expenses', 'Expenses'],
@@ -670,10 +679,6 @@ export default function MoneyFlowLedgerPage() {
     }
     window.location.href = routes[x.source] || '/finance/money-flow'
   }
-
-  useEffect(() => {
-    if (pageAccess.ready && pageAccess.allowed) void load()
-  }, [pageAccess.ready, pageAccess.allowed])
 
 
   if (!pageAccess.ready) return <AppLayout><div role="status" className="p-6 text-sm text-ink-muted">လုပ်ပိုင်ခွင့် စစ်ဆေးနေပါသည်…</div></AppLayout>
