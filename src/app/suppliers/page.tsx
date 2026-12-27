@@ -31,7 +31,6 @@ export default function SuppliersPage() {
   const [totalWithDebt, setTotalWithDebt] = useState(0)
   const [page, setPage] = useState(1)
   const [hasMore, setHasMore] = useState(false)
-  const fetchRequestRef = useRef(0)
   const createRequestKeyRef = useRef<string | null>(null)
   const [modal, setModal] = useState<any>(null)
   const [saving, setSaving] = useState(false)
@@ -43,7 +42,6 @@ export default function SuppliersPage() {
   const fetchAll = async (requestedPage = 1, append = false, searchTerm = search) => {
     if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
     const requestId = requestGuard.begin()
-    fetchRequestRef.current += 1
     setLoading(true)
     setLoadError('')
     try {
@@ -85,13 +83,12 @@ export default function SuppliersPage() {
   useEffect(() => {
     if (!pageAccess.ready || !pageAccess.allowed) {
       requestGuard.invalidate()
-      fetchRequestRef.current += 1
       setContacts([]); setTotalCount(0); setTotalBalance(0); setTotalWithDebt(0)
       setHasMore(false); setModal(null); setLoading(false)
       return
     }
     const timer = setTimeout(() => { void fetchAll(1, false, search) }, 250)
-    return () => { clearTimeout(timer); fetchRequestRef.current += 1; requestGuard.invalidate() }
+    return () => { clearTimeout(timer); requestGuard.invalidate() }
   }, [search, pageAccess.ready, pageAccess.allowed])
 
   const handleSave = async () => {
