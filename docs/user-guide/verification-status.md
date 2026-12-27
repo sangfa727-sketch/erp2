@@ -1,6 +1,6 @@
 # Production Verification Status
 
-နောက်ဆုံးစစ်ဆေးမှု: **2026-12-25**
+နောက်ဆုံးစစ်ဆေးမှု: **2026-12-27**
 
 ## အကျဉ်းချုပ်
 
@@ -132,3 +132,16 @@ Production DB routine inventory တွင် rpc_create_product_manual, rpc_upda
 2. Purchase Currency Foundation/Classification migrations များကို Guide task မှ apply မလုပ်ရ။ သီးခြား migration preflight နှင့် explicit approval လိုအပ်သည်။
 3. Purchase save RPC mismatch ကို engineering blocker အဖြစ် သီးခြားဖြေရှင်းရန်။
 4. Shipment cost၊ trip၊ payable နှင့် settlement workflows ကို source/DB/Production UI တစ်ပြိုင်နက်စစ်ပြီးမှ procedure ရေးရန်။
+
+
+## 2026-12-27 — Production deployment နှင့် main parity
+
+- GitHub main HEAD: ea8c15abe2a5fd9dcc3371543561d46091f5aa79။ Vercel Production deployment: dpl_3jPXzADr1sJqHM7xPWTtK1k8hySS, READY, deployed commit 1c0b9f886015f9612b077a83fdedc4f529b9cd26။
+- GitHub compare result အရ main သည် Production deployment ထက် 13 commits ahead ဖြစ်သည်။ GRN page permission-aware UI changes၊ staff login hardening၊ POS product search နှင့် module read-permission changes များသည် deployment ထဲ မပါသေးပါ။
+- Deployed GRN source နှင့် main GRN source ကို နှိုင်းယှဉ်ရာ main သည် GRN permission၊ Purchases permission နှင့် Products permission ကို ခွဲစစ်ပြီး Create/Delete/PO lookup UI ကို ကန့်သတ်ထားသည်။ Deployed source တွင် ထို client-side gating မပါသေးပါ။
+- Production migration history တွင် Purchase Currency Foundation၊ classification permission နှင့် controlled legacy currency classification migrations များ ပါဝင်သည်။
+- Read-only pg_proc query တွင် rpc_save_purchase_draft_currency_v1(p_purchase_id uuid, p_supplier_id uuid, p_items jsonb, p_amount_paid numeric, p_currency_code text), rpc_purchase_lookup_v1 နှင့် rpc_classify_legacy_purchase_currency_v1 ရှိသည်။ ယခင် Purchase Save RPC absence blocker ကို catalog parity အဆင့်တွင် resolved ဟု ပြောင်းသတ်မှတ်သည်။ Runtime save၊ permission၊ data integrity၊ stock/ledger posting ကို မစမ်းသပ်ရသေးပါ။
+- Production deployment URL နှင့် /login, /admin/products, /inventory, /pos routes များသည် HTTP 200 ပြန်ပေးသည်။ သို့သော် HTML response သည် client-rendered Next.js shell/loading UI သာဖြစ်ပြီး authenticated browser session/hydration မရှိပါ။ UI controls၊ current labels၊ role-specific visibility နှင့် workflow result များ unverified ဖြစ်နေသည်။
+- erp2-seven.vercel.app metadata တွင် “Stillastock — Smart POS & ERP” ဟု ပြသသော်လည်း login ဝင်ပြီးနောက် brand/navigation ကို မအတည်ပြုနိုင်ပါ။
+- လက်ရှိဆုံးဖြတ်ချက်: Purchase RPC/catalog parity blocker ပိတ်ပြီး; Production release parity နှင့် authenticated UI/E2E blocker ဆက်ရှိသည်။ Product setup၊ Opening Stock၊ Purchase၊ GRN၊ POS နှင့် accounting ledger ကို procedure အဖြစ် မထုတ်ပြန်ရသေးပါ။ PDF မထုတ်ရသေးပါ။
+- စစ်ဆေးမှုအားလုံး read-only ဖြစ်သည်။ No INSERT/UPDATE/DELETE/DDL, migration apply, app code/deployment/settings/Actions changes.
