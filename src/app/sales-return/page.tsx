@@ -209,7 +209,9 @@ export default function SalesReturnPage() {
       }
     } catch (error) {
       console.error('[Sales Return] transaction lookup failed:', error)
-      setMsg('Sale မှတ်တမ်း ရှာမတွေ့ပါ။ နံပါတ်ကို စစ်ဆေးပြီး ပြန်ကြိုးစားပါ။')
+      if (requestId === txnRequestRef.current && pageAccess.ready && pageAccess.allowed) {
+        setMsg('Sale မှတ်တမ်း ရှာမတွေ့ပါ။ နံပါတ်ကို စစ်ဆေးပြီး ပြန်ကြိုးစားပါ။')
+      }
     } finally {
       setTxnLoading(false)
     }
