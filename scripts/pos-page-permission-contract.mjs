@@ -32,4 +32,5 @@ assert.match(receipt, /if \(!pageAccess\.ready\) return[\s\S]*?localStorage\.get
 assert.match(receipt, /if \(!pageAccess\.allowed\)[\s\S]*?Receipt ကြည့်ရန် POS Permission မရှိပါ/, 'receipt route must deny users without POS permission');
 assert.match(receipt, /parsed\?\.authUserId !== user\.id/, 'receipt must reject data belonging to another Auth user');
 assert.match(receipt, /parsed\?\.companyId !== companyId/, 'receipt must reject data belonging to another company');
+assert.match(receipt, /onAuthStateChange\(event[\s\S]*?setReceipt\(null\)/, 'receipt view must clear immediately on account changes');
 console.log('POS page permission source contract: passed');
