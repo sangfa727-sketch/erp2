@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { getAuthProfileContext } from '@/lib/auth-profile-context'
 
@@ -42,4 +42,15 @@ export function usePagePermission(permission: string): PagePermissionState {
   }, [permission])
 
   return state
+}
+
+
+/** Invalidates in-flight page reads when access or component lifetime changes. */
+export function usePageRequestGuard() {
+  const sequence = useRef(0)
+  const begin = useCallback(() => ++sequence.current, [])
+  const isCurrent = useCallback((requestId: number) => sequence.current === requestId, [])
+  const invalidate = useCallback(() => { sequence.current += 1 }, [])
+  useEffect(() => () => invalidate(), [invalidate])
+  return { begin, isCurrent, invalidate }
 }
