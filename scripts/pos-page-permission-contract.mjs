@@ -37,7 +37,7 @@ assert.match(idempotencyMigration, /GRANT EXECUTE ON FUNCTION public\.rpc_get_po
 assert.match(page, /localStorage\.setItem\('pos_pending_receipt'/, 'POS must persist an owner-scoped pending receipt marker before posting');
 assert.doesNotMatch(page, /localStorage\.removeItem\('pos_pending_receipt'\)/, 'successful local receipt finalization must retain the owner-scoped recovery pointer');
 assert.match(receipt, /rpc_get_pos_receipt_v1/, 'receipt route must recover committed receipt data from the server');
-assert.match(receipt, /recovered\\?\\.status === 'NOT_FOUND'[\\s\\S]*?posting transaction may still be uncommitted/, 'receipt recovery must retain the pointer while a POS transaction may still be committing');
+assert.match(receipt, /recovered\?\.status === 'NOT_FOUND'[\s\S]*?posting transaction may still be uncommitted/, 'receipt recovery must retain the pointer while a POS transaction may still be committing');
 assert.match(receipt, /pending\?\.authUserId === user\.id[\s\S]*?pending\?\.companyId === companyId/, 'receipt recovery must require the same Auth user and company');
 assert.match(replayRuntime, /Different authenticated user unexpectedly replayed a POS key/, 'PostgreSQL runtime test must reject cross-user replay');
 assert.match(replayRuntime, /Different authenticated user unexpectedly recovered a POS receipt/, 'PostgreSQL runtime test must reject cross-user receipt recovery');
