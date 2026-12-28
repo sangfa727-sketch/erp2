@@ -98,6 +98,9 @@ export default function ReceiptPage() {
             if (pending?.authUserId === user.id
                 && pending?.companyId === companyId
                 && typeof pending?.requestId === 'string') {
+              // A pending checkout supersedes any older cached receipt. Never
+              // show a previous sale while this request is unresolved or not posted.
+              resolvedReceipt = null
               const { data: recovered, error } = await supabase.rpc('rpc_get_pos_receipt_v1', {
                 p_request_id: pending.requestId,
               })
