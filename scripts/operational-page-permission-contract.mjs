@@ -32,5 +32,8 @@ const employees = fs.readFileSync('src/app/employees/page.tsx', 'utf8')
 assert.match(employees, /permissions\.includes\('employees'\) && permissions\.includes\('hr_salary'\)/, 'salary access must remain a separate employees + hr_salary capability')
 assert.match(employees, /if \(canManageSalary && \(data \|\| \[\]\)\.length > 0\)/, 'salary tables must not be queried for employees-only Staff')
 assert.match(employees, /delete safeEmployee\.base_salary/, 'salary fields must be stripped when salary permission refreshes')
+assert.match(employees, /salaryHistoryRequestRef\.current \+= 1/, 'permission refresh and page denial must invalidate pending salary-history reads')
+assert.match(employees, /if \(!canManageSalary \|\| !pageAccessRef\.current\.ready \|\| !pageAccessRef\.current\.allowed\) return/, 'salary-history reads must require current page and salary access')
+assert.match(employees, /requestId !== salaryHistoryRequestRef\.current \|\| !pageAccessRef\.current\.ready \|\| !pageAccessRef\.current\.allowed/, 'stale salary-history responses must not repopulate protected state after access loss')
 
 console.log('Product, Inventory, Shipments, and Employees page permission source contract: passed')
