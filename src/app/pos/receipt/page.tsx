@@ -106,7 +106,6 @@ export default function ReceiptPage() {
                 resolvedReceipt = normalizeReceipt(recovered)
                 if (!resolvedReceipt) throw new Error('Recovered POS receipt failed identity or data validation')
                 localStorage.setItem('pos_last_receipt', JSON.stringify(resolvedReceipt))
-                localStorage.removeItem('pos_pending_receipt')
               } else if (recovered?.status === 'NOT_FOUND' || recovered?.status === 'NOT_POSTED') {
                 // The server confirms no committed sale exists for this request.
                 localStorage.removeItem('pos_pending_receipt')
