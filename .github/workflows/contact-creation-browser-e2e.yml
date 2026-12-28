@@ -72,6 +72,13 @@ jobs:
           node-version: 24
           cache: npm
       - name: Validate required secret presence without printing values
+        env:
+          ERP2_CASHIER_001_COMPANY_EMAIL: ${{ secrets.ERP2_CASHIER_001_COMPANY_EMAIL }}
+          ERP2_CASHIER_001_USERNAME: ${{ secrets.ERP2_CASHIER_001_USERNAME }}
+          ERP2_CASHIER_001_PIN: ${{ secrets.ERP2_CASHIER_001_PIN }}
+          ERP2_CASHIER_MGMG_COMPANY_EMAIL: ${{ secrets.ERP2_CASHIER_MGMG_COMPANY_EMAIL }}
+          ERP2_CASHIER_MGMG_USERNAME: ${{ secrets.ERP2_CASHIER_MGMG_USERNAME }}
+          ERP2_CASHIER_MGMG_PIN: ${{ secrets.ERP2_CASHIER_MGMG_PIN }}
         shell: bash
         run: |
           set -euo pipefail
