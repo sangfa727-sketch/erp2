@@ -370,7 +370,14 @@ BEGIN
   IF v_audit_count = 0 THEN
     RETURN jsonb_build_object('status', 'NOT_POSTED');
   END IF;
-  IF v_audit_count <> 1 OR v_audit_user_id IS DISTINCT FROM v_profile_id THEN
+  IF v_audit_count <> 1
+     OR v_audit_user_id IS NULL
+     OR NOT EXISTS (
+       SELECT 1
+       FROM public.profiles audit_profile
+       WHERE audit_profile.id = v_audit_user_id
+         AND audit_profile.auth_user_id = auth.uid()::text
+     ) THEN
     RAISE EXCEPTION 'POS receipt posting evidence is ambiguous or actor-mismatched'
       USING ERRCODE = '40001';
   END IF;
