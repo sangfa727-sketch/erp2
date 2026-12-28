@@ -261,14 +261,53 @@ begin
       using errcode = '40001';
   end if;
 
-  if v_ledger_count < 5
+  -- Row count is intentionally not fixed: zero-value account legs are absent.
+  -- Reject unknown accounts, malformed/zero rows and any unbalanced journal.
+  if exists (
+    select 1 from public.ledger l
+    where l.company_id = p_company_id
+      and l.entry_group_id = v_group
+      and l.ref_id is distinct from v_tx
+  )
+     or (v_bank is not null and v_paid > 0 and (
+       (select count(*) from public.ledger l
+        where l.company_id=p_company_id and l.entry_group_id=v_group and l.ref_id=v_tx
+          and l.description in ('POS Bank Reclassification - reverse cash',
+            'POS Split Reclassification - reverse cash',
+            'POS Bank Reclassification - bank receipt',
+            'POS Split Reclassification - bank receipt')) <> 2
+       or not exists (select 1 from public.ledger l
+         where l.company_id=p_company_id and l.entry_group_id=v_group and l.ref_id=v_tx
+           and l.account_code='1001' and l.bank_account_id is null
+           and l.debit=0 and l.credit=v_paid
+           and l.description in ('POS Bank Reclassification - reverse cash',
+                                 'POS Split Reclassification - reverse cash'))
+     ))
+     or ((v_bank is null or v_paid = 0) and exists (
+       select 1 from public.ledger l
+       where l.company_id=p_company_id and l.entry_group_id=v_group and l.ref_id=v_tx
+         and l.description in ('POS Bank Reclassification - reverse cash',
+           'POS Split Reclassification - reverse cash',
+           'POS Bank Reclassification - bank receipt',
+           'POS Split Reclassification - bank receipt')
+     ))
+     or exists (
+    select 1 from public.ledger l
+    where l.company_id = p_company_id
+      and l.entry_group_id = v_group
+      and l.ref_id = v_tx
+      and (l.account_code not in ('1001','1100','4000','5000','1200')
+        or l.debit < 0 or l.credit < 0
+        or (l.debit = 0 and l.credit = 0)
+        or (l.debit > 0 and l.credit > 0))
+  )
      or v_debits is distinct from v_credits
      or v_cash_debit is distinct from v_paid
      or v_ar_debit is distinct from (v_total - v_paid)
      or v_revenue_credit is distinct from v_total
      or v_cogs_debit is distinct from v_cogs
      or v_inventory_credit is distinct from v_cogs then
-    raise exception 'POS idempotency replay ledger evidence is incomplete or unbalanced'
+    raise exception 'POS idempotency replay ledger evidence is incomplete, unexpected or unbalanced'
       using errcode = '40001';
   end if;
 
@@ -316,15 +355,14 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
 
-  SELECT p.id INTO v_profile_id
-  FROM public.profiles p
-  WHERE p.auth_user_id = auth.uid()::text
-    AND p.company_id = v_company
-    AND COALESCE(p.is_active, true) = true
-    AND COALESCE(p.is_deleted, false) = false
-  ORDER BY p.created_at NULLS LAST, p.id
-  LIMIT 1;
-  IF v_profile_id IS NULL THEN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM public.profiles p
+    WHERE p.auth_user_id = auth.uid()::text
+      AND p.company_id = v_company
+      AND COALESCE(p.is_active, true) = true
+      AND COALESCE(p.is_deleted, false) = false
+  ) THEN
     RAISE EXCEPTION 'Active POS staff profile not found' USING ERRCODE = '42501';
   END IF;
 
@@ -430,7 +468,15 @@ BEGIN
     AND t.company_id = v_company
     AND t.is_posted = true
     AND COALESCE(t.is_reversed, false) = false
-    AND t.staff_id = v_profile_id;
+    AND EXISTS (
+      SELECT 1
+      FROM public.profiles staff_profile
+      WHERE staff_profile.id = t.staff_id
+        AND staff_profile.auth_user_id = auth.uid()::text
+        AND staff_profile.company_id = v_company
+        AND COALESCE(staff_profile.is_active, true) = true
+        AND COALESCE(staff_profile.is_deleted, false) = false
+    );
 
   IF v_result IS NULL THEN
     RAISE EXCEPTION 'POS receipt transaction is missing or not owned by this Staff profile'
