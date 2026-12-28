@@ -10,8 +10,13 @@ END
 $roles$;
 
 ALTER TABLE public.companies ADD COLUMN allow_price_edit boolean NOT NULL DEFAULT false;
+ALTER TABLE public.companies ADD COLUMN name text DEFAULT 'POS Test Shop';
+ALTER TABLE public.companies ADD COLUMN address text DEFAULT 'Test Address';
+ALTER TABLE public.companies ADD COLUMN phone text DEFAULT '000000';
 ALTER TABLE public.products ADD COLUMN selling_price numeric(18,2);
+ALTER TABLE public.products ADD COLUMN name text DEFAULT 'POS Test Product';
 ALTER TABLE public.contacts ADD COLUMN contact_type text;
+ALTER TABLE public.contacts ADD COLUMN contact_name text DEFAULT 'POS Test Customer';
 ALTER TABLE public.contacts ADD COLUMN is_deleted boolean NOT NULL DEFAULT false;
 ALTER TABLE public.transactions ADD COLUMN IF NOT EXISTS payment_type text;
 ALTER TABLE public.transactions ADD COLUMN IF NOT EXISTS bank_account_id uuid;
@@ -105,6 +110,17 @@ BEGIN
   UPDATE public.products SET selling_price=999, is_deleted=true
   WHERE id='30000000-0000-4000-8000-000000000001';
 
+  v_replay := public.rpc_get_pos_receipt_v1('70000000-0000-4000-8000-000000000001');
+  IF v_replay->>'status' <> 'POSTED'
+     OR v_replay->>'authUserId' <> '20000000-0000-4000-8000-000000000002'
+     OR v_replay->>'companyId' <> '10000000-0000-4000-8000-000000000001'
+     OR v_replay->>'companyName' <> 'POS Test Shop'
+     OR v_replay->>'totalAmount' <> '50'
+     OR jsonb_array_length(v_replay->'items') <> 1
+     OR v_replay->'items'->0->>'name' <> 'POS Test Product' THEN
+    RAISE EXCEPTION 'Auth-scoped POS receipt recovery returned invalid data: %', v_replay;
+  END IF;
+
   v_replay := public.rpc_post_pos_sale_from_draft_v2(
     '70000000-0000-4000-8000-000000000001',
     'pos-v2-cash-replay-0001',
@@ -125,6 +141,11 @@ BEGIN
     'staff', true, false
   );
   PERFORM set_config('test.user_id', '20000000-0000-4000-8000-000000000003', true);
+  BEGIN
+    PERFORM public.rpc_get_pos_receipt_v1('70000000-0000-4000-8000-000000000001');
+    RAISE EXCEPTION 'Different authenticated user unexpectedly recovered a POS receipt';
+  EXCEPTION WHEN SQLSTATE '42501' THEN NULL;
+  END;
   BEGIN
     PERFORM public.rpc_post_pos_sale_from_draft_v2(
       '70000000-0000-4000-8000-000000000001',
