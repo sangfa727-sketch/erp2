@@ -1,7 +1,8 @@
 'use client'
 import ERPDatePicker from '@/components/ui/ERPDatePicker'
 import { getCompanyId } from '@/lib/getCompanyId'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { usePagePermission } from '@/lib/use-page-permission'
 import { createClient } from '@/lib/supabase'
 import { getDb } from '@/lib/db'
 import AppLayout from '@/components/layout/AppLayout'
@@ -27,6 +28,10 @@ interface Transaction {
 type FilterMode = 'all' | 'received' | 'credit'
 
 export default function SalesReportPage() {
+  const pageAccess = usePagePermission('reports')
+  const pageAccessRef = useRef(pageAccess)
+  pageAccessRef.current = pageAccess
+  const requestSequenceRef = useRef(0)
   const { t } = useI18n()
   const [txns, setTxns] = useState<Transaction[]>([])
   const [loading, setLoading] = useState(true)
@@ -36,10 +41,13 @@ export default function SalesReportPage() {
   const supabase = createClient()
 
   const fetchSales = async (selectedDate: string) => {
+    if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
+    const requestSequence = ++requestSequenceRef.current
     setLoading(true)
     setLoadError('')
     try {
       const companyId = await getCompanyId()
+      if (requestSequence !== requestSequenceRef.current || !pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
       if (!companyId) {
         setTxns([])
         setLoadError('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပြီး စစ်ဆေးပါ။')
@@ -62,22 +70,33 @@ export default function SalesReportPage() {
           .order('created_at', { ascending: false })
           .order('id', { ascending: false })
           .range(from, from + pageSize - 1)
+        if (requestSequence !== requestSequenceRef.current || !pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
         if (error) throw error
         const batch = data || []
         rows.push(...batch)
         if (batch.length < pageSize) break
       }
-      setTxns(rows as any)
+      if (requestSequence === requestSequenceRef.current && pageAccessRef.current.ready && pageAccessRef.current.allowed) setTxns(rows as any)
     } catch (error) {
+      if (requestSequence !== requestSequenceRef.current || !pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
       console.error('[Sales Report] load failed:', error)
       setTxns([])
       setLoadError('အရောင်းစာရင်း ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
     } finally {
-      setLoading(false)
+      if (requestSequence === requestSequenceRef.current) setLoading(false)
     }
   }
 
-  useEffect(() => { fetchSales(date) }, [date])
+  useEffect(() => {
+    if (!pageAccess.ready || !pageAccess.allowed) {
+      requestSequenceRef.current += 1
+      setTxns([])
+      setLoading(false)
+      setLoadError('')
+      return
+    }
+    void fetchSales(date)
+  }, [date, pageAccess.ready, pageAccess.allowed])
 
   const totalSales = txns.reduce((s, x) => s + Number(x.total_amount), 0)
   const totalReceived = txns.reduce((s, x) => s + Number(x.amount_received), 0)
@@ -97,6 +116,9 @@ export default function SalesReportPage() {
   const handleCardClick = (mode: FilterMode) => {
     setFilterMode(prev => prev === mode ? 'all' : mode)
   }
+
+  if (!pageAccess.ready) return <AppLayout><div role="status" className="p-6 text-sm text-ink-secondary">လုပ်ပိုင်ခွင့် စစ်ဆေးနေသည်...</div></AppLayout>
+  if (!pageAccess.allowed) return <AppLayout><div role="alert" className="p-6 text-sm text-danger">ဤစာမျက်နှာကို ကြည့်ရှုရန် သက်ဆိုင်ရာ Permission မရှိပါ။</div></AppLayout>
 
   return (
     <AppLayout>
