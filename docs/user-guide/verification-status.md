@@ -145,3 +145,35 @@ Production DB routine inventory တွင် rpc_create_product_manual, rpc_upda
 - erp2-seven.vercel.app metadata တွင် “Stillastock — Smart POS & ERP” ဟု ပြသသော်လည်း login ဝင်ပြီးနောက် brand/navigation ကို မအတည်ပြုနိုင်ပါ။
 - လက်ရှိဆုံးဖြတ်ချက်: Purchase RPC/catalog parity blocker ပိတ်ပြီး; Production release parity နှင့် authenticated UI/E2E blocker ဆက်ရှိသည်။ Product setup၊ Opening Stock၊ Purchase၊ GRN၊ POS နှင့် accounting ledger ကို procedure အဖြစ် မထုတ်ပြန်ရသေးပါ။ PDF မထုတ်ရသေးပါ။
 - စစ်ဆေးမှုအားလုံး read-only ဖြစ်သည်။ No INSERT/UPDATE/DELETE/DDL, migration apply, app code/deployment/settings/Actions changes.
+
+
+## 2026-12-28 — Current deployment, source and Production DB recheck
+
+### GitHub / Vercel
+
+- Current main HEAD: `131632baa982d0a0717b5a4b5447356b112d0dbd`, commit time 2026-12-28 07:14:04 UTC.
+- Current Vercel Production deployment: `dpl_3jPXzADr1sJqHM7xPWTtK1k8hySS`, state READY, URL `https://erp2-8qen5uxqb-sangfan211-9702.vercel.app`, deployed Git commit `1c0b9f886015f9612b077a83fdedc4f529b9cd26`.
+- Compare deployed commit → main: status ahead, 21 commits. The previous 13-commit figure recorded on 2026-12-27 is superseded.
+- Vercel project metadata reports SSO protection enabled for all deployments except custom domains. This is a configuration fact, not proof that SSO caused the failed browser access.
+- Browser open of `https://erp2-seven.vercel.app/login` returned an internal access error. No authenticated browser session or rendered application controls were available.
+
+### RetailERP Supabase — read-only evidence
+
+- Project `cyxunjciqhwifogxvehy`: `ACTIVE_HEALTHY`; PostgreSQL 17.11.0.003.
+- Production migration history includes the 2026-12-28 entries for POS idempotency actor ownership, contact mutation permission enforcement, shipment transaction currency capture, HR salary confidentiality foundation, inventory product pagination, shipment pagination, and admin product pagination.
+- Read-only `pg_proc` catalog inspection found the exact routines `rpc_save_purchase_draft_currency_v1`, `rpc_purchase_lookup_v1`, `rpc_classify_legacy_purchase_currency_v1`, `rpc_create_product_manual`, `rpc_admin_products_page_v1`, `rpc_post_opening_stock`, `rpc_pos_products_search_v1`, and `rpc_post_pos_sale_from_draft_v2`. A catalog privilege check returned authenticated EXECUTE=true for these listed routines.
+- This resolves the prior Purchase currency-save RPC *catalog absence* note. It does not prove a successful UI save, posting, stock update, AP balance, or ledger effect.
+- No transaction data was read for this check; only migration metadata and routine catalog/privilege metadata were queried.
+
+### Source inspection
+
+- Current main Product page source contains product create/update/archive handlers, category lookup, Opening Stock post/reverse handlers, and paginated product loading.
+- Current main Purchase page source contains purchase list and paginated lookup logic, permission check for currency classification, and currency draft save integration.
+- The current Production deployment is 21 commits behind main. Do not copy newer main UI labels or permission behavior into a Production user procedure without verifying the deployed version and live UI.
+
+### Status and restrictions
+
+- Product, Opening Stock, Purchase, GRN, POS, accounting, reconciliation and shipment procedures remain **unverified as Production user workflows** because authenticated UI interactions and end-to-end effects were not observed.
+- No guide procedure or PDF was added in this run.
+- All Supabase inspection was read-only. No INSERT/UPDATE/DELETE/DDL, migration apply, app code change, deployment, environment-setting change, or GitHub Actions schedule change was performed.
+- GitHub main direct commit remains blocked by the previously observed repository rule requiring a pull request and the `build` status check. Per user instruction, no PR was created; this update is committed only to the existing documentation draft branch.
