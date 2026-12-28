@@ -11,10 +11,8 @@ SET search_path = pg_catalog, extensions, public, pg_temp
 AS $function$
 BEGIN
   IF TG_OP = 'INSERT' AND NEW.scope = 'POS_SALE_POST' THEN
-    IF auth.uid() IS NULL THEN
-      RAISE EXCEPTION 'Authenticated user is required for POS idempotency claims'
-        USING ERRCODE = '42501';
-    END IF;
+    -- Browser-authenticated POS claims are actor-bound. Trusted service_role
+    -- claims keep NULL and are deliberately not eligible for user receipt replay.
     NEW.actor_auth_user_id := auth.uid();
   ELSIF TG_OP = 'UPDATE'
         AND NEW.actor_auth_user_id IS DISTINCT FROM OLD.actor_auth_user_id THEN
