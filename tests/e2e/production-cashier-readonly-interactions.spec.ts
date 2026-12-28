@@ -56,13 +56,17 @@ async function expectReadOnlyInteraction(
     }
   }
   page.on('request', onRequest)
-  const responsePromise = page.waitForResponse(response =>
-    response.url().includes(expectedPath) && response.status() >= 200 && response.status() < 400,
-  { timeout: 20_000 })
-  await action()
-  await responsePromise
-  expect(writes, 'read-only filter/search must not issue business-data writes').toEqual([])
-  page.off('request', onRequest)
+  try {
+    await Promise.all([
+      page.waitForResponse(response =>
+        response.url().includes(expectedPath) && response.status() >= 200 && response.status() < 400,
+      { timeout: 20_000 }),
+      action(),
+    ])
+    expect(writes, 'read-only filter/search must not issue business-data writes').toEqual([])
+  } finally {
+    page.off('request', onRequest)
+  }
 }
 
 test.describe('Production Cashier read-only workflow interactions', () => {
