@@ -115,7 +115,7 @@ BEGIN
      OR v_replay->>'authUserId' <> '20000000-0000-4000-8000-000000000002'
      OR v_replay->>'companyId' <> '10000000-0000-4000-8000-000000000001'
      OR v_replay->>'companyName' <> 'POS Test Shop'
-     OR v_replay->>'totalAmount' <> '50'
+     OR (v_replay->>'totalAmount')::numeric IS DISTINCT FROM 50::numeric
      OR jsonb_array_length(v_replay->'items') <> 1
      OR v_replay->'items'->0->>'name' <> 'POS Test Product' THEN
     RAISE EXCEPTION 'Auth-scoped POS receipt recovery returned invalid data: %', v_replay;
