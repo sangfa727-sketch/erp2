@@ -111,7 +111,7 @@ export default function ReceiptPage() {
                 // The posting transaction may still be uncommitted; keep the pointer
                 // so a later receipt visit can recover it after commit.
               } else if (recovered?.status === 'NOT_POSTED') {
-                localStorage.removeItem('pos_pending_receipt')
+                localStorage.removeItem(pendingStorageKey)
               } else {
                 throw new Error('POS receipt recovery returned an unknown status')
               }
