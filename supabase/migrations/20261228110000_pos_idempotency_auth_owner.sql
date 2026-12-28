@@ -274,6 +274,7 @@ DECLARE
   v_audit_count integer;
   v_audit_user_id uuid;
   v_transaction_id uuid;
+  v_item_count integer;
   v_result jsonb;
 BEGIN
   PERFORM public.fn_assert_manual_permission(ARRAY['pos']);
@@ -383,6 +384,14 @@ BEGIN
 
   IF v_result IS NULL THEN
     RAISE EXCEPTION 'POS receipt transaction is missing or not owned by this Staff profile'
+      USING ERRCODE = '40001';
+  END IF;
+
+  SELECT count(*) INTO v_item_count
+  FROM public.transaction_items ti
+  WHERE ti.transaction_id = v_transaction_id;
+  IF jsonb_array_length(v_result->'items') <> v_item_count OR v_item_count = 0 THEN
+    RAISE EXCEPTION 'POS receipt item snapshot is incomplete'
       USING ERRCODE = '40001';
   END IF;
   RETURN v_result;
