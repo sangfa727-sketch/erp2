@@ -254,6 +254,9 @@ export default function ShipmentsPage() {
   const filtered = shipments
   const totalsByCurrency = currencyTotals
 
+  if (!pageAccess.ready) return <AppLayout><div role="status" className="p-6 text-sm text-ink-muted">လုပ်ပိုင်ခွင့် စစ်ဆေးနေပါသည်…</div></AppLayout>
+  if (!pageAccess.allowed) return <AppLayout><div role="alert" className="p-6 text-sm text-danger">ဤစာမျက်နှာကို ကြည့်ရှုရန် သက်ဆိုင်ရာ Permission မရှိပါ။</div></AppLayout>
+
   return (
     <AppLayout>
       <div className="px-3 py-4 md:p-6 max-w-6xl mx-auto">
@@ -295,10 +298,7 @@ export default function ShipmentsPage() {
           : filtered.length===0 ? <p className="text-center text-ink-muted py-8">{t.no_data}</p>
           : filtered.map(s=>{
             const expanded = expandedId===s.id
-            if (!pageAccess.ready) return <AppLayout><div role="status" className="p-6 text-sm text-ink-muted">လုပ်ပိုင်ခွင့် စစ်ဆေးနေပါသည်…</div></AppLayout>
-  if (!pageAccess.allowed) return <AppLayout><div role="alert" className="p-6 text-sm text-danger">ဤစာမျက်နှာကို ကြည့်ရှုရန် သက်ဆိုင်ရာ Permission မရှိပါ။</div></AppLayout>
-
-  return (
+            return (
               <div key={s.id} className="rounded-xl overflow-hidden bg-surface-1 border border-line shadow-sm">
                 <div className="p-4" data-pressable onClick={()=>setExpandedId(expanded?null:s.id)}>
                   <div className="flex justify-between items-start">
