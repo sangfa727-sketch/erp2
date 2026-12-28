@@ -121,7 +121,7 @@ export default function ShipmentsPage() {
       if (salesError) throw salesError
       if (currencyError) throw currencyError
       const activeCompanyId = await getCompanyId()
-      if (requestId !== fetchRequestRef.current || activeCompanyId !== cid) return
+      if (requestId !== fetchRequestRef.current || activeCompanyId !== cid || !pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
       const rows = Array.isArray(data?.shipments) ? data.shipments : []
       setShipments(current => {
         if (!append) return rows
@@ -140,7 +140,7 @@ export default function ShipmentsPage() {
       setSales(salesData || [])
     } catch (error) {
       console.error('[Shipments] load failed:', error)
-      if (requestId === fetchRequestRef.current) {
+      if (requestId === fetchRequestRef.current && pageAccessRef.current.ready && pageAccessRef.current.allowed) {
         if (!append) {
           setShipments([])
           setTotalCount(0)
