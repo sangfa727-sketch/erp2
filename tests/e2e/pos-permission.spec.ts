@@ -97,6 +97,78 @@ test('Cashier with POS permission can open the POS route and load its bounded pr
   })
 })
 
+
+test('original POS user can recover a committed receipt after a lost browser response', async ({ page }) => {
+  let recoveryCalls = 0
+  const recoveredReceipt = {
+    status: 'POSTED',
+    transactionId: '70000000-0000-4000-8000-000000000099',
+    companyId,
+    authUserId: 'bbbbbbbb-2222-4bbb-8bbb-bbbbbbbbbbbb',
+    companyName: 'Currency E2E Company',
+    companyAddress: 'Test Address',
+    companyPhone: '000000',
+    items: [{ name: 'Recovered POS Item', quantity: 2, unit_price: 500, subtotal: 1000 }],
+    totalAmount: 1000,
+    amountPaid: 1000,
+    paymentType: 'cash',
+    customerName: '',
+    createdAt: '2026-12-28T00:00:00.000Z',
+    createdAtMs: 1798416000000,
+  }
+  await page.route('**/rest/v1/rpc/rpc_get_pos_receipt_v1', async route => {
+    recoveryCalls += 1
+    expect(route.request().postDataJSON()).toEqual({
+      p_request_id: '70000000-0000-4000-8000-000000000099',
+    })
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(recoveredReceipt) })
+  })
+
+  await loginAs(page, 'cashier@pos.test')
+  await page.evaluate(({ companyId }) => {
+    localStorage.setItem('pos_pending_receipt', JSON.stringify({
+      authUserId: 'bbbbbbbb-2222-4bbb-8bbb-bbbbbbbbbbbb',
+      companyId,
+      requestId: '70000000-0000-4000-8000-000000000099',
+      createdAt: Date.now(),
+    }))
+  }, { companyId })
+
+  await page.goto('/pos/receipt')
+  await expect(page.getByText('Recovered POS Item')).toBeVisible()
+  await expect(page.getByText('Currency E2E Company')).toBeVisible()
+  expect(recoveryCalls).toBe(1)
+  expect(await page.evaluate(() => localStorage.getItem('pos_pending_receipt'))).toBeNull()
+  const saved = JSON.parse((await page.evaluate(() => localStorage.getItem('pos_last_receipt'))) || 'null')
+  expect(saved).toMatchObject({
+    transactionId: recoveredReceipt.transactionId,
+    authUserId: recoveredReceipt.authUserId,
+    companyId,
+    totalAmount: 1000,
+  })
+})
+
+test('pending receipt marker from another account is preserved and never queried', async ({ page }) => {
+  let recoveryCalls = 0
+  page.on('request', request => {
+    if (request.url().includes('/rest/v1/rpc/rpc_get_pos_receipt_v1')) recoveryCalls += 1
+  })
+  await loginAs(page, 'cashier@pos.test')
+  await page.evaluate(({ companyId }) => {
+    localStorage.setItem('pos_pending_receipt', JSON.stringify({
+      authUserId: 'aaaaaaaa-1111-4aaa-8aaa-aaaaaaaaaaaa',
+      companyId,
+      requestId: '70000000-0000-4000-8000-000000000099',
+      createdAt: Date.now(),
+    }))
+  }, { companyId })
+  await page.goto('/pos/receipt')
+  await expect(page.locator('a[href="/pos"]')).toBeVisible()
+  expect(recoveryCalls).toBe(0)
+  const pending = JSON.parse((await page.evaluate(() => localStorage.getItem('pos_pending_receipt'))) || 'null')
+  expect(pending?.authUserId).toBe('aaaaaaaa-1111-4aaa-8aaa-aaaaaaaaaaaa')
+})
+
 test('Receipt from another POS-enabled account in the same company is not exposed', async ({ page, context }) => {
   await loginAs(page, 'owner@currency.test')
   await page.evaluate(({ companyId, ownerAuthUserId }) => {
