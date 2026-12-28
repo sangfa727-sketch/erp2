@@ -30,6 +30,7 @@ assert.match(page, /setShowPaymentModal\(false\)/, 'permission loss must close t
 assert.match(page, /auth_user_id: posAuthUserId/, 'pending POS idempotency fingerprint must be bound to the submitting Auth user');
 assert.match(idempotencyMigration, /ADD COLUMN IF NOT EXISTS actor_auth_user_id uuid;/, 'POS idempotency actor column must be available');
 assert.match(idempotencyMigration, /NEW\.actor_auth_user_id := auth\.uid\(\)/, 'new POS idempotency claims must capture the authenticated actor');
+assert.match(idempotencyMigration, /v_actor_auth_user_id is distinct from auth\.uid\(\)/, 'POS replay must reject a different authenticated actor');
 assert.match(idempotencyMigration, /CREATE OR REPLACE FUNCTION public\.rpc_get_pos_receipt_v1/, 'POS must expose a dedicated receipt recovery read RPC');
 assert.match(idempotencyMigration, /ik\.actor_auth_user_id IS DISTINCT FROM auth\.uid\(\)/, 'receipt recovery must enforce the original Auth actor');
 assert.match(idempotencyMigration, /GRANT EXECUTE ON FUNCTION public\.rpc_get_pos_receipt_v1\(uuid\)[\s\S]*?TO authenticated/i, 'receipt recovery RPC must be authenticated-only');
