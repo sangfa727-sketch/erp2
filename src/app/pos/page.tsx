@@ -153,7 +153,7 @@ export default function POSPage() {
       const requestCreatedAt = getPendingRequestCreatedAt('erp2:pos:pending', requestId)
       if (!requestCreatedAt) throw new Error('POS request timestamp could not be recovered')
       draft.occurred_at = new Date(requestCreatedAt).toISOString()
-      localStorage.setItem('pos_pending_receipt', JSON.stringify({
+      localStorage.setItem(`pos_pending_receipt:${posAuthUserId}:${posCompanyId}`, JSON.stringify({
         authUserId: posAuthUserId,
         companyId: posCompanyId,
         requestId,
