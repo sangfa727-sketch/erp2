@@ -108,7 +108,7 @@ export default function AdminProductsPage() {
       setUoms(uomData?.length ? uomData.map((u:any)=>u.name) : ['ခု'])
     } catch (error) {
       console.error('[Products] load failed:',error)
-      if (request !== fetchRequestRef.current) return
+      if (request !== fetchRequestRef.current || !pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
       setProducts([]); setCategories([]); setOpeningProductIds([]); setOpeningEntries([])
       setTotalCount(0); setTotalStock(0); setTotalValue(0); setMissingLandedCostCount(0); setLowStockCount(0)
       setLoadError('ကုန်ပစ္စည်းအချက်အလက် ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
