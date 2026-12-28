@@ -52,6 +52,11 @@ export default function ReceiptPage() {
           getCompanyId(),
         ])
         if (!active) return
+        if (!user?.id || !companyId) {
+          setReceipt(null)
+          setReceiptLoading(false)
+          return
+        }
         const normalizeReceipt = (value: any): ReceiptData | null => {
           if (!value || value.authUserId !== user.id || value.companyId !== companyId
               || !Array.isArray(value.items) || typeof value.totalAmount !== 'number') return null
