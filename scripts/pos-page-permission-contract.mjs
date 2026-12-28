@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 const page = fs.readFileSync('src/app/pos/page.tsx', 'utf8');
 const receipt = fs.readFileSync('src/app/pos/receipt/page.tsx', 'utf8');
 const idempotencyMigration = fs.readFileSync('supabase/migrations/20261228110000_pos_idempotency_auth_owner.sql', 'utf8');
+const replayRuntime = fs.readFileSync('supabase/tests/pos_idempotent_replay_runtime.sql', 'utf8');
 
 assert.match(page, /usePagePermission\('pos'\)/, 'POS route must check the POS page permission');
 assert.match(page, /if \(!pageAccess\.ready\)[\s\S]*?POS လုပ်ပိုင်ခွင့် စစ်ဆေးနေပါသည်/, 'POS route must fail closed while permission is pending');
@@ -29,6 +30,16 @@ assert.match(page, /setShowPaymentModal\(false\)/, 'permission loss must close t
 assert.match(page, /auth_user_id: posAuthUserId/, 'pending POS idempotency fingerprint must be bound to the submitting Auth user');
 assert.match(idempotencyMigration, /ADD COLUMN IF NOT EXISTS actor_auth_user_id uuid DEFAULT auth\.uid\(\)/, 'new idempotency claims must record the authenticated actor');
 assert.match(idempotencyMigration, /v_actor_auth_user_id is distinct from auth\.uid\(\)/, 'POS replay must reject a different authenticated actor');
+assert.match(idempotencyMigration, /CREATE OR REPLACE FUNCTION public\.rpc_get_pos_receipt_v1/, 'POS must expose a dedicated receipt recovery read RPC');
+assert.match(idempotencyMigration, /ik\.actor_auth_user_id IS DISTINCT FROM auth\.uid\(\)/, 'receipt recovery must enforce the original Auth actor');
+assert.match(idempotencyMigration, /GRANT EXECUTE ON FUNCTION public\.rpc_get_pos_receipt_v1\(uuid\)[\s\S]*?TO authenticated/i, 'receipt recovery RPC must be authenticated-only');
+assert.match(page, /localStorage\.setItem\('pos_pending_receipt'/, 'POS must persist an owner-scoped pending receipt marker before posting');
+assert.match(page, /localStorage\.removeItem\('pos_pending_receipt'\)/, 'successful local receipt finalization must clear the pending marker');
+assert.match(receipt, /rpc_get_pos_receipt_v1/, 'receipt route must recover committed receipt data from the server');
+assert.match(receipt, /pending\?\.authUserId === user\.id[\s\S]*?pending\?\.companyId === companyId/, 'receipt recovery must require the same Auth user and company');
+assert.match(replayRuntime, /Different authenticated user unexpectedly replayed a POS key/, 'PostgreSQL runtime test must reject cross-user replay');
+assert.match(replayRuntime, /Different authenticated user unexpectedly recovered a POS receipt/, 'PostgreSQL runtime test must reject cross-user receipt recovery');
+assert.match(replayRuntime, /Auth-scoped POS receipt recovery returned invalid data/, 'PostgreSQL runtime test must validate recovered receipt fields');
 assert.match(page, /authUserId: posAuthUserId/, 'POS receipt must be bound to the authenticated checkout user');
 assert.match(page, /companyId: posCompanyId/, 'POS receipt must be bound to the active company');
 assert.match(receipt, /usePagePermission\('pos'\)/, 'receipt route must require POS permission');
