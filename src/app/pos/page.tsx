@@ -215,7 +215,6 @@ export default function POSPage() {
         createdAt: new Date().toISOString(),
         createdAtMs: Date.now(),
       }))
-      localStorage.removeItem('pos_pending_receipt')
       clearPendingRequest('erp2:pos:pending', requestId)
       setPosPendingAttempted(false)
       setCartItems([])
