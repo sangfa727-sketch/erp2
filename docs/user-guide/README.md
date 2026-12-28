@@ -4,7 +4,7 @@
 
 > **အရေးကြီး:** Repository source၊ Database routine သို့မဟုတ် migration ရှိရုံဖြင့် Production အသုံးပြုနိုင်သော feature ဟု မသတ်မှတ်ပါ။ Production UI ကို ဝင်ရောက်စစ်ဆေးပြီး UI label၊ role/permission၊ persistence၊ stock/ledger effect နှင့် error path ကို အတည်ပြုပြီးမှ လုပ်ဆောင်နည်းအဆင့်ဆင့်ကို ထုတ်ပြန်မည်။
 
-## လက်ရှိအခြေအနေ — 2026-12-27
+## လက်ရှိအခြေအနေ — 2026-12-28
 
 **Production end-to-end workflow အဖြစ် အတည်ပြုပြီးသော guide မရှိသေးပါ။** ယနေ့ repository နှင့် RetailERP Supabase Production project ကို read-only စစ်ဆေးနိုင်ခဲ့သော်လည်း authenticated Production UI ကို မဖွင့်နိုင်သေးပါ။ အောက်ပါအချက်များသည် source/database evidence သာဖြစ်ပြီး user လက်တွေ့လုပ်ဆောင်နည်း မဟုတ်ပါ။
 
@@ -80,3 +80,18 @@
 - Production deployment URL နှင့် erp2-seven.vercel.app တို့သည် HTTP 200 ပြန်ပေးသည်။ /login, /admin/products, /inventory, /pos routes များလည်း HTTP 200 ဖြစ်သော်လည်း response သည် client-rendered Next.js shell ဖြစ်သည်။ Authenticated browser session မရှိသဖြင့် form controls၊ menu visibility၊ live data နှင့် transaction behavior ကို မစမ်းသပ်နိုင်ခဲ့ပါ။
 - ထို့ကြောင့် Production UI/E2E verified procedure မရှိသေးပါ။ PDF မထုတ်သေးပါ။
 - DB SELECT/catalog inspection နှင့် Vercel deployment inspection သာပြုလုပ်ခဲ့သည်။ App code၊ DB data/schema၊ migration၊ deployment သို့မဟုတ် Actions schedule မပြောင်းခဲ့ပါ။
+
+
+## 2026-12-28 ပြန်လည်စစ်ဆေးမှု — Production deployment, main နှင့် DB parity
+
+- GitHub main HEAD: `131632baa982d0a0717b5a4b5447356b112d0dbd` (2026-12-28 07:14:04 UTC)။
+- လက်ရှိ Vercel Production deployment: `dpl_3jPXzADr1sJqHM7xPWTtK1k8hySS`, READY; deployed commit `1c0b9f886015f9612b077a83fdedc4f529b9cd26`။
+- GitHub compare တွင် Production deployed commit မှ main သို့ `ahead_by=21` ဖြစ်သည်။ 2026-12-27 မှတ်တမ်းရှိ 13-commit ကွာဟချက်သည် ယခု မမှန်တော့ပါ။
+- Vercel project security metadata တွင် SSO protection enabled ဖြစ်ပြီး deployment type သည် `all_except_custom_domains` ဖြစ်သည်။ သို့သော် browser access မှာ authenticated session နှင့် hydrated UI ကို မရရှိသေးပါ။ ထို့ကြောင့် SSO setting တစ်ခုတည်းကြောင့်သာ မရဟု အတည်မပြုပါ။
+- RetailERP Supabase project `cyxunjciqhwifogxvehy` သည် `ACTIVE_HEALTHY`, PostgreSQL 17.11.0.003 ဖြစ်သည်။
+- Production migration history တွင် 2026-12-28 အထိ POS idempotency actor ownership၊ contact dual mutation permission၊ shipment transaction currency capture၊ HR salary confidentiality၊ inventory/shipment/product server pagination ဆိုင်ရာ migrations များ ပါဝင်သည်။
+- Read-only `pg_proc` query တွင် `rpc_save_purchase_draft_currency_v1`, `rpc_purchase_lookup_v1`, `rpc_classify_legacy_purchase_currency_v1`, `rpc_create_product_manual`, `rpc_admin_products_page_v1`, `rpc_post_opening_stock`, `rpc_pos_products_search_v1` နှင့် `rpc_post_pos_sale_from_draft_v2` တို့ကို တွေ့ရှိပြီး `authenticated` role အတွက် EXECUTE privilege ရှိကြောင်း catalog check ပြသည်။ ယင်းသည် runtime success သို့မဟုတ် role-specific UI access ကို သက်သေမပြုပါ။
+- အရေးကြီး: 2026-12-27 ရက်က မှတ်တမ်းတင်ခဲ့သော Purchase save RPC absence ကို ယခု catalog parity စစ်ဆေးမှုဖြင့် ဖြေရှင်းပြီးဖြစ်သည်။ Purchase E2E၊ stock effect၊ AP/ledger effect ကို မစမ်းသပ်ရသေးပါ။
+- Current main source တွင် Product page သည် product create/update/archive၊ category lookup နှင့် Opening Stock post/reverse handlers ပါရှိသည်။ Purchase page သည် Purchase list/lookup နှင့် currency draft save RPC ကို ခေါ်သည်။ ဤအရာများသည် main source evidence သာဖြစ်ပြီး Production deployed UI label/behavior အဖြစ် မယူဆရ။
+- Browser တွင် `https://erp2-seven.vercel.app/login` ဖွင့်စစ်ရာ web access error ဖြစ်သည်။ Login form submit၊ role-based navigation၊ transaction save/post နှင့် ledger/stock effects မစမ်းသပ်နိုင်ခဲ့ပါ။
+- လက်ရှိအချိန်တွင် Production UI/E2E verified procedure မရှိသေးသဖြင့် လုပ်ငန်းစဉ်အဆင့်ဆင့်၊ screenshot-based guide နှင့် PDF မထုတ်ပြန်ပါ။
