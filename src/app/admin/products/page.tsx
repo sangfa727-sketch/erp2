@@ -346,6 +346,9 @@ export default function AdminProductsPage() {
   const totalPages = Math.max(1,Math.ceil(totalCount/pageSize))
   const getCatName = (id: number | null) => categories.find(c => c.id === id)?.name || '-'
 
+  if (!pageAccess.ready) return <AppLayout><div role="status" className="p-6 text-sm text-ink-muted">လုပ်ပိုင်ခွင့် စစ်ဆေးနေပါသည်…</div></AppLayout>
+  if (!pageAccess.allowed) return <AppLayout><div role="alert" className="p-6 text-sm text-danger">ဤစာမျက်နှာကို ကြည့်ရှုရန် သက်ဆိုင်ရာ Permission မရှိပါ။</div></AppLayout>
+
   return (
     <AppLayout>
       <div className="px-3 py-4 md:p-6 max-w-5xl mx-auto">
@@ -472,10 +475,7 @@ export default function AdminProductsPage() {
                   <tbody>
                     {filtered.map(p => {
                       const isLow = Number(p.stock_qty) <= Number(p.reorder_level)
-                      if (!pageAccess.ready) return <AppLayout><div role="status" className="p-6 text-sm text-ink-muted">လုပ်ပိုင်ခွင့် စစ်ဆေးနေပါသည်…</div></AppLayout>
-  if (!pageAccess.allowed) return <AppLayout><div role="alert" className="p-6 text-sm text-danger">ဤစာမျက်နှာကို ကြည့်ရှုရန် သက်ဆိုင်ရာ Permission မရှိပါ။</div></AppLayout>
-
-  return (
+                      return (
                         <tr key={p.id} data-vocab-row="product" className="transition-colors border-b border-line">
                           <td className="p-3">
                             <p className="font-medium text-ink">{p.name}</p>
