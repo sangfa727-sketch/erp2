@@ -57,6 +57,37 @@ async function loginAsCashier(page: Page, cashier: Cashier) {
   await expect(page).toHaveURL(/\/dashboard(?:\?.*)?$/, { timeout: 30_000 })
 }
 
+async function expectDashboardAccess(
+  page: Page,
+  allowedRoutes: string[],
+  deniedRoutes: string[],
+  expectedKpis: { products: boolean; reports: boolean; expenses: boolean },
+) {
+  await page.goto('/dashboard', { waitUntil: 'domcontentloaded' })
+  await page.waitForFunction(
+    () => sessionStorage.getItem('stailla_dashboard_ready') === '1',
+    null,
+    { timeout: 30_000 },
+  )
+
+  const sidebar = page.locator('#erp-sidebar nav')
+  await expect(sidebar).toBeVisible()
+  for (const route of allowedRoutes) {
+    await expect(sidebar.locator(`a[href="${route}"]`), `expected dashboard menu route ${route}`).toHaveCount(1)
+  }
+  for (const route of deniedRoutes) {
+    await expect(sidebar.locator(`a[href="${route}"]`), `unexpected dashboard menu route ${route}`).toHaveCount(0)
+  }
+
+  const dashboard = page.locator('main').first()
+  for (const [permission, expected] of Object.entries(expectedKpis)) {
+    const route = permission === 'products' ? '/admin/products' : permission === 'reports' ? '/reports/sales' : '/expenses'
+    const links = dashboard.locator(`a[href="${route}"]`)
+    if (expected) await expect(links, `expected ${permission} dashboard KPI/action`).toHaveCountGreaterThan(0)
+    else await expect(links, `unexpected ${permission} dashboard KPI/action`).toHaveCount(0)
+  }
+}
+
 async function expectDeniedWithoutProtectedRead(page: Page, route: string, readPath: string) {
   const unexpectedReads: string[] = []
   const listener = (request: { url(): string }) => {
@@ -112,6 +143,12 @@ test.describe('Production Cashier permission audit', () => {
 
   test('Cashier 001: Products allowed; Inventory, Shipments and Employees denied', async ({ page }) => {
     await loginAsCashier(page, cashiers['001'])
+    await expectDashboardAccess(
+      page,
+      ['/dashboard', '/pos', '/admin/products', '/customers'],
+      ['/inventory', '/shipments', '/employees', '/grn', '/expenses', '/sales-return', '/reports/sales'],
+      { products: true, reports: false, expenses: false },
+    )
     await expectAllowedRoute(page, '/admin/products', '/rest/v1/rpc/rpc_admin_products_page_v1')
     await expectAllowedRoute(page, '/pos', '/rest/v1/rpc/rpc_pos_products_search_v1')
     await expectAllowedRoute(page, '/customers', '/rest/v1/rpc/rpc_contacts_page_v1')
@@ -123,6 +160,12 @@ test.describe('Production Cashier permission audit', () => {
 
   test('Cashier mgmg: Products, Inventory, Shipments and Employees denied', async ({ page }) => {
     await loginAsCashier(page, cashiers.mgmg)
+    await expectDashboardAccess(
+      page,
+      ['/dashboard', '/pos', '/grn', '/customers', '/expenses', '/sales-return', '/reports/sales'],
+      ['/admin/products', '/inventory', '/shipments', '/employees'],
+      { products: false, reports: true, expenses: true },
+    )
     await expectDeniedWithoutProtectedRead(page, '/admin/products', protectedReads.products)
     await expectDeniedWithoutProtectedRead(page, '/inventory', protectedReads.inventory)
     await expectDeniedWithoutProtectedRead(page, '/shipments', protectedReads.shipments)
