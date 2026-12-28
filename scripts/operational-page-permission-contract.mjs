@@ -1,0 +1,36 @@
+import fs from 'node:fs'
+import assert from 'node:assert/strict'
+
+const cases = [
+  { path: 'src/app/admin/products/page.tsx', permission: 'products', rows: ['setProducts([])', 'setCategories([])', 'setOpeningEntries([])'], sequence: 'fetchRequestRef.current' },
+  { path: 'src/app/inventory/page.tsx', permission: 'inventory', rows: ['setProducts([])', 'setAdjustments([])', 'setLowStockPreview([])'], sequence: 'requestSequence.current' },
+  { path: 'src/app/shipments/page.tsx', permission: 'shipments', rows: ['setShipments([])', 'setPurchaseOrders([])', 'setCurrencies([])', 'setSales([])'], sequence: 'fetchRequestRef.current' },
+  { path: 'src/app/employees/page.tsx', permission: 'employees', rows: ['setEmployees([])', 'setSalaryBankAccounts([])', 'setSalaryHistoryModal(null)', 'setSalaryModal(null)'], sequence: 'requestSequenceRef.current' },
+]
+
+for (const item of cases) {
+  const source = fs.readFileSync(item.path, 'utf8')
+  assert.match(source, /import \{ usePagePermission \} from '@\/lib\/use-page-permission'/, item.path + ': permission hook must be imported')
+  assert.ok(source.includes(`usePagePermission('${item.permission}')`), item.path + ': must require its exact page permission')
+  assert.match(source, /pageAccessRef\.current = pageAccess/, item.path + ': async work must observe current permission state')
+  const readyGate = source.indexOf('if (!pageAccess.ready) return')
+  const deniedGate = source.indexOf('if (!pageAccess.allowed) return')
+  const pageMount = source.indexOf('\n  return (\n    <AppLayout>')
+  assert.ok(readyGate >= 0 && deniedGate > readyGate && pageMount > deniedGate, item.path + ': direct route must fail closed before protected page mounts')
+  assert.match(source, /if \(!pageAccessRef\.current\.ready \|\| !pageAccessRef\.current\.allowed\) return/, item.path + ': data reads must stop when permission is missing')
+  assert.match(source, new RegExp(item.sequence.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' \\+= 1'), item.path + ': in-flight reads must be invalidated')
+  for (const row of item.rows) assert.ok(source.includes(row), item.path + ': permission loss must clear ' + row)
+  assert.match(source, /if \(!pageAccess\.ready \|\| !pageAccess\.allowed\)[\s\S]{0,1100}return/, item.path + ': effect must not initiate protected reads before authorization')
+}
+
+const permissionHook = fs.readFileSync('src/lib/use-page-permission.ts', 'utf8')
+assert.match(permissionHook, /context\.isOwner \|\| context\.permissions\.includes\('all'\) \|\| context\.permissions\.includes\(permission\)/, 'Owner/all/exact grant semantics must be preserved')
+assert.match(permissionHook, /permissions-updated/, 'grant changes must refresh page permission')
+assert.match(permissionHook, /SIGNED_OUT/, 'logout must refresh page permission')
+
+const employees = fs.readFileSync('src/app/employees/page.tsx', 'utf8')
+assert.match(employees, /permissions\.includes\('employees'\) && permissions\.includes\('hr_salary'\)/, 'salary access must remain a separate employees + hr_salary capability')
+assert.match(employees, /if \(canManageSalary && \(data \|\| \[\]\)\.length > 0\)/, 'salary tables must not be queried for employees-only Staff')
+assert.match(employees, /delete safeEmployee\.base_salary/, 'salary fields must be stripped when salary permission refreshes')
+
+console.log('Product, Inventory, Shipments, and Employees page permission source contract: passed')
