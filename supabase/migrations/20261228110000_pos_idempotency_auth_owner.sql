@@ -309,12 +309,19 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
 
-  SELECT count(*), min(a.user_id)
-    INTO v_audit_count, v_audit_user_id
+  SELECT count(*) INTO v_audit_count
   FROM public.audit_events a
   WHERE a.company_id = v_company
     AND a.request_id = p_request_id
     AND a.event_name = 'POS_SALE_POSTED';
+
+  IF v_audit_count = 1 THEN
+    SELECT a.user_id INTO v_audit_user_id
+    FROM public.audit_events a
+    WHERE a.company_id = v_company
+      AND a.request_id = p_request_id
+      AND a.event_name = 'POS_SALE_POSTED';
+  END IF;
 
   IF v_audit_count = 0 THEN
     RETURN jsonb_build_object('status', 'NOT_POSTED');
