@@ -23,6 +23,15 @@ for (const item of cases) {
   assert.match(source, /if \(!pageAccess\.ready \|\| !pageAccess\.allowed\)[\s\S]{0,1100}return/, item.path + ': effect must not initiate protected reads before authorization')
 }
 
+const salesReport = fs.readFileSync('src/app/reports/sales/page.tsx', 'utf8')
+assert.match(salesReport, /import \{ usePagePermission \} from '@\/lib\/use-page-permission'/, 'Sales Report must import the page permission hook')
+assert.match(salesReport, /usePagePermission\('reports'\)/, 'Sales Report must require the exact reports grant')
+assert.match(salesReport, /pageAccessRef\.current = pageAccess/, 'Sales Report async work must observe current permission state')
+assert.match(salesReport, /if \(!pageAccessRef\.current\.ready \|\| !pageAccessRef\.current\.allowed\) return/, 'Sales Report reads must be blocked until authorized')
+assert.match(salesReport, /requestSequenceRef\.current \+= 1/, 'Sales Report permission loss must invalidate in-flight reads')
+assert.match(salesReport, /if \(!pageAccess\.allowed\) return <AppLayout>/, 'Sales Report direct route must fail closed for denied users')
+assert.match(salesReport, /requestSequence !== requestSequenceRef\.current \|\| !pageAccessRef\.current\.ready \|\| !pageAccessRef\.current\.allowed/, 'Sales Report stale responses must not repopulate protected data')
+
 const permissionHook = fs.readFileSync('src/lib/use-page-permission.ts', 'utf8')
 assert.match(permissionHook, /context\.isOwner \|\| context\.permissions\.includes\('all'\) \|\| context\.permissions\.includes\(permission\)/, 'Owner/all/exact grant semantics must be preserved')
 assert.match(permissionHook, /permissions-updated/, 'grant changes must refresh page permission')
@@ -36,4 +45,4 @@ assert.match(employees, /salaryHistoryRequestRef\.current \+= 1/, 'permission re
 assert.match(employees, /if \(!canManageSalary \|\| !pageAccessRef\.current\.ready \|\| !pageAccessRef\.current\.allowed\) return/, 'salary-history reads must require current page and salary access')
 assert.match(employees, /requestId !== salaryHistoryRequestRef\.current \|\| !pageAccessRef\.current\.ready \|\| !pageAccessRef\.current\.allowed/, 'stale salary-history responses must not repopulate protected state after access loss')
 
-console.log('Product, Inventory, Shipments, and Employees page permission source contract: passed')
+console.log('Product, Inventory, Shipments, Employees, and Sales Report permission source contract: passed')
