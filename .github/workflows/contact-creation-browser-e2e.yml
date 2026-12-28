@@ -65,12 +65,6 @@ jobs:
     env:
       CI: 'true'
       ERP2_PRODUCTION_BASE_URL: https://erp2-seven.vercel.app
-      ERP2_CASHIER_001_COMPANY_EMAIL: ${{ secrets.ERP2_CASHIER_001_COMPANY_EMAIL }}
-      ERP2_CASHIER_001_USERNAME: ${{ secrets.ERP2_CASHIER_001_USERNAME }}
-      ERP2_CASHIER_001_PIN: ${{ secrets.ERP2_CASHIER_001_PIN }}
-      ERP2_CASHIER_MGMG_COMPANY_EMAIL: ${{ secrets.ERP2_CASHIER_MGMG_COMPANY_EMAIL }}
-      ERP2_CASHIER_MGMG_USERNAME: ${{ secrets.ERP2_CASHIER_MGMG_USERNAME }}
-      ERP2_CASHIER_MGMG_PIN: ${{ secrets.ERP2_CASHIER_MGMG_PIN }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -100,4 +94,11 @@ jobs:
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       - name: Run read-only Production Cashier permission checks
+        env:
+          ERP2_CASHIER_001_COMPANY_EMAIL: ${{ secrets.ERP2_CASHIER_001_COMPANY_EMAIL }}
+          ERP2_CASHIER_001_USERNAME: ${{ secrets.ERP2_CASHIER_001_USERNAME }}
+          ERP2_CASHIER_001_PIN: ${{ secrets.ERP2_CASHIER_001_PIN }}
+          ERP2_CASHIER_MGMG_COMPANY_EMAIL: ${{ secrets.ERP2_CASHIER_MGMG_COMPANY_EMAIL }}
+          ERP2_CASHIER_MGMG_USERNAME: ${{ secrets.ERP2_CASHIER_MGMG_USERNAME }}
+          ERP2_CASHIER_MGMG_PIN: ${{ secrets.ERP2_CASHIER_MGMG_PIN }}
         run: npx playwright test tests/e2e/production-cashier-permission.spec.ts tests/e2e/production-cashier-readonly-interactions.spec.ts --config=playwright.production-cashier.config.ts
