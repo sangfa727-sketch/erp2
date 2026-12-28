@@ -1,4 +1,5 @@
 'use client'
+import { usePagePermission } from '@/lib/use-page-permission'
 import ERPModal from '@/components/ui/ERPModal'
 import ERPSelect from '@/components/ui/ERPSelect'
 import { getCompanyId } from '@/lib/getCompanyId'
@@ -29,6 +30,9 @@ const localDateInput = () => {
 }
 
 export default function AdminProductsPage() {
+  const pageAccess = usePagePermission('products')
+  const pageAccessRef = useRef(pageAccess)
+  pageAccessRef.current = pageAccess
   const { t } = useI18n()
   const [products, setProducts] = useState<Product[]>([])
   const [categories, setCategories] = useState<Category[]>([])
@@ -66,6 +70,7 @@ export default function AdminProductsPage() {
   const [archiveModal, setArchiveModal] = useState<{open:boolean;id:string;reason:string;error:string;saving:boolean}>({open:false,id:'',reason:'',error:'',saving:false})
 
   const fetchAll = async (targetPage = page, targetSearch = search) => {
+    if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
     const request = ++fetchRequestRef.current
     setLoading(true); setLoadError('')
     try {
@@ -95,7 +100,8 @@ export default function AdminProductsPage() {
       }
       const confirmedCompanyId = await getCompanyId()
       if (confirmedCompanyId !== cid) throw new Error('Active company changed during Products refresh')
-      if (request !== fetchRequestRef.current) return
+      if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
+      if (request !== fetchRequestRef.current || !pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
       setProducts(pageProducts); setTotalCount(Number(result?.total_count || 0)); setTotalStock(Number(result?.total_stock || 0))
       setTotalValue(Number(result?.stock_value || 0)); setMissingLandedCostCount(Number(result?.missing_landed_cost_count || 0)); setLowStockCount(Number(result?.low_stock_count || 0))
       setCategories(cats || []); setOpeningEntries(activeOpeningEntries); setOpeningProductIds(activeOpeningEntries.map(e=>e.product_id))
@@ -110,9 +116,10 @@ export default function AdminProductsPage() {
   }
 
   useEffect(() => {
-    const timer = window.setTimeout(() => { void fetchAll(page,search) },250)
-    return () => window.clearTimeout(timer)
-  },[page,search])
+    if (!pageAccess.ready || !pageAccess.allowed) { fetchRequestRef.current += 1; setProducts([]); setCategories([]); setOpeningProductIds([]); setOpeningEntries([]); setUoms(['ခု']); setTotalCount(0); setTotalStock(0); setTotalValue(0); setMissingLandedCostCount(0); setLowStockCount(0); setModal({open:false,mode:'add',data:EMPTY}); setOpeningModal(s=>({...s,open:false,product:null})); setReverseModal(s=>({...s,open:false,entry:null})); setArchiveModal(s=>({...s,open:false,id:''})); setLoadError(''); setLoading(false); return }
+    const timer = window.setTimeout(() => { void fetchAll(page,search) }, 250)
+    return () => { window.clearTimeout(timer); fetchRequestRef.current += 1 }
+  }, [pageAccess.ready,pageAccess.allowed,page,search])
 
   const openAdd = () => setModal({ open: true, mode: 'add', data: { ...EMPTY } })
   const openEdit = (p: Product) => setModal({ open: true, mode: 'edit', data: { ...p, reason: '' } })
@@ -465,7 +472,10 @@ export default function AdminProductsPage() {
                   <tbody>
                     {filtered.map(p => {
                       const isLow = Number(p.stock_qty) <= Number(p.reorder_level)
-                      return (
+                      if (!pageAccess.ready) return <AppLayout><div role="status" className="p-6 text-sm text-ink-muted">လုပ်ပိုင်ခွင့် စစ်ဆေးနေပါသည်…</div></AppLayout>
+  if (!pageAccess.allowed) return <AppLayout><div role="alert" className="p-6 text-sm text-danger">ဤစာမျက်နှာကို ကြည့်ရှုရန် သက်ဆိုင်ရာ Permission မရှိပါ။</div></AppLayout>
+
+  return (
                         <tr key={p.id} data-vocab-row="product" className="transition-colors border-b border-line">
                           <td className="p-3">
                             <p className="font-medium text-ink">{p.name}</p>
