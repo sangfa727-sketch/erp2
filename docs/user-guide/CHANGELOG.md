@@ -36,3 +36,15 @@
 - Updated README and verification status. No procedural guide or PDF was published because authenticated Production UI/E2E testing remains unavailable.
 - Attempted direct main commit; GitHub rejected it with HTTP 409: “Changes must be made through a pull request. Required status check build is expected.” Per instruction, no PR was created. Prepared and committed the documentation-only changes on branch docs/stailla-guide-2026-12-27 instead.
 - No Production data writes, DDL, migration apply, app code changes, deployment changes, or GitHub Actions schedule changes were made.
+
+
+## 2026-12-28
+
+- Re-inspected the current GitHub main branch, existing guide files, Product and Purchase page source, Vercel project/deployment metadata, and RetailERP Supabase Production migration/routine catalogs.
+- Current main HEAD is `131632baa982d0a0717b5a4b5447356b112d0dbd`; READY Production deployment `dpl_3jPXzADr1sJqHM7xPWTtK1k8hySS` runs commit `1c0b9f886015f9612b077a83fdedc4f529b9cd26`. Compare confirms main is 21 commits ahead; the prior 13-commit count is superseded.
+- Supabase Production migration history now includes 2026-12-28 changes for POS idempotency, contact permission enforcement, shipment currency capture, HR salary confidentiality, and server-side pagination.
+- Confirmed by read-only catalog query that Purchase currency save/lookup/classification RPCs and Product/Opening Stock/POS search/posting routines exist; authenticated EXECUTE privileges were present for the explicitly checked functions. Runtime success is not claimed.
+- Reconciled the earlier Purchase save RPC blocker: exact routine now exists in Production catalog, so only the catalog-parity blocker is closed; E2E remains unverified.
+- Browser access to the login route did not provide authenticated, hydrated UI. No production workflow instructions or PDF were published.
+- Updated README index and verification status on the existing documentation branch only. Main direct commit is still blocked by repository PR-required rule; no PR was opened.
+- No Production data writes, DDL, migrations, application changes, deployment changes, environment changes, or Actions schedule changes were made.
