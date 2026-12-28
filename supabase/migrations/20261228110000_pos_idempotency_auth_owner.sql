@@ -1,7 +1,37 @@
 -- Bind POS idempotency claims to the authenticated user that created them.
 -- Existing rows remain NULL and fail closed for replay; never infer ownership.
 ALTER TABLE public.idempotency_keys
-  ADD COLUMN IF NOT EXISTS actor_auth_user_id uuid DEFAULT auth.uid();
+  ADD COLUMN IF NOT EXISTS actor_auth_user_id uuid;
+
+CREATE OR REPLACE FUNCTION public.fn_bind_pos_idempotency_actor()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, extensions, public, pg_temp
+AS $function$
+BEGIN
+  IF TG_OP = 'INSERT' AND NEW.scope = 'POS_SALE_POST' THEN
+    IF auth.uid() IS NULL THEN
+      RAISE EXCEPTION 'Authenticated user is required for POS idempotency claims'
+        USING ERRCODE = '42501';
+    END IF;
+    NEW.actor_auth_user_id := auth.uid();
+  ELSIF TG_OP = 'UPDATE'
+        AND NEW.actor_auth_user_id IS DISTINCT FROM OLD.actor_auth_user_id THEN
+    RAISE EXCEPTION 'POS idempotency actor ownership is immutable'
+      USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END
+$function$;
+
+DROP TRIGGER IF EXISTS idempotency_keys_bind_pos_actor ON public.idempotency_keys;
+CREATE TRIGGER idempotency_keys_bind_pos_actor
+  BEFORE INSERT OR UPDATE ON public.idempotency_keys
+  FOR EACH ROW EXECUTE FUNCTION public.fn_bind_pos_idempotency_actor();
+
+REVOKE ALL ON FUNCTION public.fn_bind_pos_idempotency_actor()
+  FROM PUBLIC, anon, authenticated, service_role;
 
 CREATE INDEX IF NOT EXISTS idempotency_keys_pos_request_owner_idx
   ON public.idempotency_keys(company_id, first_request_id)
