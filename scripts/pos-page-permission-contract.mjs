@@ -34,11 +34,12 @@ assert.match(idempotencyMigration, /v_actor_auth_user_id is distinct from auth\.
 assert.match(idempotencyMigration, /CREATE OR REPLACE FUNCTION public\.rpc_get_pos_receipt_v1/, 'POS must expose a dedicated receipt recovery read RPC');
 assert.match(idempotencyMigration, /ik\.actor_auth_user_id IS DISTINCT FROM auth\.uid\(\)/, 'receipt recovery must enforce the original Auth actor');
 assert.match(idempotencyMigration, /GRANT EXECUTE ON FUNCTION public\.rpc_get_pos_receipt_v1\(uuid\)[\s\S]*?TO authenticated/i, 'receipt recovery RPC must be authenticated-only');
-assert.match(page, /localStorage\.setItem\('pos_pending_receipt'/, 'POS must persist an owner-scoped pending receipt marker before posting');
+assert.match(page, /localStorage\.setItem\(\`pos_pending_receipt:\$\{posAuthUserId\}:\$\{posCompanyId\}\`/, 'POS must persist a Staff/company-scoped receipt recovery pointer before posting');
 assert.doesNotMatch(page, /localStorage\.removeItem\('pos_pending_receipt'\)/, 'successful local receipt finalization must retain the owner-scoped recovery pointer');
 assert.match(receipt, /rpc_get_pos_receipt_v1/, 'receipt route must recover committed receipt data from the server');
 assert.match(receipt, /recovered\?\.status === 'NOT_FOUND'[\s\S]*?posting transaction may still be uncommitted/, 'receipt recovery must retain the pointer while a POS transaction may still be committing');
 assert.match(receipt, /pending\?\.authUserId === user\.id[\s\S]*?pending\?\.companyId === companyId/, 'receipt recovery must require the same Auth user and company');
+assert.match(receipt, /pos_pending_receipt:\$\{user\.id\}:\$\{companyId\}/, 'receipt page must read only the current Staff/company recovery pointer');
 assert.match(replayRuntime, /Different authenticated user unexpectedly replayed a POS key/, 'PostgreSQL runtime test must reject cross-user replay');
 assert.match(replayRuntime, /Different authenticated user unexpectedly recovered a POS receipt/, 'PostgreSQL runtime test must reject cross-user receipt recovery');
 assert.match(replayRuntime, /Auth-scoped POS receipt recovery returned invalid data/, 'PostgreSQL runtime test must validate recovered receipt fields');
