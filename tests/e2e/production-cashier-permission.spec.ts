@@ -70,9 +70,10 @@ async function expectDeniedWithoutProtectedRead(page: Page, route: string, readP
   page.off('request', listener)
 }
 
-async function expectAllowedRoute(page: Page, route: string) {
+async function expectAllowedRoute(page: Page, route: string, expectedReadPath: string) {
   const unexpectedWrites: string[] = []
-  const listener = (request: { url(): string; method(): string }) => {
+  let successfulReadCount = 0
+  const requestListener = (request: { url(): string; method(): string }) => {
     const url = new URL(request.url())
     const method = request.method().toUpperCase()
     if (!url.pathname.startsWith('/rest/v1/')) return
@@ -83,13 +84,21 @@ async function expectAllowedRoute(page: Page, route: string) {
       unexpectedWrites.push(method + ' ' + url.pathname)
     }
   }
-  page.on('request', listener)
+  const responseListener = (response: { url(): string; status(): number }) => {
+    if (response.url().includes(expectedReadPath) && response.status() >= 200 && response.status() < 400) {
+      successfulReadCount += 1
+    }
+  }
+  page.on('request', requestListener)
+  page.on('response', responseListener)
   await page.goto(route, { waitUntil: 'domcontentloaded' })
   await expect(page).not.toHaveURL(/\/unauthorized$/)
   await expect(page).not.toHaveURL(/\/staff-login$/)
   await expect(page.locator('h1').first()).toBeVisible()
+  await expect.poll(() => successfulReadCount, { message: 'expected allowed page read: ' + expectedReadPath }).toBeGreaterThan(0)
   expect(unexpectedWrites, 'business data write attempted while opening read-only route ' + route).toEqual([])
-  page.off('request', listener)
+  page.off('request', requestListener)
+  page.off('response', responseListener)
 }
 
 test.describe('Production Cashier permission audit', () => {
@@ -97,9 +106,9 @@ test.describe('Production Cashier permission audit', () => {
 
   test('Cashier 001: Products allowed; Inventory, Shipments and Employees denied', async ({ page }) => {
     await loginAsCashier(page, cashiers['001'])
-    await expectAllowedRoute(page, '/admin/products')
-    await expectAllowedRoute(page, '/pos')
-    await expectAllowedRoute(page, '/customers')
+    await expectAllowedRoute(page, '/admin/products', '/rest/v1/rpc/rpc_admin_products_page_v1')
+    await expectAllowedRoute(page, '/pos', '/rest/v1/rpc/rpc_pos_products_search_v1')
+    await expectAllowedRoute(page, '/customers', '/rest/v1/rpc/rpc_contacts_page_v1')
     await expectDeniedWithoutProtectedRead(page, '/reports/sales', protectedReads.salesReport)
     await expectDeniedWithoutProtectedRead(page, '/inventory', protectedReads.inventory)
     await expectDeniedWithoutProtectedRead(page, '/shipments', protectedReads.shipments)
@@ -112,11 +121,11 @@ test.describe('Production Cashier permission audit', () => {
     await expectDeniedWithoutProtectedRead(page, '/inventory', protectedReads.inventory)
     await expectDeniedWithoutProtectedRead(page, '/shipments', protectedReads.shipments)
     await expectDeniedWithoutProtectedRead(page, '/employees', protectedReads.employees)
-    await expectAllowedRoute(page, '/pos')
-    await expectAllowedRoute(page, '/customers')
-    await expectAllowedRoute(page, '/grn')
-    await expectAllowedRoute(page, '/expenses')
-    await expectAllowedRoute(page, '/sales-return')
-    await expectAllowedRoute(page, '/reports/sales')
+    await expectAllowedRoute(page, '/pos', '/rest/v1/rpc/rpc_pos_products_search_v1')
+    await expectAllowedRoute(page, '/customers', '/rest/v1/rpc/rpc_contacts_page_v1')
+    await expectAllowedRoute(page, '/grn', '/rest/v1/rpc/rpc_grn_page_v1')
+    await expectAllowedRoute(page, '/expenses', '/rest/v1/expenses')
+    await expectAllowedRoute(page, '/sales-return', '/rest/v1/rpc/rpc_sales_returns_page_v1')
+    await expectAllowedRoute(page, '/reports/sales', '/rest/v1/transactions')
   })
 })
