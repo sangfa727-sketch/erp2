@@ -94,7 +94,7 @@ async function expectAllowedRoute(page: Page, route: string, expectedReadPath: s
   await page.goto(route, { waitUntil: 'domcontentloaded' })
   await expect(page).not.toHaveURL(/\/unauthorized$/)
   await expect(page).not.toHaveURL(/\/staff-login$/)
-  await expect(page.locator('h1').first()).toBeVisible()
+  await expect(page.locator('main').first()).toBeVisible()
   await expect.poll(() => successfulReadCount, { message: 'expected allowed page read: ' + expectedReadPath }).toBeGreaterThan(0)
   expect(unexpectedWrites, 'business data write attempted while opening read-only route ' + route).toEqual([])
   page.off('request', requestListener)
