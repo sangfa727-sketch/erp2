@@ -1,0 +1,125 @@
+import { expect, test, type Page } from '@playwright/test'
+
+type Cashier = {
+  companyEmail: string
+  username: string
+  pin: string
+}
+
+const hasSecrets = [
+  'ERP2_CASHIER_001_COMPANY_EMAIL',
+  'ERP2_CASHIER_001_USERNAME',
+  'ERP2_CASHIER_001_PIN',
+  'ERP2_CASHIER_MGMG_COMPANY_EMAIL',
+  'ERP2_CASHIER_MGMG_USERNAME',
+  'ERP2_CASHIER_MGMG_PIN',
+].every((key) => Boolean(process.env[key]))
+
+const cashier001: Cashier = {
+  companyEmail: process.env.ERP2_CASHIER_001_COMPANY_EMAIL || '',
+  username: process.env.ERP2_CASHIER_001_USERNAME || '',
+  pin: process.env.ERP2_CASHIER_001_PIN || '',
+}
+const cashierMgmg: Cashier = {
+  companyEmail: process.env.ERP2_CASHIER_MGMG_COMPANY_EMAIL || '',
+  username: process.env.ERP2_CASHIER_MGMG_USERNAME || '',
+  pin: process.env.ERP2_CASHIER_MGMG_PIN || '',
+}
+
+async function login(page: Page, cashier: Cashier) {
+  await page.goto('/staff-login', { waitUntil: 'domcontentloaded' })
+  await page.getByPlaceholder('company name or owner@company.com').fill(cashier.companyEmail)
+  await page.getByRole('button', { name: /ဆက်လက်ဆောင်ရွက်မည်/ }).click()
+  await expect(page.getByRole('heading', { name: 'Star light', exact: true })).toBeVisible()
+  await page.getByPlaceholder('ဝန်ထမ်း နာမည် / Username').fill(cashier.username)
+  for (const digit of cashier.pin) {
+    await page.getByRole('button', { name: digit, exact: true }).click()
+  }
+  await expect(page).toHaveURL(/\/dashboard(?:\?.*)?$/, { timeout: 30_000 })
+}
+
+async function expectReadOnlyInteraction(
+  page: Page,
+  expectedPath: string,
+  action: () => Promise<void>,
+) {
+  const writes: string[] = []
+  const onRequest = (request: { url(): string; method(): string }) => {
+    const url = new URL(request.url())
+    if (!url.pathname.startsWith('/rest/v1/')) return
+    const method = request.method().toUpperCase()
+    const isRpc = url.pathname.includes('/rpc/')
+    const rpcName = url.pathname.split('/rpc/')[1] || ''
+    const mutatingRpc = /^rpc_(record|post|create|update|delete|void|cancel|adjust|receive|complete|approve|reverse)_/i.test(rpcName)
+    if ((!isRpc && ['POST', 'PATCH', 'PUT', 'DELETE'].includes(method)) || (isRpc && mutatingRpc && method !== 'GET')) {
+      writes.push(method + ' ' + url.pathname)
+    }
+  }
+  page.on('request', onRequest)
+  const responsePromise = page.waitForResponse(response =>
+    response.url().includes(expectedPath) && response.status() >= 200 && response.status() < 400,
+  { timeout: 20_000 })
+  await action()
+  await responsePromise
+  expect(writes, 'read-only filter/search must not issue business-data writes').toEqual([])
+  page.off('request', onRequest)
+}
+
+test.describe('Production Cashier read-only workflow interactions', () => {
+  test.skip(!hasSecrets, 'Production Cashier credentials are only available in the dedicated protected workflow')
+
+  test('Cashier 001: POS product search and Customer search', async ({ page }) => {
+    await login(page, cashier001)
+
+    await page.goto('/pos', { waitUntil: 'domcontentloaded' })
+    await expect(page.locator('.pos-task-bar input').first()).toBeVisible()
+    await expectReadOnlyInteraction(page, '/rest/v1/rpc/rpc_pos_products_search_v1', async () => {
+      await page.locator('.pos-task-bar input').first().fill('E2E-readonly-no-match')
+    })
+
+    await page.goto('/customers', { waitUntil: 'domcontentloaded' })
+    const customerSearch = page.locator('input.pos-search').first()
+    await expect(customerSearch).toBeVisible()
+    await expectReadOnlyInteraction(page, '/rest/v1/rpc/rpc_contacts_page_v1', async () => {
+      await customerSearch.fill('E2E-readonly-no-match')
+    })
+  })
+
+  test('Cashier mgmg: GRN, Expenses, Sales Return and Sales Report filters', async ({ page }) => {
+    await login(page, cashierMgmg)
+
+    await page.goto('/grn', { waitUntil: 'domcontentloaded' })
+    const grnSearch = page.getByPlaceholder('GRN No / Supplier / PO')
+    await expect(grnSearch).toBeVisible()
+    await expectReadOnlyInteraction(page, '/rest/v1/rpc/rpc_grn_page_v1', async () => {
+      await grnSearch.fill('E2E-readonly-no-match')
+    })
+
+    await page.goto('/expenses', { waitUntil: 'domcontentloaded' })
+    const monthPicker = page.locator('.erp-date-trigger').first()
+    await expect(monthPicker).toBeVisible()
+    await expectReadOnlyInteraction(page, '/rest/v1/expenses', async () => {
+      await monthPicker.click()
+      const monthChoice = page.locator('[role="dialog"] .erp-picker-month:not([aria-pressed="true"])').first()
+      await expect(monthChoice).toBeVisible()
+      await monthChoice.click()
+    })
+
+    await page.goto('/sales-return', { waitUntil: 'domcontentloaded' })
+    const returnSearch = page.getByRole('textbox', { name: 'Search Sales Returns' })
+    await expect(returnSearch).toBeVisible()
+    await expectReadOnlyInteraction(page, '/rest/v1/rpc/rpc_sales_returns_page_v1', async () => {
+      await returnSearch.fill('E2E-readonly-no-match')
+    })
+
+    await page.goto('/reports/sales', { waitUntil: 'domcontentloaded' })
+    const datePicker = page.locator('.erp-date-trigger').first()
+    await expect(datePicker).toBeVisible()
+    await expectReadOnlyInteraction(page, '/rest/v1/transactions', async () => {
+      await datePicker.click()
+      const dateChoice = page.locator('[role="dialog"] .erp-picker-day:not([aria-current="date"])').first()
+      await expect(dateChoice).toBeVisible()
+      await dateChoice.click()
+    })
+  })
+})
