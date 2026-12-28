@@ -103,7 +103,7 @@ export default function EmployeesPage() {
         supabase.from('employees').select('id', { count: 'exact', head: true })
           .eq('company_id', cid).eq('is_active', true),
       ])
-      if (requestSequence !== requestSequenceRef.current) return
+      if (requestSequence !== requestSequenceRef.current || !pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
       if (error) throw error
       if (activeCountError) throw activeCountError
 
@@ -125,7 +125,7 @@ export default function EmployeesPage() {
       }
 
       const confirmedCompanyId = await getCompanyId()
-      if (requestSequence !== requestSequenceRef.current) return
+      if (requestSequence !== requestSequenceRef.current || !pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
       if (confirmedCompanyId !== cid) throw new Error('Active company changed during Employees refresh')
 
       setCompanyId(cid)
