@@ -153,6 +153,30 @@ test('original POS user can recover a committed receipt after a lost browser res
   })
 })
 
+
+test('uncommitted POS request keeps its recovery pointer for a later receipt check', async ({ page }) => {
+  await page.route('**/rest/v1/rpc/rpc_get_pos_receipt_v1', async route => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ status: 'NOT_FOUND' }),
+    })
+  })
+  await loginAs(page, 'cashier@pos.test')
+  await page.evaluate(({ companyId }) => {
+    localStorage.setItem('pos_pending_receipt', JSON.stringify({
+      authUserId: 'bbbbbbbb-2222-4bbb-8bbb-bbbbbbbbbbbb',
+      companyId,
+      requestId: '70000000-0000-4000-8000-000000000098',
+      createdAt: Date.now(),
+    }))
+  }, { companyId })
+  await page.goto('/pos/receipt')
+  await expect(page.locator('a[href="/pos"]')).toBeVisible()
+  const pending = JSON.parse((await page.evaluate(() => localStorage.getItem('pos_pending_receipt'))) || 'null')
+  expect(pending?.requestId).toBe('70000000-0000-4000-8000-000000000098')
+})
+
 test('pending receipt marker from another account is preserved and never queried', async ({ page }) => {
   let recoveryCalls = 0
   page.on('request', request => {
