@@ -38,6 +38,7 @@ const protectedReads: Record<string, string> = {
   inventory: '/rest/v1/rpc/rpc_inventory_products_page',
   shipments: '/rest/v1/rpc/rpc_shipments_page_v1',
   employees: '/rest/v1/employees',
+  salesReport: '/rest/v1/transactions',
 }
 
 async function loginAsCashier(page: Page, cashier: Cashier) {
@@ -81,6 +82,9 @@ test.describe('Production Cashier permission audit', () => {
   test('Cashier 001: Products allowed; Inventory, Shipments and Employees denied', async ({ page }) => {
     await loginAsCashier(page, cashiers['001'])
     await expectAllowedRoute(page, '/admin/products')
+    await expectAllowedRoute(page, '/pos')
+    await expectAllowedRoute(page, '/customers')
+    await expectDeniedWithoutProtectedRead(page, '/reports/sales', protectedReads.salesReport)
     await expectDeniedWithoutProtectedRead(page, '/inventory', protectedReads.inventory)
     await expectDeniedWithoutProtectedRead(page, '/shipments', protectedReads.shipments)
     await expectDeniedWithoutProtectedRead(page, '/employees', protectedReads.employees)
@@ -92,5 +96,11 @@ test.describe('Production Cashier permission audit', () => {
     await expectDeniedWithoutProtectedRead(page, '/inventory', protectedReads.inventory)
     await expectDeniedWithoutProtectedRead(page, '/shipments', protectedReads.shipments)
     await expectDeniedWithoutProtectedRead(page, '/employees', protectedReads.employees)
+    await expectAllowedRoute(page, '/pos')
+    await expectAllowedRoute(page, '/customers')
+    await expectAllowedRoute(page, '/grn')
+    await expectAllowedRoute(page, '/expenses')
+    await expectAllowedRoute(page, '/sales-return')
+    await expectAllowedRoute(page, '/reports/sales')
   })
 })
