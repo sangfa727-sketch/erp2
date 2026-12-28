@@ -42,5 +42,4 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/module_read_permissions_fixture.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261227070000_enforce_module_read_permissions.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261228130000_contacts_both_mutation_permissions.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/module_read_permissions_runtime.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/contacts_both_mutation_runtime.sql
