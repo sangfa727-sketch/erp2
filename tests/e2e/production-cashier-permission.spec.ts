@@ -80,17 +80,16 @@ async function expectAllowedRoute(page: Page, route: string) {
     const rpcName = url.pathname.split('/rpc/')[1] || ''
     const mutatingRpc = /^rpc_(record|post|create|update|delete|void|cancel|adjust|receive|complete|approve|reverse)_/i.test(rpcName)
     if ((!isRpc && ['POST', 'PATCH', 'PUT', 'DELETE'].includes(method)) || (isRpc && mutatingRpc && method !== 'GET')) {
-      unexpectedWrites.push(`${method} ${url.pathname}`)
+      unexpectedWrites.push(\`\${method} \${url.pathname}\`)
     }
   }
   page.on('request', listener)
   await page.goto(route, { waitUntil: 'domcontentloaded' })
-  await expect(page).not.toHaveURL(/\\/unauthorized$/)
-  await expect(page).not.toHaveURL(/\\/staff-login$/)
+  await expect(page).not.toHaveURL(/\/unauthorized$/)
+  await expect(page).not.toHaveURL(/\/staff-login$/)
   await expect(page.locator('h1').first()).toBeVisible()
-  expect(unexpectedWrites, `business data write attempted while opening read-only route ${route}`).toEqual([])
+  expect(unexpectedWrites, \`business data write attempted while opening read-only route \${route}\`).toEqual([])
   page.off('request', listener)
-}
 }
 
 test.describe('Production Cashier permission audit', () => {
