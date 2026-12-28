@@ -151,10 +151,10 @@ test.describe('Production Cashier read-only workflow interactions', () => {
       await firstProduct.click()
       const cart = page.locator('.erp-pos-cart').first()
       await expect(cart.getByText(productName, { exact: true })).toBeVisible()
-      await expect(cart.getByText('1', { exact: true })).toBeVisible()
+      await expect(cart.locator('span.w-9')).toHaveText('1')
 
       await cart.getByRole('button', { name: 'တိုးမည်' }).click()
-      await expect(cart.getByText('2', { exact: true })).toBeVisible()
+      await expect(cart.locator('span.w-9')).toHaveText('2')
 
       await cart.getByRole('button', { name: 'Remove' }).click()
       await expect(cart.getByText(productName, { exact: true })).toHaveCount(0)
