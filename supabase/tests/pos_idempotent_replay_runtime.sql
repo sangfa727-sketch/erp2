@@ -121,6 +121,21 @@ BEGIN
     RAISE EXCEPTION 'Auth-scoped POS receipt recovery returned invalid data: %', v_replay;
   END IF;
 
+  -- A second active profile for the same Auth user must not hide a valid receipt
+  -- posted under the first profile, even when the second profile sorts first.
+  INSERT INTO public.profiles(id, auth_user_id, company_id, role, is_active, is_deleted, created_at)
+  VALUES (
+    '10000000-0000-4000-8000-000000000002',
+    '20000000-0000-4000-8000-000000000002',
+    '10000000-0000-4000-8000-000000000001',
+    'staff', true, false, '2000-01-01 00:00:00+00'
+  );
+  v_replay := public.rpc_get_pos_receipt_v1('70000000-0000-4000-8000-000000000001');
+  IF v_replay->>'status' <> 'POSTED'
+     OR (v_replay->>'transactionId')::uuid IS DISTINCT FROM v_tx THEN
+    RAISE EXCEPTION 'Receipt recovery failed for a user with multiple active profiles: %', v_replay;
+  END IF;
+
   v_replay := public.rpc_post_pos_sale_from_draft_v2(
     '70000000-0000-4000-8000-000000000001',
     'pos-v2-cash-replay-0001',
