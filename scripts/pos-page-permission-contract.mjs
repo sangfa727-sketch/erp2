@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 const page = fs.readFileSync('src/app/pos/page.tsx', 'utf8');
 const receipt = fs.readFileSync('src/app/pos/receipt/page.tsx', 'utf8');
+const idempotencyMigration = fs.readFileSync('supabase/migrations/20261228110000_pos_idempotency_auth_owner.sql', 'utf8');
 
 assert.match(page, /usePagePermission\('pos'\)/, 'POS route must check the POS page permission');
 assert.match(page, /if \(!pageAccess\.ready\)[\s\S]*?POS လုပ်ပိုင်ခွင့် စစ်ဆေးနေပါသည်/, 'POS route must fail closed while permission is pending');
@@ -26,6 +27,8 @@ assert.match(page, /setCartItems\(\[\]\)/, 'permission loss must clear cart data
 assert.match(page, /setShowPaymentModal\(false\)/, 'permission loss must close the payment modal');
 
 assert.match(page, /auth_user_id: posAuthUserId/, 'pending POS idempotency fingerprint must be bound to the submitting Auth user');
+assert.match(idempotencyMigration, /ADD COLUMN IF NOT EXISTS actor_auth_user_id uuid DEFAULT auth\.uid\(\)/, 'new idempotency claims must record the authenticated actor');
+assert.match(idempotencyMigration, /v_actor_auth_user_id is distinct from auth\.uid\(\)/, 'POS replay must reject a different authenticated actor');
 assert.match(page, /authUserId: posAuthUserId/, 'POS receipt must be bound to the authenticated checkout user');
 assert.match(page, /companyId: posCompanyId/, 'POS receipt must be bound to the active company');
 assert.match(receipt, /usePagePermission\('pos'\)/, 'receipt route must require POS permission');
