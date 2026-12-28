@@ -87,20 +87,20 @@ $dual_grant$;
 -- Confirm the authorization contract is explicit in the deployed policy definitions.
 reset role;
 do $policy_contract$
-declare v_update text; v_delete text; v_insert text;
+declare v_update text; v_update_check text; v_delete text; v_insert text;
 begin
-  select qual, with_check into v_update
+  select qual, with_check into v_update, v_update_check
   from pg_policies where schemaname='public' and tablename='contacts' and policyname='contacts_update';
   select qual into v_delete
   from pg_policies where schemaname='public' and tablename='contacts' and policyname='contacts_delete';
   select with_check into v_insert
   from pg_policies where schemaname='public' and tablename='contacts' and policyname='contacts_insert';
 
-  if v_update is null or v_delete is null or v_insert is null
-     or v_update not ilike '%fn_has_manual_permission%'
-     or v_update not ilike '%AND%'
-     or v_delete not ilike '%AND%'
-     or v_insert not ilike '%AND%' then
+  if v_update is null or v_update_check is null or v_delete is null or v_insert is null
+     or v_update not ilike '%customers%' or v_update not ilike '%suppliers%' or v_update not ilike '%AND%'
+     or v_update_check not ilike '%customers%' or v_update_check not ilike '%suppliers%' or v_update_check not ilike '%AND%'
+     or v_delete not ilike '%customers%' or v_delete not ilike '%suppliers%' or v_delete not ilike '%AND%'
+     or v_insert not ilike '%customers%' or v_insert not ilike '%suppliers%' or v_insert not ilike '%AND%' then
     raise exception 'Both-contact dual-capability policy contract missing';
   end if;
 end
