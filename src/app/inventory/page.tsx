@@ -121,7 +121,7 @@ export default function InventoryPage() {
 
   useEffect(() => {
     if (!pageAccess.ready || !pageAccess.allowed) { requestSequence.current += 1; setProducts([]); setAdjustments([]); setLowStockPreview([]); setLowStockCount(0); setTotalCount(0); setCanReverse(false); setModal({type:null,product:null}); setReverseModal(s=>({...s,open:false,entry:null})); setLoadError(''); setLoading(false); return }
-    const timer = window.setTimeout(() => { void fetchProducts(page,search) }, 250)
+    const timer = window.setTimeout(() => { void fetchProducts(page, search) }, 250)
     return () => { window.clearTimeout(timer); requestSequence.current += 1 }
   }, [pageAccess.ready,pageAccess.allowed,page,search])
 
