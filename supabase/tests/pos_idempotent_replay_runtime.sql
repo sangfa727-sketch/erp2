@@ -298,3 +298,39 @@ BEGIN
   RAISE NOTICE 'POS v2 replay runtime assertions passed with production ledger guard: cash, bank, split-bank, credit, zero-COGS, payload binding, changed price, soft deletion.';
 END
 $replay_tests$;
+
+-- The canonical posting RPC remains service_role-only for trusted server
+-- integrations. Such claims have no Auth actor and must remain non-replayable
+-- through the user-scoped receipt endpoint without breaking the post itself.
+SELECT set_config('test.jwt_role', 'service_role', false);
+SELECT set_config('test.user_id', '', false);
+SELECT set_config('app.current_company_id', '10000000-0000-4000-8000-000000000001', false);
+
+DO $service_role_compat$
+DECLARE
+  v_result jsonb;
+  v_actor uuid;
+BEGIN
+  v_result := public.rpc_post_pos_sale_from_draft(
+    '70000000-0000-4000-8000-000000000006',
+    'pos-v2-service-role-0006',
+    '{
+      "parties":{"customer_id":"","staff_profile_id":"20000000-0000-4000-8000-000000000002"},
+      "totals":{"grand_total":50,"amount_paid":50},
+      "lines":[{"product_id":"30000000-0000-4000-8000-000000000001","qty":1,"unit_price":50}]
+    }'::jsonb
+  );
+  IF v_result->>'status' <> 'POSTED' THEN
+    RAISE EXCEPTION 'Trusted service-role POS posting regressed: %', v_result;
+  END IF;
+
+  SELECT actor_auth_user_id INTO v_actor
+  FROM public.idempotency_keys
+  WHERE company_id='10000000-0000-4000-8000-000000000001'
+    AND scope='POS_SALE_POST'
+    AND key='pos-v2-service-role-0006';
+  IF v_actor IS NOT NULL THEN
+    RAISE EXCEPTION 'Service-role POS claim must not be assigned a browser Auth actor';
+  END IF;
+END
+$service_role_compat$;
