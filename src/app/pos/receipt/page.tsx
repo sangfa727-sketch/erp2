@@ -106,8 +106,10 @@ export default function ReceiptPage() {
                 resolvedReceipt = normalizeReceipt(recovered)
                 if (!resolvedReceipt) throw new Error('Recovered POS receipt failed identity or data validation')
                 localStorage.setItem('pos_last_receipt', JSON.stringify(resolvedReceipt))
-              } else if (recovered?.status === 'NOT_FOUND' || recovered?.status === 'NOT_POSTED') {
-                // The server confirms no committed sale exists for this request.
+              } else if (recovered?.status === 'NOT_FOUND') {
+                // The posting transaction may still be uncommitted; keep the pointer
+                // so a later receipt visit can recover it after commit.
+              } else if (recovered?.status === 'NOT_POSTED') {
                 localStorage.removeItem('pos_pending_receipt')
               } else {
                 throw new Error('POS receipt recovery returned an unknown status')
