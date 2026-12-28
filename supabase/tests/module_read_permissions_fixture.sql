@@ -80,6 +80,7 @@ grant usage on schema public, auth to authenticated, anon;
 grant execute on function auth.uid(), public.current_company_id(), public.get_my_company_id(),
   public.fn_has_manual_permission(text[]), public.fn_assert_manual_permission(text[])
 to authenticated;
+grant select, insert, update, delete on public.contacts to authenticated;
 grant select on public.products, public.contacts, public.purchases, public.purchase_items,
   public.transactions, public.transaction_items, public.shipments, public.damaged_stock,
   public.damage_inventory, public.employees, public.grn, public.grn_items to authenticated;
@@ -128,7 +129,10 @@ values ('00000000-0000-0000-0000-000000000202','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa
 insert into public.contacts(id,company_id,contact_name,contact_type,is_deleted) values
 ('10000000-0000-0000-0000-000000000001','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','POS Customer','Customer',false),
 ('10000000-0000-0000-0000-000000000002','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','GRN Supplier','Supplier',false),
-('10000000-0000-0000-0000-000000000003','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','Deleted Supplier','Supplier',true);
+('10000000-0000-0000-0000-000000000003','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','Deleted Supplier','Supplier',true),
+('10000000-0000-0000-0000-000000000004','bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb','Other tenant Both','Both',false),
+('10000000-0000-0000-0000-000000000005','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','Shared Both Contact','Both',false),
+('10000000-0000-0000-0000-000000000006','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','Shared Both Contact To Delete','Both',false);
 insert into public.purchases(id,company_id,po_no,is_received)
 values ('20000000-0000-0000-0000-000000000001','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','PO-001',false);
 insert into public.purchase_items(id,purchase_id,product_id,qty,received_qty)
