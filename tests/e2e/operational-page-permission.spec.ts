@@ -61,7 +61,7 @@ test('Cashier 001 can open Products but cannot read Inventory, Shipments or Empl
   await expectDeniedWithoutProtectedRead(page, '/employees', protectedReads.employees)
 })
 
-test('Cashier mgmg can use granted POS/GRN-related permissions but cannot open Products, Inventory, Shipments or Employees', async ({ page }) => {
+test('Cashier mgmg cannot open Products, Inventory, Shipments or Employees', async ({ page }) => {
   await loginAs(page, 'cashier-mgmg@pos.test')
 
   for (const pageCase of [
