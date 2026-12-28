@@ -17,7 +17,7 @@ for (const item of cases) {
   const deniedGate = source.indexOf('if (!pageAccess.allowed) return')
   const pageMount = source.indexOf('\n  return (\n    <AppLayout>')
   assert.ok(readyGate >= 0 && deniedGate > readyGate && pageMount > deniedGate, item.path + ': direct route must fail closed before protected page mounts')
-  assert.match(source, /if \(!pageAccessRef\.current\.ready \|\| !pageAccessRef\.current\.allowed\) return/, item.path + ': data reads must stop when permission is missing')
+  assert.match(source, item.permission === 'employees' ? /if \(!permissionsReady \|\| !pageAccessRef\.current\.ready \|\| !pageAccessRef\.current\.allowed\) return/ : /if \(!pageAccessRef\.current\.ready \|\| !pageAccessRef\.current\.allowed\) return/, item.path + ': data reads must stop when permission is missing')
   assert.match(source, new RegExp(item.sequence.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' \\+= 1'), item.path + ': in-flight reads must be invalidated')
   for (const row of item.rows) assert.ok(source.includes(row), item.path + ': permission loss must clear ' + row)
   assert.match(source, /if \(!pageAccess\.ready \|\| !pageAccess\.allowed\)[\s\S]{0,1100}return/, item.path + ': effect must not initiate protected reads before authorization')
