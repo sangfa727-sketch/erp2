@@ -10,8 +10,13 @@ END
 $roles$;
 
 ALTER TABLE public.companies ADD COLUMN allow_price_edit boolean NOT NULL DEFAULT false;
+ALTER TABLE public.companies ADD COLUMN name text DEFAULT 'POS Test Shop';
+ALTER TABLE public.companies ADD COLUMN address text DEFAULT 'Test Address';
+ALTER TABLE public.companies ADD COLUMN phone text DEFAULT '000000';
 ALTER TABLE public.products ADD COLUMN selling_price numeric(18,2);
+ALTER TABLE public.products ADD COLUMN name text DEFAULT 'POS Test Product';
 ALTER TABLE public.contacts ADD COLUMN contact_type text;
+ALTER TABLE public.contacts ADD COLUMN contact_name text DEFAULT 'POS Test Customer';
 ALTER TABLE public.contacts ADD COLUMN is_deleted boolean NOT NULL DEFAULT false;
 ALTER TABLE public.transactions ADD COLUMN IF NOT EXISTS payment_type text;
 ALTER TABLE public.transactions ADD COLUMN IF NOT EXISTS bank_account_id uuid;
@@ -70,6 +75,7 @@ SELECT set_config('test.user_id', '20000000-0000-4000-8000-000000000002', false)
 SELECT set_config('app.current_company_id', '', false);
 
 \ir ../migrations/20261226100000_pos_idempotent_replay_recovery.sql
+\ir ../migrations/20261228110000_pos_idempotency_auth_owner.sql
 \ir ../migrations/20261227010000_pos_ledger_zero_value_guard_compatibility.sql
 \ir ../migrations/20261227020000_pos_manual_posting_integrity_guard.sql
 
@@ -104,6 +110,17 @@ BEGIN
   UPDATE public.products SET selling_price=999, is_deleted=true
   WHERE id='30000000-0000-4000-8000-000000000001';
 
+  v_replay := public.rpc_get_pos_receipt_v1('70000000-0000-4000-8000-000000000001');
+  IF v_replay->>'status' <> 'POSTED'
+     OR v_replay->>'authUserId' <> '20000000-0000-4000-8000-000000000002'
+     OR v_replay->>'companyId' <> '10000000-0000-4000-8000-000000000001'
+     OR v_replay->>'companyName' <> 'POS Test Shop'
+     OR (v_replay->>'totalAmount')::numeric IS DISTINCT FROM 50::numeric
+     OR jsonb_array_length(v_replay->'items') <> 1
+     OR v_replay->'items'->0->>'name' <> 'POS Test Product' THEN
+    RAISE EXCEPTION 'Auth-scoped POS receipt recovery returned invalid data: %', v_replay;
+  END IF;
+
   v_replay := public.rpc_post_pos_sale_from_draft_v2(
     '70000000-0000-4000-8000-000000000001',
     'pos-v2-cash-replay-0001',
@@ -114,6 +131,32 @@ BEGIN
      OR (v_replay->>'transaction_id')::uuid IS DISTINCT FROM v_tx THEN
     RAISE EXCEPTION 'Cash replay did not recover the original transaction: %', v_replay;
   END IF;
+  -- A second authenticated Staff member in the same company cannot replay
+  -- the first user's committed POS idempotency key.
+  INSERT INTO public.profiles(id, auth_user_id, company_id, role, is_active, is_deleted)
+  VALUES (
+    '20000000-0000-4000-8000-000000000003',
+    '20000000-0000-4000-8000-000000000003',
+    '10000000-0000-4000-8000-000000000001',
+    'staff', true, false
+  );
+  PERFORM set_config('test.user_id', '20000000-0000-4000-8000-000000000003', true);
+  BEGIN
+    PERFORM public.rpc_get_pos_receipt_v1('70000000-0000-4000-8000-000000000001');
+    RAISE EXCEPTION 'Different authenticated user unexpectedly recovered a POS receipt';
+  EXCEPTION WHEN SQLSTATE '42501' THEN NULL;
+  END;
+  BEGIN
+    PERFORM public.rpc_post_pos_sale_from_draft_v2(
+      '70000000-0000-4000-8000-000000000001',
+      'pos-v2-cash-replay-0001',
+      v_draft
+    );
+    RAISE EXCEPTION 'Different authenticated user unexpectedly replayed a POS key';
+  EXCEPTION WHEN SQLSTATE '42501' THEN NULL;
+  END;
+  PERFORM set_config('test.user_id', '20000000-0000-4000-8000-000000000002', true);
+
   IF (SELECT stock_qty FROM public.products WHERE id='30000000-0000-4000-8000-000000000001') IS DISTINCT FROM v_stock
      OR (SELECT count(*) FROM public.ledger) <> v_ledger_count
      OR (SELECT count(*) FROM public.transactions) <> 2 THEN
@@ -255,3 +298,39 @@ BEGIN
   RAISE NOTICE 'POS v2 replay runtime assertions passed with production ledger guard: cash, bank, split-bank, credit, zero-COGS, payload binding, changed price, soft deletion.';
 END
 $replay_tests$;
+
+-- The canonical posting RPC remains service_role-only for trusted server
+-- integrations. Such claims have no Auth actor and must remain non-replayable
+-- through the user-scoped receipt endpoint without breaking the post itself.
+SELECT set_config('test.jwt_role', 'service_role', false);
+SELECT set_config('test.user_id', '', false);
+SELECT set_config('app.current_company_id', '10000000-0000-4000-8000-000000000001', false);
+
+DO $service_role_compat$
+DECLARE
+  v_result jsonb;
+  v_actor uuid;
+BEGIN
+  v_result := public.rpc_post_pos_sale_from_draft(
+    '70000000-0000-4000-8000-000000000006',
+    'pos-v2-service-role-0006',
+    '{
+      "parties":{"customer_id":"","staff_profile_id":"20000000-0000-4000-8000-000000000002"},
+      "totals":{"grand_total":50,"amount_paid":50},
+      "lines":[{"product_id":"30000000-0000-4000-8000-000000000001","qty":1,"unit_price":50}]
+    }'::jsonb
+  );
+  IF v_result->>'status' <> 'POSTED' THEN
+    RAISE EXCEPTION 'Trusted service-role POS posting regressed: %', v_result;
+  END IF;
+
+  SELECT actor_auth_user_id INTO v_actor
+  FROM public.idempotency_keys
+  WHERE company_id='10000000-0000-4000-8000-000000000001'
+    AND scope='POS_SALE_POST'
+    AND key='pos-v2-service-role-0006';
+  IF v_actor IS NOT NULL THEN
+    RAISE EXCEPTION 'Service-role POS claim must not be assigned a browser Auth actor';
+  END IF;
+END
+$service_role_compat$;

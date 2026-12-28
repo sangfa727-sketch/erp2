@@ -7,6 +7,10 @@ on:
       - 'src/app/customers/**'
       - 'src/app/suppliers/**'
       - 'src/components/pos/Cart.tsx'
+      - 'src/app/pos/page.tsx'
+      - 'src/app/pos/receipt/page.tsx'
+      - 'tests/e2e/pos-permission.spec.ts'
+      - 'tests/e2e/mock-supabase.mjs'
       - 'tests/e2e/**'
       - 'playwright.config.ts'
       - '.github/workflows/contact-creation-browser-e2e.yml'
@@ -42,4 +46,4 @@ jobs:
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       - name: Run contact creation browser tests
-        run: npx playwright test tests/e2e/contact-creation.spec.ts --project=chromium
+        run: npx playwright test tests/e2e/contact-creation.spec.ts tests/e2e/pos-permission.spec.ts --project=chromium

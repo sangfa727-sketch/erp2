@@ -1,5 +1,8 @@
 'use client'
 import { useEffect, useState } from 'react'
+import { usePagePermission } from '@/lib/use-page-permission'
+import { createClient } from '@/lib/supabase'
+import { getCompanyId } from '@/lib/getCompanyId'
 import { useRouter } from 'next/navigation'
 import { useI18n } from '@/lib/i18n'
 import Button from '@/components/ui/Button'
@@ -7,39 +10,143 @@ import { Printer } from 'lucide-react'
 
 interface ReceiptItem { name: string; quantity: number; unit_price: number; subtotal: number }
 interface ReceiptData {
-  transactionId: string; companyName: string; companyAddress?: string; companyPhone?: string
+  transactionId: string; companyId: string; authUserId: string; companyName: string; companyAddress?: string; companyPhone?: string
   items: ReceiptItem[]; totalAmount: number; amountPaid: number; paymentType?: string; customerName?: string; createdAt: string; createdAtMs?: number
 }
 
 export default function ReceiptPage() {
+  const pageAccess = usePagePermission('pos')
   const { t } = useI18n()
   const [receipt, setReceipt] = useState<ReceiptData | null>(null)
+  const [receiptLoading, setReceiptLoading] = useState(true)
   const [printSize, setPrintSize] = useState('receipt')
+  const [authRevision, setAuthRevision] = useState(0)
   const router = useRouter()
 
   useEffect(() => {
-    try {
-      const data = localStorage.getItem('pos_last_receipt')
-      if (data) {
-        const parsed = JSON.parse(data)
-        if (parsed && Array.isArray(parsed.items) && typeof parsed.totalAmount === 'number') {
-          setReceipt({
-            ...parsed,
-            items: parsed.items.filter((it: any) => it && typeof it.name === 'string').map((it: any) => ({
+    const supabase = createClient()
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(event => {
+      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'USER_UPDATED' || event === 'PASSWORD_RECOVERY') {
+        setReceipt(null)
+        setReceiptLoading(true)
+        setAuthRevision(revision => revision + 1)
+      }
+    })
+    return () => subscription.unsubscribe()
+  }, [])
+
+  useEffect(() => {
+    if (!pageAccess.ready) return
+    if (!pageAccess.allowed) {
+      setReceipt(null)
+      setReceiptLoading(false)
+      return
+    }
+    let active = true
+    setReceiptLoading(true)
+    const loadReceipt = async () => {
+      try {
+        const supabase = createClient()
+        const [{ data: { user } }, companyId] = await Promise.all([
+          supabase.auth.getUser(),
+          getCompanyId(),
+        ])
+        if (!active) return
+        if (!user?.id || !companyId) {
+          setReceipt(null)
+          setReceiptLoading(false)
+          return
+        }
+        const normalizeReceipt = (value: any): ReceiptData | null => {
+          if (!value || value.authUserId !== user.id || value.companyId !== companyId
+              || !Array.isArray(value.items) || typeof value.totalAmount !== 'number') return null
+          return {
+            ...value,
+            items: value.items.filter((it: any) => it && typeof it.name === 'string').map((it: any) => ({
               name: it.name,
               quantity: Number(it.quantity) || 0,
               unit_price: Number(it.unit_price) || 0,
               subtotal: typeof it.subtotal === 'number' ? it.subtotal : undefined,
             })),
-            totalAmount: Number(parsed.totalAmount) || 0,
-            amountPaid: Number(parsed.amountPaid) || 0,
-          })
+            totalAmount: Number(value.totalAmount) || 0,
+            amountPaid: Number(value.amountPaid) || 0,
+          }
+        }
+
+        let resolvedReceipt: ReceiptData | null = null
+        const data = localStorage.getItem('pos_last_receipt')
+        if (data) {
+          try {
+            const parsed = JSON.parse(data)
+            resolvedReceipt = normalizeReceipt(parsed)
+            if (!resolvedReceipt) localStorage.removeItem('pos_last_receipt')
+          } catch {
+            localStorage.removeItem('pos_last_receipt')
+          }
+        }
+
+        // If the browser lost the POST response after the database committed,
+        // recover the receipt through an Auth-user-scoped read-only RPC.
+        {
+          const pendingStorageKey = `pos_pending_receipt:${user.id}:${companyId}`
+          const pendingRaw = localStorage.getItem(pendingStorageKey)
+          if (pendingRaw) {
+            let pending: any = null
+            try { pending = JSON.parse(pendingRaw) } catch {
+              localStorage.removeItem(pendingStorageKey)
+            }
+            if (pending?.authUserId === user.id
+                && pending?.companyId === companyId
+                && typeof pending?.requestId === 'string') {
+              // A pending checkout supersedes any older cached receipt. Never
+              // show a previous sale while this request is unresolved or not posted.
+              resolvedReceipt = null
+              const { data: recovered, error } = await supabase.rpc('rpc_get_pos_receipt_v1', {
+                p_request_id: pending.requestId,
+              })
+              if (error) throw error
+              if (!active) return
+              if (recovered?.status === 'POSTED') {
+                resolvedReceipt = normalizeReceipt(recovered)
+                if (!resolvedReceipt) throw new Error('Recovered POS receipt failed identity or data validation')
+                localStorage.setItem('pos_last_receipt', JSON.stringify(resolvedReceipt))
+              } else if (recovered?.status === 'NOT_FOUND') {
+                // The posting transaction may still be uncommitted; keep the pointer
+                // so a later receipt visit can recover it after commit.
+              } else if (recovered?.status === 'NOT_POSTED') {
+                localStorage.removeItem(pendingStorageKey)
+              } else {
+                throw new Error('POS receipt recovery returned an unknown status')
+              }
+            }
+          }
+        }
+
+        if (!active) return
+        setReceipt(resolvedReceipt)
+        setPrintSize(localStorage.getItem('print_size') || 'receipt')
+        setReceiptLoading(false)
+      } catch {
+        if (active) {
+          setReceipt(null)
+          setReceiptLoading(false)
         }
       }
-    } catch { /* corrupted receipt data: show the empty state */ }
-    const size = localStorage.getItem('print_size') || 'receipt'
-    setPrintSize(size)
-  }, [])
+    }
+    void loadReceipt()
+    return () => { active = false }
+  }, [pageAccess.ready, pageAccess.allowed, authRevision])
+
+  if (!pageAccess.ready) {
+    return <div role="status" className="min-h-screen flex items-center justify-center">POS လုပ်ပိုင်ခွင့် စစ်ဆေးနေပါသည်…</div>
+  }
+  if (!pageAccess.allowed) {
+    return <div role="alert" className="min-h-screen flex items-center justify-center text-danger">Receipt ကြည့်ရန် POS Permission မရှိပါ။</div>
+  }
+
+  if (receiptLoading) {
+    return <div role="status" className="min-h-screen flex items-center justify-center">Receipt အချက်အလက် စစ်ဆေးနေပါသည်…</div>
+  }
 
   if (!receipt) {
     return (
