@@ -3,6 +3,10 @@
 ALTER TABLE public.idempotency_keys
   ADD COLUMN IF NOT EXISTS actor_auth_user_id uuid DEFAULT auth.uid();
 
+CREATE INDEX IF NOT EXISTS idempotency_keys_pos_request_owner_idx
+  ON public.idempotency_keys(company_id, first_request_id)
+  WHERE scope = 'POS_SALE_POST';
+
 create or replace function public.fn_replay_pos_sale_from_idempotency(
   p_company_id uuid,
   p_request_id uuid,
@@ -271,6 +275,7 @@ DECLARE
   v_company uuid := public.current_company_id();
   v_profile_id uuid;
   v_actor_auth_user_id uuid;
+  v_key_count integer;
   v_audit_count integer;
   v_audit_user_id uuid;
   v_transaction_id uuid;
@@ -295,16 +300,26 @@ BEGIN
     RAISE EXCEPTION 'Active POS staff profile not found' USING ERRCODE = '42501';
   END IF;
 
+  SELECT count(*) INTO v_key_count
+  FROM public.idempotency_keys ik
+  WHERE ik.company_id = v_company
+    AND ik.scope = 'POS_SALE_POST'
+    AND ik.first_request_id = p_request_id;
+
+  IF v_key_count = 0 THEN
+    RETURN jsonb_build_object('status', 'NOT_FOUND');
+  END IF;
+  IF v_key_count <> 1 THEN
+    RAISE EXCEPTION 'POS receipt request is bound to multiple idempotency keys'
+      USING ERRCODE = '40001';
+  END IF;
+
   SELECT ik.actor_auth_user_id INTO v_actor_auth_user_id
   FROM public.idempotency_keys ik
   WHERE ik.company_id = v_company
     AND ik.scope = 'POS_SALE_POST'
     AND ik.first_request_id = p_request_id
   FOR KEY SHARE;
-
-  IF NOT FOUND THEN
-    RETURN jsonb_build_object('status', 'NOT_FOUND');
-  END IF;
   IF v_actor_auth_user_id IS DISTINCT FROM auth.uid() THEN
     RAISE EXCEPTION 'POS receipt belongs to a different or unverified Auth user'
       USING ERRCODE = '42501';
