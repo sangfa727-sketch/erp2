@@ -44,7 +44,7 @@ async function loginAsCashier(page: Page, cashier: Cashier) {
 
   // The first screen must resolve the company from Company Email. The second
   // screen displays the company name automatically; no company-name input exists.
-  await expect(page.getByText('Star light', { exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Star light', exact: true })).toBeVisible()
   await page.getByPlaceholder('ဝန်ထမ်း နာမည် / Username').fill(cashier.username)
 
   for (const digit of cashier.pin) {
