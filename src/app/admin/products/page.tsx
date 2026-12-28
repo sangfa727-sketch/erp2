@@ -117,7 +117,7 @@ export default function AdminProductsPage() {
 
   useEffect(() => {
     if (!pageAccess.ready || !pageAccess.allowed) { fetchRequestRef.current += 1; setProducts([]); setCategories([]); setOpeningProductIds([]); setOpeningEntries([]); setUoms(['ခု']); setTotalCount(0); setTotalStock(0); setTotalValue(0); setMissingLandedCostCount(0); setLowStockCount(0); setModal({open:false,mode:'add',data:EMPTY}); setOpeningModal(s=>({...s,open:false,product:null})); setReverseModal(s=>({...s,open:false,entry:null})); setArchiveModal(s=>({...s,open:false,id:''})); setLoadError(''); setLoading(false); return }
-    const timer = window.setTimeout(() => { void fetchAll(page,search) }, 250)
+    const timer = window.setTimeout(() => { void fetchAll(page,search) },250)
     return () => { window.clearTimeout(timer); fetchRequestRef.current += 1 }
   }, [pageAccess.ready,pageAccess.allowed,page,search])
 
