@@ -96,7 +96,7 @@ export default function InventoryPage() {
       if (adjustmentError) throw adjustmentError
       const confirmedCompanyId = await getCompanyId()
       if (confirmedCompanyId !== cid) throw new Error('Active company changed during Inventory refresh')
-      if (request !== requestSequence.current) return
+      if (request !== requestSequence.current || !pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
       const result = productResult as InventoryPageResult
       setProducts(Array.isArray(result?.products) ? result.products : [])
       setTotalCount(Number(result?.total_count || 0))
