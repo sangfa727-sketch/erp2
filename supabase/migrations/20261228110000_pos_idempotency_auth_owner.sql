@@ -1,0 +1,259 @@
+-- Bind POS idempotency claims to the authenticated user that created them.
+-- Existing rows remain NULL and fail closed for replay; never infer ownership.
+ALTER TABLE public.idempotency_keys
+  ADD COLUMN IF NOT EXISTS actor_auth_user_id uuid DEFAULT auth.uid();
+
+create or replace function public.fn_replay_pos_sale_from_idempotency(
+  p_company_id uuid,
+  p_request_id uuid,
+  p_idempotency_key text,
+  p_draft jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, extensions, public, pg_temp
+as $function$
+declare
+  v_first_request_id uuid;
+  v_actor_auth_user_id uuid;
+  v_tx uuid;
+  v_group uuid;
+  v_customer uuid := nullif(p_draft #>> '{parties,customer_id}', '')::uuid;
+  v_type text := lower(coalesce(p_draft #>> '{payment,payment_type}', 'cash'));
+  v_bank uuid := nullif(p_draft #>> '{payment,bank_account_id}', '')::uuid;
+  v_total numeric(18,2) := nullif(p_draft #>> '{totals,grand_total}', '')::numeric(18,2);
+  v_paid numeric(18,2) := nullif(p_draft #>> '{totals,amount_paid}', '')::numeric(18,2);
+  v_audit_count integer;
+  v_audit jsonb;
+  v_transaction public.transactions%rowtype;
+  v_item_count integer;
+  v_ledger_count integer;
+  v_debits numeric(18,2);
+  v_credits numeric(18,2);
+  v_cash_debit numeric(18,2);
+  v_ar_debit numeric(18,2);
+  v_revenue_credit numeric(18,2);
+  v_cogs_debit numeric(18,2);
+  v_inventory_credit numeric(18,2);
+  v_cogs numeric(18,2);
+  v_items_cogs numeric(18,2);
+begin
+  select ik.first_request_id, ik.actor_auth_user_id
+    into v_first_request_id, v_actor_auth_user_id
+  from public.idempotency_keys ik
+  where ik.company_id = p_company_id
+    and ik.scope = 'POS_SALE_POST'
+    and ik.key = p_idempotency_key
+  for update;
+
+  if not found then
+    return null;
+  end if;
+
+  if auth.uid() is null or v_actor_auth_user_id is distinct from auth.uid() then
+    raise exception 'POS idempotency key belongs to a different or unverified Auth user'
+      using errcode = '42501';
+  end if;
+
+  if v_first_request_id is distinct from p_request_id then
+    raise exception 'POS idempotency key is already bound to another request'
+      using errcode = '22023';
+  end if;
+
+  if jsonb_typeof(p_draft->'lines') is distinct from 'array' then
+    raise exception 'POS idempotency replay payload lines must be an array'
+      using errcode = '22023';
+  end if;
+  if jsonb_array_length(p_draft->'lines') = 0
+     or v_total is null or v_paid is null
+     or v_total <= 0 or v_paid < 0 or v_paid > v_total then
+    raise exception 'POS idempotency replay payload is invalid'
+      using errcode = '22023';
+  end if;
+
+  select count(*) into v_audit_count
+  from public.audit_events a
+  where a.company_id = p_company_id
+    and a.request_id = p_request_id
+    and a.event_name = 'POS_SALE_POSTED';
+
+  if v_audit_count <> 1 then
+    raise exception 'POS idempotency replay has no unique committed posting evidence'
+      using errcode = '40001';
+  end if;
+
+  select a.payload_json into v_audit
+  from public.audit_events a
+  where a.company_id = p_company_id
+    and a.request_id = p_request_id
+    and a.event_name = 'POS_SALE_POSTED'
+  order by a.created_at, a.id
+  limit 1;
+
+  v_tx := nullif(v_audit->>'transaction_id', '')::uuid;
+  v_group := nullif(v_audit->>'entry_group_id', '')::uuid;
+
+  if v_tx is null or v_group is null then
+    raise exception 'POS idempotency replay has no unique committed posting evidence'
+      using errcode = '40001';
+  end if;
+
+  select t.* into v_transaction
+  from public.transactions t
+  where t.id = v_tx and t.company_id = p_company_id
+  for key share;
+
+  if not found
+     or v_transaction.is_posted is distinct from true
+     or v_transaction.is_reversed is distinct from false
+     or v_transaction.customer_id is distinct from v_customer
+     or v_transaction.total_amount is distinct from v_total
+     or v_transaction.amount_received is distinct from v_paid
+     or lower(coalesce(v_transaction.payment_type, '')) is distinct from v_type
+     or v_transaction.bank_account_id is distinct from v_bank
+     or v_transaction.ledger_entry_group_id is distinct from v_group then
+    raise exception 'POS idempotency replay transaction evidence does not match the request'
+      using errcode = '40001';
+  end if;
+
+  if v_customer is not null and not exists (
+    select 1 from public.contacts c
+    where c.id = v_customer and c.company_id = p_company_id
+  ) then
+    raise exception 'POS replay customer ownership does not match'
+      using errcode = '42501';
+  end if;
+
+  -- Product ownership is checked, but current active/deleted state and current
+  -- selling price are deliberately irrelevant to replaying an already-posted sale.
+  if exists (
+    select 1
+    from jsonb_array_elements(p_draft->'lines') x
+    left join public.products p
+      on p.id = nullif(x->>'product_id', '')::uuid
+     and p.company_id = p_company_id
+    where p.id is null
+  ) then
+    raise exception 'POS replay references a missing or cross-company product'
+      using errcode = '42501';
+  end if;
+
+  if exists (
+    with requested as (
+      select (x->>'product_id')::uuid as product_id,
+             (x->>'qty')::numeric(18,2) as quantity,
+             (x->>'unit_price')::numeric(18,2) as unit_price
+      from jsonb_array_elements(p_draft->'lines') x
+    ),
+    actual as (
+      select ti.product_id, ti.quantity, ti.unit_price
+      from public.transaction_items ti
+      where ti.transaction_id = v_tx
+    ),
+    difference as (
+      (select * from requested except all select * from actual)
+      union all
+      (select * from actual except all select * from requested)
+    )
+    select 1 from difference
+  ) then
+    raise exception 'POS idempotency replay sale lines do not match the original transaction'
+      using errcode = '22023';
+  end if;
+
+  select count(*) into v_item_count
+  from public.transaction_items ti where ti.transaction_id = v_tx;
+  if v_item_count <> jsonb_array_length(p_draft->'lines') then
+    raise exception 'POS idempotency replay sale line count does not match'
+      using errcode = '22023';
+  end if;
+
+  if v_bank is not null and not exists (
+    select 1 from public.bank_accounts b
+    where b.id = v_bank and b.company_id = p_company_id
+  ) then
+    raise exception 'POS replay bank account ownership does not match'
+      using errcode = '42501';
+  end if;
+
+  v_cogs := nullif(v_audit->>'cogs', '')::numeric(18,2);
+  select coalesce(sum(ti.quantity * coalesce(ti.cost_at_sale, 0)), 0)::numeric(18,2)
+    into v_items_cogs
+  from public.transaction_items ti
+  where ti.transaction_id = v_tx;
+
+  if v_items_cogs is distinct from v_cogs then
+    raise exception 'POS idempotency replay COGS snapshot does not match ledger evidence'
+      using errcode = '40001';
+  end if;
+
+  if v_cogs is null
+     or nullif(v_audit->>'grand_total', '')::numeric(18,2) is distinct from v_total
+     or nullif(v_audit->>'amount_paid', '')::numeric(18,2) is distinct from v_paid
+     or nullif(v_audit->>'ar', '')::numeric(18,2) is distinct from (v_total - v_paid) then
+    raise exception 'POS idempotency replay audit totals do not match'
+      using errcode = '40001';
+  end if;
+
+  select count(*),
+         coalesce(sum(l.debit), 0),
+         coalesce(sum(l.credit), 0),
+         coalesce(sum(l.debit - l.credit) filter (where l.account_code = '1001'), 0),
+         coalesce(sum(l.debit) filter (where l.account_code = '1100'), 0),
+         coalesce(sum(l.credit) filter (where l.account_code = '4000'), 0),
+         coalesce(sum(l.debit) filter (where l.account_code = '5000'), 0),
+         coalesce(sum(l.credit) filter (where l.account_code = '1200'), 0)
+    into v_ledger_count, v_debits, v_credits, v_cash_debit, v_ar_debit,
+         v_revenue_credit, v_cogs_debit, v_inventory_credit
+  from public.ledger l
+  where l.company_id = p_company_id
+    and l.entry_group_id = v_group
+    and l.ref_id = v_tx;
+
+  if v_bank is not null and v_paid > 0 and not exists (
+    select 1 from public.ledger l
+    where l.company_id = p_company_id
+      and l.entry_group_id = v_group
+      and l.ref_id = v_tx
+      and l.account_code = '1001'
+      and l.bank_account_id = v_bank
+      and l.debit = v_paid
+      and l.credit = 0
+      and l.description in (
+        'POS Bank Reclassification - bank receipt',
+        'POS Split Reclassification - bank receipt'
+      )
+  ) then
+    raise exception 'POS idempotency replay bank reclassification evidence is missing'
+      using errcode = '40001';
+  end if;
+
+  if v_ledger_count < 5
+     or v_debits is distinct from v_credits
+     or v_cash_debit is distinct from v_paid
+     or v_ar_debit is distinct from (v_total - v_paid)
+     or v_revenue_credit is distinct from v_total
+     or v_cogs_debit is distinct from v_cogs
+     or v_inventory_credit is distinct from v_cogs then
+    raise exception 'POS idempotency replay ledger evidence is incomplete or unbalanced'
+      using errcode = '40001';
+  end if;
+
+  return jsonb_build_object(
+    'status', 'POSTED',
+    'request_id', p_request_id,
+    'transaction_id', v_tx,
+    'entry_group_id', v_group,
+    'grand_total', v_total,
+    'amount_paid', v_paid,
+    'ar', v_total - v_paid,
+    'cogs', v_cogs,
+    'replayed', true
+  );
+end
+$function$;
+
+
+revoke all on function public.fn_replay_pos_sale_from_idempotency(uuid, uuid, text, jsonb)
+  from public, anon, authenticated, service_role;
