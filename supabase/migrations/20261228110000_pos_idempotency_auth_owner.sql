@@ -257,3 +257,132 @@ $function$;
 
 revoke all on function public.fn_replay_pos_sale_from_idempotency(uuid, uuid, text, jsonb)
   from public, anon, authenticated, service_role;
+
+
+-- Read-only recovery endpoint for a committed POS receipt after the browser
+-- loses the posting response. The idempotency actor is the authorization key.
+CREATE OR REPLACE FUNCTION public.rpc_get_pos_receipt_v1(p_request_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, extensions, public, pg_temp
+AS $function$
+DECLARE
+  v_company uuid := public.current_company_id();
+  v_profile_id uuid;
+  v_actor_auth_user_id uuid;
+  v_audit_count integer;
+  v_audit_user_id uuid;
+  v_transaction_id uuid;
+  v_result jsonb;
+BEGIN
+  PERFORM public.fn_assert_manual_permission(ARRAY['pos']);
+  IF auth.uid() IS NULL OR v_company IS NULL OR p_request_id IS NULL THEN
+    RAISE EXCEPTION 'Authenticated POS company context and request id are required'
+      USING ERRCODE = '42501';
+  END IF;
+
+  SELECT p.id INTO v_profile_id
+  FROM public.profiles p
+  WHERE p.auth_user_id = auth.uid()::text
+    AND p.company_id = v_company
+    AND COALESCE(p.is_active, true) = true
+    AND COALESCE(p.is_deleted, false) = false
+  ORDER BY p.created_at NULLS LAST, p.id
+  LIMIT 1;
+  IF v_profile_id IS NULL THEN
+    RAISE EXCEPTION 'Active POS staff profile not found' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT ik.actor_auth_user_id INTO v_actor_auth_user_id
+  FROM public.idempotency_keys ik
+  WHERE ik.company_id = v_company
+    AND ik.scope = 'POS_SALE_POST'
+    AND ik.first_request_id = p_request_id
+  FOR KEY SHARE;
+
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('status', 'NOT_FOUND');
+  END IF;
+  IF v_actor_auth_user_id IS DISTINCT FROM auth.uid() THEN
+    RAISE EXCEPTION 'POS receipt belongs to a different or unverified Auth user'
+      USING ERRCODE = '42501';
+  END IF;
+
+  SELECT count(*), min(a.user_id)
+    INTO v_audit_count, v_audit_user_id
+  FROM public.audit_events a
+  WHERE a.company_id = v_company
+    AND a.request_id = p_request_id
+    AND a.event_name = 'POS_SALE_POSTED';
+
+  IF v_audit_count = 0 THEN
+    RETURN jsonb_build_object('status', 'NOT_POSTED');
+  END IF;
+  IF v_audit_count <> 1 OR v_audit_user_id IS DISTINCT FROM v_profile_id THEN
+    RAISE EXCEPTION 'POS receipt posting evidence is ambiguous or actor-mismatched'
+      USING ERRCODE = '40001';
+  END IF;
+
+  SELECT NULLIF(a.payload_json->>'transaction_id', '')::uuid
+    INTO v_transaction_id
+  FROM public.audit_events a
+  WHERE a.company_id = v_company
+    AND a.request_id = p_request_id
+    AND a.event_name = 'POS_SALE_POSTED';
+
+  IF v_transaction_id IS NULL THEN
+    RAISE EXCEPTION 'POS receipt posting evidence has no transaction'
+      USING ERRCODE = '40001';
+  END IF;
+
+  SELECT jsonb_build_object(
+    'status', 'POSTED',
+    'transactionId', t.id::text,
+    'companyId', v_company,
+    'authUserId', auth.uid(),
+    'companyName', COALESCE(c.name, 'Shop'),
+    'companyAddress', COALESCE(c.address, ''),
+    'companyPhone', COALESCE(c.phone, ''),
+    'items', COALESCE((
+      SELECT jsonb_agg(jsonb_build_object(
+        'name', p.name,
+        'quantity', ti.quantity,
+        'unit_price', ti.unit_price,
+        'subtotal', ti.quantity * ti.unit_price
+      ) ORDER BY ti.id)
+      FROM public.transaction_items ti
+      JOIN public.products p
+        ON p.id = ti.product_id AND p.company_id = v_company
+      WHERE ti.transaction_id = t.id
+    ), '[]'::jsonb),
+    'totalAmount', t.total_amount,
+    'amountPaid', t.amount_received,
+    'paymentType', t.payment_type,
+    'customerName', COALESCE(ct.contact_name, ''),
+    'createdAt', t.created_at,
+    'createdAtMs', (extract(epoch FROM t.created_at) * 1000)::bigint
+  )
+  INTO v_result
+  FROM public.transactions t
+  JOIN public.companies c ON c.id = t.company_id
+  LEFT JOIN public.contacts ct
+    ON ct.id = t.customer_id AND ct.company_id = v_company
+  WHERE t.id = v_transaction_id
+    AND t.company_id = v_company
+    AND t.is_posted = true
+    AND COALESCE(t.is_reversed, false) = false
+    AND t.staff_id = v_profile_id;
+
+  IF v_result IS NULL THEN
+    RAISE EXCEPTION 'POS receipt transaction is missing or not owned by this Staff profile'
+      USING ERRCODE = '40001';
+  END IF;
+  RETURN v_result;
+END
+$function$;
+
+REVOKE ALL ON FUNCTION public.rpc_get_pos_receipt_v1(uuid)
+  FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.rpc_get_pos_receipt_v1(uuid)
+  TO authenticated;
