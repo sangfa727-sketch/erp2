@@ -1,0 +1,38 @@
+name: Operational Page Permission Contract
+
+on:
+  pull_request:
+    paths:
+      - 'src/app/admin/products/page.tsx'
+      - 'src/app/inventory/page.tsx'
+      - 'src/app/shipments/page.tsx'
+      - 'src/app/employees/page.tsx'
+      - 'src/app/reports/sales/page.tsx'
+      - 'src/lib/use-page-permission.ts'
+      - 'scripts/operational-page-permission-contract.mjs'
+      - '.github/workflows/operational-page-permission-contract.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'src/app/admin/products/page.tsx'
+      - 'src/app/inventory/page.tsx'
+      - 'src/app/shipments/page.tsx'
+      - 'src/app/employees/page.tsx'
+      - 'src/app/reports/sales/page.tsx'
+      - 'src/lib/use-page-permission.ts'
+      - 'scripts/operational-page-permission-contract.mjs'
+      - '.github/workflows/operational-page-permission-contract.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  operational-page-permission-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Verify operational page permission guards
+        run: node scripts/operational-page-permission-contract.mjs

@@ -1,4 +1,5 @@
 'use client'
+import { usePagePermission } from '@/lib/use-page-permission'
 import ERPModal from '@/components/ui/ERPModal'
 import { getCompanyId } from '@/lib/getCompanyId'
 import { useEffect, useRef, useState } from 'react'
@@ -29,6 +30,9 @@ const localDateInput = () => {
 }
 
 export default function InventoryPage() {
+  const pageAccess = usePagePermission('inventory')
+  const pageAccessRef = useRef(pageAccess)
+  pageAccessRef.current = pageAccess
   const { t } = useI18n()
   const [products, setProducts] = useState<Product[]>([])
   const [lowStockPreview, setLowStockPreview] = useState<Product[]>([])
@@ -59,6 +63,7 @@ export default function InventoryPage() {
   const supabase = createClient() // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS
 
   const fetchProducts = async (targetPage = page, targetSearch = search) => {
+    if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
     const request = ++requestSequence.current
     setLoading(true)
     setLoadError('')
@@ -91,7 +96,7 @@ export default function InventoryPage() {
       if (adjustmentError) throw adjustmentError
       const confirmedCompanyId = await getCompanyId()
       if (confirmedCompanyId !== cid) throw new Error('Active company changed during Inventory refresh')
-      if (request !== requestSequence.current) return
+      if (request !== requestSequence.current || !pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
       const result = productResult as InventoryPageResult
       setProducts(Array.isArray(result?.products) ? result.products : [])
       setTotalCount(Number(result?.total_count || 0))
@@ -101,7 +106,7 @@ export default function InventoryPage() {
       setCanReverse(!settingsPermission.error && settingsPermission.data === true)
     } catch (error) {
       console.error('[Inventory] load failed:', error)
-      if (request !== requestSequence.current) return
+      if (request !== requestSequence.current || !pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
       setProducts([])
       setAdjustments([])
       setLowStockPreview([])
@@ -115,9 +120,10 @@ export default function InventoryPage() {
   }
 
   useEffect(() => {
+    if (!pageAccess.ready || !pageAccess.allowed) { requestSequence.current += 1; setProducts([]); setAdjustments([]); setLowStockPreview([]); setLowStockCount(0); setTotalCount(0); setCanReverse(false); setModal({type:null,product:null}); setReverseModal(s=>({...s,open:false,entry:null})); setLoadError(''); setLoading(false); return }
     const timer = window.setTimeout(() => { void fetchProducts(page, search) }, 250)
-    return () => window.clearTimeout(timer)
-  }, [page, search])
+    return () => { window.clearTimeout(timer); requestSequence.current += 1 }
+  }, [pageAccess.ready,pageAccess.allowed,page,search])
 
   const openModal = (product: Product) => {
     setModal({ type: 'adjust', product })
@@ -220,6 +226,9 @@ export default function InventoryPage() {
       setSaving(false)
     }
   }
+
+  if (!pageAccess.ready) return <AppLayout><div role="status" className="p-6 text-sm text-ink-muted">လုပ်ပိုင်ခွင့် စစ်ဆေးနေပါသည်…</div></AppLayout>
+  if (!pageAccess.allowed) return <AppLayout><div role="alert" className="p-6 text-sm text-danger">ဤစာမျက်နှာကို ကြည့်ရှုရန် သက်ဆိုင်ရာ Permission မရှိပါ။</div></AppLayout>
 
   return (
     <AppLayout>

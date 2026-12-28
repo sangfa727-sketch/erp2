@@ -1,4 +1,5 @@
 'use client'
+import { usePagePermission } from '@/lib/use-page-permission'
 import ERPModal from '@/components/ui/ERPModal'
 import ERPDatePicker from '@/components/ui/ERPDatePicker'
 import { useEffect, useRef, useState } from 'react'
@@ -28,6 +29,9 @@ const EMPTY = {
 }
 
 export default function EmployeesPage() {
+  const pageAccess = usePagePermission('employees')
+  const pageAccessRef = useRef(pageAccess)
+  pageAccessRef.current = pageAccess
   const supabase = createClient() // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS
   const { t } = useI18n()
   const tAny = t as any
@@ -60,7 +64,7 @@ export default function EmployeesPage() {
   const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
 
   const fetchAll = async () => {
-    if (!permissionsReady) return
+    if (!permissionsReady || !pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
     const requestSequence = ++requestSequenceRef.current
     setLoading(true)
     setLoadError('')
@@ -99,7 +103,7 @@ export default function EmployeesPage() {
         supabase.from('employees').select('id', { count: 'exact', head: true })
           .eq('company_id', cid).eq('is_active', true),
       ])
-      if (requestSequence !== requestSequenceRef.current) return
+      if (requestSequence !== requestSequenceRef.current || !pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
       if (error) throw error
       if (activeCountError) throw activeCountError
 
@@ -121,7 +125,7 @@ export default function EmployeesPage() {
       }
 
       const confirmedCompanyId = await getCompanyId()
-      if (requestSequence !== requestSequenceRef.current) return
+      if (requestSequence !== requestSequenceRef.current || !pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
       if (confirmedCompanyId !== cid) throw new Error('Active company changed during Employees refresh')
 
       setCompanyId(cid)
@@ -136,7 +140,7 @@ export default function EmployeesPage() {
       const lastPage = Math.max(0, Math.ceil((count || 0) / EMPLOYEE_PAGE_SIZE) - 1)
       if (page > lastPage) setPage(lastPage)
     } catch (error) {
-      if (requestSequence !== requestSequenceRef.current) return
+      if (requestSequence !== requestSequenceRef.current || !pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
       console.error('[Employees] load failed:', error)
       setEmployees([])
       setTotalCount(0)
@@ -151,6 +155,7 @@ export default function EmployeesPage() {
     let active = true
     const refreshPermissions = async () => {
       const requestId = ++permissionRequestRef.current
+      salaryHistoryRequestRef.current += 1
       setPermissionsReady(false)
       setCanManageSalary(false)
       setCanPaySalary(false)
@@ -197,9 +202,24 @@ export default function EmployeesPage() {
   }, [search])
 
   useEffect(() => {
+    if (!pageAccess.ready || !pageAccess.allowed) {
+      requestSequenceRef.current += 1
+      salaryHistoryRequestRef.current += 1
+      setEmployees([])
+      setTotalCount(0)
+      setActiveCount(0)
+      setCompanyId('')
+      setSalaryBankAccounts([])
+      setSalaryHistoryModal(null)
+      setSalaryModal(null)
+      setConfirmState(state => ({...state,open:false}))
+      setLoadError('')
+      setLoading(false)
+      return
+    }
     void fetchAll()
     return () => { requestSequenceRef.current += 1 }
-  }, [page, debouncedSearch, permissionsReady, canManageSalary])
+  }, [page, debouncedSearch, permissionsReady, canManageSalary, pageAccess.ready, pageAccess.allowed])
 
   const handleSave = async () => {
     if (!String(modal?.full_name || '').trim()) { setMsg(tAny.emp_err_name); return }
@@ -330,7 +350,7 @@ export default function EmployeesPage() {
   }
 
   const openSalaryHistory = async (employee: any) => {
-    if (!canManageSalary) return
+    if (!canManageSalary || !pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
     const requestId = ++salaryHistoryRequestRef.current
     setSalaryHistoryModal({ employee_name: employee.full_name, rows: [], loading: true, error: '' })
     try {
@@ -341,10 +361,10 @@ export default function EmployeesPage() {
         .eq('company_id', cid).eq('employee_id', employee.id)
         .order('created_at', { ascending: false }).limit(50)
       if (error) throw error
-      if (requestId !== salaryHistoryRequestRef.current) return
+      if (requestId !== salaryHistoryRequestRef.current || !pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
       setSalaryHistoryModal({ employee_name: employee.full_name, rows: data || [], loading: false, error: '' })
     } catch (error) {
-      if (requestId !== salaryHistoryRequestRef.current) return
+      if (requestId !== salaryHistoryRequestRef.current || !pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
       console.error('[Employees] salary history load failed:', error)
       setSalaryHistoryModal({ employee_name: employee.full_name, rows: [], loading: false, error: 'လစာပြောင်းလဲမှုမှတ်တမ်း ရယူ၍မရပါ။' })
     }
@@ -357,6 +377,9 @@ export default function EmployeesPage() {
 
   const filtered = employees
   const totalPages = Math.max(1, Math.ceil(totalCount / EMPLOYEE_PAGE_SIZE))
+
+  if (!pageAccess.ready) return <AppLayout><div role="status" className="p-6 text-sm text-ink-muted">လုပ်ပိုင်ခွင့် စစ်ဆေးနေပါသည်…</div></AppLayout>
+  if (!pageAccess.allowed) return <AppLayout><div role="alert" className="p-6 text-sm text-danger">ဤစာမျက်နှာကို ကြည့်ရှုရန် သက်ဆိုင်ရာ Permission မရှိပါ။</div></AppLayout>
 
   return (
     <AppLayout>

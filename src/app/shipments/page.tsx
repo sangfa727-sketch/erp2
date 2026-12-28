@@ -1,4 +1,5 @@
 'use client'
+import { usePagePermission } from '@/lib/use-page-permission'
 import ERPModal from '@/components/ui/ERPModal'
 import ERPDatePicker from '@/components/ui/ERPDatePicker'
 import ERPSelect from '@/components/ui/ERPSelect'
@@ -47,6 +48,9 @@ const getCarrierLabels = (t: any) => ({
 })
 
 export default function ShipmentsPage() {
+  const pageAccess = usePagePermission('shipments')
+  const pageAccessRef = useRef(pageAccess)
+  pageAccessRef.current = pageAccess
   const supabase = createClient() // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS
   const { t } = useI18n()
   const CARRIER_LABELS = getCarrierLabels(t)
@@ -77,6 +81,7 @@ export default function ShipmentsPage() {
   const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
 
   const fetchAll = async (options:{append?:boolean;nextPage?:number;searchValue?:string}={}) => {
+    if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
     const append = Boolean(options.append)
     const requestedPage = options.nextPage || 1
     const searchValue = options.searchValue ?? debouncedSearch
@@ -116,7 +121,7 @@ export default function ShipmentsPage() {
       if (salesError) throw salesError
       if (currencyError) throw currencyError
       const activeCompanyId = await getCompanyId()
-      if (requestId !== fetchRequestRef.current || activeCompanyId !== cid) return
+      if (requestId !== fetchRequestRef.current || activeCompanyId !== cid || !pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
       const rows = Array.isArray(data?.shipments) ? data.shipments : []
       setShipments(current => {
         if (!append) return rows
@@ -135,7 +140,7 @@ export default function ShipmentsPage() {
       setSales(salesData || [])
     } catch (error) {
       console.error('[Shipments] load failed:', error)
-      if (requestId === fetchRequestRef.current) {
+      if (requestId === fetchRequestRef.current && pageAccessRef.current.ready && pageAccessRef.current.allowed) {
         if (!append) {
           setShipments([])
           setTotalCount(0)
@@ -156,7 +161,11 @@ export default function ShipmentsPage() {
     const timer = setTimeout(()=>setDebouncedSearch(search.trim().slice(0,100)),250)
     return ()=>clearTimeout(timer)
   },[search])
-  useEffect(()=>{fetchAll({nextPage:1,searchValue:debouncedSearch})},[filterStatus,debouncedSearch])
+  useEffect(()=>{
+    if (!pageAccess.ready || !pageAccess.allowed) { fetchRequestRef.current += 1; setShipments([]); setPurchaseOrders([]); setPurchaseLookupUnavailable(false); setCurrencies([]); setSales([]); setTotalCount(0); setStatusCounts({pending:0,in_transit:0,delivered:0,cancelled:0}); setCurrencyTotals({}); setHasMore(false); setModal(EMPTY); setConfirmState(s=>({...s,open:false})); setLoadingMore(false); setLoadError(''); setLoading(false); return }
+    void fetchAll({nextPage:1,searchValue:debouncedSearch})
+    return () => { fetchRequestRef.current += 1 }
+  },[pageAccess.ready,pageAccess.allowed,filterStatus,debouncedSearch])
 
   const calcTotal = (d:any) => {
     const rate = Number(d.charge_rate||0)
@@ -244,6 +253,9 @@ export default function ShipmentsPage() {
 
   const filtered = shipments
   const totalsByCurrency = currencyTotals
+
+  if (!pageAccess.ready) return <AppLayout><div role="status" className="p-6 text-sm text-ink-muted">လုပ်ပိုင်ခွင့် စစ်ဆေးနေပါသည်…</div></AppLayout>
+  if (!pageAccess.allowed) return <AppLayout><div role="alert" className="p-6 text-sm text-danger">ဤစာမျက်နှာကို ကြည့်ရှုရန် သက်ဆိုင်ရာ Permission မရှိပါ။</div></AppLayout>
 
   return (
     <AppLayout>
