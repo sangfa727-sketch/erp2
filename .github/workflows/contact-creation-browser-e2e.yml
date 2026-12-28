@@ -20,6 +20,7 @@ on:
   push:
     branches:
       - 'fix/page-permission-guards-20261228'
+      - 'test/cashier-pos-cart-readonly-20261229'
     paths:
       - '.github/workflows/contact-creation-browser-e2e.yml'
       - 'playwright.production-cashier.config.ts'
