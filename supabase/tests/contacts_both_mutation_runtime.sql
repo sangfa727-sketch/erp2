@@ -60,6 +60,33 @@ begin
 end
 $supplier_only$;
 
+-- AR/AP readers retain shared-contact visibility but cannot mutate the shared master record alone.
+select set_config('app.permissions','ar',true);
+do $ar_only$
+declare n integer;
+begin
+  select count(*) into n from public.contacts where contact_type='Both';
+  if n <> 2 then raise exception 'AR-only Both contact read failed: %', n; end if;
+  update public.contacts set contact_name='Unauthorized AR Edit'
+  where id='10000000-0000-0000-0000-000000000005';
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'AR-only user updated a Both contact'; end if;
+end
+$ar_only$;
+
+select set_config('app.permissions','ap',true);
+do $ap_only$
+declare n integer;
+begin
+  select count(*) into n from public.contacts where contact_type='Both';
+  if n <> 2 then raise exception 'AP-only Both contact read failed: %', n; end if;
+  update public.contacts set contact_name='Unauthorized AP Edit'
+  where id='10000000-0000-0000-0000-000000000005';
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'AP-only user updated a Both contact'; end if;
+end
+$ap_only$;
+
 -- Both capabilities are required and sufficient for shared-contact writes.
 select set_config('app.permissions','customers,suppliers',true);
 do $dual_grant$
@@ -83,6 +110,18 @@ begin
   if n <> 1 then raise exception 'Dual-granted user could not delete a Both contact: %', n; end if;
 end
 $dual_grant$;
+
+-- Owner authority remains intact through the existing permission helper.
+select set_config('app.permissions','all',true);
+do $owner$
+declare n integer;
+begin
+  update public.contacts set contact_name='Authorized Owner Edit'
+  where id='10000000-0000-0000-0000-000000000007';
+  get diagnostics n = row_count;
+  if n <> 1 then raise exception 'Owner could not update a Both contact: %', n; end if;
+end
+$owner$;
 
 -- Confirm the authorization contract is explicit in the deployed policy definitions.
 reset role;
