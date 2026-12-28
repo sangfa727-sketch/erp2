@@ -63,11 +63,14 @@ async function expectDeniedWithoutProtectedRead(page: Page, route: string, readP
     if (request.url().includes(readPath)) unexpectedReads.push(request.url())
   }
   page.on('request', listener)
-  await page.goto(route, { waitUntil: 'domcontentloaded' })
-  await expect(page).toHaveURL(/\/unauthorized$/, { timeout: 20_000 })
-  await expect(page.getByRole('heading', { name: 'လုပ်ပိုင်ခွင့် မရှိပါ' })).toBeVisible()
-  expect(unexpectedReads, `protected data request started for denied route ${route}`).toEqual([])
-  page.off('request', listener)
+  try {
+    await page.goto(route, { waitUntil: 'domcontentloaded' })
+    await expect(page).toHaveURL(/\/unauthorized$/, { timeout: 20_000 })
+    await expect(page.getByRole('heading', { name: 'လုပ်ပိုင်ခွင့် မရှိပါ' })).toBeVisible()
+    expect(unexpectedReads, `protected data request started for denied route ${route}`).toEqual([])
+  } finally {
+    page.off('request', listener)
+  }
 }
 
 async function expectAllowedRoute(page: Page, route: string, expectedReadPath: string) {
@@ -91,14 +94,17 @@ async function expectAllowedRoute(page: Page, route: string, expectedReadPath: s
   }
   page.on('request', requestListener)
   page.on('response', responseListener)
-  await page.goto(route, { waitUntil: 'domcontentloaded' })
-  await expect(page).not.toHaveURL(/\/unauthorized$/)
-  await expect(page).not.toHaveURL(/\/staff-login$/)
-  await expect(page.locator('main').first()).toBeVisible()
-  await expect.poll(() => successfulReadCount, { message: 'expected allowed page read: ' + expectedReadPath }).toBeGreaterThan(0)
-  expect(unexpectedWrites, 'business data write attempted while opening read-only route ' + route).toEqual([])
-  page.off('request', requestListener)
-  page.off('response', responseListener)
+  try {
+    await page.goto(route, { waitUntil: 'domcontentloaded' })
+    await expect(page).not.toHaveURL(/\/unauthorized$/)
+    await expect(page).not.toHaveURL(/\/staff-login$/)
+    await expect(page.locator('main').first()).toBeVisible()
+    await expect.poll(() => successfulReadCount, { message: 'expected allowed page read: ' + expectedReadPath }).toBeGreaterThan(0)
+    expect(unexpectedWrites, 'business data write attempted while opening read-only route ' + route).toEqual([])
+  } finally {
+    page.off('request', requestListener)
+    page.off('response', responseListener)
+  }
 }
 
 test.describe('Production Cashier permission audit', () => {
