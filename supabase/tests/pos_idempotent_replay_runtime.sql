@@ -70,6 +70,7 @@ SELECT set_config('test.user_id', '20000000-0000-4000-8000-000000000002', false)
 SELECT set_config('app.current_company_id', '', false);
 
 \ir ../migrations/20261226100000_pos_idempotent_replay_recovery.sql
+\ir ../migrations/20261228110000_pos_idempotency_auth_owner.sql
 \ir ../migrations/20261227010000_pos_ledger_zero_value_guard_compatibility.sql
 \ir ../migrations/20261227020000_pos_manual_posting_integrity_guard.sql
 
@@ -114,6 +115,27 @@ BEGIN
      OR (v_replay->>'transaction_id')::uuid IS DISTINCT FROM v_tx THEN
     RAISE EXCEPTION 'Cash replay did not recover the original transaction: %', v_replay;
   END IF;
+  -- A second authenticated Staff member in the same company cannot replay
+  -- the first user's committed POS idempotency key.
+  INSERT INTO public.profiles(id, auth_user_id, company_id, role, is_active, is_deleted)
+  VALUES (
+    '20000000-0000-4000-8000-000000000003',
+    '20000000-0000-4000-8000-000000000003',
+    '10000000-0000-4000-8000-000000000001',
+    'staff', true, false
+  );
+  PERFORM set_config('test.user_id', '20000000-0000-4000-8000-000000000003', true);
+  BEGIN
+    PERFORM public.rpc_post_pos_sale_from_draft_v2(
+      '70000000-0000-4000-8000-000000000001',
+      'pos-v2-cash-replay-0001',
+      v_draft
+    );
+    RAISE EXCEPTION 'Different authenticated user unexpectedly replayed a POS key';
+  EXCEPTION WHEN SQLSTATE '42501' THEN NULL;
+  END;
+  PERFORM set_config('test.user_id', '20000000-0000-4000-8000-000000000002', true);
+
   IF (SELECT stock_qty FROM public.products WHERE id='30000000-0000-4000-8000-000000000001') IS DISTINCT FROM v_stock
      OR (SELECT count(*) FROM public.ledger) <> v_ledger_count
      OR (SELECT count(*) FROM public.transactions) <> 2 THEN
