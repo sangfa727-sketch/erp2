@@ -155,6 +155,7 @@ export default function EmployeesPage() {
     let active = true
     const refreshPermissions = async () => {
       const requestId = ++permissionRequestRef.current
+      salaryHistoryRequestRef.current += 1
       setPermissionsReady(false)
       setCanManageSalary(false)
       setCanPaySalary(false)
@@ -203,6 +204,7 @@ export default function EmployeesPage() {
   useEffect(() => {
     if (!pageAccess.ready || !pageAccess.allowed) {
       requestSequenceRef.current += 1
+      salaryHistoryRequestRef.current += 1
       setEmployees([])
       setTotalCount(0)
       setActiveCount(0)
@@ -348,7 +350,7 @@ export default function EmployeesPage() {
   }
 
   const openSalaryHistory = async (employee: any) => {
-    if (!canManageSalary) return
+    if (!canManageSalary || !pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
     const requestId = ++salaryHistoryRequestRef.current
     setSalaryHistoryModal({ employee_name: employee.full_name, rows: [], loading: true, error: '' })
     try {
@@ -359,10 +361,10 @@ export default function EmployeesPage() {
         .eq('company_id', cid).eq('employee_id', employee.id)
         .order('created_at', { ascending: false }).limit(50)
       if (error) throw error
-      if (requestId !== salaryHistoryRequestRef.current) return
+      if (requestId !== salaryHistoryRequestRef.current || !pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
       setSalaryHistoryModal({ employee_name: employee.full_name, rows: data || [], loading: false, error: '' })
     } catch (error) {
-      if (requestId !== salaryHistoryRequestRef.current) return
+      if (requestId !== salaryHistoryRequestRef.current || !pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
       console.error('[Employees] salary history load failed:', error)
       setSalaryHistoryModal({ employee_name: employee.full_name, rows: [], loading: false, error: 'လစာပြောင်းလဲမှုမှတ်တမ်း ရယူ၍မရပါ။' })
     }
