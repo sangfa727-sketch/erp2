@@ -164,6 +164,18 @@ test('uncommitted POS request keeps its recovery pointer for a later receipt che
   })
   await loginAs(page, 'cashier@pos.test')
   await page.evaluate(({ companyId }) => {
+    localStorage.setItem('pos_last_receipt', JSON.stringify({
+      transactionId: 'TR-STALE-OLD',
+      companyId,
+      authUserId: 'bbbbbbbb-2222-4bbb-8bbb-bbbbbbbbbbbb',
+      companyName: 'Old Sale Company',
+      items: [{ name: 'Old Sale Item', quantity: 1, unit_price: 250, subtotal: 250 }],
+      totalAmount: 250,
+      amountPaid: 250,
+      customerName: 'Old Sale Customer',
+      paymentType: 'cash',
+      createdAt: '2026-12-27T00:00:00.000Z',
+    }))
     localStorage.setItem('pos_pending_receipt:bbbbbbbb-2222-4bbb-8bbb-bbbbbbbbbbbb:cccccccc-cccc-4ccc-8ccc-cccccccccccc', JSON.stringify({
       authUserId: 'bbbbbbbb-2222-4bbb-8bbb-bbbbbbbbbbbb',
       companyId,
@@ -173,6 +185,8 @@ test('uncommitted POS request keeps its recovery pointer for a later receipt che
   }, { companyId })
   await page.goto('/pos/receipt')
   await expect(page.locator('a[href="/pos"]')).toBeVisible()
+  await expect(page.getByText('Old Sale Customer')).toHaveCount(0)
+  await expect(page.getByText('Old Sale Item')).toHaveCount(0)
   const pending = JSON.parse((await page.evaluate(() => localStorage.getItem('pos_pending_receipt:bbbbbbbb-2222-4bbb-8bbb-bbbbbbbbbbbb:cccccccc-cccc-4ccc-8ccc-cccccccccccc'))) || 'null')
   expect(pending?.requestId).toBe('70000000-0000-4000-8000-000000000098')
 })
