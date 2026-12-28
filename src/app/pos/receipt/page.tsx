@@ -88,11 +88,12 @@ export default function ReceiptPage() {
         // If the browser lost the POST response after the database committed,
         // recover the receipt through an Auth-user-scoped read-only RPC.
         {
-          const pendingRaw = localStorage.getItem('pos_pending_receipt')
+          const pendingStorageKey = `pos_pending_receipt:${user.id}:${companyId}`
+          const pendingRaw = localStorage.getItem(pendingStorageKey)
           if (pendingRaw) {
             let pending: any = null
             try { pending = JSON.parse(pendingRaw) } catch {
-              localStorage.removeItem('pos_pending_receipt')
+              localStorage.removeItem(pendingStorageKey)
             }
             if (pending?.authUserId === user.id
                 && pending?.companyId === companyId
