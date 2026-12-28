@@ -1,4 +1,5 @@
 'use client'
+import { usePagePermission } from '@/lib/use-page-permission'
 import ERPModal from '@/components/ui/ERPModal'
 import ERPDatePicker from '@/components/ui/ERPDatePicker'
 import { useEffect, useRef, useState } from 'react'
@@ -28,6 +29,9 @@ const EMPTY = {
 }
 
 export default function EmployeesPage() {
+  const pageAccess = usePagePermission('employees')
+  const pageAccessRef = useRef(pageAccess)
+  pageAccessRef.current = pageAccess
   const supabase = createClient() // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS // TODO: use getDb for RLS
   const { t } = useI18n()
   const tAny = t as any
@@ -60,7 +64,7 @@ export default function EmployeesPage() {
   const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
 
   const fetchAll = async () => {
-    if (!permissionsReady) return
+    if (!permissionsReady || !pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
     const requestSequence = ++requestSequenceRef.current
     setLoading(true)
     setLoadError('')
@@ -136,7 +140,7 @@ export default function EmployeesPage() {
       const lastPage = Math.max(0, Math.ceil((count || 0) / EMPLOYEE_PAGE_SIZE) - 1)
       if (page > lastPage) setPage(lastPage)
     } catch (error) {
-      if (requestSequence !== requestSequenceRef.current) return
+      if (requestSequence !== requestSequenceRef.current || !pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
       console.error('[Employees] load failed:', error)
       setEmployees([])
       setTotalCount(0)
@@ -197,9 +201,23 @@ export default function EmployeesPage() {
   }, [search])
 
   useEffect(() => {
+    if (!pageAccess.ready || !pageAccess.allowed) {
+      requestSequenceRef.current += 1
+      setEmployees([])
+      setTotalCount(0)
+      setActiveCount(0)
+      setCompanyId('')
+      setSalaryBankAccounts([])
+      setSalaryHistoryModal(null)
+      setSalaryModal(null)
+      setConfirmState(state => ({...state,open:false}))
+      setLoadError('')
+      setLoading(false)
+      return
+    }
     void fetchAll()
     return () => { requestSequenceRef.current += 1 }
-  }, [page, debouncedSearch, permissionsReady, canManageSalary])
+  }, [page, debouncedSearch, permissionsReady, canManageSalary, pageAccess.ready, pageAccess.allowed])
 
   const handleSave = async () => {
     if (!String(modal?.full_name || '').trim()) { setMsg(tAny.emp_err_name); return }
@@ -357,6 +375,9 @@ export default function EmployeesPage() {
 
   const filtered = employees
   const totalPages = Math.max(1, Math.ceil(totalCount / EMPLOYEE_PAGE_SIZE))
+
+  if (!pageAccess.ready) return <AppLayout><div role="status" className="p-6 text-sm text-ink-muted">လုပ်ပိုင်ခွင့် စစ်ဆေးနေပါသည်…</div></AppLayout>
+  if (!pageAccess.allowed) return <AppLayout><div role="alert" className="p-6 text-sm text-danger">ဤစာမျက်နှာကို ကြည့်ရှုရန် သက်ဆိုင်ရာ Permission မရှိပါ။</div></AppLayout>
 
   return (
     <AppLayout>
