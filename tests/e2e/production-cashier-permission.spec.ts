@@ -65,7 +65,9 @@ async function expectDashboardAccess(
 ) {
   await page.goto('/dashboard', { waitUntil: 'domcontentloaded' })
   await page.waitForFunction(
-    () => sessionStorage.getItem('stailla_dashboard_ready') === '1',
+    () =>
+      sessionStorage.getItem('stailla_dashboard_ready') === '1' &&
+      sessionStorage.getItem('stailla_sidebar_ready') === '1',
     null,
     { timeout: 30_000 },
   )
