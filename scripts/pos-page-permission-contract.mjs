@@ -31,6 +31,10 @@ assert.match(page, /auth_user_id: posAuthUserId/, 'pending POS idempotency finge
 assert.match(idempotencyMigration, /ADD COLUMN IF NOT EXISTS actor_auth_user_id uuid;/, 'POS idempotency actor column must be available');
 assert.match(idempotencyMigration, /NEW\.actor_auth_user_id := auth\.uid\(\)/, 'new POS idempotency claims must capture the authenticated actor');
 assert.match(idempotencyMigration, /v_actor_auth_user_id is distinct from auth\.uid\(\)/, 'POS replay must reject a different authenticated actor');
+assert.match(idempotencyMigration, /Row count is intentionally not fixed: zero-value account legs are absent/, 'POS replay must preserve zero-value ledger compatibility');
+assert.doesNotMatch(idempotencyMigration, /v_ledger_count < 5/, 'POS replay must not impose a fixed minimum ledger row count');
+assert.match(idempotencyMigration, /staff_profile\.auth_user_id = auth\.uid\(\)::text[\s\S]*?staff_profile\.company_id = v_company/, 'receipt recovery must accept any active same-user profile in the active company');
+assert.match(replayRuntime, /Receipt recovery failed for a user with multiple active profiles/, 'PostgreSQL runtime test must cover multiple active profiles for one Auth user');
 assert.match(idempotencyMigration, /CREATE OR REPLACE FUNCTION public\.rpc_get_pos_receipt_v1/, 'POS must expose a dedicated receipt recovery read RPC');
 assert.match(idempotencyMigration, /SELECT ik\.actor_auth_user_id INTO v_actor_auth_user_id[\s\S]*?IF v_actor_auth_user_id IS DISTINCT FROM auth\.uid\(\)/i, 'receipt recovery must load and enforce the original Auth actor');
 assert.match(idempotencyMigration, /GRANT EXECUTE ON FUNCTION public\.rpc_get_pos_receipt_v1\(uuid\)[\s\S]*?TO authenticated/i, 'receipt recovery RPC must be authenticated-only');
