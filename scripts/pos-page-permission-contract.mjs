@@ -48,6 +48,7 @@ assert.match(replayRuntime, /Different authenticated user unexpectedly replayed 
 assert.match(replayRuntime, /Different authenticated user unexpectedly recovered a POS receipt/, 'PostgreSQL runtime test must reject cross-user receipt recovery');
 assert.match(replayRuntime, /Auth-scoped POS receipt recovery returned invalid data/, 'PostgreSQL runtime test must validate recovered receipt fields');
 assert.match(replayRuntime, /Trusted service-role POS posting regressed/, 'PostgreSQL runtime test must preserve trusted service-role POS posting');
+assert.match(replayRuntime, /Trusted service-role POS retry duplicated financial or stock effects/, 'PostgreSQL runtime test must preserve trusted service-role duplicate retry behavior');
 assert.match(page, /authUserId: posAuthUserId/, 'POS receipt must be bound to the authenticated checkout user');
 assert.match(page, /companyId: posCompanyId/, 'POS receipt must be bound to the active company');
 assert.match(receipt, /usePagePermission\('pos'\)/, 'receipt route must require POS permission');
