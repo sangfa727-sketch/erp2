@@ -138,7 +138,12 @@ test('original POS user can recover a committed receipt after a lost browser res
   await expect(page.getByText('Recovered POS Item')).toBeVisible()
   await expect(page.getByText('Currency E2E Company')).toBeVisible()
   expect(recoveryCalls).toBe(1)
-  expect(await page.evaluate(() => localStorage.getItem('pos_pending_receipt'))).toBeNull()
+  const retainedPointer = JSON.parse((await page.evaluate(() => localStorage.getItem('pos_pending_receipt'))) || 'null')
+  expect(retainedPointer).toMatchObject({
+    authUserId: recoveredReceipt.authUserId,
+    companyId,
+    requestId: '70000000-0000-4000-8000-000000000099',
+  })
   const saved = JSON.parse((await page.evaluate(() => localStorage.getItem('pos_last_receipt'))) || 'null')
   expect(saved).toMatchObject({
     transactionId: recoveredReceipt.transactionId,
