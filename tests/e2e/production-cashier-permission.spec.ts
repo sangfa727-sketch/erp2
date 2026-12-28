@@ -83,7 +83,7 @@ async function expectDashboardAccess(
   for (const [permission, expected] of Object.entries(expectedKpis)) {
     const route = permission === 'products' ? '/admin/products' : permission === 'reports' ? '/reports/sales' : '/expenses'
     const links = dashboard.locator(`a[href="${route}"]`)
-    if (expected) await expect(links, `expected ${permission} dashboard KPI/action`).toHaveCountGreaterThan(0)
+    if (expected) await expect.poll(() => links.count(), { message: `expected ${permission} dashboard KPI/action` }).toBeGreaterThan(0)
     else await expect(links, `unexpected ${permission} dashboard KPI/action`).toHaveCount(0)
   }
 }
