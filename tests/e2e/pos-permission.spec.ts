@@ -126,7 +126,7 @@ test('original POS user can recover a committed receipt after a lost browser res
 
   await loginAs(page, 'cashier@pos.test')
   await page.evaluate(({ companyId }) => {
-    localStorage.setItem('pos_pending_receipt', JSON.stringify({
+    localStorage.setItem('pos_pending_receipt:bbbbbbbb-2222-4bbb-8bbb-bbbbbbbbbbbb:cccccccc-cccc-4ccc-8ccc-cccccccccccc', JSON.stringify({
       authUserId: 'bbbbbbbb-2222-4bbb-8bbb-bbbbbbbbbbbb',
       companyId,
       requestId: '70000000-0000-4000-8000-000000000099',
@@ -138,7 +138,7 @@ test('original POS user can recover a committed receipt after a lost browser res
   await expect(page.getByText('Recovered POS Item')).toBeVisible()
   await expect(page.getByText('Currency E2E Company')).toBeVisible()
   expect(recoveryCalls).toBe(1)
-  const retainedPointer = JSON.parse((await page.evaluate(() => localStorage.getItem('pos_pending_receipt'))) || 'null')
+  const retainedPointer = JSON.parse((await page.evaluate(() => localStorage.getItem('pos_pending_receipt:bbbbbbbb-2222-4bbb-8bbb-bbbbbbbbbbbb:cccccccc-cccc-4ccc-8ccc-cccccccccccc'))) || 'null')
   expect(retainedPointer).toMatchObject({
     authUserId: recoveredReceipt.authUserId,
     companyId,
@@ -164,7 +164,7 @@ test('uncommitted POS request keeps its recovery pointer for a later receipt che
   })
   await loginAs(page, 'cashier@pos.test')
   await page.evaluate(({ companyId }) => {
-    localStorage.setItem('pos_pending_receipt', JSON.stringify({
+    localStorage.setItem('pos_pending_receipt:bbbbbbbb-2222-4bbb-8bbb-bbbbbbbbbbbb:cccccccc-cccc-4ccc-8ccc-cccccccccccc', JSON.stringify({
       authUserId: 'bbbbbbbb-2222-4bbb-8bbb-bbbbbbbbbbbb',
       companyId,
       requestId: '70000000-0000-4000-8000-000000000098',
@@ -173,7 +173,7 @@ test('uncommitted POS request keeps its recovery pointer for a later receipt che
   }, { companyId })
   await page.goto('/pos/receipt')
   await expect(page.locator('a[href="/pos"]')).toBeVisible()
-  const pending = JSON.parse((await page.evaluate(() => localStorage.getItem('pos_pending_receipt'))) || 'null')
+  const pending = JSON.parse((await page.evaluate(() => localStorage.getItem('pos_pending_receipt:bbbbbbbb-2222-4bbb-8bbb-bbbbbbbbbbbb:cccccccc-cccc-4ccc-8ccc-cccccccccccc'))) || 'null')
   expect(pending?.requestId).toBe('70000000-0000-4000-8000-000000000098')
 })
 
@@ -184,7 +184,7 @@ test('pending receipt marker from another account is preserved and never queried
   })
   await loginAs(page, 'cashier@pos.test')
   await page.evaluate(({ companyId }) => {
-    localStorage.setItem('pos_pending_receipt', JSON.stringify({
+    localStorage.setItem('pos_pending_receipt:aaaaaaaa-1111-4aaa-8aaa-aaaaaaaaaaaa:cccccccc-cccc-4ccc-8ccc-cccccccccccc', JSON.stringify({
       authUserId: 'aaaaaaaa-1111-4aaa-8aaa-aaaaaaaaaaaa',
       companyId,
       requestId: '70000000-0000-4000-8000-000000000099',
@@ -194,7 +194,7 @@ test('pending receipt marker from another account is preserved and never queried
   await page.goto('/pos/receipt')
   await expect(page.locator('a[href="/pos"]')).toBeVisible()
   expect(recoveryCalls).toBe(0)
-  const pending = JSON.parse((await page.evaluate(() => localStorage.getItem('pos_pending_receipt'))) || 'null')
+  const pending = JSON.parse((await page.evaluate(() => localStorage.getItem('pos_pending_receipt:aaaaaaaa-1111-4aaa-8aaa-aaaaaaaaaaaa:cccccccc-cccc-4ccc-8ccc-cccccccccccc'))) || 'null')
   expect(pending?.authUserId).toBe('aaaaaaaa-1111-4aaa-8aaa-aaaaaaaaaaaa')
 })
 
