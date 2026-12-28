@@ -153,6 +153,12 @@ export default function POSPage() {
       const requestCreatedAt = getPendingRequestCreatedAt('erp2:pos:pending', requestId)
       if (!requestCreatedAt) throw new Error('POS request timestamp could not be recovered')
       draft.occurred_at = new Date(requestCreatedAt).toISOString()
+      localStorage.setItem('pos_pending_receipt', JSON.stringify({
+        authUserId: posAuthUserId,
+        companyId: posCompanyId,
+        requestId,
+        createdAt: requestCreatedAt,
+      }))
       markPendingRequestAttempted('erp2:pos:pending', requestId)
       setPosPendingAttempted(true)
       const { data: rpcResult, error } = await supabase.rpc('rpc_post_pos_sale_from_draft_v2', {
@@ -209,6 +215,7 @@ export default function POSPage() {
         createdAt: new Date().toISOString(),
         createdAtMs: Date.now(),
       }))
+      localStorage.removeItem('pos_pending_receipt')
       clearPendingRequest('erp2:pos:pending', requestId)
       setPosPendingAttempted(false)
       setCartItems([])
