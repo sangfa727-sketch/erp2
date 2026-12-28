@@ -45,8 +45,8 @@ assert.match(page, /companyId: posCompanyId/, 'POS receipt must be bound to the 
 assert.match(receipt, /usePagePermission\('pos'\)/, 'receipt route must require POS permission');
 assert.match(receipt, /if \(!pageAccess\.ready\) return[\s\S]*?localStorage\.getItem\('pos_last_receipt'\)/, 'receipt data must not be read before permission is ready');
 assert.match(receipt, /if \(!pageAccess\.allowed\)[\s\S]*?Receipt ကြည့်ရန် POS Permission မရှိပါ/, 'receipt route must deny users without POS permission');
-assert.match(receipt, /parsed\?\.authUserId !== user\.id/, 'receipt must reject data belonging to another Auth user');
-assert.match(receipt, /parsed\?\.companyId !== companyId/, 'receipt must reject data belonging to another company');
+assert.match(receipt, /value\.authUserId !== user\.id/, 'receipt must reject data belonging to another Auth user');
+assert.match(receipt, /value\.companyId !== companyId/, 'receipt must reject data belonging to another company');
 assert.match(receipt, /if \(!user\?\.id \|\| !companyId\)[\s\S]*?setReceiptLoading\(false\)/, 'receipt must preserve local data when identity context is temporarily unavailable');
 assert.match(receipt, /onAuthStateChange\(event[\s\S]*?setReceipt\(null\)/, 'receipt view must clear immediately on account changes');
 assert.match(receipt, /setAuthRevision\(revision => revision \+ 1\)/, 'receipt must reload identity validation after auth changes');
