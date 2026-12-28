@@ -52,40 +52,68 @@ export default function ReceiptPage() {
           getCompanyId(),
         ])
         if (!active) return
-        const data = localStorage.getItem('pos_last_receipt')
-        if (!data) {
-          setReceipt(null)
-          setReceiptLoading(false)
-          return
-        }
-        const parsed = JSON.parse(data)
-        if (!user?.id || !companyId) {
-          setReceipt(null)
-          setReceiptLoading(false)
-          return
-        }
-        if (parsed?.authUserId !== user.id || parsed?.companyId !== companyId) {
-          localStorage.removeItem('pos_last_receipt')
-          setReceipt(null)
-          setReceiptLoading(false)
-          return
-        }
-        if (parsed && Array.isArray(parsed.items) && typeof parsed.totalAmount === 'number') {
-          setReceipt({
-            ...parsed,
-            items: parsed.items.filter((it: any) => it && typeof it.name === 'string').map((it: any) => ({
+        const normalizeReceipt = (value: any): ReceiptData | null => {
+          if (!value || value.authUserId !== user.id || value.companyId !== companyId
+              || !Array.isArray(value.items) || typeof value.totalAmount !== 'number') return null
+          return {
+            ...value,
+            items: value.items.filter((it: any) => it && typeof it.name === 'string').map((it: any) => ({
               name: it.name,
               quantity: Number(it.quantity) || 0,
               unit_price: Number(it.unit_price) || 0,
               subtotal: typeof it.subtotal === 'number' ? it.subtotal : undefined,
             })),
-            totalAmount: Number(parsed.totalAmount) || 0,
-            amountPaid: Number(parsed.amountPaid) || 0,
-          })
-        } else {
-          localStorage.removeItem('pos_last_receipt')
-          setReceipt(null)
+            totalAmount: Number(value.totalAmount) || 0,
+            amountPaid: Number(value.amountPaid) || 0,
+          }
         }
+
+        let resolvedReceipt: ReceiptData | null = null
+        const data = localStorage.getItem('pos_last_receipt')
+        if (data) {
+          try {
+            const parsed = JSON.parse(data)
+            resolvedReceipt = normalizeReceipt(parsed)
+            if (!resolvedReceipt) localStorage.removeItem('pos_last_receipt')
+          } catch {
+            localStorage.removeItem('pos_last_receipt')
+          }
+        }
+
+        // If the browser lost the POST response after the database committed,
+        // recover the receipt through an Auth-user-scoped read-only RPC.
+        if (!resolvedReceipt) {
+          const pendingRaw = localStorage.getItem('pos_pending_receipt')
+          if (pendingRaw) {
+            let pending: any = null
+            try { pending = JSON.parse(pendingRaw) } catch {
+              localStorage.removeItem('pos_pending_receipt')
+            }
+            if (pending?.authUserId === user.id
+                && pending?.companyId === companyId
+                && typeof pending?.requestId === 'string') {
+              const { data: recovered, error } = await supabase.rpc('rpc_get_pos_receipt_v1', {
+                p_request_id: pending.requestId,
+              })
+              if (error) throw error
+              if (!active) return
+              if (recovered?.status === 'POSTED') {
+                resolvedReceipt = normalizeReceipt(recovered)
+                if (!resolvedReceipt) throw new Error('Recovered POS receipt failed identity or data validation')
+                localStorage.setItem('pos_last_receipt', JSON.stringify(resolvedReceipt))
+                localStorage.removeItem('pos_pending_receipt')
+              } else if (recovered?.status === 'NOT_FOUND' || recovered?.status === 'NOT_POSTED') {
+                // The server confirms no committed sale exists for this request.
+                localStorage.removeItem('pos_pending_receipt')
+              } else {
+                throw new Error('POS receipt recovery returned an unknown status')
+              }
+            }
+          }
+        }
+
+        if (!active) return
+        setReceipt(resolvedReceipt)
         setPrintSize(localStorage.getItem('print_size') || 'receipt')
         setReceiptLoading(false)
       } catch {
