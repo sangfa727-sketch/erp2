@@ -526,6 +526,61 @@ BEGIN
   END;
   IF NOT v_failed THEN RAISE EXCEPTION 'Negative credit limit configuration did not fail closed'; END IF;
 
-  RAISE NOTICE 'POS credit-control runtime assertions passed: blacklist, exact limit, split unpaid amount, over-limit rollback, cash exception, zero-limit compatibility, replay, invalid limit.';
+  -- Both contacts share current_balance across AR and AP. Until an AR-only
+  -- opening/subledger source is approved, credit must fail closed regardless
+  -- of whether the scalar is AP-only or a mixture of AR and AP. Fully paid cash
+  -- remains unaffected by the guard.
+  UPDATE public.contacts
+  SET contact_type='both', is_blacklisted=false, credit_limit=50, current_balance=1000
+  WHERE id='50000000-0000-4000-8000-000000000001';
+  v_draft := jsonb_set(v_draft, '{totals,amount_paid}', '0'::jsonb);
+  v_draft := jsonb_set(v_draft, '{payment,payment_type}', '"credit"'::jsonb);
+  v_failed := false;
+  BEGIN
+    PERFORM public.rpc_post_pos_sale_from_draft_v2(
+      '71000000-0000-4000-8000-000000000008','pos-credit-both-ap-only-0008',v_draft
+    );
+  EXCEPTION WHEN check_violation THEN v_failed := true;
+  END;
+  IF NOT v_failed THEN RAISE EXCEPTION 'Both-contact credit with AP-only shared balance did not fail closed'; END IF;
+
+  UPDATE public.contacts SET current_balance=1100
+  WHERE id='50000000-0000-4000-8000-000000000001';
+  v_failed := false;
+  BEGIN
+    PERFORM public.rpc_post_pos_sale_from_draft_v2(
+      '71000000-0000-4000-8000-000000000009','pos-credit-both-ar-ap-0009',v_draft
+    );
+  EXCEPTION WHEN check_violation THEN v_failed := true;
+  END;
+  IF NOT v_failed THEN RAISE EXCEPTION 'Both-contact credit with mixed AR/AP balance did not fail closed'; END IF;
+
+  -- Simulate AP settlement reducing the shared scalar: it must not make
+  -- Both-contact POS credit eligible.
+  UPDATE public.contacts SET current_balance=100
+  WHERE id='50000000-0000-4000-8000-000000000001';
+  v_failed := false;
+  BEGIN
+    PERFORM public.rpc_post_pos_sale_from_draft_v2(
+      '71000000-0000-4000-8000-000000000010','pos-credit-both-after-ap-pay-0010',v_draft
+    );
+  EXCEPTION WHEN check_violation THEN v_failed := true;
+  END;
+  IF NOT v_failed THEN RAISE EXCEPTION 'AP balance change incorrectly enabled Both-contact credit'; END IF;
+
+  -- A fully paid cash sale for a Both contact is still allowed.
+  v_draft := jsonb_set(v_draft, '{totals,amount_paid}', '50'::jsonb);
+  v_draft := jsonb_set(v_draft, '{payment,payment_type}', '"cash"'::jsonb);
+  v_result := public.rpc_post_pos_sale_from_draft_v2(
+    '71000000-0000-4000-8000-000000000011','pos-both-cash-paid-0011',v_draft
+  );
+  IF v_result->>'status' <> 'POSTED' THEN
+    RAISE EXCEPTION 'Fully paid cash sale for Both contact was incorrectly blocked: %', v_result;
+  END IF;
+
+  UPDATE public.contacts SET contact_type='customer', current_balance=0, credit_limit=0
+  WHERE id='50000000-0000-4000-8000-000000000001';
+
+  RAISE NOTICE 'POS credit-control runtime assertions passed: blacklist, exact limit, split unpaid amount, over-limit rollback, cash exception, zero-limit compatibility, replay, invalid limit, Both-contact fail-closed cases.';
 END
 $credit_control_tests$;
