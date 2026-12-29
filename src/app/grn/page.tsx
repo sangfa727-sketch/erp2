@@ -180,8 +180,23 @@ export default function GRNPage() {
 
   useEffect(() => {
     if (!permissionsReady) return
+    if (!canViewGrn) {
+      fetchRequestRef.current += 1
+      selectedPurchaseRequestRef.current += 1
+      setGrns([])
+      setPurchases([])
+      setGrnTotal(0)
+      setPurchaseTotal(0)
+      setPurchaseId('')
+      setLines([])
+      setPurchaseDetailLoading(false)
+      setLoadedCompanyId(null)
+      setLoadError('')
+      setLoading(false)
+      return
+    }
     void fetchAll()
-  }, [grnSearch, grnPage, purchaseSearch, purchasePage, permissionsReady, canLoadPurchases])
+  }, [grnSearch, grnPage, purchaseSearch, purchasePage, permissionsReady, canViewGrn, canLoadPurchases])
 
   const removeLine = (i: number) => setLines(lines.filter((_, idx) => idx !== i))
   const updateLine = (i: number, field: string, value: any) => {
@@ -358,6 +373,13 @@ export default function GRNPage() {
         setLoadError('GRN မှတ်တမ်းကို ဖျက်၍မရပါ။ အခြေအနေကို စစ်ဆေးပြီး ပြန်ကြိုးစားပါ။')
       }
     })
+  }
+
+  if (!permissionsReady) {
+    return <AppLayout><div role="status" className="p-6 text-sm text-ink-secondary">Permission စစ်ဆေးနေသည်...</div></AppLayout>
+  }
+  if (!canViewGrn) {
+    return <AppLayout><div role="alert" className="p-6 text-sm text-danger">လုပ်ပိုင်ခွင့် မရှိပါ။ GRN Permission လိုအပ်ပါသည်။</div></AppLayout>
   }
 
   return (

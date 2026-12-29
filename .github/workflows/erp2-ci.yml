@@ -216,6 +216,9 @@ jobs:
       - name: Cashier POS confirm flow source contract
         run: node --test scripts/pos-cashier-confirm-flow-contract.test.mjs
 
+      - name: GRN page permission guard source contract
+        run: node scripts/grn-page-permission-contract.mjs
+
       - name: POS customer credit-control source contract
         run: node scripts/pos-credit-control-contract.mjs
 

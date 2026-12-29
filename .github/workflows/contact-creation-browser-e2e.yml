@@ -24,6 +24,7 @@ on:
       - 'test/cashier-payment-modal-readonly-20261229'
       - 'test/cashier-bank-payment-readonly-20261229'
       - 'test/cashier-empty-bank-mock-20261229'
+      - 'fix/grn-page-permission-guard-20261230'
     paths:
       - '.github/workflows/contact-creation-browser-e2e.yml'
       - 'playwright.production-cashier.config.ts'
@@ -63,7 +64,7 @@ jobs:
         run: npx playwright test tests/e2e/contact-creation.spec.ts tests/e2e/pos-permission.spec.ts tests/e2e/production-cashier-permission.spec.ts tests/e2e/production-cashier-readonly-interactions.spec.ts tests/e2e/pos-cashier-confirm-receipt-mocked.spec.ts --project=chromium
 
   production-cashier-permission-e2e:
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/fix/page-permission-guards-20261228' || github.ref == 'refs/heads/test/cashier-pos-cart-readonly-20261229' || github.ref == 'refs/heads/test/cashier-payment-modal-readonly-20261229' || github.ref == 'refs/heads/test/cashier-bank-payment-readonly-20261229' || github.ref == 'refs/heads/test/cashier-empty-bank-mock-20261229')
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/fix/page-permission-guards-20261228' || github.ref == 'refs/heads/test/cashier-pos-cart-readonly-20261229' || github.ref == 'refs/heads/test/cashier-payment-modal-readonly-20261229' || github.ref == 'refs/heads/test/cashier-bank-payment-readonly-20261229' || github.ref == 'refs/heads/test/cashier-empty-bank-mock-20261229' || github.ref == 'refs/heads/fix/grn-page-permission-guard-20261230')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
