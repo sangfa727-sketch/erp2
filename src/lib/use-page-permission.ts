@@ -9,6 +9,8 @@ type PagePermissionState = { ready: boolean; allowed: boolean; permissions: stri
 /** Client-side page/data visibility guard. RLS and RPC authorization remain the security boundary. */
 export function usePagePermission(permission: string): PagePermissionState {
   const [state, setState] = useState<PagePermissionState>({ ready: false, allowed: false, permissions: [] })
+  const accessRef = useRef(false)
+  const canActNow = useCallback(() => accessRef.current, [])
 
   useEffect(() => {
     const supabase = createClient()
@@ -17,10 +19,12 @@ export function usePagePermission(permission: string): PagePermissionState {
 
     const refresh = async () => {
       const currentRequest = ++requestId
+      accessRef.current = false
       setState({ ready: false, allowed: false, permissions: [] })
       const context = await getAuthProfileContext(true)
       if (!active || currentRequest !== requestId) return
       const allowed = Boolean(context && (context.isOwner || context.permissions.includes('all') || context.permissions.includes(permission)))
+      accessRef.current = allowed
       setState({ ready: true, allowed, permissions: context?.permissions || [] })
     }
 
@@ -36,12 +40,13 @@ export function usePagePermission(permission: string): PagePermissionState {
     return () => {
       active = false
       requestId += 1
+      accessRef.current = false
       window.removeEventListener('permissions-updated', onPermissionsUpdated)
       subscription.unsubscribe()
     }
   }, [permission])
 
-  return state
+  return { ...state, canActNow }
 }
 
 
