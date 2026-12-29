@@ -220,9 +220,7 @@ test.describe('Production Cashier read-only workflow interactions', () => {
       const bankMethod = modal.locator('fieldset button').filter({ hasText: /ဘဏ်|Bank/i }).first()
       await expect(bankMethod).toBeVisible()
       await bankMethod.click()
-      const cashBankOptions = modal.locator('div.space-y-2 > button').filter({ hasText: /./ })
-      const bankAccountButtons = modal.locator('button').filter({ has: modal.locator('p.font-medium.text-sm') })
-      const firstBankAccount = modal.locator('button').filter({ has: modal.locator('p.font-medium.text-sm') }).first()
+      const firstBankAccount = modal.locator('button:has(p.font-medium.text-sm)').first()
       if (await firstBankAccount.count()) {
         const bankName = (await firstBankAccount.locator('p.font-medium.text-sm').innerText()).trim()
         await firstBankAccount.click()
@@ -238,7 +236,7 @@ test.describe('Production Cashier read-only workflow interactions', () => {
       await expect(modal.locator('input[placeholder="0"]')).toBeVisible()
       await modal.locator('input[placeholder="0"]').fill('1')
       await modal.getByRole('button').filter({ hasText: /ဘဏ်|Bank/i }).last().click()
-      const splitBankOption = modal.locator('button').filter({ has: modal.locator('span.font-medium') }).last()
+      const splitBankOption = modal.locator('div.border-t button:has(span.font-medium)').last()
       if (await splitBankOption.count()) {
         const splitBankName = (await splitBankOption.innerText()).trim()
         await splitBankOption.click()
