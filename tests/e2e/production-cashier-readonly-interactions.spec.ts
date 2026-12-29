@@ -215,6 +215,36 @@ test.describe('Production Cashier read-only workflow interactions', () => {
       await expect(modes.nth(2)).toHaveAttribute('aria-pressed', 'true')
       await expect(modal.locator('input[placeholder="0"]')).toBeVisible()
 
+      // Cash -> Bank Transfer: select an existing company bank account only.
+      await modes.nth(0).click()
+      const bankMethod = modal.locator('fieldset button').filter({ hasText: /ဘဏ်|Bank/i }).first()
+      await expect(bankMethod).toBeVisible()
+      await bankMethod.click()
+      const cashBankOptions = modal.locator('div.space-y-2 > button').filter({ hasText: /./ })
+      const bankAccountButtons = modal.locator('button').filter({ has: modal.locator('p.font-medium.text-sm') })
+      const firstBankAccount = modal.locator('button').filter({ has: modal.locator('p.font-medium.text-sm') }).first()
+      if (await firstBankAccount.count()) {
+        const bankName = (await firstBankAccount.locator('p.font-medium.text-sm').innerText()).trim()
+        await firstBankAccount.click()
+        await expect(modal.locator('section').filter({ hasText: bankName }).first()).toBeVisible()
+      } else {
+        // No active bank account is a valid data condition; the selector must
+        // remain visible and no account can be selected.
+        expect(await modal.getByText(/ဘဏ်အကောင့် မရှိ|No bank accounts/i).count()).toBeGreaterThan(0)
+      }
+
+      // Split -> Bank: selecting an existing account remains local UI state.
+      await modes.nth(2).click()
+      await expect(modal.locator('input[placeholder="0"]')).toBeVisible()
+      await modal.locator('input[placeholder="0"]').fill('1')
+      await modal.getByRole('button').filter({ hasText: /ဘဏ်|Bank/i }).last().click()
+      const splitBankOption = modal.locator('button').filter({ has: modal.locator('span.font-medium') }).last()
+      if (await splitBankOption.count()) {
+        const splitBankName = (await splitBankOption.innerText()).trim()
+        await splitBankOption.click()
+        await expect(modal.getByText(splitBankName, { exact: false }).first()).toBeVisible()
+      }
+
       // Intentionally stop before Confirm: no POS posting, no customer creation.
       expect(businessWrites, cashier.label + ' Payment Modal interactions must remain read-only').toEqual([])
     } finally {
