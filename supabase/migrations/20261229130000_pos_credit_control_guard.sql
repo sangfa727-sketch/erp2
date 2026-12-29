@@ -27,8 +27,8 @@ DECLARE
   v_tx uuid;
   v_bank uuid;
   v_type text := lower(coalesce(p_draft #>> '{payment,payment_type}', 'cash'));
-  v_paid numeric := coalesce(nullif(p_draft #>> '{totals,amount_paid}', '')::numeric, 0);
-  v_total numeric := coalesce(nullif(p_draft #>> '{totals,grand_total}', '')::numeric, 0);
+  v_paid numeric(18,2) := coalesce(nullif(p_draft #>> '{totals,amount_paid}', '')::numeric(18,2), 0);
+  v_total numeric(18,2) := coalesce(nullif(p_draft #>> '{totals,grand_total}', '')::numeric(18,2), 0);
   v_customer uuid := nullif(p_draft #>> '{parties,customer_id}', '')::uuid;
   v_customer_blacklisted boolean := false;
   v_customer_credit_limit numeric(18,2) := 0;
