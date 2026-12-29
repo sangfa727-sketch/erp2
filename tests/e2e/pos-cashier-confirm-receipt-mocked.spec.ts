@@ -90,7 +90,10 @@ async function installPosFixtures(page: Page, scenario: string) {
     })
   })
 
-  await page.route('**/rest/v1/rpc/rpc_get_pos_receipt_v1', async route => {
+  // Receipt recovery runs in the newly opened popup. A page-scoped route
+  // on the checkout tab does not intercept requests from that popup.
+  const context = page.context()
+  const receiptRoute = async (route: any) => {
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -109,7 +112,8 @@ async function installPosFixtures(page: Page, scenario: string) {
         createdAtMs: Date.now(),
       }),
     })
-  })
+  }
+  await context.route('**/rest/v1/rpc/rpc_get_pos_receipt_v1', receiptRoute)
 
   const onRequest = (request: { url(): string; method(): string }) => {
     const url = new URL(request.url())
@@ -124,7 +128,10 @@ async function installPosFixtures(page: Page, scenario: string) {
     get postingCalls() { return postingCalls },
     get postedPayload() { return postedPayload },
     writes,
-    stop: () => page.off('request', onRequest),
+    stop: async () => {
+      page.off('request', onRequest)
+      await context.unroute('**/rest/v1/rpc/rpc_get_pos_receipt_v1', receiptRoute)
+    },
   }
 }
 
