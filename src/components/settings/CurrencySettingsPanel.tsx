@@ -217,7 +217,7 @@ export default function CurrencySettingsPanel({
   const name = (code: string) =>
     currencies.find((c) => c.currency_code === code)?.currency_name || code;
   const field =
-    "w-full min-h-11 rounded-lg border border-line bg-surface-1 px-3 py-2 text-sm";
+    "erp-field erp-select mt-1";
   return (
     <div className="space-y-5">
       <section className="rounded-xl border border-line bg-surface-1 p-4 space-y-3">
@@ -238,7 +238,7 @@ export default function CurrencySettingsPanel({
         ) : canConfigure ? (
           <>
             <select
-              className={field}
+              className={field+" erp-select"}
               value={functional}
               onChange={(e) => setFunctional(e.target.value)}
             >
@@ -279,7 +279,7 @@ export default function CurrencySettingsPanel({
               <label className="block text-xs">
                 Source Currency
                 <select
-                  className={field}
+                  className={field+" erp-select"}
                   value={source}
                   onChange={(e) => setSource(e.target.value)}
                 >

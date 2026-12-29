@@ -93,111 +93,111 @@ export default function AuditTrailPage() {
       <div className="mx-auto w-full max-w-7xl space-y-5 p-4 md:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <div className="flex items-center gap-2 text-xl font-semibold text-slate-900 dark:text-white">
-              <ShieldCheck className="h-6 w-6 text-blue-600" />
+            <div className="flex items-center gap-2 text-xl font-semibold erp-strong">
+              <ShieldCheck className="h-6 w-6 erp-strong" />
               {tr.audit_trail || 'Audit Trail'}
             </div>
-            <p className="mt-1 text-sm text-slate-500">{tr.audit_trail_subtitle || 'Read-only history of actions recorded for this company.'}</p>
+            <p className="mt-1 text-sm erp-muted">{tr.audit_trail_subtitle || 'Read-only history of actions recorded for this company.'}</p>
           </div>
-          <button type="button" onClick={() => void load(offset)} disabled={loading} className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm disabled:opacity-50">
+          <button type="button" onClick={() => void load(offset)} disabled={loading} className="erp-btn-ghost disabled:opacity-50">
             <RefreshCw size={15} className={loading ? 'animate-spin' : ''} /> {tr.refresh || 'Refresh'}
           </button>
         </div>
 
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          <div className="rounded-xl border bg-white p-3 dark:border-slate-700 dark:bg-slate-900"><div className="text-xs text-slate-500">{tr.audit_records || 'Audit records'}</div><div className="mt-1 text-2xl font-semibold tabular-nums">{total.toLocaleString()}</div></div>
-          <div className="rounded-xl border bg-white p-3 dark:border-slate-700 dark:bg-slate-900"><div className="text-xs text-slate-500">{tr.audit_archived_count || 'Archived records'}</div><div className="mt-1 text-2xl font-semibold tabular-nums">{archivedTotal.toLocaleString()}</div></div>
+          <div className="erp-card p-3"><div className="text-xs erp-muted">{tr.audit_records || 'Audit records'}</div><div className="mt-1 text-2xl font-semibold tabular-nums">{total.toLocaleString()}</div></div>
+          <div className="erp-card p-3"><div className="text-xs erp-muted">{tr.audit_archived_count || 'Archived records'}</div><div className="mt-1 text-2xl font-semibold tabular-nums">{archivedTotal.toLocaleString()}</div></div>
         </div>
 
-        <section className="rounded-xl border bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900">
+        <section className="erp-card p-4">
           <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
-            <label className="text-sm text-slate-600 dark:text-slate-300 md:col-span-2">
+            <label className="text-sm erp-muted md:col-span-2">
               {tr.search || 'Search'}
-              <div className="mt-1 flex items-center gap-2 rounded-lg border px-3 dark:border-slate-700">
-                <Search size={16} className="text-slate-400" />
+              <div className="erp-field mt-1 flex items-center gap-2 !py-0">
+                <Search size={16} className="erp-muted" />
                 <input value={search} onChange={e => setSearch(e.target.value)} maxLength={120} placeholder={tr.audit_search_hint || 'Event, actor, reference or details'} className="w-full bg-transparent py-2 outline-none" />
               </div>
             </label>
-            <label className="text-sm text-slate-600 dark:text-slate-300">
+            <label className="text-sm erp-muted">
               {tr.audit_event_type || 'Event type'}
-              <input value={eventName} onChange={e => setEventName(e.target.value)} maxLength={120} placeholder="POS_SALE_POSTED" className="mt-1 w-full rounded-lg border bg-transparent px-3 py-2 dark:border-slate-700" />
+              <input value={eventName} onChange={e => setEventName(e.target.value)} maxLength={120} placeholder="POS_SALE_POSTED" className="erp-field mt-1" />
             </label>
             <div className="grid grid-cols-2 gap-2">
-              <label className="text-sm text-slate-600 dark:text-slate-300">{tr.from || 'From'}
-                <input type="date" value={fromDate} max={toDate || undefined} onChange={e => setFromDate(e.target.value)} className="mt-1 w-full rounded-lg border bg-transparent px-2 py-2 dark:border-slate-700" />
+              <label className="text-sm erp-muted">{tr.from || 'From'}
+                <input type="date" value={fromDate} max={toDate || undefined} onChange={e => setFromDate(e.target.value)} className="erp-field mt-1" />
               </label>
-              <label className="text-sm text-slate-600 dark:text-slate-300">{tr.to || 'To'}
-                <input type="date" value={toDate} min={fromDate || undefined} onChange={e => setToDate(e.target.value)} className="mt-1 w-full rounded-lg border bg-transparent px-2 py-2 dark:border-slate-700" />
+              <label className="text-sm erp-muted">{tr.to || 'To'}
+                <input type="date" value={toDate} min={fromDate || undefined} onChange={e => setToDate(e.target.value)} className="erp-field mt-1" />
               </label>
             </div>
           </div>
           <div className="mt-3 flex justify-end">
-            <button type="button" onClick={applyFilters} disabled={loading} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{tr.apply_filters || 'Apply filters'}</button>
+            <button type="button" onClick={applyFilters} disabled={loading} className="erp-btn-primary disabled:opacity-50">{tr.apply_filters || 'Apply filters'}</button>
           </div>
         </section>
 
-        {error && <div role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
+        {error && <div role="alert" className="rounded-lg border erp-danger-box p-3 text-sm ">{error}</div>}
 
-        <section className="overflow-hidden rounded-xl border bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
-          <div className="flex items-center justify-between border-b px-4 py-3 dark:border-slate-700">
+        <section className="erp-card overflow-hidden">
+          <div className="flex items-center justify-between border-b border-line px-4 py-3">
             <span className="text-sm font-medium">{tr.audit_records || 'Audit records'} ({total.toLocaleString()})</span>
-            <span className="text-xs text-slate-500">{tr.audit_read_only || 'Read only'}</span>
+            <span className="text-xs erp-muted">{tr.audit_read_only || 'Read only'}</span>
           </div>
-          {loading ? <div className="p-8 text-center text-sm text-slate-500">{tr.loading || 'Loading…'}</div>
-            : events.length === 0 ? <div className="p-10 text-center text-sm text-slate-500">{tr.audit_empty || 'No audit records match these filters.'}</div>
-            : <div className="divide-y dark:divide-slate-800">
+          {loading ? <div className="p-8 text-center text-sm erp-muted">{tr.loading || 'Loading…'}</div>
+            : events.length === 0 ? <div className="p-10 text-center text-sm erp-muted">{tr.audit_empty || 'No audit records match these filters.'}</div>
+            : <div className="divide-y divide-line ">
               {events.map(event => (
-                <button key={event.event_id} type="button" onClick={() => setSelected(selected?.event_id === event.event_id ? null : event)} className="block w-full px-4 py-4 text-left transition hover:bg-slate-50 dark:hover:bg-slate-800/60">
+                <button key={event.event_id} type="button" onClick={() => setSelected(selected?.event_id === event.event_id ? null : event)} className="block w-full px-4 py-4 text-left transition hover:bg-surface-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold text-slate-900 dark:text-white">{event.event_name}</span>
-                    <span className="flex items-center gap-1 text-xs text-slate-500"><Clock3 size={13} />{formatDate(event.created_at)}</span>
+                    <span className="font-semibold erp-strong">{event.event_name}</span>
+                    <span className="flex items-center gap-1 text-xs erp-muted"><Clock3 size={13} />{formatDate(event.created_at)}</span>
                   </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
+                  <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs erp-muted">
                     <span className="flex items-center gap-1"><UserRound size={13} />{event.actor_name || event.actor_auth_user_id || event.user_id || (tr.audit_actor_unavailable || 'Actor not captured')}{event.actor_role ? ` · ${event.actor_role}` : ''}</span>
                     {event.request_id && <span>Request: {event.request_id}</span>}
-                    {event.is_archived && <span className="inline-flex items-center gap-1 text-amber-700"><Archive size={13} />{tr.audit_archived || 'Archived'}</span>}
+                    {event.is_archived && <span className="inline-flex items-center gap-1 erp-warn"><Archive size={13} />{tr.audit_archived || 'Archived'}</span>}
                   </div>
                 </button>
               ))}
             </div>}
-          <div className="flex items-center justify-between border-t px-4 py-3 dark:border-slate-700">
-            <span className="text-xs text-slate-500">{tr.page || 'Page'} {page} / {pages}</span>
+          <div className="flex items-center justify-between border-t border-line px-4 py-3">
+            <span className="text-xs erp-muted">{tr.page || 'Page'} {page} / {pages}</span>
             <div className="flex gap-2">
-              <button type="button" onClick={() => void load(Math.max(0, offset - PAGE_SIZE))} disabled={loading || offset === 0} className="rounded-lg border p-2 disabled:opacity-40 dark:border-slate-700" aria-label="Previous page"><ChevronLeft size={16} /></button>
-              <button type="button" onClick={() => void load(offset + PAGE_SIZE)} disabled={loading || offset + PAGE_SIZE >= total} className="rounded-lg border p-2 disabled:opacity-40 dark:border-slate-700" aria-label="Next page"><ChevronRight size={16} /></button>
+              <button type="button" onClick={() => void load(Math.max(0, offset - PAGE_SIZE))} disabled={loading || offset === 0} className="erp-card !rounded-xl p-2disabled:opacity-40 " aria-label="Previous page"><ChevronLeft size={16} /></button>
+              <button type="button" onClick={() => void load(offset + PAGE_SIZE)} disabled={loading || offset + PAGE_SIZE >= total} className="erp-card !rounded-xl p-2disabled:opacity-40 " aria-label="Next page"><ChevronRight size={16} /></button>
             </div>
           </div>
         </section>
 
         {selected && (
-          <section className="rounded-xl border bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900">
+          <section className="erp-card p-4">
             <div className="flex items-center gap-2 font-semibold"><FileText size={17} />{tr.audit_event_detail || 'Event details'}</div>
             <dl className="mt-3 grid grid-cols-1 gap-3 text-sm md:grid-cols-2">
-              <div><dt className="text-xs text-slate-500">{tr.audit_who || 'Who'}</dt><dd className="mt-1 break-all">{selected.actor_name || selected.actor_auth_user_id || selected.user_id || (tr.audit_actor_unavailable || 'Actor not captured')}{selected.actor_role ? ` · ${selected.actor_role}` : ''}</dd></div>
-              <div><dt className="text-xs text-slate-500">{tr.audit_timezone || 'Company timezone'}</dt><dd className="mt-1">{companyTimezone}</dd></div>
-              <div><dt className="text-xs text-slate-500">{tr.audit_actor_id || 'Actor Auth ID'}</dt><dd className="mt-1 break-all">{selected.actor_auth_user_id || selected.user_id || '—'}</dd></div>
-              <div><dt className="text-xs text-slate-500">{tr.audit_actor_status || 'Actor attribution'}</dt><dd className="mt-1">{selected.actor_attribution_status === 'recorded' ? (tr.audit_actor_recorded || 'Recorded') : (tr.audit_actor_unavailable || 'Actor not captured')}</dd></div>
-              <div><dt className="text-xs text-slate-500">{tr.audit_when || 'When'}</dt><dd className="mt-1">{formatDate(selected.created_at)}</dd></div>
-              <div><dt className="text-xs text-slate-500">{tr.audit_what || 'What'}</dt><dd className="mt-1 break-all">{selected.event_name}</dd></div>
-              <div><dt className="text-xs text-slate-500">{tr.audit_request || 'Request ID'}</dt><dd className="mt-1 break-all">{selected.request_id || '—'}</dd></div>
-              {selected.is_archived && <div><dt className="text-xs text-slate-500">{tr.audit_archive_reason || 'Archive reason'}</dt><dd className="mt-1">{selected.archive_reason || '—'}</dd></div>}
-              {selected.is_archived && <div><dt className="text-xs text-slate-500">{tr.audit_archived_at || 'Archived at'}</dt><dd className="mt-1">{selected.archived_at ? formatDate(selected.archived_at) : '—'}</dd></div>}
+              <div><dt className="text-xs erp-muted">{tr.audit_who || 'Who'}</dt><dd className="mt-1 break-all">{selected.actor_name || selected.actor_auth_user_id || selected.user_id || (tr.audit_actor_unavailable || 'Actor not captured')}{selected.actor_role ? ` · ${selected.actor_role}` : ''}</dd></div>
+              <div><dt className="text-xs erp-muted">{tr.audit_timezone || 'Company timezone'}</dt><dd className="mt-1">{companyTimezone}</dd></div>
+              <div><dt className="text-xs erp-muted">{tr.audit_actor_id || 'Actor Auth ID'}</dt><dd className="mt-1 break-all">{selected.actor_auth_user_id || selected.user_id || '—'}</dd></div>
+              <div><dt className="text-xs erp-muted">{tr.audit_actor_status || 'Actor attribution'}</dt><dd className="mt-1">{selected.actor_attribution_status === 'recorded' ? (tr.audit_actor_recorded || 'Recorded') : (tr.audit_actor_unavailable || 'Actor not captured')}</dd></div>
+              <div><dt className="text-xs erp-muted">{tr.audit_when || 'When'}</dt><dd className="mt-1">{formatDate(selected.created_at)}</dd></div>
+              <div><dt className="text-xs erp-muted">{tr.audit_what || 'What'}</dt><dd className="mt-1 break-all">{selected.event_name}</dd></div>
+              <div><dt className="text-xs erp-muted">{tr.audit_request || 'Request ID'}</dt><dd className="mt-1 break-all">{selected.request_id || '—'}</dd></div>
+              {selected.is_archived && <div><dt className="text-xs erp-muted">{tr.audit_archive_reason || 'Archive reason'}</dt><dd className="mt-1">{selected.archive_reason || '—'}</dd></div>}
+              {selected.is_archived && <div><dt className="text-xs erp-muted">{tr.audit_archived_at || 'Archived at'}</dt><dd className="mt-1">{selected.archived_at ? formatDate(selected.archived_at) : '—'}</dd></div>}
             </dl>
             <div className="mt-4">
-              <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">{tr.audit_references || 'Related references'}</div>
+              <div className="mb-2 text-xs font-semibold uppercase tracking-wide erp-muted">{tr.audit_references || 'Related references'}</div>
               <div className="grid grid-cols-1 gap-2 text-xs md:grid-cols-2">
                 {(['source_table','record_id','transaction_id','purchase_id','grn_id','purchase_item_id','product_id','ledger_entry_group_id','entry_group_id','reason','amount_before','amount_after'] as const).filter(key => selected.payload_json?.[key] !== undefined && selected.payload_json?.[key] !== null).map(key => (
-                  <div key={key} className="rounded-lg border p-2 dark:border-slate-700"><span className="text-slate-500">{key.replaceAll('_',' ')}</span><div className="mt-1 break-all font-medium">{String(selected.payload_json[key])}</div></div>
+                  <div key={key} className="erp-card !rounded-xl p-2"><span className="erp-muted">{key.replaceAll('_',' ')}</span><div className="mt-1 break-all font-medium">{String(selected.payload_json[key])}</div></div>
                 ))}
               </div>
             </div>
-            <div className="mt-4 rounded-lg border p-3 dark:border-slate-700">
-              <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">{tr.audit_reason || 'Reason'}</div>
+            <div className="mt-4 rounded-lg border p-3 ">
+              <div className="text-xs font-semibold uppercase tracking-wide erp-muted">{tr.audit_reason || 'Reason'}</div>
               <div className="mt-1 text-sm">{String(selected.payload_json?.reason ?? selected.payload_json?.change_reason ?? selected.payload_json?.archive_reason ?? (tr.audit_reason_missing || 'No reason was recorded for this event.'))}</div>
             </div>
             <div className="mt-4">
-              <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">{tr.audit_why || 'Why / recorded evidence'}</div>
-              <pre className="max-h-96 overflow-auto rounded-lg bg-slate-950 p-3 text-xs text-slate-100">{JSON.stringify(selected.payload_json || {}, null, 2)}</pre>
+              <div className="mb-2 text-xs font-semibold uppercase tracking-wide erp-muted">{tr.audit_why || 'Why / recorded evidence'}</div>
+              <pre className="max-h-96 overflow-auto erp-code p-3 text-xs">{JSON.stringify(selected.payload_json || {}, null, 2)}</pre>
             </div>
           </section>
         )}
