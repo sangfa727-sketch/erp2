@@ -215,6 +215,35 @@ test.describe('Production Cashier read-only workflow interactions', () => {
       await expect(modes.nth(2)).toHaveAttribute('aria-pressed', 'true')
       await expect(modal.locator('input[placeholder="0"]')).toBeVisible()
 
+      // Cash -> Bank Transfer: select an existing company bank account only.
+      await modes.nth(0).click()
+      const bankMethod = modal.locator('fieldset button').filter({ hasText: /ဘဏ်|Bank/i }).first()
+      await expect(bankMethod).toBeVisible()
+      await bankMethod.click()
+      const firstBankAccount = modal.locator('button:has(p.font-medium.text-sm)').first()
+      if (await firstBankAccount.count()) {
+        const bankName = (await firstBankAccount.locator('p.font-medium.text-sm').innerText()).trim()
+        await firstBankAccount.click()
+        await expect(modal.locator('section').filter({ hasText: bankName }).first()).toBeVisible()
+      } else {
+        // No active bank account is a valid data condition; the selector must
+        // remain visible and no account can be selected.
+        expect(await modal.getByText(/ဘဏ်အကောင့် မရှိ|No bank accounts/i).count()).toBeGreaterThan(0)
+      }
+
+      // Split -> Bank: selecting an existing account remains local UI state.
+      await modes.nth(2).click()
+      await expect(modal.locator('input[placeholder="0"]')).toBeVisible()
+      await modal.locator('input[placeholder="0"]').fill('1')
+      await modal.getByRole('button').filter({ hasText: /ဘဏ်|Bank/i }).last().click()
+      const splitBankOption = modal.locator('div.border-t button:has(span.font-medium)').last()
+      if (await splitBankOption.count()) {
+        const splitBankName = (await splitBankOption.locator('span.font-medium').first().innerText()).trim()
+        await splitBankOption.click()
+        await expect(splitBankOption).toHaveClass(/bg-success-bg/)
+        await expect(splitBankOption.getByText(splitBankName, { exact: true })).toBeVisible()
+      }
+
       // Intentionally stop before Confirm: no POS posting, no customer creation.
       expect(businessWrites, cashier.label + ' Payment Modal interactions must remain read-only').toEqual([])
     } finally {
@@ -231,6 +260,75 @@ test.describe('Production Cashier read-only workflow interactions', () => {
   test('Cashier mgmg: Customer selection and Cash/Credit/Split modal stay read-only', async ({ page }) => {
     await login(page, cashierMgmg)
     await auditPaymentModal(page, cashierMgmg)
+  })
+
+
+  async function openCashierPaymentModal(page: Page, cashier: Cashier) {
+    const writes: string[] = []
+    const onRequest = (request: { url(): string; method(): string }) => {
+      const url = new URL(request.url())
+      if (!url.pathname.startsWith('/rest/v1/')) return
+      const method = request.method().toUpperCase()
+      const isRpc = url.pathname.includes('/rpc/')
+      const rpcName = url.pathname.split('/rpc/')[1] || ''
+      const mutatingRpc = /^rpc_(record|post|create|update|delete|void|cancel|adjust|receive|complete|approve|reverse)_/i.test(rpcName)
+      if ((!isRpc && ['POST', 'PATCH', 'PUT', 'DELETE'].includes(method)) || (isRpc && mutatingRpc && method !== 'GET')) {
+        writes.push(method + ' ' + url.pathname)
+      }
+    }
+    page.on('request', onRequest)
+    await page.goto('/pos', { waitUntil: 'domcontentloaded' })
+    const product = page.locator('.pos-product-card').first()
+    await expect(product).toBeVisible({ timeout: 20_000 })
+    await product.click()
+    const cart = page.locator('.erp-pos-cart').first()
+    await expect(cart.locator('button.shadow-md')).toBeVisible()
+    await cart.locator('button.shadow-md').click()
+    const modal = page.locator('.payment-task')
+    await expect(modal).toBeVisible()
+    return {
+      modal,
+      writes,
+      stopMonitoring: () => page.off('request', onRequest),
+    }
+  }
+
+  test('Cashier 001: invalid Bank Transfer, Credit and Split inputs are rejected locally', async ({ page }) => {
+    await login(page, cashier001)
+    const audit = await openCashierPaymentModal(page, cashier001)
+    try {
+      const { modal, writes } = audit
+      const confirm = modal.locator('.flex.gap-2 button').last()
+
+      // Bank Transfer without selecting an account.
+      const bankMethod = modal.locator('fieldset button').filter({ hasText: /ဘဏ်|Bank/i }).first()
+      await expect(bankMethod).toBeVisible()
+      await bankMethod.click()
+      await confirm.click()
+      await expect(modal.locator('p.bg-danger-bg')).toContainText('Bank account ရွေးပါ')
+
+      // Credit without a customer.
+      await modal.locator('.grid.grid-cols-3 button').nth(1).click()
+      await confirm.click()
+      await expect(modal.locator('p.bg-danger-bg')).toBeVisible()
+
+      // Split without a customer.
+      await modal.locator('.grid.grid-cols-3 button').nth(2).click()
+      await confirm.click()
+      await expect(modal.locator('p.bg-danger-bg')).toBeVisible()
+
+      // Split with an existing customer but zero cash amount.
+      await modal.getByText('Customer ရွေးရန် နှိပ်ပါ').click()
+      const customerOptions = modal.locator('.max-h-40 button')
+      await expect(customerOptions.first()).toBeVisible({ timeout: 15_000 })
+      await customerOptions.first().click()
+      await confirm.click()
+      await expect(modal.locator('p.bg-danger-bg')).toBeVisible()
+
+      expect(writes, 'all invalid payment attempts must remain local and produce no business writes').toEqual([])
+    } finally {
+      audit.stopMonitoring()
+    }
   })
 
 })
