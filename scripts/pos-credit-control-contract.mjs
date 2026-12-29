@@ -15,7 +15,7 @@ assert.ok(creditGuard > customerLock && canonicalPost > creditGuard, 'credit val
 assert.match(migration, /coalesce\(c\.is_blacklisted, false\)/i)
 assert.match(migration, /v_customer_blacklisted\s*then[\s\S]*?POS_CREDIT_CUSTOMER_BLACKLISTED/i)
 assert.match(migration, /v_customer_credit_limit\s*>\s*0[\s\S]*?v_customer_balance\s*\+\s*v_ar\s*>\s*v_customer_credit_limit/i)
-assert.match(migration, /POS_CREDIT_LIMIT_INVALID/)
+assert.match(migration, /v_paid numeric\\(18,2\\)/)\nassert.match(migration, /v_total numeric\\(18,2\\)/)\nassert.match(migration, /POS_CREDIT_LIMIT_INVALID/)
 assert.match(migration, /REVOKE ALL ON FUNCTION public\.rpc_post_pos_sale_from_draft_v2[\s\S]*?GRANT EXECUTE ON FUNCTION public\.rpc_post_pos_sale_from_draft_v2[\s\S]*?TO authenticated/i)
 
 assert.match(payment, /select\('is_blacklisted,credit_limit,current_balance'\)/)
