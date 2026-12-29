@@ -188,7 +188,9 @@ export default function POSPage() {
         } catch {}
         if (/POS_CREDIT_CUSTOMER_BLACKLISTED/i.test(message)) {
           showToast('Blacklist Customer ကို ကြွေးဖြင့် ရောင်းချ၍မရပါ။', 'error')
-        } else if (/POS_CREDIT_LIMIT_EXCEEDED|POS_CREDIT_LIMIT_INVALID/i.test(message)) {
+        } else if (/POS_CREDIT_LIMIT_INVALID/i.test(message)) {
+          showToast('Customer ၏ Credit Limit သတ်မှတ်ချက် မမှန်ကန်ပါ။ Admin ထံ စစ်ဆေးခိုင်းပါ။', 'error')
+        } else if (/POS_CREDIT_LIMIT_EXCEEDED/i.test(message)) {
           showToast('Customer ၏ Credit Limit ကို ကျော်လွန်နေပါသည်။', 'error')
         } else {
           showToast(message.toLowerCase().includes('stock') ? 'ကုန်ပစ္စည်း မလုံလောက်ပါ' : 'အရောင်းအချက်အလက်ကို ပြန်စစ်ပါ', 'error')
