@@ -18,6 +18,8 @@ ALTER TABLE public.products ADD COLUMN name text DEFAULT 'POS Test Product';
 ALTER TABLE public.contacts ADD COLUMN contact_type text;
 ALTER TABLE public.contacts ADD COLUMN contact_name text DEFAULT 'POS Test Customer';
 ALTER TABLE public.contacts ADD COLUMN is_deleted boolean NOT NULL DEFAULT false;
+ALTER TABLE public.contacts ADD COLUMN IF NOT EXISTS is_blacklisted boolean NOT NULL DEFAULT false;
+ALTER TABLE public.contacts ADD COLUMN IF NOT EXISTS credit_limit numeric(18,2) NOT NULL DEFAULT 0;
 ALTER TABLE public.transactions ADD COLUMN IF NOT EXISTS payment_type text;
 ALTER TABLE public.transactions ADD COLUMN IF NOT EXISTS bank_account_id uuid;
 ALTER TABLE public.transactions ADD COLUMN IF NOT EXISTS is_reversed boolean NOT NULL DEFAULT false;
@@ -78,6 +80,7 @@ SELECT set_config('app.current_company_id', '', false);
 \ir ../migrations/20261228110000_pos_idempotency_auth_owner.sql
 \ir ../migrations/20261227010000_pos_ledger_zero_value_guard_compatibility.sql
 \ir ../migrations/20261227020000_pos_manual_posting_integrity_guard.sql
+\ir ../migrations/20261229130000_pos_credit_control_guard.sql
 
 DO $replay_tests$
 DECLARE
@@ -376,3 +379,208 @@ BEGIN
   END IF;
 END
 $service_role_compat$;
+
+
+-- Authenticated POS credit-control runtime coverage. All writes are confined
+-- to this disposable PostgreSQL fixture.
+SELECT set_config('test.jwt_role', 'authenticated', false);
+SELECT set_config('test.user_id', '20000000-0000-4000-8000-000000000002', false);
+SELECT set_config('app.current_company_id', '', false);
+
+DO $credit_control_tests$
+DECLARE
+  v_draft jsonb;
+  v_result jsonb;
+  v_failed boolean;
+  v_tx_count integer;
+  v_ledger_count integer;
+  v_stock numeric;
+  v_balance numeric;
+BEGIN
+  -- Earlier replay/ledger tests intentionally consume this shared fixture product.
+  -- Reset isolated stock before credit-control assertions begin.
+  UPDATE public.products
+  SET selling_price = 50, is_deleted = false, stock_qty = 100
+  WHERE id = '30000000-0000-4000-8000-000000000001';
+  UPDATE public.contacts
+  SET is_blacklisted = true, credit_limit = 50, current_balance = 0
+  WHERE id = '50000000-0000-4000-8000-000000000001';
+
+  v_draft := '{
+    "parties":{"customer_id":"50000000-0000-4000-8000-000000000001","staff_profile_id":""},
+    "totals":{"grand_total":50,"amount_paid":0},
+    "payment":{"payment_type":"credit","bank_account_id":""},
+    "lines":[{"product_id":"30000000-0000-4000-8000-000000000001","qty":1,"unit_price":50}]
+  }'::jsonb;
+
+  SELECT count(*) INTO v_tx_count FROM public.transactions;
+  SELECT count(*) INTO v_ledger_count FROM public.ledger;
+  SELECT stock_qty INTO v_stock FROM public.products WHERE id='30000000-0000-4000-8000-000000000001';
+  v_failed := false;
+  BEGIN
+    PERFORM public.rpc_post_pos_sale_from_draft_v2(
+      '71000000-0000-4000-8000-000000000001','pos-credit-blacklist-0001',v_draft
+    );
+  EXCEPTION WHEN check_violation THEN v_failed := true;
+  END;
+  IF NOT v_failed THEN RAISE EXCEPTION 'Blacklisted customer credit sale unexpectedly succeeded'; END IF;
+  IF (SELECT count(*) FROM public.transactions) <> v_tx_count
+     OR (SELECT count(*) FROM public.ledger) <> v_ledger_count
+     OR (SELECT stock_qty FROM public.products WHERE id='30000000-0000-4000-8000-000000000001') IS DISTINCT FROM v_stock
+     OR (SELECT current_balance FROM public.contacts WHERE id='50000000-0000-4000-8000-000000000001') <> 0 THEN
+    RAISE EXCEPTION 'Blacklisted credit rejection left transaction, ledger, stock, or AR side effects';
+  END IF;
+
+  -- A credit sale exactly at the configured limit is allowed.
+  UPDATE public.contacts SET is_blacklisted=false, credit_limit=50, current_balance=0
+  WHERE id='50000000-0000-4000-8000-000000000001';
+  v_result := public.rpc_post_pos_sale_from_draft_v2(
+    '71000000-0000-4000-8000-000000000002','pos-credit-boundary-0002',v_draft
+  );
+  IF v_result->>'status' <> 'POSTED'
+     OR (SELECT current_balance FROM public.contacts WHERE id='50000000-0000-4000-8000-000000000001') <> 50 THEN
+    RAISE EXCEPTION 'Credit sale exactly at the limit was not accepted: %', v_result;
+  END IF;
+
+  -- Split sale consumes only its unpaid amount; 50 + 30 reaches limit 80 exactly.
+  UPDATE public.contacts SET credit_limit=80
+  WHERE id='50000000-0000-4000-8000-000000000001';
+  v_draft := jsonb_set(v_draft, '{totals,amount_paid}', '20'::jsonb);
+  v_draft := jsonb_set(v_draft, '{payment,payment_type}', '"split"'::jsonb);
+  v_result := public.rpc_post_pos_sale_from_draft_v2(
+    '71000000-0000-4000-8000-000000000003','pos-credit-split-boundary-0003',v_draft
+  );
+  IF v_result->>'status' <> 'POSTED'
+     OR (SELECT current_balance FROM public.contacts WHERE id='50000000-0000-4000-8000-000000000001') <> 80 THEN
+    RAISE EXCEPTION 'Split sale should consume only the unpaid 30 and reach the limit: %', v_result;
+  END IF;
+
+  -- One additional unit of unpaid credit is rejected without any side effects.
+  v_draft := jsonb_set(v_draft, '{totals,amount_paid}', '49'::jsonb);
+  SELECT count(*) INTO v_tx_count FROM public.transactions;
+  SELECT count(*) INTO v_ledger_count FROM public.ledger;
+  SELECT stock_qty INTO v_stock FROM public.products WHERE id='30000000-0000-4000-8000-000000000001';
+  v_failed := false;
+  BEGIN
+    PERFORM public.rpc_post_pos_sale_from_draft_v2(
+      '71000000-0000-4000-8000-000000000004','pos-credit-over-limit-0004',v_draft
+    );
+  EXCEPTION WHEN check_violation THEN v_failed := true;
+  END;
+  IF NOT v_failed THEN RAISE EXCEPTION 'Credit amount above limit unexpectedly succeeded'; END IF;
+  IF (SELECT count(*) FROM public.transactions) <> v_tx_count
+     OR (SELECT count(*) FROM public.ledger) <> v_ledger_count
+     OR (SELECT stock_qty FROM public.products WHERE id='30000000-0000-4000-8000-000000000001') IS DISTINCT FROM v_stock
+     OR (SELECT current_balance FROM public.contacts WHERE id='50000000-0000-4000-8000-000000000001') <> 80 THEN
+    RAISE EXCEPTION 'Over-limit rejection left transaction, ledger, stock, or AR side effects';
+  END IF;
+
+  -- Blacklist blocks only new credit exposure; fully paid cash sale remains allowed.
+  UPDATE public.contacts SET is_blacklisted=true
+  WHERE id='50000000-0000-4000-8000-000000000001';
+  v_draft := jsonb_set(v_draft, '{totals,amount_paid}', '50'::jsonb);
+  v_draft := jsonb_set(v_draft, '{payment,payment_type}', '"cash"'::jsonb);
+  v_result := public.rpc_post_pos_sale_from_draft_v2(
+    '71000000-0000-4000-8000-000000000005','pos-blacklist-cash-0005',v_draft
+  );
+  IF v_result->>'status' <> 'POSTED'
+     OR (SELECT current_balance FROM public.contacts WHERE id='50000000-0000-4000-8000-000000000001') <> 80 THEN
+    RAISE EXCEPTION 'Blacklist incorrectly blocked fully paid cash sale or changed AR: %', v_result;
+  END IF;
+
+  -- A zero limit retains the established unlimited-credit convention.
+  UPDATE public.contacts SET is_blacklisted=false, credit_limit=0
+  WHERE id='50000000-0000-4000-8000-000000000001';
+  v_draft := jsonb_set(v_draft, '{totals,amount_paid}', '0'::jsonb);
+  v_draft := jsonb_set(v_draft, '{payment,payment_type}', '"credit"'::jsonb);
+  v_result := public.rpc_post_pos_sale_from_draft_v2(
+    '71000000-0000-4000-8000-000000000006','pos-credit-unlimited-0006',v_draft
+  );
+  IF v_result->>'status' <> 'POSTED'
+     OR (SELECT current_balance FROM public.contacts WHERE id='50000000-0000-4000-8000-000000000001') <> 130 THEN
+    RAISE EXCEPTION 'Zero credit limit no longer behaves as unlimited: %', v_result;
+  END IF;
+
+  -- An already committed request remains replayable after the customer is
+  -- subsequently blacklisted; replay must not post or charge AR a second time.
+  UPDATE public.contacts SET is_blacklisted=true
+  WHERE id='50000000-0000-4000-8000-000000000001';
+  v_balance := (SELECT current_balance FROM public.contacts WHERE id='50000000-0000-4000-8000-000000000001');
+  v_result := public.rpc_post_pos_sale_from_draft_v2(
+    '71000000-0000-4000-8000-000000000006','pos-credit-unlimited-0006',v_draft
+  );
+  IF v_result->>'status' <> 'POSTED'
+     OR coalesce((v_result->>'replayed')::boolean,false) IS NOT TRUE
+     OR (SELECT current_balance FROM public.contacts WHERE id='50000000-0000-4000-8000-000000000001') IS DISTINCT FROM v_balance THEN
+    RAISE EXCEPTION 'Committed credit replay was blocked or duplicated AR after blacklist: %', v_result;
+  END IF;
+
+  UPDATE public.contacts SET is_blacklisted=false, credit_limit=-1
+  WHERE id='50000000-0000-4000-8000-000000000001';
+  v_failed := false;
+  BEGIN
+    PERFORM public.rpc_post_pos_sale_from_draft_v2(
+      '71000000-0000-4000-8000-000000000007','pos-credit-invalid-limit-0007',v_draft
+    );
+  EXCEPTION WHEN check_violation THEN v_failed := true;
+  END;
+  IF NOT v_failed THEN RAISE EXCEPTION 'Negative credit limit configuration did not fail closed'; END IF;
+
+  -- Both contacts share current_balance across AR and AP. Until an AR-only
+  -- opening/subledger source is approved, credit must fail closed regardless
+  -- of whether the scalar is AP-only or a mixture of AR and AP. Fully paid cash
+  -- remains unaffected by the guard.
+  UPDATE public.contacts
+  SET contact_type='both', is_blacklisted=false, credit_limit=50, current_balance=1000
+  WHERE id='50000000-0000-4000-8000-000000000001';
+  v_draft := jsonb_set(v_draft, '{totals,amount_paid}', '0'::jsonb);
+  v_draft := jsonb_set(v_draft, '{payment,payment_type}', '"credit"'::jsonb);
+  v_failed := false;
+  BEGIN
+    PERFORM public.rpc_post_pos_sale_from_draft_v2(
+      '71000000-0000-4000-8000-000000000008','pos-credit-both-ap-only-0008',v_draft
+    );
+  EXCEPTION WHEN check_violation THEN v_failed := true;
+  END;
+  IF NOT v_failed THEN RAISE EXCEPTION 'Both-contact credit with AP-only shared balance did not fail closed'; END IF;
+
+  UPDATE public.contacts SET current_balance=1100
+  WHERE id='50000000-0000-4000-8000-000000000001';
+  v_failed := false;
+  BEGIN
+    PERFORM public.rpc_post_pos_sale_from_draft_v2(
+      '71000000-0000-4000-8000-000000000009','pos-credit-both-ar-ap-0009',v_draft
+    );
+  EXCEPTION WHEN check_violation THEN v_failed := true;
+  END;
+  IF NOT v_failed THEN RAISE EXCEPTION 'Both-contact credit with mixed AR/AP balance did not fail closed'; END IF;
+
+  -- Simulate AP settlement reducing the shared scalar: it must not make
+  -- Both-contact POS credit eligible.
+  UPDATE public.contacts SET current_balance=100
+  WHERE id='50000000-0000-4000-8000-000000000001';
+  v_failed := false;
+  BEGIN
+    PERFORM public.rpc_post_pos_sale_from_draft_v2(
+      '71000000-0000-4000-8000-000000000010','pos-credit-both-after-ap-pay-0010',v_draft
+    );
+  EXCEPTION WHEN check_violation THEN v_failed := true;
+  END;
+  IF NOT v_failed THEN RAISE EXCEPTION 'AP balance change incorrectly enabled Both-contact credit'; END IF;
+
+  -- A fully paid cash sale for a Both contact is still allowed.
+  v_draft := jsonb_set(v_draft, '{totals,amount_paid}', '50'::jsonb);
+  v_draft := jsonb_set(v_draft, '{payment,payment_type}', '"cash"'::jsonb);
+  v_result := public.rpc_post_pos_sale_from_draft_v2(
+    '71000000-0000-4000-8000-000000000011','pos-both-cash-paid-0011',v_draft
+  );
+  IF v_result->>'status' <> 'POSTED' THEN
+    RAISE EXCEPTION 'Fully paid cash sale for Both contact was incorrectly blocked: %', v_result;
+  END IF;
+
+  UPDATE public.contacts SET contact_type='customer', current_balance=0, credit_limit=0
+  WHERE id='50000000-0000-4000-8000-000000000001';
+
+  RAISE NOTICE 'POS credit-control runtime assertions passed: blacklist, exact limit, split unpaid amount, over-limit rollback, cash exception, zero-limit compatibility, replay, invalid limit, Both-contact fail-closed cases.';
+END
+$credit_control_tests$;
