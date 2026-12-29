@@ -293,63 +293,39 @@ test.describe('Production Cashier read-only workflow interactions', () => {
     }
   }
 
-  test('Cashier 001: Bank Transfer without an account is rejected locally', async ({ page }) => {
+  test('Cashier 001: invalid Bank Transfer, Credit and Split inputs are rejected locally', async ({ page }) => {
     await login(page, cashier001)
     const audit = await openCashierPaymentModal(page, cashier001)
     try {
       const { modal, writes } = audit
+      const confirm = modal.locator('.flex.gap-2 button').last()
+
+      // Bank Transfer without selecting an account.
       const bankMethod = modal.locator('fieldset button').filter({ hasText: /ဘဏ်|Bank/i }).first()
       await expect(bankMethod).toBeVisible()
       await bankMethod.click()
-      await modal.locator('.flex.gap-2 button').last().click()
+      await confirm.click()
       await expect(modal.locator('p.bg-danger-bg')).toContainText('Bank account ရွေးပါ')
-      expect(writes, 'invalid Bank Transfer must not write business data').toEqual([])
-    } finally {
-      audit.stopMonitoring()
-    }
-  })
 
-  test('Cashier 001: Credit without a customer is rejected locally', async ({ page }) => {
-    await login(page, cashier001)
-    const audit = await openCashierPaymentModal(page, cashier001)
-    try {
-      const { modal, writes } = audit
+      // Credit without a customer.
       await modal.locator('.grid.grid-cols-3 button').nth(1).click()
-      await modal.locator('.flex.gap-2 button').last().click()
+      await confirm.click()
       await expect(modal.locator('p.bg-danger-bg')).toBeVisible()
-      expect(writes, 'Credit without customer must not write business data').toEqual([])
-    } finally {
-      audit.stopMonitoring()
-    }
-  })
 
-  test('Cashier 001: Split without a customer is rejected locally', async ({ page }) => {
-    await login(page, cashier001)
-    const audit = await openCashierPaymentModal(page, cashier001)
-    try {
-      const { modal, writes } = audit
+      // Split without a customer.
       await modal.locator('.grid.grid-cols-3 button').nth(2).click()
-      await modal.locator('.flex.gap-2 button').last().click()
+      await confirm.click()
       await expect(modal.locator('p.bg-danger-bg')).toBeVisible()
-      expect(writes, 'Split without customer must not write business data').toEqual([])
-    } finally {
-      audit.stopMonitoring()
-    }
-  })
 
-  test('Cashier 001: Split with customer and zero cash is rejected locally', async ({ page }) => {
-    await login(page, cashier001)
-    const audit = await openCashierPaymentModal(page, cashier001)
-    try {
-      const { modal, writes } = audit
-      await modal.locator('.grid.grid-cols-3 button').nth(2).click()
+      // Split with an existing customer but zero cash amount.
       await modal.getByText('Customer ရွေးရန် နှိပ်ပါ').click()
       const customerOptions = modal.locator('.max-h-40 button')
       await expect(customerOptions.first()).toBeVisible({ timeout: 15_000 })
       await customerOptions.first().click()
-      await modal.locator('.flex.gap-2 button').last().click()
+      await confirm.click()
       await expect(modal.locator('p.bg-danger-bg')).toBeVisible()
-      expect(writes, 'Split with zero cash must not write business data').toEqual([])
+
+      expect(writes, 'all invalid payment attempts must remain local and produce no business writes').toEqual([])
     } finally {
       audit.stopMonitoring()
     }
