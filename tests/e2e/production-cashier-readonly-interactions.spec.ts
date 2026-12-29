@@ -199,7 +199,7 @@ test.describe('Production Cashier read-only workflow interactions', () => {
       await modal.getByText('Customer ရွေးရန် နှိပ်ပါ').click()
       const customerOptions = modal.locator('.max-h-40 button')
       await expect(customerOptions.first()).toBeVisible({ timeout: 15_000 })
-      const selectedCustomer = (await customerOptions.first().innerText()).trim()
+      const selectedCustomer = (await customerOptions.first().locator('span').first().innerText()).trim()
       await customerOptions.first().click()
       await expect(modal.getByText(selectedCustomer, { exact: true })).toBeVisible()
 
