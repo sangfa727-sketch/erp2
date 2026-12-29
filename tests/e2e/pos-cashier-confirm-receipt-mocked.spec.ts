@@ -230,7 +230,7 @@ test('Cashier mocked Cash, Bank, Credit and Split Confirm to Receipt flows', asy
       expect(await page.evaluate(() => localStorage.getItem('pos_pending_receipt:' + authUserId + ':' + companyId))).not.toBeNull()
       await receiptPage.close()
     } finally {
-      audit.stop()
+      await audit.stop()
     }
   }
 })
