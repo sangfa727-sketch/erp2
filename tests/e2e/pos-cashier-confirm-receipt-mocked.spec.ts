@@ -130,7 +130,9 @@ async function installPosFixtures(page: Page, scenario: string) {
 
 async function prepareCartAndPayment(page: Page) {
   await page.goto('/pos')
-  const product = page.locator('.pos-product-card').filter({ hasText: 'E2E Mock Product' })
+  // The POS renders the same fixture in more than one product-card region;
+  // select one deterministic matching card instead of asserting uniqueness.
+  const product = page.locator('.pos-product-card').filter({ hasText: 'E2E Mock Product' }).first()
   await expect(product).toBeVisible({ timeout: 20_000 })
   await product.click()
   const cart = page.locator('.erp-pos-cart').first()
