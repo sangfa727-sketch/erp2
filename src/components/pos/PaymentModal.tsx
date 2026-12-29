@@ -111,7 +111,7 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
         }
         const { data, error } = await supabase
           .from('contacts')
-          .select('is_blacklisted,credit_limit,current_balance')
+          .select('contact_type,is_blacklisted,credit_limit,current_balance')
           .eq('id', customerId)
           .eq('company_id', cid)
           .eq('is_deleted', false)
@@ -121,19 +121,25 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
           setMsg('Customer ၏ Credit အချက်အလက်ကို အတည်မပြုနိုင်ပါ။')
           return
         }
-        const creditLimit = Number(data.credit_limit ?? 0)
-        const currentBalance = Number(data.current_balance ?? 0)
-        if (data.is_blacklisted) {
-          setMsg('Blacklist Customer ကို ကြွေးဖြင့် ရောင်းချ၍မရပါ။')
-          return
-        }
-        if (!Number.isFinite(creditLimit) || creditLimit < 0 || !Number.isFinite(currentBalance)) {
-          setMsg('Customer ၏ Credit Limit အချက်အလက် မမှန်ကန်ပါ။')
-          return
-        }
-        if (creditLimit > 0 && currentBalance + creditAmount > creditLimit) {
-          setMsg('Customer ၏ Credit Limit ကို ကျော်လွန်နေပါသည်။')
-          return
+        // Both contacts share current_balance across AR and AP. Do not run a
+        // client-side limit calculation against that mixed scalar; the server
+        // fails closed for unpaid Both-contact sales until AR-only opening
+        // balances and subledger reconciliation are supported.
+        if (String(data.contact_type || '').toLowerCase() !== 'both') {
+          const creditLimit = Number(data.credit_limit ?? 0)
+          const currentBalance = Number(data.current_balance ?? 0)
+          if (data.is_blacklisted) {
+            setMsg('Blacklist Customer ကို ကြွေးဖြင့် ရောင်းချ၍မရပါ။')
+            return
+          }
+          if (!Number.isFinite(creditLimit) || creditLimit < 0 || !Number.isFinite(currentBalance)) {
+            setMsg('Customer ၏ Credit Limit အချက်အလက် မမှန်ကန်ပါ။')
+            return
+          }
+          if (creditLimit > 0 && currentBalance + creditAmount > creditLimit) {
+            setMsg('Customer ၏ Credit Limit ကို ကျော်လွန်နေပါသည်။')
+            return
+          }
         }
       }
 
