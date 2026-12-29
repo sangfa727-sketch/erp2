@@ -293,6 +293,53 @@ test.describe('Production Cashier read-only workflow interactions', () => {
     }
   }
 
+  test('Cashier 001: empty bank account state is handled without Production data changes', async ({ page }) => {
+    await login(page, cashier001)
+
+    let interceptedBankReads = 0
+    await page.route('**/rest/v1/bank_accounts**', async route => {
+      if (route.request().method() !== 'GET') {
+        await route.continue()
+        return
+      }
+      interceptedBankReads += 1
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        headers: { 'content-range': '*/0' },
+        body: '[]',
+      })
+    })
+
+    const audit = await openCashierPaymentModal(page, cashier001)
+    try {
+      const { modal, writes } = audit
+      expect(interceptedBankReads, 'the browser must receive the mocked empty bank-account result').toBeGreaterThan(0)
+
+      const bankMethod = modal.locator('fieldset button').filter({ hasText: /ဘဏ်|Bank/i }).first()
+      await expect(bankMethod).toBeVisible()
+      await bankMethod.click()
+
+      const emptyState = modal.locator('p.bg-canvas.text-ink-secondary').first()
+      await expect(emptyState).toBeVisible()
+      await expect(emptyState).not.toBeEmpty()
+
+      const confirm = modal.locator('.flex.gap-2 button').last()
+      await confirm.click()
+      await expect(modal.locator('p.bg-danger-bg')).toContainText('Bank account ရွေးပါ')
+
+      await modal.locator('.grid.grid-cols-3 button').nth(2).click()
+      await modal.locator('input[placeholder="0"]').fill('1')
+      await modal.getByRole('button').filter({ hasText: /ဘဏ်|Bank/i }).last().click()
+      await expect(modal.locator('div.border-t button')).toHaveCount(0)
+
+      expect(writes, 'mocked empty-bank validation must not issue business-data writes').toEqual([])
+    } finally {
+      audit.stopMonitoring()
+      await page.unroute('**/rest/v1/bank_accounts**')
+    }
+  })
+
   test('Cashier 001: invalid Bank Transfer, Credit and Split inputs are rejected locally', async ({ page }) => {
     await login(page, cashier001)
     const audit = await openCashierPaymentModal(page, cashier001)
