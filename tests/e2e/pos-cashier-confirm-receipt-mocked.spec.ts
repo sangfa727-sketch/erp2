@@ -118,10 +118,16 @@ async function installPosFixtures(page: Page, scenario: string) {
   const onRequest = (request: { url(): string; method(): string }) => {
     const url = new URL(request.url())
     if (!url.pathname.startsWith('/rest/v1/')) return
-    if (request.method().toUpperCase() === 'GET') return
-    // PostgREST invokes read-only SQL RPCs with POST. This Owner PIN gate
-    // function is LANGUAGE SQL STABLE and only reads the caller's own profile.
-    const readOnlyRpcPaths = ['/rest/v1/rpc/fn_is_initial_owner_pin_change_required']
+    const method = request.method().toUpperCase()
+    if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return
+    // PostgREST invokes read-only SQL RPCs with POST. These functions were
+    // audited against their deployed definitions: they perform permission
+    // checks and SELECT-only reconciliation reads, with no business DML.
+    const readOnlyRpcPaths = [
+      '/rest/v1/rpc/fn_is_initial_owner_pin_change_required',
+      '/rest/v1/rpc/rpc_ap_reconciliation_v1',
+      '/rest/v1/rpc/rpc_ar_reconciliation_v1',
+    ]
     if (readOnlyRpcPaths.includes(url.pathname)) return
     if (['/rest/v1/rpc/rpc_post_pos_sale_from_draft_v2', '/rest/v1/rpc/rpc_get_pos_receipt_v1', '/rest/v1/rpc/rpc_pos_products_search_v1'].includes(url.pathname)) return
     writes.push(request.method().toUpperCase() + ' ' + url.pathname)
