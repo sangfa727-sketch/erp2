@@ -24,6 +24,7 @@ assert.ok(migration.indexOf("v_customer_type = 'both'") < migration.indexOf('pub
 assert.match(migration, /REVOKE ALL ON FUNCTION public\.rpc_post_pos_sale_from_draft_v2[\s\S]*?GRANT EXECUTE ON FUNCTION public\.rpc_post_pos_sale_from_draft_v2[\s\S]*?TO authenticated/i)
 
 assert.match(payment, /select\('contact_type,is_blacklisted,credit_limit,current_balance'\)/)
+assert.match(payment, /String\(data\.contact_type \|\| ''\)\.toLowerCase\(\) !== 'both'/)
 assert.match(payment, /currentBalance \+ creditAmount > creditLimit/)
 assert.match(payment, /Blacklist Customer ကို ကြွေးဖြင့် ရောင်းချ၍မရပါ/)
 assert.match(page, /POS_CREDIT_CUSTOMER_BLACKLISTED\|POS_CREDIT_LIMIT_EXCEEDED\|POS_CREDIT_LIMIT_INVALID\|POS_CREDIT_BOTH_CUSTOMER_UNSUPPORTED/)
