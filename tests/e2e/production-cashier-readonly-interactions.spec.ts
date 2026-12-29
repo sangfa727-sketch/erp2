@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 type Cashier = {
+  label: string
   companyEmail: string
   username: string
   pin: string
@@ -16,11 +17,13 @@ const hasSecrets = [
 ].every((key) => Boolean(process.env[key]))
 
 const cashier001: Cashier = {
+  label: 'Cashier 001',
   companyEmail: process.env.ERP2_CASHIER_001_COMPANY_EMAIL || '',
   username: process.env.ERP2_CASHIER_001_USERNAME || '',
   pin: process.env.ERP2_CASHIER_001_PIN || '',
 }
 const cashierMgmg: Cashier = {
+  label: 'Cashier mgmg',
   companyEmail: process.env.ERP2_CASHIER_MGMG_COMPANY_EMAIL || '',
   username: process.env.ERP2_CASHIER_MGMG_USERNAME || '',
   pin: process.env.ERP2_CASHIER_MGMG_PIN || '',
