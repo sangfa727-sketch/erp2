@@ -117,7 +117,7 @@ async function installPosFixtures(page: Page, scenario: string) {
     const url = new URL(request.url())
     if (!url.pathname.startsWith('/rest/v1/')) return
     if (request.method().toUpperCase() === 'GET') return
-    if (url.pathname === '/rest/v1/rpc/rpc_post_pos_sale_from_draft_v2' || url.pathname === '/rest/v1/rpc/rpc_get_pos_receipt_v1') return
+    if (['/rest/v1/rpc/rpc_post_pos_sale_from_draft_v2', '/rest/v1/rpc/rpc_get_pos_receipt_v1', '/rest/v1/rpc/rpc_pos_products_search_v1'].includes(url.pathname)) return
     writes.push(request.method().toUpperCase() + ' ' + url.pathname)
   }
   page.on('request', onRequest)
