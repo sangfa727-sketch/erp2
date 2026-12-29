@@ -118,10 +118,16 @@ async function installPosFixtures(page: Page, scenario: string) {
   const onRequest = (request: { url(): string; method(): string }) => {
     const url = new URL(request.url())
     if (!url.pathname.startsWith('/rest/v1/')) return
-    if (request.method().toUpperCase() === 'GET') return
-    // PostgREST invokes read-only SQL RPCs with POST. This Owner PIN gate
-    // function is LANGUAGE SQL STABLE and only reads the caller's own profile.
-    const readOnlyRpcPaths = ['/rest/v1/rpc/fn_is_initial_owner_pin_change_required']
+    const method = request.method().toUpperCase()
+    if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return
+    // PostgREST invokes read-only SQL RPCs with POST. These functions were
+    // audited against their deployed definitions: they perform permission
+    // checks and SELECT-only reconciliation reads, with no business DML.
+    const readOnlyRpcPaths = [
+      '/rest/v1/rpc/fn_is_initial_owner_pin_change_required',
+      '/rest/v1/rpc/rpc_ap_reconciliation_v1',
+      '/rest/v1/rpc/rpc_ar_reconciliation_v1',
+    ]
     if (readOnlyRpcPaths.includes(url.pathname)) return
     if (['/rest/v1/rpc/rpc_post_pos_sale_from_draft_v2', '/rest/v1/rpc/rpc_get_pos_receipt_v1', '/rest/v1/rpc/rpc_pos_products_search_v1'].includes(url.pathname)) return
     writes.push(request.method().toUpperCase() + ' ' + url.pathname)
@@ -161,7 +167,7 @@ async function selectCustomer(modal: ReturnType<Page['locator']>) {
   const customer = modal.locator('.max-h-40 button').filter({ hasText: 'E2E Mock Customer' })
   await expect(customer).toBeVisible()
   await customer.click()
-  await expect(modal.getByText('E2E Mock Customer', { exact: true })).toBeVisible()
+  await expect(modal.getByText('E2E Mock Customer', { exact: true }).first()).toBeVisible()
 }
 
 const scenarios = [
@@ -213,9 +219,14 @@ test('Cashier mocked Cash, Bank, Credit and Split Confirm to Receipt flows', asy
       expect(audit.postedPayload?.p_draft?.parties?.customer_id || '', 'customer binding must be explicit').toBe(
         scenario.mode === 'credit' || scenario.mode === 'split' ? customerId : '',
       )
+      const expectedAmountPaid = scenario.mode === 'credit' ? 0 : scenario.mode === 'split' ? 500 : 1000
+      const expectedPaymentType = scenario.mode === 'bank' ? 'bank' : scenario.mode
+
       expect(audit.postedPayload?.p_draft?.totals?.grand_total).toBe(1000)
-      expect(audit.postedPayload?.p_draft?.payment?.payment_type).toBe(
-        scenario.mode === 'bank' ? 'bank' : scenario.mode,
+      expect(audit.postedPayload?.p_draft?.totals?.amount_paid).toBe(expectedAmountPaid)
+      expect(audit.postedPayload?.p_draft?.payment?.payment_type).toBe(expectedPaymentType)
+      expect(audit.postedPayload?.p_draft?.payment?.bank_account_id).toBe(
+        scenario.mode === 'bank' ? bankId : '',
       )
 
       const receiptStorage = await page.evaluate(() => JSON.parse(localStorage.getItem('pos_last_receipt') || 'null'))
@@ -224,10 +235,12 @@ test('Cashier mocked Cash, Bank, Credit and Split Confirm to Receipt flows', asy
         companyId,
         authUserId,
         totalAmount: 1000,
+        amountPaid: expectedAmountPaid,
+        paymentType: expectedPaymentType,
         items: [{ name: 'E2E Mock Product', quantity: 1, unit_price: 1000, subtotal: 1000 }],
       })
       expect(await page.evaluate(() => sessionStorage.getItem('erp2:pos:pending'))).toContain('"requests":[]')
-      expect(await page.evaluate(() => localStorage.getItem('pos_pending_receipt:' + authUserId + ':' + companyId))).not.toBeNull()
+      expect(await page.evaluate(({ authUserId, companyId }) => localStorage.getItem('pos_pending_receipt:' + authUserId + ':' + companyId), { authUserId, companyId })).not.toBeNull()
       await receiptPage.close()
     } finally {
       await audit.stop()
