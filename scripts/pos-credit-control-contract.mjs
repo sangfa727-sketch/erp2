@@ -23,7 +23,7 @@ assert.match(migration, /v_customer_type\s*=\s*'both'[\s\S]*?POS_CREDIT_BOTH_CUS
 assert.ok(migration.indexOf("v_customer_type = 'both'") < migration.indexOf('public.rpc_post_pos_sale_from_draft(p_request_id'), 'ambiguous Both-contact credit must be rejected before canonical posting')
 assert.match(migration, /REVOKE ALL ON FUNCTION public\.rpc_post_pos_sale_from_draft_v2[\s\S]*?GRANT EXECUTE ON FUNCTION public\.rpc_post_pos_sale_from_draft_v2[\s\S]*?TO authenticated/i)
 
-assert.match(payment, /select\('is_blacklisted,credit_limit,current_balance'\)/)
+assert.match(payment, /select\('contact_type,is_blacklisted,credit_limit,current_balance'\)/)
 assert.match(payment, /currentBalance \+ creditAmount > creditLimit/)
 assert.match(payment, /Blacklist Customer ကို ကြွေးဖြင့် ရောင်းချ၍မရပါ/)
 assert.match(page, /POS_CREDIT_CUSTOMER_BLACKLISTED\|POS_CREDIT_LIMIT_EXCEEDED\|POS_CREDIT_LIMIT_INVALID/)
