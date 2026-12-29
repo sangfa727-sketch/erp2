@@ -233,7 +233,7 @@ test('Cashier mocked Cash, Bank, Credit and Split Confirm to Receipt flows', asy
         items: [{ name: 'E2E Mock Product', quantity: 1, unit_price: 1000, subtotal: 1000 }],
       })
       expect(await page.evaluate(() => sessionStorage.getItem('erp2:pos:pending'))).toContain('"requests":[]')
-      expect(await page.evaluate(() => localStorage.getItem('pos_pending_receipt:' + authUserId + ':' + companyId))).not.toBeNull()
+      expect(await page.evaluate(({ authUserId, companyId }) => localStorage.getItem('pos_pending_receipt:' + authUserId + ':' + companyId), { authUserId, companyId })).not.toBeNull()
       await receiptPage.close()
     } finally {
       await audit.stop()
