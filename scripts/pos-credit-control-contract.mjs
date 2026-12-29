@@ -5,7 +5,8 @@ const migration = readFileSync('supabase/migrations/20261229130000_pos_credit_co
 const payment = readFileSync('src/components/pos/PaymentModal.tsx', 'utf8')
 const page = readFileSync('src/app/pos/page.tsx', 'utf8')
 
-const replay = migration.indexOf('if v_replay IS NOT NULL')
+const replayMatch = migration.match(/\bif\s+v_replay\s+IS\s+NOT\s+NULL\b/i)
+const replay = replayMatch?.index ?? -1
 const customerLock = migration.indexOf('FOR UPDATE')
 const creditGuard = migration.indexOf('IF v_ar > 0 THEN')
 const canonicalPost = migration.indexOf('public.rpc_post_pos_sale_from_draft(p_request_id')
