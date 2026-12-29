@@ -262,4 +262,97 @@ test.describe('Production Cashier read-only workflow interactions', () => {
     await auditPaymentModal(page, cashierMgmg)
   })
 
+
+  async function openCashierPaymentModal(page: Page, cashier: Cashier) {
+    const writes: string[] = []
+    const onRequest = (request: { url(): string; method(): string }) => {
+      const url = new URL(request.url())
+      if (!url.pathname.startsWith('/rest/v1/')) return
+      const method = request.method().toUpperCase()
+      const isRpc = url.pathname.includes('/rpc/')
+      const rpcName = url.pathname.split('/rpc/')[1] || ''
+      const mutatingRpc = /^rpc_(record|post|create|update|delete|void|cancel|adjust|receive|complete|approve|reverse)_/i.test(rpcName)
+      if ((!isRpc && ['POST', 'PATCH', 'PUT', 'DELETE'].includes(method)) || (isRpc && mutatingRpc && method !== 'GET')) {
+        writes.push(method + ' ' + url.pathname)
+      }
+    }
+    page.on('request', onRequest)
+    await page.goto('/pos', { waitUntil: 'domcontentloaded' })
+    const product = page.locator('.pos-product-card').first()
+    await expect(product).toBeVisible({ timeout: 20_000 })
+    await product.click()
+    const cart = page.locator('.erp-pos-cart').first()
+    await expect(cart.locator('button.shadow-md')).toBeVisible()
+    await cart.locator('button.shadow-md').click()
+    const modal = page.locator('.payment-task')
+    await expect(modal).toBeVisible()
+    return {
+      modal,
+      writes,
+      stopMonitoring: () => page.off('request', onRequest),
+    }
+  }
+
+  test('Cashier 001: Bank Transfer without an account is rejected locally', async ({ page }) => {
+    await login(page, cashier001)
+    const audit = await openCashierPaymentModal(page, cashier001)
+    try {
+      const { modal, writes } = audit
+      const bankMethod = modal.locator('fieldset button').filter({ hasText: /ဘဏ်|Bank/i }).first()
+      await expect(bankMethod).toBeVisible()
+      await bankMethod.click()
+      await modal.locator('.flex.gap-2 button').last().click()
+      await expect(modal.locator('p.bg-danger-bg')).toContainText('Bank account ရွေးပါ')
+      expect(writes, 'invalid Bank Transfer must not write business data').toEqual([])
+    } finally {
+      audit.stopMonitoring()
+    }
+  })
+
+  test('Cashier 001: Credit without a customer is rejected locally', async ({ page }) => {
+    await login(page, cashier001)
+    const audit = await openCashierPaymentModal(page, cashier001)
+    try {
+      const { modal, writes } = audit
+      await modal.locator('.grid.grid-cols-3 button').nth(1).click()
+      await modal.locator('.flex.gap-2 button').last().click()
+      await expect(modal.locator('p.bg-danger-bg')).toBeVisible()
+      expect(writes, 'Credit without customer must not write business data').toEqual([])
+    } finally {
+      audit.stopMonitoring()
+    }
+  })
+
+  test('Cashier 001: Split without a customer is rejected locally', async ({ page }) => {
+    await login(page, cashier001)
+    const audit = await openCashierPaymentModal(page, cashier001)
+    try {
+      const { modal, writes } = audit
+      await modal.locator('.grid.grid-cols-3 button').nth(2).click()
+      await modal.locator('.flex.gap-2 button').last().click()
+      await expect(modal.locator('p.bg-danger-bg')).toBeVisible()
+      expect(writes, 'Split without customer must not write business data').toEqual([])
+    } finally {
+      audit.stopMonitoring()
+    }
+  })
+
+  test('Cashier 001: Split with customer and zero cash is rejected locally', async ({ page }) => {
+    await login(page, cashier001)
+    const audit = await openCashierPaymentModal(page, cashier001)
+    try {
+      const { modal, writes } = audit
+      await modal.locator('.grid.grid-cols-3 button').nth(2).click()
+      await modal.getByText('Customer ရွေးရန် နှိပ်ပါ').click()
+      const customerOptions = modal.locator('.max-h-40 button')
+      await expect(customerOptions.first()).toBeVisible({ timeout: 15_000 })
+      await customerOptions.first().click()
+      await modal.locator('.flex.gap-2 button').last().click()
+      await expect(modal.locator('p.bg-danger-bg')).toBeVisible()
+      expect(writes, 'Split with zero cash must not write business data').toEqual([])
+    } finally {
+      audit.stopMonitoring()
+    }
+  })
+
 })
