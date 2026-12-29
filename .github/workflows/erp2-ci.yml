@@ -213,6 +213,8 @@ jobs:
 
       - name: POS page permission source contract
         run: node scripts/pos-page-permission-contract.mjs
+      - name: Cashier POS confirm flow source contract
+        run: node --test scripts/pos-cashier-confirm-flow-contract.test.mjs
 
       - name: POS customer credit-control source contract
         run: node scripts/pos-credit-control-contract.mjs
