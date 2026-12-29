@@ -29,7 +29,7 @@ test('Expense delete revalidates after confirmation and company lookup before is
 })
 
 test('Sales Return revalidates after idempotency preparation and before posting', () => {
-  assert.match(salesReturn, /const save = async \(\) => \{\s+if \(!pageAccess\.canActNow\(\)/)
+  assert.match(salesReturn, /const save = async \(\) => \{[\s\S]*?if \(!pageAccess\.ready \|\| !pageAccess\.allowed \|\| !modal \|\| saving \|\| !pageAccess\.canActNow\(\)\) return/)
   assert.match(salesReturn, /await getPendingRequestKey\(storageKey, requestPayload\)\s+if \(!pageAccess\.canActNow\(\)\)/)
   assert.match(salesReturn, /if \(!pageAccess\.canActNow\(\)\) \{\s+discardUnsubmittedRequest\(storageKey, idempotencyKey\)/)
   assert.match(salesReturn, /rpc_record_sales_return_v2/)
