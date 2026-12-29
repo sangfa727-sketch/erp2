@@ -187,7 +187,7 @@ for (const scenario of scenarios) {
       await receiptPage.waitForLoadState('domcontentloaded')
       await expect(receiptPage.getByText('TX-MOCK-' + scenario.mode.toUpperCase())).toBeVisible()
       await expect(receiptPage.getByText('E2E Mock Product', { exact: true })).toBeVisible()
-      await expect(receiptPage.getByText('K 1,000', { exact: true })).toBeVisible()
+      await expect(receiptPage.getByText('K 1,000', { exact: true }).first()).toBeVisible()
 
       expect(audit.postingCalls, 'one mocked POS posting RPC must be called').toBe(1)
       expect(audit.writes, 'no other business write may occur in the browser flow').toEqual([])
