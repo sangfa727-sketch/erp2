@@ -36,6 +36,7 @@ DECLARE
   v_ar numeric(18,2) := 0;
   v_existing_type text;
   v_existing_bank uuid;
+  v_customer_type text;
 BEGIN
   PERFORM public.fn_assert_manual_permission(array['pos']);
   IF v_company IS NULL THEN RAISE EXCEPTION 'No company context'; END IF;
@@ -116,8 +117,9 @@ BEGIN
   IF v_customer IS NOT NULL THEN
     SELECT coalesce(c.is_blacklisted, false),
            coalesce(c.credit_limit, 0),
-           coalesce(c.current_balance, 0)
-      INTO v_customer_blacklisted, v_customer_credit_limit, v_customer_balance
+           coalesce(c.current_balance, 0),
+           lower(coalesce(c.contact_type, ''))
+      INTO v_customer_blacklisted, v_customer_credit_limit, v_customer_balance, v_customer_type
     FROM public.contacts c
     WHERE c.id = v_customer
       AND c.company_id = v_company
@@ -152,6 +154,12 @@ BEGIN
   -- concurrent POS credit/split checkouts from exceeding the configured limit.
   v_ar := v_total - v_paid;
   IF v_ar > 0 THEN
+    -- contacts.current_balance is shared by AR and AP for contact_type='both'.
+    -- No approved AR-only opening-balance subledger exists yet, so never use
+    -- that mixed scalar to authorize new credit exposure. Fully paid sales remain valid.
+    IF v_customer_type = 'both' THEN
+      RAISE EXCEPTION 'POS_CREDIT_BOTH_CUSTOMER_UNSUPPORTED' USING ERRCODE = '23514';
+    END IF;
     IF v_customer_blacklisted THEN
       RAISE EXCEPTION 'POS_CREDIT_CUSTOMER_BLACKLISTED' USING ERRCODE = '23514';
     END IF;
