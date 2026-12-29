@@ -397,8 +397,10 @@ DECLARE
   v_stock numeric;
   v_balance numeric;
 BEGIN
+  -- Earlier replay/ledger tests intentionally consume this shared fixture product.
+  -- Reset isolated stock before credit-control assertions begin.
   UPDATE public.products
-  SET selling_price = 50, is_deleted = false
+  SET selling_price = 50, is_deleted = false, stock_qty = 100
   WHERE id = '30000000-0000-4000-8000-000000000001';
   UPDATE public.contacts
   SET is_blacklisted = true, credit_limit = 50, current_balance = 0
