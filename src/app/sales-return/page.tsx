@@ -233,7 +233,7 @@ export default function SalesReturnPage() {
     items.reduce((s:number,i:any) => s+(Number(i.return_qty)*Number(i.unit_price)),0)
 
   const save = async () => {
-    if (!pageAccess.canActNow() || !modal || saving) return
+    if (!pageAccess.ready || !pageAccess.allowed || !modal || saving || !pageAccess.canActNow()) return
     if (!modal.customer_id || modal.items.length === 0) {
       setMsg('✗ ' + tAny.sr_customer_required); return
     }
