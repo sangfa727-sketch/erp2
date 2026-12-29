@@ -126,4 +126,42 @@ test.describe('Production Cashier read-only workflow interactions', () => {
       await dateChoice.click()
     })
   })
+
+  test('Cashier 001: POS cart add, quantity change and remove stay client-side', async ({ page }) => {
+    await login(page, cashier001)
+    await page.goto('/pos', { waitUntil: 'domcontentloaded' })
+
+    const firstProduct = page.locator('.pos-product-card').first()
+    await expect(firstProduct).toBeVisible({ timeout: 20_000 })
+    const productName = (await firstProduct.locator('p').first().innerText()).trim()
+    const businessWrites: string[] = []
+    const onRequest = (request: { url(): string; method(): string }) => {
+      const url = new URL(request.url())
+      if (!url.pathname.startsWith('/rest/v1/')) return
+      const method = request.method().toUpperCase()
+      const isRpc = url.pathname.includes('/rpc/')
+      const rpcName = url.pathname.split('/rpc/')[1] || ''
+      const mutatingRpc = /^rpc_(record|post|create|update|delete|void|cancel|adjust|receive|complete|approve|reverse)_/i.test(rpcName)
+      if ((!isRpc && ['POST', 'PATCH', 'PUT', 'DELETE'].includes(method)) || (isRpc && mutatingRpc && method !== 'GET')) {
+        businessWrites.push(method + ' ' + url.pathname)
+      }
+    }
+    page.on('request', onRequest)
+    try {
+      await firstProduct.click()
+      const cart = page.locator('.erp-pos-cart').first()
+      await expect(cart.getByText(productName, { exact: true })).toBeVisible()
+      await expect(cart.locator('span.w-9')).toHaveText('1')
+
+      await cart.getByRole('button', { name: 'တိုးမည်' }).click()
+      await expect(cart.locator('span.w-9')).toHaveText('2')
+
+      await cart.getByRole('button', { name: 'Remove' }).click()
+      await expect(cart.getByText(productName, { exact: true })).toHaveCount(0)
+      expect(businessWrites, 'POS cart state changes must not write business data').toEqual([])
+    } finally {
+      page.off('request', onRequest)
+    }
+  })
+
 })
