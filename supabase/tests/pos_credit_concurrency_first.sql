@@ -5,6 +5,9 @@ SELECT set_config('app.current_company_id', '', false);
 UPDATE public.contacts
 SET is_blacklisted=false, credit_limit=50, current_balance=0
 WHERE id='50000000-0000-4000-8000-000000000001';
+-- Previous runtime assertions use this shared product; isolate concurrency stock.
+UPDATE public.products SET stock_qty=100, selling_price=50, is_deleted=false
+WHERE id='30000000-0000-4000-8000-000000000001';
 BEGIN;
 SELECT public.rpc_post_pos_sale_from_draft_v2(
   '72000000-0000-4000-8000-000000000001',
