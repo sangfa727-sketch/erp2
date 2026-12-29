@@ -204,7 +204,7 @@ test.describe('Production Cashier read-only workflow interactions', () => {
       await expect(customerOptions.first()).toBeVisible({ timeout: 15_000 })
       const selectedCustomer = (await customerOptions.first().locator('span').first().innerText()).trim()
       await customerOptions.first().click()
-      await expect(modal.getByText(selectedCustomer, { exact: true })).toBeVisible()
+      await expect(modal.getByText(selectedCustomer, { exact: true }).first()).toBeVisible()
 
       await modes.nth(0).click()
       await expect(modes.nth(0)).toHaveAttribute('aria-pressed', 'true')
