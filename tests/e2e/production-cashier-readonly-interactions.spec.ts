@@ -238,9 +238,10 @@ test.describe('Production Cashier read-only workflow interactions', () => {
       await modal.getByRole('button').filter({ hasText: /ဘဏ်|Bank/i }).last().click()
       const splitBankOption = modal.locator('div.border-t button:has(span.font-medium)').last()
       if (await splitBankOption.count()) {
-        const splitBankName = (await splitBankOption.innerText()).trim()
+        const splitBankName = (await splitBankOption.locator('span.font-medium').first().innerText()).trim()
         await splitBankOption.click()
-        await expect(modal.getByText(splitBankName, { exact: false }).first()).toBeVisible()
+        await expect(splitBankOption).toHaveClass(/bg-success-bg/)
+        await expect(splitBankOption.getByText(splitBankName, { exact: true })).toBeVisible()
       }
 
       // Intentionally stop before Confirm: no POS posting, no customer creation.
