@@ -89,6 +89,7 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
     (c.phone || '').includes(custSearch))
 
   const handleConfirm = async () => {
+    if (loading) return
     setMsg('')
     if (mode === 'credit' && !customerId) { setMsg(t.payment_err_no_customer_credit); return }
     if (mode === 'split' && !customerId) { setMsg(t.payment_err_no_customer_split); return }
@@ -98,31 +99,68 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
     if (mode === 'split' && splitCashNum >= totalAmount) { setMsg(t.payment_err_cash_too_high); return }
 
     setLoading(true)
-    let payments: { method: string; amount: number; bankAccountId?: string }[] = []
-    let amountReceived = 0
-    let paymentType = mode as string
-
-    if (mode === 'cash') {
-      if (useBankTransfer) {
-        payments = [{ method: 'bank', amount: totalAmount, bankAccountId: selectedBankId }]
-        amountReceived = totalAmount
-        paymentType = 'bank'
-      } else {
-        payments = [{ method: 'cash', amount: totalAmount }]
-        amountReceived = totalAmount
-      }
-    } else if (mode === 'credit') {
-      payments = [{ method: 'credit', amount: totalAmount }]
-      amountReceived = 0
-    } else {
-      payments = [
-        { method: splitBankId ? 'bank' : 'cash', amount: splitCashNum, bankAccountId: splitBankId || undefined },
-        { method: 'credit', amount: splitCredit },
-      ]
-      amountReceived = splitCashNum
-    }
-
     try {
+      // UI preflight is advisory; the posting RPC repeats this check under a
+      // customer row lock so stale browser data cannot bypass credit controls.
+      const creditAmount = mode === 'credit' ? totalAmount : mode === 'split' ? splitCredit : 0
+      if (creditAmount > 0) {
+        const cid = await getCompanyId()
+        if (!cid) {
+          setMsg('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပါ။')
+          return
+        }
+        const { data, error } = await supabase
+          .from('contacts')
+          .select('is_blacklisted,credit_limit,current_balance')
+          .eq('id', customerId)
+          .eq('company_id', cid)
+          .eq('is_deleted', false)
+          .maybeSingle()
+        if (error || !data) {
+          console.error('[POS Payment] customer credit preflight failed:', error)
+          setMsg('Customer ၏ Credit အချက်အလက်ကို အတည်မပြုနိုင်ပါ။')
+          return
+        }
+        const creditLimit = Number(data.credit_limit ?? 0)
+        const currentBalance = Number(data.current_balance ?? 0)
+        if (data.is_blacklisted) {
+          setMsg('Blacklist Customer ကို ကြွေးဖြင့် ရောင်းချ၍မရပါ။')
+          return
+        }
+        if (!Number.isFinite(creditLimit) || creditLimit < 0 || !Number.isFinite(currentBalance)) {
+          setMsg('Customer ၏ Credit Limit အချက်အလက် မမှန်ကန်ပါ။')
+          return
+        }
+        if (creditLimit > 0 && currentBalance + creditAmount > creditLimit) {
+          setMsg('Customer ၏ Credit Limit ကို ကျော်လွန်နေပါသည်။')
+          return
+        }
+      }
+
+      let payments: { method: string; amount: number; bankAccountId?: string }[] = []
+      let amountReceived = 0
+      let paymentType = mode as string
+
+      if (mode === 'cash') {
+        if (useBankTransfer) {
+          payments = [{ method: 'bank', amount: totalAmount, bankAccountId: selectedBankId }]
+          amountReceived = totalAmount
+          paymentType = 'bank'
+        } else {
+          payments = [{ method: 'cash', amount: totalAmount }]
+          amountReceived = totalAmount
+        }
+      } else if (mode === 'credit') {
+        payments = [{ method: 'credit', amount: totalAmount }]
+        amountReceived = 0
+      } else {
+        payments = [
+          { method: splitBankId ? 'bank' : 'cash', amount: splitCashNum, bankAccountId: splitBankId || undefined },
+          { method: 'credit', amount: splitCredit },
+        ]
+        amountReceived = splitCashNum
+      }
+
       await onConfirm({ totalAmount, amountReceived, customerId, customerName, paymentType, payments, bankAccountId: selectedBankId })
     } catch (error) {
       console.error('[POS Payment] checkout callback failed:', error)
