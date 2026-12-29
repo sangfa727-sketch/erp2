@@ -6,9 +6,7 @@ const customerId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'
 const bankId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
 const authUserId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 
-async function loginAsCashier(page: Page, request: any) {
-  await request.post(supabaseMock + '/__test/enable-valid-staff-login')
-  await request.post(supabaseMock + '/__test/enable-valid-otp')
+async function loginAsCashier(page: Page) {
   await page.addInitScript(() => {
     localStorage.setItem('staff_company_email', 'owner@example.invalid')
     localStorage.setItem('staff_company_name', 'Synthetic Test Company')
@@ -158,9 +156,15 @@ const scenarios = [
   { name: 'Split', mode: 'split' },
 ] as const
 
-for (const scenario of scenarios) {
-  test('Cashier mocked ' + scenario.name + ' Confirm to Receipt flow', async ({ page, request }) => {
-    await loginAsCashier(page, request)
+test('Cashier mocked Cash, Bank, Credit and Split Confirm to Receipt flows', async ({ page, request }) => {
+  // The shared mock server is stateful; reset and enable only the exact login path
+  // before a single login, then reuse that isolated browser session for all modes.
+  await request.post(supabaseMock + '/__test/reset')
+  await request.post(supabaseMock + '/__test/enable-valid-staff-login')
+  await request.post(supabaseMock + '/__test/enable-valid-otp')
+  await loginAsCashier(page)
+
+  for (const scenario of scenarios) {
     const audit = await installPosFixtures(page, scenario.mode)
     try {
       const modal = await prepareCartAndPayment(page)
@@ -209,8 +213,9 @@ for (const scenario of scenarios) {
       })
       expect(await page.evaluate(() => sessionStorage.getItem('erp2:pos:pending'))).toContain('"requests":[]')
       expect(await page.evaluate(() => localStorage.getItem('pos_pending_receipt:' + authUserId + ':' + companyId))).not.toBeNull()
+      await receiptPage.close()
     } finally {
       audit.stop()
     }
-  })
-}
+  }
+})
