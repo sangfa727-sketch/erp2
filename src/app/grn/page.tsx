@@ -375,7 +375,10 @@ export default function GRNPage() {
     })
   }
 
-  if (permissionsReady && !canViewGrn) {
+  if (!permissionsReady) {
+    return <AppLayout><div role="status" className="p-6 text-sm text-ink-secondary">Permission စစ်ဆေးနေသည်...</div></AppLayout>
+  }
+  if (!canViewGrn) {
     return <AppLayout><div role="alert" className="p-6 text-sm text-danger">လုပ်ပိုင်ခွင့် မရှိပါ။ GRN Permission လိုအပ်ပါသည်။</div></AppLayout>
   }
 
