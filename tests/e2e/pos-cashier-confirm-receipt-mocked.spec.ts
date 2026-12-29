@@ -92,11 +92,32 @@ async function installPosFixtures(page: Page, scenario: string) {
     })
   })
 
+  await page.route('**/rest/v1/rpc/rpc_get_pos_receipt_v1', async route => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        status: 'POSTED',
+        transactionId: 'TX-MOCK-' + scenario.toUpperCase(),
+        companyId,
+        authUserId,
+        companyName: 'Currency E2E Company',
+        items: [{ name: 'E2E Mock Product', quantity: 1, unit_price: 1000, subtotal: 1000 }],
+        totalAmount: 1000,
+        amountPaid: scenario === 'credit' ? 0 : scenario === 'split' ? 500 : 1000,
+        customerName: scenario === 'credit' || scenario === 'split' ? 'E2E Mock Customer' : '',
+        paymentType: scenario === 'bank' ? 'bank' : scenario,
+        createdAt: new Date().toISOString(),
+        createdAtMs: Date.now(),
+      }),
+    })
+  })
+
   const onRequest = (request: { url(): string; method(): string }) => {
     const url = new URL(request.url())
     if (!url.pathname.startsWith('/rest/v1/')) return
     if (request.method().toUpperCase() === 'GET') return
-    if (url.pathname === '/rest/v1/rpc/rpc_post_pos_sale_from_draft_v2') return
+    if (url.pathname === '/rest/v1/rpc/rpc_post_pos_sale_from_draft_v2' || url.pathname === '/rest/v1/rpc/rpc_get_pos_receipt_v1') return
     writes.push(request.method().toUpperCase() + ' ' + url.pathname)
   }
   page.on('request', onRequest)
@@ -186,7 +207,7 @@ for (const scenario of scenarios) {
         totalAmount: 1000,
         items: [{ name: 'E2E Mock Product', quantity: 1, unit_price: 1000, subtotal: 1000 }],
       })
-      expect(await page.evaluate(() => localStorage.getItem('erp2:pos:pending'))).toBeNull()
+      expect(await page.evaluate(() => sessionStorage.getItem('erp2:pos:pending'))).toContain('"requests":[]')
       expect(await page.evaluate(() => localStorage.getItem('pos_pending_receipt:' + authUserId + ':' + companyId))).not.toBeNull()
     } finally {
       audit.stop()
