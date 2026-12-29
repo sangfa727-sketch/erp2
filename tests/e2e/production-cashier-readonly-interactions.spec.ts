@@ -164,4 +164,70 @@ test.describe('Production Cashier read-only workflow interactions', () => {
     }
   })
 
+  async function auditPaymentModal(page: Page, cashier: Cashier) {
+    const businessWrites: string[] = []
+    const onRequest = (request: { url(): string; method(): string }) => {
+      const url = new URL(request.url())
+      if (!url.pathname.startsWith('/rest/v1/')) return
+      const method = request.method().toUpperCase()
+      const isRpc = url.pathname.includes('/rpc/')
+      const rpcName = url.pathname.split('/rpc/')[1] || ''
+      const mutatingRpc = /^rpc_(record|post|create|update|delete|void|cancel|adjust|receive|complete|approve|reverse)_/i.test(rpcName)
+      if ((!isRpc && ['POST', 'PATCH', 'PUT', 'DELETE'].includes(method)) || (isRpc && mutatingRpc && method !== 'GET')) {
+        businessWrites.push(method + ' ' + url.pathname)
+      }
+    }
+    const onDialog = (dialog: { dismiss(): Promise<void> }) => dialog.dismiss()
+    page.on('request', onRequest)
+    page.on('dialog', onDialog)
+    try {
+      await page.goto('/pos', { waitUntil: 'domcontentloaded' })
+      const product = page.locator('.pos-product-card').first()
+      await expect(product).toBeVisible({ timeout: 20_000 })
+      await product.click()
+      const cart = page.locator('.erp-pos-cart')
+      await expect(cart.locator('button.shadow-md')).toBeVisible()
+      await cart.locator('button.shadow-md').click()
+
+      const modal = page.locator('.payment-task')
+      await expect(modal).toBeVisible()
+      const modes = modal.locator('.grid.grid-cols-3 button')
+      await expect(modes).toHaveCount(3)
+
+      // Customer list is read-only. Never use the Add New Customer action.
+      await modes.nth(1).click()
+      await modal.getByText('Customer ရွေးရန် နှိပ်ပါ').click()
+      const customerOptions = modal.locator('.max-h-40 button')
+      await expect(customerOptions.first()).toBeVisible({ timeout: 15_000 })
+      const selectedCustomer = (await customerOptions.first().innerText()).trim()
+      await customerOptions.first().click()
+      await expect(modal.getByText(selectedCustomer, { exact: true })).toBeVisible()
+
+      await modes.nth(0).click()
+      await expect(modes.nth(0)).toHaveAttribute('aria-pressed', 'true')
+      await modes.nth(1).click()
+      await expect(modes.nth(1)).toHaveAttribute('aria-pressed', 'true')
+      await expect(modal.getByText(/ကြွေးစာရင်းသွင်းမည်/)).toBeVisible()
+      await modes.nth(2).click()
+      await expect(modes.nth(2)).toHaveAttribute('aria-pressed', 'true')
+      await expect(modal.locator('input[placeholder="0"]')).toBeVisible()
+
+      // Intentionally stop before Confirm: no POS posting, no customer creation.
+      expect(businessWrites, cashier.label + ' Payment Modal interactions must remain read-only').toEqual([])
+    } finally {
+      page.off('request', onRequest)
+      page.off('dialog', onDialog)
+    }
+  }
+
+  test('Cashier 001: Customer selection and Cash/Credit/Split modal stay read-only', async ({ page }) => {
+    await login(page, cashier001)
+    await auditPaymentModal(page, cashier001)
+  })
+
+  test('Cashier mgmg: Customer selection and Cash/Credit/Split modal stay read-only', async ({ page }) => {
+    await login(page, cashierMgmg)
+    await auditPaymentModal(page, cashierMgmg)
+  })
+
 })
