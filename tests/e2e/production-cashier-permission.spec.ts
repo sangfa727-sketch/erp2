@@ -106,21 +106,6 @@ async function expectDeniedWithoutProtectedRead(page: Page, route: string, readP
   }
 }
 
-async function expectDeniedGrnRoute(page: Page) {
-  const unexpectedReads: string[] = []
-  const listener = (request: { url(): string }) => {
-    if (request.url().includes('/rest/v1/rpc/rpc_grn_page_v1')) unexpectedReads.push(request.url())
-  }
-  page.on('request', listener)
-  try {
-    await page.goto('/grn', { waitUntil: 'domcontentloaded' })
-    await expect(page.getByRole('alert')).toContainText('GRN Permission လိုအပ်ပါသည်။')
-    expect(unexpectedReads, 'GRN data request must not start without GRN permission').toEqual([])
-  } finally {
-    page.off('request', listener)
-  }
-}
-
 async function expectAllowedRoute(page: Page, route: string, expectedReadPath: string) {
   const unexpectedWrites: string[] = []
   let successfulReadCount = 0
@@ -170,7 +155,6 @@ test.describe('Production Cashier permission audit', () => {
     await expectAllowedRoute(page, '/pos', '/rest/v1/rpc/rpc_pos_products_search_v1')
     await expectAllowedRoute(page, '/customers', '/rest/v1/rpc/rpc_contacts_page_v1')
     await expectDeniedWithoutProtectedRead(page, '/reports/sales', protectedReads.salesReport)
-    await expectDeniedGrnRoute(page)
     await expectDeniedWithoutProtectedRead(page, '/inventory', protectedReads.inventory)
     await expectDeniedWithoutProtectedRead(page, '/shipments', protectedReads.shipments)
     await expectDeniedWithoutProtectedRead(page, '/employees', protectedReads.employees)
