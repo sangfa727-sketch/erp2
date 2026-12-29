@@ -167,7 +167,7 @@ async function selectCustomer(modal: ReturnType<Page['locator']>) {
   const customer = modal.locator('.max-h-40 button').filter({ hasText: 'E2E Mock Customer' })
   await expect(customer).toBeVisible()
   await customer.click()
-  await expect(modal.getByText('E2E Mock Customer', { exact: true })).toBeVisible()
+  await expect(modal.getByText('E2E Mock Customer', { exact: true }).first()).toBeVisible()
 }
 
 const scenarios = [
