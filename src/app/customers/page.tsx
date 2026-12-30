@@ -115,7 +115,7 @@ export default function CustomersPage() {
   }, [search, showBlacklist, pageAccess.ready, pageAccess.allowed])
 
   const handleSave = async () => {
-    if (!pageAccessRef.current.canActNow()) return
+    if (!pageAccessRef.current.canActNow() || !arAccessRef.current.ready) return
     if (!String(modal?.contact_name || '').trim()) { setMsg('နာမည် ထည့်ပါ'); return }
     const saveRequestId = ++saveRequestRef.current
     setSaving(true)
@@ -327,16 +327,16 @@ export default function CustomersPage() {
                   className="material-control flex-1 min-h-[48px] bg-yellow-500 text-white rounded-xl text-xs font-medium hover:bg-yellow-600 transition-colors">
                   {t.btn_edit}
                 </button>
-                <button onClick={() => toggleBlacklist(c)}
+                {arAccess.allowed && <button onClick={() => toggleBlacklist(c)}
                   className={`flex-1 py-2 min-h-11 rounded-xl text-xs font-medium transition-all active:scale-95 ${
                     c.is_blacklisted ? 'bg-green-500 text-white hover:bg-green-600' : 'bg-surface-3 text-ink-secondary hover:bg-surface-2'
                   }`}>
                   {c.is_blacklisted ? <><Check className="inline w-3.5 h-3.5" /> ဖြုတ်</> : <><Ban className="inline w-3.5 h-3.5" /> Blacklist</>}
-                </button>
-                <button onClick={() => handleDelete(c.id)} 
+                </button>}
+                {arAccess.allowed && <button onClick={() => handleDelete(c.id)} 
                   className="material-control min-h-[48px] px-4 bg-red-500 text-white rounded-xl text-xs font-medium hover:bg-red-600 transition-colors">
                   {t.btn_delete}
-                </button>
+                </button>}
               </div>
             </div>
           ))}
@@ -393,16 +393,16 @@ export default function CustomersPage() {
                           className="px-3 py-1.5 bg-yellow-500 text-white rounded-lg text-xs font-medium hover:bg-yellow-600 transition-colors min-h-11 active:scale-95">
                           {t.btn_edit}
                         </button>
-                        <button onClick={() => toggleBlacklist(c)}
+                        {arAccess.allowed && <button onClick={() => toggleBlacklist(c)}
                           className={`px-3 py-1.5 min-h-11 rounded-lg text-xs font-medium transition-colors active:scale-95 ${
                             c.is_blacklisted ? 'bg-green-500 text-white hover:bg-green-600' : 'bg-surface-3 text-ink-secondary hover:bg-surface-2'
                           }`}>
                           {c.is_blacklisted ? 'ဖြုတ်' : <Ban className="inline w-3.5 h-3.5" />}
-                        </button>
-                        <button onClick={() => handleDelete(c.id)} 
+                        </button>}
+                        {arAccess.allowed && <button onClick={() => handleDelete(c.id)} 
                           className="px-3 py-1.5 bg-red-500 text-white rounded-lg text-xs font-medium hover:bg-red-600 transition-colors min-h-11 active:scale-95">
                           {t.btn_delete}
-                        </button>
+                        </button>}
                       </div>
                     </td>
                   </tr>
@@ -484,7 +484,7 @@ export default function CustomersPage() {
                >
                 {t.btn_cancel}
               </button>
-              <Button variant="primary" size="lg" onClick={handleSave} disabled={saving} className="flex-1">
+              <Button variant="primary" size="lg" onClick={handleSave} disabled={saving || !arAccess.ready} className="flex-1">
                 {saving ? 'သိမ်းနေသည်...' : '✓ ' + t.btn_save}
               </Button>
             </div>
