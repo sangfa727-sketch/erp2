@@ -26,6 +26,7 @@ test('contacts finance columns are not directly selectable by authenticated clie
 })
 test('contacts finance RPC requires AR for Customers and AP for Suppliers',()=>{
   assert.ok(migration.includes('SECURITY DEFINER'))
+  assert.ok(migration.includes('SET search_path = pg_catalog, extensions, public, pg_temp'))
   assert.ok(migration.includes("WHEN 'Customer' THEN public.fn_has_manual_permission(ARRAY['ar']::text[])"))
   assert.ok(migration.includes("WHEN 'Supplier' THEN public.fn_has_manual_permission(ARRAY['ap']::text[])"))
   assert.ok(migration.includes('p_company_id IS DISTINCT FROM public.get_my_company_id()'))
