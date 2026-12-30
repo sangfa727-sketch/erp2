@@ -85,6 +85,7 @@ export default function DashboardPage() {
   const [isAdmin, setIsAdmin] = useState(false)
   const [isOwner, setIsOwner] = useState(false)
   const [permissionsReady, setPermissionsReady] = useState(false)
+  const [permissionRevision, setPermissionRevision] = useState(0)
   const supabase = createClient()
   const { t, lang } = useI18n()
   const canView = (key: string) =>
@@ -135,6 +136,20 @@ export default function DashboardPage() {
     }
 
     void loadPermissions()
+    const handlePermissionsUpdated = () => {
+      // Revoke the dashboard's cached capability immediately while the
+      // authoritative profile/grants are reloaded.
+      permissionRequest += 1
+      setPermissions([])
+      setIsAdmin(false)
+      setIsOwner(false)
+      setCompanyId('')
+      setPermissionsReady(false)
+      setPermissionRevision(value => value + 1)
+      if (authReloadTimer) clearTimeout(authReloadTimer)
+      authReloadTimer = setTimeout(() => { void loadPermissions() }, 0)
+    }
+    window.addEventListener('permissions-updated', handlePermissionsUpdated)
     const { data: { subscription: authSubscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (event !== 'SIGNED_IN' && event !== 'SIGNED_OUT') return
       const nextUserId = session?.user?.id || null
@@ -152,13 +167,14 @@ export default function DashboardPage() {
     return () => {
       cancelled = true
       authSubscription.unsubscribe()
+      window.removeEventListener('permissions-updated', handlePermissionsUpdated)
       if (authReloadTimer) clearTimeout(authReloadTimer)
     }
   }, [])
 
   const permKey = permissions.slice().sort().join(',')
   const cacheKey = permissionsReady && companyId
-    ? `dashboard:${companyId}:${range}:${isOwner ? 'owner' : isAdmin ? 'admin' : 'staff'}:${permKey}`
+    ? `dashboard:${companyId}:${range}:${isOwner ? 'owner' : isAdmin ? 'admin' : 'staff'}:${permKey}:revision-${permissionRevision}`
     : 'dashboard:pending'
 
   // Dashboard data via the shared 30s cache (lib/cache.ts useCachedFetch):
