@@ -108,10 +108,12 @@ async function expectDeniedWithoutProtectedRead(page: Page, route: string, readP
 
 async function expectAllowedRoute(page: Page, route: string, expectedReadPath: string) {
   const unexpectedWrites: string[] = []
-  let successfulReadCount = 0
+  const matchingRequests: string[] = []
+  const matchingResponses: string[] = []
   const requestListener = (request: { url(): string; method(): string }) => {
     const url = new URL(request.url())
     const method = request.method().toUpperCase()
+    if (url.pathname.includes(expectedReadPath)) matchingRequests.push(method + ' ' + url.pathname)
     if (!url.pathname.startsWith('/rest/v1/')) return
     const isRpc = url.pathname.includes('/rpc/')
     const rpcName = url.pathname.split('/rpc/')[1] || ''
@@ -121,9 +123,7 @@ async function expectAllowedRoute(page: Page, route: string, expectedReadPath: s
     }
   }
   const responseListener = (response: { url(): string; status(): number }) => {
-    if (response.url().includes(expectedReadPath) && response.status() >= 200 && response.status() < 400) {
-      successfulReadCount += 1
-    }
+    if (response.url().includes(expectedReadPath)) matchingResponses.push(String(response.status()))
   }
   page.on('request', requestListener)
   page.on('response', responseListener)
@@ -132,7 +132,24 @@ async function expectAllowedRoute(page: Page, route: string, expectedReadPath: s
     await expect(page).not.toHaveURL(/\/unauthorized$/)
     await expect(page).not.toHaveURL(/\/staff-login$/)
     await expect(page.locator('main').first()).toBeVisible()
-    await expect.poll(() => successfulReadCount, { message: 'expected allowed page read: ' + expectedReadPath }).toBeGreaterThan(0)
+    try {
+      await expect.poll(
+        () => matchingResponses.some((status) => Number(status) >= 200 && Number(status) < 400),
+        { timeout: 15_000, message: 'expected successful allowed page read: ' + expectedReadPath },
+      ).toBe(true)
+    } catch {
+      const pageAlert = await page.getByRole('alert').allTextContents().catch(() => [])
+      throw new Error(
+        'Allowed route read diagnostic: ' + JSON.stringify({
+          route,
+          expectedReadPath,
+          matchingRequests,
+          matchingResponseStatuses: matchingResponses,
+          pageAlerts: pageAlert,
+          finalUrl: page.url(),
+        }),
+      )
+    }
     expect(unexpectedWrites, 'business data write attempted while opening read-only route ' + route).toEqual([])
   } finally {
     page.off('request', requestListener)
