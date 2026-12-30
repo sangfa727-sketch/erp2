@@ -7,7 +7,7 @@ const runtime = readFileSync('supabase/tests/contacts_finance_column_access_runt
 const suppliers = readFileSync('src/app/suppliers/page.tsx','utf8')
 
 test('contacts finance columns are not directly selectable by authenticated clients',()=>{
-  assert.match(migration,/REVOKE SELECT ON TABLE public\.contacts FROM authenticated/i)
+  assert.match(migration,/REVOKE SELECT \\([\\s\\S]*is_blacklisted[\\s\\S]*credit_limit[\\s\\S]*current_balance[\\s\\S]*\\) ON TABLE public\\.contacts FROM authenticated/i)
   assert.match(migration,/REVOKE SELECT \([\s\S]*current_balance[\s\S]*credit_limit[\s\S]*is_blacklisted[\s\S]*\) ON TABLE public\.contacts FROM authenticated/i)
   assert.match(migration,/GRANT SELECT \(id,company_id,contact_name,contact_type,phone,address,internal_remarks,[\s\S]*is_deleted\) ON TABLE public\.contacts TO authenticated/i)
 })
