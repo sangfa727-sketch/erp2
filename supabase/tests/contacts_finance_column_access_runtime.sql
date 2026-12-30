@@ -30,6 +30,12 @@ BEGIN
      OR NOT has_column_privilege('authenticated','public.contacts','is_deleted','SELECT') THEN
     RAISE EXCEPTION 'Required basic contacts profile SELECT grants are missing';
   END IF;
+  IF has_column_privilege('authenticated','public.contacts','credit_limit','UPDATE')
+     OR has_column_privilege('authenticated','public.contacts','credit_days','UPDATE')
+     OR has_column_privilege('authenticated','public.contacts','is_blacklisted','UPDATE')
+     OR has_column_privilege('authenticated','public.contacts','blacklist_reason','UPDATE') THEN
+    RAISE EXCEPTION 'Authenticated retains direct UPDATE on protected contacts finance attributes';
+  END IF;
   IF has_function_privilege('anon',v_oid,'EXECUTE') THEN
     RAISE EXCEPTION 'Anonymous contacts RPC execution must remain denied';
   END IF;
@@ -121,4 +127,70 @@ BEGIN
   END IF;
 END;
 $supplier_ap$;
+
+-- Direct finance mutation is denied; scoped mutation RPCs require AR/AP.
+SELECT set_config('request.jwt.claim.sub','55555555-5555-4555-8555-555555555555',false);
+DO $customer_write_denied$
+DECLARE v_denied boolean:=false;
+BEGIN
+  BEGIN
+    UPDATE public.contacts SET credit_limit=900000
+    WHERE id='aaaaaaaa-0000-4000-8000-000000000088';
+  EXCEPTION WHEN insufficient_privilege THEN v_denied:=true;
+  END;
+  IF NOT v_denied THEN RAISE EXCEPTION 'Customer-only user directly changed credit_limit'; END IF;
+  v_denied:=false;
+  BEGIN
+    PERFORM public.rpc_update_customer_v1(
+      'aaaaaaaa-0000-4000-8000-000000000088','Directory redaction fixture','09-888',
+      'Tenant A','Private finance note',900000,30,true
+    );
+  EXCEPTION WHEN insufficient_privilege THEN v_denied:=true;
+  END;
+  IF NOT v_denied THEN RAISE EXCEPTION 'Customer-only user invoked AR finance mutation RPC'; END IF;
+END;
+$customer_write_denied$;
+
+SELECT set_config('request.jwt.claim.sub','77777777-7777-4777-8777-777777777777',false);
+DO $customer_ar_write$
+DECLARE v_result jsonb;
+BEGIN
+  v_result:=public.rpc_update_customer_v1(
+    'aaaaaaaa-0000-4000-8000-000000000088','Directory redaction fixture updated','09-888',
+    'Tenant A','Private finance note',600000,45,false
+  );
+  IF coalesce(v_result->>'success','false')<>'true' THEN
+    RAISE EXCEPTION 'AR-authorized Customer finance update failed: %',v_result;
+  END IF;
+END;
+$customer_ar_write$;
+
+SELECT set_config('request.jwt.claim.sub','44444444-4444-4444-8444-444444444444',false);
+DO $supplier_write_denied$
+DECLARE v_denied boolean:=false;
+BEGIN
+  BEGIN
+    PERFORM public.rpc_update_supplier_v1(
+      'aaaaaaaa-0000-4000-8000-000000000066','Supplier payable redaction fixture','09-066',
+      'Tenant A','Supplier finance note',900000
+    );
+  EXCEPTION WHEN insufficient_privilege THEN v_denied:=true;
+  END;
+  IF NOT v_denied THEN RAISE EXCEPTION 'Supplier-only user changed AP credit limit'; END IF;
+END;
+$supplier_write_denied$;
+
+SELECT set_config('request.jwt.claim.sub','88888888-8888-4888-8888-888888888888',false);
+DO $supplier_ap_write$
+DECLARE v_result jsonb;
+BEGIN
+  v_result:=public.rpc_update_supplier_v1(
+    'aaaaaaaa-0000-4000-8000-000000000066','Supplier payable redaction fixture updated','09-066',
+    'Tenant A','Supplier finance note',800000
+  );
+  IF coalesce(v_result->>'success','false')<>'true' THEN
+    RAISE EXCEPTION 'AP-authorized Supplier finance update failed: %',v_result;
+  END IF;
+END;
+$supplier_ap_write$;
 RESET ROLE;
