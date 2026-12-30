@@ -30,7 +30,8 @@ BEGIN
     'customer-profile-create-0001','Customer-only Profile','09-555','Pyin Oo Lwin','Profile notes'
   );
   v_id := (v_created->'contact'->>'id')::uuid;
-  IF coalesce((v_created->>'success')::boolean,false) IS NOT TRUE OR v_id IS NULL THEN
+  IF coalesce((v_created->>'success')::boolean,false) IS NOT TRUE OR v_id IS NULL
+     OR (v_created->'contact') ?| ARRAY['current_balance','credit_limit','credit_days','is_blacklisted','company_id','is_deleted'] THEN
     RAISE EXCEPTION 'Customers-only staff could not create a basic customer profile';
   END IF;
   SELECT * INTO v_row FROM public.contacts WHERE id=v_id;
@@ -60,6 +61,9 @@ BEGIN
 
   PERFORM public.rpc_update_customer_profile_v1(v_id,'Updated Profile','09-556','Mandalay','Updated notes');
   SELECT * INTO v_row FROM public.contacts WHERE id=v_id;
+  IF (public.rpc_update_customer_profile_v1(v_id,'Updated Profile','09-556','Mandalay','Updated notes')->'contact') ?| ARRAY['current_balance','credit_limit','credit_days','is_blacklisted','company_id','is_deleted'] THEN
+    RAISE EXCEPTION 'Customer-only update response leaked protected contact attributes';
+  END IF;
   IF v_row.contact_name <> 'Updated Profile' OR v_row.phone <> '09-556'
      OR v_row.address <> 'Mandalay' OR v_row.internal_remarks <> 'Updated notes'
      OR v_row.credit_limit <> 0 OR v_row.credit_days <> 0
