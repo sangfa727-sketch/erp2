@@ -59,3 +59,23 @@ test('Customer directory RPC redacts AR and blacklist response fields without AR
   assert.match(page, /arAccess\.allowed && <button onClick=\{\(\) => setShowBlacklist/)
   assert.match(page, /arAccess\.allowed && c\.is_blacklisted/)
 })
+
+test('POS Cart creates new customers through the customer-only profile RPC', () => {
+  const cart = readFileSync('src/components/pos/Cart.tsx', 'utf8')
+  assert.ok(cart.includes("rpc('rpc_create_customer_profile_v1'"))
+  assert.ok(cart.includes('p_idempotency_key: requestKey'))
+  assert.ok(cart.includes('p_contact_name: newName.trim()'))
+  assert.ok(cart.includes('p_phone: newPhone.trim() || null'))
+  assert.doesNotMatch(cart, /rpc\('rpc_create_contact_v1'/)
+  assert.doesNotMatch(cart, /p_credit_limit:|p_credit_days:/)
+})
+
+test('POS client never reads Customer finance or blacklist attributes', () => {
+  const cart = readFileSync('src/components/pos/Cart.tsx', 'utf8')
+  const payment = readFileSync('src/components/pos/PaymentModal.tsx', 'utf8')
+  for (const source of [cart, payment]) {
+    assert.doesNotMatch(source, /\.from\(['"]contacts['"]\)\s*\.select\(['"`][^'"`]*(credit_limit|current_balance|is_blacklisted)[^'"`]*['"`]\)/)
+  }
+  assert.match(cart, /selectCustomer = \(c: Contact\)/)
+  assert.match(payment, /Credit\/blacklist\/limit enforcement is server-authoritative/)
+})

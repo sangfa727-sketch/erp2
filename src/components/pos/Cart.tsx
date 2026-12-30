@@ -83,26 +83,12 @@ const Cart: React.FC<CartProps> = ({ items, onRemove, onUpdateQuantity, onChecko
     setSearch(''); setShowNewForm(false); setNewName(''); setNewPhone('')
     loadCustomers(); setShowModal(true)
   }
-  const selectCustomer = async (c: any) => {
-    try {
-      const companyId = await getCompanyId()
-      if (!companyId) throw new Error('Missing company context')
-      const { data, error } = await supabase.from('contacts')
-        .select('is_blacklisted,credit_limit,current_balance')
-        .eq('id', c.id).eq('company_id', companyId).single()
-      if (error) throw error
-      setCustomerId(c.id)
-      setCustomerName(c.contact_name)
-      setShowModal(false)
-      if (data?.is_blacklisted) {
-        alert(c.contact_name + ' သည် Blacklist ဖြစ်နေသည်။\nကြွေးဖြင့် ရောင်းချမည် မဟုတ်ပါ။')
-      } else if (data && data.credit_limit > 0 && data.current_balance >= data.credit_limit) {
-        alert('Credit Limit ကျော်နေသည်\n' + c.contact_name + ' ၏ ကြွေးကျန်: K ' + Number(data.current_balance).toLocaleString() + '\nLimit: K ' + Number(data.credit_limit).toLocaleString())
-      }
-    } catch (error) {
-      console.error('[POS Cart] customer validation failed:', error)
-      alert('Customer အချက်အလက်ကို အတည်မပြုနိုင်ပါ။')
-    }
+  // Finance/blacklist attributes are intentionally not read by the POS client.
+  // The authoritative posting RPC validates credit under a customer row lock.
+  const selectCustomer = (c: Contact) => {
+    setCustomerId(c.id)
+    setCustomerName(c.contact_name)
+    setShowModal(false)
   }
   const clearCustomer = () => { setCustomerId(''); setCustomerName('') }
   const filtered = customers.filter(c =>
@@ -116,14 +102,11 @@ const Cart: React.FC<CartProps> = ({ items, onRemove, onUpdateQuantity, onChecko
       if (!companyId) throw new Error('Missing company context')
       const requestKey = createRequestKeyRef.current || crypto.randomUUID()
       createRequestKeyRef.current = requestKey
-      const { data, error } = await supabase.rpc('rpc_create_contact_v1', {
+      const { data, error } = await supabase.rpc('rpc_create_customer_profile_v1', {
         p_idempotency_key: requestKey,
         p_contact_name: newName.trim(),
-        p_contact_type: 'Customer',
         p_phone: newPhone.trim() || null,
         p_address: null,
-        p_credit_limit: 0,
-        p_credit_days: 0,
         p_internal_remarks: null,
       })
       if (error) throw error
