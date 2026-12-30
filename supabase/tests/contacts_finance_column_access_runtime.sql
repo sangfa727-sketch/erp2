@@ -48,11 +48,11 @@ VALUES
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','55555555-5555-4555-8555-555555555555',false);
 DO $customer_only$
-DECLARE v_result jsonb; v_row jsonb; v_direct uuid; v_denied boolean:=false;
+DECLARE v_result jsonb; v_row jsonb; v_direct numeric; v_profile_id uuid; v_denied boolean:=false;
 BEGIN
-  SELECT id INTO v_direct FROM public.contacts
+  SELECT id INTO v_profile_id FROM public.contacts
   WHERE id='aaaaaaaa-0000-4000-8000-000000000088';
-  IF v_direct IS NOT NULL THEN RAISE EXCEPTION 'Unexpected direct profile lookup result'; END IF;
+  IF v_profile_id IS NULL THEN RAISE EXCEPTION 'Basic profile SELECT was unexpectedly denied'; END IF;
   BEGIN
     SELECT current_balance INTO v_direct FROM public.contacts
     WHERE id='aaaaaaaa-0000-4000-8000-000000000088';
