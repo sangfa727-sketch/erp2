@@ -303,7 +303,7 @@ export default function CustomersPage() {
                   <span className="text-xs bg-danger-bg text-danger px-2 py-0.5 rounded-full inline-flex items-center gap-1"><Ban className="w-3 h-3" />Blacklist</span>
                 )}
               </div>
-              <div className="flex justify-between items-center text-sm mb-3">
+              {arAccess.allowed && <div className="flex justify-between items-center text-sm mb-3">
                 <div>
                   <span className="text-xs text-ink-secondary">{t.col_balance} </span>
                   {Number(c.current_balance) > 0 ? (
@@ -321,7 +321,7 @@ export default function CustomersPage() {
                     {c.credit_days > 0 && <span className="ml-1">/ {c.credit_days} ရက်</span>}
                   </div>
                 )}
-              </div>
+              </div>}
               <div className="flex gap-2">
                 <button onClick={() => { if (pageAccessRef.current.canActNow()) setModal({...c}) }} 
                   className="material-control flex-1 min-h-[48px] bg-yellow-500 text-white rounded-xl text-xs font-medium hover:bg-yellow-600 transition-colors">
@@ -354,16 +354,16 @@ export default function CustomersPage() {
                   <th className="text-left p-3 font-semibold text-ink-secondary">{t.col_name}</th>
                   <th className="text-left p-3 font-semibold text-ink-secondary">{t.col_phone}</th>
                   <th className="text-left p-3 font-semibold text-ink-secondary">{t.col_address}</th>
-                  <th className="text-right p-3 font-semibold text-ink-secondary">{t.col_balance}</th>
-                  <th className="text-right p-3 font-semibold text-ink-secondary">Credit Limit</th>
+                  {arAccess.allowed && <><th className="text-right p-3 font-semibold text-ink-secondary">{t.col_balance}</th>
+                  <th className="text-right p-3 font-semibold text-ink-secondary">Credit Limit</th></>}
                   <th className="text-center p-3 font-semibold text-ink-secondary">{t.col_action}</th>
                 </tr>
               </thead>
               <tbody>
                 {loading && contacts.length === 0 ? (
-                  <tr><td colSpan={6} className="text-center p-8 text-ink-secondary">{t.loading}</td></tr>
+                  <tr><td colSpan={arAccess.allowed ? 6 : 4} className="text-center p-8 text-ink-secondary">{t.loading}</td></tr>
                 ) : filtered.length === 0 ? (
-                  <tr><td colSpan={6} className="text-center p-8 text-ink-secondary">{t.no_data}</td></tr>
+                  <tr><td colSpan={arAccess.allowed ? 6 : 4} className="text-center p-8 text-ink-secondary">{t.no_data}</td></tr>
                 ) : filtered.map(c => (
                   <tr key={c.id}
                     className={`transition-colors border-b border-line ${c.is_blacklisted ? 'bg-danger-bg' : 'hover:bg-surface-2'}`}>
@@ -373,6 +373,7 @@ export default function CustomersPage() {
                     </td>
                     <td className="p-3 text-ink-secondary">{c.phone || '-'}</td>
                     <td className="p-3 text-xs text-ink-secondary">{c.address || '-'}</td>
+                    {arAccess.allowed && <>
                     <td className="p-3 text-right">
                       {Number(c.current_balance) > 0 ? (
                         <Link href={`/finance/ar?customer=${c.id}`}
@@ -387,6 +388,7 @@ export default function CustomersPage() {
                       {c.credit_limit > 0 ? 'K ' + Number(c.credit_limit).toLocaleString() : '-'}
                       {c.credit_days > 0 && <span className="text-xs ml-1 text-ink-secondary"> /{c.credit_days}ရက်</span>}
                     </td>
+                    </>}
                     <td className="p-3 text-center">
                       <div className="flex gap-1 justify-center">
                         <button onClick={() => { if (pageAccessRef.current.canActNow()) setModal({...c}) }} 
