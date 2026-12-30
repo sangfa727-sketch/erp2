@@ -130,6 +130,8 @@ jobs:
 
       - name: Customer-only profile CRUD source contract
         run: node --test scripts/customer-only-profile-contract.test.mjs
+      - name: Contacts finance column access source contract
+        run: node --test scripts/contacts-finance-column-access-contract.test.mjs
 
       - name: Secure contact creation PostgreSQL runtime
         env:
