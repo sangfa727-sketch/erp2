@@ -16,9 +16,9 @@ import { usePagePermission, usePageRequestGuard } from '@/lib/use-page-permissio
 
 interface Contact {
   id: string; contact_name: string; contact_type: string
-  phone: string; address: string; current_balance: number
-  credit_limit: number; credit_days: number
-  internal_remarks: string; is_blacklisted: boolean
+  phone: string; address: string; current_balance: number | null
+  credit_limit: number | null; credit_days: number | null
+  internal_remarks: string; is_blacklisted: boolean | null
 }
 
 const EMPTY = {
@@ -29,6 +29,9 @@ const EMPTY = {
 
 export default function CustomersPage() {
   const pageAccess = usePagePermission('customers')
+  const arAccess = usePagePermission('ar')
+  const arAccessRef = useRef(arAccess)
+  arAccessRef.current = arAccess
   const requestGuard = usePageRequestGuard()
   const pageAccessRef = useRef(pageAccess)
   pageAccessRef.current = pageAccess
@@ -107,12 +110,24 @@ export default function CustomersPage() {
       setMsg(''); setLoading(false)
       return
     }
+    if (!arAccess.ready) {
+      requestGuard.invalidate()
+      setContacts(previous => previous.map(contact => ({
+        ...contact, current_balance: null, credit_limit: null,
+        credit_days: null, is_blacklisted: null,
+      })))
+      setTotalBalance(0)
+      setTotalWithDebt(0)
+      setShowBlacklist(false)
+      setLoading(false)
+      return
+    }
     const timer = setTimeout(() => { void fetchAll(1, false, search, showBlacklist) }, 250)
     return () => { clearTimeout(timer); requestGuard.invalidate() }
-  }, [search, showBlacklist, pageAccess.ready, pageAccess.allowed])
+  }, [search, showBlacklist, pageAccess.ready, pageAccess.allowed, arAccess.ready, arAccess.allowed])
 
   const handleSave = async () => {
-    if (!pageAccessRef.current.canActNow()) return
+    if (!pageAccessRef.current.canActNow() || !arAccessRef.current.ready) return
     if (!String(modal?.contact_name || '').trim()) { setMsg('နာမည် ထည့်ပါ'); return }
     const saveRequestId = ++saveRequestRef.current
     setSaving(true)
@@ -122,34 +137,57 @@ export default function CustomersPage() {
       if (saveRequestId !== saveRequestRef.current) return
       if (!pageAccessRef.current.canActNow()) { createRequestKeyRef.current = null; return }
       if (!cid) throw new Error('Missing company context')
-      const payload = {
-        contact_name: String(modal.contact_name).trim(), contact_type: 'Customer',
-        phone: modal.phone || null, address: modal.address || null,
-        credit_limit: Number(modal.credit_limit || 0),
-        credit_days: Number(modal.credit_days || 0),
+      const profilePayload = {
+        contact_name: String(modal.contact_name).trim(),
+        phone: modal.phone || null,
+        address: modal.address || null,
         internal_remarks: modal.internal_remarks || null,
-        is_blacklisted: modal.is_blacklisted || false,
       }
-      if (modal.id) {
+      if (arAccessRef.current.canActNow()) {
+        const financePayload = {
+          ...profilePayload, contact_type: 'Customer',
+          credit_limit: Number(modal.credit_limit || 0),
+          credit_days: Number(modal.credit_days || 0),
+          is_blacklisted: modal.is_blacklisted || false,
+        }
+        if (modal.id) {
+          if (saveRequestId !== saveRequestRef.current || !pageAccessRef.current.canActNow() || !arAccessRef.current.canActNow()) return
+          const result = await supabase.from('contacts').update(financePayload).eq('id', modal.id).eq('company_id', cid)
+          if (result.error) throw result.error
+        } else {
+          if (saveRequestId !== saveRequestRef.current || !pageAccessRef.current.canActNow() || !arAccessRef.current.canActNow()) return
+          const requestKey = createRequestKeyRef.current || crypto.randomUUID()
+          createRequestKeyRef.current = requestKey
+          const { data, error } = await supabase.rpc('rpc_create_contact_v1', {
+            p_idempotency_key: requestKey, p_contact_name: profilePayload.contact_name,
+            p_contact_type: 'Customer', p_phone: profilePayload.phone, p_address: profilePayload.address,
+            p_credit_limit: financePayload.credit_limit, p_credit_days: financePayload.credit_days,
+            p_internal_remarks: profilePayload.internal_remarks,
+          })
+          if (error) throw error
+          if (!data?.success || !data?.contact?.id) throw new Error('Contact creation did not return a saved record')
+          createRequestKeyRef.current = null
+        }
+      } else if (modal.id) {
         if (saveRequestId !== saveRequestRef.current || !pageAccessRef.current.canActNow()) return
-        const result = await supabase.from('contacts').update(payload).eq('id', modal.id).eq('company_id', cid)
-        if (result.error) throw result.error
+        const { data, error } = await supabase.rpc('rpc_update_customer_profile_v1', {
+          p_contact_id: modal.id, p_contact_name: profilePayload.contact_name,
+          p_phone: profilePayload.phone, p_address: profilePayload.address,
+          p_internal_remarks: profilePayload.internal_remarks,
+        })
+        if (error) throw error
+        if (!data?.success) throw new Error('Customer profile update did not complete')
       } else {
         if (saveRequestId !== saveRequestRef.current || !pageAccessRef.current.canActNow()) return
         const requestKey = createRequestKeyRef.current || crypto.randomUUID()
         createRequestKeyRef.current = requestKey
-        const { data, error } = await supabase.rpc('rpc_create_contact_v1', {
-          p_idempotency_key: requestKey,
-          p_contact_name: payload.contact_name,
-          p_contact_type: 'Customer',
-          p_phone: payload.phone,
-          p_address: payload.address,
-          p_credit_limit: payload.credit_limit,
-          p_credit_days: payload.credit_days,
-          p_internal_remarks: payload.internal_remarks,
+        const { data, error } = await supabase.rpc('rpc_create_customer_profile_v1', {
+          p_idempotency_key: requestKey, p_contact_name: profilePayload.contact_name,
+          p_phone: profilePayload.phone, p_address: profilePayload.address,
+          p_internal_remarks: profilePayload.internal_remarks,
         })
         if (error) throw error
-        if (!data?.success || !data?.contact?.id) throw new Error('Contact creation did not return a saved record')
+        if (!data?.success || !data?.contact?.id) throw new Error('Customer profile creation did not return a saved record')
         createRequestKeyRef.current = null
       }
       if (saveRequestId !== saveRequestRef.current || !pageAccessRef.current.canActNow()) return
@@ -166,20 +204,20 @@ export default function CustomersPage() {
   }
 
   const toggleBlacklist = (c: Contact) => {
-    if (!pageAccessRef.current.canActNow()) return
+    if (!pageAccessRef.current.canActNow() || !arAccessRef.current.canActNow()) return
     const action = c.is_blacklisted ? 'Blacklist ဖြုတ်' : 'Blacklist ထည့်'
     showConfirm(c.contact_name + ' ကို ' + action + ' မှာ သေချာလား?', async () => {
-      if (!pageAccessRef.current.canActNow()) return
+      if (!pageAccessRef.current.canActNow() || !arAccessRef.current.canActNow()) return
       try {
         if (!companyId) throw new Error('Missing company context')
-        if (!pageAccessRef.current.canActNow()) return
+        if (!pageAccessRef.current.canActNow() || !arAccessRef.current.canActNow()) return
         const { error } = await supabase.from('contacts').update({ is_blacklisted: !c.is_blacklisted })
           .eq('id', c.id).eq('company_id', companyId)
         if (error) throw error
-        if (!pageAccessRef.current.canActNow()) return
+        if (!pageAccessRef.current.canActNow() || !arAccessRef.current.canActNow()) return
         await fetchAll()
       } catch (error) {
-        if (!pageAccessRef.current.canActNow()) return
+        if (!pageAccessRef.current.canActNow() || !arAccessRef.current.canActNow()) return
         console.error('[Customers] blacklist update failed:', error)
         setLoadError('Blacklist အခြေအနေ ပြောင်းလဲ၍မရပါ။ ပြန်ကြိုးစားပါ။')
       }
@@ -187,21 +225,21 @@ export default function CustomersPage() {
   }
 
   const handleDelete = (id: string) => {
-    if (!pageAccessRef.current.canActNow()) return
+    if (!pageAccessRef.current.canActNow() || !arAccessRef.current.canActNow()) return
     showConfirm((t as any).cust_delete_confirm || 'Customer ဖျက်မှာ သေချာလား?', async () => {
-      if (!pageAccessRef.current.canActNow()) return
+      if (!pageAccessRef.current.canActNow() || !arAccessRef.current.canActNow()) return
       try {
         if (!companyId) throw new Error('Missing company context')
-        if (!pageAccessRef.current.canActNow()) return
+        if (!pageAccessRef.current.canActNow() || !arAccessRef.current.canActNow()) return
         const { data, error } = await supabase.from('contacts').update({ is_deleted: true })
           .eq('id', id).eq('company_id', companyId).eq('is_deleted', false).select('id').maybeSingle()
         if (error) throw error
-        if (!pageAccessRef.current.canActNow()) return
+        if (!pageAccessRef.current.canActNow() || !arAccessRef.current.canActNow()) return
         if (!data) throw new Error('Customer record was not found or was already deleted')
         setContacts(previous => previous.filter(contact => contact.id !== id))
         await fetchAll()
       } catch (error) {
-        if (!pageAccessRef.current.canActNow()) return
+        if (!pageAccessRef.current.canActNow() || !arAccessRef.current.canActNow()) return
         console.error('[Customers] delete failed:', error)
         setLoadError('Customer ကို ဖျက်၍မရပါ။ ပြန်ကြိုးစားပါ။')
       }
@@ -231,10 +269,12 @@ export default function CustomersPage() {
               <div className="text-xs font-medium mb-1 text-ink-secondary">{(t as any).cust_total_title || 'Total Customers'}</div>
               <div className="text-2xl font-semibold tabular-nums text-ink">{totalCount}</div>
             </div>
+            {arAccess.allowed && (
             <div className="text-right min-w-0">
               <div className="text-xs text-ink-secondary">{totalWithDebt > 0 ? ((t as any).cust_debt_count || 'With debt') : ((t as any).cust_no_debt || 'No debt')}</div>
               <div className={`text-sm font-semibold tabular-nums ${totalWithDebt > 0 ? 'text-warning' : 'text-ink'}`}>{totalWithDebt > 0 ? `${totalWithDebt} · K ${totalBalance.toLocaleString()}` : '—'}</div>
             </div>
+            )}
           </div>
         </div>
 
@@ -244,7 +284,7 @@ export default function CustomersPage() {
             onChange={e => setSearch(e.target.value)} 
             className="pos-search min-h-[48px] flex-1 min-w-[150px] p-2.5 rounded-xl text-sm transition-all bg-surface-1 border border-line text-ink"
             />
-          <button onClick={() => setShowBlacklist(!showBlacklist)}
+          {arAccess.allowed && <button onClick={() => setShowBlacklist(!showBlacklist)}
             className={`px-4 py-2 min-h-11 rounded-xl text-xs font-medium transition-all active:scale-95 ${
               showBlacklist 
                 ? 'bg-red-500 text-white shadow-md' 
@@ -252,7 +292,7 @@ export default function CustomersPage() {
             }`}
             style={!showBlacklist ? {borderColor:'var(--color-border)', color:'var(--color-text-secondary)'} : {}}>
             <Ban className="inline w-3.5 h-3.5 mr-1" />Blacklist {showBlacklist ? '(ပြနေသည်)' : ''}
-          </button>
+          </button>}
         </div>
 
         {/* Mobile Card View - Floating Style */}
@@ -273,11 +313,11 @@ export default function CustomersPage() {
                   <p className="font-bold text-ink">{c.contact_name}</p>
                   <p className="text-xs mt-0.5 text-ink-secondary">{c.phone || '-'}</p>
                 </div>
-                {c.is_blacklisted && (
+                {arAccess.allowed && c.is_blacklisted && (
                   <span className="text-xs bg-danger-bg text-danger px-2 py-0.5 rounded-full inline-flex items-center gap-1"><Ban className="w-3 h-3" />Blacklist</span>
                 )}
               </div>
-              <div className="flex justify-between items-center text-sm mb-3">
+              {arAccess.allowed && <div className="flex justify-between items-center text-sm mb-3">
                 <div>
                   <span className="text-xs text-ink-secondary">{t.col_balance} </span>
                   {Number(c.current_balance) > 0 ? (
@@ -289,28 +329,28 @@ export default function CustomersPage() {
                     <span className="font-bold text-ink-secondary">K 0</span>
                   )}
                 </div>
-                {c.credit_limit > 0 && (
+                {Number(c.credit_limit) > 0 && (
                   <div className="text-xs text-ink-secondary">
                     Limit: K {Number(c.credit_limit).toLocaleString()}
-                    {c.credit_days > 0 && <span className="ml-1">/ {c.credit_days} ရက်</span>}
+                    {Number(c.credit_days) > 0 && <span className="ml-1">/ {c.credit_days} ရက်</span>}
                   </div>
                 )}
-              </div>
+              </div>}
               <div className="flex gap-2">
                 <button onClick={() => { if (pageAccessRef.current.canActNow()) setModal({...c}) }} 
                   className="material-control flex-1 min-h-[48px] bg-yellow-500 text-white rounded-xl text-xs font-medium hover:bg-yellow-600 transition-colors">
                   {t.btn_edit}
                 </button>
-                <button onClick={() => toggleBlacklist(c)}
+                {arAccess.allowed && <button onClick={() => toggleBlacklist(c)}
                   className={`flex-1 py-2 min-h-11 rounded-xl text-xs font-medium transition-all active:scale-95 ${
                     c.is_blacklisted ? 'bg-green-500 text-white hover:bg-green-600' : 'bg-surface-3 text-ink-secondary hover:bg-surface-2'
                   }`}>
                   {c.is_blacklisted ? <><Check className="inline w-3.5 h-3.5" /> ဖြုတ်</> : <><Ban className="inline w-3.5 h-3.5" /> Blacklist</>}
-                </button>
-                <button onClick={() => handleDelete(c.id)} 
+                </button>}
+                {arAccess.allowed && <button onClick={() => handleDelete(c.id)} 
                   className="material-control min-h-[48px] px-4 bg-red-500 text-white rounded-xl text-xs font-medium hover:bg-red-600 transition-colors">
                   {t.btn_delete}
-                </button>
+                </button>}
               </div>
             </div>
           ))}
@@ -328,16 +368,16 @@ export default function CustomersPage() {
                   <th className="text-left p-3 font-semibold text-ink-secondary">{t.col_name}</th>
                   <th className="text-left p-3 font-semibold text-ink-secondary">{t.col_phone}</th>
                   <th className="text-left p-3 font-semibold text-ink-secondary">{t.col_address}</th>
-                  <th className="text-right p-3 font-semibold text-ink-secondary">{t.col_balance}</th>
-                  <th className="text-right p-3 font-semibold text-ink-secondary">Credit Limit</th>
+                  {arAccess.allowed && <><th className="text-right p-3 font-semibold text-ink-secondary">{t.col_balance}</th>
+                  <th className="text-right p-3 font-semibold text-ink-secondary">Credit Limit</th></>}
                   <th className="text-center p-3 font-semibold text-ink-secondary">{t.col_action}</th>
                 </tr>
               </thead>
               <tbody>
                 {loading && contacts.length === 0 ? (
-                  <tr><td colSpan={6} className="text-center p-8 text-ink-secondary">{t.loading}</td></tr>
+                  <tr><td colSpan={arAccess.allowed ? 6 : 4} className="text-center p-8 text-ink-secondary">{t.loading}</td></tr>
                 ) : filtered.length === 0 ? (
-                  <tr><td colSpan={6} className="text-center p-8 text-ink-secondary">{t.no_data}</td></tr>
+                  <tr><td colSpan={arAccess.allowed ? 6 : 4} className="text-center p-8 text-ink-secondary">{t.no_data}</td></tr>
                 ) : filtered.map(c => (
                   <tr key={c.id}
                     className={`transition-colors border-b border-line ${c.is_blacklisted ? 'bg-danger-bg' : 'hover:bg-surface-2'}`}>
@@ -347,6 +387,7 @@ export default function CustomersPage() {
                     </td>
                     <td className="p-3 text-ink-secondary">{c.phone || '-'}</td>
                     <td className="p-3 text-xs text-ink-secondary">{c.address || '-'}</td>
+                    {arAccess.allowed && <>
                     <td className="p-3 text-right">
                       {Number(c.current_balance) > 0 ? (
                         <Link href={`/finance/ar?customer=${c.id}`}
@@ -358,25 +399,26 @@ export default function CustomersPage() {
                       )}
                     </td>
                     <td className="p-3 text-right text-ink-secondary">
-                      {c.credit_limit > 0 ? 'K ' + Number(c.credit_limit).toLocaleString() : '-'}
-                      {c.credit_days > 0 && <span className="text-xs ml-1 text-ink-secondary"> /{c.credit_days}ရက်</span>}
+                      {Number(c.credit_limit) > 0 ? 'K ' + Number(c.credit_limit).toLocaleString() : '-'}
+                      {Number(c.credit_days) > 0 && <span className="text-xs ml-1 text-ink-secondary"> /{c.credit_days}ရက်</span>}
                     </td>
+                    </>}
                     <td className="p-3 text-center">
                       <div className="flex gap-1 justify-center">
                         <button onClick={() => { if (pageAccessRef.current.canActNow()) setModal({...c}) }} 
                           className="px-3 py-1.5 bg-yellow-500 text-white rounded-lg text-xs font-medium hover:bg-yellow-600 transition-colors min-h-11 active:scale-95">
                           {t.btn_edit}
                         </button>
-                        <button onClick={() => toggleBlacklist(c)}
+                        {arAccess.allowed && <button onClick={() => toggleBlacklist(c)}
                           className={`px-3 py-1.5 min-h-11 rounded-lg text-xs font-medium transition-colors active:scale-95 ${
                             c.is_blacklisted ? 'bg-green-500 text-white hover:bg-green-600' : 'bg-surface-3 text-ink-secondary hover:bg-surface-2'
                           }`}>
                           {c.is_blacklisted ? 'ဖြုတ်' : <Ban className="inline w-3.5 h-3.5" />}
-                        </button>
-                        <button onClick={() => handleDelete(c.id)} 
+                        </button>}
+                        {arAccess.allowed && <button onClick={() => handleDelete(c.id)} 
                           className="px-3 py-1.5 bg-red-500 text-white rounded-lg text-xs font-medium hover:bg-red-600 transition-colors min-h-11 active:scale-95">
                           {t.btn_delete}
-                        </button>
+                        </button>}
                       </div>
                     </td>
                   </tr>
@@ -422,7 +464,7 @@ export default function CustomersPage() {
                   className="w-full p-2.5 rounded-xl text-sm transition-all focus:ring-2 focus:ring-blue-500 bg-canvas border border-line text-ink"
                   rows={2} />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              {arAccess.allowed && <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium mb-1 text-ink-secondary">Credit Limit (K)</label>
                   <input type="number" value={modal.credit_limit||''} onChange={e => setModal({...modal, credit_limit: Number(e.target.value)})}
@@ -435,19 +477,21 @@ export default function CustomersPage() {
                     className="w-full p-2.5 rounded-xl text-sm transition-all focus:ring-2 focus:ring-blue-500 bg-canvas border border-line text-ink"
                     placeholder="0" />
                 </div>
-              </div>
+              </div>}
               <div>
                 <label className="block text-xs font-medium mb-1 text-ink-secondary">{t.col_remarks}</label>
                 <input type="text" value={modal.internal_remarks||''} onChange={e => setModal({...modal, internal_remarks: e.target.value})}
                   className="w-full p-2.5 rounded-xl text-sm transition-all focus:ring-2 focus:ring-blue-500 bg-canvas border border-line text-ink"
                   />
               </div>
-              <label className="flex items-center gap-3 p-3 rounded-xl cursor-pointer transition-colors hover:bg-danger-bg border border-line"
+              {arAccess.allowed && <>
+          <label className="flex items-center gap-3 p-3 rounded-xl cursor-pointer transition-colors hover:bg-danger-bg border border-line"
                >
                 <input type="checkbox" checked={modal.is_blacklisted||false} onChange={e => setModal({...modal, is_blacklisted: e.target.checked})}
                   className="w-4 h-4 accent-red-500" />
                 <span className="text-sm text-ink"><Ban className="inline w-4 h-4 mr-1" />Blacklist</span>
               </label>
+          </>}
             </div>
             {msg && <p className={'text-sm mt-3 ' + (msg.includes('✓') ? 'text-success' : 'text-danger')}>{msg}</p>}
             <div className="flex gap-2 mt-4">
@@ -456,7 +500,7 @@ export default function CustomersPage() {
                >
                 {t.btn_cancel}
               </button>
-              <Button variant="primary" size="lg" onClick={handleSave} disabled={saving} className="flex-1">
+              <Button variant="primary" size="lg" onClick={handleSave} disabled={saving || !arAccess.ready} className="flex-1">
                 {saving ? 'သိမ်းနေသည်...' : '✓ ' + t.btn_save}
               </Button>
             </div>
