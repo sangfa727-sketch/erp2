@@ -266,7 +266,7 @@ export default function SuppliersPage() {
                 {loading && contacts.length === 0 ? (
                   <tr><td colSpan={apAccess.allowed ? 5 : 4} className="text-center p-8 text-ink-secondary">{t.loading}</td></tr>
                 ) : filtered.length === 0 ? (
-                  <tr><td colSpan={5} className="text-center p-8 text-ink-secondary">{t.no_data}</td></tr>
+                  <tr><td colSpan={apAccess.allowed ? 5 : 4} className="text-center p-8 text-ink-secondary">{t.no_data}</td></tr>
                 ) : filtered.map(c => (
                   <tr key={c.id} 
                     className="transition-colors border-b border-line">
