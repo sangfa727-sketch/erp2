@@ -272,7 +272,7 @@ export default function CustomersPage() {
             onChange={e => setSearch(e.target.value)} 
             className="pos-search min-h-[48px] flex-1 min-w-[150px] p-2.5 rounded-xl text-sm transition-all bg-surface-1 border border-line text-ink"
             />
-          <button onClick={() => setShowBlacklist(!showBlacklist)}
+          {arAccess.allowed && <button onClick={() => setShowBlacklist(!showBlacklist)}
             className={`px-4 py-2 min-h-11 rounded-xl text-xs font-medium transition-all active:scale-95 ${
               showBlacklist 
                 ? 'bg-red-500 text-white shadow-md' 
@@ -280,7 +280,7 @@ export default function CustomersPage() {
             }`}
             style={!showBlacklist ? {borderColor:'var(--color-border)', color:'var(--color-text-secondary)'} : {}}>
             <Ban className="inline w-3.5 h-3.5 mr-1" />Blacklist {showBlacklist ? '(ပြနေသည်)' : ''}
-          </button>
+          </button>}
         </div>
 
         {/* Mobile Card View - Floating Style */}
@@ -301,7 +301,7 @@ export default function CustomersPage() {
                   <p className="font-bold text-ink">{c.contact_name}</p>
                   <p className="text-xs mt-0.5 text-ink-secondary">{c.phone || '-'}</p>
                 </div>
-                {c.is_blacklisted && (
+                {arAccess.allowed && c.is_blacklisted && (
                   <span className="text-xs bg-danger-bg text-danger px-2 py-0.5 rounded-full inline-flex items-center gap-1"><Ban className="w-3 h-3" />Blacklist</span>
                 )}
               </div>
