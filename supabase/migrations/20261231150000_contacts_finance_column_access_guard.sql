@@ -104,6 +104,79 @@ BEGIN
 END;
 $function$;
 
+-- Finance mutations must also cross a permission-checked server boundary.
+CREATE OR REPLACE FUNCTION public.rpc_update_customer_v1(
+  p_contact_id uuid,p_contact_name text,p_phone text,p_address text,
+  p_internal_remarks text,p_credit_limit numeric,p_credit_days integer,p_is_blacklisted boolean
+)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,extensions,public,pg_temp
+AS $function$
+DECLARE v_company uuid:=public.current_company_id(); v_id uuid;
+BEGIN
+  PERFORM public.fn_assert_manual_permission(ARRAY['customers']::text[]);
+  PERFORM public.fn_assert_manual_permission(ARRAY['ar']::text[]);
+  IF auth.uid() IS NULL OR v_company IS NULL OR p_contact_id IS NULL
+     OR p_contact_name IS NULL OR length(btrim(p_contact_name))=0
+     OR p_credit_limit IS NULL OR p_credit_limit<0
+     OR p_credit_limit::text IN ('NaN','Infinity','-Infinity')
+     OR p_credit_days IS NULL OR p_credit_days<0
+     OR p_is_blacklisted IS NULL THEN
+    RAISE EXCEPTION 'Invalid Customer profile or finance update' USING ERRCODE='22023';
+  END IF;
+  UPDATE public.contacts SET
+    contact_name=btrim(p_contact_name),phone=nullif(btrim(coalesce(p_phone,'')),''),
+    address=nullif(btrim(coalesce(p_address,'')),''),
+    internal_remarks=nullif(btrim(coalesce(p_internal_remarks,'')),''),
+    credit_limit=p_credit_limit,credit_days=p_credit_days,is_blacklisted=p_is_blacklisted
+  WHERE id=p_contact_id AND company_id=v_company
+    AND lower(btrim(coalesce(contact_type,'')))='customer'
+    AND NOT coalesce(is_deleted,false)
+  RETURNING id INTO v_id;
+  IF v_id IS NULL THEN RAISE EXCEPTION 'Customer not found in active company' USING ERRCODE='42501'; END IF;
+  RETURN jsonb_build_object('success',true,'contact_id',v_id);
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.rpc_update_supplier_v1(
+  p_contact_id uuid,p_contact_name text,p_phone text,p_address text,
+  p_internal_remarks text,p_credit_limit numeric DEFAULT NULL
+)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,extensions,public,pg_temp
+AS $function$
+DECLARE v_company uuid:=public.current_company_id(); v_id uuid;
+BEGIN
+  PERFORM public.fn_assert_manual_permission(ARRAY['suppliers']::text[]);
+  IF p_credit_limit IS NOT NULL THEN
+    PERFORM public.fn_assert_manual_permission(ARRAY['ap']::text[]);
+    IF p_credit_limit<0 OR p_credit_limit::text IN ('NaN','Infinity','-Infinity') THEN
+      RAISE EXCEPTION 'Invalid Supplier credit limit' USING ERRCODE='22023';
+    END IF;
+  END IF;
+  IF auth.uid() IS NULL OR v_company IS NULL OR p_contact_id IS NULL
+     OR p_contact_name IS NULL OR length(btrim(p_contact_name))=0 THEN
+    RAISE EXCEPTION 'Invalid Supplier profile update' USING ERRCODE='22023';
+  END IF;
+  UPDATE public.contacts SET
+    contact_name=btrim(p_contact_name),phone=nullif(btrim(coalesce(p_phone,'')),''),
+    address=nullif(btrim(coalesce(p_address,'')),''),
+    internal_remarks=nullif(btrim(coalesce(p_internal_remarks,'')),''),
+    credit_limit=coalesce(p_credit_limit,credit_limit)
+  WHERE id=p_contact_id AND company_id=v_company
+    AND lower(btrim(coalesce(contact_type,'')))='supplier'
+    AND NOT coalesce(is_deleted,false)
+  RETURNING id INTO v_id;
+  IF v_id IS NULL THEN RAISE EXCEPTION 'Supplier not found in active company' USING ERRCODE='42501'; END IF;
+  RETURN jsonb_build_object('success',true,'contact_id',v_id);
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.rpc_update_customer_v1(uuid,text,text,text,text,numeric,integer,boolean) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.rpc_update_customer_v1(uuid,text,text,text,text,numeric,integer,boolean) TO authenticated;
+REVOKE ALL ON FUNCTION public.rpc_update_supplier_v1(uuid,text,text,text,text,numeric) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.rpc_update_supplier_v1(uuid,text,text,text,text,numeric) TO authenticated;
+
 REVOKE ALL ON FUNCTION public.rpc_contacts_page_v1(uuid,text,text,boolean,integer,integer)
   FROM PUBLIC,anon;
 GRANT EXECUTE ON FUNCTION public.rpc_contacts_page_v1(uuid,text,text,boolean,integer,integer)
@@ -117,6 +190,8 @@ REVOKE SELECT (id,company_id,contact_name,contact_type,phone,address,is_blacklis
   created_at,is_deleted,telegram_chat_id) ON TABLE public.contacts FROM authenticated;
 GRANT SELECT (id,company_id,contact_name,contact_type,phone,address,internal_remarks,
   created_at,is_deleted) ON TABLE public.contacts TO authenticated;
+REVOKE UPDATE (is_blacklisted,blacklist_reason,credit_limit,credit_days)
+  ON TABLE public.contacts FROM authenticated;
 
 NOTIFY pgrst,'reload schema';
 COMMIT;
