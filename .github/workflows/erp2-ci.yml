@@ -144,6 +144,8 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/customer_only_profile_runtime.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261230180000_customer_directory_financial_redaction.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/customer_directory_redaction_runtime.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261231150000_contacts_finance_column_access_guard.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/contacts_finance_column_access_runtime.sql
 
       - name: Staff session security source contract
         run: node scripts/staff-session-security-contract.mjs
