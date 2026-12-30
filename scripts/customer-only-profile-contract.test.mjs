@@ -23,6 +23,8 @@ test('Profile update only changes allowlisted basic fields', () => {
   assert.doesNotMatch(updateBody, /SET[\s\S]{0,300}(credit_limit|credit_days|current_balance|is_blacklisted|contact_type|company_id|is_deleted)\s*=/i)
   assert.match(migration, /credit_limit,credit_days,current_balance,is_blacklisted,is_deleted/)
   assert.match(migration, /0,0,0,false,false/)
+  assert.doesNotMatch(migration, /to_jsonb\\(v_contact\\)/i)
+  assert.match(migration, /'internal_remarks',v_contact\.internal_remarks/)
 })
 
 test('Creation is tenant-scoped and idempotency-bound', () => {
