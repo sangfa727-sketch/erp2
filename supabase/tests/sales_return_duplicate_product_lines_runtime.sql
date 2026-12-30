@@ -28,7 +28,20 @@ CREATE TABLE public.ledger(id bigserial PRIMARY KEY, company_id uuid NOT NULL, a
 CREATE TABLE public.damaged_stock_dispositions(company_id uuid, transaction_id uuid, action text, damaged_stock_id uuid);
 CREATE TABLE public.damaged_stock(id uuid PRIMARY KEY, company_id uuid, product_id uuid, qty numeric, qty_remaining numeric, disposition text);
 
+-- Mirror the Production ledger guard: zero-value entries are invalid.
+CREATE OR REPLACE FUNCTION public.test_reject_zero_ledger_rows() RETURNS trigger
+LANGUAGE plpgsql AS $
+BEGIN
+ IF (NEW.debit=0 AND NEW.credit=0) OR (NEW.debit>0 AND NEW.credit>0) THEN
+  RAISE EXCEPTION 'Ledger entry must contain one positive debit or credit amount';
+ END IF;
+ RETURN NEW;
+END $;
+CREATE TRIGGER test_ledger_nonzero_guard BEFORE INSERT ON public.ledger
+FOR EACH ROW EXECUTE FUNCTION public.test_reject_zero_ledger_rows();
+
 \i supabase/migrations/20261226230000_sales_return_duplicate_product_lines.sql
+\i supabase/migrations/20261231120000_sales_return_zero_cogs_ledger_guard.sql
 
 SELECT set_config('app.company_id','11111111-1111-1111-1111-111111111111',false);
 SELECT set_config('app.permissions','sales_return',false);
@@ -158,5 +171,41 @@ BEGIN
  END IF;
 END
 $cash$;
+
+
+-- Anonymous POS cash refund with zero source cost: only non-zero ledger rows
+-- may be inserted; inventory quantity is restored and bank balance reduced.
+INSERT INTO public.transactions(id,company_id,is_posted,customer_id)
+VALUES ('12121212-1212-1212-1212-121212121212','11111111-1111-1111-1111-111111111111',true,NULL);
+INSERT INTO public.transaction_items(transaction_id,product_id,quantity,unit_price,cost_at_sale)
+VALUES ('12121212-1212-1212-1212-121212121212','cccccccc-cccc-cccc-cccc-cccccccccccc',2,5,0);
+
+DO $zero_cogs_anonymous_cash$
+DECLARE v jsonb; v_group uuid;
+BEGIN
+ v:=public.rpc_record_sales_return_v2(
+  'anonymous-zero-cogs-cash-001','12121212-1212-1212-1212-121212121212',
+  NULL,
+  '[{"product_id":"cccccccc-cccc-cccc-cccc-cccccccccccc","return_qty":1,"unit_price":5}]',
+  5,'cash','bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb','anonymous zero-cost cash refund'
+ );
+ v_group:=(v->>'ledger_entry_group_id')::uuid;
+ IF coalesce((v->>'success')::boolean,false) IS NOT TRUE OR (v->>'cogs_reversed')::numeric<>0 THEN
+  RAISE EXCEPTION 'Anonymous zero-COGS cash refund failed: %',v;
+ END IF;
+ IF (SELECT count(*) FROM public.ledger WHERE entry_group_id=v_group)<>2 THEN
+  RAISE EXCEPTION 'Zero-COGS refund must post only revenue and bank rows';
+ END IF;
+ IF EXISTS (SELECT 1 FROM public.ledger WHERE entry_group_id=v_group AND debit=0 AND credit=0) THEN
+  RAISE EXCEPTION 'Zero-value ledger row was emitted';
+ END IF;
+ IF (SELECT stock_qty FROM public.products WHERE id='cccccccc-cccc-cccc-cccc-cccccccccccc')<>15 THEN
+  RAISE EXCEPTION 'Anonymous zero-COGS return did not restore inventory';
+ END IF;
+ IF (SELECT current_balance FROM public.bank_accounts WHERE id='bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb')<>985 THEN
+  RAISE EXCEPTION 'Anonymous zero-COGS refund did not reduce bank balance';
+ END IF;
+END
+$zero_cogs_anonymous_cash$;
 
 SELECT 'sales_return_duplicate_product_lines_runtime: PASS' AS result;
