@@ -2,7 +2,6 @@ import { expect, test, type Page } from '@playwright/test'
 
 const mockUrl = 'http://127.0.0.1:54321'
 const password = 'Currency-E2E-Only!'
-const companyId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
 
 type Contact = {
   id: string
