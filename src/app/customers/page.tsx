@@ -257,10 +257,12 @@ export default function CustomersPage() {
               <div className="text-xs font-medium mb-1 text-ink-secondary">{(t as any).cust_total_title || 'Total Customers'}</div>
               <div className="text-2xl font-semibold tabular-nums text-ink">{totalCount}</div>
             </div>
+            {arAccess.allowed && (
             <div className="text-right min-w-0">
               <div className="text-xs text-ink-secondary">{totalWithDebt > 0 ? ((t as any).cust_debt_count || 'With debt') : ((t as any).cust_no_debt || 'No debt')}</div>
               <div className={`text-sm font-semibold tabular-nums ${totalWithDebt > 0 ? 'text-warning' : 'text-ink'}`}>{totalWithDebt > 0 ? `${totalWithDebt} · K ${totalBalance.toLocaleString()}` : '—'}</div>
             </div>
+            )}
           </div>
         </div>
 
