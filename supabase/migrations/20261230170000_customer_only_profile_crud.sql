@@ -48,7 +48,7 @@ BEGIN
   PERFORM public.fn_assert_manual_permission(ARRAY['customers']::text[]);
 
   IF p_idempotency_key IS NULL OR p_idempotency_key <> btrim(p_idempotency_key)
-     OR length(p_idempotency_key) < 8 OR length(p_idempotency_key) > 128 THEN
+     OR length(p_idempotency_key) < 8 OR length(p_idempotency_key) > 110 THEN
     RAISE EXCEPTION 'A valid idempotency key is required' USING ERRCODE='22023';
   END IF;
   v_name := nullif(btrim(p_contact_name), '');
