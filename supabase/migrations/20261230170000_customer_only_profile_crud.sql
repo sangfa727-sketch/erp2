@@ -81,7 +81,14 @@ BEGIN
       RAISE EXCEPTION 'Idempotent customer record is missing or deleted; manual review required'
         USING ERRCODE='55000';
     END IF;
-    RETURN jsonb_build_object('success',true,'contact',to_jsonb(v_contact),'idempotent_replay',true);
+    RETURN jsonb_build_object('success',true,'contact',jsonb_build_object(
+      'id',v_contact.id,
+      'contact_name',v_contact.contact_name,
+      'contact_type',v_contact.contact_type,
+      'phone',v_contact.phone,
+      'address',v_contact.address,
+      'internal_remarks',v_contact.internal_remarks
+    ),'idempotent_replay',true);
   END IF;
 
   INSERT INTO public.contacts(
@@ -94,7 +101,14 @@ BEGIN
   INSERT INTO public.contact_creation_requests(company_id,idempotency_key,request_hash,contact_id)
   VALUES(v_company_id,v_key,v_hash,v_contact.id);
 
-  RETURN jsonb_build_object('success',true,'contact',to_jsonb(v_contact),'idempotent_replay',false);
+  RETURN jsonb_build_object('success',true,'contact',jsonb_build_object(
+      'id',v_contact.id,
+      'contact_name',v_contact.contact_name,
+      'contact_type',v_contact.contact_type,
+      'phone',v_contact.phone,
+      'address',v_contact.address,
+      'internal_remarks',v_contact.internal_remarks
+    ),'idempotent_replay',false);
 END;
 $function$;
 
@@ -146,7 +160,14 @@ BEGIN
   WHERE id=p_contact_id AND company_id=v_company_id
   RETURNING * INTO v_contact;
 
-  RETURN jsonb_build_object('success',true,'contact',to_jsonb(v_contact));
+  RETURN jsonb_build_object('success',true,'contact',jsonb_build_object(
+      'id',v_contact.id,
+      'contact_name',v_contact.contact_name,
+      'contact_type',v_contact.contact_type,
+      'phone',v_contact.phone,
+      'address',v_contact.address,
+      'internal_remarks',v_contact.internal_remarks
+    ));
 END;
 $function$;
 
