@@ -15,7 +15,7 @@ RETURNS jsonb
 LANGUAGE plpgsql
 STABLE
 SECURITY DEFINER
-SET search_path = pg_catalog, public
+SET search_path = pg_catalog, extensions, public, pg_temp
 AS $function$
 DECLARE
   v_search text := lower(btrim(coalesce(p_search, '')));
