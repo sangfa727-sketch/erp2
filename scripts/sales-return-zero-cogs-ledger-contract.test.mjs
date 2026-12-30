@@ -9,5 +9,5 @@ const migration = readFileSync(
 
 test('Sales Return omits zero-value inventory and COGS ledger rows', () => {
   assert.match(migration, /if v_cogs > 0 then[\s\S]*?'1200',v_cogs[\s\S]*?'5000',0,v_cogs[\s\S]*?end if;/);
-  assert.match(migration, /Always post the[\s\S]*?omit inventory\/COGS rows when cost is zero/);
+  assert.match(migration, /ledger integrity guard rejects zero-value rows[\s\S]*?source cost is zero/);
 });
