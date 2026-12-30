@@ -297,7 +297,7 @@ export default function CustomersPage() {
                 )}
               </div>
               <div className="flex gap-2">
-                <button onClick={() => { if (pageAccessRef.current.canActNow()) setModal({...c}) }}} 
+                <button onClick={() => { if (pageAccessRef.current.canActNow()) setModal({...c}) }} 
                   className="material-control flex-1 min-h-[48px] bg-yellow-500 text-white rounded-xl text-xs font-medium hover:bg-yellow-600 transition-colors">
                   {t.btn_edit}
                 </button>
@@ -363,7 +363,7 @@ export default function CustomersPage() {
                     </td>
                     <td className="p-3 text-center">
                       <div className="flex gap-1 justify-center">
-                        <button onClick={() => { if (pageAccessRef.current.canActNow()) setModal({...c}) }}} 
+                        <button onClick={() => { if (pageAccessRef.current.canActNow()) setModal({...c}) }} 
                           className="px-3 py-1.5 bg-yellow-500 text-white rounded-lg text-xs font-medium hover:bg-yellow-600 transition-colors min-h-11 active:scale-95">
                           {t.btn_edit}
                         </button>
