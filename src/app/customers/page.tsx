@@ -119,6 +119,7 @@ export default function CustomersPage() {
       setTotalBalance(0)
       setTotalWithDebt(0)
       setShowBlacklist(false)
+      setLoading(false)
       return
     }
     const timer = setTimeout(() => { void fetchAll(1, false, search, showBlacklist) }, 250)
