@@ -19,8 +19,9 @@ test('Customer-only RPCs derive tenant and require the customers permission', ()
 
 test('Profile update only changes allowlisted basic fields', () => {
   const updateBody = migration.split('CREATE OR REPLACE FUNCTION public.rpc_update_customer_profile_v1')[1]
-  assert.match(updateBody, /SET contact_name=v_name,[\s\S]*phone=[\s\S]*address=[\s\S]*internal_remarks=/i)
-  assert.doesNotMatch(updateBody, /SET[\s\S]{0,300}(credit_limit|credit_days|current_balance|is_blacklisted|contact_type|company_id|is_deleted)\s*=/i)
+  const updateSet = updateBody.match(/UPDATE public\.contacts\s+SET([\s\S]*?)\s+WHERE/i)?.[1] ?? ''
+  assert.match(updateSet, /contact_name=v_name,[\s\S]*phone=[\s\S]*address=[\s\S]*internal_remarks=/i)
+  assert.doesNotMatch(updateSet, /(credit_limit|credit_days|current_balance|is_blacklisted|contact_type|company_id|is_deleted)\s*=/i)
   assert.match(migration, /credit_limit,credit_days,current_balance,is_blacklisted,is_deleted/)
   assert.match(migration, /0,0,0,false,false/)
   assert.doesNotMatch(migration, /to_jsonb\\(v_contact\\)/i)
