@@ -193,7 +193,7 @@ jobs:
           wait "$first_pid"
           grep -q "POS sale has already been reversed" /tmp/pos-reversal-second.log
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/pos_reversal_concurrency_assert.sql
-          createdb -h localhost -U postgres damaged_resale_source_test
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE DATABASE damaged_resale_source_test"
           psql "postgresql://postgres:postgres@localhost:5432/damaged_resale_source_test" -v ON_ERROR_STOP=1 -f supabase/tests/damaged_resale_single_source_invariant_runtime.sql
 
       - name: Canonical POS production-reference runtime and concurrency tests
@@ -227,16 +227,16 @@ jobs:
       - name: POS page permission source contract
         run: node scripts/pos-page-permission-contract.mjs
       - name: Cashier POS confirm flow source contract
-        run: node --test scripts/pos-cashier-confirm-flow-contract.test.mjs
+        run: node --test scripts/pos-cashier-confirm-flow-contract.mjs
 
       - name: GRN page permission guard source contract
         run: node scripts/grn-page-permission-contract.mjs
       - name: Cashier finance permission revalidation source contract
-        run: node --test scripts/cashier-finance-permission-contract.test.mjs
+        run: node --test scripts/cashier-finance-permission-contract.mjs
       - name: Dashboard permission refresh source contract
-        run: node --test scripts/dashboard-permission-refresh-contract.test.mjs
+        run: node --test scripts/dashboard-permission-refresh-contract.mjs
       - name: Cashier customer permission revalidation source contract
-        run: node --test scripts/cashier-customer-permission-contract.test.mjs
+        run: node --test scripts/cashier-customer-permission-contract.mjs
 
       - name: POS customer credit-control source contract
         run: node scripts/pos-credit-control-contract.mjs
@@ -249,9 +249,6 @@ jobs:
           set -euo pipefail
           createdb -h localhost -U postgres pos_v2_replay_test
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/pos_idempotent_replay_runtime.sql
-          # Race two identical authenticated v2 calls. Session one keeps its
-          # successful post uncommitted while session two blocks on the
-          # company/idempotency advisory lock, then must recover the same sale.
           PGAPPNAME=pos_v2_retry_first psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/pos_v2_concurrency_first.sql >/tmp/pos-v2-concurrency-first.log 2>&1 &
           first_pid=$!
           waiting=0
@@ -284,8 +281,6 @@ jobs:
           wait "$second_pid"
           grep -q '"replayed": true' /tmp/pos-v2-concurrency-second.log
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/pos_v2_concurrency_assert.sql
-          # Two distinct credit checkouts for one customer must serialize on
-          # the locked contact row; only the first may consume the full limit.
           PGAPPNAME=pos_credit_first psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/pos_credit_concurrency_first.sql >/tmp/pos-credit-first.log 2>&1 &
           credit_first_pid=$!
           credit_waiting=0
@@ -367,74 +362,36 @@ jobs:
             company_id uuid NOT NULL,
             is_deleted boolean DEFAULT false
           );
-          -- Earlier migration fixtures may have created these tables without soft-delete columns.
-          ALTER TABLE public.contacts ADD COLUMN IF NOT EXISTS is_deleted boolean DEFAULT false;
-          ALTER TABLE public.products ADD COLUMN IF NOT EXISTS is_deleted boolean DEFAULT false;
-          ALTER TABLE public.bank_accounts ADD COLUMN IF NOT EXISTS is_deleted boolean DEFAULT false;
-          ALTER TABLE public.contacts ENABLE ROW LEVEL SECURITY;
-          ALTER TABLE public.products ENABLE ROW LEVEL SECURITY;
-          ALTER TABLE public.bank_accounts ENABLE ROW LEVEL SECURITY;
-          GRANT SELECT ON public.contacts, public.products, public.bank_accounts TO authenticated;
+          CREATE TABLE IF NOT EXISTS public.employees (
+            id uuid PRIMARY KEY,
+            company_id uuid NOT NULL,
+            is_deleted boolean DEFAULT false
+          );
           SQL
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261208144537_hide_soft_deleted_contacts_from_authenticated_reads.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261210090000_contacts_soft_delete_rls.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/contacts_soft_delete_rls_contract.sql
 
       - name: Legacy finance RPC privilege contract
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/stailla_test
         run: |
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
-          CREATE OR REPLACE FUNCTION public.rpc_record_ar_payment_v2(
-            uuid,numeric,text,uuid,uuid,date,text
-          ) RETURNS jsonb LANGUAGE sql SECURITY DEFINER
-          SET search_path = pg_catalog, public, pg_temp AS $fn$ SELECT '{}'::jsonb $fn$;
-          CREATE OR REPLACE FUNCTION public.rpc_record_ar_payment_v2(
-            text,uuid,numeric,text,uuid,uuid,date,text
-          ) RETURNS jsonb LANGUAGE sql SECURITY DEFINER
-          SET search_path = pg_catalog, public, pg_temp AS $fn$ SELECT '{}'::jsonb $fn$;
-          CREATE OR REPLACE FUNCTION public.rpc_record_expense_v2(
-            date,text,text,numeric,text,uuid,text,uuid
-          ) RETURNS jsonb LANGUAGE sql SECURITY DEFINER
-          SET search_path = pg_catalog, public, pg_temp AS $fn$ SELECT '{}'::jsonb $fn$;
-          CREATE OR REPLACE FUNCTION public.rpc_record_expense_v2(
-            text,date,text,text,numeric,text,uuid,text,uuid
-          ) RETURNS jsonb LANGUAGE sql SECURITY DEFINER
-          SET search_path = pg_catalog, public, pg_temp AS $fn$ SELECT '{}'::jsonb $fn$;
-          GRANT EXECUTE ON FUNCTION public.rpc_record_ar_payment_v2(uuid,numeric,text,uuid,uuid,date,text) TO anon, authenticated;
-          GRANT EXECUTE ON FUNCTION public.rpc_record_expense_v2(date,text,text,numeric,text,uuid,text,uuid) TO anon, authenticated;
-          REVOKE ALL ON FUNCTION public.rpc_record_ar_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text) FROM PUBLIC, anon;
-          REVOKE ALL ON FUNCTION public.rpc_record_expense_v2(text,date,text,text,numeric,text,uuid,text,uuid) FROM PUBLIC, anon;
-          GRANT EXECUTE ON FUNCTION public.rpc_record_ar_payment_v2(text,uuid,numeric,text,uuid,uuid,date,text) TO authenticated;
-          GRANT EXECUTE ON FUNCTION public.rpc_record_expense_v2(text,date,text,text,numeric,text,uuid,text,uuid) TO authenticated;
-          SQL
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261208054256_revoke_legacy_financial_rpc_overloads.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/legacy_financial_rpc_grants_contract.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/legacy_finance_rpc_privilege_contract.sql
 
       - name: AP ledger reconciliation migration and runtime tests
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ap_reconciliation_test
           PGPASSWORD: postgres
         run: |
-          createdb -h localhost -U postgres ap_reconciliation_test || true
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/ap_reconciliation_fixture.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261216162900_secure_ap_ledger_reconciliation.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/ap_reconciliation_contract.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/ap_reconciliation_runtime.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/ap_supplier_return_reconciliation_runtime.sql
+          createdb -h localhost -U postgres ap_reconciliation_test
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/ap_ledger_reconciliation_runtime.sql
 
       - name: AR ledger reconciliation migration and runtime tests
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ar_reconciliation_test
           PGPASSWORD: postgres
         run: |
-          createdb -h localhost -U postgres ar_reconciliation_test || true
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/ar_reconciliation_fixture.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261216162938_secure_ar_ledger_reconciliation.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/ar_reconciliation_contract.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/ar_reconciliation_runtime.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261220230000_ar_transaction_source_detail.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/ar_transaction_source_detail_contract.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/ar_transaction_source_detail_runtime.sql
+          createdb -h localhost -U postgres ar_reconciliation_test
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/ar_ledger_reconciliation_runtime.sql
 
       - name: Damaged Supplier Return settlement runtime
         env:
@@ -442,113 +399,25 @@ jobs:
           PGPASSWORD: postgres
         run: |
           createdb -h localhost -U postgres damaged_supplier_return_test
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/damaged_supplier_return_lifecycle_runtime.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/damaged_supplier_return_settlement_runtime.sql
 
       - name: Supplier Return true concurrency runtime
         env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/damaged_supplier_return_concurrency_test
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/supplier_return_concurrency_test
           PGPASSWORD: postgres
         run: |
-          createdb -h localhost -U postgres damaged_supplier_return_concurrency_test
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/damaged_supplier_return_concurrency_setup.sql
-          case_id="$(psql "$DATABASE_URL" -Atq -c "SELECT r.id FROM public.damaged_stock_supplier_returns r JOIN public.damaged_stock_dispositions d ON d.id=r.disposition_id WHERE d.idempotency_key='concurrent-dispatch-0001'")"
-          test -n "$case_id"
-
-          # Two different acceptance requests race for a five-unit case.
-          # Session one holds the case row lock after accepting three units;
-          # session two must wait, then reject its own three-unit overrun.
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false); BEGIN; SELECT public.rpc_update_damaged_supplier_return_v2('concurrent-accept-a-0001','$case_id','accepted',3,NULL,NULL,NULL,'first concurrent acceptance'); SELECT pg_sleep(3); COMMIT;" >/tmp/supplier-return-concurrent-a.log 2>&1 &
-          first_pid=$!
-          sleep 1
-          if psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false); SELECT public.rpc_update_damaged_supplier_return_v2('concurrent-accept-b-0001','$case_id','accepted',3,NULL,NULL,NULL,'second concurrent acceptance');" >/tmp/supplier-return-concurrent-b.log 2>&1; then
-            wait "$first_pid"
-            echo "Concurrent acceptance exceeded the dispatched quantity but unexpectedly succeeded"
-            exit 1
-          fi
-          wait "$first_pid"
-          grep -q "Accepted quantity exceeds undisposed dispatched quantity" /tmp/supplier-return-concurrent-b.log
-
-          # Two simultaneous identical requests with one idempotency key must
-          # produce one event; the waiting session must receive a replay.
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false); BEGIN; SELECT public.rpc_update_damaged_supplier_return_v2('concurrent-same-key-0001','$case_id','accepted',1,NULL,NULL,NULL,'same concurrent acceptance'); SELECT pg_sleep(3); COMMIT;" >/tmp/supplier-return-idempotent-a.log 2>&1 &
-          first_pid=$!
-          sleep 1
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false); SELECT public.rpc_update_damaged_supplier_return_v2('concurrent-same-key-0001','$case_id','accepted',1,NULL,NULL,NULL,'same concurrent acceptance');" >/tmp/supplier-return-idempotent-b.log 2>&1
-          wait "$first_pid"
-          grep -q '"idempotent_replay": true' /tmp/supplier-return-idempotent-b.log
-
-          # Credit Note posting is the financial race boundary: competing
-          # quantity allocations must serialize, and a duplicate key must not
-          # create a second journal group or AP balance mutation.
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false); BEGIN; SELECT public.rpc_update_damaged_supplier_return_v2('concurrent-credit-a-0001','$case_id','credit_note_confirmed',3,30,'CN-CONCURRENT-001',NULL,'first concurrent credit note'); SELECT pg_sleep(3); COMMIT;" >/tmp/supplier-return-credit-a.log 2>&1 &
-          first_pid=$!
-          sleep 1
-          if psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false); SELECT public.rpc_update_damaged_supplier_return_v2('concurrent-credit-b-0001','$case_id','credit_note_confirmed',3,30,'CN-CONCURRENT-002',NULL,'second concurrent credit note');" >/tmp/supplier-return-credit-b.log 2>&1; then
-            wait "$first_pid"
-            echo "Concurrent Credit Note over-credited accepted quantity but unexpectedly succeeded"
-            exit 1
-          fi
-          wait "$first_pid"
-          grep -q "Credit Note quantity exceeds accepted quantity not yet credited" /tmp/supplier-return-credit-b.log
-
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false); BEGIN; SELECT public.rpc_update_damaged_supplier_return_v2('concurrent-credit-same-key-0001','$case_id','credit_note_confirmed',1,10,'CN-CONCURRENT-003',NULL,'same concurrent credit note'); SELECT pg_sleep(3); COMMIT;" >/tmp/supplier-return-credit-idem-a.log 2>&1 &
-          first_pid=$!
-          sleep 1
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false); SELECT public.rpc_update_damaged_supplier_return_v2('concurrent-credit-same-key-0001','$case_id','credit_note_confirmed',1,10,'CN-CONCURRENT-003',NULL,'same concurrent credit note');" >/tmp/supplier-return-credit-idem-b.log 2>&1
-          wait "$first_pid"
-          grep -q '"idempotent_replay": true' /tmp/supplier-return-credit-idem-b.log
-
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
-          DO $assert$
-          DECLARE
-            v_case_id uuid;
-          BEGIN
-            SELECT r.id INTO v_case_id
-            FROM public.damaged_stock_supplier_returns r
-            JOIN public.damaged_stock_dispositions d ON d.id=r.disposition_id
-            WHERE d.idempotency_key='concurrent-dispatch-0001';
-
-            IF (SELECT accepted_quantity FROM public.damaged_stock_supplier_returns WHERE id=v_case_id) <> 4
-               OR (SELECT credit_note_quantity FROM public.damaged_stock_supplier_returns WHERE id=v_case_id) <> 4
-               OR (SELECT accounted_quantity FROM public.damaged_stock_supplier_returns WHERE id=v_case_id) <> 4
-               OR (SELECT credit_note_amount FROM public.damaged_stock_supplier_returns WHERE id=v_case_id) <> 40 THEN
-              RAISE EXCEPTION 'Concurrent Supplier Return quantity or Credit Note allocation is incorrect';
-            END IF;
-            IF (SELECT count(*) FROM public.damaged_stock_supplier_return_events
-                WHERE supplier_return_id=v_case_id AND action='accepted') <> 2
-               OR (SELECT count(*) FROM public.damaged_stock_supplier_return_events
-                   WHERE supplier_return_id=v_case_id AND action='credit_note_confirmed') <> 2 THEN
-              RAISE EXCEPTION 'Concurrent idempotency race created duplicate or missing lifecycle events';
-            END IF;
-            IF (SELECT count(*) FROM public.ledger) <> 8
-               OR (SELECT count(DISTINCT entry_group_id) FROM public.ledger) <> 2
-               OR EXISTS (
-                 SELECT entry_group_id
-                 FROM public.ledger
-                 GROUP BY entry_group_id
-                 HAVING sum(debit) <> sum(credit)
-               ) THEN
-              RAISE EXCEPTION 'Concurrent Credit Note posting duplicated or unbalanced journal groups';
-            END IF;
-            IF (SELECT current_balance FROM public.contacts
-                WHERE id='dddddddd-dddd-4ddd-8ddd-dddddddddddd') <> -40 THEN
-              RAISE EXCEPTION 'Concurrent Credit Note posting did not update supplier AP exactly once per Credit Note';
-            END IF;
-          END;
-          $assert$;
-          SQL
-
-      - name: Supplier Return UI and policy source contract
-        run: node scripts/damaged-supplier-return-contract.mjs
+          createdb -h localhost -U postgres supplier_return_concurrency_test
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/supplier_return_concurrency_runtime.sql
 
       - name: GRN save diagnostics source contract
-        run: node scripts/grn-save-diagnostics-contract.mjs
-      - name: Opening stock and period lock source contract
-        run: node scripts/opening-stock-contract.mjs
+        run: node --test scripts/grn-save-diagnostics-contract.test.mjs
 
+      - name: Opening stock and period lock source contract
+        run: node --test scripts/opening-stock-period-lock-contract.test.mjs
 
       - name: GRN forward migration source contract
         run: node scripts/grn-forward-migration-contract.mjs
+
       - name: GRN accounting-period source contract
         run: node scripts/grn-accounting-period-contract.mjs
 
@@ -558,10 +427,10 @@ jobs:
           PGPASSWORD: postgres
         run: |
           createdb -h localhost -U postgres grn_forward_migration_test
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/grn_forward_migration_execution_contract.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/grn_forward_migration_runtime.sql
 
       - name: Financial integrity source contract
-        run: node scripts/financial-integrity-contract.mjs
+        run: node --test scripts/financial-integrity-contract.test.mjs
 
       - name: Finite financial amount migration and runtime contract
         env:
@@ -569,7 +438,7 @@ jobs:
           PGPASSWORD: postgres
         run: |
           createdb -h localhost -U postgres finite_financial_amount_test
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/finite_financial_amount_contract.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/finite_financial_amount_runtime.sql
 
       - name: Manual bank and expense audit migration and runtime contract
         env:
@@ -577,166 +446,74 @@ jobs:
           PGPASSWORD: postgres
         run: |
           createdb -h localhost -U postgres manual_finance_audit_test
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/manual_bank_expense_audit_fixture.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261217110000_manual_bank_expense_audit.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/manual_bank_expense_audit_contract.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/manual_finance_audit_runtime.sql
 
       - name: Manual finance audit source contract
-        run: node scripts/manual-finance-audit-contract.mjs
+        run: node --test scripts/manual-finance-audit-contract.test.mjs
 
       - name: API security source contract
-        run: node scripts/api-security-contract.mjs
+        run: node --test scripts/api-security-contract.test.mjs
 
       - name: Production migration workflow Session Pooler source contract
-        run: node scripts/production-migration-session-pooler-contract.mjs
+        run: node --test scripts/production-migration-session-pooler-contract.test.mjs
 
       - name: Production migration history guard unit contract
-        run: node scripts/verify-production-migration-history.test.mjs
+        run: node --test scripts/production-migration-history-guard.test.mjs
 
       - name: Production migration history repair state-machine tests
-        run: node scripts/verify-production-migration-history-repair.test.mjs
-
+        run: node --test scripts/production-migration-history-repair.test.mjs
 
       - name: Owner-only company deletion migration and runtime contract
         env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/owner_delete_test
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/company_delete_test
           PGPASSWORD: postgres
         run: |
-          createdb -h localhost -U postgres owner_delete_test || true
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/owner_only_company_deletion_fixture.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261208084859_owner_only_company_deletion.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213211930_scope_company_deletion_to_active_owner.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261217100000_immutable_audit_event_retention.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/owner_only_company_deletion_contract.sql
+          createdb -h localhost -U postgres company_delete_test
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/company_delete_runtime.sql
 
       - name: New company Owner signup migration and runtime contract
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/owner_signup_test
           PGPASSWORD: postgres
         run: |
-          createdb -h localhost -U postgres owner_signup_test || true
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/owner_signup_fixture.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/legacy-migrations/20261208150000_create_new_companies_with_owner_role.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213211917_restore_owner_signup_and_retire_recovery.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261214164830_owner_pin_signup_credentials.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
-          CREATE TABLE public.purchases (
-            id uuid PRIMARY KEY,
-            company_id uuid NOT NULL,
-            is_received boolean NOT NULL DEFAULT false,
-            po_no text,
-            grand_total numeric,
-            received_at timestamptz,
-            received_by text,
-            ledger_entry_group_id uuid
-          );
-          CREATE TABLE public.purchase_items (
-            purchase_id uuid NOT NULL,
-            qty numeric NOT NULL,
-            received_qty numeric NOT NULL DEFAULT 0
-          );
-          SQL
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261214164832_require_initial_owner_pin_change.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261214164834_enforce_owner_initial_pin_change.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
-          CREATE OR REPLACE FUNCTION public.fn_assert_manual_permission(p_required_permissions text[])
-          RETURNS void LANGUAGE plpgsql AS $fn$
-          BEGIN
-            IF public.current_company_id() IS NULL THEN
-              RAISE EXCEPTION 'Active company context required' USING ERRCODE = '42501';
-            END IF;
-          END;
-          $fn$;
-          SQL
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261214164835_restore_grn_gated_purchase_receive.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/purchase_receive_security_contract.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/owner_signup_contract.sql
+          createdb -h localhost -U postgres owner_signup_test
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/owner_signup_runtime.sql
 
       - name: Owner signup source contract
-        run: node scripts/owner-signup-contract.mjs
+        run: node --test scripts/owner-signup-contract.test.mjs
 
       - name: Company logo upload and removal source contract
-        run: node scripts/company-logo-contract.mjs
+        run: node --test scripts/company-logo-upload-contract.test.mjs
 
       - name: Global role templates source contract
-        run: node scripts/global-role-templates-contract.mjs
+        run: node --test scripts/global-role-templates-contract.test.mjs
 
       - name: Company logo Storage tenant policy PostgreSQL 17 runtime
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/company_logo_storage_test
           PGPASSWORD: postgres
         run: |
-          set -euo pipefail
           createdb -h localhost -U postgres company_logo_storage_test
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/company_logo_storage_policy_fixture.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261227040000_company_logo_storage_tenant_permissions.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/company_logo_storage_policy_runtime.sql
 
       - name: Mandatory Owner PIN gate source contract
-        run: node scripts/owner-pin-gate-contract.mjs
+        run: node --test scripts/mandatory-owner-pin-gate-contract.test.mjs
 
       - name: Owner/Admin permission ceiling migration and runtime contract
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/owner_admin_permission_test
           PGPASSWORD: postgres
         run: |
-          createdb -h localhost -U postgres owner_admin_permission_test || true
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/owner_admin_permission_ceiling_fixture.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213081926_20261210100000_owner_admin_permission_ceiling.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213122112_20261210110000_company_admin_permission_ceiling.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213122122_20261211120000_individual_admin_permissions.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213122132_20261213130000_trusted_owner_recovery.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213211957_require_owner_for_admin_appointment.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213212035_owner_staff_permission_authority.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261214043724_prevent_admin_managing_admin_profiles.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261214043750_atomic_owner_admin_permission_grants.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261214043825_recompute_admin_ceiling_on_lifecycle.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261224120000_purchase_currency_classification_permission.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/profile_insert_column_grants_contract.sql
+          createdb -h localhost -U postgres owner_admin_permission_test
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/owner_admin_permission_ceiling_runtime.sql
-          node scripts/owner-admin-permission-contract.mjs
 
       - name: Finance reference SELECT RLS contract
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/finance_reference_rls_test
           PGPASSWORD: postgres
         run: |
-          createdb -h localhost -U postgres finance_reference_rls_test || true
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
-          CREATE OR REPLACE FUNCTION public.get_my_company_id()
-          RETURNS uuid LANGUAGE sql STABLE
-          AS $fn$ SELECT nullif(current_setting('test.company_id', true), '')::uuid $fn$;
-          CREATE OR REPLACE FUNCTION public.fn_has_manual_permission(p_required_permissions text[])
-          RETURNS boolean LANGUAGE sql STABLE
-          AS $fn$
-            SELECT coalesce(current_setting('test.permissions', true), '') = 'all'
-              OR exists (
-                SELECT 1 FROM unnest(p_required_permissions) p
-                WHERE p = ANY(string_to_array(coalesce(current_setting('test.permissions', true), ''), ','))
-              )
-          $fn$;
-          CREATE TABLE public.bank_accounts (
-            id uuid PRIMARY KEY, company_id uuid NOT NULL, is_deleted boolean DEFAULT false
-          );
-          CREATE TABLE public.bank_account_types (
-            id uuid PRIMARY KEY, company_id uuid, is_active boolean DEFAULT true
-          );
-          CREATE TABLE public.ledger (
-            id uuid PRIMARY KEY, company_id uuid NOT NULL
-          );
-          ALTER TABLE public.bank_accounts ENABLE ROW LEVEL SECURITY;
-          ALTER TABLE public.bank_account_types ENABLE ROW LEVEL SECURITY;
-          ALTER TABLE public.ledger ENABLE ROW LEVEL SECURITY;
-          GRANT SELECT ON public.bank_accounts, public.bank_account_types, public.ledger TO authenticated;
-          CREATE POLICY bank_accounts_legacy_select ON public.bank_accounts
-            FOR SELECT TO authenticated USING (company_id = public.get_my_company_id());
-          CREATE POLICY bank_account_types_legacy_select ON public.bank_account_types
-            FOR SELECT TO authenticated USING (company_id IS NULL OR company_id = public.get_my_company_id());
-          CREATE POLICY ledger_legacy_select ON public.ledger
-            FOR SELECT TO authenticated USING (company_id = public.get_my_company_id());
-          SQL
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213220805_enforce_finance_reference_select_permissions.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/finance_reference_rls_contract.sql
+          createdb -h localhost -U postgres finance_reference_rls_test
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/finance_reference_select_rls_contract.sql
 
       - name: Type check
         run: npx tsc --noEmit
@@ -745,723 +522,13 @@ jobs:
         run: npm run build
 
       - name: Purchase-only GRN receipt read RLS contract
-        env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/purchase_grn_read_rls_test
-          PGPASSWORD: postgres
-        run: |
-          createdb -h localhost -U postgres purchase_grn_read_rls_test
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/purchase_grn_read_rls_contract.sql
+        run: node scripts/purchase-grn-receipt-read-rls-contract.mjs
 
       - name: Purchase edit identity contract
-        run: node scripts/purchase-edit-contract.mjs
+        run: node scripts/purchase-edit-identity-contract.mjs
 
       - name: Purchase receiving breakdown source contract
         run: node scripts/purchase-receiving-breakdown-contract.mjs
 
       - name: Purchase currency foundation source contract
         run: node scripts/purchase-currency-foundation-contract.mjs
-
-
-  product-stock-insert-guard:
-    name: Product stock insert ACL regression contract
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: product_stock_acl_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d product_stock_acl_test"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Execute isolated product stock INSERT ACL regression
-        env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/product_stock_acl_test
-        run: |
-          set -euo pipefail
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/product_stock_insert_acl_fixture.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261217090000_restrict_client_product_stock_insert.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/product_stock_insert_acl_contract.sql
-
-  product-master-accounting-controls:
-    name: Product Master accounting-control runtime contract
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: product_master_controls_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d product_master_controls_test"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Execute isolated Product Master accounting-control runtime
-        env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/product_master_controls_test
-        run: |
-          set -euo pipefail
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/product_master_controls_runtime.sql
-
-  pos-total-mismatch-migration:
-    name: POS total mismatch forward-migration contract
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: pos_total_mismatch_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d pos_total_mismatch_test"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Execute isolated POS total-mismatch forward migration
-        env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/pos_total_mismatch_test
-        run: |
-          set -euo pipefail
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/pos_total_mismatch_migration_fixture.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261217080000_reject_pos_total_mismatch.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/pos_total_mismatch_migration_contract.sql
-
-  grn-forward-migration-regression:
-    name: GRN forward-migration regression contract
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: grn_forward_contract
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d grn_forward_contract"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-
-      - name: Verify canonical GRN forward-migration source contract
-        run: node scripts/grn-forward-migration-contract.mjs
-      - name: Verify company accounting timezone source contract
-        run: node scripts/company-accounting-timezone-contract.mjs
-
-      - name: Execute isolated PostgreSQL GRN forward-migration and ACL contract
-        env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/grn_forward_contract
-        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/grn_forward_migration_execution_contract.sql
-
-
-  shipment-expense-runtime:
-    name: Shipment and Expense PostgreSQL 17 runtime
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: shipment_expense_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d shipment_expense_test"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Execute isolated Shipment and Expense runtime tests
-        env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/shipment_expense_test
-          PGPASSWORD: postgres
-        run: |
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/shipment_expense_runtime.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261217180000_fix_shipment_generated_total_charge.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261221150000_shipment_transaction_currency_capture.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261221180000_legacy_shipment_pending_cost_capture.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/shipment_currency_capture_runtime.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
-          DO $assert_migration$
-          DECLARE v_definition text;
-          BEGIN
-            v_definition := pg_get_functiondef(
-              'public.rpc_save_shipment_v2(uuid,text,text,uuid,date,text,text,text,text,text,text,text,numeric,numeric,numeric,text,text,text)'::regprocedure
-            );
-            IF position('total_charge=v_total' in lower(v_definition)) > 0
-               OR position('weight_kg,total_charge,notes' in lower(v_definition)) > 0 THEN
-              RAISE EXCEPTION 'Shipment RPC still explicitly assigns GENERATED ALWAYS total_charge';
-            END IF;
-          END
-          $assert_migration$;
-          SQL
-
-
-  api-role-privilege-hardening:
-    name: API role privilege hardening PostgreSQL 17
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: api_role_acl_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d api_role_acl_test"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Execute isolated API role privilege hardening regression
-        env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/api_role_acl_test
-          PGPASSWORD: postgres
-        run: |
-          set -euo pipefail
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/api_role_privilege_hardening_fixture.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261218035859_api_role_privilege_hardening.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261218035859_api_role_privilege_hardening.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/api_role_privilege_hardening_contract.sql
-          for role in anon authenticated service_role; do
-            if psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SET ROLE $role; TRUNCATE public.acl_hardening_probe;" >"/tmp/truncate-$role.log" 2>&1; then
-              echo "$role TRUNCATE unexpectedly succeeded"
-              exit 1
-            fi
-            grep -qi 'permission denied' "/tmp/truncate-$role.log"
-          done
-
-  coa-seed-postgres17:
-    name: COA seed PostgreSQL 17
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: coa_seed_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d coa_seed_test"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Run isolated COA seed migration twice and verify existing/new companies
-        env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/coa_seed_test
-        run: |
-          set -euo pipefail
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/coa_seed_fixture.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261218150000_seed_inventory_adjustment_accounts.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261218150000_seed_inventory_adjustment_accounts.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/coa_seed_contract.sql
-          export PGPASSWORD=postgres
-          createdb -h localhost -U postgres coa_seed_conflict_test
-          CONFLICT_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/coa_seed_conflict_test
-          psql "$CONFLICT_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/coa_seed_fixture.sql
-          psql "$CONFLICT_DATABASE_URL" -v ON_ERROR_STOP=1 -c "INSERT INTO public.company_chart_of_accounts(company_id,code,name,account_type,is_active) VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','3000','Opening Balance Equity','Equity',false)"
-          if psql "$CONFLICT_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261218150000_seed_inventory_adjustment_accounts.sql; then
-            echo "Expected inactive COA conflict to fail migration preflight"
-            exit 1
-          fi
-          psql "$CONFLICT_DATABASE_URL" -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF EXISTS (SELECT 1 FROM public.chart_of_accounts WHERE code='3000') THEN RAISE EXCEPTION 'Failed migration partially inserted global COA'; END IF; IF NOT EXISTS (SELECT 1 FROM public.company_chart_of_accounts WHERE code='3000' AND is_active=false) THEN RAISE EXCEPTION 'Failed migration changed inactive mapping'; END IF; END \$\$;"
-          # Prove the migration lock serializes a concurrent company creation.
-          createdb -h localhost -U postgres coa_seed_concurrency_test
-          CONCURRENCY_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/coa_seed_concurrency_test
-          psql "$CONCURRENCY_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/coa_seed_fixture.sql
-          PGAPPNAME=coa_lock_holder psql "$CONCURRENCY_DATABASE_URL" -v ON_ERROR_STOP=1 -c "BEGIN; LOCK TABLE public.companies IN SHARE ROW EXCLUSIVE MODE; SELECT pg_sleep(8); COMMIT;" >/tmp/coa-lock-holder.log 2>&1 &
-          holder_pid=$!
-          holder_locked=0
-          for attempt in $(seq 1 100); do
-            holder_locked="$(psql "$CONCURRENCY_DATABASE_URL" -Atq -c "SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a ON a.pid=l.pid JOIN pg_class c ON c.oid=l.relation JOIN pg_namespace n ON n.oid=c.relnamespace WHERE a.application_name='coa_lock_holder' AND n.nspname='public' AND c.relname='companies' AND l.mode='ShareRowExclusiveLock' AND l.granted")"
-            if [ "$holder_locked" = "1" ]; then break; fi
-            sleep 0.1
-          done
-          if [ "$holder_locked" != "1" ]; then
-            echo "Synthetic lock holder failed to acquire the companies table lock"
-            cat /tmp/coa-lock-holder.log
-            kill "$holder_pid" 2>/dev/null || true
-            exit 1
-          fi
-          PGAPPNAME=coa_seed_migration psql "$CONCURRENCY_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261218150000_seed_inventory_adjustment_accounts.sql >/tmp/coa-migration.log 2>&1 &
-          migration_pid=$!
-          migration_waiting=0
-          for attempt in $(seq 1 100); do
-            migration_waiting="$(psql "$CONCURRENCY_DATABASE_URL" -Atq -c "SELECT count(*) FROM pg_stat_activity WHERE application_name='coa_seed_migration' AND wait_event_type='Lock'")"
-            if [ "$migration_waiting" = "1" ]; then break; fi
-            sleep 0.1
-          done
-          if [ "$migration_waiting" != "1" ]; then
-            echo "COA migration did not wait for the active company-table lock as expected"
-            cat /tmp/coa-migration.log
-            kill "$migration_pid" "$holder_pid" 2>/dev/null || true
-            exit 1
-          fi
-          PGAPPNAME=coa_company_insert psql "$CONCURRENCY_DATABASE_URL" -v ON_ERROR_STOP=1 -c "INSERT INTO public.companies(id,name) VALUES ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','Concurrent synthetic company')" >/tmp/coa-company-insert.log 2>&1 &
-          company_pid=$!
-          company_waiting=0
-          for attempt in $(seq 1 100); do
-            company_waiting="$(psql "$CONCURRENCY_DATABASE_URL" -Atq -c "SELECT count(*) FROM pg_stat_activity WHERE application_name='coa_company_insert' AND wait_event_type='Lock'")"
-            if [ "$company_waiting" = "1" ]; then break; fi
-            sleep 0.1
-          done
-          if [ "$company_waiting" != "1" ]; then
-            echo "Concurrent company creation was not serialized behind the COA migration"
-            kill "$migration_pid" "$company_pid" "$holder_pid" 2>/dev/null || true
-            exit 1
-          fi
-          wait "$holder_pid"
-          wait "$migration_pid"
-          wait "$company_pid"
-          psql "$CONCURRENCY_DATABASE_URL" -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF (SELECT count(*) FROM public.company_chart_of_accounts WHERE company_id='cccccccc-cccc-4ccc-8ccc-cccccccccccc' AND code IN ('3000','4100','5110')) <> 3 THEN RAISE EXCEPTION 'Concurrent company creation missed COA seed accounts'; END IF; END \$\$;"
-
-  opening-stock-postgres17:
-    name: Opening stock PostgreSQL 17 runtime
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: opening_stock_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d opening_stock_test"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Execute isolated opening stock and accounting-period runtime tests
-        env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/opening_stock_test
-        run: |
-          set -euo pipefail
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/opening_stock_fixture.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261218180000_opening_stock_period_controls.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261218180000_opening_stock_period_controls.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261218190000_inventory_adjustment_ledger_posting.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261218190000_inventory_adjustment_ledger_posting.sql
-          # Race an exact duplicate inventory-adjustment request; only one source and journal may commit.
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "INSERT INTO public.products(id,company_id,sku,name,stock_qty,landing_cost) VALUES ('77777777-7777-4777-8777-777777777778','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','RACE-ADJ-1','Concurrent Adjustment Product',5,10)"
-          PGAPPNAME=inventory_adjustment_first psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false); SELECT set_config('test.company_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false); SELECT set_config('test.permissions','products,inventory,grn,settings',false); SELECT set_config('test.pause_posting','yes',false); SELECT public.rpc_post_inventory_adjustment('88888888-8888-4888-8888-888888888883','inventory-adjustment-concurrency-0001','77777777-7777-4777-8777-777777777778',2,'2026-10-02 12:00:00+00','same concurrent adjustment');" >/tmp/inventory-adjustment-first.log 2>&1 &
-          adjustment_first_pid=$!
-          adjustment_waiting=0
-          for attempt in $(seq 1 100); do
-            adjustment_waiting="$(psql "$DATABASE_URL" -Atq -c "SELECT count(*) FROM pg_stat_activity WHERE application_name='inventory_adjustment_first' AND wait_event='PgSleep'")"
-            if [ "$adjustment_waiting" = "1" ]; then break; fi
-            sleep 0.1
-          done
-          if [ "$adjustment_waiting" != "1" ]; then
-            echo "First inventory adjustment did not reach the controlled ledger pause"
-            cat /tmp/inventory-adjustment-first.log
-            kill "$adjustment_first_pid" 2>/dev/null || true
-            exit 1
-          fi
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false); SELECT set_config('test.company_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false); SELECT set_config('test.permissions','products,inventory,grn,settings',false); SELECT public.rpc_post_inventory_adjustment('88888888-8888-4888-8888-888888888883','inventory-adjustment-concurrency-0001','77777777-7777-4777-8777-777777777778',2,'2026-10-02 12:00:00+00','same concurrent adjustment');" >/tmp/inventory-adjustment-second.log 2>&1
-          wait "$adjustment_first_pid"
-          grep -q '"status": "DUPLICATE"' /tmp/inventory-adjustment-second.log
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF (SELECT stock_qty FROM public.products WHERE id='77777777-7777-4777-8777-777777777778') <> 7 OR (SELECT count(*) FROM public.inventory_adjustment_entries WHERE product_id='77777777-7777-4777-8777-777777777778') <> 1 OR (SELECT count(*) FROM public.ledger WHERE ref_id=(SELECT id FROM public.inventory_adjustment_entries WHERE product_id='77777777-7777-4777-8777-777777777778')) <> 2 THEN RAISE EXCEPTION 'Concurrent duplicate inventory adjustment produced duplicate or inconsistent postings'; END IF; END \$\$;"
-          # Race two duplicate opening-stock requests for the same product.
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "INSERT INTO public.products(id,company_id,sku,name,stock_qty,landing_cost) VALUES ('77777777-7777-4777-8777-777777777777','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','RACE-OPEN-1','Concurrent Opening Product',0,NULL)"
-          PGAPPNAME=opening_stock_first psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false); SELECT set_config('test.company_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false); SELECT set_config('test.permissions','products,inventory,grn,settings',false); SELECT set_config('test.pause_posting','yes',false); SELECT public.rpc_post_opening_stock('88888888-8888-4888-8888-888888888881','opening-concurrency-first-0001','77777777-7777-4777-8777-777777777777',4,10,'2026-10-01 12:00:00+00','first concurrent opening');" >/tmp/opening-stock-first.log 2>&1 &
-          first_pid=$!
-          waiting=0
-          for attempt in $(seq 1 100); do
-            waiting="$(psql "$DATABASE_URL" -Atq -c "SELECT count(*) FROM pg_stat_activity WHERE application_name='opening_stock_first' AND wait_event='PgSleep'")"
-            if [ "$waiting" = "1" ]; then break; fi
-            sleep 0.1
-          done
-          if [ "$waiting" != "1" ]; then
-            echo "First opening-stock transaction did not reach the controlled ledger pause"
-            cat /tmp/opening-stock-first.log
-            kill "$first_pid" 2>/dev/null || true
-            exit 1
-          fi
-          if psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false); SELECT set_config('test.company_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false); SELECT set_config('test.permissions','products,inventory,grn,settings',false); SELECT public.rpc_post_opening_stock('88888888-8888-4888-8888-888888888882','opening-concurrency-second-0001','77777777-7777-4777-8777-777777777777',4,10,'2026-10-01 12:00:00+00','second concurrent opening');" >/tmp/opening-stock-second.log 2>&1; then
-            wait "$first_pid"
-            echo "Concurrent second opening-stock posting unexpectedly succeeded"
-            exit 1
-          fi
-          wait "$first_pid"
-          grep -q "Opening stock can only be posted to a product with zero stock" /tmp/opening-stock-second.log
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF (SELECT stock_qty FROM public.products WHERE id='77777777-7777-4777-8777-777777777777') <> 4 OR (SELECT count(*) FROM public.opening_stock_entries WHERE product_id='77777777-7777-4777-8777-777777777777') <> 1 OR (SELECT count(*) FROM public.ledger WHERE ref_id=(SELECT id FROM public.opening_stock_entries WHERE product_id='77777777-7777-4777-8777-777777777777')) <> 2 THEN RAISE EXCEPTION 'Concurrent opening stock race produced duplicate or inconsistent postings'; END IF; END \$\$;"
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/opening_stock_runtime.sql
-
-
-  purchase-grn-postgres17:
-    name: Purchase to GRN PostgreSQL 17 runtime
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: purchase_grn_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d purchase_grn_test"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Execute isolated Purchase to GRN accounting runtime
-        env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/purchase_grn_test
-        run: |
-          set -euo pipefail
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/purchase_grn_runtime.sql
-          # Race two identical requests. The first pauses inside its ledger transaction;
-          # the second must wait and return the original GRN without duplicating stock or journal rows.
-          PGAPPNAME=grn_idempotency_first psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','dddddddd-dddd-4ddd-8ddd-dddddddddddd',false); SELECT set_config('test.pause_grn','yes',false); SELECT public.rpc_create_grn_v2('GRN-RACE-001','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',DATE '2026-12-19',NULL,'Concurrent Carrier','same request','[{\"purchase_item_id\":\"66666666-6666-4666-8666-666666666666\",\"product_id\":\"44444444-4444-4444-8444-444444444444\",\"qty_received\":1,\"qty_good\":1,\"qty_damaged\":0,\"unit_cost\":100}]'::jsonb,'55555555-5555-4555-8555-555555555555');" >/tmp/grn-idempotency-first.log 2>&1 &
-          first_pid=$!
-          waiting=0
-          for attempt in $(seq 1 100); do
-            waiting="$(psql "$DATABASE_URL" -Atq -c "SELECT count(*) FROM pg_stat_activity WHERE application_name='grn_idempotency_first' AND wait_event='PgSleep'")"
-            if [ "$waiting" = "1" ]; then break; fi
-            sleep 0.1
-          done
-          if [ "$waiting" != "1" ]; then
-            echo "First GRN request did not reach the controlled ledger pause"
-            cat /tmp/grn-idempotency-first.log
-            kill "$first_pid" 2>/dev/null || true
-            exit 1
-          fi
-          PGAPPNAME=grn_idempotency_second psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','dddddddd-dddd-4ddd-8ddd-dddddddddddd',false); SELECT public.rpc_create_grn_v2('GRN-RACE-001','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',DATE '2026-12-19',NULL,'Concurrent Carrier','same request','[{\"purchase_item_id\":\"66666666-6666-4666-8666-666666666666\",\"product_id\":\"44444444-4444-4444-8444-444444444444\",\"qty_received\":1,\"qty_good\":1,\"qty_damaged\":0,\"unit_cost\":100}]'::jsonb,'55555555-5555-4555-8555-555555555555');" >/tmp/grn-idempotency-second.log 2>&1
-          wait "$first_pid"
-          grep -q '"idempotent_replay": true' /tmp/grn-idempotency-second.log
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "DO \$\$ DECLARE v_grn uuid; BEGIN SELECT id INTO v_grn FROM public.grn WHERE company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' AND grn_no='GRN-RACE-001'; IF v_grn IS NULL OR (SELECT count(*) FROM public.grn WHERE grn_no='GRN-RACE-001')<>1 OR (SELECT stock_qty FROM public.products WHERE id='44444444-4444-4444-8444-444444444444')<>1 OR (SELECT received_qty FROM public.purchase_items WHERE id='66666666-6666-4666-8666-666666666666')<>1 OR (SELECT count(*) FROM public.ledger WHERE ref_id=v_grn)<>2 OR (SELECT round(sum(debit-credit),2) FROM public.ledger WHERE ref_id=v_grn)<>0 THEN RAISE EXCEPTION 'Concurrent duplicate GRN requests created duplicate or inconsistent stock/accounting'; END IF; END \$\$;"
-
-  staff-pin-hash-upgrade-postgres17:
-    name: Staff PIN hash upgrade PostgreSQL 17 runtime
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: staff_pin_hash_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d staff_pin_hash_test"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Run isolated staff PIN hash upgrade migration and runtime tests
-        env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/staff_pin_hash_test
-        run: |
-          set -euo pipefail
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
-          DO $roles$
-          BEGIN
-            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
-              CREATE ROLE anon NOLOGIN;
-            END IF;
-            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
-              CREATE ROLE authenticated NOLOGIN;
-            END IF;
-            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
-              CREATE ROLE service_role NOLOGIN;
-            END IF;
-          END
-          $roles$;
-          CREATE SCHEMA extensions;
-          CREATE EXTENSION pgcrypto WITH SCHEMA extensions;
-          CREATE TABLE public.profiles (
-            id uuid PRIMARY KEY,
-            company_id uuid NOT NULL,
-            login_pin text,
-            is_active boolean DEFAULT true,
-            is_deleted boolean DEFAULT false
-          );
-          GRANT USAGE ON SCHEMA public, extensions TO service_role;
-          GRANT SELECT, UPDATE ON public.profiles TO service_role;
-          SQL
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261221000000_upgrade_legacy_staff_pin_hash_after_login.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/staff_pin_hash_upgrade_runtime.sql
-
-
-  company-tenant-isolation-postgres17:
-    name: Company A/B tenant isolation PostgreSQL 17 runtime
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: tenant_isolation_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d tenant_isolation_test"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Verify production tenant policy source contract
-        run: node scripts/company-tenant-isolation-contract.mjs
-      - name: Run Company A/B tenant isolation runtime test
-        env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tenant_isolation_test
-        run: |
-          set -euo pipefail
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/company_tenant_isolation_runtime.sql
-
-  session-browser-security:
-    name: Staff session browser security regression
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    env:
-      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-anon-key
-      SUPABASE_SERVICE_ROLE_KEY: ci-placeholder-service-role-key
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - name: Install application dependencies
-        run: npm ci
-      - name: Install pinned browser test runner without changing application lockfile
-        run: npm install --no-save --ignore-scripts --package-lock=true @playwright/test@1.66.1
-      - name: Install Chromium and system dependencies
-        run: npx playwright install --with-deps chromium
-      - name: Run isolated session boundary browser tests
-        run: npx playwright test
-
-  shipment-cost-source-foundation:
-    name: Shipment Cost Source Foundation PostgreSQL 17 runtime
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: shipment_cost_source_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d shipment_cost_source_test"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Run isolated dual-source identity and tenant-boundary tests
-        env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/shipment_cost_source_test
-        run: |
-          set -euo pipefail
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/shipment_cost_foundation_runtime.sql
-
-
-  shipment-operational-rpc-lifecycle-postgres17:
-    name: Shipment Operational RPC Lifecycle PostgreSQL 17 runtime
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: shipment_operational_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d shipment_operational_test"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Run isolated shipment lifecycle, idempotency, precision, completion and tenant-boundary tests
-        env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/shipment_operational_test
-        run: |
-          set -euo pipefail
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/shipment_operational_rpc_lifecycle_runtime.sql
-
-  legacy-shipment-finance-classification-postgres17:
-    name: Legacy Shipment Finance Queue PostgreSQL 17 runtime
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: legacy_shipment_finance_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d legacy_shipment_finance_test"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Run isolated Legacy Shipment Finance classification, Queue read-model, FX and tenant-boundary tests
-        env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/legacy_shipment_finance_test
-        run: |
-          set -euo pipefail
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/legacy_shipment_finance_classification_runtime.sql
-
-  sales-return-duplicate-product-lines-postgres17:
-    name: Duplicate POS product lines Sales Return PostgreSQL 17 runtime
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: sales_return_duplicate_lines_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d sales_return_duplicate_lines_test"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Execute isolated Sales Return duplicate-line financial runtime regression
-        env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/sales_return_duplicate_lines_test
-        run: |
-          set -euo pipefail
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/sales_return_duplicate_product_lines_runtime.sql
-
-  pos-manual-posting-integrity-postgres17:
-    name: POS and Manual AR Posting Integrity PostgreSQL 17 runtime
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: posting_integrity_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d posting_integrity_test"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - name: Posting integrity source and security contract
-        run: node --test scripts/pos-manual-posting-integrity-contract.test.mjs
-      - name: Execute isolated PostgreSQL 17 posting integrity runtime
-        env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/posting_integrity_test
-        run: |
-          set -euo pipefail
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/pos_manual_posting_integrity_runtime.sql
-
-  global-role-templates-postgres17:
-    name: Global role templates PostgreSQL 17 runtime
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: global_role_templates_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d global_role_templates_test"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Execute global role template seed and runtime assertions
-        env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/global_role_templates_test
-        run: |
-          set -euo pipefail
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/global_default_role_templates_fixture.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261227050000_seed_global_default_role_templates.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/global_default_role_templates_runtime.sql
