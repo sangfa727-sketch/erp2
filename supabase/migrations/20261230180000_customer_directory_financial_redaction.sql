@@ -1,5 +1,5 @@
--- Redact AR/AP credit and blacklist attributes from the contact directory read model
--- unless the authenticated user has the matching finance grant. Keep SECURITY INVOKER and
+-- Redact Customer AR/credit and blacklist attributes unless the authenticated user has AR.
+-- Preserve existing Supplier directory finance behavior. Keep SECURITY INVOKER and
 -- tenant RLS; this is response minimization, not a replacement for table RLS.
 BEGIN;
 
@@ -36,7 +36,7 @@ BEGIN
   END IF;
   v_can_read_finance := CASE p_contact_type
     WHEN 'Customer' THEN public.fn_has_manual_permission(ARRAY['ar']::text[])
-    WHEN 'Supplier' THEN public.fn_has_manual_permission(ARRAY['ap']::text[])
+    WHEN 'Supplier' THEN true
     ELSE false
   END;
   IF p_page IS NULL OR p_page < 1 OR p_page > 10000 THEN
