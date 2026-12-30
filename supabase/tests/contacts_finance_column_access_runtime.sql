@@ -193,4 +193,101 @@ BEGIN
   END IF;
 END;
 $supplier_ap_write$;
+
+-- Contact creation cannot smuggle finance fields through the legacy create RPC.
+SELECT set_config('request.jwt.claim.sub','55555555-5555-4555-8555-555555555555',false);
+DO $customer_create_denied$
+DECLARE v_denied boolean:=false;
+BEGIN
+  BEGIN
+    PERFORM public.rpc_create_contact_v1(
+      'finance-customer-only-'||gen_random_uuid()::text,'Denied Customer','Customer',
+      NULL,NULL,100,10,NULL
+    );
+  EXCEPTION WHEN insufficient_privilege THEN v_denied:=true;
+  END;
+  IF NOT v_denied THEN RAISE EXCEPTION 'Customer-only user created a Customer with AR finance fields'; END IF;
+END;
+$customer_create_denied$;
+
+DO $customer_create_profile_only$
+DECLARE v_result jsonb; v_contact jsonb;
+BEGIN
+  v_result:=public.rpc_create_contact_v1(
+    'profile-customer-only-'||gen_random_uuid()::text,'Profile Only Customer','Customer',
+    NULL,NULL,0,0,NULL
+  );
+  v_contact:=v_result->'contact';
+  IF coalesce(v_result->>'success','false')<>'true'
+     OR v_contact->>'id' IS NULL
+     OR v_contact->>'current_balance' IS NOT NULL
+     OR v_contact->>'credit_limit' IS NOT NULL
+     OR v_contact->>'is_blacklisted' IS NOT NULL THEN
+    RAISE EXCEPTION 'Customer-only contact creation leaked finance attributes: %',v_result;
+  END IF;
+END;
+$customer_create_profile_only$;
+
+SELECT set_config('request.jwt.claim.sub','77777777-7777-4777-8777-777777777777',false);
+DO $customer_create_ar$
+DECLARE v_result jsonb; v_contact jsonb;
+BEGIN
+  v_result:=public.rpc_create_contact_v1(
+    'finance-customer-ar-'||gen_random_uuid()::text,'AR Customer','Customer',
+    NULL,NULL,100,10,NULL
+  );
+  v_contact:=v_result->'contact';
+  IF (v_contact->>'credit_limit')::numeric<>100
+     OR (v_contact->>'credit_days')::integer<>10 THEN
+    RAISE EXCEPTION 'AR Customer contact creation failed or redacted authorized fields: %',v_result;
+  END IF;
+END;
+$customer_create_ar$;
+
+SELECT set_config('request.jwt.claim.sub','44444444-4444-4444-8444-444444444444',false);
+DO $supplier_create_denied$
+DECLARE v_denied boolean:=false;
+BEGIN
+  BEGIN
+    PERFORM public.rpc_create_contact_v1(
+      'finance-supplier-only-'||gen_random_uuid()::text,'Denied Supplier','Supplier',
+      NULL,NULL,100,0,NULL
+    );
+  EXCEPTION WHEN insufficient_privilege THEN v_denied:=true;
+  END;
+  IF NOT v_denied THEN RAISE EXCEPTION 'Supplier-only user created a Supplier with AP finance fields'; END IF;
+END;
+$supplier_create_denied$;
+
+DO $supplier_create_profile_only$
+DECLARE v_result jsonb; v_contact jsonb;
+BEGIN
+  v_result:=public.rpc_create_contact_v1(
+    'profile-supplier-only-'||gen_random_uuid()::text,'Profile Only Supplier','Supplier',
+    NULL,NULL,0,0,NULL
+  );
+  v_contact:=v_result->'contact';
+  IF coalesce(v_result->>'success','false')<>'true'
+     OR v_contact->>'id' IS NULL
+     OR v_contact->>'current_balance' IS NOT NULL
+     OR v_contact->>'credit_limit' IS NOT NULL THEN
+    RAISE EXCEPTION 'Supplier-only contact creation leaked AP attributes: %',v_result;
+  END IF;
+END;
+$supplier_create_profile_only$;
+
+SELECT set_config('request.jwt.claim.sub','88888888-8888-4888-8888-888888888888',false);
+DO $supplier_create_ap$
+DECLARE v_result jsonb; v_contact jsonb;
+BEGIN
+  v_result:=public.rpc_create_contact_v1(
+    'finance-supplier-ap-'||gen_random_uuid()::text,'AP Supplier','Supplier',
+    NULL,NULL,200,0,NULL
+  );
+  v_contact:=v_result->'contact';
+  IF (v_contact->>'credit_limit')::numeric<>200 THEN
+    RAISE EXCEPTION 'AP Supplier contact creation failed or redacted authorized fields: %',v_result;
+  END IF;
+END;
+$supplier_create_ap$;
 RESET ROLE;
