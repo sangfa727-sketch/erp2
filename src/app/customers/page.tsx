@@ -110,9 +110,20 @@ export default function CustomersPage() {
       setMsg(''); setLoading(false)
       return
     }
+    if (!arAccess.ready) {
+      requestGuard.invalidate()
+      setContacts(previous => previous.map(contact => ({
+        ...contact, current_balance: null as any, credit_limit: null as any,
+        credit_days: null as any, is_blacklisted: null as any,
+      })))
+      setTotalBalance(0)
+      setTotalWithDebt(0)
+      setShowBlacklist(false)
+      return
+    }
     const timer = setTimeout(() => { void fetchAll(1, false, search, showBlacklist) }, 250)
     return () => { clearTimeout(timer); requestGuard.invalidate() }
-  }, [search, showBlacklist, pageAccess.ready, pageAccess.allowed])
+  }, [search, showBlacklist, pageAccess.ready, pageAccess.allowed, arAccess.ready, arAccess.allowed])
 
   const handleSave = async () => {
     if (!pageAccessRef.current.canActNow() || !arAccessRef.current.ready) return
