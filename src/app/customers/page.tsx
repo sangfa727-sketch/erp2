@@ -29,6 +29,9 @@ const EMPTY = {
 
 export default function CustomersPage() {
   const pageAccess = usePagePermission('customers')
+  const arAccess = usePagePermission('ar')
+  const arAccessRef = useRef(arAccess)
+  arAccessRef.current = arAccess
   const requestGuard = usePageRequestGuard()
   const pageAccessRef = useRef(pageAccess)
   pageAccessRef.current = pageAccess
@@ -122,34 +125,57 @@ export default function CustomersPage() {
       if (saveRequestId !== saveRequestRef.current) return
       if (!pageAccessRef.current.canActNow()) { createRequestKeyRef.current = null; return }
       if (!cid) throw new Error('Missing company context')
-      const payload = {
-        contact_name: String(modal.contact_name).trim(), contact_type: 'Customer',
-        phone: modal.phone || null, address: modal.address || null,
-        credit_limit: Number(modal.credit_limit || 0),
-        credit_days: Number(modal.credit_days || 0),
+      const profilePayload = {
+        contact_name: String(modal.contact_name).trim(),
+        phone: modal.phone || null,
+        address: modal.address || null,
         internal_remarks: modal.internal_remarks || null,
-        is_blacklisted: modal.is_blacklisted || false,
       }
-      if (modal.id) {
+      if (arAccessRef.current.canActNow()) {
+        const financePayload = {
+          ...profilePayload, contact_type: 'Customer',
+          credit_limit: Number(modal.credit_limit || 0),
+          credit_days: Number(modal.credit_days || 0),
+          is_blacklisted: modal.is_blacklisted || false,
+        }
+        if (modal.id) {
+          if (saveRequestId !== saveRequestRef.current || !pageAccessRef.current.canActNow() || !arAccessRef.current.canActNow()) return
+          const result = await supabase.from('contacts').update(financePayload).eq('id', modal.id).eq('company_id', cid)
+          if (result.error) throw result.error
+        } else {
+          if (saveRequestId !== saveRequestRef.current || !pageAccessRef.current.canActNow() || !arAccessRef.current.canActNow()) return
+          const requestKey = createRequestKeyRef.current || crypto.randomUUID()
+          createRequestKeyRef.current = requestKey
+          const { data, error } = await supabase.rpc('rpc_create_contact_v1', {
+            p_idempotency_key: requestKey, p_contact_name: profilePayload.contact_name,
+            p_contact_type: 'Customer', p_phone: profilePayload.phone, p_address: profilePayload.address,
+            p_credit_limit: financePayload.credit_limit, p_credit_days: financePayload.credit_days,
+            p_internal_remarks: profilePayload.internal_remarks,
+          })
+          if (error) throw error
+          if (!data?.success || !data?.contact?.id) throw new Error('Contact creation did not return a saved record')
+          createRequestKeyRef.current = null
+        }
+      } else if (modal.id) {
         if (saveRequestId !== saveRequestRef.current || !pageAccessRef.current.canActNow()) return
-        const result = await supabase.from('contacts').update(payload).eq('id', modal.id).eq('company_id', cid)
-        if (result.error) throw result.error
+        const { data, error } = await supabase.rpc('rpc_update_customer_profile_v1', {
+          p_contact_id: modal.id, p_contact_name: profilePayload.contact_name,
+          p_phone: profilePayload.phone, p_address: profilePayload.address,
+          p_internal_remarks: profilePayload.internal_remarks,
+        })
+        if (error) throw error
+        if (!data?.success) throw new Error('Customer profile update did not complete')
       } else {
         if (saveRequestId !== saveRequestRef.current || !pageAccessRef.current.canActNow()) return
         const requestKey = createRequestKeyRef.current || crypto.randomUUID()
         createRequestKeyRef.current = requestKey
-        const { data, error } = await supabase.rpc('rpc_create_contact_v1', {
-          p_idempotency_key: requestKey,
-          p_contact_name: payload.contact_name,
-          p_contact_type: 'Customer',
-          p_phone: payload.phone,
-          p_address: payload.address,
-          p_credit_limit: payload.credit_limit,
-          p_credit_days: payload.credit_days,
-          p_internal_remarks: payload.internal_remarks,
+        const { data, error } = await supabase.rpc('rpc_create_customer_profile_v1', {
+          p_idempotency_key: requestKey, p_contact_name: profilePayload.contact_name,
+          p_phone: profilePayload.phone, p_address: profilePayload.address,
+          p_internal_remarks: profilePayload.internal_remarks,
         })
         if (error) throw error
-        if (!data?.success || !data?.contact?.id) throw new Error('Contact creation did not return a saved record')
+        if (!data?.success || !data?.contact?.id) throw new Error('Customer profile creation did not return a saved record')
         createRequestKeyRef.current = null
       }
       if (saveRequestId !== saveRequestRef.current || !pageAccessRef.current.canActNow()) return
@@ -166,10 +192,10 @@ export default function CustomersPage() {
   }
 
   const toggleBlacklist = (c: Contact) => {
-    if (!pageAccessRef.current.canActNow()) return
+    if (!pageAccessRef.current.canActNow() || !arAccessRef.current.canActNow()) return
     const action = c.is_blacklisted ? 'Blacklist ဖြုတ်' : 'Blacklist ထည့်'
     showConfirm(c.contact_name + ' ကို ' + action + ' မှာ သေချာလား?', async () => {
-      if (!pageAccessRef.current.canActNow()) return
+      if (!pageAccessRef.current.canActNow() || !arAccessRef.current.canActNow()) return
       try {
         if (!companyId) throw new Error('Missing company context')
         if (!pageAccessRef.current.canActNow()) return
@@ -187,7 +213,7 @@ export default function CustomersPage() {
   }
 
   const handleDelete = (id: string) => {
-    if (!pageAccessRef.current.canActNow()) return
+    if (!pageAccessRef.current.canActNow() || !arAccessRef.current.canActNow()) return
     showConfirm((t as any).cust_delete_confirm || 'Customer ဖျက်မှာ သေချာလား?', async () => {
       if (!pageAccessRef.current.canActNow()) return
       try {
@@ -422,7 +448,7 @@ export default function CustomersPage() {
                   className="w-full p-2.5 rounded-xl text-sm transition-all focus:ring-2 focus:ring-blue-500 bg-canvas border border-line text-ink"
                   rows={2} />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              {arAccess.allowed && <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium mb-1 text-ink-secondary">Credit Limit (K)</label>
                   <input type="number" value={modal.credit_limit||''} onChange={e => setModal({...modal, credit_limit: Number(e.target.value)})}
@@ -435,19 +461,21 @@ export default function CustomersPage() {
                     className="w-full p-2.5 rounded-xl text-sm transition-all focus:ring-2 focus:ring-blue-500 bg-canvas border border-line text-ink"
                     placeholder="0" />
                 </div>
-              </div>
+              </div>}
               <div>
                 <label className="block text-xs font-medium mb-1 text-ink-secondary">{t.col_remarks}</label>
                 <input type="text" value={modal.internal_remarks||''} onChange={e => setModal({...modal, internal_remarks: e.target.value})}
                   className="w-full p-2.5 rounded-xl text-sm transition-all focus:ring-2 focus:ring-blue-500 bg-canvas border border-line text-ink"
                   />
               </div>
-              <label className="flex items-center gap-3 p-3 rounded-xl cursor-pointer transition-colors hover:bg-danger-bg border border-line"
+              {arAccess.allowed && <>
+          <label className="flex items-center gap-3 p-3 rounded-xl cursor-pointer transition-colors hover:bg-danger-bg border border-line"
                >
                 <input type="checkbox" checked={modal.is_blacklisted||false} onChange={e => setModal({...modal, is_blacklisted: e.target.checked})}
                   className="w-4 h-4 accent-red-500" />
                 <span className="text-sm text-ink"><Ban className="inline w-4 h-4 mr-1" />Blacklist</span>
               </label>
+          </>}
             </div>
             {msg && <p className={'text-sm mt-3 ' + (msg.includes('✓') ? 'text-success' : 'text-danger')}>{msg}</p>}
             <div className="flex gap-2 mt-4">
