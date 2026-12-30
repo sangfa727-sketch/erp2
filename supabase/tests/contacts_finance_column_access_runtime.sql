@@ -331,13 +331,23 @@ DO $customer_ar_delete$
 DECLARE v_result jsonb;
 BEGIN
   v_result:=public.rpc_delete_customer_v1('aaaaaaaa-0000-4000-8000-000000000088');
-  IF coalesce(v_result->>'success','false')<>'true'
-     OR NOT EXISTS (SELECT 1 FROM public.contacts WHERE id='aaaaaaaa-0000-4000-8000-000000000088' AND is_deleted=true) THEN
-    RAISE EXCEPTION 'AR-authorized Customer deletion failed: %',v_result;
+  IF coalesce(v_result->>'success','false')<>'true' THEN
+    RAISE EXCEPTION 'AR-authorized Customer deletion RPC failed: %',v_result;
   END IF;
 END;
 $customer_ar_delete$;
 
+-- RLS hides soft-deleted rows from authenticated users; verify persistence as fixture owner.
+RESET ROLE;
+DO $customer_delete_persisted$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.contacts
+    WHERE id='aaaaaaaa-0000-4000-8000-000000000088' AND is_deleted=true) THEN
+    RAISE EXCEPTION 'AR-authorized Customer soft-delete did not persist';
+  END IF;
+END;
+$customer_delete_persisted$;
+SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','44444444-4444-4444-8444-444444444444',false);
 DO $supplier_delete_denied$
 DECLARE v_denied boolean:=false;
@@ -367,10 +377,17 @@ DO $supplier_ap_delete$
 DECLARE v_result jsonb;
 BEGIN
   v_result:=public.rpc_delete_supplier_v1('aaaaaaaa-0000-4000-8000-000000000066');
-  IF coalesce(v_result->>'success','false')<>'true'
-     OR NOT EXISTS (SELECT 1 FROM public.contacts WHERE id='aaaaaaaa-0000-4000-8000-000000000066' AND is_deleted=true) THEN
-    RAISE EXCEPTION 'AP-authorized Supplier deletion failed: %',v_result;
+  IF coalesce(v_result->>'success','false')<>'true' THEN
+    RAISE EXCEPTION 'AP-authorized Supplier deletion RPC failed: %',v_result;
   END IF;
 END;
 $supplier_ap_delete$;
 RESET ROLE;
+DO $supplier_delete_persisted$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.contacts
+    WHERE id='aaaaaaaa-0000-4000-8000-000000000066' AND is_deleted=true) THEN
+    RAISE EXCEPTION 'AP-authorized Supplier soft-delete did not persist';
+  END IF;
+END;
+$supplier_delete_persisted$;
