@@ -209,14 +209,14 @@ export default function CustomersPage() {
       if (!pageAccessRef.current.canActNow() || !arAccessRef.current.canActNow()) return
       try {
         if (!companyId) throw new Error('Missing company context')
-        if (!pageAccessRef.current.canActNow()) return
+        if (!pageAccessRef.current.canActNow() || !arAccessRef.current.canActNow()) return
         const { error } = await supabase.from('contacts').update({ is_blacklisted: !c.is_blacklisted })
           .eq('id', c.id).eq('company_id', companyId)
         if (error) throw error
-        if (!pageAccessRef.current.canActNow()) return
+        if (!pageAccessRef.current.canActNow() || !arAccessRef.current.canActNow()) return
         await fetchAll()
       } catch (error) {
-        if (!pageAccessRef.current.canActNow()) return
+        if (!pageAccessRef.current.canActNow() || !arAccessRef.current.canActNow()) return
         console.error('[Customers] blacklist update failed:', error)
         setLoadError('Blacklist အခြေအနေ ပြောင်းလဲ၍မရပါ။ ပြန်ကြိုးစားပါ။')
       }
@@ -226,19 +226,19 @@ export default function CustomersPage() {
   const handleDelete = (id: string) => {
     if (!pageAccessRef.current.canActNow() || !arAccessRef.current.canActNow()) return
     showConfirm((t as any).cust_delete_confirm || 'Customer ဖျက်မှာ သေချာလား?', async () => {
-      if (!pageAccessRef.current.canActNow()) return
+      if (!pageAccessRef.current.canActNow() || !arAccessRef.current.canActNow()) return
       try {
         if (!companyId) throw new Error('Missing company context')
-        if (!pageAccessRef.current.canActNow()) return
+        if (!pageAccessRef.current.canActNow() || !arAccessRef.current.canActNow()) return
         const { data, error } = await supabase.from('contacts').update({ is_deleted: true })
           .eq('id', id).eq('company_id', companyId).eq('is_deleted', false).select('id').maybeSingle()
         if (error) throw error
-        if (!pageAccessRef.current.canActNow()) return
+        if (!pageAccessRef.current.canActNow() || !arAccessRef.current.canActNow()) return
         if (!data) throw new Error('Customer record was not found or was already deleted')
         setContacts(previous => previous.filter(contact => contact.id !== id))
         await fetchAll()
       } catch (error) {
-        if (!pageAccessRef.current.canActNow()) return
+        if (!pageAccessRef.current.canActNow() || !arAccessRef.current.canActNow()) return
         console.error('[Customers] delete failed:', error)
         setLoadError('Customer ကို ဖျက်၍မရပါ။ ပြန်ကြိုးစားပါ။')
       }
