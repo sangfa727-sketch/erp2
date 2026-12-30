@@ -100,49 +100,8 @@ export default function PaymentModal({ totalAmount, customerId: initCustomerId, 
 
     setLoading(true)
     try {
-      // UI preflight is advisory; the posting RPC repeats this check under a
-      // customer row lock so stale browser data cannot bypass credit controls.
-      const creditAmount = mode === 'credit' ? totalAmount : mode === 'split' ? splitCredit : 0
-      if (creditAmount > 0) {
-        const cid = await getCompanyId()
-        if (!cid) {
-          setMsg('Company အချက်အလက် မရရှိပါ။ ပြန်လည် Login ဝင်ပါ။')
-          return
-        }
-        const { data, error } = await supabase
-          .from('contacts')
-          .select('contact_type,is_blacklisted,credit_limit,current_balance')
-          .eq('id', customerId)
-          .eq('company_id', cid)
-          .eq('is_deleted', false)
-          .maybeSingle()
-        if (error || !data) {
-          console.error('[POS Payment] customer credit preflight failed:', error)
-          setMsg('Customer ၏ Credit အချက်အလက်ကို အတည်မပြုနိုင်ပါ။')
-          return
-        }
-        // Both contacts share current_balance across AR and AP. Do not run a
-        // client-side limit calculation against that mixed scalar; the server
-        // fails closed for unpaid Both-contact sales until AR-only opening
-        // balances and subledger reconciliation are supported.
-        if (String(data.contact_type || '').toLowerCase() !== 'both') {
-          const creditLimit = Number(data.credit_limit ?? 0)
-          const currentBalance = Number(data.current_balance ?? 0)
-          if (data.is_blacklisted) {
-            setMsg('Blacklist Customer ကို ကြွေးဖြင့် ရောင်းချ၍မရပါ။')
-            return
-          }
-          if (!Number.isFinite(creditLimit) || creditLimit < 0 || !Number.isFinite(currentBalance)) {
-            setMsg('Customer ၏ Credit Limit အချက်အလက် မမှန်ကန်ပါ။')
-            return
-          }
-          if (creditLimit > 0 && currentBalance + creditAmount > creditLimit) {
-            setMsg('Customer ၏ Credit Limit ကို ကျော်လွန်နေပါသည်။')
-            return
-          }
-        }
-      }
-
+      // Credit/blacklist/limit enforcement is server-authoritative in the
+      // POS posting RPC. The client must not read protected finance attributes.
       let payments: { method: string; amount: number; bankAccountId?: string }[] = []
       let amountReceived = 0
       let paymentType = mode as string
