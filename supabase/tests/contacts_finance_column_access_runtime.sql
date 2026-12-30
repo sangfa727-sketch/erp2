@@ -36,6 +36,16 @@ BEGIN
      OR has_column_privilege('authenticated','public.contacts','blacklist_reason','UPDATE') THEN
     RAISE EXCEPTION 'Authenticated retains direct UPDATE on protected contacts finance attributes';
   END IF;
+  IF has_table_privilege('authenticated','public.contacts','DELETE')
+     OR has_column_privilege('authenticated','public.contacts','is_deleted','UPDATE') THEN
+    RAISE EXCEPTION 'Authenticated retains direct Contacts deletion privileges';
+  END IF;
+  IF NOT has_function_privilege('authenticated','public.rpc_delete_customer_v1(uuid)','EXECUTE')
+     OR NOT has_function_privilege('authenticated','public.rpc_delete_supplier_v1(uuid)','EXECUTE')
+     OR has_function_privilege('anon','public.rpc_delete_customer_v1(uuid)','EXECUTE')
+     OR has_function_privilege('anon','public.rpc_delete_supplier_v1(uuid)','EXECUTE') THEN
+    RAISE EXCEPTION 'Contacts deletion RPC grant boundary is incorrect';
+  END IF;
   IF has_function_privilege('anon',v_oid,'EXECUTE') THEN
     RAISE EXCEPTION 'Anonymous contacts RPC execution must remain denied';
   END IF;
@@ -290,4 +300,77 @@ BEGIN
   END IF;
 END;
 $supplier_create_ap$;
+
+-- Customer/Supplier deletion requires finance authorization at the database boundary.
+SELECT set_config('request.jwt.claim.sub','55555555-5555-4555-8555-555555555555',false);
+DO $customer_delete_denied$
+DECLARE v_denied boolean:=false;
+BEGIN
+  BEGIN
+    DELETE FROM public.contacts WHERE id='aaaaaaaa-0000-4000-8000-000000000088';
+  EXCEPTION WHEN insufficient_privilege THEN v_denied:=true;
+  END;
+  IF NOT v_denied THEN RAISE EXCEPTION 'Customer-only user directly deleted a Customer'; END IF;
+  v_denied:=false;
+  BEGIN
+    UPDATE public.contacts SET is_deleted=true WHERE id='aaaaaaaa-0000-4000-8000-000000000088';
+  EXCEPTION WHEN insufficient_privilege THEN v_denied:=true;
+  END;
+  IF NOT v_denied THEN RAISE EXCEPTION 'Customer-only user directly soft-deleted a Customer'; END IF;
+  v_denied:=false;
+  BEGIN
+    PERFORM public.rpc_delete_customer_v1('aaaaaaaa-0000-4000-8000-000000000088');
+  EXCEPTION WHEN insufficient_privilege THEN v_denied:=true;
+  END;
+  IF NOT v_denied THEN RAISE EXCEPTION 'Customer-only user invoked AR-gated Customer deletion'; END IF;
+END;
+$customer_delete_denied$;
+
+SELECT set_config('request.jwt.claim.sub','77777777-7777-4777-8777-777777777777',false);
+DO $customer_ar_delete$
+DECLARE v_result jsonb;
+BEGIN
+  v_result:=public.rpc_delete_customer_v1('aaaaaaaa-0000-4000-8000-000000000088');
+  IF coalesce(v_result->>'success','false')<>'true'
+     OR NOT EXISTS (SELECT 1 FROM public.contacts WHERE id='aaaaaaaa-0000-4000-8000-000000000088' AND is_deleted=true) THEN
+    RAISE EXCEPTION 'AR-authorized Customer deletion failed: %',v_result;
+  END IF;
+END;
+$customer_ar_delete$;
+
+SELECT set_config('request.jwt.claim.sub','44444444-4444-4444-8444-444444444444',false);
+DO $supplier_delete_denied$
+DECLARE v_denied boolean:=false;
+BEGIN
+  BEGIN
+    DELETE FROM public.contacts WHERE id='aaaaaaaa-0000-4000-8000-000000000066';
+  EXCEPTION WHEN insufficient_privilege THEN v_denied:=true;
+  END;
+  IF NOT v_denied THEN RAISE EXCEPTION 'Supplier-only user directly deleted a Supplier'; END IF;
+  v_denied:=false;
+  BEGIN
+    UPDATE public.contacts SET is_deleted=true WHERE id='aaaaaaaa-0000-4000-8000-000000000066';
+  EXCEPTION WHEN insufficient_privilege THEN v_denied:=true;
+  END;
+  IF NOT v_denied THEN RAISE EXCEPTION 'Supplier-only user directly soft-deleted a Supplier'; END IF;
+  v_denied:=false;
+  BEGIN
+    PERFORM public.rpc_delete_supplier_v1('aaaaaaaa-0000-4000-8000-000000000066');
+  EXCEPTION WHEN insufficient_privilege THEN v_denied:=true;
+  END;
+  IF NOT v_denied THEN RAISE EXCEPTION 'Supplier-only user invoked AP-gated Supplier deletion'; END IF;
+END;
+$supplier_delete_denied$;
+
+SELECT set_config('request.jwt.claim.sub','88888888-8888-4888-8888-888888888888',false);
+DO $supplier_ap_delete$
+DECLARE v_result jsonb;
+BEGIN
+  v_result:=public.rpc_delete_supplier_v1('aaaaaaaa-0000-4000-8000-000000000066');
+  IF coalesce(v_result->>'success','false')<>'true'
+     OR NOT EXISTS (SELECT 1 FROM public.contacts WHERE id='aaaaaaaa-0000-4000-8000-000000000066' AND is_deleted=true) THEN
+    RAISE EXCEPTION 'AP-authorized Supplier deletion failed: %',v_result;
+  END IF;
+END;
+$supplier_ap_delete$;
 RESET ROLE;
