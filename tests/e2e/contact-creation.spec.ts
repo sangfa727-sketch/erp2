@@ -177,7 +177,7 @@ test('Supplier create uses the secure RPC and does not send a browser-controlled
   expect(api.records.filter(contact => contact.contact_name === 'E2E Retry Supplier')).toHaveLength(1)
 })
 
-test('Customer edit remains available and continues to use the scoped contacts update endpoint', async ({ page }) => {
+test('Customer edit uses the permission-checked finance update RPC', async ({ page }) => {
   const initial: Contact = {
     id: 'existing-customer-1',
     contact_name: 'Existing E2E Customer',
@@ -192,16 +192,16 @@ test('Customer edit remains available and continues to use the scoped contacts u
     is_deleted: false,
   }
   await installContactApi(page, [initial])
-  let updateUrl = ''
   let updateBody: Record<string, unknown> = {}
-  await page.route('**/rest/v1/contacts?*', async route => {
-    if (route.request().method() === 'PATCH') {
-      updateUrl = route.request().url()
-      updateBody = route.request().postDataJSON() as Record<string, unknown>
-      await route.fulfill({ status: 204, body: '' })
-      return
-    }
-    await route.continue()
+  await page.route('**/rest/v1/rpc/rpc_update_customer_v1', async route => {
+    updateBody = route.request().postDataJSON() as Record<string, unknown>
+    const contact = initial
+    contact.contact_name = String(updateBody.p_contact_name)
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: true, contact_id: contact.id }),
+    })
   })
   await login(page)
   await page.goto('/customers')
@@ -211,7 +211,8 @@ test('Customer edit remains available and continues to use the scoped contacts u
   await page.locator('.payment-task input[type="text"]').first().fill('Edited E2E Customer')
   await saveContact(page)
   await expect(page.locator('.payment-task')).toHaveCount(0)
-  expect(updateUrl).toContain('id=eq.existing-customer-1')
-  expect(updateUrl).toContain(`company_id=eq.${companyId}`)
-  expect(updateBody.contact_name).toBe('Edited E2E Customer')
+  expect(updateBody.p_contact_id).toBe('existing-customer-1')
+  expect(updateBody.p_contact_name).toBe('Edited E2E Customer')
+  expect(updateBody.p_credit_limit).toBe(0)
+  expect(updateBody.p_is_blacklisted).toBe(false)
 })
