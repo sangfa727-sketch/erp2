@@ -115,8 +115,14 @@ export default function SuppliersPage() {
       }
       if (modal.id) {
         if (saveRequestId !== saveRequestRef.current || !pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
-        const result = await supabase.from('contacts').update(payload).eq('id', modal.id).eq('company_id', cid)
-        if (result.error) throw result.error
+        const { data, error } = await supabase.rpc('rpc_update_supplier_v1', {
+          p_contact_id: modal.id, p_contact_name: payload.contact_name,
+          p_phone: payload.phone, p_address: payload.address,
+          p_internal_remarks: payload.internal_remarks,
+          p_credit_limit: apAccessRef.current.canActNow() ? Number(modal.credit_limit || 0) : null,
+        })
+        if (error) throw error
+        if (!data?.success) throw new Error('Supplier profile update did not complete')
       } else {
         if (saveRequestId !== saveRequestRef.current || !pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
         const requestKey = createRequestKeyRef.current || crypto.randomUUID()
