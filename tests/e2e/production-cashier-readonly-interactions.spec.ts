@@ -294,8 +294,8 @@ test.describe('Production Cashier read-only workflow interactions', () => {
   }
 
   test('Cashier 001: empty bank account state is handled without Production data changes', async ({ page }) => {
-    await login(page, cashier001)
-
+    // Install the route before authentication/navigation so an early PaymentModal
+    // mount or company-data preload cannot race the mocked empty-bank response.
     let interceptedBankReads = 0
     await page.route('**/rest/v1/bank_accounts**', async route => {
       if (route.request().method() !== 'GET') {
@@ -311,6 +311,7 @@ test.describe('Production Cashier read-only workflow interactions', () => {
       })
     })
 
+    await login(page, cashier001)
     const audit = await openCashierPaymentModal(page, cashier001)
     try {
       const { modal, writes } = audit
