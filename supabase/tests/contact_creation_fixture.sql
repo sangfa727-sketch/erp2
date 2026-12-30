@@ -57,11 +57,6 @@ INSERT INTO public.profiles(id,auth_user_id,company_id,role,permissions) VALUES
  ('bbbbbbbb-3333-4333-8333-333333333333','33333333-3333-4333-8333-333333333333','bbbbbbbb-0000-4000-8000-000000000002','owner',ARRAY['all']),
  ('aaaaaaaa-5555-4555-8555-555555555555','55555555-5555-4555-8555-555555555555','aaaaaaaa-0000-4000-8000-000000000001','staff',ARRAY['customers']);
 
-CREATE OR REPLACE FUNCTION public.get_my_company_id()
-RETURNS uuid LANGUAGE sql STABLE SECURITY DEFINER
-SET search_path=pg_catalog,public,pg_temp
-AS $fn$ SELECT public.current_company_id() $fn$;
-
 CREATE OR REPLACE FUNCTION public.current_company_id()
 RETURNS uuid LANGUAGE sql STABLE SECURITY DEFINER
 SET search_path=pg_catalog,public,pg_temp
@@ -70,6 +65,11 @@ AS $fn$
   WHERE p.auth_user_id=auth.uid()::text AND p.is_active AND NOT p.is_deleted
   ORDER BY p.created_at,p.id LIMIT 1
 $fn$;
+
+CREATE OR REPLACE FUNCTION public.get_my_company_id()
+RETURNS uuid LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path=pg_catalog,public,pg_temp
+AS $fn$ SELECT public.current_company_id() $fn$;
 
 CREATE OR REPLACE FUNCTION public.fn_has_manual_permission(p_required_permissions text[])
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER
