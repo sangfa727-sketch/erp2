@@ -5,12 +5,15 @@ import { readFileSync } from 'node:fs'
 const migration = readFileSync('supabase/migrations/20261231150000_contacts_finance_column_access_guard.sql','utf8')
 const runtime = readFileSync('supabase/tests/contacts_finance_column_access_runtime.sql','utf8')
 const suppliers = readFileSync('src/app/suppliers/page.tsx','utf8')
+const fixture = readFileSync('supabase/tests/contact_creation_fixture.sql','utf8')
 
 test('contacts finance columns are not directly selectable by authenticated clients',()=>{
   assert.ok(migration.includes('REVOKE SELECT ON TABLE public.contacts FROM authenticated'))
   assert.ok(migration.includes('REVOKE UPDATE (is_blacklisted,blacklist_reason,credit_limit,credit_days)'))
   assert.ok(migration.includes('REVOKE UPDATE (is_deleted) ON TABLE public.contacts FROM authenticated'))
   assert.ok(migration.includes('REVOKE DELETE ON TABLE public.contacts FROM authenticated'))
+  assert.ok(fixture.includes('GRANT DELETE ON public.contacts TO authenticated'))
+  assert.ok(fixture.includes('GRANT UPDATE (is_deleted,credit_limit,credit_days,is_blacklisted,blacklist_reason) ON public.contacts TO authenticated'))
   assert.ok(migration.includes('rpc_delete_customer_v1'))
   assert.ok(migration.includes('rpc_delete_supplier_v1'))
   assert.ok(migration.includes('rpc_update_customer_v1'))
