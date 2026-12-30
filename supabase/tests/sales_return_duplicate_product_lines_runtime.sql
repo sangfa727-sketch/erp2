@@ -30,13 +30,13 @@ CREATE TABLE public.damaged_stock(id uuid PRIMARY KEY, company_id uuid, product_
 
 -- Mirror the Production ledger guard: zero-value entries are invalid.
 CREATE OR REPLACE FUNCTION public.test_reject_zero_ledger_rows() RETURNS trigger
-LANGUAGE plpgsql AS $
+LANGUAGE plpgsql AS $$
 BEGIN
  IF (NEW.debit=0 AND NEW.credit=0) OR (NEW.debit>0 AND NEW.credit>0) THEN
   RAISE EXCEPTION 'Ledger entry must contain one positive debit or credit amount';
  END IF;
  RETURN NEW;
-END $;
+END $$;
 CREATE TRIGGER test_ledger_nonzero_guard BEFORE INSERT ON public.ledger
 FOR EACH ROW EXECUTE FUNCTION public.test_reject_zero_ledger_rows();
 
