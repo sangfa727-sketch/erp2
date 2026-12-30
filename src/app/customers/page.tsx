@@ -55,13 +55,13 @@ export default function CustomersPage() {
   const hideConfirm = () => setConfirmState(s=>({...s,open:false}))
 
   const fetchAll = async (requestedPage = 1, append = false, searchTerm = search, blacklistOnly = showBlacklist) => {
-    if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
+    if (!pageAccessRef.current.canActNow()) return
     const requestId = requestGuard.begin()
     setLoadError('')
     setLoading(true)
     try {
       const cid = await getCompanyId()
-      if (!requestGuard.isCurrent(requestId) || !pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
+      if (!requestGuard.isCurrent(requestId) || !pageAccessRef.current.canActNow()) return
       if (!cid) {
         setCompanyId('')
         setContacts([])
@@ -79,7 +79,7 @@ export default function CustomersPage() {
       })
       if (error) throw error
       const activeCompanyId = await getCompanyId()
-      if (!requestGuard.isCurrent(requestId) || !pageAccessRef.current.ready || !pageAccessRef.current.allowed || activeCompanyId !== cid) return
+      if (!requestGuard.isCurrent(requestId) || !pageAccessRef.current.canActNow() || activeCompanyId !== cid) return
       const rows = Array.isArray(data?.contacts) ? data.contacts : []
       setContacts(previous => append ? [...previous.filter(row => !rows.some((item:any) => item.id === row.id)), ...rows] : rows)
       setTotalCount(Number(data?.total_count || 0))
@@ -88,7 +88,7 @@ export default function CustomersPage() {
       setPage(requestedPage)
       setHasMore(requestedPage * 50 < Number(data?.total_count || 0))
     } catch (error) {
-      if (!requestGuard.isCurrent(requestId) || !pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
+      if (!requestGuard.isCurrent(requestId) || !pageAccessRef.current.canActNow()) return
       console.error('[Customers] load failed:', error)
       setLoadError('Customer အချက်အလက် ရယူ၍မရပါ။ ခဏအကြာ ပြန်ကြိုးစားပါ။')
     } finally {
@@ -100,6 +100,7 @@ export default function CustomersPage() {
       requestGuard.invalidate()
       saveRequestRef.current += 1
       setSaving(false)
+      createRequestKeyRef.current = null
       setContacts([]); setTotalCount(0); setTotalBalance(0); setTotalWithDebt(0)
       setHasMore(false); setCompanyId(''); setModal(null)
       setConfirmState(state => ({...state, open:false}))
@@ -111,14 +112,15 @@ export default function CustomersPage() {
   }, [search, showBlacklist, pageAccess.ready, pageAccess.allowed])
 
   const handleSave = async () => {
-    if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
+    if (!pageAccessRef.current.canActNow()) return
     if (!String(modal?.contact_name || '').trim()) { setMsg('နာမည် ထည့်ပါ'); return }
     const saveRequestId = ++saveRequestRef.current
     setSaving(true)
     setMsg('')
     try {
       const cid = await getCompanyId()
-      if (saveRequestId !== saveRequestRef.current || !pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
+      if (saveRequestId !== saveRequestRef.current) return
+      if (!pageAccessRef.current.canActNow()) { createRequestKeyRef.current = null; return }
       if (!cid) throw new Error('Missing company context')
       const payload = {
         contact_name: String(modal.contact_name).trim(), contact_type: 'Customer',
@@ -129,11 +131,11 @@ export default function CustomersPage() {
         is_blacklisted: modal.is_blacklisted || false,
       }
       if (modal.id) {
-        if (saveRequestId !== saveRequestRef.current || !pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
+        if (saveRequestId !== saveRequestRef.current || !pageAccessRef.current.canActNow()) return
         const result = await supabase.from('contacts').update(payload).eq('id', modal.id).eq('company_id', cid)
         if (result.error) throw result.error
       } else {
-        if (saveRequestId !== saveRequestRef.current || !pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
+        if (saveRequestId !== saveRequestRef.current || !pageAccessRef.current.canActNow()) return
         const requestKey = createRequestKeyRef.current || crypto.randomUUID()
         createRequestKeyRef.current = requestKey
         const { data, error } = await supabase.rpc('rpc_create_contact_v1', {
@@ -150,12 +152,12 @@ export default function CustomersPage() {
         if (!data?.success || !data?.contact?.id) throw new Error('Contact creation did not return a saved record')
         createRequestKeyRef.current = null
       }
-      if (saveRequestId !== saveRequestRef.current || !pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
+      if (saveRequestId !== saveRequestRef.current || !pageAccessRef.current.canActNow()) return
       setModal(null)
       setMsg('')
       void fetchAll()
     } catch (error) {
-      if (saveRequestId !== saveRequestRef.current || !pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
+      if (saveRequestId !== saveRequestRef.current || !pageAccessRef.current.canActNow()) return
       console.error('[Customers] save failed:', error)
       setMsg('Customer အချက်အလက် သိမ်းဆည်း၍မရပါ။ ပြန်လည်ကြိုးစားပါ။')
     } finally {
@@ -164,19 +166,20 @@ export default function CustomersPage() {
   }
 
   const toggleBlacklist = (c: Contact) => {
-    if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
+    if (!pageAccessRef.current.canActNow()) return
     const action = c.is_blacklisted ? 'Blacklist ဖြုတ်' : 'Blacklist ထည့်'
     showConfirm(c.contact_name + ' ကို ' + action + ' မှာ သေချာလား?', async () => {
-      if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
+      if (!pageAccessRef.current.canActNow()) return
       try {
         if (!companyId) throw new Error('Missing company context')
+        if (!pageAccessRef.current.canActNow()) return
         const { error } = await supabase.from('contacts').update({ is_blacklisted: !c.is_blacklisted })
           .eq('id', c.id).eq('company_id', companyId)
         if (error) throw error
-        if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
+        if (!pageAccessRef.current.canActNow()) return
         await fetchAll()
       } catch (error) {
-        if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
+        if (!pageAccessRef.current.canActNow()) return
         console.error('[Customers] blacklist update failed:', error)
         setLoadError('Blacklist အခြေအနေ ပြောင်းလဲ၍မရပါ။ ပြန်ကြိုးစားပါ။')
       }
@@ -184,20 +187,21 @@ export default function CustomersPage() {
   }
 
   const handleDelete = (id: string) => {
-    if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
+    if (!pageAccessRef.current.canActNow()) return
     showConfirm((t as any).cust_delete_confirm || 'Customer ဖျက်မှာ သေချာလား?', async () => {
-      if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
+      if (!pageAccessRef.current.canActNow()) return
       try {
         if (!companyId) throw new Error('Missing company context')
+        if (!pageAccessRef.current.canActNow()) return
         const { data, error } = await supabase.from('contacts').update({ is_deleted: true })
           .eq('id', id).eq('company_id', companyId).eq('is_deleted', false).select('id').maybeSingle()
         if (error) throw error
-        if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
+        if (!pageAccessRef.current.canActNow()) return
         if (!data) throw new Error('Customer record was not found or was already deleted')
         setContacts(previous => previous.filter(contact => contact.id !== id))
         await fetchAll()
       } catch (error) {
-        if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
+        if (!pageAccessRef.current.canActNow()) return
         console.error('[Customers] delete failed:', error)
         setLoadError('Customer ကို ဖျက်၍မရပါ။ ပြန်ကြိုးစားပါ။')
       }
@@ -214,7 +218,7 @@ export default function CustomersPage() {
       <div className="px-3 py-4 md:p-6 max-w-5xl mx-auto">
         <div className="flex items-center justify-between gap-3 mb-4">
           <h1 className="text-xl md:text-2xl font-bold text-ink"><User className="inline w-6 h-6 mr-1.5 align-[-3px]" />{t.page_customers}</h1>
-          <Button variant="primary" size="md" onClick={() => { createRequestKeyRef.current = crypto.randomUUID(); setMsg(''); setModal({...EMPTY}) }}>
+          <Button variant="primary" size="md" onClick={() => { if (!pageAccessRef.current.canActNow()) return; createRequestKeyRef.current = crypto.randomUUID(); setMsg(''); setModal({...EMPTY}) }}>
             {t.btn_add}
           </Button>
         </div>
@@ -293,7 +297,7 @@ export default function CustomersPage() {
                 )}
               </div>
               <div className="flex gap-2">
-                <button onClick={() => setModal({...c})} 
+                <button onClick={() => { if (pageAccessRef.current.canActNow()) setModal({...c}) }} 
                   className="material-control flex-1 min-h-[48px] bg-yellow-500 text-white rounded-xl text-xs font-medium hover:bg-yellow-600 transition-colors">
                   {t.btn_edit}
                 </button>
@@ -359,7 +363,7 @@ export default function CustomersPage() {
                     </td>
                     <td className="p-3 text-center">
                       <div className="flex gap-1 justify-center">
-                        <button onClick={() => setModal({...c})} 
+                        <button onClick={() => { if (pageAccessRef.current.canActNow()) setModal({...c}) }} 
                           className="px-3 py-1.5 bg-yellow-500 text-white rounded-lg text-xs font-medium hover:bg-yellow-600 transition-colors min-h-11 active:scale-95">
                           {t.btn_edit}
                         </button>
