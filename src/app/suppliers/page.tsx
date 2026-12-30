@@ -243,10 +243,10 @@ export default function SuppliersPage() {
                   className="material-control flex-1 min-h-[48px] bg-yellow-500 text-white rounded-xl text-xs font-medium hover:bg-yellow-600 transition-colors">
                   {t.btn_edit}
                 </button>
-                <button onClick={() => handleDelete(c.id)} 
+                {apAccess.allowed && <button onClick={() => handleDelete(c.id)} 
                   className="material-control flex-1 min-h-[48px] bg-red-500 text-white rounded-xl text-xs font-medium hover:bg-red-600 transition-colors">
                   {t.btn_delete}
-                </button>
+                </button>}
               </div>
             </div>
           ))}
@@ -289,10 +289,10 @@ export default function SuppliersPage() {
                           className="px-3 py-1.5 bg-yellow-500 text-white rounded-lg text-xs font-medium hover:bg-yellow-600 transition-colors min-h-11 active:scale-95">
                           {t.btn_edit}
                         </button>
-                        <button onClick={() => handleDelete(c.id)} 
+                        {apAccess.allowed && <button onClick={() => handleDelete(c.id)} 
                           className="px-3 py-1.5 bg-red-500 text-white rounded-lg text-xs font-medium hover:bg-red-600 transition-colors min-h-11 active:scale-95">
                           {t.btn_delete}
-                        </button>
+                        </button>}
                       </div>
                     </td>
                   </tr>
