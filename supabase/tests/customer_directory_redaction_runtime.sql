@@ -7,10 +7,10 @@ DECLARE
 BEGIN
   IF position('SECURITY INVOKER' in upper(v_def))=0
      OR position('fn_has_manual_permission' in v_def)=0
-     OR position('CASE WHEN v_can_read_ar THEN c.current_balance ELSE NULL END' in v_def)=0
-     OR position('CASE WHEN v_can_read_ar THEN c.credit_limit ELSE NULL END' in v_def)=0
-     OR position('CASE WHEN v_can_read_ar THEN c.credit_days ELSE NULL END' in v_def)=0
-     OR position('CASE WHEN v_can_read_ar THEN c.is_blacklisted ELSE NULL END' in v_def)=0
+     OR position('CASE WHEN v_can_read_finance THEN c.current_balance ELSE NULL END' in v_def)=0
+     OR position('CASE WHEN v_can_read_finance THEN c.credit_limit ELSE NULL END' in v_def)=0
+     OR position('CASE WHEN v_can_read_finance THEN c.credit_days ELSE NULL END' in v_def)=0
+     OR position('CASE WHEN v_can_read_finance THEN c.is_blacklisted ELSE NULL END' in v_def)=0
      OR position('ELSE NULL END' in v_def)=0 THEN
     RAISE EXCEPTION 'Customer directory does not redact finance and blacklist fields without AR';
   END IF;
