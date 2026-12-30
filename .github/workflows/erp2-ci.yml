@@ -220,6 +220,8 @@ jobs:
         run: node scripts/grn-page-permission-contract.mjs
       - name: Cashier finance permission revalidation source contract
         run: node --test scripts/cashier-finance-permission-contract.test.mjs
+      - name: Dashboard permission refresh source contract
+        run: node --test scripts/dashboard-permission-refresh-contract.test.mjs
 
       - name: POS customer credit-control source contract
         run: node scripts/pos-credit-control-contract.mjs
