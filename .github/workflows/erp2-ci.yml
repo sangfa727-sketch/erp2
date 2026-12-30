@@ -218,6 +218,8 @@ jobs:
 
       - name: GRN page permission guard source contract
         run: node scripts/grn-page-permission-contract.mjs
+      - name: Cashier finance permission revalidation source contract
+        run: node --test scripts/cashier-finance-permission-contract.test.mjs
 
       - name: POS customer credit-control source contract
         run: node scripts/pos-credit-control-contract.mjs

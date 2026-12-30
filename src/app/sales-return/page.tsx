@@ -234,6 +234,7 @@ export default function SalesReturnPage() {
 
   const save = async () => {
     if (!pageAccess.ready || !pageAccess.allowed || !modal || saving) return
+    if (!pageAccess.canActNow()) return
     if (!modal.customer_id || modal.items.length === 0) {
       setMsg('✗ ' + tAny.sr_customer_required); return
     }
@@ -252,9 +253,18 @@ export default function SalesReturnPage() {
     let idempotencyKey: string
     try {
       idempotencyKey = await getPendingRequestKey(storageKey, requestPayload)
+      if (!pageAccess.canActNow()) {
+        discardUnsubmittedRequest(storageKey, idempotencyKey)
+        throw new Error('Sales Return permission changed before posting')
+      }
     } catch (error) {
       setMsg('✗ ' + (error instanceof Error ? error.message : 'Secure request key unavailable'))
       setSaving(false); return
+    }
+    if (!pageAccess.canActNow()) {
+      discardUnsubmittedRequest(storageKey, idempotencyKey)
+      setSaving(false)
+      return
     }
     setRequestKey(idempotencyKey)
     markPendingRequestAttempted(storageKey, idempotencyKey)
@@ -267,9 +277,11 @@ export default function SalesReturnPage() {
       setModal(null)
       setRequestKey(null)
       clearPendingRequest(storageKey, idempotencyKey)
-      await fetchAll()
-      setMsg('✓ ' + tAny.sr_saved)
-      window.setTimeout(() => setMsg(''), 3000)
+      if (pageAccess.canActNow()) {
+        await fetchAll()
+        setMsg('✓ ' + tAny.sr_saved)
+        window.setTimeout(() => setMsg(''), 3000)
+      }
     } catch (error) {
       console.error('[Sales Return] save failed:', error)
       setMsg('✗ Sales Return သိမ်းဆည်းမှု အတည်မပြုနိုင်ပါ။ ထပ်မံမလုပ်ဆောင်မီ မှတ်တမ်းကို ပြန်စစ်ပါ။')

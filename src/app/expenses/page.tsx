@@ -127,10 +127,12 @@ export default function ExpensesPage() {
   }
 
   const openAdd = () => {
+    if (!pageAccess.canActNow()) return
     setRequestKey(null)
     setModal({ open: true, mode: 'add', data: { ...EMPTY, category: CATEGORIES[0] } })
   }
   const openEdit = (e: Expense) => {
+    if (!pageAccess.canActNow()) return
     if (e.ledger_entry_group_id) { setMsg('Posted expense ကို edit မလုပ်နိုင်ပါ။ Reversal flow သုံးရပါမည်။'); return }
     setModal({ open: true, mode: 'edit', data: { ...e, amount: e.amount.toString() } })
   }
@@ -140,6 +142,7 @@ export default function ExpensesPage() {
   }
 
   const handleSave = async () => {
+    if (!pageAccess.canActNow()) { setMsg('လုပ်ပိုင်ခွင့် မရှိတော့ပါ။ ပြန်လည်စစ်ဆေးပါ။'); return }
     const d = modal.data
     const amount = Number(d.amount)
     if (!d.amount || !Number.isFinite(amount) || amount <= 0) { setMsg(t.exp_err_amount); return }
@@ -149,6 +152,7 @@ export default function ExpensesPage() {
     let savedRequestKey: string | null = null
     try {
       const companyId = await getCompanyId()
+      if (!pageAccess.canActNow()) throw new Error('Expense permission changed before save')
       if (!companyId) throw new Error('Missing company context')
       if (modal.mode === 'add') {
         const requestPayload = {
@@ -162,6 +166,10 @@ export default function ExpensesPage() {
           p_ref_id: null,
         }
         const idempotencyKey = await getPendingRequestKey('erp2:expense:pending', requestPayload)
+        if (!pageAccess.canActNow()) {
+          discardUnsubmittedRequest('erp2:expense:pending', idempotencyKey)
+          throw new Error('Expense permission changed before posting')
+        }
         savedRequestKey = idempotencyKey
         setRequestKey(idempotencyKey)
         markPendingRequestAttempted('erp2:expense:pending', idempotencyKey)
@@ -171,6 +179,7 @@ export default function ExpensesPage() {
         })
         if (error) throw error
       } else {
+        if (!pageAccess.canActNow()) throw new Error('Expense permission changed before edit')
         if (d.ledger_entry_group_id) throw new Error('Posted expense cannot be edited')
         const payload = {
           company_id: companyId, expense_date: d.expense_date, category: d.category,
@@ -182,6 +191,7 @@ export default function ExpensesPage() {
         if (error) throw error
       }
       if (modal.mode === 'add' && savedRequestKey) clearPendingRequest('erp2:expense:pending', savedRequestKey)
+      if (!pageAccess.canActNow()) return
       closeModal()
       setMsg('')
       void fetchAll()
@@ -194,6 +204,7 @@ export default function ExpensesPage() {
   }
 
   const handleDelete = (id: string) => {
+    if (!pageAccess.canActNow()) return
     const row = expenses.find(e => e.id === id)
     if (row?.ledger_entry_group_id) {
       setMsg('Posted expense ကို delete မလုပ်နိုင်ပါ။ Reversal flow သုံးရပါမည်.')
@@ -202,11 +213,12 @@ export default function ExpensesPage() {
     showConfirm(t.exp_delete_confirm, async () => {
       try {
         const companyId = await getCompanyId()
+        if (!pageAccess.canActNow()) throw new Error('Expense permission changed before delete')
         if (!companyId) throw new Error('Missing company context')
         const { error } = await supabase.from('expenses').delete()
           .eq('id', id).eq('company_id', companyId)
         if (error) throw error
-        await fetchAll()
+        if (pageAccess.canActNow()) await fetchAll()
       } catch (error) {
         console.error('[Expenses] delete failed:', error)
         setLoadError('အသုံးစရိတ်မှတ်တမ်းကို ဖျက်၍မရပါ။ ပြန်ကြိုးစားပါ။')
