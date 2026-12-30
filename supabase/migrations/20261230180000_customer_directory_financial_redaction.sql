@@ -20,7 +20,7 @@ AS $function$
 DECLARE
   v_search text := lower(btrim(coalesce(p_search, '')));
   v_offset bigint;
-  v_can_read_ar boolean := public.fn_has_manual_permission(ARRAY['ar']::text[]);
+  v_can_read_finance boolean := false;
   v_result jsonb;
 BEGIN
   IF p_company_id IS NULL OR p_company_id IS DISTINCT FROM public.get_my_company_id() THEN
@@ -29,6 +29,11 @@ BEGIN
   IF p_contact_type IS NULL OR p_contact_type NOT IN ('Supplier', 'Customer') THEN
     RAISE EXCEPTION 'Unsupported contact type' USING ERRCODE='22023';
   END IF;
+  v_can_read_finance := CASE p_contact_type
+    WHEN 'Customer' THEN public.fn_has_manual_permission(ARRAY['ar']::text[])
+    WHEN 'Supplier' THEN public.fn_has_manual_permission(ARRAY['ap']::text[])
+    ELSE false
+  END;
   IF p_page IS NULL OR p_page < 1 OR p_page > 10000 THEN
     RAISE EXCEPTION 'Contacts page is outside the supported range' USING ERRCODE='22023';
   END IF;
@@ -38,7 +43,7 @@ BEGIN
   IF length(v_search) > 100 THEN
     RAISE EXCEPTION 'Contacts search must not exceed 100 characters' USING ERRCODE='22023';
   END IF;
-  IF coalesce(p_blacklist_only,false) AND NOT v_can_read_ar THEN
+  IF coalesce(p_blacklist_only,false) AND (p_contact_type <> 'Customer' OR NOT v_can_read_finance) THEN
     RAISE EXCEPTION 'AR permission is required to filter blacklist records' USING ERRCODE='42501';
   END IF;
 
@@ -50,11 +55,11 @@ BEGIN
       SELECT jsonb_agg(to_jsonb(page_rows) ORDER BY page_rows.contact_name,page_rows.id)
       FROM (
         SELECT c.id,c.contact_name,c.contact_type,c.phone,c.address,
-          CASE WHEN v_can_read_ar THEN c.current_balance ELSE NULL END AS current_balance,
-          CASE WHEN v_can_read_ar THEN c.credit_limit ELSE NULL END AS credit_limit,
-          CASE WHEN v_can_read_ar THEN c.credit_days ELSE NULL END AS credit_days,
+          CASE WHEN v_can_read_finance THEN c.current_balance ELSE NULL END AS current_balance,
+          CASE WHEN v_can_read_finance THEN c.credit_limit ELSE NULL END AS credit_limit,
+          CASE WHEN v_can_read_finance THEN c.credit_days ELSE NULL END AS credit_days,
           c.internal_remarks,
-          CASE WHEN v_can_read_ar THEN c.is_blacklisted ELSE NULL END AS is_blacklisted
+          CASE WHEN v_can_read_finance THEN c.is_blacklisted ELSE NULL END AS is_blacklisted
         FROM public.contacts c
         WHERE c.company_id=p_company_id AND c.contact_type=p_contact_type
           AND NOT coalesce(c.is_deleted,false)
@@ -72,7 +77,7 @@ BEGIN
         AND (v_search='' OR position(v_search in lower(c.contact_name))>0
           OR position(v_search in lower(coalesce(c.phone,'')))>0)
     ),
-    'total_balance',CASE WHEN v_can_read_ar THEN coalesce((
+    'total_balance',CASE WHEN v_can_read_finance THEN coalesce((
       SELECT sum(coalesce(c.current_balance,0)) FROM public.contacts c
       WHERE c.company_id=p_company_id AND c.contact_type=p_contact_type
         AND NOT coalesce(c.is_deleted,false)
@@ -80,7 +85,7 @@ BEGIN
         AND (v_search='' OR position(v_search in lower(c.contact_name))>0
           OR position(v_search in lower(coalesce(c.phone,'')))>0)
     ),0) ELSE NULL END,
-    'total_with_debt',CASE WHEN v_can_read_ar THEN (
+    'total_with_debt',CASE WHEN v_can_read_finance THEN (
       SELECT count(*) FROM public.contacts c
       WHERE c.company_id=p_company_id AND c.contact_type=p_contact_type
         AND NOT coalesce(c.is_deleted,false)
