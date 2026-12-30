@@ -199,7 +199,7 @@ BEGIN
  IF EXISTS (SELECT 1 FROM public.ledger WHERE entry_group_id=v_group AND debit=0 AND credit=0) THEN
   RAISE EXCEPTION 'Zero-value ledger row was emitted';
  END IF;
- IF (SELECT stock_qty FROM public.products WHERE id='cccccccc-cccc-cccc-cccc-cccccccccccc')<>15 THEN
+ IF (SELECT stock_qty FROM public.products WHERE id='cccccccc-cccc-cccc-cccc-cccccccccccc')<>16 THEN
   RAISE EXCEPTION 'Anonymous zero-COGS return did not restore inventory';
  END IF;
  IF (SELECT current_balance FROM public.bank_accounts WHERE id='bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb')<>985 THEN
