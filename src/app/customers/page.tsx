@@ -329,10 +329,10 @@ export default function CustomersPage() {
                     <span className="font-bold text-ink-secondary">K 0</span>
                   )}
                 </div>
-                {c.credit_limit > 0 && (
+                {Number(c.credit_limit) > 0 && (
                   <div className="text-xs text-ink-secondary">
                     Limit: K {Number(c.credit_limit).toLocaleString()}
-                    {c.credit_days > 0 && <span className="ml-1">/ {c.credit_days} ရက်</span>}
+                    {Number(c.credit_days) > 0 && <span className="ml-1">/ {c.credit_days} ရက်</span>}
                   </div>
                 )}
               </div>}
@@ -399,8 +399,8 @@ export default function CustomersPage() {
                       )}
                     </td>
                     <td className="p-3 text-right text-ink-secondary">
-                      {c.credit_limit > 0 ? 'K ' + Number(c.credit_limit).toLocaleString() : '-'}
-                      {c.credit_days > 0 && <span className="text-xs ml-1 text-ink-secondary"> /{c.credit_days}ရက်</span>}
+                      {Number(c.credit_limit) > 0 ? 'K ' + Number(c.credit_limit).toLocaleString() : '-'}
+                      {Number(c.credit_days) > 0 && <span className="text-xs ml-1 text-ink-secondary"> /{c.credit_days}ရက်</span>}
                     </td>
                     </>}
                     <td className="p-3 text-center">
