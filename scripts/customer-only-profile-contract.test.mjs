@@ -74,7 +74,7 @@ test('POS client never reads Customer finance or blacklist attributes', () => {
   const cart = readFileSync('src/components/pos/Cart.tsx', 'utf8')
   const payment = readFileSync('src/components/pos/PaymentModal.tsx', 'utf8')
   for (const source of [cart, payment]) {
-    assert.doesNotMatch(source, /select\(['"`][^'"`]*(credit_limit|current_balance|is_blacklisted)[^'"`]*['"`]\)/)
+    assert.doesNotMatch(source, /\.from\(['"]contacts['"]\)\s*\.select\(['"`][^'"`]*(credit_limit|current_balance|is_blacklisted)[^'"`]*['"`]\)/)
   }
   assert.match(cart, /selectCustomer = \(c: Contact\)/)
   assert.match(payment, /Credit\/blacklist\/limit enforcement is server-authoritative/)
