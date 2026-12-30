@@ -100,6 +100,7 @@ export default function CustomersPage() {
       requestGuard.invalidate()
       saveRequestRef.current += 1
       setSaving(false)
+      createRequestKeyRef.current = null
       setContacts([]); setTotalCount(0); setTotalBalance(0); setTotalWithDebt(0)
       setHasMore(false); setCompanyId(''); setModal(null)
       setConfirmState(state => ({...state, open:false}))
@@ -118,7 +119,8 @@ export default function CustomersPage() {
     setMsg('')
     try {
       const cid = await getCompanyId()
-      if (saveRequestId !== saveRequestRef.current || !pageAccessRef.current.canActNow()) return
+      if (saveRequestId !== saveRequestRef.current) return
+      if (!pageAccessRef.current.canActNow()) { createRequestKeyRef.current = null; return }
       if (!cid) throw new Error('Missing company context')
       const payload = {
         contact_name: String(modal.contact_name).trim(), contact_type: 'Customer',
