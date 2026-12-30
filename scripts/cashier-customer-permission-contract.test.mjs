@@ -21,6 +21,7 @@ test('Customer create and edit revalidate after company lookup and before writes
   assert.match(save, /supabase\.from\('contacts'\)\.update\(payload\)/)
   assert.match(save, /supabase\.rpc\('rpc_create_contact_v1'/)
   assert.ok((save.match(/pageAccessRef\.current\.canActNow\(\)/g) || []).length >= 4)
+  assert.match(page, /createRequestKeyRef\.current = null/)
 })
 
 test('Blacklist updates revalidate after confirmation and immediately before mutation', () => {
