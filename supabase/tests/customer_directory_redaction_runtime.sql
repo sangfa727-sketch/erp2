@@ -79,7 +79,7 @@ END;
 $ar_visible$;
 RESET ROLE;
 
--- Supplier payable attributes require AP, not AR, and remain visible to AP-authorized Staff.
+-- Preserve existing Supplier directory finance response behavior for Supplier-authorized Staff.
 INSERT INTO public.contacts(
   id,company_id,contact_name,contact_type,phone,address,
   current_balance,credit_limit,credit_days,internal_remarks,is_blacklisted,is_deleted
@@ -91,7 +91,7 @@ INSERT INTO public.contacts(
 );
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','44444444-4444-4444-8444-444444444444',false);
-DO $ap_visible$
+DO $supplier_visible$
 DECLARE v_result jsonb; v_contact jsonb;
 BEGIN
   v_result := public.rpc_contacts_page_v1(
@@ -102,10 +102,10 @@ BEGIN
      OR (v_contact->>'credit_limit')::numeric <> 700000
      OR (v_contact->>'credit_days')::integer <> 45
      OR (v_result->>'total_balance')::numeric <> 654321 THEN
-    RAISE EXCEPTION 'AP-authorized Supplier directory response lost payable fields: %',v_result;
+    RAISE EXCEPTION 'Supplier directory finance response changed unexpectedly: %',v_result;
   END IF;
 END;
-$ap_visible$;
+$supplier_visible$;
 RESET ROLE;
 
 -- POS-only Staff must not call the Customer directory RPC directly.
