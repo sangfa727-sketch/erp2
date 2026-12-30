@@ -1,5 +1,5 @@
--- Redact AR/credit and blacklist attributes from the Customer directory read model
--- unless the authenticated user has the AR grant. Keep SECURITY INVOKER and
+-- Redact AR/AP credit and blacklist attributes from the contact directory read model
+-- unless the authenticated user has the matching finance grant. Keep SECURITY INVOKER and
 -- tenant RLS; this is response minimization, not a replacement for table RLS.
 BEGIN;
 
@@ -28,6 +28,11 @@ BEGIN
   END IF;
   IF p_contact_type IS NULL OR p_contact_type NOT IN ('Supplier', 'Customer') THEN
     RAISE EXCEPTION 'Unsupported contact type' USING ERRCODE='22023';
+  END IF;
+  IF p_contact_type = 'Customer' THEN
+    PERFORM public.fn_assert_manual_permission(ARRAY['customers']::text[]);
+  ELSE
+    PERFORM public.fn_assert_manual_permission(ARRAY['suppliers']::text[]);
   END IF;
   v_can_read_finance := CASE p_contact_type
     WHEN 'Customer' THEN public.fn_has_manual_permission(ARRAY['ar']::text[])
