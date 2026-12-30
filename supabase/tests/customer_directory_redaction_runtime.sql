@@ -20,3 +20,61 @@ BEGIN
   END IF;
 END;
 $contract$;
+
+-- Seed sensitive values before switching to the authenticated Staff role.
+INSERT INTO public.contacts(
+  id,company_id,contact_name,contact_type,phone,address,
+  current_balance,credit_limit,credit_days,internal_remarks,is_blacklisted,is_deleted
+) VALUES (
+  'aaaaaaaa-0000-4000-8000-000000000088',
+  'aaaaaaaa-0000-4000-8000-000000000001',
+  'Directory redaction fixture','Customer','09-888','Tenant A',
+  123456,500000,30,'Private finance note',true,false
+);
+
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','55555555-5555-4555-8555-555555555555',false);
+DO $redact$
+DECLARE v_result jsonb; v_contact jsonb;
+BEGIN
+  v_result := public.rpc_contacts_page_v1(
+    'aaaaaaaa-0000-4000-8000-000000000001','Customer','Directory redaction fixture',false,1,50
+  );
+  v_contact := v_result->'contacts'->0;
+  IF v_contact IS NULL OR v_contact->>'current_balance' IS NOT NULL
+     OR v_contact->>'credit_limit' IS NOT NULL
+     OR v_contact->>'credit_days' IS NOT NULL
+     OR v_contact->>'is_blacklisted' IS NOT NULL
+     OR v_result->'total_balance' IS DISTINCT FROM 'null'::jsonb
+     OR v_result->'total_with_debt' IS DISTINCT FROM 'null'::jsonb THEN
+    RAISE EXCEPTION 'Customers-only directory response leaked AR or blacklist attributes: %',v_result;
+  END IF;
+  BEGIN
+    PERFORM public.rpc_contacts_page_v1(
+      'aaaaaaaa-0000-4000-8000-000000000001','Customer','',true,1,50
+    );
+    RAISE EXCEPTION 'Customers-only Staff unexpectedly filtered blacklist records';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+END;
+$redact$;
+
+SELECT set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',false);
+DO $ar_visible$
+DECLARE v_result jsonb; v_contact jsonb;
+BEGIN
+  v_result := public.rpc_contacts_page_v1(
+    'aaaaaaaa-0000-4000-8000-000000000001','Customer','Directory redaction fixture',false,1,50
+  );
+  v_contact := v_result->'contacts'->0;
+  IF (v_contact->>'current_balance')::numeric <> 123456
+     OR (v_contact->>'credit_limit')::numeric <> 500000
+     OR (v_contact->>'credit_days')::integer <> 30
+     OR (v_contact->>'is_blacklisted')::boolean IS NOT TRUE
+     OR (v_result->>'total_balance')::numeric <> 123456
+     OR (v_result->>'total_with_debt')::integer <> 1 THEN
+    RAISE EXCEPTION 'AR-authorized directory response lost required finance fields: %',v_result;
+  END IF;
+END;
+$ar_visible$;
+RESET ROLE;
