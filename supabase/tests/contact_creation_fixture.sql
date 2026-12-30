@@ -104,4 +104,7 @@ ALTER TABLE public.contacts ENABLE ROW LEVEL SECURITY;
 CREATE POLICY contacts_select ON public.contacts FOR SELECT TO authenticated
 USING (company_id=public.current_company_id() AND NOT coalesce(is_deleted,false));
 GRANT SELECT ON public.contacts TO authenticated;
+-- Mirror Production's pre-hardening grants so the forward migration proves it revokes them.
+GRANT DELETE ON public.contacts TO authenticated;
+GRANT UPDATE (is_deleted,credit_limit,credit_days,is_blacklisted,blacklist_reason) ON public.contacts TO authenticated;
 GRANT USAGE ON SCHEMA public TO authenticated;
