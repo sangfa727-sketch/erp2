@@ -192,6 +192,8 @@ jobs:
           wait "$first_pid"
           grep -q "POS sale has already been reversed" /tmp/pos-reversal-second.log
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/pos_reversal_concurrency_assert.sql
+          createdb -h localhost -U postgres damaged_resale_source_test
+          psql "postgresql://postgres:postgres@localhost:5432/damaged_resale_source_test" -v ON_ERROR_STOP=1 -f supabase/tests/damaged_resale_single_source_invariant_runtime.sql
 
       - name: Canonical POS production-reference runtime and concurrency tests
         env:
