@@ -152,8 +152,15 @@ export default function CustomersPage() {
         }
         if (modal.id) {
           if (saveRequestId !== saveRequestRef.current || !pageAccessRef.current.canActNow() || !arAccessRef.current.canActNow()) return
-          const result = await supabase.from('contacts').update(financePayload).eq('id', modal.id).eq('company_id', cid)
-          if (result.error) throw result.error
+          const { data, error } = await supabase.rpc('rpc_update_customer_v1', {
+            p_contact_id: modal.id, p_contact_name: profilePayload.contact_name,
+            p_phone: profilePayload.phone, p_address: profilePayload.address,
+            p_internal_remarks: profilePayload.internal_remarks,
+            p_credit_limit: financePayload.credit_limit, p_credit_days: financePayload.credit_days,
+            p_is_blacklisted: financePayload.is_blacklisted,
+          })
+          if (error) throw error
+          if (!data?.success) throw new Error('Customer finance update did not complete')
         } else {
           if (saveRequestId !== saveRequestRef.current || !pageAccessRef.current.canActNow() || !arAccessRef.current.canActNow()) return
           const requestKey = createRequestKeyRef.current || crypto.randomUUID()
@@ -211,9 +218,15 @@ export default function CustomersPage() {
       try {
         if (!companyId) throw new Error('Missing company context')
         if (!pageAccessRef.current.canActNow() || !arAccessRef.current.canActNow()) return
-        const { error } = await supabase.from('contacts').update({ is_blacklisted: !c.is_blacklisted })
-          .eq('id', c.id).eq('company_id', companyId)
+        const { data, error } = await supabase.rpc('rpc_update_customer_v1', {
+          p_contact_id: c.id, p_contact_name: c.contact_name,
+          p_phone: c.phone || null, p_address: c.address || null,
+          p_internal_remarks: c.internal_remarks || null,
+          p_credit_limit: Number(c.credit_limit || 0), p_credit_days: Number(c.credit_days || 0),
+          p_is_blacklisted: !c.is_blacklisted,
+        })
         if (error) throw error
+        if (!data?.success) throw new Error('Customer blacklist update did not complete')
         if (!pageAccessRef.current.canActNow() || !arAccessRef.current.canActNow()) return
         await fetchAll()
       } catch (error) {
