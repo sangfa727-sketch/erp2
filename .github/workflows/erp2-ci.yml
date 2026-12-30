@@ -218,6 +218,9 @@ jobs:
       - name: Sales Return duplicate POS product source contract
         run: node --test scripts/sales-return-duplicate-product-contract.test.mjs
 
+      - name: Sales Return anonymous cash-refund source contract
+        run: node --test scripts/sales-return-anonymous-cash-contract.test.mjs
+
       - name: POS page permission source contract
         run: node scripts/pos-page-permission-contract.mjs
       - name: Cashier POS confirm flow source contract

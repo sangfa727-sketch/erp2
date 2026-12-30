@@ -53,6 +53,8 @@ jobs:
         run: npm install --no-save --no-package-lock @playwright/test
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
+      - name: Run Sales Return anonymous cash-refund contract tests
+        run: node --test scripts/sales-return-anonymous-cash-contract.test.mjs
       - name: Run read-only Production Cashier permission and interaction audit
         env:
           ERP2_CASHIER_001_COMPANY_EMAIL: ${{ secrets.ERP2_CASHIER_001_COMPANY_EMAIL }}

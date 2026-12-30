@@ -235,15 +235,18 @@ export default function SalesReturnPage() {
   const save = async () => {
     if (!pageAccess.ready || !pageAccess.allowed || !modal || saving) return
     if (!pageAccess.canActNow()) return
-    if (!modal.customer_id || modal.items.length === 0) {
+    if (modal.refund_method === 'credit' && !modal.customer_id) {
       setMsg('✗ ' + tAny.sr_customer_required); return
+    }
+    if (modal.items.length === 0) {
+      setMsg('✗ Return items are required'); return
     }
     setSaving(true); setMsg('')
     const total = calcTotal(modal.items)
     const storageKey = 'erp2:sales-return:pending'
     const requestPayload = {
       p_original_transaction_id: modal.original_transaction_id || null,
-      p_customer_id: modal.customer_id,
+      p_customer_id: modal.customer_id || null,
       p_items: modal.items,
       p_total_amount: total,
       p_refund_method: modal.refund_method,
@@ -418,7 +421,7 @@ export default function SalesReturnPage() {
 
             <div className="space-y-4">
               <div>
-                <label className="text-xs font-medium text-ink-muted mb-1 block">{tAny.sr_customer} *</label>
+                <label className="text-xs font-medium text-ink-muted mb-1 block">{tAny.sr_customer}{modal.refund_method === 'credit' ? ' *' : ' (Cash refund တွင် မလိုအပ်ပါ)'}</label>
                 <input value={customerLookupSearch} onChange={e=>{setCustomerLookupSearch(e.target.value);setCustomerLookupPage(1)}}
                   maxLength={100} placeholder="Customer အမည်ဖြင့်ရှာရန်"
                   className="w-full mb-2 p-2 border rounded-xl text-sm bg-surface-1" aria-label="Search customers" />
