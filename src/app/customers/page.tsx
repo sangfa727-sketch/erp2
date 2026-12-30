@@ -244,11 +244,10 @@ export default function CustomersPage() {
       try {
         if (!companyId) throw new Error('Missing company context')
         if (!pageAccessRef.current.canActNow() || !arAccessRef.current.canActNow()) return
-        const { data, error } = await supabase.from('contacts').update({ is_deleted: true })
-          .eq('id', id).eq('company_id', companyId).eq('is_deleted', false).select('id').maybeSingle()
+        const { data, error } = await supabase.rpc('rpc_delete_customer_v1', { p_contact_id: id })
         if (error) throw error
         if (!pageAccessRef.current.canActNow() || !arAccessRef.current.canActNow()) return
-        if (!data) throw new Error('Customer record was not found or was already deleted')
+        if (!data?.success) throw new Error('Customer record was not found or was already deleted')
         setContacts(previous => previous.filter(contact => contact.id !== id))
         await fetchAll()
       } catch (error) {
