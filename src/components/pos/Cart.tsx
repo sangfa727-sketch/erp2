@@ -116,14 +116,11 @@ const Cart: React.FC<CartProps> = ({ items, onRemove, onUpdateQuantity, onChecko
       if (!companyId) throw new Error('Missing company context')
       const requestKey = createRequestKeyRef.current || crypto.randomUUID()
       createRequestKeyRef.current = requestKey
-      const { data, error } = await supabase.rpc('rpc_create_contact_v1', {
+      const { data, error } = await supabase.rpc('rpc_create_customer_profile_v1', {
         p_idempotency_key: requestKey,
         p_contact_name: newName.trim(),
-        p_contact_type: 'Customer',
         p_phone: newPhone.trim() || null,
         p_address: null,
-        p_credit_limit: 0,
-        p_credit_days: 0,
         p_internal_remarks: null,
       })
       if (error) throw error
