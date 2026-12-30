@@ -352,6 +352,53 @@ BEGIN
 END;
 $function$;
 
+CREATE OR REPLACE FUNCTION public.rpc_delete_customer_v1(p_contact_id uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,extensions,public,pg_temp
+AS $function$
+DECLARE v_company uuid:=public.current_company_id(); v_id uuid;
+BEGIN
+  PERFORM public.fn_assert_manual_permission(ARRAY['customers']::text[]);
+  PERFORM public.fn_assert_manual_permission(ARRAY['ar']::text[]);
+  IF auth.uid() IS NULL OR v_company IS NULL OR p_contact_id IS NULL THEN
+    RAISE EXCEPTION 'Active Customer and company are required' USING ERRCODE='42501';
+  END IF;
+  UPDATE public.contacts SET is_deleted=true
+  WHERE id=p_contact_id AND company_id=v_company
+    AND lower(btrim(coalesce(contact_type,'')))='customer'
+    AND NOT coalesce(is_deleted,false)
+  RETURNING id INTO v_id;
+  IF v_id IS NULL THEN RAISE EXCEPTION 'Customer not found or already deleted' USING ERRCODE='P0002'; END IF;
+  RETURN jsonb_build_object('success',true,'contact_id',v_id);
+END;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.rpc_delete_supplier_v1(p_contact_id uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,extensions,public,pg_temp
+AS $function$
+DECLARE v_company uuid:=public.current_company_id(); v_id uuid;
+BEGIN
+  PERFORM public.fn_assert_manual_permission(ARRAY['suppliers']::text[]);
+  PERFORM public.fn_assert_manual_permission(ARRAY['ap']::text[]);
+  IF auth.uid() IS NULL OR v_company IS NULL OR p_contact_id IS NULL THEN
+    RAISE EXCEPTION 'Active Supplier and company are required' USING ERRCODE='42501';
+  END IF;
+  UPDATE public.contacts SET is_deleted=true
+  WHERE id=p_contact_id AND company_id=v_company
+    AND lower(btrim(coalesce(contact_type,'')))='supplier'
+    AND NOT coalesce(is_deleted,false)
+  RETURNING id INTO v_id;
+  IF v_id IS NULL THEN RAISE EXCEPTION 'Supplier not found or already deleted' USING ERRCODE='P0002'; END IF;
+  RETURN jsonb_build_object('success',true,'contact_id',v_id);
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.rpc_delete_customer_v1(uuid) FROM PUBLIC,anon,service_role;
+GRANT EXECUTE ON FUNCTION public.rpc_delete_customer_v1(uuid) TO authenticated;
+REVOKE ALL ON FUNCTION public.rpc_delete_supplier_v1(uuid) FROM PUBLIC,anon,service_role;
+GRANT EXECUTE ON FUNCTION public.rpc_delete_supplier_v1(uuid) TO authenticated;
+
 REVOKE ALL ON FUNCTION public.rpc_update_customer_v1(uuid,text,text,text,text,numeric,integer,boolean) FROM PUBLIC,anon;
 GRANT EXECUTE ON FUNCTION public.rpc_update_customer_v1(uuid,text,text,text,text,numeric,integer,boolean) TO authenticated;
 REVOKE ALL ON FUNCTION public.rpc_update_supplier_v1(uuid,text,text,text,text,numeric) FROM PUBLIC,anon;
@@ -372,6 +419,8 @@ GRANT SELECT (id,company_id,contact_name,contact_type,phone,address,internal_rem
   created_at,is_deleted) ON TABLE public.contacts TO authenticated;
 REVOKE UPDATE (is_blacklisted,blacklist_reason,credit_limit,credit_days)
   ON TABLE public.contacts FROM authenticated;
+REVOKE UPDATE (is_deleted) ON TABLE public.contacts FROM authenticated;
+REVOKE DELETE ON TABLE public.contacts FROM authenticated;
 
 NOTIFY pgrst,'reload schema';
 COMMIT;
