@@ -1,18 +1,21 @@
 -- Response-minimization assertions for the Customer directory read model.
 DO $contract$
 DECLARE
-  v_def text := pg_get_functiondef(
-    'public.rpc_contacts_page_v1(uuid,text,text,boolean,integer,integer)'::regprocedure
-  );
+  v_source text;
+  v_is_definer boolean;
+  v_oid regprocedure := 'public.rpc_contacts_page_v1(uuid,text,text,boolean,integer,integer)'::regprocedure;
 BEGIN
-  IF position('SECURITY INVOKER' in upper(v_def))=0
-     OR position('fn_has_manual_permission' in v_def)=0
-     OR position('CASE WHEN v_can_read_finance THEN c.current_balance ELSE NULL END' in v_def)=0
-     OR position('CASE WHEN v_can_read_finance THEN c.credit_limit ELSE NULL END' in v_def)=0
-     OR position('CASE WHEN v_can_read_finance THEN c.credit_days ELSE NULL END' in v_def)=0
-     OR position('CASE WHEN v_can_read_finance THEN c.is_blacklisted ELSE NULL END' in v_def)=0
-     OR position('ELSE NULL END' in v_def)=0 THEN
-    RAISE EXCEPTION 'Customer directory does not redact finance and blacklist fields without AR';
+  SELECT p.prosrc,p.prosecdef INTO v_source,v_is_definer
+  FROM pg_proc p WHERE p.oid=v_oid;
+  IF v_is_definer IS TRUE
+     OR position('fn_has_manual_permission' in v_source)=0
+     OR position('fn_assert_manual_permission' in v_source)=0
+     OR position('CASE WHEN v_can_read_finance THEN c.current_balance ELSE NULL END' in v_source)=0
+     OR position('CASE WHEN v_can_read_finance THEN c.credit_limit ELSE NULL END' in v_source)=0
+     OR position('CASE WHEN v_can_read_finance THEN c.credit_days ELSE NULL END' in v_source)=0
+     OR position('CASE WHEN v_can_read_finance THEN c.is_blacklisted ELSE NULL END' in v_source)=0
+     OR position('ELSE NULL END' in v_source)=0 THEN
+    RAISE EXCEPTION 'Customer directory must remain SECURITY INVOKER and redact finance fields without AR';
   END IF;
   IF has_function_privilege('anon',
       'public.rpc_contacts_page_v1(uuid,text,text,boolean,integer,integer)','EXECUTE') THEN
