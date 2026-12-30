@@ -128,6 +128,9 @@ jobs:
       - name: Secure contact creation source contract
         run: node --test scripts/contact-creation-contract.test.mjs
 
+      - name: Customer-only profile CRUD source contract
+        run: node --test scripts/customer-only-profile-contract.test.mjs
+
       - name: Secure contact creation PostgreSQL runtime
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/contact_creation_test
