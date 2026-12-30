@@ -49,8 +49,9 @@ test('Customer and Supplier forms use the RPC for create while retaining existin
   }
 })
 
-test('POS quick customer creation uses the same secure RPC', () => {
-  assert.match(cart, /rpc\('rpc_create_contact_v1'/)
+test('POS quick customer creation uses the customer-only profile RPC', () => {
+  assert.match(cart, /rpc\('rpc_create_customer_profile_v1'/)
+  assert.doesNotMatch(cart, /rpc\('rpc_create_contact_v1'/)
   assert.doesNotMatch(cart, /from\('contacts'\)\.insert\(/)
   assert.match(cart, /createRequestKeyRef/)
 })
