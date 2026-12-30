@@ -8,6 +8,9 @@ const suppliers = readFileSync('src/app/suppliers/page.tsx','utf8')
 
 test('contacts finance columns are not directly selectable by authenticated clients',()=>{
   assert.ok(migration.includes('REVOKE SELECT ON TABLE public.contacts FROM authenticated'))
+  assert.ok(migration.includes('REVOKE UPDATE (is_blacklisted,blacklist_reason,credit_limit,credit_days)'))
+  assert.ok(migration.includes('rpc_update_customer_v1'))
+  assert.ok(migration.includes('rpc_update_supplier_v1'))
   assert.ok(migration.includes('REVOKE SELECT (id,company_id,contact_name,contact_type,phone,address,is_blacklisted,'))
   assert.ok(migration.includes('blacklist_reason,credit_limit,credit_days,current_balance,internal_remarks,'))
   assert.ok(migration.includes('GRANT SELECT (id,company_id,contact_name,contact_type,phone,address,internal_remarks,'))
@@ -26,4 +29,7 @@ test('contacts finance RPC requires AR for Customers and AP for Suppliers',()=>{
 test('Supplier page only exposes payable UI when AP permission is active',()=>{
   assert.ok(suppliers.includes("usePagePermission('ap')"))
   assert.ok(suppliers.includes('apAccess.allowed'))
+  assert.ok(suppliers.includes("rpc_update_supplier_v1"))
+  const customers = readFileSync('src/app/customers/page.tsx','utf8')
+  assert.ok(customers.includes("rpc_update_customer_v1"))
 })
