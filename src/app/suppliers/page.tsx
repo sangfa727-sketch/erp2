@@ -155,16 +155,16 @@ export default function SuppliersPage() {
   }
 
   const handleDelete = (id: string) => {
-    if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
+    if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed || !apAccessRef.current.canActNow()) return
     showConfirm('Supplier ဖျက်မှာ သေချာလား?', async () => {
-      if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
+      if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed || !apAccessRef.current.canActNow()) return
       try {
         if (!companyId) throw new Error('Missing company context')
-        const { data, error } = await supabase.from('contacts').update({ is_deleted: true })
-          .eq('id', id).eq('company_id', companyId).eq('is_deleted', false).select('id').maybeSingle()
+        if (!apAccessRef.current.canActNow()) return
+        const { data, error } = await supabase.rpc('rpc_delete_supplier_v1', { p_contact_id: id })
         if (error) throw error
-        if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
-        if (!data) throw new Error('Supplier record was not found or was already deleted')
+        if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed || !apAccessRef.current.canActNow()) return
+        if (!data?.success) throw new Error('Supplier record was not found or was already deleted')
         setContacts(previous => previous.filter(contact => contact.id !== id))
         await fetchAll()
       } catch (error) {
