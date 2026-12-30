@@ -50,11 +50,11 @@ test('Customer directory RPC redacts AR and blacklist response fields without AR
   assert.match(readMigration, /SECURITY INVOKER/i)
   assert.match(readMigration, /fn_has_manual_permission\(ARRAY\['ar'\]/)
   for (const field of ['current_balance', 'credit_limit', 'credit_days', 'is_blacklisted']) {
-    assert.ok(readMigration.includes('CASE WHEN v_can_read_ar THEN c.' + field + ' ELSE NULL END'))
+    assert.ok(readMigration.includes('CASE WHEN v_can_read_finance THEN c.' + field + ' ELSE NULL END'))
   }
-  assert.match(readMigration, /'total_balance',CASE WHEN v_can_read_ar THEN[\s\S]*ELSE NULL END/)
-  assert.match(readMigration, /'total_with_debt',CASE WHEN v_can_read_ar THEN[\s\S]*ELSE NULL END/)
-  assert.match(readMigration, /p_blacklist_only[\s\S]*NOT v_can_read_ar/)
+  assert.match(readMigration, /'total_balance',CASE WHEN v_can_read_finance THEN[\s\S]*ELSE NULL END/)
+  assert.match(readMigration, /'total_with_debt',CASE WHEN v_can_read_finance THEN[\s\S]*ELSE NULL END/)
+  assert.match(readMigration, /p_blacklist_only[\s\S]*NOT v_can_read_finance/)
   assert.match(page, /arAccess\.allowed && <button onClick=\{\(\) => setShowBlacklist/)
   assert.match(page, /arAccess\.allowed && c\.is_blacklisted/)
 })
