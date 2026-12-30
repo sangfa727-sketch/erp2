@@ -16,6 +16,12 @@ BEGIN
 END;
 $privileges$;
 
+INSERT INTO public.contacts(id,company_id,contact_name,contact_type,phone,address)
+VALUES
+ ('aaaaaaaa-0000-4000-8000-000000000099','aaaaaaaa-0000-4000-8000-000000000001','Supplier fixture','Supplier','09-099','Tenant A'),
+ ('aaaaaaaa-0000-4000-8000-000000000077','aaaaaaaa-0000-4000-8000-000000000001','Both fixture','Both','09-077','Tenant A'),
+ ('bbbbbbbb-0000-4000-8000-000000000099','bbbbbbbb-0000-4000-8000-000000000002','Cross tenant customer','Customer','09-099','Tenant B');
+
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','55555555-5555-4555-8555-555555555555',false);
 DO $customers_only$
@@ -88,6 +94,14 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN v_failed := true;
   END;
   IF NOT v_failed THEN RAISE EXCEPTION 'Non-customer profile update was not denied'; END IF;
+  v_failed := false;
+  BEGIN
+    PERFORM public.rpc_update_customer_profile_v1(
+      'aaaaaaaa-0000-4000-8000-000000000077','Both target','09',NULL,NULL
+    );
+  EXCEPTION WHEN insufficient_privilege THEN v_failed := true;
+  END;
+  IF NOT v_failed THEN RAISE EXCEPTION 'Both-contact profile update was not denied'; END IF;
 END;
 $customers_only$;
 
@@ -105,4 +119,19 @@ BEGIN
   IF NOT v_failed THEN RAISE EXCEPTION 'Staff without customers permission created a profile'; END IF;
 END;
 $denied$;
+
+-- AR-only Staff cannot create or update Customer profiles without customers.
+SELECT set_config('request.jwt.claim.sub','66666666-6666-4666-8666-666666666666',false);
+DO $ar_only$
+DECLARE v_failed boolean := false;
+BEGIN
+  BEGIN
+    PERFORM public.rpc_create_customer_profile_v1(
+      'customer-profile-ar-only-0001','AR only denied','09',NULL,NULL
+    );
+  EXCEPTION WHEN insufficient_privilege THEN v_failed := true;
+  END;
+  IF NOT v_failed THEN RAISE EXCEPTION 'AR-only Staff unexpectedly created a Customer profile'; END IF;
+END;
+$ar_only$;
 RESET ROLE;
