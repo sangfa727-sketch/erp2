@@ -16,6 +16,9 @@ const EMPTY = { id: '', contact_name: '', phone: '', address: '', current_balanc
 
 export default function SuppliersPage() {
   const pageAccess = usePagePermission('suppliers')
+  const apAccess = usePagePermission('ap')
+  const apAccessRef = useRef(apAccess)
+  apAccessRef.current = apAccess
   const requestGuard = usePageRequestGuard()
   const pageAccessRef = useRef(pageAccess)
   pageAccessRef.current = pageAccess
@@ -107,7 +110,7 @@ export default function SuppliersPage() {
       const payload = {
         contact_name: String(modal.contact_name).trim(), contact_type: 'Supplier',
         phone: modal.phone || null, address: modal.address || null,
-        credit_limit: Number(modal.credit_limit || 0),
+        ...(apAccessRef.current.canActNow() ? { credit_limit: Number(modal.credit_limit || 0) } : {}),
         internal_remarks: modal.internal_remarks || null,
       }
       if (modal.id) {
@@ -124,7 +127,7 @@ export default function SuppliersPage() {
           p_contact_type: 'Supplier',
           p_phone: payload.phone,
           p_address: payload.address,
-          p_credit_limit: payload.credit_limit,
+          p_credit_limit: Number(payload.credit_limit || 0),
           p_credit_days: 0,
           p_internal_remarks: payload.internal_remarks,
         })
@@ -188,10 +191,10 @@ export default function SuppliersPage() {
               <div className="text-xs font-medium mb-1 text-ink-secondary">{(t as any).supp_total_title || 'Total Suppliers'}</div>
               <div className="text-2xl font-semibold tabular-nums text-ink">{totalCount}</div>
             </div>
-            <div className="text-right min-w-0">
+            {apAccess.allowed && <div className="text-right min-w-0">
               <div className="text-xs text-ink-secondary">{totalWithDebt > 0 ? ((t as any).supp_debt_count || 'Payable') : ((t as any).supp_no_debt || 'No payables')}</div>
               <div className={`text-sm font-semibold tabular-nums ${totalWithDebt > 0 ? 'text-warning' : 'text-ink'}`}>{totalWithDebt > 0 ? `${totalWithDebt} · K ${totalBalance.toLocaleString()}` : '—'}</div>
-            </div>
+            </div>}
           </div>
         </div>
 
@@ -215,19 +218,19 @@ export default function SuppliersPage() {
             </div>
           ) : filtered.map(c => (
             <div key={c.id} 
-              className={`erp-mobile-record-card rounded-xl p-4 transition-all bg-surface-1 border border-line border-l-4 shadow-md ${Number(c.current_balance) > 0 ? 'border-l-warning' : 'border-l-success'}`}>
+              className={`erp-mobile-record-card rounded-xl p-4 transition-all bg-surface-1 border border-line border-l-4 shadow-md ${apAccess.allowed && Number(c.current_balance) > 0 ? 'border-l-warning' : 'border-l-success'}`}>
               <div className="flex justify-between items-start mb-3">
                 <div>
                   <p className="font-bold text-ink">{c.contact_name}</p>
                   <p className="text-xs mt-0.5 text-ink-secondary">{c.phone || '-'}</p>
                   {c.address && <p className="text-xs mt-0.5 text-ink-secondary">{c.address}</p>}
                 </div>
-                <div className="text-right">
+                {apAccess.allowed && <div className="text-right">
                   <span className={`font-bold text-sm ${Number(c.current_balance) > 0 ? 'text-danger' : ''}`}
                     style={Number(c.current_balance) <= 0 ? {color:'var(--color-text-secondary)'} : {}}>
                     K {Number(c.current_balance).toLocaleString()}
                   </span>
-                </div>
+                </div>}
               </div>
               <div className="flex gap-2">
                 <button onClick={() => setModal({...c})} 
@@ -255,13 +258,13 @@ export default function SuppliersPage() {
                   <th className="text-left p-3 font-semibold text-ink-secondary">{t.col_name}</th>
                   <th className="text-left p-3 font-semibold text-ink-secondary">{t.col_phone}</th>
                   <th className="text-left p-3 font-semibold text-ink-secondary">{t.col_address}</th>
-                  <th className="text-right p-3 font-semibold text-ink-secondary">{t.col_balance}</th>
+                  {apAccess.allowed && <th className="text-right p-3 font-semibold text-ink-secondary">{t.col_balance}</th>}
                   <th className="text-center p-3 font-semibold text-ink-secondary">{t.col_action}</th>
                 </tr>
               </thead>
               <tbody>
                 {loading && contacts.length === 0 ? (
-                  <tr><td colSpan={5} className="text-center p-8 text-ink-secondary">{t.loading}</td></tr>
+                  <tr><td colSpan={apAccess.allowed ? 5 : 4} className="text-center p-8 text-ink-secondary">{t.loading}</td></tr>
                 ) : filtered.length === 0 ? (
                   <tr><td colSpan={5} className="text-center p-8 text-ink-secondary">{t.no_data}</td></tr>
                 ) : filtered.map(c => (
@@ -270,10 +273,10 @@ export default function SuppliersPage() {
                     <td className="p-3 font-medium text-ink">{c.contact_name}</td>
                     <td className="p-3 text-ink-secondary">{c.phone || '-'}</td>
                     <td className="p-3 text-xs text-ink-secondary">{c.address || '-'}</td>
-                    <td className={`p-3 text-right font-bold ${Number(c.current_balance) > 0 ? 'text-danger' : ''}`}
+                    {apAccess.allowed && <td className={`p-3 text-right font-bold ${Number(c.current_balance) > 0 ? 'text-danger' : ''}`}
                       style={Number(c.current_balance) <= 0 ? {color:'var(--color-text-secondary)'} : {}}>
                       K {Number(c.current_balance).toLocaleString()}
-                    </td>
+                    </td>}
                     <td className="p-3 text-center">
                       <div className="flex gap-1 justify-center">
                         <button onClick={() => setModal({...c})} 
@@ -329,12 +332,12 @@ export default function SuppliersPage() {
                   className="w-full p-2.5 rounded-xl text-sm transition-all focus:ring-2 focus:ring-blue-500 bg-canvas border border-line text-ink"
                   rows={2} />
               </div>
-              <div>
+              {apAccess.allowed && <div>
                 <label className="block text-xs font-medium mb-1 text-ink-secondary">Credit Limit (K)</label>
                 <input type="number" value={modal.credit_limit||''} onChange={e => setModal({...modal, credit_limit: Number(e.target.value)})}
                   className="w-full p-2.5 rounded-xl text-sm transition-all focus:ring-2 focus:ring-blue-500 bg-canvas border border-line text-ink"
                   placeholder="0" />
-              </div>
+              </div>}
               <div>
                 <label className="block text-xs font-medium mb-1 text-ink-secondary">{t.col_remarks}</label>
                 <input type="text" value={modal.internal_remarks||''} onChange={e => setModal({...modal, internal_remarks: e.target.value})}
