@@ -16,9 +16,9 @@ import { usePagePermission, usePageRequestGuard } from '@/lib/use-page-permissio
 
 interface Contact {
   id: string; contact_name: string; contact_type: string
-  phone: string; address: string; current_balance: number
-  credit_limit: number; credit_days: number
-  internal_remarks: string; is_blacklisted: boolean
+  phone: string; address: string; current_balance: number | null
+  credit_limit: number | null; credit_days: number | null
+  internal_remarks: string; is_blacklisted: boolean | null
 }
 
 const EMPTY = {
@@ -113,8 +113,8 @@ export default function CustomersPage() {
     if (!arAccess.ready) {
       requestGuard.invalidate()
       setContacts(previous => previous.map(contact => ({
-        ...contact, current_balance: null as any, credit_limit: null as any,
-        credit_days: null as any, is_blacklisted: null as any,
+        ...contact, current_balance: null, credit_limit: null,
+        credit_days: null, is_blacklisted: null,
       })))
       setTotalBalance(0)
       setTotalWithDebt(0)
