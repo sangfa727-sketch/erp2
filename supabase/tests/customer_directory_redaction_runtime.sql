@@ -107,3 +107,18 @@ BEGIN
 END;
 $ap_visible$;
 RESET ROLE;
+
+-- POS-only Staff must not call the Customer directory RPC directly.
+SELECT set_config('request.jwt.claim.sub','22222222-2222-4222-8222-222222222222',false);
+DO $no_customer_directory$
+DECLARE v_failed boolean := false;
+BEGIN
+  BEGIN
+    PERFORM public.rpc_contacts_page_v1(
+      'aaaaaaaa-0000-4000-8000-000000000001','Customer','',false,1,50
+    );
+  EXCEPTION WHEN insufficient_privilege THEN v_failed := true;
+  END;
+  IF NOT v_failed THEN RAISE EXCEPTION 'POS-only Staff unexpectedly read Customer directory'; END IF;
+END;
+$no_customer_directory$;
