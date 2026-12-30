@@ -78,3 +78,32 @@ BEGIN
 END;
 $ar_visible$;
 RESET ROLE;
+
+-- Supplier payable attributes require AP, not AR, and remain visible to AP-authorized Staff.
+INSERT INTO public.contacts(
+  id,company_id,contact_name,contact_type,phone,address,
+  current_balance,credit_limit,credit_days,internal_remarks,is_blacklisted,is_deleted
+) VALUES (
+  'aaaaaaaa-0000-4000-8000-000000000066',
+  'aaaaaaaa-0000-4000-8000-000000000001',
+  'Supplier payable redaction fixture','Supplier','09-066','Tenant A',
+  654321,700000,45,'Supplier finance note',false,false
+);
+SET ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','77777777-7777-4777-8777-777777777777',false);
+DO $ap_visible$
+DECLARE v_result jsonb; v_contact jsonb;
+BEGIN
+  v_result := public.rpc_contacts_page_v1(
+    'aaaaaaaa-0000-4000-8000-000000000001','Supplier','Supplier payable redaction fixture',false,1,50
+  );
+  v_contact := v_result->'contacts'->0;
+  IF (v_contact->>'current_balance')::numeric <> 654321
+     OR (v_contact->>'credit_limit')::numeric <> 700000
+     OR (v_contact->>'credit_days')::integer <> 45
+     OR (v_result->>'total_balance')::numeric <> 654321 THEN
+    RAISE EXCEPTION 'AP-authorized Supplier directory response lost payable fields: %',v_result;
+  END IF;
+END;
+$ap_visible$;
+RESET ROLE;
