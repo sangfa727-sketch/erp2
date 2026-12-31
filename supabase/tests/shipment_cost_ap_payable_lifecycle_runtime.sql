@@ -60,6 +60,7 @@ $fn$;
 \i supabase/migrations/20261219240000_shipment_cost_fx_snapshot_integration.sql
 \i supabase/migrations/20261219250000_shipment_cost_approval_lifecycle.sql
 \i supabase/migrations/20261220200000_shipment_cost_ap_payable_lifecycle.sql
+\i supabase/migrations/20270101010000_shipment_cost_auth_profile_actor_guard.sql
 \i supabase/migrations/20261220210000_shipment_cost_ap_reconciliation_read_model.sql
 \i supabase/migrations/20261220220000_foreign_currency_shipment_cost_ap_recognition.sql
 
