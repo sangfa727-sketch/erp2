@@ -297,8 +297,17 @@ test.describe('Production Cashier read-only workflow interactions', () => {
     // Install the route before authentication/navigation so an early PaymentModal
     // mount or company-data preload cannot race the mocked empty-bank response.
     let interceptedBankReads = 0
-    await page.route('**/rest/v1/bank_accounts**', async route => {
-      if (route.request().method() !== 'GET') {
+    const observedBankRequests: string[] = []
+    const onBankRequest = (request: { url(): string; method(): string }) => {
+      const requestUrl = new URL(request.url())
+      if (requestUrl.pathname.includes('/bank_accounts')) {
+        observedBankRequests.push(request.method().toUpperCase() + ' ' + requestUrl.origin + requestUrl.pathname)
+      }
+    }
+    page.on('request', onBankRequest)
+    await page.context().route('**/rest/v1/bank_accounts**', async route => {
+      const request = route.request()
+      if (request.method() !== 'GET') {
         await route.continue()
         return
       }
@@ -315,7 +324,11 @@ test.describe('Production Cashier read-only workflow interactions', () => {
     const audit = await openCashierPaymentModal(page, cashier001)
     try {
       const { modal, writes } = audit
-      expect(interceptedBankReads, 'the browser must receive the mocked empty bank-account result').toBeGreaterThan(0)
+      expect(
+        interceptedBankReads,
+        'the browser must receive the mocked empty bank-account result; observed bank requests: ' +
+          (observedBankRequests.join(' | ') || '(none)'),
+      ).toBeGreaterThan(0)
 
       const bankMethod = modal.locator('fieldset button').filter({ hasText: /ဘဏ်|Bank/i }).first()
       await expect(bankMethod).toBeVisible()
@@ -337,7 +350,8 @@ test.describe('Production Cashier read-only workflow interactions', () => {
       expect(writes, 'mocked empty-bank validation must not issue business-data writes').toEqual([])
     } finally {
       audit.stopMonitoring()
-      await page.unroute('**/rest/v1/bank_accounts**')
+      page.off('request', onBankRequest)
+      await page.context().unroute('**/rest/v1/bank_accounts**')
     }
   })
 
