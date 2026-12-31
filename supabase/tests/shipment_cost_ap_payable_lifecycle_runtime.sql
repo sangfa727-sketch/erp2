@@ -60,6 +60,7 @@ $fn$;
 \i supabase/migrations/20261219240000_shipment_cost_fx_snapshot_integration.sql
 \i supabase/migrations/20261219250000_shipment_cost_approval_lifecycle.sql
 \i supabase/migrations/20261220200000_shipment_cost_ap_payable_lifecycle.sql
+\i supabase/migrations/20270101010000_shipment_cost_auth_profile_actor_guard.sql
 \i supabase/migrations/20261220210000_shipment_cost_ap_reconciliation_read_model.sql
 \i supabase/migrations/20261220220000_foreign_currency_shipment_cost_ap_recognition.sql
 
@@ -76,6 +77,9 @@ DECLARE
  owner_id uuid:='20000000-0000-4000-8000-000000000001';
  creator_id uuid:='20000000-0000-4000-8000-000000000002';
  reviewer_id uuid:='20000000-0000-4000-8000-000000000003';
+ owner_auth_id uuid:='21000000-0000-4000-8000-000000000001';
+ creator_auth_id uuid:='21000000-0000-4000-8000-000000000002';
+ reviewer_auth_id uuid:='21000000-0000-4000-8000-000000000003';
  supplier_id uuid:='50000000-0000-4000-8000-000000000001';
  bank_id uuid:='60000000-0000-4000-8000-000000000001';
  trip_id uuid:='30000000-0000-4000-8000-000000000001';
@@ -85,9 +89,9 @@ DECLARE
 BEGIN
  INSERT INTO public.companies(id,accounting_timezone) VALUES(c,'Asia/Yangon');
  INSERT INTO public.profiles(id,company_id,auth_user_id,role) VALUES
-  (owner_id,c,owner_id::text,'owner'),
-  (creator_id,c,creator_id::text,'finance'),
-  (reviewer_id,c,reviewer_id::text,'finance');
+  (owner_id,c,owner_auth_id::text,'owner'),
+  (creator_id,c,creator_auth_id::text,'finance'),
+  (reviewer_id,c,reviewer_auth_id::text,'finance');
  INSERT INTO public.contacts(id,company_id,contact_type,is_deleted,contact_name,current_balance)
  VALUES(supplier_id,c,'supplier',false,'Carrier One',0);
  INSERT INTO public.bank_accounts(id,company_id,is_active,is_deleted,current_balance,opening_balance)
@@ -98,22 +102,28 @@ BEGIN
  VALUES(trip_id,c,'AP-LIFECYCLE-TRIP',owner_id);
 
  PERFORM set_config('test.company_id',c::text,false);
- PERFORM set_config('test.user_id',owner_id::text,false);
+ PERFORM set_config('test.user_id',owner_auth_id::text,false);
  PERFORM set_config('test.permissions','finance,shipments,ap',false);
  PERFORM public.rpc_owner_set_functional_currency('MMK');
 
  -- Same-currency cost: independent submit/review, then Credit recognition.
- PERFORM set_config('test.user_id',creator_id::text,false);
+ PERFORM set_config('test.user_id',creator_auth_id::text,false);
  result:=public.rpc_create_shipment_cost_line_with_fx_v1(
   trip_id,NULL,'freight','Carrier freight',100,'MMK',supplier_id,now(),
   'operating_expense',NULL,'ap-cost-create-001');
  cost_id:=(result->>'cost_line_id')::uuid;
  PERFORM public.rpc_submit_shipment_cost_line_v1(cost_id,'ap-submit-0001');
- PERFORM set_config('test.user_id',reviewer_id::text,false);
+ PERFORM set_config('test.user_id',reviewer_auth_id::text,false);
  PERFORM public.rpc_review_shipment_cost_line_v1(cost_id,'approved',NULL,'ap-review-0001');
  result:=public.rpc_post_shipment_cost_payable_v1(cost_id,current_date,'ap-recognize-0001');
  v_payable_id:=(result->>'payable_id')::uuid;
  group_id:=(result->>'ledger_entry_group_id')::uuid;
+ IF (SELECT submitted_by FROM public.shipment_cost_lines WHERE id=cost_id) IS DISTINCT FROM creator_id
+    OR (SELECT reviewed_by FROM public.shipment_cost_lines WHERE id=cost_id) IS DISTINCT FROM reviewer_id
+    OR (SELECT recognized_by FROM public.shipment_cost_lines WHERE id=cost_id) IS DISTINCT FROM reviewer_id
+    OR creator_auth_id=creator_id OR reviewer_auth_id=reviewer_id THEN
+  RAISE EXCEPTION 'Auth/Profile UUID separation or actor attribution failed across submit, review and credit posting';
+ END IF;
  IF result->>'recognition_status'<>'recognized_credit'
     OR (SELECT posting_status FROM public.shipment_cost_lines WHERE id=cost_id)<>'posted'
     OR (SELECT current_balance FROM public.contacts WHERE id=supplier_id)<>100
@@ -212,20 +222,20 @@ BEGIN
  IF NOT bad THEN RAISE EXCEPTION 'Overpayment was accepted'; END IF;
 
  -- Missing supplier and unapproved source cannot be recognized.
- PERFORM set_config('test.user_id',creator_id::text,false);
+ PERFORM set_config('test.user_id',creator_auth_id::text,false);
  result:=public.rpc_create_shipment_cost_line_with_fx_v1(
   trip_id,NULL,'handling','No supplier',20,'MMK',NULL,now(),
   'operating_expense',NULL,'ap-cost-create-002');
  no_supplier_cost:=(result->>'cost_line_id')::uuid;
  PERFORM public.rpc_submit_shipment_cost_line_v1(no_supplier_cost,'ap-submit-0002');
- PERFORM set_config('test.user_id',reviewer_id::text,false);
+ PERFORM set_config('test.user_id',reviewer_auth_id::text,false);
  PERFORM public.rpc_review_shipment_cost_line_v1(no_supplier_cost,'approved',NULL,'ap-review-0002');
  bad:=false;
  BEGIN PERFORM public.rpc_post_shipment_cost_payable_v1(no_supplier_cost,current_date,'ap-recognize-nosupplier'); 
  EXCEPTION WHEN SQLSTATE '22023' THEN bad:=true; END;
  IF NOT bad THEN RAISE EXCEPTION 'Credit recognition accepted a missing supplier'; END IF;
 
- PERFORM set_config('test.user_id',creator_id::text,false);
+ PERFORM set_config('test.user_id',creator_auth_id::text,false);
  result:=public.rpc_create_shipment_cost_line_with_fx_v1(
   trip_id,NULL,'handling','Not approved',15,'MMK',supplier_id,now(),
   'operating_expense',NULL,'ap-cost-create-003');
@@ -236,13 +246,13 @@ BEGIN
  IF NOT bad THEN RAISE EXCEPTION 'Unapproved cost was recognized as AP'; END IF;
 
  -- Capitalizable shipment costs must not be expensed through the AP recognition path.
- PERFORM set_config('test.user_id',creator_id::text,false);
+ PERFORM set_config('test.user_id',creator_auth_id::text,false);
  result:=public.rpc_create_shipment_cost_line_with_fx_v1(
   trip_id,NULL,'freight','Capitalizable freight',25,'MMK',supplier_id,now(),
   'capitalizable',NULL,'ap-cost-create-capitalizable');
  capitalizable_cost:=(result->>'cost_line_id')::uuid;
  PERFORM public.rpc_submit_shipment_cost_line_v1(capitalizable_cost,'ap-submit-capitalizable');
- PERFORM set_config('test.user_id',reviewer_id::text,false);
+ PERFORM set_config('test.user_id',reviewer_auth_id::text,false);
  PERFORM public.rpc_review_shipment_cost_line_v1(capitalizable_cost,'approved',NULL,'ap-review-capitalizable');
  bad:=false;
  BEGIN PERFORM public.rpc_post_shipment_cost_payable_v1(capitalizable_cost,current_date,'ap-recognize-capitalizable');
@@ -251,18 +261,18 @@ BEGIN
 
  -- Foreign-currency recognition posts functional carrying value but never mutates
  -- the legacy scalar supplier balance; settlement remains database-blocked.
- PERFORM set_config('test.user_id',creator_id::text,false);
+ PERFORM set_config('test.user_id',creator_auth_id::text,false);
  result:=public.rpc_submit_fx_rate('USD',current_date,2100,'FX AP test','USD-MMK','ap-fx-rate-01');
  rate_id:=(result->>'fx_rate_id')::uuid;
- PERFORM set_config('test.user_id',reviewer_id::text,false);
+ PERFORM set_config('test.user_id',reviewer_auth_id::text,false);
  PERFORM public.rpc_review_fx_rate(rate_id,true,'Independent reviewer');
- PERFORM set_config('test.user_id',creator_id::text,false);
+ PERFORM set_config('test.user_id',creator_auth_id::text,false);
  result:=public.rpc_create_shipment_cost_line_with_fx_v1(
   trip_id,NULL,'freight','USD freight',1,'USD',supplier_id,now(),
   'operating_expense',rate_id,'ap-cost-create-004');
  foreign_cost:=(result->>'cost_line_id')::uuid;
  PERFORM public.rpc_submit_shipment_cost_line_v1(foreign_cost,'ap-submit-0004');
- PERFORM set_config('test.user_id',reviewer_id::text,false);
+ PERFORM set_config('test.user_id',reviewer_auth_id::text,false);
  PERFORM public.rpc_review_shipment_cost_line_v1(foreign_cost,'approved',NULL,'ap-review-0004');
  result:=public.rpc_post_shipment_cost_payable_v1(foreign_cost,current_date,'ap-recognize-fx-foreign');
  v_payable_id:=(result->>'payable_id')::uuid;
@@ -302,13 +312,13 @@ BEGIN
  UPDATE public.contacts SET current_balance=0 WHERE id=supplier_id;
 
  -- Locked accounting period blocks new recognition, while an exact prior replay remains read-only.
- PERFORM set_config('test.user_id',creator_id::text,false);
+ PERFORM set_config('test.user_id',creator_auth_id::text,false);
  result:=public.rpc_create_shipment_cost_line_with_fx_v1(
   trip_id,NULL,'handling','Locked period cost',30,'MMK',supplier_id,now(),
   'operating_expense',NULL,'ap-cost-create-005');
  locked_cost:=(result->>'cost_line_id')::uuid;
  PERFORM public.rpc_submit_shipment_cost_line_v1(locked_cost,'ap-submit-0005');
- PERFORM set_config('test.user_id',reviewer_id::text,false);
+ PERFORM set_config('test.user_id',reviewer_auth_id::text,false);
  PERFORM public.rpc_review_shipment_cost_line_v1(locked_cost,'approved',NULL,'ap-review-0005');
  INSERT INTO public.company_accounting_period_locks(company_id,period_start,period_end,reason)
  VALUES(c,current_date,current_date,'Runtime lock');
@@ -319,16 +329,16 @@ BEGIN
  DELETE FROM public.company_accounting_period_locks WHERE company_id=c;
 
  -- Prepare an approved source for two-session idempotency/concurrency verification in CI.
- PERFORM set_config('test.user_id',creator_id::text,false);
+ PERFORM set_config('test.user_id',creator_auth_id::text,false);
  result:=public.rpc_create_shipment_cost_line_with_fx_v1(
   trip_id,NULL,'freight','Concurrent freight',55,'MMK',supplier_id,now(),
   'operating_expense',NULL,'ap-cost-create-concurrent');
  concurrent_cost:=(result->>'cost_line_id')::uuid;
  PERFORM public.rpc_submit_shipment_cost_line_v1(concurrent_cost,'ap-submit-concurrent');
- PERFORM set_config('test.user_id',reviewer_id::text,false);
+ PERFORM set_config('test.user_id',reviewer_auth_id::text,false);
  PERFORM public.rpc_review_shipment_cost_line_v1(concurrent_cost,'approved',NULL,'ap-review-concurrent');
  INSERT INTO public.shipment_cost_ap_concurrency_fixture(company_id,cost_line_id,user_id)
- VALUES(c,concurrent_cost,reviewer_id);
+ VALUES(c,concurrent_cost,reviewer_auth_id);
 
  -- Tenant B cannot recognize a Tenant A payable source.
  PERFORM set_config('test.company_id','10000000-0000-4000-8000-000000000002',false);
