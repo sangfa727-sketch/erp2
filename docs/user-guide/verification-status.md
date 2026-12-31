@@ -1,134 +1,120 @@
 # Production Verification Status
 
-နောက်ဆုံးစစ်ဆေးမှု: **2026-12-25**
+နောက်ဆုံးစစ်ဆေးမှု: **2026-12-31**
 
-## အကျဉ်းချုပ်
+## 1. အကျဉ်းချုပ်
 
-GitHub main source နှင့် RetailERP Supabase Production project ကို read-only ဖြင့် စစ်ဆေးနိုင်ခဲ့သည်။ Production application URL ကို ယနေ့ web access ဖြင့် မဖွင့်နိုင်သေးသဖြင့် authenticated UI၊ role-based menu၊ actual save/post behavior နှင့် end-to-end accounting result ကို မစမ်းသပ်နိုင်ခဲ့ပါ။
+Production deployment သည် လက်ရှိ Vercel deployment metadata အရ READY ဖြစ်သော်လည်း GitHub main နှင့် ကွာဟချက်ရှိနေသည်။ Production Cashier browser E2E ကို 2026-12-30 တွင် run လုပ်ခဲ့ပြီး 9 tests အနက် 8 passed၊ 1 failed ဖြစ်သည်။ စမ်းသပ်မှုအားလုံးသည် read-only ဖြစ်ပြီး business transaction မတင်ခဲ့ပါ။
 
-**ယခုအချိန်တွင် Production workflow verified ဟု သတ်မှတ်နိုင်သော User Guide procedure မရှိသေးပါ။**
+**အတည်ပြုထားသော guide အတိုင်းအတာမှာ Cashier read-only interaction သာဖြစ်သည်။** Product create၊ Opening Stock၊ Purchase Save၊ GRN Save၊ POS sale confirm၊ payment posting နှင့် accounting reconciliation တို့ကို အတည်ပြုထားခြင်း မရှိသေးပါ။
 
-## Repository
+## 2. GitHub နှင့် Production Deployment
 
-- Repository: sangfa727-sketch/erp2
-- Main commit: c95483f7a26ce3d784a11eeb527eac09bdfc471e
-- Stack source inventory: Next.js App Router, React, TypeScript, Supabase။
-- ယနေ့ဖတ်ရှုစစ်ဆေးခဲ့သော source များတွင် Product Master၊ Purchase၊ GRN၊ Purchase Reconciliation၊ Audit Trail နှင့် Sidebar ပါဝင်သည်။
-- Purchase page source တွင် UI label များအဖြစ် ဝယ်ယူမှု၊ GRN ဖြင့်လက်ခံ၊ ပြင်၊ ဖျက်၊ Currency သတ်မှတ် နှင့် Purchase Currency field ကို တွေ့ရှိသည်။ ဤအမည်များသည် repository source ထဲက label များသာဖြစ်ပြီး လက်ရှိ Production UI မှ အတည်ပြုထားခြင်း မဟုတ်ပါ။
-- Product page source တွင် Product List၊ Opening Stock၊ Reverse နှင့် product create/update/archive handlers တွေ့ရှိသည်။
-- GRN page source တွင် Purchase Order ရွေးချယ်မှု၊ ရောင်းချနိုင် Qty နှင့် ပျက်စီး Qty field များ တွေ့ရှိသည်။
+- Repository: `sangfa727-sketch/erp2`
+- Default branch: `main`
+- Current main HEAD: `a80a6af22606fa06ce93b303ef9a5c8a027ce86f` (2026-12-31 09:02:16 UTC)
+- Production deployment ID: `dpl_3jPXzADr1sJqHM7xPWTtK1k8hySS`
+- Production state: `READY`
+- Production commit: `1c0b9f886015f9612b077a83fdedc4f529b9cd26`
+- Compare result: main is **47 commits ahead**, 0 behind the deployed commit.
 
-## RetailERP Production Supabase — Read-only
+Main-only source or migration changes must not be described as current Production functionality.
+
+## 3. RetailERP Production Supabase — Read-only
 
 - Project: RetailERP
-- Project ID: cyxunjciqhwifogxvehy
-- Status: ACTIVE_HEALTHY
-- Database engine: PostgreSQL 17
-- Production migration history တွင် အောက်ပါ migration များ ပါဝင်ကြောင်း ယနေ့စစ်ဆေးခဲ့သည်။
-  - 20261224212152_purchase_reconciliation_annotation_foundation
-  - 20261224212250_purchase_reconciliation_permissions
-  - 20261224222225_purchase_reconciliation_read_rpc
-  - 20261225054038_enforce_purchase_grn_read_permissions
+- Project ID: `cyxunjciqhwifogxvehy`
+- Status: `ACTIVE_HEALTHY`
+- PostgreSQL: 17.11.0.003
+- Latest applied migration version: `20261228094514`
 
-### Purchase RPC parity — အရေးကြီး blocker
+Production DB function definition inspection (SELECT/catalog only) confirmed:
 
-Purchase page source မှ အောက်ပါ RPC များကို ခေါ်သည်။
-- rpc_purchases_page_v1
-- rpc_purchase_lookup_v1
-- rpc_delete_purchase_draft_v2
-- rpc_classify_legacy_purchase_currency_v1
-- rpc_save_purchase_draft_currency_v1
+### Customer directory finance fields
 
-Production DB routine inventory တွင် rpc_purchases_page_v1, rpc_purchase_lookup_v1, rpc_delete_purchase_draft_v2, rpc_classify_legacy_purchase_currency_v1 နှင့် rpc_save_purchase_draft_v2 တို့ကို တွေ့ရှိခဲ့သည်။ သို့သော် **source ကခေါ်သော rpc_save_purchase_draft_currency_v1 ကို မတွေ့ရှိခဲ့ပါ**။
+Production `rpc_contacts_page_v1` is currently a STABLE, non-SECURITY-DEFINER function and returns `current_balance`, `credit_limit`, `credit_days`, and `is_blacklisted` in the contacts JSON without an AR permission gate. Authenticated EXECUTE is granted.
 
-ယခင် 2026-12-24 checkpoint တွင် rpc_purchase_lookup_v1 မတွေ့ဟု မှတ်တမ်းတင်ထားခြင်းသည် ယနေ့ Production DB စစ်ဆေးမှုနှင့် မကိုက်ညီတော့သဖြင့် ပြင်ဆင်ထားသည်။ rpc_save_purchase_draft_v2 ရှိခြင်းသည် currency_v1 ကို အစားထိုးနိုင်သည်ဟု မဆိုလိုပါ။ Signature၊ payload နှင့် behavior မတူနိုင်သောကြောင့် Purchase save ကို အလုပ်လုပ်နေသည်ဟု မကြေညာရ။
+The deployed Customer page source at commit `1c0b9f8` uses this RPC and includes finance fields in its client data model. Main has later permission-aware UI work, but the deployed Production code and database do not include the new server-side protection.
 
-### GRN
+### POS credit control
 
-Production DB တွင် rpc_grn_page_v1, rpc_grn_pending_purchases_v1, rpc_grn_purchase_detail_v1, rpc_create_grn_v2 နှင့် rpc_delete_grn_v2 တို့ကို တွေ့ရှိခဲ့သည်။ GRN page source က အဆိုပါ read/create/delete RPC များကို ခေါ်သည်။ Purchase page source တွင် Foreign Currency Purchase အတွက် Foreign Currency GRN ပိတ်ထားသည် ဟုဖော်ပြထားပြီး GRN link ကို MMK Purchase များအတွက်သာ ပြသထားသည်။ Runtime posting ကို မစမ်းသပ်ရသေးပါ။
+Production `rpc_post_pos_sale_from_draft_v2` validates customer/company ownership, payment type, amount and bank account. Its current deployed definition does **not** enforce customer credit limit or blacklist restrictions server-side.
 
-### Purchase Reconciliation
+Therefore the presence of the Credit payment option must not be interpreted as proof that credit limit/blacklist enforcement is active. Do not document Credit Sale as protected by those controls.
 
-- /purchase-reconciliation page source ရှိသည်။
-- Production DB တွင် rpc_prepare_purchase_reconciliation_v1, rpc_review_purchase_reconciliation_v1, rpc_list_purchase_reconciliations_v1 ရှိသည်။
-- Page source တွင် purchase_reconciliation_prepare နှင့် purchase_reconciliation_review permission ကို စစ်ဆေးထားသည်။
-- Page က annotation/review သည် Ledger၊ Stock၊ Payment ကို မပြင်ဆင်ကြောင်း ဖော်ပြထားသည်။
-- UI route ကို authenticated user တစ်ဦးအဖြစ် ဝင်ရောက်စစ်ဆေး၍ မရသေးပါ။ Sidebar မှ user-facing link/visibility ကိုလည်း Production တွင် မအတည်ပြုရသေးပါ။
+### Main-only security migrations not applied in Production
 
-### Product / Audit
+The current main contains these migrations, but the Production migration history ends at `20261228094514` and does not include them:
 
-Production DB routine inventory တွင် rpc_create_product_manual, rpc_update_product_manual, rpc_archive_product_manual, rpc_post_opening_stock, rpc_reverse_opening_stock, rpc_post_inventory_adjustment, rpc_reverse_inventory_adjustment နှင့် rpc_list_audit_trail တို့ကို တွေ့ရှိခဲ့သည်။ Routine ရှိခြင်းသည် UI permission၊ successful posting သို့မဟုတ် accounting effect ကို သက်သေမပြုပါ။
+- `20261229130000_pos_credit_control_guard`
+- `20261230170000_customer_only_profile_crud`
+- `20261230180000_customer_directory_financial_redaction`
+- `20261231120000_sales_return_zero_cogs_ledger_guard`
+- `20261231150000_contacts_finance_column_access_guard`
 
-## Production UI access
+These changes are not Production functionality yet. This documentation task did not apply any migration.
 
-- စစ်ဆေးရန် အသုံးပြုခဲ့သော URL: https://erp2-seven.vercel.app
-- ယနေ့ web access ဖြင့် URL ကို ဖွင့်မရခဲ့ပါ။
-- Authorized Production test account/session ကို ယခု run တွင် မရရှိပါ။
-- ထို့ကြောင့် actual UI labels၊ role-specific access၊ save/post result၊ ledger balance နှင့် stock movement ကို မစမ်းသပ်နိုင်ခဲ့ပါ။
+## 4. Production Cashier Browser E2E
 
-## Feature Matrix
+Workflow run: [52723147701](https://github.com/sangfa727-sketch/erp2/actions/runs/52723147701)
 
-| Feature | Source | Production DB | Production UI / E2E |
-|---|---|---|---|
-| Product Master | Create/update/archive UI | Related routines ရှိ | မစစ်ဆေးနိုင် |
-| Opening Stock | UI handlers | Post/reverse routines ရှိ | မစစ်ဆေးနိုင် |
-| Inventory Adjustment | Source inventory တွင်တွေ့ | Post/reverse routines ရှိ | မစစ်ဆေးနိုင် |
-| Purchase list/lookup | RPC calls ရှိ | Read RPC ရှိ | မစစ်ဆေးနိုင် |
-| Purchase save | Currency draft RPC call ရှိ | Exact matching RPC မတွေ့ | Blocker |
-| GRN | Read/create/delete calls ရှိ | Related routines ရှိ | မစစ်ဆေးနိုင် |
-| POS Sales | UI source ရှိ | Posting routine ရှိ | မစစ်ဆေးနိုင် |
-| Purchase Reconciliation | Page/permission logic ရှိ | Prepare/review/list routines ရှိ | မစစ်ဆေးနိုင် |
-| Audit Trail | Page source ရှိ | List routine ရှိ | မစစ်ဆေးနိုင် |
-| AR/AP/Expenses/Money Flow | Source routes ရှိ | ယနေ့ full parity မစစ် | မစစ်ဆေးနိုင် |
+The job log reports 9 tests: 8 passed and 1 failed. Passed coverage included:
 
-## မပြုလုပ်ခဲ့သောအရာများ
+- Two Cashier permission profiles and route access checks.
+- POS product search and Customer search.
+- GRN, Expenses, Sales Return and Sales Report filters.
+- POS cart add, quantity change and remove.
+- Customer selection and Cash/Credit/Split modal read-only interaction.
+- Invalid bank-transfer/credit/split inputs rejected locally.
 
-- Production DB တွင် INSERT/UPDATE/DELETE/DDL မလုပ်ခဲ့ပါ။
-- Migration apply၊ RPC ပြင်ဆင်ခြင်း၊ RLS ပြင်ဆင်ခြင်း မလုပ်ခဲ့ပါ။
-- Application code၊ settings၊ deployment နှင့် GitHub Actions schedule မပြောင်းခဲ့ပါ။
-- UI login သို့မဟုတ် CRUD test မလုပ်ခဲ့ပါ။
-- PDF မထုတ်ခဲ့ပါ။ Verified procedural content မရှိသေးသောကြောင့်ဖြစ်သည်။
+The failed test was the empty-bank-account mock case. Playwright expected an intercepted bank read but observed `interceptedBankReads = 0`. This is a test interception failure; it does not prove that Production has no bank accounts or that the bank feature itself is broken.
 
-## နောက်တစ်ဆင့်
+The workflow used the Production base URL and protected Cashier test secrets. Secret values were not included in this documentation. The test did not confirm a sale, post a payment, or mutate business data.
 
-1. လက်ရှိ Production application ၏ အတည်ပြုထားသော URL နှင့် authorized test access ဖြင့် UI ကို စစ်ဆေးရန်။
-2. Purchase save RPC source/Production DB name mismatch ကို သီးခြား engineering investigation လုပ်ရန်။ ဤ Guide task အတွင်း migration apply မလုပ်ရန်။
-3. Product Master နှင့် Opening Stock ကို role/permission၊ persistence၊ stock ledger၊ reverse နှင့် accounting-period behavior အထိ အတည်ပြုပြီးမှ ပထမဆုံး beginner procedure ရေးရန်။
-4. GRN/Purchase/POS workflow များကို partial receipt၊ damaged/good split၊ duplicate၊ reversal နှင့် ledger effects အထိ စမ်းသပ်ရန်။
+## 5. Production UI access
 
-## 2026-12-26 ပြန်လည်စစ်ဆေးမှု — လက်ရှိ main နှင့် Production
+The public web fetch of `https://erp2-seven.vercel.app/login` returned an internal access error during this run. Vercel deployment metadata and the previous authenticated browser E2E provide deployment and limited runtime evidence, but no fresh interactive authenticated session was available in this run.
 
-### GitHub main
+Use the separate Cashier guide only within its tested read-only boundaries.
 
-- Main HEAD: `93d272a9399703b499d1e6da036348ebb94ca685` (2026-12-26 09:29:11 UTC)။
-- နောက်ဆုံး main commit သည် controlled legacy Purchase currency classification ၏ design contract၊ security boundary နှင့် documentation ကို ထည့်သွင်းထားသည်။ Design contract ကို Production feature ဟု မယူဆရ။
-- Purchase page source တွင် `rpc_classify_legacy_purchase_currency_v1` ကိုခေါ်သည့် per-Purchase classification UI path ပါဝင်သည်။ သို့သော် UI source ရှိခြင်းတစ်ခုတည်းဖြင့် Production တွင် လုပ်ဆောင်နိုင်သည်ဟု မဆိုနိုင်။
-- Bank Accounts page source တွင် account list၊ add/edit၊ account type management နှင့် soft-delete UI path တွေ့ရှိသည်။ New account creation သည် `rpc_create_bank_account_v1` ကိုခေါ်သည်။ Source contract စစ်ဆေးချက်အရ controlled creation သည် opening/current balance ကို zero ဖြင့် စတင်စေပြီး creation form တွင် opening-balance input မပြသရန် သတ်မှတ်ထားသည်။ လက်ရှိ Production UI ကို မစမ်းသပ်နိုင်သေးပါ။
-- Shipment page source ရှိပြီး Production DB တွင် shipment/trip/cost lifecycle routines များစွာရှိသည်။ User workflow၊ permission၊ posting နှင့် balance effects များကို မစမ်းသပ်ရသေးပါ။
+## 6. Feature Matrix
 
-### RetailERP Production Supabase — read-only
+| Feature | Evidence | Current guide status |
+|---|---|---|
+| Staff login | Production Cashier E2E passed for two test profiles | Partial |
+| Cashier route permissions | Production E2E passed for tested profiles | Partial |
+| POS product/customer search | Production read-only E2E passed | Partial |
+| POS cart add/change/remove | Production read-only E2E passed; client-side only | Partial |
+| Cash/Credit/Split modal | Read-only UI interaction passed | Partial; do not confirm |
+| Empty bank account state | Mock interception test failed | Unverified |
+| Customer directory finance redaction | Current Production DB returns finance columns without AR gate | Security gap |
+| POS credit limit/blacklist enforcement | Current Production posting function lacks these guards | Security gap |
+| Product create/update/archive | No current Production E2E evidence | Unverified |
+| Opening Stock | No current Production E2E evidence | Unverified |
+| Purchase Save | Matching RPC exists, but no Production save E2E | Unverified |
+| GRN create/post | No current Production E2E evidence | Unverified |
+| POS posting/receipt | No Production transaction test | Unverified |
+| Stock, Cash/Bank, AR/AP and Ledger reconciliation | Not tested end-to-end | Unverified |
 
-- Project ID: `cyxunjciqhwifogxvehy`; status `ACTIVE_HEALTHY`; PostgreSQL 17.11.0.003။
-- Migration history တွင် 2026-12-25 ရက် migration အသစ်များအဖြစ် `20261225154827_controlled_bank_account_creation`, `20261225155437_bank_reconciliation_server_aggregate`, `20261225160525_shipment_cost_legacy_source_foundation` ပါဝင်သည်။
-- Routine inventory တွင် `rpc_create_bank_account_v1`, `rpc_get_bank_reconciliation_v1`, shipment/trip cost routines၊ `rpc_purchase_lookup_v1`, `rpc_save_purchase_draft_v2` နှင့် `rpc_classify_legacy_purchase_currency_v1` များကို တွေ့ရှိသည်။ Routine ရှိခြင်းသည် role အလိုက် အသုံးပြုနိုင်မှု၊ UI exposure သို့မဟုတ် E2E success ကို သက်သေမပြုပါ။
-- Production migration history တွင် `20261220235900_purchase_currency_foundation` နှင့် `20261224130000_controlled_legacy_purchase_currency_classification` မတွေ့ရှိပါ။ Main source တွင် classification flow ပါသော်လည်း Production DB rollout မရှိသေးသဖြင့် **Legacy Purchase Currency Classification ကို Production unavailable/unverified** ဟု သတ်မှတ်ပါ။
-- Production DB တွင် `rpc_save_purchase_draft_currency_v1` ကို မတွေ့ရှိပါ။ `rpc_save_purchase_draft_v2` ရှိနေခြင်းသည် အစားထိုးနိုင်ကြောင်း မသက်သေပြပါ။ Purchase save parity blocker ဆက်ရှိသည်။
-- Table inventory တွင် လုပ်ငန်းဆိုင်ရာ tables များ RLS enabled ဖြစ်ကြောင်း တွေ့ရှိသည်။ Row counts ကို guide ထဲ မထည့်ထားပါ။ RLS enabled ဖြစ်ခြင်းတစ်ခုတည်းသည် tenant isolation အပြည့်အဝမှန်ကန်ကြောင်း မဆိုလိုပါ။
+## 7. Main-only changes and source inspection
 
-### Live Production UI
+Main includes newer permission-aware Customer UI and server-side finance redaction/credit-control migrations. These are not deployed to the Production deployment or Production DB checked above. A source change or passing source-level contract test does not upgrade the Production status.
 
-- `https://erp2-seven.vercel.app` ကို ယခု run တွင် web access ဖြင့်ဖွင့်ရာ internal access error ပြန်လာသည်။ Authenticated Production session မရရှိပါ။
-- ထို့ကြောင့် လက်ရှိ Production UI label၊ sidebar/menu visibility၊ role permission၊ form validation၊ successful save/post၊ stock/cash/bank/AR/AP/ledger effect တို့ကို မအတည်ပြုနိုင်ပါ။ လုပ်ငန်းစဉ်ဆိုင်ရာ User Guide procedure အသစ် မထုတ်ပြန်ပါ။
+The latest main commit also adds a fail-closed guard for NaN POS credit data. This is main source evidence only and must not be represented as active Production behavior.
 
-### မပြုလုပ်ခဲ့သောအရာများ
+## 8. မပြုလုပ်ခဲ့သောအရာများ
 
-- Supabase စစ်ဆေးမှုအားလုံး read-only SELECT/catalog inspection သာဖြစ်သည်။ INSERT/UPDATE/DELETE/DDL၊ migration apply မလုပ်ခဲ့ပါ။
-- App code၊ production settings၊ deployment နှင့် GitHub Actions schedule မပြောင်းခဲ့ပါ။
-- PR မဖန်တီးခဲ့ပါ။ Documentation update များသာ main သို့ တိုက်ရိုက် commit လုပ်မည်။
+- Supabase: SELECT/catalog inspection only; no INSERT/UPDATE/DELETE/DDL.
+- No migration apply, RLS change, RPC change or Production data mutation.
+- No app code, production setting, deployment or Actions schedule changes.
+- No payment confirmation or sale posting.
+- No PR created.
 
-### နောက်တစ်ဆင့်
+## 9. နောက်တစ်ဆင့်
 
-1. Authenticated Production UI access ဖြင့် Bank Accounts၊ Bank Reconciliation၊ Product Master၊ Purchase၊ GRN နှင့် POS ကို role တစ်ခုချင်းစီ စစ်ဆေးရန်။
-2. Purchase Currency Foundation/Classification migrations များကို Guide task မှ apply မလုပ်ရ။ သီးခြား migration preflight နှင့် explicit approval လိုအပ်သည်။
-3. Purchase save RPC mismatch ကို engineering blocker အဖြစ် သီးခြားဖြေရှင်းရန်။
-4. Shipment cost၊ trip၊ payable နှင့် settlement workflows ကို source/DB/Production UI တစ်ပြိုင်နက်စစ်ပြီးမှ procedure ရေးရန်။
+1. Wait for the separately approved engineering deployment/migration process to deliver the Customer finance and POS credit-control fixes; then verify the exact Production deployment SHA and applied migration versions.
+2. Re-run the read-only Cashier E2E after the empty-bank interception test is corrected; require a fully green run before expanding the guide.
+3. Verify Product Master and Opening Stock with controlled test data and reconcile stock ledger.
+4. Verify Purchase → GRN → inventory/AP/ledger with partial receipt and damaged/good cases.
+5. Verify POS posting, receipt, stock, payment, AR and ledger using an explicitly approved test transaction.
+6. Generate PDF only after complete procedures are verified.
