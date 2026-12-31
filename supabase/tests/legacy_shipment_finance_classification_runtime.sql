@@ -98,6 +98,23 @@ BEGIN
     OR (replay->>'snapshot_id')::uuid IS DISTINCT FROM snapshot_id THEN
   RAISE EXCEPTION 'Idempotent configuration did not replay original result: %',replay;
  END IF;
+
+ -- Configuration is not approval: require a separate submit and independent Finance review.
+ -- It must remain unposted until a dedicated recognition RPC is invoked.
+ PERFORM public.rpc_submit_shipment_cost_line_v1(cost1,'legacy-submit-capitalizable-0001');
+ PERFORM set_config('test.user_id',fin2::text,false);
+ PERFORM public.rpc_review_shipment_cost_line_v1(
+  cost1,'approved',NULL,'legacy-review-capitalizable-0001');
+ IF NOT EXISTS (
+  SELECT 1 FROM public.shipment_cost_lines l
+  WHERE l.id=cost1 AND l.capitalization_class='capitalizable'
+    AND l.approval_status='approved' AND l.posting_status='unposted'
+    AND l.submitted_by=fin1 AND l.reviewed_by=fin2
+    AND l.submitted_by IS DISTINCT FROM l.reviewed_by
+ ) THEN
+  RAISE EXCEPTION 'Legacy capitalizable cost did not complete independent submit/review while remaining unposted';
+ END IF;
+ PERFORM set_config('test.user_id',fin1::text,false);
  bad:=false;
  BEGIN
   PERFORM public.rpc_configure_legacy_shipment_cost_v1(
