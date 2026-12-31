@@ -80,7 +80,7 @@ SELECT set_config('app.current_company_id', '', false);
 \ir ../migrations/20261228110000_pos_idempotency_auth_owner.sql
 \ir ../migrations/20261227010000_pos_ledger_zero_value_guard_compatibility.sql
 \ir ../migrations/20261227020000_pos_manual_posting_integrity_guard.sql
-\ir ../migrations/20261229130000_pos_credit_control_guard.sql
+\ir ../migrations/20261231181103_pos_credit_control_guard.sql
 
 DO $replay_tests$
 DECLARE
