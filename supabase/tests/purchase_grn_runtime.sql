@@ -770,9 +770,14 @@ BEGIN
         WHERE id='11111111-1111-4111-8111-111111111111')<>v_stock_before
     OR (SELECT current_balance FROM public.contacts
         WHERE id='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee')<>v_balance_before
-    OR EXISTS(SELECT 1 FROM public.ledger
-       WHERE ref_id=v_grn AND entry_group_id=v_group
-         AND reversal_of_entry_group_id IS NULL)
+    OR (SELECT count(*) FROM public.ledger
+        WHERE ref_id=v_grn AND entry_group_id=v_group
+          AND reversal_of_entry_group_id IS NULL)=0
+    OR (SELECT count(*) FROM public.ledger
+        WHERE ref_id=v_grn AND reversal_of_entry_group_id=v_group)
+       <> (SELECT count(*) FROM public.ledger
+           WHERE ref_id=v_grn AND entry_group_id=v_group
+             AND reversal_of_entry_group_id IS NULL)
     OR (SELECT round(sum(debit-credit),2) FROM public.ledger
         WHERE ref_id=v_grn)<>0
     OR NOT EXISTS(SELECT 1 FROM public.grn_receipt_tombstones
