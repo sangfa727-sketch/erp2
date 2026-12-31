@@ -72,11 +72,8 @@ BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM public.chart_of_accounts
     WHERE code='5200' AND name='Operating Expenses' AND account_type='Expense'
-  ) OR NOT EXISTS (
-    SELECT 1 FROM public.company_chart_of_accounts
-    WHERE code='5200' AND name='Operating Expenses' AND account_type='Expense' AND is_active=true
   ) THEN
-    RAISE EXCEPTION 'Runtime COA fixture must match Production 5200 Operating Expenses / Expense';
+    RAISE EXCEPTION 'Global runtime COA fixture must match Production 5200 Operating Expenses / Expense';
   END IF;
   IF EXISTS (
     SELECT 1 FROM public.company_chart_of_accounts
@@ -118,6 +115,20 @@ BEGIN
  VALUES(bank_id,c,true,false,1000,1000);
  INSERT INTO public.company_chart_of_accounts(company_id,code,name,account_type,is_active)
  SELECT c,code,name,account_type,true FROM public.chart_of_accounts;
+ IF NOT EXISTS (
+   SELECT 1 FROM public.company_chart_of_accounts
+   WHERE company_id=c AND code='5200' AND name='Operating Expenses'
+     AND account_type='Expense' AND is_active=true
+ ) THEN
+   RAISE EXCEPTION 'Company runtime COA fixture must match Production 5200 Operating Expenses / Expense';
+ END IF;
+ IF EXISTS (
+   SELECT 1 FROM public.company_chart_of_accounts
+   WHERE company_id=c AND code='5200'
+     AND (name='Freight Clearing' OR account_type<>'Expense')
+ ) THEN
+   RAISE EXCEPTION 'Company operating expense account 5200 was incorrectly modeled as Freight Clearing';
+ END IF;
  INSERT INTO public.transport_trips(id,company_id,trip_reference,created_by)
  VALUES(trip_id,c,'AP-LIFECYCLE-TRIP',owner_id);
 
