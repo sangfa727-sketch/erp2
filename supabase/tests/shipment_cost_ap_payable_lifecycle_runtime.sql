@@ -65,7 +65,27 @@ $fn$;
 \i supabase/migrations/20261220220000_foreign_currency_shipment_cost_ap_recognition.sql
 
 INSERT INTO public.chart_of_accounts(code,name,account_type) VALUES
- ('5200','Freight Clearing','Expense'),('2100','Accounts Payable','Liability'),('1001','Cash and Bank','Asset');
+ ('5200','Operating Expenses','Expense'),('2100','Accounts Payable','Liability'),('1001','Cash and Bank','Asset');
+
+DO $coa_fidelity$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.chart_of_accounts
+    WHERE code='5200' AND name='Operating Expenses' AND account_type='Expense'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM public.company_chart_of_accounts
+    WHERE code='5200' AND name='Operating Expenses' AND account_type='Expense' AND is_active=true
+  ) THEN
+    RAISE EXCEPTION 'Runtime COA fixture must match Production 5200 Operating Expenses / Expense';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM public.company_chart_of_accounts
+    WHERE code='5200' AND (name='Freight Clearing' OR account_type<>'Expense')
+  ) THEN
+    RAISE EXCEPTION 'Operating expense account 5200 was incorrectly modeled as Freight Clearing';
+  END IF;
+END
+$coa_fidelity$;
 
 CREATE TABLE public.shipment_cost_ap_concurrency_fixture(
   company_id uuid NOT NULL,cost_line_id uuid NOT NULL,user_id uuid NOT NULL
