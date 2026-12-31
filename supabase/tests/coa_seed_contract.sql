@@ -77,3 +77,16 @@ BEGIN
   END IF;
 END
 $new_company_seed$;
+
+DO $global_5200_new_company$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.company_chart_of_accounts
+    WHERE company_id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+      AND code='5200' AND name='Operating Expenses'
+      AND account_type='Expense' AND is_active IS TRUE
+  ) THEN
+    RAISE EXCEPTION 'New company seed did not include canonical global 5200 Operating Expenses';
+  END IF;
+END
+$global_5200_new_company$;
