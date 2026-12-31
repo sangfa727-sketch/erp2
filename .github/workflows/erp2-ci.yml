@@ -1009,6 +1009,8 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/coa_seed_fixture.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261218150000_seed_inventory_adjustment_accounts.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261218150000_seed_inventory_adjustment_accounts.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20270101020000_seed_global_operating_expense_5200.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20270101020000_seed_global_operating_expense_5200.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/coa_seed_contract.sql
           export PGPASSWORD=postgres
           createdb -h localhost -U postgres coa_seed_conflict_test
