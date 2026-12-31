@@ -163,6 +163,15 @@ BEGIN
     IF v_customer_blacklisted THEN
       RAISE EXCEPTION 'POS_CREDIT_CUSTOMER_BLACKLISTED' USING ERRCODE = '23514';
     END IF;
+    -- PostgreSQL numeric NaN compares greater than finite values, so a NaN
+    -- credit limit would otherwise bypass the upper-bound comparison. Reject
+    -- non-finite values explicitly; numeric(18,2) casts also fail closed for infinities.
+    IF v_customer_credit_limit = 'NaN'::numeric THEN
+      RAISE EXCEPTION 'POS_CREDIT_LIMIT_INVALID' USING ERRCODE = '23514';
+    END IF;
+    IF v_customer_balance = 'NaN'::numeric THEN
+      RAISE EXCEPTION 'POS_CREDIT_LIMIT_INVALID' USING ERRCODE = '23514';
+    END IF;
     IF v_customer_credit_limit < 0 THEN
       RAISE EXCEPTION 'POS_CREDIT_LIMIT_INVALID' USING ERRCODE = '23514';
     END IF;

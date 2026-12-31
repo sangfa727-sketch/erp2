@@ -526,6 +526,32 @@ BEGIN
   END;
   IF NOT v_failed THEN RAISE EXCEPTION 'Negative credit limit configuration did not fail closed'; END IF;
 
+  -- PostgreSQL numeric NaN sorts above finite values. A NaN credit limit
+  -- must not turn the configured ceiling into an accidental unlimited limit.
+  UPDATE public.contacts SET is_blacklisted=false, credit_limit='NaN'::numeric, current_balance=0
+  WHERE id='50000000-0000-4000-8000-000000000001';
+  v_failed := false;
+  BEGIN
+    PERFORM public.rpc_post_pos_sale_from_draft_v2(
+      '71000000-0000-4000-8000-000000000012','pos-credit-nan-limit-0012',v_draft
+    );
+  EXCEPTION WHEN check_violation THEN v_failed := true;
+  END;
+  IF NOT v_failed THEN RAISE EXCEPTION 'NaN credit limit did not fail closed'; END IF;
+
+  -- A NaN customer balance is invalid too; it must never be used to authorize
+  -- new credit exposure.
+  UPDATE public.contacts SET credit_limit=50, current_balance='NaN'::numeric
+  WHERE id='50000000-0000-4000-8000-000000000001';
+  v_failed := false;
+  BEGIN
+    PERFORM public.rpc_post_pos_sale_from_draft_v2(
+      '71000000-0000-4000-8000-000000000013','pos-credit-nan-balance-0013',v_draft
+    );
+  EXCEPTION WHEN check_violation THEN v_failed := true;
+  END;
+  IF NOT v_failed THEN RAISE EXCEPTION 'NaN customer balance did not fail closed'; END IF;
+
   -- Both contacts share current_balance across AR and AP. Until an AR-only
   -- opening/subledger source is approved, credit must fail closed regardless
   -- of whether the scalar is AP-only or a mixture of AR and AP. Fully paid cash
