@@ -716,6 +716,92 @@ BEGIN
 END
 $runtime$;
 
+-- Partial GRN deletion must reverse stock, PO receipt quantity, supplier AP,
+-- and the exact journal group atomically; the tombstone must block stale retries.
+DO $grn_delete_runtime$
+DECLARE
+ v_po jsonb;
+ v_purchase uuid;
+ v_item uuid;
+ v_result jsonb;
+ v_grn uuid;
+ v_group uuid;
+ v_stock_before numeric;
+ v_balance_before numeric;
+ v_denied boolean:=false;
+BEGIN
+ PERFORM set_config('test.user_id','dddddddd-dddd-4ddd-8ddd-dddddddddddd',false);
+ v_po:=public.rpc_save_purchase_draft_v2(NULL,'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+   jsonb_build_array(jsonb_build_object(
+     'product_id','11111111-1111-4111-8111-111111111111','qty',3,'unit_price',100
+   )),0);
+ v_purchase:=(v_po->>'purchase_id')::uuid;
+ SELECT id INTO v_item FROM public.purchase_items
+ WHERE purchase_id=v_purchase
+   AND product_id='11111111-1111-4111-8111-111111111111';
+ SELECT stock_qty INTO v_stock_before FROM public.products
+ WHERE id='11111111-1111-4111-8111-111111111111';
+ SELECT current_balance INTO v_balance_before FROM public.contacts
+ WHERE id='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+
+ v_result:=public.rpc_create_grn_v2('GRN-DELETE-PARTIAL-001',
+   'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',DATE '2026-12-20',NULL,
+   'Synthetic Carrier','partial receipt for reversal test',
+   jsonb_build_array(jsonb_build_object(
+     'purchase_item_id',v_item,
+     'product_id','11111111-1111-4111-8111-111111111111',
+     'qty_received',1,'qty_good',1,'qty_damaged',0,'unit_cost',100
+   )),v_purchase);
+ v_grn:=(v_result->>'grn_id')::uuid;
+ SELECT ledger_entry_group_id INTO v_group FROM public.grn WHERE id=v_grn;
+ IF v_grn IS NULL OR v_group IS NULL
+    OR (SELECT received_qty FROM public.purchase_items WHERE id=v_item)<>1
+    OR (SELECT stock_qty FROM public.products
+        WHERE id='11111111-1111-4111-8111-111111111111')<>v_stock_before+1 THEN
+   RAISE EXCEPTION 'Partial GRN fixture did not post expected PO quantity and stock';
+ END IF;
+
+ PERFORM public.rpc_delete_grn_v2(v_grn);
+
+ IF EXISTS(SELECT 1 FROM public.grn WHERE id=v_grn)
+    OR EXISTS(SELECT 1 FROM public.grn_items WHERE grn_id=v_grn)
+    OR (SELECT received_qty FROM public.purchase_items WHERE id=v_item)<>0
+    OR (SELECT stock_qty FROM public.products
+        WHERE id='11111111-1111-4111-8111-111111111111')<>v_stock_before
+    OR (SELECT current_balance FROM public.contacts
+        WHERE id='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee')<>v_balance_before
+    OR EXISTS(SELECT 1 FROM public.ledger
+       WHERE ref_id=v_grn AND entry_group_id=v_group
+         AND reversal_of_entry_group_id IS NULL)
+    OR (SELECT round(sum(debit-credit),2) FROM public.ledger
+        WHERE ref_id=v_grn)<>0
+    OR NOT EXISTS(SELECT 1 FROM public.grn_receipt_tombstones
+                  WHERE company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+                    AND grn_no='GRN-DELETE-PARTIAL-001') THEN
+   RAISE EXCEPTION 'Partial GRN deletion failed to reverse source, stock, AP, ledger, and tombstone state';
+ END IF;
+
+ v_denied:=false;
+ BEGIN
+   PERFORM public.rpc_create_grn_v2('GRN-DELETE-PARTIAL-001',
+     'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',DATE '2026-12-20',NULL,
+     'Synthetic Carrier','stale retry after deletion',
+     jsonb_build_array(jsonb_build_object(
+       'purchase_item_id',v_item,
+       'product_id','11111111-1111-4111-8111-111111111111',
+       'qty_received',1,'qty_good',1,'qty_damaged',0,'unit_cost',100
+     )),v_purchase);
+ EXCEPTION WHEN invalid_parameter_value THEN v_denied:=true;
+ END;
+ IF NOT v_denied
+    OR (SELECT received_qty FROM public.purchase_items WHERE id=v_item)<>0
+    OR (SELECT stock_qty FROM public.products
+        WHERE id='11111111-1111-4111-8111-111111111111')<>v_stock_before THEN
+   RAISE EXCEPTION 'Deleted GRN number was reusable or stale retry mutated stock/PO state';
+ END IF;
+END
+$grn_delete_runtime$;
+
 -- Purchase currency foundation: legacy currency stays unknown; new MMK remains
 -- backward compatible; foreign GRN and AP settlement fail closed.
 INSERT INTO public.company_currency_settings(company_id,functional_currency_code)
