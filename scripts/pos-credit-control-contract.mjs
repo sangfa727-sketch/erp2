@@ -19,6 +19,8 @@ assert.match(migration, /v_customer_credit_limit\s*>\s*0[\s\S]*?v_customer_balan
 assert.match(migration, /v_paid numeric\(18,2\)/)
 assert.match(migration, /v_total numeric\(18,2\)/)
 assert.match(migration, /POS_CREDIT_LIMIT_INVALID/)
+assert.match(migration, /v_customer_credit_limit\s*=\s*'NaN'::numeric/i, 'NaN credit limits must fail closed')
+assert.match(migration, /v_customer_balance\s*=\s*'NaN'::numeric/i, 'NaN customer balances must fail closed')
 assert.match(migration, /v_customer_type\s*=\s*'both'[\s\S]*?POS_CREDIT_BOTH_CUSTOMER_UNSUPPORTED/i)
 assert.ok(migration.indexOf("v_customer_type = 'both'") < migration.indexOf('public.rpc_post_pos_sale_from_draft(p_request_id'), 'ambiguous Both-contact credit must be rejected before canonical posting')
 assert.match(migration, /REVOKE ALL ON FUNCTION public\.rpc_post_pos_sale_from_draft_v2[\s\S]*?GRANT EXECUTE ON FUNCTION public\.rpc_post_pos_sale_from_draft_v2[\s\S]*?TO authenticated/i)
