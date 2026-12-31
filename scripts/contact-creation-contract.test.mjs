@@ -40,11 +40,13 @@ test('direct INSERT stays revoked and only authenticated can execute the RPC', (
   assert.match(migration, /grant execute on function public\.rpc_create_contact_v1[\s\S]*?to authenticated/i)
 })
 
-test('Customer and Supplier forms use the RPC for create while retaining existing edit flow', () => {
+test('Customer and Supplier forms use permission-checked RPCs for create and finance edits', () => {
+  assert.match(customers, /rpc\('rpc_create_contact_v1'/, 'Customers create RPC missing')
+  assert.match(customers, /rpc\('rpc_update_customer_v1'/, 'Customer finance update RPC missing')
+  assert.match(suppliers, /rpc\('rpc_create_contact_v1'/, 'Suppliers create RPC missing')
+  assert.match(suppliers, /rpc\('rpc_update_supplier_v1'/, 'Supplier profile/finance update RPC missing')
   for (const [name, source] of [['Customers', customers], ['Suppliers', suppliers]]) {
-    assert.match(source, /rpc\('rpc_create_contact_v1'/, name + ' create RPC missing')
     assert.doesNotMatch(source, /from\('contacts'\)\.insert\(/, name + ' direct INSERT remains')
-    assert.match(source, /from\('contacts'\)\.update\(/, name + ' existing edit flow was removed')
     assert.match(source, /createRequestKeyRef/, name + ' idempotency key persistence missing')
   }
 })

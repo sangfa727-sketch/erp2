@@ -16,6 +16,9 @@ const EMPTY = { id: '', contact_name: '', phone: '', address: '', current_balanc
 
 export default function SuppliersPage() {
   const pageAccess = usePagePermission('suppliers')
+  const apAccess = usePagePermission('ap')
+  const apAccessRef = useRef(apAccess)
+  apAccessRef.current = apAccess
   const requestGuard = usePageRequestGuard()
   const pageAccessRef = useRef(pageAccess)
   pageAccessRef.current = pageAccess
@@ -107,13 +110,19 @@ export default function SuppliersPage() {
       const payload = {
         contact_name: String(modal.contact_name).trim(), contact_type: 'Supplier',
         phone: modal.phone || null, address: modal.address || null,
-        credit_limit: Number(modal.credit_limit || 0),
+        ...(apAccessRef.current.canActNow() ? { credit_limit: Number(modal.credit_limit || 0) } : {}),
         internal_remarks: modal.internal_remarks || null,
       }
       if (modal.id) {
         if (saveRequestId !== saveRequestRef.current || !pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
-        const result = await supabase.from('contacts').update(payload).eq('id', modal.id).eq('company_id', cid)
-        if (result.error) throw result.error
+        const { data, error } = await supabase.rpc('rpc_update_supplier_v1', {
+          p_contact_id: modal.id, p_contact_name: payload.contact_name,
+          p_phone: payload.phone, p_address: payload.address,
+          p_internal_remarks: payload.internal_remarks,
+          p_credit_limit: apAccessRef.current.canActNow() ? Number(modal.credit_limit || 0) : null,
+        })
+        if (error) throw error
+        if (!data?.success) throw new Error('Supplier profile update did not complete')
       } else {
         if (saveRequestId !== saveRequestRef.current || !pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
         const requestKey = createRequestKeyRef.current || crypto.randomUUID()
@@ -124,7 +133,7 @@ export default function SuppliersPage() {
           p_contact_type: 'Supplier',
           p_phone: payload.phone,
           p_address: payload.address,
-          p_credit_limit: payload.credit_limit,
+          p_credit_limit: Number(payload.credit_limit || 0),
           p_credit_days: 0,
           p_internal_remarks: payload.internal_remarks,
         })
@@ -146,16 +155,16 @@ export default function SuppliersPage() {
   }
 
   const handleDelete = (id: string) => {
-    if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
+    if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed || !apAccessRef.current.canActNow()) return
     showConfirm('Supplier ဖျက်မှာ သေချာလား?', async () => {
-      if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
+      if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed || !apAccessRef.current.canActNow()) return
       try {
         if (!companyId) throw new Error('Missing company context')
-        const { data, error } = await supabase.from('contacts').update({ is_deleted: true })
-          .eq('id', id).eq('company_id', companyId).eq('is_deleted', false).select('id').maybeSingle()
+        if (!apAccessRef.current.canActNow()) return
+        const { data, error } = await supabase.rpc('rpc_delete_supplier_v1', { p_contact_id: id })
         if (error) throw error
-        if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed) return
-        if (!data) throw new Error('Supplier record was not found or was already deleted')
+        if (!pageAccessRef.current.ready || !pageAccessRef.current.allowed || !apAccessRef.current.canActNow()) return
+        if (!data?.success) throw new Error('Supplier record was not found or was already deleted')
         setContacts(previous => previous.filter(contact => contact.id !== id))
         await fetchAll()
       } catch (error) {
@@ -188,10 +197,10 @@ export default function SuppliersPage() {
               <div className="text-xs font-medium mb-1 text-ink-secondary">{(t as any).supp_total_title || 'Total Suppliers'}</div>
               <div className="text-2xl font-semibold tabular-nums text-ink">{totalCount}</div>
             </div>
-            <div className="text-right min-w-0">
+            {apAccess.allowed && <div className="text-right min-w-0">
               <div className="text-xs text-ink-secondary">{totalWithDebt > 0 ? ((t as any).supp_debt_count || 'Payable') : ((t as any).supp_no_debt || 'No payables')}</div>
               <div className={`text-sm font-semibold tabular-nums ${totalWithDebt > 0 ? 'text-warning' : 'text-ink'}`}>{totalWithDebt > 0 ? `${totalWithDebt} · K ${totalBalance.toLocaleString()}` : '—'}</div>
-            </div>
+            </div>}
           </div>
         </div>
 
@@ -215,29 +224,29 @@ export default function SuppliersPage() {
             </div>
           ) : filtered.map(c => (
             <div key={c.id} 
-              className={`erp-mobile-record-card rounded-xl p-4 transition-all bg-surface-1 border border-line border-l-4 shadow-md ${Number(c.current_balance) > 0 ? 'border-l-warning' : 'border-l-success'}`}>
+              className={`erp-mobile-record-card rounded-xl p-4 transition-all bg-surface-1 border border-line border-l-4 shadow-md ${apAccess.allowed && Number(c.current_balance) > 0 ? 'border-l-warning' : 'border-l-success'}`}>
               <div className="flex justify-between items-start mb-3">
                 <div>
                   <p className="font-bold text-ink">{c.contact_name}</p>
                   <p className="text-xs mt-0.5 text-ink-secondary">{c.phone || '-'}</p>
                   {c.address && <p className="text-xs mt-0.5 text-ink-secondary">{c.address}</p>}
                 </div>
-                <div className="text-right">
+                {apAccess.allowed && <div className="text-right">
                   <span className={`font-bold text-sm ${Number(c.current_balance) > 0 ? 'text-danger' : ''}`}
                     style={Number(c.current_balance) <= 0 ? {color:'var(--color-text-secondary)'} : {}}>
                     K {Number(c.current_balance).toLocaleString()}
                   </span>
-                </div>
+                </div>}
               </div>
               <div className="flex gap-2">
                 <button onClick={() => setModal({...c})} 
                   className="material-control flex-1 min-h-[48px] bg-yellow-500 text-white rounded-xl text-xs font-medium hover:bg-yellow-600 transition-colors">
                   {t.btn_edit}
                 </button>
-                <button onClick={() => handleDelete(c.id)} 
+                {apAccess.allowed && <button onClick={() => handleDelete(c.id)} 
                   className="material-control flex-1 min-h-[48px] bg-red-500 text-white rounded-xl text-xs font-medium hover:bg-red-600 transition-colors">
                   {t.btn_delete}
-                </button>
+                </button>}
               </div>
             </div>
           ))}
@@ -255,35 +264,35 @@ export default function SuppliersPage() {
                   <th className="text-left p-3 font-semibold text-ink-secondary">{t.col_name}</th>
                   <th className="text-left p-3 font-semibold text-ink-secondary">{t.col_phone}</th>
                   <th className="text-left p-3 font-semibold text-ink-secondary">{t.col_address}</th>
-                  <th className="text-right p-3 font-semibold text-ink-secondary">{t.col_balance}</th>
+                  {apAccess.allowed && <th className="text-right p-3 font-semibold text-ink-secondary">{t.col_balance}</th>}
                   <th className="text-center p-3 font-semibold text-ink-secondary">{t.col_action}</th>
                 </tr>
               </thead>
               <tbody>
                 {loading && contacts.length === 0 ? (
-                  <tr><td colSpan={5} className="text-center p-8 text-ink-secondary">{t.loading}</td></tr>
+                  <tr><td colSpan={apAccess.allowed ? 5 : 4} className="text-center p-8 text-ink-secondary">{t.loading}</td></tr>
                 ) : filtered.length === 0 ? (
-                  <tr><td colSpan={5} className="text-center p-8 text-ink-secondary">{t.no_data}</td></tr>
+                  <tr><td colSpan={apAccess.allowed ? 5 : 4} className="text-center p-8 text-ink-secondary">{t.no_data}</td></tr>
                 ) : filtered.map(c => (
                   <tr key={c.id} 
                     className="transition-colors border-b border-line">
                     <td className="p-3 font-medium text-ink">{c.contact_name}</td>
                     <td className="p-3 text-ink-secondary">{c.phone || '-'}</td>
                     <td className="p-3 text-xs text-ink-secondary">{c.address || '-'}</td>
-                    <td className={`p-3 text-right font-bold ${Number(c.current_balance) > 0 ? 'text-danger' : ''}`}
+                    {apAccess.allowed && <td className={`p-3 text-right font-bold ${Number(c.current_balance) > 0 ? 'text-danger' : ''}`}
                       style={Number(c.current_balance) <= 0 ? {color:'var(--color-text-secondary)'} : {}}>
                       K {Number(c.current_balance).toLocaleString()}
-                    </td>
+                    </td>}
                     <td className="p-3 text-center">
                       <div className="flex gap-1 justify-center">
                         <button onClick={() => setModal({...c})} 
                           className="px-3 py-1.5 bg-yellow-500 text-white rounded-lg text-xs font-medium hover:bg-yellow-600 transition-colors min-h-11 active:scale-95">
                           {t.btn_edit}
                         </button>
-                        <button onClick={() => handleDelete(c.id)} 
+                        {apAccess.allowed && <button onClick={() => handleDelete(c.id)} 
                           className="px-3 py-1.5 bg-red-500 text-white rounded-lg text-xs font-medium hover:bg-red-600 transition-colors min-h-11 active:scale-95">
                           {t.btn_delete}
-                        </button>
+                        </button>}
                       </div>
                     </td>
                   </tr>
@@ -329,12 +338,12 @@ export default function SuppliersPage() {
                   className="w-full p-2.5 rounded-xl text-sm transition-all focus:ring-2 focus:ring-blue-500 bg-canvas border border-line text-ink"
                   rows={2} />
               </div>
-              <div>
+              {apAccess.allowed && <div>
                 <label className="block text-xs font-medium mb-1 text-ink-secondary">Credit Limit (K)</label>
                 <input type="number" value={modal.credit_limit||''} onChange={e => setModal({...modal, credit_limit: Number(e.target.value)})}
                   className="w-full p-2.5 rounded-xl text-sm transition-all focus:ring-2 focus:ring-blue-500 bg-canvas border border-line text-ink"
                   placeholder="0" />
-              </div>
+              </div>}
               <div>
                 <label className="block text-xs font-medium mb-1 text-ink-secondary">{t.col_remarks}</label>
                 <input type="text" value={modal.internal_remarks||''} onChange={e => setModal({...modal, internal_remarks: e.target.value})}
