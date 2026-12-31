@@ -118,10 +118,17 @@ export async function POST(request: NextRequest) {
   })
 
   const verifyStartedAt = performance.now()
-  const { data: otpData, error: otpError } = await supabase.auth.verifyOtp({
-    token_hash: tokenHash,
-    type: 'magiclink',
-  })
+  let otpResult: Awaited<ReturnType<typeof supabase.auth.verifyOtp>>
+  try {
+    otpResult = await supabase.auth.verifyOtp({
+      token_hash: tokenHash,
+      type: 'magiclink',
+    })
+  } catch (error) {
+    logAuthFailure('verifyOtp', error, verifyStartedAt)
+    return json({ error: 'Secure session could not be established' }, 503)
+  }
+  const { data: otpData, error: otpError } = otpResult
   if (otpError || !otpData.session) {
     logAuthFailure('verifyOtp', otpError ?? { name: 'MissingSession' }, verifyStartedAt)
     return json({ error: 'Secure session could not be established' }, 401)
@@ -131,6 +138,7 @@ export async function POST(request: NextRequest) {
   // adapter only reads incoming cookies and cannot observe cookies queued on
   // this response; using the Auth REST endpoint avoids relying on that adapter.
   let verifiedUser: { id?: string } | null = null
+  const tokenVerifyStartedAt = performance.now()
   try {
     const verifyResponse = await fetch(`${url}/auth/v1/user`, {
       method: 'GET',
@@ -147,7 +155,7 @@ export async function POST(request: NextRequest) {
       })
     }
   } catch (error) {
-    logAuthFailure('verifyToken', error, performance.now())
+    logAuthFailure('verifyToken', error, tokenVerifyStartedAt)
     return json({ error: 'Secure session could not be verified' }, 503)
   }
   if (!verifiedUser?.id || verifiedUser.id !== otpData.session.user.id) {
