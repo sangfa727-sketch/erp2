@@ -11,13 +11,45 @@ function json(data: unknown, status = 200) {
   })
 }
 
-function logAuthFailure(stage: string, error: unknown) {
-  const value = error as { code?: unknown; status?: unknown; name?: unknown } | null
+function safeErrorCategory(message: unknown) {
+  if (typeof message !== 'string') return 'unavailable'
+  const value = message.toLowerCase()
+  if (/fetch failed|network error|failed to fetch/.test(value)) return 'network'
+  if (/timeout|timed out|aborted/.test(value)) return 'timeout'
+  if (/enotfound|dns/.test(value)) return 'dns'
+  if (/econnreset|connection reset|econnrefused/.test(value)) return 'connection'
+  if (/expired/.test(value)) return 'expired'
+  if (/invalid.*(otp|token)|otp.*invalid/.test(value)) return 'invalid_token'
+  return 'other'
+}
+
+function safeErrorCode(value: unknown) {
+  return typeof value === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(value)
+    ? value
+    : 'unknown'
+}
+
+function logAuthFailure(stage: string, error: unknown, startedAt: number) {
+  const value = error && typeof error === 'object'
+    ? error as { code?: unknown; status?: unknown; name?: unknown; message?: unknown; cause?: unknown }
+    : null
+  const cause = value?.cause && typeof value.cause === 'object'
+    ? value.cause as { code?: unknown; name?: unknown; message?: unknown }
+    : null
   console.error('[staff-session] failed:', {
     stage,
-    code: typeof value?.code === 'string' ? value.code : 'unknown',
+    code: safeErrorCode(value?.code),
     status: typeof value?.status === 'number' ? value.status : undefined,
-    name: typeof value?.name === 'string' ? value.name : 'AuthError',
+    name: typeof value?.name === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(value.name)
+      ? value.name
+      : 'AuthError',
+    category: safeErrorCategory(value?.message),
+    cause_code: safeErrorCode(cause?.code),
+    cause_name: typeof cause?.name === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(cause.name)
+      ? cause.name
+      : 'unknown',
+    cause_category: safeErrorCategory(cause?.message),
+    duration_ms: Math.max(0, Math.round(performance.now() - startedAt)),
   })
 }
 
@@ -85,12 +117,20 @@ export async function POST(request: NextRequest) {
     },
   })
 
-  const { data: otpData, error: otpError } = await supabase.auth.verifyOtp({
-    token_hash: tokenHash,
-    type: 'magiclink',
-  })
+  const verifyStartedAt = performance.now()
+  let otpResult: Awaited<ReturnType<typeof supabase.auth.verifyOtp>>
+  try {
+    otpResult = await supabase.auth.verifyOtp({
+      token_hash: tokenHash,
+      type: 'magiclink',
+    })
+  } catch (error) {
+    logAuthFailure('verifyOtp', error, verifyStartedAt)
+    return json({ error: 'Secure session could not be established' }, 503)
+  }
+  const { data: otpData, error: otpError } = otpResult
   if (otpError || !otpData.session) {
-    logAuthFailure('verifyOtp', otpError)
+    logAuthFailure('verifyOtp', otpError ?? { name: 'MissingSession' }, verifyStartedAt)
     return json({ error: 'Secure session could not be established' }, 401)
   }
 
@@ -98,6 +138,7 @@ export async function POST(request: NextRequest) {
   // adapter only reads incoming cookies and cannot observe cookies queued on
   // this response; using the Auth REST endpoint avoids relying on that adapter.
   let verifiedUser: { id?: string } | null = null
+  const tokenVerifyStartedAt = performance.now()
   try {
     const verifyResponse = await fetch(`${url}/auth/v1/user`, {
       method: 'GET',
@@ -114,7 +155,7 @@ export async function POST(request: NextRequest) {
       })
     }
   } catch (error) {
-    logAuthFailure('verifyToken', error)
+    logAuthFailure('verifyToken', error, tokenVerifyStartedAt)
     return json({ error: 'Secure session could not be verified' }, 503)
   }
   if (!verifiedUser?.id || verifiedUser.id !== otpData.session.user.id) {
