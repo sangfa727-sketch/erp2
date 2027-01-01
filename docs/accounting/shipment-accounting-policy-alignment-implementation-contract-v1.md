@@ -165,3 +165,49 @@ The statement in Section 9 that the runtime fixtures generally set Profile UUID 
 - The combined test gap is precise: the distinct-UUID test validates the pre-AP trigger; the AP test validates the later posting trigger only with matching UUIDs. The complete ordered migration chain has not been tested with distinct Auth/Profile UUIDs.
 
 Accordingly, the corrective PG17 regression must run the AP payable migration after the approval migration and then exercise both approval and posting with deliberately different Auth/Profile UUIDs. Keep both existing suites as separate compatibility/regression tests; do not describe the earlier approval test as missing distinct-UUID coverage.
+
+## 13. Corrected GRN fail-closed predicate and Production RPC security boundary (2027-01-01)
+
+A further exact-source audit refines Section 7 item 3. The current fn_block_grn_with_unintegrated_legacy_shipment_cost() predicate is:
+
+```sql
+l.approval_status <> 'rejected'
+AND l.posting_status <> 'reversed'
+AND (
+  l.capitalization_class IN ('pending_policy','capitalizable')
+  OR l.approval_status IN ('draft','submitted')
+)
+```
+
+For a capitalization_class='capitalizable' line, the first class condition remains true after Finance approval and posting and is not cleared by creating an allocation. Therefore, absent an explicit consumed/released state or trusted integrated GRN path, every subsequent Purchase GRN remains blocked indefinitely. This is stronger than the earlier shorthand that described only pending/draft or unrecognized capitalizable lines. The earlier description is superseded by this exact predicate analysis.
+
+The fix must not weaken the guard to a client-controlled GUC or caller-supplied flag. The durable options are:
+- Move the fail-closed check into the trusted rpc_create_grn_v2 transaction and make the integrated RPC itself perform the exact allocation, recognition-state checks and journal creation; or
+- Use an equally strong database-side authorization design that cannot be forged by an authenticated caller, with direct table insertion still denied.
+
+A client-settable PostgreSQL GUC is not an authorization boundary. The integrated path must lock Purchase -> source cost lines -> prior allocations in a deterministic order, create the GRN and exact source-linked allocation atomically, and distinguish an allocated/consumed cost from an unallocated pending cost. Partial receipts must remain eligible for subsequent allocations until the exact final remainder is consumed. The guard must then allow the next legitimate partial GRN without permitting a bypass.
+
+### Production GRN write boundary — read-only verification
+
+A read-only Production inspection on 2027-01-01 returned:
+- public.grn has an INSERT RLS policy for authenticated that checks company ownership and the grn manual permission.
+- However, authenticated has only SELECT table privilege on public.grn; it has no INSERT privilege. The policy alone does not grant SQL write access.
+- service_role has INSERT/UPDATE/DELETE table privileges and therefore remains a trusted privileged boundary; it must never be exposed to clients.
+- rpc_create_grn_v2(text,uuid,date,text,text,text,jsonb,uuid) and rpc_delete_grn_v2(uuid) are SECURITY DEFINER functions owned by postgres; authenticated can EXECUTE and anon cannot.
+
+This supports keeping the authenticated GRN write path behind the SECURITY DEFINER RPC. The replacement migration must preserve the current execute grants, pinned search_path, server-derived company/profile identity, permission checks, and RLS/tenant constraints. Add explicit privilege tests for authenticated direct INSERT denial, anon RPC denial, authenticated RPC success, and service-role access isolation. Review whether the apparently permissive INSERT RLS policy should remain for clarity or be removed in the same controlled migration; do not treat that policy as an actual grant.
+
+### Atomic GRN runtime test requirement
+
+The existing allocation foundation runtime test inserts allocation rows directly to exercise its trigger. That is useful for validator coverage but does not prove that the authenticated GRN RPC can cross the fail-closed boundary or complete the accounting lifecycle. Add a PostgreSQL 17 test that applies the full ordered migration chain and calls the real rpc_create_grn_v2 as an authenticated actor. It must cover:
+- First partial GRN allocates the proportional freight amount and writes exact Inventory Dr / dedicated Clearing Asset Cr source-linked rows.
+- A second partial GRN remains allowed and consumes only the next proportional amount.
+- Final GRN consumes the exact remaining functional amount.
+- Pending/unapproved cost blocks GRN with a specific reason; approved operating expense does not block inventory receipt.
+- Direct authenticated GRN INSERT is denied; anon cannot execute the RPC; tenant-crossing source IDs are rejected.
+- Injected failure after GRN row creation, after stock update, after ledger insert, and after allocation/event insert rolls back all rows and stock changes.
+- Idempotent replay returns the original GRN without duplicate stock, ledger, allocation, or events.
+- GRN deletion either performs an exact controlled allocation reversal while preserving immutable history, or fails closed before any mutation if the allocation/payment state is not safely reversible.
+- A successful delete/reversal cannot leave an allocation FK dangling, double-reverse AP/Clearing, or change stock after downstream stock movement.
+
+No Production write, migration apply, grant change, deployment, or merge was performed for this audit.
