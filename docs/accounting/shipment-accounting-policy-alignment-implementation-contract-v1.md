@@ -308,3 +308,43 @@ Run on PostgreSQL 17 against the full ordered migration chain using disposable G
 - Existing GRN list/detail, Purchase received quantity, inventory on-hand, AP reconciliation, shipment payable read model, and idempotent GRN creation remain correct after reversal.
 
 **Implementation gate:** do not implement the reversal migration until the read-model/stock-consumption audit identifies every consumer and the exact GRN lifecycle representation. Do not apply it to Production without a separate migration preflight and explicit approval.
+
+
+## 16. Production GRN lifecycle and reversal precondition audit (2027-01-01)
+
+A further read-only inspection of the deployed GRN RPCs establishes the compatibility constraints that must be preserved before any soft-reversal schema is implemented.
+
+### 16.1 Current GRN creation and read-model behavior
+
+- `rpc_create_grn_v2` requires a Purchase Order, locks the Purchase before GRN creation, then locks Purchase Items and Products in stable order. It increments `purchase_items.received_qty` by physical received quantity (good + damaged), while `products.stock_qty` increases only by good quantity.
+- It records per-GRN product snapshots in `grn_product_cost_snapshots` containing previous and resulting stock quantity, base cost, and landing cost. These snapshots are used as strict optimistic-state evidence by the current delete path.
+- When the final PO quantity is received, it sets `purchases.is_received=true`. A reversal must not blindly flip this flag; the state must be recomputed from the surviving non-reversed receipt quantities and the Purchase's own invariants.
+- `rpc_grn_page_v1` currently returns every row in `grn` for the company and counts every row. There is no lifecycle filter.
+- `rpc_grn_purchase_detail_v1` returns only not-fully-received Purchase Orders and Purchase Items with `qty > received_qty`. Reversal must restore the eligible remaining quantity accurately without making a reversed GRN replayable.
+
+### 16.2 Current delete RPC safety gates
+
+The deployed `rpc_delete_grn_v2` currently:
+
+- Locks Purchase before GRN to align with the create RPC's lock order.
+- Rejects deletion when the Purchase is already fully received, when later GRNs exist, or when AP payment history may have settled the receipt debt.
+- Rejects damaged-stock rows that have left pending quarantine; it locks and rechecks those rows before proceeding.
+- Locks affected Products and requires current stock quantity, base cost, and landing cost to exactly match the GRN's resulting snapshot. If any later stock/cost movement changed the snapshot, deletion is rejected rather than overwriting current stock.
+- Requires a snapshot to exist, reverses the GRN's complete ledger group, restores the prior product snapshot, writes a tombstone, removes pending quarantine rows and GRN items, recalculates Purchase Item received quantities from remaining GRN items, and finally deletes the GRN.
+- The delete path does not establish a general-purpose historical stock movement reversal model. Its strict snapshot equality is a deliberate guard against erasing subsequent activity.
+
+The next implementation must preserve or strengthen every gate above. In particular, do not use a soft-reversal status to bypass the current latest-partial-only rule, AP settlement guard, damaged-stock disposition guard, or stock snapshot equality. A separate, fully designed Purchase-level reversal workflow is required for fully received Purchases or non-latest GRNs; it is outside the current safe scope.
+
+### 16.3 Required read-model and stock-state design before migration
+
+Before adding any lifecycle column or reversal table, map and test all consumers of:
+- `grn` and `grn_items` (page, detail, counts, exports, audit/history, direct application queries).
+- `purchase_items.received_qty`, `purchases.is_received`, and GRN eligibility.
+- `products.stock_qty`, `base_cost`, `landing_cost`, and `grn_product_cost_snapshots`.
+- `damaged_stock.source_grn_id/source_grn_item_id` and its disposition/return/resale workflows.
+- GRN receipt tombstones, request hashes, unique GRN number behavior, ledger reversal guards, and all FKs referencing GRN or GRN Items.
+- Any stock movement or valuation report that assumes a GRN row or GRN item row is an active receipt.
+
+The soft-reversal read model must preserve history visibility while excluding reversed quantities from active Purchase receipt totals exactly once. It must not delete GRN Items needed by damaged-stock evidence or downstream references. If any downstream consumer cannot distinguish active from reversed receipt state, do not migrate until that consumer is updated and covered by a regression test.
+
+**Scope decision:** the safe first release remains a guarded reversal of an eligible latest partial GRN only, with no downstream stock/cost changes and no settled Purchase AP. Fully received Purchase reversal, reversal of a non-latest GRN, and stock-history compensation are explicitly deferred to separately designed workflows. This is a compatibility constraint, not an authorization to modify Production.
