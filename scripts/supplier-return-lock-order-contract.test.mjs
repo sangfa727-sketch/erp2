@@ -58,6 +58,22 @@ test('resale and supplier dispatch acquire Damaged Stock before downstream rows'
   assert.ok(dispatch.slice(dispatchDamageLock, supplierLock).includes('for update'))
 })
 
+
+test('discounted resale validates and locks Damaged Stock before Product and canonical POS posting', () => {
+  const base = readFileSync('supabase/migrations/20261203024154_link_purchase_orders_to_partial_grn.sql', 'utf8').toLowerCase()
+  const start = base.indexOf('create or replace function public.rpc_resell_damaged_stock_v2')
+  const end = base.indexOf('$function$;', start)
+  const resale = base.slice(start, end)
+  const damageLock = resale.indexOf('from public.damaged_stock')
+  const quantityGuard = resale.indexOf('if p_quantity > v_damage.qty_remaining')
+  const productLock = resale.indexOf('from public.products')
+  const posPosting = resale.indexOf('public.rpc_post_pos_sale_from_draft_v2')
+  assert.ok(start >= 0 && damageLock >= 0 && quantityGuard > damageLock)
+  assert.ok(resale.slice(damageLock, quantityGuard).includes('for update'))
+  assert.ok(productLock > quantityGuard && posPosting > productLock)
+  assert.ok(resale.slice(productLock, posPosting).includes('for update'))
+})
+
 test('PostgreSQL concurrency workflow covers physical receipt versus dispatch', () => {
   const workflow = readFileSync('.github/workflows/erp2-ci.yml', 'utf8').toLowerCase()
   assert.ok(workflow.includes('physical receipt vs supplier dispatch on the same damaged stock row'))
