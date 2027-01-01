@@ -137,7 +137,7 @@ Production DB routine inventory တွင် rpc_create_product_manual, rpc_upda
 ## 2027-01-01 ပြန်လည်စစ်ဆေးမှု — Production DB security update
 
 - GitHub main HEAD: `0b8c8df3bf3711653b02059e52c8608600b41190` (2026-12-31 20:44:52 UTC)။
-- Vercel Production deployment သည် `READY` ဖြစ်ပြီး commit `1c0b9f886015f9612b077a83fdedc4f529b9cd26` ကို 2026-12-26 22:44:15 UTC တွင် deploy လုပ်ထားသည်။ Main နှင့် Production deployment ကြားကွာဟချက်ကို compare result အရ သတ်မှတ်ရန်ဖြစ်ပြီး source route files အချို့၏ blob SHA များ မတူကြောင်း အတည်ပြုထားသည်။
+- Vercel Production deployment သည် `READY` ဖြစ်ပြီး commit `1c0b9f886015f9612b077a83fdedc4f529b9cd26` ကို 2026-12-26 22:44:15 UTC တွင် deploy လုပ်ထားသည်။ Main သည် Production deployment ထက် 51 commits ရှေ့ရောက်နေကြောင်း compare API ဖြင့် အတည်ပြုထားသည်။ Product၊ Customer၊ Purchase၊ GRN၊ POS နှင့် Inventory page source blob SHA များ မတူပါ။
 - Production app URL နှင့် immutable deployment URL နှစ်ခုစလုံးကို web access ဖြင့် ဖွင့်ရာ internal access error ပြန်လာသည်။ Authenticated browser session မရှိသဖြင့် UI labels၊ role-specific access နှင့် end-to-end transaction result များကို မစစ်နိုင်ပါ။
 - RetailERP Supabase project `cyxunjciqhwifogxvehy` သည် `ACTIVE_HEALTHY`၊ PostgreSQL 17.11.0.003 ဖြစ်သည်။
 - Production migration history တွင် အောက်ပါ security migrations များ Apply ဖြစ်ကြောင်း တွေ့ရှိသည်။
@@ -154,3 +154,5 @@ Production DB routine inventory တွင် rpc_create_product_manual, rpc_upda
 - Production DB also reports authenticated EXECUTE on `rpc_create_product_manual`, `rpc_post_opening_stock`, `rpc_purchase_lookup_v1`, and `rpc_create_grn_v2`. These privileges do not prove the complete UI workflow or accounting outcome.
 - The previous security-gap status is now narrowed: DB-level finance redaction and POS credit guard are present; frontend deployment parity and end-to-end behavior remain unverified. Do not state that the full customer/POS security workflow is complete.
 - No production writes, DDL, migrations, data changes, app changes, deployments, or Actions schedule changes were performed during this guide run.
+
+- Repository ruleset `ERP2 Main Branch Protection` is active. It requires a pull request and `build` status check; direct main commit is not permitted by the active rule. No PR was created for this documentation-only run.
