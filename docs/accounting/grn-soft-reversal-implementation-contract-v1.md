@@ -113,3 +113,20 @@ Required cases:
 5. Run all existing GRN, Purchase, AP, damaged-stock, inventory-adjustment, and shipment-allocation suites.
 6. Review the complete diff and security grants; require all GitHub Actions checks green.
 7. Merge only after explicit user approval. Production migration requires a separate preflight and explicit apply approval. No Production write or deployment is authorized by this design document.
+
+
+## 9. Additional trigger and migration-chain dependencies found during audit
+
+The read-model contract above is not sufficient unless database invariants are updated too:
+
+- `fn_guard_received_purchase_item()` currently requires `purchase_items.received_qty` to equal the sum of every linked `grn_items.qty_received`. A soft-reversed GRN retains its items, so this trigger must be changed to sum only items whose parent GRN is active. Otherwise the correct active-only received_qty recalculation will be rejected.
+- The same trigger protects permanent Purchase Item anchors and received Purchase commercial terms. Preserve those protections; do not disable the trigger or weaken its commercial immutability checks as a shortcut.
+- `fn_purchase_master_logic()` and `fn_guard_received_purchase()` enforce Purchase finalization and post-receipt immutability. Because the current reversal policy rejects a fully received Purchase, the first release must not silently un-finalize a finalized Purchase. Define the eligible partial-only state transition explicitly and test its interaction with the Purchase header trigger.
+- `rpc_grn_page_v1` is redefined in `20261227070000_enforce_module_read_permissions.sql`, not only in the earlier GRN bounded-read migration. The lifecycle-aware replacement must preserve the later SECURITY DEFINER owner, pinned search_path, tenant check, GRN permission check, bounded pagination, and authenticated-only EXECUTE grants.
+- The later module-permission migration also replaces the GRN page read model. Updating only the earlier migration would be ineffective on a clean full-chain install; add a new forward migration and update source contracts to assert the final definition.
+- `rpc_purchases_page_v1` is defined in `20261222160000_purchases_server_pagination.sql` and later redefined in `20261225150000_enforce_purchase_grn_read_permissions.sql`. The forward migration must replace the final effective definition, not edit historical applied migrations.
+- `rpc_grn_purchase_detail_v1` and `rpc_grn_pending_purchases_v1` are defined in the bounded-read migration and depend on active Purchase receipt counters. Their final effective definitions and UI consumers must be included in the read-model audit.
+- `rpc_ap_reconciliation_v1` source AP calculation depends on all linked GRN IDs and damaged supplier-return rows linked by `source_grn_id`. Reversed GRN evidence must remain available for audit, but it must not be counted as an active receipt or cause a supplier return / credit-note journal to be lost or double-counted.
+- Existing migration tests assert historical physical-delete behavior and tombstone semantics. Add new forward-migration tests for the soft-reversal lifecycle without rewriting old migration history or weakening old regression coverage.
+
+The PostgreSQL runtime suite must include the real Purchase Item guard trigger: after a successful reversal, the stored active receipt sum and `received_qty` must match exactly; a direct attempt to falsify the counter must still fail.
