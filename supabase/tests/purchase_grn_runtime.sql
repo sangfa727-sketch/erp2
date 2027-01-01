@@ -148,7 +148,9 @@ CREATE TABLE public.damaged_stock(
  supplier_id uuid, qty numeric(18,2) NOT NULL, unit_cost numeric(18,2) NOT NULL,
  total_cost numeric(18,2) GENERATED ALWAYS AS (qty*unit_cost) STORED,
  note text, status text DEFAULT 'pending', ap_posted boolean DEFAULT false, created_by uuid,
- source_grn_id uuid, source_grn_item_id uuid, disposition text DEFAULT 'quarantine',
+ source_grn_id uuid REFERENCES public.grn(id) ON DELETE RESTRICT,
+ source_grn_item_id uuid REFERENCES public.grn_items(id) ON DELETE RESTRICT,
+ disposition text DEFAULT 'quarantine',
  landed_unit_cost numeric(18,4), qty_remaining numeric(18,2)
 );
 CREATE TABLE public.grn_receipt_tombstones(
@@ -807,6 +809,131 @@ BEGIN
  END IF;
 END
 $grn_delete_runtime$;
+
+
+-- Negative reversal guards: later GRN, fully received Purchase, AP history,
+-- changed stock/cost snapshot, and disposed damaged stock must all fail closed.
+DO $grn_delete_guards$
+DECLARE
+ v_po jsonb;
+ v_purchase uuid;
+ v_item uuid;
+ v_grn1 uuid;
+ v_grn2 uuid;
+ v_stock numeric;
+ v_denied boolean;
+ v_result jsonb;
+BEGIN
+ PERFORM set_config('test.user_id','dddddddd-dddd-4ddd-8ddd-dddddddddddd',false);
+
+ -- A later receipt prevents deleting an earlier partial GRN.
+ v_po:=public.rpc_save_purchase_draft_v2(NULL,'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+   jsonb_build_array(jsonb_build_object('product_id','11111111-1111-4111-8111-111111111111','qty',3,'unit_price',100)),0);
+ v_purchase:=(v_po->>'purchase_id')::uuid;
+ SELECT id INTO v_item FROM public.purchase_items WHERE purchase_id=v_purchase LIMIT 1;
+ v_result:=public.rpc_create_grn_v2('GRN-DELETE-GUARD-LATER-1','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+   DATE '2026-12-20',NULL,'Synthetic Carrier','first partial',
+   jsonb_build_array(jsonb_build_object('purchase_item_id',v_item,'product_id','11111111-1111-4111-8111-111111111111',
+     'qty_received',1,'qty_good',1,'qty_damaged',0,'unit_cost',100)),v_purchase);
+ v_grn1:=(v_result->>'grn_id')::uuid;
+ v_result:=public.rpc_create_grn_v2('GRN-DELETE-GUARD-LATER-2','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+   DATE '2026-12-20',NULL,'Synthetic Carrier','second partial',
+   jsonb_build_array(jsonb_build_object('purchase_item_id',v_item,'product_id','11111111-1111-4111-8111-111111111111',
+     'qty_received',1,'qty_good',1,'qty_damaged',0,'unit_cost',100)),v_purchase);
+ v_grn2:=(v_result->>'grn_id')::uuid;
+ v_stock:=(SELECT stock_qty FROM public.products WHERE id='11111111-1111-4111-8111-111111111111');
+ v_denied:=false;
+ BEGIN
+   PERFORM public.rpc_delete_grn_v2(v_grn1);
+ EXCEPTION WHEN invalid_parameter_value THEN v_denied:=true;
+ END;
+ IF NOT v_denied OR NOT EXISTS(SELECT 1 FROM public.grn WHERE id=v_grn1)
+    OR (SELECT received_qty FROM public.purchase_items WHERE id=v_item)<>2
+    OR (SELECT stock_qty FROM public.products WHERE id='11111111-1111-4111-8111-111111111111')<>v_stock THEN
+   RAISE EXCEPTION 'Deleting a non-latest partial GRN was not rejected atomically';
+ END IF;
+
+ -- Stock/cost movement after the latest partial receipt invalidates its snapshot.
+ v_denied:=false;
+ UPDATE public.products SET stock_qty=stock_qty+1
+ WHERE id='11111111-1111-4111-8111-111111111111';
+ v_stock:=(SELECT stock_qty FROM public.products WHERE id='11111111-1111-4111-8111-111111111111');
+ BEGIN
+   PERFORM public.rpc_delete_grn_v2(v_grn2);
+ EXCEPTION WHEN invalid_parameter_value THEN v_denied:=true;
+ END;
+ IF NOT v_denied OR NOT EXISTS(SELECT 1 FROM public.grn WHERE id=v_grn2)
+    OR (SELECT received_qty FROM public.purchase_items WHERE id=v_item)<>2
+    OR (SELECT stock_qty FROM public.products WHERE id='11111111-1111-4111-8111-111111111111')<>v_stock THEN
+   RAISE EXCEPTION 'GRN reversal ignored post-receipt stock movement or mutated Purchase state';
+ END IF;
+
+ -- A Purchase completed by its final receipt cannot use partial-GRN deletion.
+ v_po:=public.rpc_save_purchase_draft_v2(NULL,'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+   jsonb_build_array(jsonb_build_object('product_id','11111111-1111-4111-8111-111111111111','qty',1,'unit_price',100)),0);
+ v_purchase:=(v_po->>'purchase_id')::uuid;
+ SELECT id INTO v_item FROM public.purchase_items WHERE purchase_id=v_purchase LIMIT 1;
+ v_result:=public.rpc_create_grn_v2('GRN-DELETE-GUARD-FINAL','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+   DATE '2026-12-20',NULL,'Synthetic Carrier','fully received',
+   jsonb_build_array(jsonb_build_object('purchase_item_id',v_item,'product_id','11111111-1111-4111-8111-111111111111',
+     'qty_received',1,'qty_good',1,'qty_damaged',0,'unit_cost',100)),v_purchase);
+ v_grn1:=(v_result->>'grn_id')::uuid;
+ v_denied:=false;
+ BEGIN
+   PERFORM public.rpc_delete_grn_v2(v_grn1);
+ EXCEPTION WHEN invalid_parameter_value THEN v_denied:=true;
+ END;
+ IF NOT v_denied OR (SELECT is_received FROM public.purchases WHERE id=v_purchase) IS NOT TRUE
+    OR NOT EXISTS(SELECT 1 FROM public.grn WHERE id=v_grn1) THEN
+   RAISE EXCEPTION 'Fully received Purchase GRN reversal was not blocked';
+ END IF;
+
+ -- AP payment history independently blocks deletion before any reversal.
+ v_po:=public.rpc_save_purchase_draft_v2(NULL,'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+   jsonb_build_array(jsonb_build_object('product_id','11111111-1111-4111-8111-111111111111','qty',3,'unit_price',100)),0);
+ v_purchase:=(v_po->>'purchase_id')::uuid;
+ SELECT id INTO v_item FROM public.purchase_items WHERE purchase_id=v_purchase LIMIT 1;
+ v_result:=public.rpc_create_grn_v2('GRN-DELETE-GUARD-AP','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+   DATE '2026-12-20',NULL,'Synthetic Carrier','AP payment exists',
+   jsonb_build_array(jsonb_build_object('purchase_item_id',v_item,'product_id','11111111-1111-4111-8111-111111111111',
+     'qty_received',1,'qty_good',1,'qty_damaged',0,'unit_cost',100)),v_purchase);
+ v_grn1:=(v_result->>'grn_id')::uuid;
+ INSERT INTO public.ap_payments(company_id,purchase_id,contact_id,amount,created_at)
+ VALUES('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',v_purchase,
+   'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',1,clock_timestamp());
+ v_denied:=false;
+ BEGIN
+   PERFORM public.rpc_delete_grn_v2(v_grn1);
+ EXCEPTION WHEN invalid_parameter_value THEN v_denied:=true;
+ END;
+ IF NOT v_denied OR NOT EXISTS(SELECT 1 FROM public.grn WHERE id=v_grn1)
+    OR (SELECT received_qty FROM public.purchase_items WHERE id=v_item)<>1 THEN
+   RAISE EXCEPTION 'GRN with AP payment history was not protected from deletion';
+ END IF;
+
+ -- Disposed damaged stock cannot be silently removed with its source GRN.
+ v_po:=public.rpc_save_purchase_draft_v2(NULL,'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+   jsonb_build_array(jsonb_build_object('product_id','11111111-1111-4111-8111-111111111111','qty',2,'unit_price',100)),0);
+ v_purchase:=(v_po->>'purchase_id')::uuid;
+ SELECT id INTO v_item FROM public.purchase_items WHERE purchase_id=v_purchase LIMIT 1;
+ v_result:=public.rpc_create_grn_v2('GRN-DELETE-GUARD-DAMAGED','eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+   DATE '2026-12-20',NULL,'Synthetic Carrier','damaged disposition exists',
+   jsonb_build_array(jsonb_build_object('purchase_item_id',v_item,'product_id','11111111-1111-4111-8111-111111111111',
+     'qty_received',1,'qty_good',0,'qty_damaged',1,'unit_cost',100)),v_purchase);
+ v_grn1:=(v_result->>'grn_id')::uuid;
+ UPDATE public.damaged_stock SET disposition='returned',status='returned'
+ WHERE source_grn_id=v_grn1;
+ v_denied:=false;
+ BEGIN
+   PERFORM public.rpc_delete_grn_v2(v_grn1);
+ EXCEPTION WHEN invalid_parameter_value THEN v_denied:=true;
+ END;
+ IF NOT v_denied OR NOT EXISTS(SELECT 1 FROM public.grn WHERE id=v_grn1)
+    OR NOT EXISTS(SELECT 1 FROM public.damaged_stock WHERE source_grn_id=v_grn1) THEN
+   RAISE EXCEPTION 'Disposed damaged-stock evidence was not preserved by GRN reversal guard';
+ END IF;
+END
+$grn_delete_guards$;
 
 -- Purchase currency foundation: legacy currency stays unknown; new MMK remains
 -- backward compatible; foreign GRN and AP settlement fail closed.
