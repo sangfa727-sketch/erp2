@@ -25,3 +25,14 @@
 - Attempted live app access at https://erp2-seven.vercel.app; web access returned an internal access error. Production UI labels, role-specific availability, and end-to-end effects remain unverified.
 - Updated README index and verification status to reflect the newer evidence and blockers. No new procedural guide or PDF was published.
 - No Production writes, schema changes, migrations, app changes, deployments, or Actions schedule changes were made.
+
+
+## 2027-01-01
+- Re-inspected the current GitHub main tree and HEAD `0b8c8df3bf3711653b02059e52c8608600b41190`, the user-guide files, current Vercel Production deployment metadata, and the repository's active main-branch ruleset.
+- Confirmed Vercel Production is still READY on commit `1c0b9f886015f9612b077a83fdedc4f529b9cd26` (deployed 2026-12-26 22:44:15 UTC). The current main and Production source versions differ in Product, Customer, Purchase, GRN, POS, and Inventory page files.
+- Attempted to open both the Production domain and immutable deployment URL; both returned an internal access error. No authenticated Production session was available, so no UI workflow was promoted to verified.
+- Re-checked RetailERP Supabase Production project status and migration history using read-only SQL. Confirmed Customer finance redaction, POS credit guard, damaged-resale invariant, sales-return zero-COGS guard, and Shipment Cost actor-identity guard migrations are now present through migration version `20261231204921`.
+- Inspected deployed database function definitions: `rpc_contacts_page_v1` now masks customer/supplier finance values without AR/AP permission; `rpc_post_pos_sale_from_draft_v2` now enforces blacklist and credit-limit guards. These are database-level checks only, not E2E success evidence.
+- Corrected earlier documentation: exact `rpc_save_purchase_draft_currency_v1` now exists in Production with authenticated EXECUTE privilege. Purchase Save UI/E2E and stock/AP effects remain unverified.
+- Confirmed the repository ruleset `ERP2 Main Branch Protection` is active and requires a pull request plus the `build` status check; no PR was created. Documentation-only changes were committed to a branch based on current main.
+- No Production DB writes/schema changes, migrations, app code changes, deployments, settings changes, or GitHub Actions schedule changes were made.
