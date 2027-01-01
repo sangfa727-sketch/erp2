@@ -549,6 +549,51 @@ jobs:
           $assert$;
           SQL
 
+          # Physical receipt races: one rejected unit may be received only once.
+          # Session A holds both canonical row locks; session B must wait and then
+          # reject the competing distinct request without a partial stock/event write.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false); SELECT public.rpc_update_damaged_supplier_return_v2('concurrent-reject-physical-0001','$case_id','rejected',1,NULL,NULL,NULL,'one unit rejected for physical receipt');"
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false); BEGIN; SELECT public.rpc_update_damaged_supplier_return_v2('concurrent-physical-a-0001','$case_id','physical_return_received',1,NULL,'PHYSICAL-RACE-A',NULL,'first physical receipt race'); SELECT pg_sleep(3); COMMIT;" >/tmp/supplier-return-physical-a.log 2>&1 &
+          first_pid=$!
+          sleep 1
+          if psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false); SELECT public.rpc_update_damaged_supplier_return_v2('concurrent-physical-b-0001','$case_id','physical_return_received',1,NULL,'PHYSICAL-RACE-B',NULL,'second physical receipt race');" >/tmp/supplier-return-physical-b.log 2>&1; then
+            wait "$first_pid"
+            echo "Concurrent physical receipts exceeded rejected quantity but unexpectedly succeeded"
+            exit 1
+          fi
+          wait "$first_pid"
+          grep -q "Physical receipt quantity exceeds supplier-rejected quantity not yet received" /tmp/supplier-return-physical-b.log
+
+          # A concurrent retry with the exact same idempotency key is a replay,
+          # not a second physical receipt or stock increment.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false); BEGIN; SELECT public.rpc_update_damaged_supplier_return_v2('concurrent-physical-a-0001','$case_id','physical_return_received',1,NULL,'PHYSICAL-RACE-A',NULL,'first physical receipt race'); SELECT pg_sleep(3); COMMIT;" >/tmp/supplier-return-physical-idem-a.log 2>&1 &
+          first_pid=$!
+          sleep 1
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false); SELECT public.rpc_update_damaged_supplier_return_v2('concurrent-physical-a-0001','$case_id','physical_return_received',1,NULL,'PHYSICAL-RACE-A',NULL,'first physical receipt race');" >/tmp/supplier-return-physical-idem-b.log 2>&1
+          wait "$first_pid"
+          grep -q '"idempotent_replay": true' /tmp/supplier-return-physical-idem-b.log
+
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $physical_assert$
+          DECLARE v_case_id uuid;
+          BEGIN
+            SELECT r.id INTO v_case_id
+            FROM public.damaged_stock_supplier_returns r
+            JOIN public.damaged_stock_dispositions d ON d.id=r.disposition_id
+            WHERE d.idempotency_key='concurrent-dispatch-0001';
+            IF (SELECT rejected_quantity FROM public.damaged_stock_supplier_returns WHERE id=v_case_id) <> 1
+               OR (SELECT physical_return_received_quantity FROM public.damaged_stock_supplier_returns WHERE id=v_case_id) <> 1
+               OR (SELECT qty_remaining FROM public.damaged_stock WHERE id='33333333-3333-4333-8333-333333333333') <> 1
+               OR (SELECT count(*) FROM public.damaged_stock_supplier_return_events WHERE supplier_return_id=v_case_id AND action='physical_return_received') <> 1 THEN
+              RAISE EXCEPTION 'Concurrent physical receipt caused over-receipt, duplicate event, or stock quantity drift';
+            END IF;
+            IF (SELECT count(*) FROM public.ledger) <> 8 THEN
+              RAISE EXCEPTION 'Physical receipt race unexpectedly changed accounting ledger';
+            END IF;
+          END;
+          $physical_assert$;
+          SQL
+
       - name: Supplier Return UI and policy source contract
         run: node scripts/damaged-supplier-return-contract.mjs
 
