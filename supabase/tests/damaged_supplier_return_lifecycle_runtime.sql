@@ -22,9 +22,8 @@ DECLARE
   v_physical_branch integer;
   v_late_damage_lock integer;
 BEGIN
-  v_damage_lock := position('from public.damaged_stock ds' in v_definition);
-  v_case_lock := position('from public.damaged_stock_supplier_returns r' in v_definition
-    from position('if v_action=''physical_return_received'' then' in v_definition));
+  v_damage_lock := position('select * into v_damage' in v_definition);
+  v_case_lock := position('select * into v_case' in v_definition);
   v_physical_branch := position('elsif v_action=''physical_return_received'' then' in v_definition);
   v_late_damage_lock := position('for update of ds' in v_definition);
   IF v_damage_lock=0 OR v_case_lock=0 OR v_damage_lock>=v_case_lock THEN
