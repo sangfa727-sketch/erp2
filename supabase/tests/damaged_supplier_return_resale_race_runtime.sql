@@ -230,7 +230,8 @@ SELECT public.rpc_update_damaged_supplier_return_v2(
 
 DO $baseline$
 BEGIN
-  CREATE TEMP TABLE race_baseline AS
+  DROP TABLE IF EXISTS public.supplier_return_resale_race_baseline;
+  CREATE TABLE public.supplier_return_resale_race_baseline AS
   SELECT (SELECT count(*) FROM public.transactions) tx_count,
          (SELECT count(*) FROM public.transaction_items) item_count,
          (SELECT count(*) FROM public.ledger) ledger_count,
@@ -239,3 +240,7 @@ END
 $baseline$;
 
 SELECT 'Prepared real Supplier Return vs Discounted Resale race fixture' AS status;
+
+
+-- The workflow runs the two RPCs in independent psql sessions after this
+-- fixture has committed. Final assertions are in the workflow's final psql step.
