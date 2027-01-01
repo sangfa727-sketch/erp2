@@ -132,3 +132,25 @@ Production DB routine inventory တွင် rpc_create_product_manual, rpc_upda
 2. Purchase Currency Foundation/Classification migrations များကို Guide task မှ apply မလုပ်ရ။ သီးခြား migration preflight နှင့် explicit approval လိုအပ်သည်။
 3. Purchase save RPC mismatch ကို engineering blocker အဖြစ် သီးခြားဖြေရှင်းရန်။
 4. Shipment cost၊ trip၊ payable နှင့် settlement workflows ကို source/DB/Production UI တစ်ပြိုင်နက်စစ်ပြီးမှ procedure ရေးရန်။
+
+
+## 2027-01-01 ပြန်လည်စစ်ဆေးမှု — Production DB security update
+
+- GitHub main HEAD: `0b8c8df3bf3711653b02059e52c8608600b41190` (2026-12-31 20:44:52 UTC)။
+- Vercel Production deployment သည် `READY` ဖြစ်ပြီး commit `1c0b9f886015f9612b077a83fdedc4f529b9cd26` ကို 2026-12-26 22:44:15 UTC တွင် deploy လုပ်ထားသည်။ Main နှင့် Production deployment ကြားကွာဟချက်ကို compare result အရ သတ်မှတ်ရန်ဖြစ်ပြီး source route files အချို့၏ blob SHA များ မတူကြောင်း အတည်ပြုထားသည်။
+- Production app URL နှင့် immutable deployment URL နှစ်ခုစလုံးကို web access ဖြင့် ဖွင့်ရာ internal access error ပြန်လာသည်။ Authenticated browser session မရှိသဖြင့် UI labels၊ role-specific access နှင့် end-to-end transaction result များကို မစစ်နိုင်ပါ။
+- RetailERP Supabase project `cyxunjciqhwifogxvehy` သည် `ACTIVE_HEALTHY`၊ PostgreSQL 17.11.0.003 ဖြစ်သည်။
+- Production migration history တွင် အောက်ပါ security migrations များ Apply ဖြစ်ကြောင်း တွေ့ရှိသည်။
+  - `20261231181103` — `pos_credit_control_guard`
+  - `20261231182712` — `customer_only_profile_crud`
+  - `20261231183349` — `customer_directory_financial_redaction`
+  - `20261231183859` — `contacts_finance_column_access_guard`
+  - `20261231193611` — `damaged_resale_single_source_invariant`
+  - `20261231193900` — `sales_return_zero_cogs_ledger_guard`
+  - `20261231204921` — `shipment_cost_auth_profile_actor_guard`
+- `rpc_contacts_page_v1` definition now checks Customer `ar` permission / Supplier `ap` permission. Without the matching finance permission, finance fields (`current_balance`, `credit_limit`, `credit_days`, `is_blacklisted`) and aggregate finance values are returned as NULL. Blacklist-only filtering is denied without AR permission.
+- `rpc_post_pos_sale_from_draft_v2` definition now reads customer blacklist and credit values under row lock and rejects unsupported Both-type credit, blacklisted customers, invalid credit values and credit-limit excess. The function also requires an active staff profile and retains idempotency checks. This is database-function evidence, not a successful POS posting E2E test.
+- Production DB contains exact `rpc_save_purchase_draft_currency_v1` signature `(uuid, uuid, jsonb, numeric, text)` and authenticated EXECUTE privilege. This supersedes older checkpoints claiming the exact routine was absent. Purchase Save itself remains unverified until authenticated UI and end-to-end save/stock/AP effects are tested.
+- Production DB also reports authenticated EXECUTE on `rpc_create_product_manual`, `rpc_post_opening_stock`, `rpc_purchase_lookup_v1`, and `rpc_create_grn_v2`. These privileges do not prove the complete UI workflow or accounting outcome.
+- The previous security-gap status is now narrowed: DB-level finance redaction and POS credit guard are present; frontend deployment parity and end-to-end behavior remain unverified. Do not state that the full customer/POS security workflow is complete.
+- No production writes, DDL, migrations, data changes, app changes, deployments, or Actions schedule changes were performed during this guide run.
