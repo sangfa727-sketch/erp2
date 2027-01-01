@@ -6,7 +6,7 @@
 
 ## လက်ရှိအခြေအနေ — 2027-01-01
 
-**နောက်ဆုံးပြန်လည်စစ်ဆေးမှုအရ Production Database တွင် Customer Finance Redaction နှင့် POS Credit Guard migrations များ Apply ဖြစ်ပြီး သက်ဆိုင်ရာ RPC definitions တွင် guard logic ကို တွေ့ရှိသည်။ သို့သော် Production Frontend Deployment သည် GitHub main ထက် နောက်ကျနေပြီး Authenticated Production UI/E2E ကို ယခု run တွင် မရရှိသေးပါ။ ထို့ကြောင့် end-to-end user workflow များကို verified ဟု မသတ်မှတ်ပါ။**
+**နောက်ဆုံးပြန်လည်စစ်ဆေးမှုအရ Production Database တွင် Customer Finance Redaction နှင့် POS Credit Guard migrations များ Apply ဖြစ်ပြီး သက်ဆိုင်ရာ RPC definitions တွင် guard logic ကို တွေ့ရှိသည်။ သို့သော် Production Frontend Deployment သည် GitHub main ထက် **51 commits နောက်ကျနေပြီး** Authenticated Production UI/E2E ကို ယခု run တွင် မရရှိသေးပါ။ ထို့ကြောင့် end-to-end user workflow များကို verified ဟု မသတ်မှတ်ပါ။**
 
 
 
@@ -22,6 +22,16 @@
 | Purchase Reconciliation | /purchase-reconciliation page source နှင့် DB prepare/review/list routines ရှိသည်။ သီးခြား permission လိုအပ်ပြီး annotation/review သည် Ledger၊ Stock၊ Payment ကို မပြင်ဆင်ကြောင်း page က ဖော်ပြသည်။ | Production route visibility/access မစစ်ရသေး |
 | AR / AP / Expenses / Money Flow | Source routes နှင့် အချို့ DB routines ရှိသည်။ | End-to-end မစစ်ရသေး |
 | Audit Trail | Page source နှင့် rpc_list_audit_trail ရှိသည်။ | Role/access နှင့် data presentation မစစ်ရသေး |
+
+## 2027-01-01 အခြေအနေ ပြင်ဆင်ချက်
+
+| အပိုင်း | လက်ရှိအထောက်အထား | အဓိပ္ပာယ် |
+|---|---|---|
+| Vercel Production | READY, commit `1c0b9f8` (2026-12-26 22:44 UTC) | Deployment healthy; UI session မရ |
+| GitHub main | `0b8c8df3` | Production deployment ထက် 51 commits ရှေ့ |
+| Customer finance redaction | Production RPC definition နှင့် migration ရှိ | DB-level permission redaction အတည်ပြု; UI/E2E မအတည်ပြု |
+| POS credit guard | Production RPC definition နှင့် migration ရှိ | Server-side blacklist/credit-limit guard အတည်ပြု; sale posting E2E မအတည်ပြု |
+| Purchase Save RPC | Exact routine ရှိ၊ authenticated EXECUTE ရှိ | Save workflow နှင့် Stock/AP effects မအတည်ပြု |
 
 ## Guide စာမျက်နှာများ
 
