@@ -126,7 +126,8 @@ CREATE TABLE public.purchase_items(
 );
 CREATE TABLE public.ap_payments(
  id uuid PRIMARY KEY DEFAULT extensions.uuid_generate_v4(), company_id uuid NOT NULL,
- purchase_id uuid, contact_id uuid, amount numeric(18,2) NOT NULL DEFAULT 0
+ purchase_id uuid, contact_id uuid, amount numeric(18,2) NOT NULL DEFAULT 0,
+ created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE TABLE public.grn(
  id uuid PRIMARY KEY, company_id uuid NOT NULL, grn_no text NOT NULL, supplier_id uuid,
