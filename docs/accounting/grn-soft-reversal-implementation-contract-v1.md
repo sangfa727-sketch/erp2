@@ -145,3 +145,64 @@ The current application page is not lifecycle-aware and must be changed in the s
 - `rpc_reverse_inventory_adjustment` currently treats any later GRN Item as downstream stock activity. Its guard must ignore reversed GRNs as effective stock movements while retaining historical references for audit.
 
 Add source-contract and browser/runtime coverage for: status rendering, reversed history visibility, active-only totals, no hard-delete RPC call, permission-gated reversal action, tenant switch during refresh, duplicate/replayed reversal requests, and safe UI behavior when the server rejects reversal.
+
+## 11. Proposed first-release lifecycle schema and state machine
+
+This section narrows the design for implementation review; it is not an applied migration.
+
+### GRN header state
+
+Add an additive `grn.status` column with:
+- Existing rows backfilled to `posted`.
+- `NOT NULL`, default `posted`, and a CHECK constraint allowing only `posted` / `reversed`.
+- A partial index for operational reads on `(company_id, purchase_id, created_at, id)` where `status='posted'`, after confirming existing index overlap and query plans.
+- Reversal metadata must not be independently client-writable. The trusted reversal RPC changes status in the same transaction as its evidence and journal writes; authenticated table UPDATE remains denied.
+
+A separate append-only `grn_reversal_events` table is the canonical reversal record. Minimum fields:
+- `id`, `company_id`, `grn_id`, `request_id`, `idempotency_key`, `request_hash`;
+- `original_grn_no`, `original_ledger_entry_group_id`, `reversal_ledger_entry_group_id`;
+- `occurred_at`, `reason`, `reversed_by` (Profile ID), `created_at`;
+- optional immutable JSON evidence containing the exact pre/post stock and Purchase receipt aggregates, plus references to retained damage/allocation evidence.
+
+Required uniqueness / ownership rules:
+- One successful reversal event per `(company_id, grn_id)`.
+- Unique `(company_id, request_id)` and `(company_id, idempotency_key)`; a replay must compare the full canonical request hash and return the original result only for an identical payload.
+- Composite same-company FK from `(company_id, grn_id)` to `grn(company_id,id)`; retain or add a matching unique key only after preflight verifies it.
+- Actor Profile must be resolved from authenticated Auth UUID and active same-company Profile, never accepted from RPC input. Enforce same-company actor relationship in the database where the existing Profile key model permits it.
+- Revoke all direct API-role INSERT/UPDATE/DELETE privileges on the event table; expose read access only through an appropriately permission-gated read model if the UI needs it.
+- Add a database trigger rejecting UPDATE/DELETE on reversal events, including service-role attempts, unless a separately reviewed retention/repair process is defined. No ordinary reversal path may mutate evidence.
+
+### Allowed transition
+
+Only `posted → reversed` is allowed, exactly once, by the trusted SECURITY DEFINER reversal RPC. No `reversed → posted` transition and no client-supplied status. The original GRN header, items, cost snapshots, damaged-stock rows, supplier-return rows, and shipment allocation rows remain present.
+
+The first release is deliberately partial-only:
+- Reject a GRN if its Purchase is already `is_received=true`; do not toggle finalization off or modify finalized Purchase commercial terms.
+- Reject if a later active GRN exists for that Purchase or product stock/cost snapshots no longer match the exact post-GRN state.
+- Reject if AP payment history, supplier return/credit-note settlement, consumed/disposed damaged stock, or immutable shipment allocation evidence makes the original posting unsafe to reverse.
+- Pending untouched quarantine may only be transitioned through an explicit audited state supported by the existing damaged-stock lifecycle; do not delete it.
+- Recalculate each affected Purchase Item's `received_qty` from `grn_items` joined to parent GRNs with `status='posted'`. Recompute Purchase completion only within the allowed partial-only state; do not clear a previously finalized header.
+- The Purchase Item guard must continue to enforce immutable `purchase_id`, `product_id`, `qty`, and `unit_price`; only its receipt-sum predicate changes to active GRNs.
+
+### Atomicity and lock order
+
+Use one transaction and a stable request hash. Lock Purchase first, then source shipment-cost/allocation rows in deterministic key order, then GRN, Purchase Items ordered by ID, Products ordered by ID, and dependent damaged-stock/return rows in deterministic order. Re-read all preconditions after acquiring locks. The actual lock set must be reconciled against `rpc_create_grn_v2` and all triggers before coding; do not introduce an inverse lock order.
+
+The reversal must create exact reversal ledger lines only for the original GRN-owned entry group, using the existing reversal linkage columns and verifying the original group balances before writing. It must not reverse freight AP recognition, freight settlement, AP payment, supplier return, or unrelated ledger groups. All state changes, event writes, journal rows, and audit events roll back together on any error.
+
+### Existing tombstone compatibility
+
+The current `grn_receipt_tombstones` table was designed for physically deleted GRNs and keyed by company + GRN number. Soft reversal keeps the original GRN number and row, so the new lifecycle must not create a tombstone that conflicts with the retained record or use tombstones as the reversal evidence source. Preserve historical tombstone behavior for old physical-delete records; preflight the GRN number uniqueness and create/retry path before choosing how a reversed number is reserved.
+
+### Migration preflight
+
+Before applying the forward migration, assert:
+- no existing GRN has an invalid or ambiguous company/Purchase relationship;
+- `grn(company_id,id)` uniqueness exists for composite event FK;
+- all existing GRNs can be backfilled to `posted` without violating constraints;
+- no duplicate reversal request/idempotency identities exist in the proposed namespace;
+- current triggers, table grants, RLS policies, RPC owners, search_path values, and EXECUTE ACLs match the audited baseline;
+- all final effective read RPC definitions are identified, including later redefinitions;
+- no historical migration is edited and the migration is additive / transactionally reversible before commit.
+
+Do not implement this schema until the full dependency inventory and exact FK/trigger/ACL preflight are reviewed. This contract intentionally does not authorize a Production migration.
