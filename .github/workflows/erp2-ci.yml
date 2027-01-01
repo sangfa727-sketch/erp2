@@ -607,7 +607,16 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false); SELECT public.rpc_return_damaged_stock_to_supplier('concurrent-dispatch-race-b-0001','33333333-3333-4333-8333-333333333333',1,'dispatch waits for physical receipt');" >/tmp/supplier-return-physical-dispatch-b.log 2>&1
           wait "$first_pid"
           grep -q '"success": true' /tmp/supplier-return-physical-dispatch-b.log
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "DO $dispatch_race_assert$ BEGIN IF (SELECT qty_remaining FROM public.damaged_stock WHERE id='33333333-3333-4333-8333-333333333333') <> 0 OR NOT EXISTS (SELECT 1 FROM public.damaged_stock_dispositions WHERE idempotency_key='concurrent-dispatch-race-b-0001') THEN RAISE EXCEPTION 'Physical receipt/dispatch race lost or duplicated the returned stock unit'; END IF; END; $dispatch_race_assert$;"
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $dispatch_race_assert$
+          BEGIN
+            IF (SELECT qty_remaining FROM public.damaged_stock WHERE id='33333333-3333-4333-8333-333333333333') <> 0
+               OR NOT EXISTS (SELECT 1 FROM public.damaged_stock_dispositions WHERE idempotency_key='concurrent-dispatch-race-b-0001') THEN
+              RAISE EXCEPTION 'Physical receipt/dispatch race lost or duplicated the returned stock unit';
+            END IF;
+          END;
+          $dispatch_race_assert$;
+          SQL
 
       - name: Supplier Return UI and policy source contract
         run: node scripts/damaged-supplier-return-contract.mjs
