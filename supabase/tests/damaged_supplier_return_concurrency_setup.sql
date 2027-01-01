@@ -3,6 +3,7 @@
 \ir damaged_supplier_return_lifecycle_fixture.sql
 \ir ../migrations/20261216162849_damaged_supplier_return_lifecycle.sql
 \ir ../migrations/20261216162910_damaged_supplier_return_accounting_policy_v2.sql
+\ir ../migrations/20270101180000_supplier_return_damage_lock_order.sql
 
 INSERT INTO public.damaged_stock(
   id,company_id,supplier_id,source_grn_id,source_grn_item_id,qty,qty_remaining,

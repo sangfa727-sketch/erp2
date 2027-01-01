@@ -52,6 +52,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Supplier Return Damaged Stock lock-order source contract
+        run: node --test scripts/supplier-return-lock-order-contract.test.mjs
+
       - name: Dependency security audit
         run: npm audit --audit-level=low
 
@@ -452,6 +455,73 @@ jobs:
           createdb -h localhost -U postgres damaged_supplier_return_test
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/damaged_supplier_return_lifecycle_runtime.sql
 
+      - name: Supplier Return versus discounted resale real RPC race runtime
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/damaged_supplier_return_resale_race_test
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres damaged_supplier_return_resale_race_test
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/damaged_supplier_return_resale_race_runtime.sql
+          case_id="$(psql "$DATABASE_URL" -Atq -c "SELECT r.id FROM public.damaged_stock_supplier_returns r JOIN public.damaged_stock_dispositions d ON d.id=r.disposition_id WHERE d.idempotency_key='integrated-dispatch-0001'")"
+          test -n "$case_id"
+
+          # Physical receipt owns Damaged Stock first and holds the lock.
+          # Resale then waits on the same Damaged Stock row. Both operations
+          # must commit in either valid serial order; neither is a winner/loser.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.jwt_role','authenticated',false); SELECT set_config('test.user_id','20000000-0000-4000-8000-000000000010',false); BEGIN; SELECT public.rpc_update_damaged_supplier_return_v2('integrated-physical-0001','$case_id','physical_return_received',1,NULL,'INTEGRATION-PHYSICAL-001',NULL,'physical receipt versus resale'); SELECT pg_sleep(3); COMMIT;" >/tmp/supplier-return-resale-physical.log 2>&1 &
+          physical_pid=$!
+          sleep 1
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.jwt_role','authenticated',false); SELECT set_config('test.user_id','20000000-0000-4000-8000-000000000010',false); SELECT public.rpc_resell_damaged_stock_v2('integrated-resale-0001','60000000-0000-4000-8000-000000000010',1,80,NULL,'physical receipt versus resale');" >/tmp/supplier-return-resale-pos.log 2>&1
+          wait "$physical_pid"
+          grep -q '"success": true' /tmp/supplier-return-resale-physical.log
+          grep -q '"success": true' /tmp/supplier-return-resale-pos.log
+
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $assert$
+          DECLARE
+            v_tx uuid;
+            v_group uuid;
+            v_baseline record;
+          BEGIN
+            SELECT * INTO v_baseline FROM public.supplier_return_resale_race_baseline;
+            SELECT transaction_id,ledger_entry_group_id INTO v_tx,v_group
+            FROM public.damaged_stock_dispositions
+            WHERE idempotency_key='integrated-resale-0001' AND action='discounted_resale';
+            IF v_tx IS NULL OR v_group IS NULL THEN
+              RAISE EXCEPTION 'Real discounted resale did not persist its POS transaction and ledger group';
+            END IF;
+            IF (SELECT qty_remaining FROM public.damaged_stock WHERE id='60000000-0000-4000-8000-000000000010') <> 3
+               OR (SELECT physical_return_received_quantity FROM public.damaged_stock_supplier_returns
+                   WHERE disposition_id=(SELECT id FROM public.damaged_stock_dispositions WHERE idempotency_key='integrated-dispatch-0001')) <> 1
+               OR (SELECT count(*) FROM public.damaged_stock_supplier_return_events
+                   WHERE idempotency_key='integrated-physical-0001' AND action='physical_return_received') <> 1 THEN
+              RAISE EXCEPTION 'Physical receipt/resale race produced incorrect quarantine quantity or receipt evidence';
+            END IF;
+            IF (SELECT count(*) FROM public.transactions) <> v_baseline.tx_count+1
+               OR (SELECT count(*) FROM public.transaction_items) <> v_baseline.item_count+1
+               OR (SELECT count(*) FROM public.ledger) <> v_baseline.ledger_count+4 THEN
+              RAISE EXCEPTION 'Race duplicated or omitted POS transaction, item, or ledger effects';
+            END IF;
+            IF (SELECT stock_qty FROM public.products WHERE id='30000000-0000-4000-8000-000000000001') <> v_baseline.product_stock
+               OR (SELECT landing_cost FROM public.products WHERE id='30000000-0000-4000-8000-000000000001') <> 15
+               OR (SELECT cost_at_sale FROM public.transaction_items WHERE transaction_id=v_tx) <> 20 THEN
+              RAISE EXCEPTION 'Resale did not restore sellable stock/cost or preserve damaged landed-cost COGS';
+            END IF;
+            IF (SELECT payment_type FROM public.transactions WHERE id=v_tx) <> 'cash'
+               OR (SELECT count(*) FROM public.audit_events WHERE event_name='damaged_stock_discounted_resale'
+                   AND payload_json->>'transaction_id'=v_tx::text) <> 1
+               OR (SELECT count(*) FROM public.damaged_stock_dispositions
+                   WHERE idempotency_key='integrated-resale-0001' AND action='discounted_resale') <> 1 THEN
+              RAISE EXCEPTION 'Resale payment classification, disposition, or audit evidence is not exactly-once';
+            END IF;
+            IF (SELECT sum(debit) FROM public.ledger WHERE entry_group_id=v_group)
+               <> (SELECT sum(credit) FROM public.ledger WHERE entry_group_id=v_group) THEN
+              RAISE EXCEPTION 'Canonical POS resale ledger group is unbalanced';
+            END IF;
+          END
+          $assert$;
+          SQL
+
       - name: Supplier Return true concurrency runtime
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/damaged_supplier_return_concurrency_test
@@ -544,6 +614,75 @@ jobs:
             END IF;
           END;
           $assert$;
+          SQL
+
+          # Physical receipt races: one rejected unit may be received only once.
+          # Session A holds both canonical row locks; session B must wait and then
+          # reject the competing distinct request without a partial stock/event write.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false); SELECT public.rpc_update_damaged_supplier_return_v2('concurrent-reject-physical-0001','$case_id','rejected',1,NULL,NULL,NULL,'one unit rejected for physical receipt');"
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false); BEGIN; SELECT public.rpc_update_damaged_supplier_return_v2('concurrent-physical-a-0001','$case_id','physical_return_received',1,NULL,'PHYSICAL-RACE-A',NULL,'first physical receipt race'); SELECT pg_sleep(3); COMMIT;" >/tmp/supplier-return-physical-a.log 2>&1 &
+          first_pid=$!
+          sleep 1
+          if psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false); SELECT public.rpc_update_damaged_supplier_return_v2('concurrent-physical-b-0001','$case_id','physical_return_received',1,NULL,'PHYSICAL-RACE-B',NULL,'second physical receipt race');" >/tmp/supplier-return-physical-b.log 2>&1; then
+            wait "$first_pid"
+            echo "Concurrent physical receipts exceeded rejected quantity but unexpectedly succeeded"
+            exit 1
+          fi
+          wait "$first_pid"
+          grep -q "Physical receipt quantity exceeds supplier-rejected quantity not yet received" /tmp/supplier-return-physical-b.log
+
+          # A concurrent retry with the exact same idempotency key is a replay,
+          # not a second physical receipt or stock increment.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false); BEGIN; SELECT public.rpc_update_damaged_supplier_return_v2('concurrent-physical-a-0001','$case_id','physical_return_received',1,NULL,'PHYSICAL-RACE-A',NULL,'first physical receipt race'); SELECT pg_sleep(3); COMMIT;" >/tmp/supplier-return-physical-idem-a.log 2>&1 &
+          first_pid=$!
+          sleep 1
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false); SELECT public.rpc_update_damaged_supplier_return_v2('concurrent-physical-a-0001','$case_id','physical_return_received',1,NULL,'PHYSICAL-RACE-A',NULL,'first physical receipt race');" >/tmp/supplier-return-physical-idem-b.log 2>&1
+          wait "$first_pid"
+          grep -q '"idempotent_replay": true' /tmp/supplier-return-physical-idem-b.log
+
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $physical_assert$
+          DECLARE v_case_id uuid;
+          BEGIN
+            SELECT r.id INTO v_case_id
+            FROM public.damaged_stock_supplier_returns r
+            JOIN public.damaged_stock_dispositions d ON d.id=r.disposition_id
+            WHERE d.idempotency_key='concurrent-dispatch-0001';
+            IF (SELECT rejected_quantity FROM public.damaged_stock_supplier_returns WHERE id=v_case_id) <> 1
+               OR (SELECT physical_return_received_quantity FROM public.damaged_stock_supplier_returns WHERE id=v_case_id) <> 1
+               OR (SELECT qty_remaining FROM public.damaged_stock WHERE id='33333333-3333-4333-8333-333333333333') <> 1
+               OR (SELECT count(*) FROM public.damaged_stock_supplier_return_events WHERE supplier_return_id=v_case_id AND action='physical_return_received') <> 1 THEN
+              RAISE EXCEPTION 'Concurrent physical receipt caused over-receipt, duplicate event, or stock quantity drift';
+            END IF;
+            IF (SELECT count(*) FROM public.ledger) <> 8 THEN
+              RAISE EXCEPTION 'Physical receipt race unexpectedly changed accounting ledger';
+            END IF;
+          END;
+          $physical_assert$;
+          SQL
+
+          # Physical receipt vs supplier dispatch on the same Damaged Stock row.
+          # Receipt owns the stock lock first; dispatch waits, then consumes only
+          # the newly returned quarantined unit. Both operations must commit once.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false); SELECT public.rpc_return_damaged_stock_to_supplier('concurrent-dispatch-after-receipt-0001','33333333-3333-4333-8333-333333333333',1,'dispatch unit for receipt-dispatch race');"
+          dispatch_case_id="$(psql "$DATABASE_URL" -Atq -c "SELECT r.id FROM public.damaged_stock_supplier_returns r JOIN public.damaged_stock_dispositions d ON d.id=r.disposition_id WHERE d.idempotency_key='concurrent-dispatch-after-receipt-0001'")"
+          test -n "$dispatch_case_id"
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false); SELECT public.rpc_update_damaged_supplier_return_v2('concurrent-reject-dispatch-race-0001','$dispatch_case_id','rejected',1,NULL,NULL,NULL,'reject unit before receipt-dispatch race');"
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false); BEGIN; SELECT public.rpc_update_damaged_supplier_return_v2('concurrent-physical-dispatch-race-0001','$dispatch_case_id','physical_return_received',1,NULL,'PHYSICAL-DISPATCH-RACE',NULL,'physical receipt concurrent with dispatch'); SELECT pg_sleep(3); COMMIT;" >/tmp/supplier-return-physical-dispatch-a.log 2>&1 &
+          first_pid=$!
+          sleep 1
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false); SELECT public.rpc_return_damaged_stock_to_supplier('concurrent-dispatch-race-b-0001','33333333-3333-4333-8333-333333333333',1,'dispatch waits for physical receipt');" >/tmp/supplier-return-physical-dispatch-b.log 2>&1
+          wait "$first_pid"
+          grep -q '"success": true' /tmp/supplier-return-physical-dispatch-b.log
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $dispatch_race_assert$
+          BEGIN
+            IF (SELECT qty_remaining FROM public.damaged_stock WHERE id='33333333-3333-4333-8333-333333333333') <> 0
+               OR NOT EXISTS (SELECT 1 FROM public.damaged_stock_dispositions WHERE idempotency_key='concurrent-dispatch-race-b-0001') THEN
+              RAISE EXCEPTION 'Physical receipt/dispatch race lost or duplicated the returned stock unit';
+            END IF;
+          END;
+          $dispatch_race_assert$;
           SQL
 
       - name: Supplier Return UI and policy source contract

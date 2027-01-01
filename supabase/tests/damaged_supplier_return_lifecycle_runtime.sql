@@ -3,12 +3,45 @@
 \ir damaged_supplier_return_lifecycle_fixture.sql
 \ir ../migrations/20261216162849_damaged_supplier_return_lifecycle.sql
 \ir ../migrations/20261216162910_damaged_supplier_return_accounting_policy_v2.sql
+\ir ../migrations/20270101180000_supplier_return_damage_lock_order.sql
 
 INSERT INTO public.profiles(id,auth_user_id,company_id,is_active,is_deleted)
 VALUES ('cccccccc-cccc-4ccc-8ccc-cccccccccccd','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1','ffffffff-ffff-4fff-8fff-ffffffffffff',true,false);
 INSERT INTO public.bank_accounts(id,company_id,current_balance)
 VALUES ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',1000);
 SELECT set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false);
+
+
+DO $lock_order_contract$
+DECLARE
+  v_definition text := lower(pg_get_functiondef(
+    'public.rpc_update_damaged_supplier_return_v2(text,uuid,text,numeric,numeric,text,uuid,text)'::regprocedure
+  ));
+  v_damage_lock integer;
+  v_case_lock integer;
+  v_physical_branch integer;
+  v_late_damage_lock integer;
+BEGIN
+  v_damage_lock := position('select * into v_damage' in v_definition);
+  v_case_lock := position('select * into v_case' in v_definition);
+  v_physical_branch := position('elsif v_action=''physical_return_received'' then' in v_definition);
+  v_late_damage_lock := position('for update of ds' in v_definition);
+  IF v_damage_lock=0 OR v_case_lock=0 OR v_damage_lock>=v_case_lock THEN
+    RAISE EXCEPTION 'Physical receipt must lock Damaged Stock before Supplier Return Case';
+  END IF;
+  IF v_physical_branch=0 OR v_late_damage_lock>0 THEN
+    RAISE EXCEPTION 'Physical receipt branch must reuse the pre-locked Damaged Stock row';
+  END IF;
+  IF position('security definer' in v_definition)=0
+     OR position('set search_path to ''pg_catalog'', ''extensions'', ''public'', ''pg_temp''' in v_definition)=0
+     OR NOT has_function_privilege('authenticated',
+       'public.rpc_update_damaged_supplier_return_v2(text,uuid,text,numeric,numeric,text,uuid,text)'::regprocedure,'EXECUTE')
+     OR has_function_privilege('anon',
+       'public.rpc_update_damaged_supplier_return_v2(text,uuid,text,numeric,numeric,text,uuid,text)'::regprocedure,'EXECUTE') THEN
+    RAISE EXCEPTION 'Supplier Return RPC security boundary changed';
+  END IF;
+END
+$lock_order_contract$;
 
 DO $test$
 DECLARE
