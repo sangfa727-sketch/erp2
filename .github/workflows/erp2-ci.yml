@@ -52,6 +52,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Supplier Return Damaged Stock lock-order source contract
+        run: node --test scripts/supplier-return-lock-order-contract.test.mjs
+
       - name: Dependency security audit
         run: npm audit --audit-level=low
 
