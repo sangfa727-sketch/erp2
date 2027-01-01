@@ -66,6 +66,11 @@ CREATE TABLE public.damaged_stock_dispositions(
  resale_unit_price numeric(18,2), transaction_id uuid, ledger_entry_group_id uuid,
  idempotency_key text NOT NULL, request_hash text NOT NULL, note text, created_by uuid NOT NULL
 );
+-- Discounted resale intentionally leaves supplier-return settlement amounts NULL;
+-- those fields are only populated for supplier-return dispositions.
+ALTER TABLE public.damaged_stock_dispositions ALTER COLUMN supplier_amount DROP NOT NULL;
+ALTER TABLE public.damaged_stock_dispositions ALTER COLUMN freight_loss_amount DROP NOT NULL;
+
 
 \ir ../migrations/20261216162849_damaged_supplier_return_lifecycle.sql
 \ir ../migrations/20261216162910_damaged_supplier_return_accounting_policy_v2.sql
