@@ -130,3 +130,18 @@ The read-model contract above is not sufficient unless database invariants are u
 - Existing migration tests assert historical physical-delete behavior and tombstone semantics. Add new forward-migration tests for the soft-reversal lifecycle without rewriting old migration history or weakening old regression coverage.
 
 The PostgreSQL runtime suite must include the real Purchase Item guard trigger: after a successful reversal, the stored active receipt sum and `received_qty` must match exactly; a direct attempt to falsify the counter must still fail.
+
+## 10. GRN UI and operational consumer audit
+
+The current application page is not lifecycle-aware and must be changed in the same implementation series:
+
+- `src/app/grn/page.tsx` calls `rpc_grn_page_v1`, `rpc_grn_pending_purchases_v1`, and `rpc_grn_purchase_detail_v1`; keep these bounded server-side reads rather than replacing them with direct unbounded table queries.
+- The current GRN card has no lifecycle status field or reversal metadata display. After soft reversal, history must visibly distinguish `posted` from `reversed`, show the reversal timestamp / actor / reason where authorized, and keep original item and cost details available for audit.
+- The current Delete action calls `rpc_delete_grn_v2`. Replace it with the explicit reversal action and new RPC contract; do not leave a hard-delete UI path available to ordinary users.
+- The current button visibility uses only `!g.purchase?.is_received`. This client condition is not a safety boundary. Server-side preconditions remain authoritative, and the UI should present the server's fail-closed reason without optimistic status changes.
+- GRN-only users can view history, while create/reversal additionally require Purchase permission (and create also requires Products permission). Preserve this separation and revalidate permission state before displaying or invoking reversal controls.
+- The Purchase page consumes `rpc_purchases_page_v1` and renders `receipt_lines`. Its receipt breakdown must distinguish active receipt quantities from reversed historical evidence and must not inflate received totals or hide the original GRN audit trail.
+- AP UI consumes `rpc_ap_reconciliation_v1` and displays `grn_count` / `payment_enabled`; ensure these represent active GRNs while preserving linked payment and reversal-ledger evidence.
+- `rpc_reverse_inventory_adjustment` currently treats any later GRN Item as downstream stock activity. Its guard must ignore reversed GRNs as effective stock movements while retaining historical references for audit.
+
+Add source-contract and browser/runtime coverage for: status rendering, reversed history visibility, active-only totals, no hard-delete RPC call, permission-gated reversal action, tenant switch during refresh, duplicate/replayed reversal requests, and safe UI behavior when the server rejects reversal.
