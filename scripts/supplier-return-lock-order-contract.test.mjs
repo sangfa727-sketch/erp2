@@ -30,3 +30,12 @@ test('PostgreSQL runtime loads the lock-order migration and verifies its lock co
   assert.ok(runtime.includes('do $lock_order_contract$'))
   assert.ok(runtime.includes('physical receipt must lock damaged stock before supplier return case'))
 })
+
+test('PostgreSQL concurrency workflow covers physical receipt overrun and idempotent replay', () => {
+  const workflow = readFileSync('.github/workflows/erp2-ci.yml', 'utf8').toLowerCase()
+  assert.ok(workflow.includes('concurrent physical receipts exceeded rejected quantity'))
+  assert.ok(workflow.includes('concurrent-physical-a-0001'))
+  assert.ok(workflow.includes('concurrent-physical-b-0001'))
+  assert.ok(workflow.includes('physical receipt quantity exceeds supplier-rejected quantity not yet received'))
+  assert.ok(workflow.includes('concurrent physical receipt caused over-receipt, duplicate event, or stock quantity drift'))
+})
