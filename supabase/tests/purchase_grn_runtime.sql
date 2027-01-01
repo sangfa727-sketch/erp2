@@ -713,6 +713,33 @@ BEGIN
     OR (SELECT sum(accounting_shipment_transport_fee) FROM public.grn WHERE purchase_id=v_purchase)<>100 THEN
    RAISE EXCEPTION 'Cumulative GRN source accounting does not reconcile to the Purchase';
  END IF;
+
+ -- The PO transport_fee is included in Purchase grand_total and Inventory
+ -- landed cost; only the separate legacy Shipment Cost is credited to 5200.
+ -- Assert exact source-linked journal amounts across partial + final GRNs.
+ IF (SELECT coalesce(sum(debit),0) FROM public.ledger
+     WHERE entry_group_id=v_group AND account_code='1200')<>2200
+    OR (SELECT coalesce(sum(credit),0) FROM public.ledger
+        WHERE entry_group_id=v_group AND account_code='2100')<>1600
+    OR (SELECT coalesce(sum(credit),0) FROM public.ledger
+        WHERE entry_group_id=v_group AND account_code='1001')<>500
+    OR (SELECT coalesce(sum(credit),0) FROM public.ledger
+        WHERE entry_group_id=v_group AND account_code='5200')<>100
+    OR EXISTS (SELECT 1 FROM public.ledger
+       WHERE entry_group_id=v_group AND account_code='6000') THEN
+   RAISE EXCEPTION 'Purchase transport fee or Shipment Cost was posted to an incorrect account or amount';
+ END IF;
+
+ IF (SELECT count(*) FROM public.ledger
+     WHERE entry_group_id=v_group AND ref_id IN (
+       SELECT id FROM public.grn WHERE purchase_id=v_purchase
+     ) AND account_code='1200' AND debit=1100 AND credit=0)<>2
+    OR (SELECT count(*) FROM public.ledger
+        WHERE entry_group_id=v_group AND ref_id IN (
+          SELECT id FROM public.grn WHERE purchase_id=v_purchase
+        ) AND account_code='5200' AND debit=0 AND credit=50)<>2 THEN
+   RAISE EXCEPTION 'Partial/final GRN journal rows are not exactly linked to their own receipt allocation';
+ END IF;
 END
 $runtime$;
 
