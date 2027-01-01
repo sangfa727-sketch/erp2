@@ -211,3 +211,23 @@ The existing allocation foundation runtime test inserts allocation rows directly
 - A successful delete/reversal cannot leave an allocation FK dangling, double-reverse AP/Clearing, or change stock after downstream stock movement.
 
 No Production write, migration apply, grant change, deployment, or merge was performed for this audit.
+
+## 14. Production COA and existing GRN journal compatibility audit (2027-01-01)
+
+A further read-only Production inspection compared the global seed COA with the Star light company COA:
+
+- Global `chart_of_accounts` contains Asset accounts 1001 Cash/Bank, 1100 Accounts Receivable and 1200 Inventory; Liability 2100 Accounts Payable; Equity 3000; Revenue 4000 and 4100; Expense 5000, 5100 and 5110. It has no Freight Clearing Asset account.
+- Star light `company_chart_of_accounts` additionally contains 5200 Operating Expenses and 6000 Operating Expenses, both `account_type='Expense'`. It has no dedicated Freight Clearing Asset mapping.
+- Therefore 5200 and 6000 are not valid substitutes for a capitalizable Freight Clearing Asset. No new account code is selected by this audit. The integrated posting must fail closed until an approved company COA mapping exists and is active.
+
+The current deployed/source `rpc_create_grn_v2` in `20261218200000_company_accounting_timezone.sql` was inspected through its full posting path:
+
+- It reads old freight from `purchase_shipment_costs` and includes `purchases.transport_fee` in the product landed-unit-cost calculation.
+- It does not read `shipment_cost_lines` or `legacy_shipment_cost_grn_allocations`.
+- It posts a GRN journal group with Inventory `1200 Dr`, Purchase AP `2100 Cr`, supplier prepayment `1001 Cr`, and the old shipment-fee component as `5200 Cr`.
+- It updates `contacts.current_balance` only for the Purchase receipt debt. This is the existing legacy path and must not be silently reinterpreted as the new source-aware capitalizable freight payable.
+- The new capitalizable shipment-cost recognition path must create its own verified Freight Clearing Asset `Dr` / AP `Cr` recognition once, then GRN allocation must move the allocated amount from that clearing asset into Inventory without creating a second AP liability or mutating the currency-less supplier scalar balance.
+
+The existing `rpc_delete_grn_v2` copies every ledger line in the GRN's entry group into a reversal group, then restores stock snapshots, inserts a GRN tombstone and deletes GRN rows. With immutable allocation rows referencing `grn_id ON DELETE RESTRICT`, the final GRN delete will fail and the whole transaction should roll back; however, this is not a designed allocation reversal workflow. Do not rely on the FK failure as the final design. The replacement must explicitly preflight allocations and either (a) preserve the GRN as reversed with immutable allocation/reversal evidence, or (b) create controlled reversal evidence and safely retire the GRN without breaking source FKs. It must preserve the separate shipment payable and its settlement history; reversing a GRN must not accidentally reverse the original freight AP recognition or cash/bank settlement.
+
+These findings are based on read-only Production catalog/data inspection and repository source review. No Production rows, COA mappings, grants, functions, or migrations were changed.
