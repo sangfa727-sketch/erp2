@@ -455,6 +455,73 @@ jobs:
           createdb -h localhost -U postgres damaged_supplier_return_test
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/damaged_supplier_return_lifecycle_runtime.sql
 
+      - name: Supplier Return versus discounted resale real RPC race runtime
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/damaged_supplier_return_resale_race_test
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres damaged_supplier_return_resale_race_test
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/damaged_supplier_return_resale_race_runtime.sql
+          case_id="$(psql "$DATABASE_URL" -Atq -c "SELECT r.id FROM public.damaged_stock_supplier_returns r JOIN public.damaged_stock_dispositions d ON d.id=r.disposition_id WHERE d.idempotency_key='integrated-dispatch-0001'")"
+          test -n "$case_id"
+
+          # Physical receipt owns Damaged Stock first and holds the lock.
+          # Resale then waits on the same Damaged Stock row. Both operations
+          # must commit in either valid serial order; neither is a winner/loser.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.jwt_role','authenticated',false); SELECT set_config('test.user_id','20000000-0000-4000-8000-000000000010',false); BEGIN; SELECT public.rpc_update_damaged_supplier_return_v2('integrated-physical-0001','$case_id','physical_return_received',1,NULL,'INTEGRATION-PHYSICAL-001',NULL,'physical receipt versus resale'); SELECT pg_sleep(3); COMMIT;" >/tmp/supplier-return-resale-physical.log 2>&1 &
+          physical_pid=$!
+          sleep 1
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.jwt_role','authenticated',false); SELECT set_config('test.user_id','20000000-0000-4000-8000-000000000010',false); SELECT public.rpc_resell_damaged_stock_v2('integrated-resale-0001','60000000-0000-4000-8000-000000000010',1,80,NULL,'physical receipt versus resale');" >/tmp/supplier-return-resale-pos.log 2>&1
+          wait "$physical_pid"
+          grep -q '"success": true' /tmp/supplier-return-resale-physical.log
+          grep -q '"success": true' /tmp/supplier-return-resale-pos.log
+
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $assert$
+          DECLARE
+            v_tx uuid;
+            v_group uuid;
+            v_baseline record;
+          BEGIN
+            SELECT * INTO v_baseline FROM public.supplier_return_resale_race_baseline;
+            SELECT transaction_id,ledger_entry_group_id INTO v_tx,v_group
+            FROM public.damaged_stock_dispositions
+            WHERE idempotency_key='integrated-resale-0001' AND action='discounted_resale';
+            IF v_tx IS NULL OR v_group IS NULL THEN
+              RAISE EXCEPTION 'Real discounted resale did not persist its POS transaction and ledger group';
+            END IF;
+            IF (SELECT qty_remaining FROM public.damaged_stock WHERE id='60000000-0000-4000-8000-000000000010') <> 3
+               OR (SELECT physical_return_received_quantity FROM public.damaged_stock_supplier_returns
+                   WHERE disposition_id=(SELECT id FROM public.damaged_stock_dispositions WHERE idempotency_key='integrated-dispatch-0001')) <> 1
+               OR (SELECT count(*) FROM public.damaged_stock_supplier_return_events
+                   WHERE idempotency_key='integrated-physical-0001' AND action='physical_return_received') <> 1 THEN
+              RAISE EXCEPTION 'Physical receipt/resale race produced incorrect quarantine quantity or receipt evidence';
+            END IF;
+            IF (SELECT count(*) FROM public.transactions) <> v_baseline.tx_count+1
+               OR (SELECT count(*) FROM public.transaction_items) <> v_baseline.item_count+1
+               OR (SELECT count(*) FROM public.ledger) <> v_baseline.ledger_count+4 THEN
+              RAISE EXCEPTION 'Race duplicated or omitted POS transaction, item, or ledger effects';
+            END IF;
+            IF (SELECT stock_qty FROM public.products WHERE id='30000000-0000-4000-8000-000000000001') <> v_baseline.product_stock
+               OR (SELECT landing_cost FROM public.products WHERE id='30000000-0000-4000-8000-000000000001') <> 15
+               OR (SELECT cost_at_sale FROM public.transaction_items WHERE transaction_id=v_tx) <> 20 THEN
+              RAISE EXCEPTION 'Resale did not restore sellable stock/cost or preserve damaged landed-cost COGS';
+            END IF;
+            IF (SELECT payment_type FROM public.transactions WHERE id=v_tx) <> 'cash'
+               OR (SELECT count(*) FROM public.audit_events WHERE event_name='damaged_stock_discounted_resale'
+                   AND payload_json->>'transaction_id'=v_tx::text) <> 1
+               OR (SELECT count(*) FROM public.damaged_stock_dispositions
+                   WHERE idempotency_key='integrated-resale-0001' AND action='discounted_resale') <> 1 THEN
+              RAISE EXCEPTION 'Resale payment classification, disposition, or audit evidence is not exactly-once';
+            END IF;
+            IF (SELECT sum(debit) FROM public.ledger WHERE entry_group_id=v_group)
+               <> (SELECT sum(credit) FROM public.ledger WHERE entry_group_id=v_group) THEN
+              RAISE EXCEPTION 'Canonical POS resale ledger group is unbalanced';
+            END IF;
+          END
+          $assert$;
+          SQL
+
       - name: Supplier Return true concurrency runtime
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/damaged_supplier_return_concurrency_test
