@@ -206,3 +206,17 @@ Before applying the forward migration, assert:
 - no historical migration is edited and the migration is additive / transactionally reversible before commit.
 
 Do not implement this schema until the full dependency inventory and exact FK/trigger/ACL preflight are reviewed. This contract intentionally does not authorize a Production migration.
+
+## 12. Existing ledger reversal-claim integration
+
+The current ledger integrity migration already provides a strict, append-only reversal ownership mechanism that the new GRN lifecycle must reuse:
+
+- `ledger_reversal_claims` has one primary-key claim per `(company_id, original_entry_group_id)` and one unique reversal group per company. Original posting creates the claim with a null reversal group; the first valid reversal journal claims it.
+- The ledger INSERT integrity trigger requires a reversal row to reference an existing normal original group, use a distinct entry group, carry a non-empty reason, and claim the original group. It rejects a second reversal group or mixing normal/reversal rows in one group.
+- The deferred reversal-group validator requires the reversal to contain the same number of rows and the exact multiset of original account codes with debit/credit swapped, with consistent target group and reason.
+- The existing GRN-specific guard currently verifies this complete reversal before allowing physical deletion of the GRN. A soft-reversal implementation will no longer invoke that DELETE guard, so the lifecycle RPC must explicitly verify the same original-group completeness and ownership before changing `grn.status`.
+- The reversal event must persist the exact original and claimed reversal entry-group IDs. Do not create a parallel claim table, bypass `ledger_reversal_claims`, weaken the ledger triggers, or treat a balanced total alone as proof of exact reversal.
+- If the GRN has a non-null original `ledger_entry_group_id`, require the exact original group to contain only its GRN-owned rows (`company_id`, `entry_group_id`, `ref_id=grn.id`, normal rows) and require the complete reversal group to reference the same GRN and original group. If the GRN has no recorded group but any ledger rows reference its ID, fail closed as the existing delete guard does.
+- The runtime suite must verify claim creation/claim-once behavior, exact duplicate-aware account/debit-credit mirroring, no second reversal, no normal posting into a claimed original group, and rollback if any reversal line or final group validation fails.
+
+This integration is a mandatory implementation dependency, not an optional hardening enhancement.
