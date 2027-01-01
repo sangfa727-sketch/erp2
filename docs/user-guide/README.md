@@ -4,7 +4,11 @@
 
 > **အရေးကြီး:** Repository source၊ Database routine သို့မဟုတ် migration ရှိရုံဖြင့် Production အသုံးပြုနိုင်သော feature ဟု မသတ်မှတ်ပါ။ Production UI ကို ဝင်ရောက်စစ်ဆေးပြီး UI label၊ role/permission၊ persistence၊ stock/ledger effect နှင့် error path ကို အတည်ပြုပြီးမှ လုပ်ဆောင်နည်းအဆင့်ဆင့်ကို ထုတ်ပြန်မည်။
 
-## လက်ရှိအခြေအနေ — 2026-12-25
+## လက်ရှိအခြေအနေ — 2027-01-01
+
+**နောက်ဆုံးပြန်လည်စစ်ဆေးမှုအရ Production Database တွင် Customer Finance Redaction နှင့် POS Credit Guard migrations များ Apply ဖြစ်ပြီး သက်ဆိုင်ရာ RPC definitions တွင် guard logic ကို တွေ့ရှိသည်။ သို့သော် Production Frontend Deployment သည် GitHub main ထက် နောက်ကျနေပြီး Authenticated Production UI/E2E ကို ယခု run တွင် မရရှိသေးပါ။ ထို့ကြောင့် end-to-end user workflow များကို verified ဟု မသတ်မှတ်ပါ။**
+
+
 
 **Production end-to-end workflow အဖြစ် အတည်ပြုပြီးသော guide မရှိသေးပါ။** ယနေ့ repository နှင့် RetailERP Supabase Production project ကို read-only စစ်ဆေးနိုင်ခဲ့သော်လည်း authenticated Production UI ကို မဖွင့်နိုင်သေးပါ။ အောက်ပါအချက်များသည် source/database evidence သာဖြစ်ပြီး user လက်တွေ့လုပ်ဆောင်နည်း မဟုတ်ပါ။
 
