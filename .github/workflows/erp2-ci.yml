@@ -594,6 +594,21 @@ jobs:
           $physical_assert$;
           SQL
 
+          # Physical receipt vs supplier dispatch on the same Damaged Stock row.
+          # Receipt owns the stock lock first; dispatch waits, then consumes only
+          # the newly returned quarantined unit. Both operations must commit once.
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false); SELECT public.rpc_return_damaged_stock_to_supplier('concurrent-dispatch-after-receipt-0001','33333333-3333-4333-8333-333333333333',1,'dispatch unit for receipt-dispatch race');"
+          dispatch_case_id="$(psql "$DATABASE_URL" -Atq -c "SELECT r.id FROM public.damaged_stock_supplier_returns r JOIN public.damaged_stock_dispositions d ON d.id=r.disposition_id WHERE d.idempotency_key='concurrent-dispatch-after-receipt-0001'")"
+          test -n "$dispatch_case_id"
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false); SELECT public.rpc_update_damaged_supplier_return_v2('concurrent-reject-dispatch-race-0001','$dispatch_case_id','rejected',1,NULL,NULL,NULL,'reject unit before receipt-dispatch race');"
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false); BEGIN; SELECT public.rpc_update_damaged_supplier_return_v2('concurrent-physical-dispatch-race-0001','$dispatch_case_id','physical_return_received',1,NULL,'PHYSICAL-DISPATCH-RACE',NULL,'physical receipt concurrent with dispatch'); SELECT pg_sleep(3); COMMIT;" >/tmp/supplier-return-physical-dispatch-a.log 2>&1 &
+          first_pid=$!
+          sleep 1
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT set_config('test.user_id','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',false); SELECT public.rpc_return_damaged_stock_to_supplier('concurrent-dispatch-race-b-0001','33333333-3333-4333-8333-333333333333',1,'dispatch waits for physical receipt');" >/tmp/supplier-return-physical-dispatch-b.log 2>&1
+          wait "$first_pid"
+          grep -q '"success": true' /tmp/supplier-return-physical-dispatch-b.log
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "DO $dispatch_race_assert$ BEGIN IF (SELECT qty_remaining FROM public.damaged_stock WHERE id='33333333-3333-4333-8333-333333333333') <> 0 OR NOT EXISTS (SELECT 1 FROM public.damaged_stock_dispositions WHERE idempotency_key='concurrent-dispatch-race-b-0001') THEN RAISE EXCEPTION 'Physical receipt/dispatch race lost or duplicated the returned stock unit'; END IF; END; $dispatch_race_assert$;"
+
       - name: Supplier Return UI and policy source contract
         run: node scripts/damaged-supplier-return-contract.mjs
 
