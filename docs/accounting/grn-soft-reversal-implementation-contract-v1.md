@@ -47,7 +47,7 @@ Keep the original GRN, GRN Items, and cost snapshots. Do not cascade-delete sour
 The trusted SECURITY DEFINER RPC must:
 1. Derive company and actor Profile identity server-side; require the existing GRN and Purchase permissions.
 2. Validate non-empty bounded reason, occurrence timestamp, request ID, and idempotency key; hash the full request payload.
-3. Lock in a deterministic order compatible with receipt creation: Purchase → relevant shipment-cost source rows / allocation rows → GRN → Purchase Items → affected Products → dependent damaged-stock rows.
+3. Lock in a deterministic order compatible with current Production RPCs: Purchase → relevant shipment-cost source rows / allocation rows → GRN → Purchase Items → all source damaged-stock rows (primary-key order) → linked Supplier Return cases (primary-key order, only if required) → affected Products (primary-key order). Never acquire Product and then wait for Damaged Stock, or Supplier Return Case and then wait for Damaged Stock. For physical-return-received, the current Supplier Return RPC uses Damaged Stock → Supplier Return Case; the reversal must preserve that dependent-row order.
 4. Re-read and validate after lock acquisition.
 5. Fail closed unless the GRN is the latest eligible receipt for the Purchase and no later stock, cost, payment, return, allocation, or other dependent activity makes reversal unsafe.
 6. Preserve all original rows and append reversal evidence.
@@ -222,61 +222,45 @@ The current ledger integrity migration already provides a strict, append-only re
 This integration is a mandatory implementation dependency, not an optional hardening enhancement.
 
 
-## 13. Production damaged-stock lock-order reconciliation (read-only audit, 2027-01-01)
+## 13. Production damaged-stock lock-order reconciliation (verified against Production, 2027-01-02)
 
-The generic lock order in §11 is not yet safe as written. Production RPC inspection found existing workflows that acquire dependent rows in different orders. Do not implement the reversal using the §11 sequence until this section is incorporated into the final design.
+This section records the current implementation after PR #294. The original lock-order risk was real; it is no longer accurate to describe the physical-return-received branch as case-first. The GRN Soft Reversal RPC itself remains a future design item and must follow the verified order below.
 
 ### Verified existing acquisition sequences
 
 - `rpc_create_grn_v2`: Purchase `FOR UPDATE` → Purchase Items in ID order `FOR UPDATE` → Products in ID order `FOR UPDATE` → inserts GRN / GRN Items / pending damaged-stock rows. It does not lock pre-existing damaged-stock rows.
 - `rpc_delete_grn_v2`: reads GRN reference → Purchase `FOR UPDATE` → GRN `FOR UPDATE` → damaged-stock rows in ID order `FOR UPDATE` → Products in ID order `FOR UPDATE`; it then reverses ledger and deletes pending quarantine rows.
-- `rpc_return_damaged_stock_to_supplier`: damaged-stock row `FOR UPDATE` → Supplier Contact `FOR UPDATE` → inserts disposition; an AFTER INSERT trigger creates the Supplier Return case.
+- `rpc_return_damaged_stock_to_supplier`: damaged-stock row `FOR UPDATE` → Supplier Contact `FOR UPDATE` → inserts disposition; an AFTER INSERT trigger creates the Supplier Return case. The trigger reads the source damaged-stock row but does not explicitly lock it.
 - `rpc_resell_damaged_stock_v2`: damaged-stock row `FOR UPDATE` → optional Customer `FOR UPDATE` → Product `FOR UPDATE` → canonical POS posting while Product lock remains held.
-- `rpc_update_damaged_supplier_return_v2`: Supplier Return case `FOR UPDATE` first. For `physical_return_received`, it subsequently locks the linked damaged-stock row `FOR UPDATE`. This is the inverse of dispatch/resale's damaged-stock-first order and creates a concrete case↔damage deadlock possibility.
-- Supplier Return case creation is an AFTER INSERT trigger on `damaged_stock_dispositions`; the trigger reads the source damaged-stock row but does not explicitly lock it. The dispatch RPC already holds that row lock.
+- `rpc_update_damaged_supplier_return_v2`: for `physical_return_received`, it now performs an unlocked lookup to identify the linked Damaged Stock row, locks Damaged Stock first, locks Supplier Return Case second, and revalidates the case/disposition/damaged-stock linkage after both locks. This is the PR #294 correction; the old case → damage inversion no longer applies to this branch.
 
-### Required correction to the reversal design
+### PR #294 implementation and verification
 
-For a GRN reversal that touches existing quarantine evidence, the dependent lock order must be:
+PR #294 (`078021818b3aaadf7377ddf6d90214a406367fe4`) was squash-merged to Main as `3a888ad66bc3118c600f3419dc8ce279667e911e` and its forward migration `supplier_return_damage_lock_order` was applied to Production with explicit approval.
 
-1. Purchase row (same root serialization as GRN Create/Delete).
-2. Relevant shipment-cost / allocation source rows in deterministic key order.
-3. GRN row.
-4. Purchase Item rows ordered by primary key.
-5. All source damaged-stock rows ordered by primary key.
-6. Linked Supplier Return case rows ordered by primary key, if the reversal is permitted to inspect or transition them.
-7. Product rows ordered by primary key only after damaged-stock rows are locked.
+The applied function was read back and verified to retain SECURITY DEFINER, pinned `search_path=pg_catalog, extensions, public, pg_temp`, authenticated EXECUTE, and no anon/public EXECUTE. Source inspection confirmed Damaged Stock is the first locked row and Supplier Return Case is locked second, followed by relationship revalidation. The PR's PostgreSQL 17 runtime/concurrency suite passed on the exact PR head; it covered physical-receipt overrun, duplicate idempotency replay, physical receipt versus supplier dispatch, and physical receipt versus the real discounted-resale/POS RPC path. Main CI also passed after merge.
 
-This places damaged-stock locks before Product locks, matching the existing resale path (damage → Product) and supplier-dispatch path (damage → Supplier). The reversal must not acquire Product and then wait for damaged stock. It must not lock Supplier and then wait for damaged stock.
+### Required GRN reversal order
 
-A stricter first-release policy is preferable: reject if any Supplier Return disposition/case/event exists for the GRN's damaged-stock evidence; do not lock or mutate Supplier / bank / settlement records as part of GRN reversal. Pending untouched quarantine may be transitioned only if its full dependency graph has no disposition, return case, resale, settlement, or other consumer. If this cannot be proven under the locks, reject.
+The GRN reversal design must use this dependent-row order after its Purchase/source/GRN/Purchase Item locks:
 
-### Required correction to Supplier Return RPC
+1. All source damaged-stock rows ordered by primary key.
+2. Linked Supplier Return case rows ordered by primary key only if the policy permits inspecting them under lock.
+3. Product rows ordered by primary key only after damaged-stock rows are locked.
 
-Before enabling soft reversal, refactor `rpc_update_damaged_supplier_return_v2` so the `physical_return_received` branch no longer acquires locks in case → damaged-stock order.
+The first-release policy remains fail-closed: reject reversal if any Supplier Return disposition, case, event, credit-note/refund/offset settlement, resale, or other consumed downstream evidence exists for the GRN's damaged-stock rows. Do not mutate Supplier, bank, return-settlement, or Supplier Return accounting as a side effect of GRN reversal. If pending untouched quarantine is not provably free of dependent activity under the acquired locks, reject rather than attempt cleanup.
 
-Safe pattern to validate in a separate design and runtime test:
-- Read the case/disposition/damaged-stock IDs without row locks as lookup only.
-- Acquire the damaged-stock row lock first.
-- Acquire the Supplier Return case row lock second.
-- Re-read and validate the case ↔ disposition ↔ damaged-stock relationship and all quantities after both locks are held.
-- Perform the state transition and append the event atomically.
-- Keep all other actions on the same canonical order wherever they touch both records.
+### Remaining concurrency tests for the future reversal RPC
 
-Do not rely on an initial unlocked read for authorization or final state validation. The locked re-read is authoritative. Keep the existing idempotency advisory lock and request-hash comparison semantics.
-
-### Concurrency tests required
-
-Add deterministic two-session PostgreSQL 17 tests using barriers (not timing-only sleeps) for:
+PR #294 closes the existing physical-return-received lock inversion; it does not prove a future GRN reversal RPC. When that RPC is implemented, add deterministic two-session PostgreSQL 17 tests with barriers for:
 - GRN reversal racing with damaged-stock resale;
 - GRN reversal racing with supplier-return dispatch;
 - GRN reversal racing with physical-return-received;
-- two concurrent physical-return actions on the same case / damage row;
 - GRN receipt racing with reversal on the same Purchase;
 - duplicate reversal requests racing on the same idempotency key.
 
-Assert bounded completion or a controlled serialization failure, never an unhandled deadlock or partial write. After each race, assert exact damaged quantities, Product stock/cost, Purchase Item active received_qty, GRN state, append-only events, and ledger claim/journal invariants.
+Assert bounded completion or a controlled serialization failure, never an unhandled deadlock or partial write. After each race, assert exact damaged quantities, Product stock/cost, Purchase Item active received_qty, GRN state, append-only events, and ledger claim/journal invariants. Keep the existing PR #294 race tests as regression coverage; do not describe them as proof of the not-yet-implemented reversal path.
 
 ### Status
 
-This section is an audit/design correction only. No Production RPC, trigger, schema, data, or grant was changed. The existing §11 lock-order sentence must be amended to incorporate this dependent-row order and the Supplier Return RPC refactor before implementation begins.
+The Supplier Return lock-order correction is implemented, merged, and applied to Production. The GRN Soft Reversal schema/RPC/UI/read-model work is not implemented or authorized by this document. No Production GRN reversal schema, RPC, trigger, data, grant, or deployment was changed by this documentation update.
