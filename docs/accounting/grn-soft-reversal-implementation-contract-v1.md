@@ -330,6 +330,19 @@ Therefore, a target GRN having no directly linked AP payment does not prove its 
 
 **Required policy before implementation:** build a source-aware Supplier reconciliation for the affected contact that enumerates all active and historical GRN source groups, Purchase-level AP payments, Supplier-level unlinked AP payments, all Supplier Return credit-note/refund/offset evidence, Shipment Cost payable recognition/settlement evidence, and any legacy/opening balance. Prove that the target GRN's AP component is still outstanding and that the scalar delta can be reversed without disturbing another source. If any component is unlinked, ambiguous, currency-mixed, or unreconciled, fail closed. This is a release blocker, not a reason to guess a new balance formula.
 
+### Follow-up Production function-body audit: aggregate scalar is also a shared settlement gate
+
+Read-only inspection of the live Production function definitions confirms:
+
+- `rpc_record_ap_payment_v2` locks the Supplier contact and validates the requested amount against `contacts.current_balance` before source-level checks. For Purchase-linked payment it separately validates AP from the Purchase ledger, every linked GRN ID, Supplier Return Credit Note references, and the Purchase journal group; it rejects any Supplier-level AP payment with `purchase_id IS NULL`. After inserting the AP payment, it subtracts the amount from the same Supplier scalar.
+- The AP payment's source allocation and the scalar are distinct controls: a source-level Purchase AP check does not establish that the scalar contains only that Purchase/GRN's unpaid amount. A GRN reversal cannot safely infer a scalar delta from its own original account-2100 journal.
+- `rpc_post_shipment_cost_payable_v1` increases the same scalar only for MMK payable in an MMK functional-currency company. Foreign-currency shipment payable is not added to this currency-less scalar.
+- `rpc_settle_shipment_cost_payable_v1` checks the same Supplier scalar for sufficient balance, then subtracts the settlement amount regardless of whether the source is the GRN's Purchase. This means independent Shipment Cost settlement competes for the same scalar and must be included in any reconciliation/locking model.
+- `rpc_update_damaged_supplier_return_v2` decreases the scalar for Credit Note confirmation and increases it for recorded refund. Offset checks scalar sufficiency but does not itself change the scalar. These actions have separate source/disposition ledger and event evidence.
+- All these are SECURITY DEFINER source RPCs in Production; the inspection was read-only. No table trigger was found as a substitute source of truth in the earlier trigger audit.
+
+**Implementation consequence:** GRN reversal must not subtract its account-2100 amount from `contacts.current_balance` by formula. Nor can it simply leave the scalar untouched if active AP settlement/read models then become inconsistent. Before enabling reversal, the system needs a source-aware, currency-safe reconciliation that covers Purchase/GRN, unallocated Supplier AP, Supplier Return Credit Note/refund/offset, Shipment Cost payable/settlement, and legacy opening balances. The reconciliation must be serialized against every writer that mutates or consumes this scalar (at minimum all the RPCs above), or reversal must fail closed. Current Production writers do not expose one shared source-allocation ledger for the scalar; this remains a release blocker.
+
 ### Required shared-Supplier balance runtime matrix
 
 The disposable PostgreSQL 17 suite must prove the aggregate-scalar problem with real source writers, not only hand-edited `contacts.current_balance` values:
