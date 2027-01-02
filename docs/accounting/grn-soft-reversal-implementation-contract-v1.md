@@ -343,6 +343,18 @@ Read-only inspection of the live Production function definitions confirms:
 
 **Implementation consequence:** GRN reversal must not subtract its account-2100 amount from `contacts.current_balance` by formula. Nor can it simply leave the scalar untouched if active AP settlement/read models then become inconsistent. Before enabling reversal, the system needs a source-aware, currency-safe reconciliation that covers Purchase/GRN, unallocated Supplier AP, Supplier Return Credit Note/refund/offset, Shipment Cost payable/settlement, and legacy opening balances. The reconciliation must be serialized against every writer that mutates or consumes this scalar (at minimum all the RPCs above), or reversal must fail closed. Current Production writers do not expose one shared source-allocation ledger for the scalar; this remains a release blocker.
 
+### Follow-up Production schema audit: source rows do not provide a complete scalar allocation ledger
+
+Read-only inspection of current Production columns confirms:
+
+- `contacts.current_balance` is one nullable `numeric` field, with no currency or source-allocation dimension.
+- `ap_payments` stores `company_id`, `contact_id`, nullable `purchase_id`, `amount`, payment date/method, bank, and idempotency metadata, but no currency code or GRN allocation rows.
+- `shipment_cost_payables` does preserve payable currency, functional amount/currency, FX rate/snapshot, source cost line, and Supplier; `shipment_cost_settlements` preserves payable ID and settlement amount but not a separately allocated Supplier scalar movement.
+- Supplier Return records preserve source GRN, Supplier, Credit Note amount, refunded amount, offset amount, status, and event-level action/amount/ledger-group references. These are source evidence but do not allocate the generic scalar movement across all other payable sources.
+- Purchase rows preserve purchase currency and totals, but `ap_payments` has no independent currency field; currency must be resolved from its Purchase when linked, while unlinked payments have no source currency dimension in that row.
+
+Consequently, a read-only aggregation of today's source tables cannot prove the historical composition of the generic Supplier scalar for every company, especially legacy/opening balances and unlinked AP rows. A safe future design requires an explicit migration/reconciliation of opening balances and a durable, immutable, currency-aware Supplier balance movement/allocation ledger. Every source writer and consumer must post/reference a source movement under a common Supplier-row lock. Existing legacy amounts without provable source/currency allocation must remain quarantined and block reversal/settlement that depends on a precise amount; do not infer their currency or silently normalize them.
+
 ### Required shared-Supplier balance runtime matrix
 
 The disposable PostgreSQL 17 suite must prove the aggregate-scalar problem with real source writers, not only hand-edited `contacts.current_balance` values:
