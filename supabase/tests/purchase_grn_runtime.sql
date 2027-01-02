@@ -783,6 +783,26 @@ BEGIN
              AND reversal_of_entry_group_id IS NULL)
     OR (SELECT round(sum(debit-credit),2) FROM public.ledger
         WHERE ref_id=v_grn)<>0
+    OR EXISTS (
+      SELECT 1
+      FROM (
+        SELECT account_code, sum(debit) AS debit, sum(credit) AS credit
+        FROM public.ledger
+        WHERE company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+          AND ref_id=v_grn AND entry_group_id=v_group
+          AND reversal_of_entry_group_id IS NULL
+        GROUP BY account_code
+      ) original
+      FULL JOIN (
+        SELECT account_code, sum(debit) AS debit, sum(credit) AS credit
+        FROM public.ledger
+        WHERE company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+          AND ref_id=v_grn AND reversal_of_entry_group_id=v_group
+        GROUP BY account_code
+      ) reversed USING(account_code)
+      WHERE coalesce(original.debit,0)<>coalesce(reversed.credit,0)
+         OR coalesce(original.credit,0)<>coalesce(reversed.debit,0)
+    )
     OR NOT EXISTS(SELECT 1 FROM public.grn_receipt_tombstones
                   WHERE company_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
                     AND grn_no='GRN-DELETE-PARTIAL-001') THEN
