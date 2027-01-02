@@ -25,7 +25,7 @@ Do not:
 2. For Purchase-linked Shipments, that Expense is linked through `purchase_shipment_costs`.
 3. `purchase_shipment_costs` has a required Expense foreign key and unique Shipment/Expense linkage. It is not a neutral cost-intake table.
 4. The current GRN RPC sums legacy `purchase_shipment_costs.amount`, then distributes the Purchase freight across partial GRNs by cumulative received purchase value. The final GRN uses the exact remaining amount after prior GRNs.
-5. GRN stock costing uses Purchase transport fee plus legacy Shipment cost total. Its receipt journal debits Inventory (1200), credits the allocated freight clearing component (5200), and separately accounts for supplier debt/prepayment.
+5. The existing historical/legacy GRN path uses Purchase transport fee plus legacy Shipment cost total and currently credits account 5200 in its freight component. Production COA maps 5200 as Operating Expenses / Expense, so this legacy behavior must be treated as a compatibility risk to audit and reconcile; it is not an approved account mapping for new capitalizable freight.
 6. `shipment_cost_lines` currently requires `trip_id`; its validator requires a same-company Trip. It already has currency/FX snapshots, classification, approval state, immutable events, and links to Shipment Cost payables/settlements.
 7. `rpc_post_shipment_cost_payable_v1` currently permits only `operating_expense`; capitalizable freight is explicitly blocked pending a landed-cost bridge.
 8. The existing Shipment Cost settlement Cash path has no Drawer ID/custody shift. It is not an approved production Cash settlement path.
@@ -71,7 +71,7 @@ Reuse the existing submit/review lifecycle only after its authorization and sour
 - Operating Expense classification follows the approved Shipment Cost AP/Expense policy and must not be routed into GRN freight.
 - Capitalizable classification is permitted only for directly attributable Purchase freight supported by a same-company Purchase link and source evidence.
 - Credit recognition may reuse the existing payable model only after the source line is approved, payee is an active same-company supplier, and immutable FX snapshot is verified.
-- Capitalizable Credit recognition posts Dr 5200 / Cr 2100 once. The later GRN capitalization entry debits 1200 and credits 5200 for the exact allocated amount. The supplier payable remains open until actual settlement.
+- Capitalizable Credit recognition must post Dr Dedicated Freight Clearing (Asset; account code not yet approved) / Cr Accounts Payable 2100 exactly once. The later GRN capitalization entry must post Dr Inventory 1200 / Cr the same Dedicated Freight Clearing account for the exact allocated amount. The supplier payable remains open until actual settlement. Do not use 5200 or 6000 for this new path; both are Operating Expenses / Expense in Production company COA.
 - Bank settlement must use a same-company active Bank Account, sufficient balance, exact payable linkage, period guard, idempotency, and atomic journal/subledger update.
 - Cash settlement remains blocked until Cash Drawer and shift-custody controls are implemented. Do not use generic GL 1001 as a substitute for Drawer custody.
 - Existing operating-expense recognition must remain behaviorally compatible.
@@ -107,8 +107,8 @@ GRN aggregation:
 ## 7. Accounting invariants
 
 For every capitalizable cost line:
-- Recognition: Dr 5200 / Cr 2100 (Credit) or an explicitly supported actual payment instrument.
-- GRN allocation: Dr 1200 / Cr 5200 for only the allocated amount.
+- Recognition: Dr Dedicated Freight Clearing (Asset; account code pending explicit COA approval) / Cr AP 2100 (Credit), or a separately approved and supported actual payment instrument.
+- GRN allocation: Dr Inventory 1200 / Cr the same Dedicated Freight Clearing Asset account for only the allocated amount.
 - Outstanding AP remains unchanged by capitalization; it is cleared only by actual settlement.
 - The sum of active GRN allocations plus remaining unallocated eligible amount equals the recognized functional amount exactly, within the currency's minor-unit precision.
 - No cost line may be recognized as both operating expense and capitalizable freight.
@@ -137,7 +137,7 @@ C. UI:
 D. Controlled release:
 - Feature-flag by company if needed.
 - Do not backfill historical data or rewrite historical Expense/GRN/stock rows.
-- Compare pre/post synthetic fixtures and reconcile source cost, GRN allocations, inventory valuation, 5200 clearing, AP and supplier balances before enabling.
+- Compare pre/post synthetic fixtures and reconcile source cost, GRN allocations, inventory valuation, Dedicated Freight Clearing, AP and supplier balances before enabling.
 
 ## 9. Required PostgreSQL 17 adversarial tests
 
@@ -156,7 +156,7 @@ D. Controlled release:
 13. One partial GRN consumes the correct proportional amount per eligible source line.
 14. Multiple partial GRNs preserve deterministic rounding; final GRN consumes the exact remainder with no residual cent.
 15. Duplicate/concurrent GRN retries cannot double-consume a source line.
-16. GRN receipt journal clears 5200 only for the amount capitalized and debits 1200 exactly once.
+16. GRN receipt journal credits the approved Dedicated Freight Clearing Asset account only for the amount capitalized and debits Inventory 1200 exactly once.
 17. Supplier AP remains outstanding after capitalization and clears only on actual settlement.
 18. Source line amount/classification/payee cannot be changed after approval/posting/allocation outside controlled reversal.
 19. Reversal after allocation is blocked unless the complete GRN/stock/ledger chain unwinds atomically.
