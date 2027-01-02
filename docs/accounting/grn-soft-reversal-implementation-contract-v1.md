@@ -316,6 +316,20 @@ The following details are implementation requirements, not optional follow-up cl
 - Before enabling the delta, audit all current Supplier balance writers and triggers and reconcile the affected Supplier's scalar against authoritative MMK obligations and settlement evidence, including any legacy opening balance or pre-migration history. Do not backfill, normalize, or auto-repair balances as part of GRN reversal.
 - Until that reconciliation is proven, do not assume that subtracting the original AP credit is safe merely because this GRN is unpaid. If leaving the scalar unchanged would make existing AP payment/read-model behavior inconsistent with the reversed journal, reject reversal rather than proceeding with a ledger/subledger mismatch. A future release may explicitly support a proven MMK-only compatibility path, but only after preflight proves the affected Supplier balance is MMK-only and reconciled; no such proof is currently established.
 
+### Production function-catalog audit: Supplier scalar is shared across payable sources
+
+A read-only catalog audit of the current Production database confirms that `contacts.current_balance` is not a GRN-only balance:
+
+- `rpc_create_grn_v2` adds the GRN's account-2100 debt to the Supplier scalar.
+- `rpc_record_ap_payment_v2` subtracts payments from the same scalar. Its source allocation includes every GRN ID for a Purchase, Purchase ledger groups, and Supplier Return Credit Note evidence. It also supports Supplier-level payments with no Purchase ID, so aggregate balance and a single GRN's unpaid state are not equivalent.
+- `rpc_update_damaged_supplier_return_v2` changes the same scalar for Credit Note confirmation and refund receipt; offsets consume that aggregate balance. A return linked to a different GRN/Purchase can therefore affect the same Supplier scalar.
+- `rpc_post_shipment_cost_payable_v1` and `rpc_settle_shipment_cost_payable_v1` also change the same Supplier scalar. The current FX-aware recognition path only preserves the scalar for MMK payable + MMK functional currency, but settlement still consults and decrements the aggregate scalar. Shipment allocations linked to the target GRN are blocked by the GRN contract; independent shipment payables for the same Supplier are not eliminated by that blocker.
+- The catalog also contains legacy AR/customer functions that update the same generic contact field; these are not valid Supplier AP evidence and must not be treated as such.
+
+Therefore, a target GRN having no directly linked AP payment does not prove its amount remains in `contacts.current_balance`. The scalar may include or be affected by other Purchase, unlinked AP, Supplier Return, Shipment Cost, and legacy opening/migration balances for that same contact. Reversal must not blindly subtract the GRN's 2100 amount, nor may it use the scalar alone to decide whether the GRN has been paid.
+
+**Required policy before implementation:** build a source-aware Supplier reconciliation for the affected contact that enumerates all active and historical GRN source groups, Purchase-level AP payments, Supplier-level unlinked AP payments, all Supplier Return credit-note/refund/offset evidence, Shipment Cost payable recognition/settlement evidence, and any legacy/opening balance. Prove that the target GRN's AP component is still outstanding and that the scalar delta can be reversed without disturbing another source. If any component is unlinked, ambiguous, currency-mixed, or unreconciled, fail closed. This is a release blocker, not a reason to guess a new balance formula.
+
 ### Required tests added by this audit
 
 - AP payment RPC rejects a Purchase whose only historical GRNs are reversed, but retains the all-history GRN IDs for source-evidence reconciliation.
