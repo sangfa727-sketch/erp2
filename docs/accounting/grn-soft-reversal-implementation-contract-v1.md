@@ -264,3 +264,54 @@ Assert bounded completion or a controlled serialization failure, never an unhand
 ### Status
 
 The Supplier Return lock-order correction is implemented, merged, and applied to Production. The GRN Soft Reversal schema/RPC/UI/read-model work is not implemented or authorized by this document. No Production GRN reversal schema, RPC, trigger, data, grant, or deployment was changed by this documentation update.
+
+
+## 14. Exact AP, tombstone, and downstream-consumer reconciliation (verified against Main, 2027-01-02)
+
+The following details are implementation requirements, not optional follow-up cleanup:
+
+### AP payment source identity must be split
+
+- `rpc_record_ap_payment_v2` currently builds `v_grn_ids` from every GRN linked to the Purchase. That collection is used to locate source ledger rows and Supplier Return Credit Note rows. After lifecycle introduction, it must distinguish:
+  - all historical GRN IDs, retained for source-ledger and Supplier Return evidence resolution;
+  - active `posted` GRN IDs, used to determine whether the Purchase has an active receipt and whether a new AP payment is eligible.
+- `rpc_ap_reconciliation_v1` must similarly separate:
+  - `grn_count`: count only `posted` GRNs;
+  - `allocated_prepaid`: sum `accounting_paid` only for `posted` GRNs;
+  - historical GRN IDs: include both states when resolving original/reversal ledger references and Supplier Return Credit Note links, so retained history is not lost;
+  - payment eligibility: require an active receipt (or the existing finalized-Purchase path), not merely a reversed historical GRN.
+- Do not simply filter every AP subquery to `status='posted'`: that would hide retained reversal and Supplier Return evidence and could misstate source AP reconciliation. Use separate active and historical ID sets.
+
+### Supplier Return dependencies are hard blockers in release one
+
+- `damaged_stock_supplier_returns.source_grn_id` is a durable link to the source GRN. The related `damaged_stock_dispositions` and `damaged_stock_supplier_return_events` preserve supplier acceptance, Credit Note, refund, offset, and physical-return history.
+- Any Supplier Return disposition, case, or event associated with the GRN's damaged-stock rows blocks reversal in release one, even if the case currently appears unsettled. This avoids mutating supplier/contact/bank balances or rewriting return evidence.
+- Keep the established Damaged Stock → Supplier Return Case lock order from PR #294. Do not acquire a Supplier Return Case lock before its Damaged Stock row.
+
+### Tombstone and create-idempotency interaction
+
+- The current `rpc_create_grn_v2` checks `grn_receipt_tombstones` before it checks an existing GRN row and checks tombstones again after the GRN-number advisory lock.
+- A soft reversal must not insert a tombstone: the original GRN row and unique company/GRN number remain reserved. Tombstones continue to represent legacy physical deletions only.
+- The create RPC must be lifecycle-aware. If an existing GRN number resolves to a `reversed` row, reject it as a used number before returning the ordinary idempotent replay response. A `posted` row with an identical request hash may retain the existing replay behavior; a different payload remains rejected.
+- Preserve the current advisory-lock serialization on company + normalized GRN number. Add a concurrent create/reversal test so a replay cannot turn a reversed GRN into an apparent successful new receipt.
+
+### Inventory and shipment dependencies
+
+- `rpc_reverse_inventory_adjustment` currently treats any later GRN Item as downstream stock activity. Its later-GRN check must count only `posted` GRNs as active stock movements while retaining reversed GRN history for audit.
+- Any row in `legacy_shipment_cost_grn_allocations` for the GRN blocks reversal in release one. The allocation is immutable and protected by a composite FK; do not update, delete, or bypass it.
+- Keep shipment cost recognition and settlement journals independent from GRN reversal. A blocked GRN reversal must not alter shipment-cost source rows, allocation rows, AP, cash/bank, or supplier balances.
+
+### Supplier balance rule remains unresolved and must not be guessed
+
+- The current hard-delete RPC subtracts the GRN's account-2100 AP debt from `contacts.current_balance` after a balance sufficiency check. The v1 soft-reversal contract currently prohibits changing Supplier balance unless a currency-safe reconciliation contract is separately verified.
+- Do not copy this side effect automatically. Before implementing the reversal journal, verify how the current Supplier balance is maintained for partial receipts, purchase prepayments, AP payments, credit notes, refunds, and offsets, including currency-specific fields and all triggers/RPC writers.
+- If the balance contract cannot be proven from the full source, fail closed and keep the implementation in Draft rather than shipping a ledger/balance mismatch. The final contract must explicitly state whether the GRN reversal adjusts the Supplier balance and prove the exact delta against the reversal journal and outstanding AP calculation.
+
+### Required tests added by this audit
+
+- AP payment RPC rejects a Purchase whose only historical GRNs are reversed, but retains the all-history GRN IDs for source-evidence reconciliation.
+- AP reconciliation reports zero active GRNs and zero active receipt prepayment for a reversed-only Purchase while preserving historical GRN/reversal and Supplier Return evidence.
+- A reversed GRN number cannot be replayed as a successful new receipt; a posted identical request still replays.
+- A Supplier Return disposition, case, event, credit note, refund, offset, or physical-return event blocks reversal without changing any linked row or balance.
+- Any immutable shipment allocation blocks reversal without changing the allocation or its source event.
+- Inventory adjustment reversal ignores reversed GRN Items as active later stock movements but still retains their audit links.
