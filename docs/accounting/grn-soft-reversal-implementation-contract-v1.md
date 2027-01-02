@@ -330,6 +330,22 @@ Therefore, a target GRN having no directly linked AP payment does not prove its 
 
 **Required policy before implementation:** build a source-aware Supplier reconciliation for the affected contact that enumerates all active and historical GRN source groups, Purchase-level AP payments, Supplier-level unlinked AP payments, all Supplier Return credit-note/refund/offset evidence, Shipment Cost payable recognition/settlement evidence, and any legacy/opening balance. Prove that the target GRN's AP component is still outstanding and that the scalar delta can be reversed without disturbing another source. If any component is unlinked, ambiguous, currency-mixed, or unreconciled, fail closed. This is a release blocker, not a reason to guess a new balance formula.
 
+### Required shared-Supplier balance runtime matrix
+
+The disposable PostgreSQL 17 suite must prove the aggregate-scalar problem with real source writers, not only hand-edited `contacts.current_balance` values:
+
+1. Create two partial GRNs for distinct Purchases belonging to the same Supplier. Pay only the second Purchase through `rpc_record_ap_payment_v2`; reversal of the first GRN must not reduce the scalar by the second Purchase's payment or make the second Purchase payable twice.
+2. Create an AP payment with `purchase_id IS NULL` for the same Supplier. The existing AP reconciliation quarantine must remain intact, and reversal of a separate GRN must not absorb or erase the unallocated payment.
+3. Create a Supplier Return Credit Note/refund/offset against another GRN/Purchase for the same Supplier using the real Supplier Return RPC. A reversal of the target GRN must not disturb that return's ledger evidence, settlement state, or scalar delta.
+4. Create an independent MMK Shipment Cost payable for the same Supplier and settle it using the real Shipment Cost recognition/settlement RPCs. Reversal of the target GRN must not alter the independent shipment payable or its settlement evidence.
+5. Verify target GRN source AP is unpaid, then reverse only that source. Assert exact source-group ledger multiset reversal, original GRN and items retained, stock and Purchase received_qty restored once, and Supplier scalar delta is correct without changing any other source's outstanding balance.
+6. Repeat with each independent source already settled, partially settled, and unallocated/ambiguous. Ambiguous source attribution must fail closed with no partial ledger, stock, Purchase, Supplier, or event mutation.
+7. Assert same-Supplier concurrent operations serialize safely: GRN reversal vs AP payment, Supplier Return settlement, and Shipment Cost settlement. Revalidate source attribution after acquiring locks; no stale pre-lock scalar calculation is permitted.
+8. Assert tenant isolation, MMK-only classification and company functional-currency checks. Any foreign currency, unknown currency, legacy unreconciled scalar, or source writer lacking a source-aware allocation must block reversal.
+9. Verify retry/idempotency returns the original reversal result and never repeats Supplier scalar delta, stock restoration, Purchase quantity restoration, or reversal journal rows.
+
+These are release-blocking tests. A test that directly seeds the desired scalar and calls a formula is insufficient; each source must be created through its production RPC path (or a documented faithful isolated fixture when the source RPC cannot run in the minimal harness).
+
 ### Required tests added by this audit
 
 - AP payment RPC rejects a Purchase whose only historical GRNs are reversed, but retains the all-history GRN IDs for source-evidence reconciliation.
